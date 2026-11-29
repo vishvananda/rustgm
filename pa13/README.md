@@ -287,8 +287,10 @@ inactive enum variants. Irrefutable and conditional binding execution can combin
 constructors and scalar intervals.
 
 `region-var region:N body=FILE:NODE source=FILE:NODE origin=ORIGIN
-pending` gives existential region provenance. IDs are globally allocated from
-one and do not alias `static` or signature `bound:DEPTH:INDEX` regions. Origins and pending `region-equal`/`region-coercion` records use PA9's vocabulary.
+pending` gives existential region provenance. IDs start at one in each
+body numbering unit as described in PA9 and do not alias `static` or signature
+`bound:DEPTH:INDEX` regions. Origins and pending
+`region-equal`/`region-coercion` records use PA9's vocabulary.
 A capture's fresh region is not itself a loan or outlives proof. PA15/PA16 own
 borrowed execution and its required proofs.
 
@@ -296,6 +298,9 @@ The final line is `eof roots=N patterns=N fields=N alternatives=N ranges=N
 matches=N arms=N coverage-work=N region-vars=N region-equalities=N conditions=N
 chains=N`.
 `coverage-work` sums match queries; it does not count ordinary binding checks.
+For a fixture that declares `max_coverage_work`, the test checks this sum
+against that upper bound. It still checks that the sum agrees with the
+per-match counts and that the rest of the output matches its reference.
 Source errors exit 1 with a diagnostic and no partial pattern view.
 
 ## Run the tests

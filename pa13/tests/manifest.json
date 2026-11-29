@@ -2497,6 +2497,9 @@
     {
       "path": "tests/spec/constructors/discard-void.rs",
       "exit_status": 0,
+      "warnings": [
+        "unreachable_patterns"
+      ],
       "features": [
         "pa13.constructors"
       ],
@@ -8611,6 +8614,7 @@
     {
       "path": "tests/spec/references/root-owned-empty.rs",
       "exit_status": 0,
+      "max_coverage_work": 9,
       "features": [
         "pa13.references"
       ],

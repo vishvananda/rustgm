@@ -221,13 +221,19 @@ fn constructors_select_values_without_early_moves() -> Result<(), Box<dyn std::e
             "{name}: {}",
             String::from_utf8_lossy(&result.stderr)
         );
-        assert!(result.stderr.is_empty());
+        let expected_stderr: &[u8] = if *name == "discard-void" {
+            b"warning[unreachable_patterns]: file 0: 106: unreachable pattern\n"
+        } else {
+            b""
+        };
+        assert_eq!(result.stderr.as_slice(), expected_stderr, "{name}");
         let again = Command::new(env!("CARGO_BIN_EXE_rustgm"))
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
         assert_eq!(result.stdout, again.stdout, "{name}");
-        assert!(again.status.success() && again.stderr.is_empty());
+        assert!(again.status.success(), "{name}");
+        assert_eq!(again.stderr.as_slice(), expected_stderr, "{name}");
         let executable = folder.join(name);
         let independent = Command::new("rustc")
             .args([

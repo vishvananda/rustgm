@@ -251,6 +251,29 @@ class HarnessTests(unittest.TestCase):
                 changed[position] += b" "
                 self.assertTrue(compare(fixture, changed))
 
+    def test_pattern_work_bound_keeps_structure_and_diagnostics_exact(self):
+        with tempfile.TemporaryDirectory() as name:
+            fixture = Path(name) / "x.rs"
+            reference = (b"selected-patterns 1\nmatch 0 exhaustive=true work=9\n"
+                         b"arm 0 useful=false\neof roots=1 coverage-work=9 chains=0\n")
+            faster = reference.replace(b"work=9", b"work=5")
+            stderr = b"warning[unreachable_patterns]: file 0: 3: unreachable pattern\n"
+            status = b"0\n"
+            for suffix, value in zip((".ref", ".ref.stderr", ".ref.exit_status"), (reference, stderr, status)):
+                Path(str(fixture) + suffix).write_bytes(value)
+            self.assertEqual(compare(fixture, (faster, stderr, status), max_coverage_work=9), [])
+            self.assertTrue(compare(fixture, (faster, stderr, status)))
+            for stdout, err, code in (
+                (reference.replace(b"work=9", b"work=10"), stderr, status),
+                (faster.replace(b"coverage-work=5", b"coverage-work=9"), stderr, status),
+                (faster.replace(b"work=5", b"work=05"), stderr, status),
+                (faster.replace(b"useful=false", b"useful=true"), stderr, status),
+                (faster, b"", status),
+                (faster, stderr, b"1\n"),
+            ):
+                with self.subTest(stdout=stdout, stderr=err, status=code):
+                    self.assertTrue(compare(fixture, (stdout, err, code), max_coverage_work=9))
+
     def fixture_root(self, name, cases):
         root = Path(name)
         tests = root / "pa1/tests"

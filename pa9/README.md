@@ -148,7 +148,11 @@ adjustment FILE:NODE KIND target=TYPE
 eof types=N definitions=N nodes=N functions=N initializers=N
 ```
 
-Pending region variables use globally allocated nonzero identities. Origins are
+Pending region variables are numbered from one within their body's numbering
+unit. A function or initializer shares a unit with nested bodies in the same
+inference graph. Compare a pending region ID within its unit, which is
+identified through the `body` on its record. The same number in unrelated
+units names distinct regions. Origins are
 `annotation`, `inference`, `item-argument`, `call-argument`, `universal-alias`,
 `expression-borrow`, `pattern-borrow` or `pattern-input`. Coercion kinds are
 `never`, `function-pointer`, `array-to-slice`, `reborrow` and `same-shape`.

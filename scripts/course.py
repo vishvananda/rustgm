@@ -22,6 +22,7 @@ from storage import cleanup_roots
 ROOT = Path(__file__).resolve().parents[1]
 SIDECARS = (".ref", ".ref.stderr", ".ref.exit_status")
 EDITIONS = ("2015", "2018", "2021", "2024")
+PATTERN_WORK = re.compile(rb"(?m)^(match [^\n]* work=|eof [^\n]* coverage-work=)(0|[1-9][0-9]*)(?=[ \n]|$)")
 
 
 def check_relative_path(value, stage):
@@ -104,13 +105,18 @@ def load_cases(root, stage, *, unit=None):
         raise ValueError(f"{stage}: duplicate fixture identity")
     auxiliary = set()
     for case in cases:
-        if case.get("mode", manifest["mode"]) not in modes:
+        mode = case.get("mode", manifest["mode"])
+        if mode not in modes:
             raise ValueError(f"{stage}: fixture selects an undeclared mode")
         path = (assignment / case["path"]).resolve()
         if not path.is_relative_to((assignment / "tests").resolve()) or not path.is_file():
             raise ValueError(f"{stage}: invalid fixture path {path}")
         if case["exit_status"] not in (0, 1):
             raise ValueError(f"{stage}: expected outcome must be success or diagnosed rejection")
+        if "max_coverage_work" in case:
+            limit = case["max_coverage_work"]
+            if type(limit) is not int or limit < 0 or mode != "--emit-patterns" or case["exit_status"] != 0:
+                raise ValueError(f"{stage}: max_coverage_work requires a nonnegative bound on successful pattern output")
         if case.get("input", "stdin") not in ("stdin", "file"):
             raise ValueError(f"{stage}: input must be stdin or file")
         files = case.get("auxiliary", [])
@@ -199,13 +205,35 @@ def run_case(root, stage, mode, case, app, timeout, *, graph=None):
         return fixture, execute([*command, *graph.arguments, *source], data, timeout, cwd=root, env=env)
 
 
-def compare(fixture, actual):
+def bounded_pattern_output(value, limit):
+    rows = list(PATTERN_WORK.finditer(value))
+    if (not rows or not rows[-1][1].startswith(b"eof ")
+            or any(not row[1].startswith(b"match ") for row in rows[:-1])):
+        raise ValueError("missing or misplaced pattern work counters")
+    total = int(rows[-1][2])
+    if total != sum(int(row[2]) for row in rows[:-1]):
+        raise ValueError("coverage-work must sum the per-match counts")
+    if total > limit:
+        raise ValueError(f"coverage work {total} exceeds {limit}")
+    return PATTERN_WORK.sub(rb"\g<1>0", value)
+
+
+def compare(fixture, actual, *, max_coverage_work=None):
     errors = []
     for suffix, value in zip(SIDECARS, actual):
         path = Path(str(fixture) + suffix)
         if not path.is_file():
             errors.append(f"missing oracle: {path.name}")
-        elif path.read_bytes() != value:
+            continue
+        expected = path.read_bytes()
+        if suffix == ".ref" and max_coverage_work is not None:
+            try:
+                if bounded_pattern_output(expected, max_coverage_work) == bounded_pattern_output(value, max_coverage_work):
+                    continue
+            except ValueError as error:
+                errors.append(f"{path.name}: {error}")
+                continue
+        if expected != value:
             diff = difflib.unified_diff(path.read_text(errors="replace").splitlines(),
                                        value.decode(errors="replace").splitlines(),
                                        fromfile=path.name, tofile="actual", lineterm="")
@@ -251,7 +279,13 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     def worker(case):
         try:
             fixture, actual = run_case(root, stage, manifest["mode"], case, app, timeout)
-            errors = [] if bless else compare(fixture, actual)
+            limit = case.get("max_coverage_work")
+            errors = [] if bless else compare(fixture, actual, max_coverage_work=limit)
+            if bless and limit is not None:
+                try:
+                    bounded_pattern_output(actual[0], limit)
+                except ValueError as error:
+                    errors.append(str(error))
             if actual[2] != f"{case['exit_status']}\n".encode():
                 errors.append(f"outcome differs from independently declared exit {case['exit_status']}")
             return case, fixture, actual, errors

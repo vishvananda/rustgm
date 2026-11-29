@@ -347,30 +347,27 @@ impl Checker<'_> {
             return Ok(());
         }
         let decision = &self.facts.patterns.decisions[id as usize];
-        let (start, end, uninhabited) = (decision.start, decision.end, decision.uninhabited);
-        if !uninhabited {
-            for index in start..end {
-                let arm = &self.facts.patterns.arms[index as usize];
-                if !arm.useful {
-                    let key = arm.source;
-                    let offset = self
-                        .report
-                        .package
-                        .unit(key.file)
-                        .configured
-                        .ast
-                        .node(key.node)
-                        .span
-                        .start;
-                    self.facts.must_use_diagnostic(
-                        self.report,
-                        key,
-                        offset,
-                        0,
-                        crate::support::diagnostics::WarningCode::UnreachablePatterns,
-                        "unreachable pattern".into(),
-                    )?;
-                }
+        for index in decision.start..decision.end {
+            let arm = &self.facts.patterns.arms[index as usize];
+            if !arm.useful {
+                let key = arm.source;
+                let offset = self
+                    .report
+                    .package
+                    .unit(key.file)
+                    .configured
+                    .ast
+                    .node(key.node)
+                    .span
+                    .start;
+                self.facts.must_use_diagnostic(
+                    self.report,
+                    key,
+                    offset,
+                    0,
+                    crate::support::diagnostics::WarningCode::UnreachablePatterns,
+                    "unreachable pattern".into(),
+                )?;
             }
         }
         Ok(())
