@@ -261,8 +261,10 @@ class HarnessTests(unittest.TestCase):
             status = b"0\n"
             for suffix, value in zip((".ref", ".ref.stderr", ".ref.exit_status"), (reference, stderr, status)):
                 Path(str(fixture) + suffix).write_bytes(value)
-            self.assertEqual(compare(fixture, (faster, stderr, status), max_coverage_work=9), [])
-            self.assertTrue(compare(fixture, (faster, stderr, status)))
+            self.assertEqual(compare(fixture, (faster, stderr, status), pattern_output=True), [])
+            more_work = reference.replace(b"work=9", b"work=10")
+            self.assertEqual(compare(fixture, (more_work, stderr, status), pattern_output=True,
+                                     max_coverage_work=10), [])
             for stdout, err, code in (
                 (reference.replace(b"work=9", b"work=10"), stderr, status),
                 (faster.replace(b"coverage-work=5", b"coverage-work=9"), stderr, status),
@@ -272,7 +274,7 @@ class HarnessTests(unittest.TestCase):
                 (faster, stderr, b"1\n"),
             ):
                 with self.subTest(stdout=stdout, stderr=err, status=code):
-                    self.assertTrue(compare(fixture, (stdout, err, code), max_coverage_work=9))
+                    self.assertTrue(compare(fixture, (stdout, err, code), pattern_output=True))
 
     def fixture_root(self, name, cases):
         root = Path(name)

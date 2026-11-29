@@ -581,6 +581,11 @@ rejection (1). Exit 86, other statuses, signals and timeouts cannot be accepted
 as rejection. There is no keep-going success loophole: collect all failures but
 return failure if any fixture fails. Empty suites and missing oracles fail.
 
+Successful `--emit-patterns` fixtures in every assignment use the reference
+`coverage-work` total as a ceiling. A manifest may set a fixed ceiling with
+`max_coverage_work`. The observed total must equal the sum of the per-match
+work counters. All other output and the exit status are compared exactly.
+
 ```sh
 make test-pa1
 make -C pa1 test

@@ -205,7 +205,7 @@ def run_case(root, stage, mode, case, app, timeout, *, graph=None):
         return fixture, execute([*command, *graph.arguments, *source], data, timeout, cwd=root, env=env)
 
 
-def bounded_pattern_output(value, limit):
+def pattern_output_and_work(value):
     rows = list(PATTERN_WORK.finditer(value))
     if (not rows or not rows[-1][1].startswith(b"eof ")
             or any(not row[1].startswith(b"match ") for row in rows[:-1])):
@@ -213,12 +213,15 @@ def bounded_pattern_output(value, limit):
     total = int(rows[-1][2])
     if total != sum(int(row[2]) for row in rows[:-1]):
         raise ValueError("coverage-work must sum the per-match counts")
-    if total > limit:
-        raise ValueError(f"coverage work {total} exceeds {limit}")
-    return PATTERN_WORK.sub(rb"\g<1>0", value)
+    return PATTERN_WORK.sub(rb"\g<1>0", value), total
 
 
-def compare(fixture, actual, *, max_coverage_work=None):
+def check_work_ceiling(work, limit):
+    if limit is not None and work > limit:
+        raise ValueError(f"coverage work {work} exceeds {limit}")
+
+
+def compare(fixture, actual, *, pattern_output=False, max_coverage_work=None):
     errors = []
     for suffix, value in zip(SIDECARS, actual):
         path = Path(str(fixture) + suffix)
@@ -226,9 +229,14 @@ def compare(fixture, actual, *, max_coverage_work=None):
             errors.append(f"missing oracle: {path.name}")
             continue
         expected = path.read_bytes()
-        if suffix == ".ref" and max_coverage_work is not None:
+        if suffix == ".ref" and (pattern_output or max_coverage_work is not None):
             try:
-                if bounded_pattern_output(expected, max_coverage_work) == bounded_pattern_output(value, max_coverage_work):
+                expected_output, reference_work = pattern_output_and_work(expected)
+                actual_output, actual_work = pattern_output_and_work(value)
+                limit = reference_work if max_coverage_work is None else max_coverage_work
+                check_work_ceiling(reference_work, limit)
+                check_work_ceiling(actual_work, limit)
+                if expected_output == actual_output:
                     continue
             except ValueError as error:
                 errors.append(f"{path.name}: {error}")
@@ -279,11 +287,15 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     def worker(case):
         try:
             fixture, actual = run_case(root, stage, manifest["mode"], case, app, timeout)
+            mode = case.get("mode", manifest["mode"])
+            pattern_output = mode == "--emit-patterns" and case["exit_status"] == 0
             limit = case.get("max_coverage_work")
-            errors = [] if bless else compare(fixture, actual, max_coverage_work=limit)
-            if bless and limit is not None:
+            errors = [] if bless else compare(fixture, actual, pattern_output=pattern_output,
+                                               max_coverage_work=limit)
+            if bless and pattern_output and actual[2] == b"0\n":
                 try:
-                    bounded_pattern_output(actual[0], limit)
+                    _, work = pattern_output_and_work(actual[0])
+                    check_work_ceiling(work, limit)
                 except ValueError as error:
                     errors.append(str(error))
             if actual[2] != f"{case['exit_status']}\n".encode():
