@@ -54,15 +54,16 @@ Review links and commands from a fresh export. Every assignment's
 `README.md` is its student handout. `MAINTAINER.md` and fixture ownership notes
 stay in this repository. See the [handout review tracker](student-handout-review.md).
 
-Publish the qualified Linux x86-64 reference executable as a separate release
-asset. Pin its URL, archive and executable digests, source commit,
-target/profile, CPPGM commit and backend lock digest in a `reference.lock.json`
-shipped with the student tree. A student download command can check the source
-commit and backend lock digest against `export.json`, verify the bundle and
-binary before installation, and pass the executable to the test runner through
-`RUSTGM_TEST_APP`. Publish the student tree only after the asset is available
-and its downloaded executable passes the exported suites. Restrict publishing
-and repository credentials to the trusted release job for a qualified main
-revision. The local exporter creates the preview and receipt. The download
-command and publishing workflow need to be added when the student repository
-and reference release destination are set up.
+The [Export Assignments workflow](../.github/workflows/export-assignments.yml)
+runs after the source repository's successful main push checks. It can also
+run manually from main. Pull requests qualify the export and local archive
+without publication credentials. The release also runs PA37 against the
+maintainer sources using the packaged executable as stage zero.
+
+The workflow uploads the qualified Linux x86-64 reference executable to the
+`reference-binaries` release. The student tree's `reference.lock.json` pins
+the URL, both SHA-256 digests, source revision, build target and profile,
+CPPGM commit and backend lock digest. The release job tests the public download
+before pushing the student tree. Configure `ASSIGNMENTS_REPO_SSH_KEY` in the
+RustGM Actions secrets with a write deploy key scoped to `rustgm-assignments`.
+Students install the locked compiler with `make setup-reference`.

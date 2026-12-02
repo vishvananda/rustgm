@@ -3,12 +3,15 @@ CARGO ?= cargo
 CXX ?= c++
 export CARGO_TARGET_DIR := $(CURDIR)/obj/student
 
-.PHONY: all setup-backend setup-rust-src backend-example test-upstream inception
+.PHONY: all setup-backend setup-reference setup-rust-src backend-example test-upstream inception
 all:
 	$(CARGO) build --release --locked
 
 setup-backend:
 	$(PYTHON) scripts/setup_backend.py
+
+setup-reference:
+	$(PYTHON) scripts/setup_reference.py
 
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates

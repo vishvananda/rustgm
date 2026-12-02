@@ -7,8 +7,11 @@ and native backend during frontend development.
 
 This is the **solution repository**, following cppgm-extended's arrangement:
 `dev/` owns the implementation; `paN/` owns handouts, fixtures and committed
-text oracles. The student export will be a separate, deliberately incomplete
-repository with pinned reference tools. It has not been built yet.
+text oracles. The separate [student repository](https://github.com/vishvananda/rustgm-assignments)
+contains the assignment materials, starter code and pinned reference tools.
+
+RustGM code and original course materials are licensed under [Apache-2.0](LICENSE).
+See [NOTICE](NOTICE) for third-party terms and attribution.
 
 ## Current state
 

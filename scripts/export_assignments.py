@@ -15,13 +15,14 @@ from course import ROOT, SIDECARS, check_relative_path, load_cases
 import upstream
 
 PUBLIC_FILES = {
-    ".gitattributes", "LICENSE-APACHE", "LICENSE-MIT", "NOTICE", "rust-toolchain.toml",
+    ".gitattributes", "LICENSE", "NOTICE", "rust-toolchain.toml",
     "backend.lock.json", "backend.distribution.json",
     "shared/CPPGM-NOTICE", "shared/README.md", "shared/lowir.md",
     "third_party/rust/COPYRIGHT", "third_party/rust/LICENSE-APACHE", "third_party/rust/LICENSE-MIT",
     "third_party/rust-analyzer/LICENSE-APACHE", "third_party/rust-analyzer/LICENSE-MIT",
     "scripts/backend.py", "scripts/setup_backend.py", "scripts/native_links.py",
     "scripts/course.py", "scripts/case_inputs.py", "scripts/crate_graph.py", "scripts/upstream.py",
+    "scripts/setup_reference.py",
     "scripts/course_suites.py", "scripts/finite_contracts.py", "scripts/reference_batches.py",
     "scripts/storage.py", "scripts/storage_archives.py", "scripts/resource_locks.py",
     "scripts/resource_policy.py", "scripts/resource_runner.py",
