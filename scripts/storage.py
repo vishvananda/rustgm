@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GIB = 1024 ** 3
 CACHE_DIRS = {"rust", "audit-venv", "cleanup"}
 GENERATED_SUFFIXES = {".a", ".o", ".rlib", ".rmeta"}
+COURSE_OUTPUT_SUFFIXES = (".stdout", ".stderr", ".exit_status")
 
 
 def minimum_reserve():
@@ -128,6 +129,81 @@ def generated_files(obj, roots):
                 yield folder / name
 
 
+def passing_course_outputs(receipt):
+    try:
+        if receipt.is_symlink():
+            return set()
+        report = json.loads(receipt.read_text())
+    except (FileNotFoundError, ValueError):
+        return set()
+    if (not isinstance(report, dict) or report.get("bless") is not False
+            or report.get("keep_output") is True):
+        return set()
+    cases = report.get("cases")
+    if not isinstance(cases, list) or not cases:
+        return set()
+    outputs = set()
+    for case in cases:
+        if not isinstance(case, dict) or case.get("passed") is not True:
+            return set()
+        value = case.get("path")
+        if (not isinstance(value, str) or not value.startswith("tests/")
+                or any(part in {"", ".", ".."} for part in value.split("/"))):
+            return set()
+        outputs.update(f"{value}{suffix}" for suffix in COURSE_OUTPUT_SUFFIXES)
+    return outputs
+
+
+def prune_course_outputs(tests, outputs, *, apply):
+    pending = [(tests, "tests")]
+    count = 0
+    while pending:
+        folder, relative = pending.pop()
+        if (folder / ".keep-artifacts").exists():
+            continue
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                path = f"{relative}/{entry.name}"
+                if path in outputs and entry.is_file(follow_symlinks=False):
+                    if apply:
+                        try:
+                            os.unlink(entry.path)
+                        except FileNotFoundError:
+                            continue
+                    count += 1
+                elif entry.name != ".git" and entry.is_dir(follow_symlinks=False):
+                    pending.append((Path(entry.path), path))
+    return count
+
+
+def prune_test_evidence(root, *, apply=False):
+    """Remove sidecars from completed passing course runs, keeping the receipts."""
+    obj = root / "obj"
+    roots = cleanup_roots(root, [obj / "tests"])
+    if apply and roots and (active := active_artifacts(root)):
+        raise ValueError(f"RustGM build/test executables still running: {active}; cleanup refused")
+    files_removed = runs_pruned = 0
+    for start in roots:
+        for directory, dirs, files in os.walk(start):
+            run = Path(directory)
+            if not run.name.isdecimal():
+                dirs[:] = [name for name in dirs if not (run / name).is_symlink()
+                           and not (run / name / ".keep-artifacts").exists()]
+                continue
+            has_outputs = "tests" in dirs and "results.json" in files
+            dirs.clear()
+            if not has_outputs or (run / "tests").is_symlink():
+                continue
+            outputs = passing_course_outputs(run / "results.json")
+            if outputs:
+                count = prune_course_outputs(run / "tests", outputs, apply=apply)
+                files_removed += count
+                runs_pruned += bool(count)
+    print(f"{'Removed' if apply else 'Would remove'} {files_removed} test output files "
+          f"from {runs_pruned} passing runs; kept results.json receipts")
+    return files_removed
+
+
 def prune(root, *, apply=False, hours=0, build_cache=False, since=0, paths=()):
     active = active_artifacts(root)
     if active:
@@ -197,7 +273,7 @@ def prune(root, *, apply=False, hours=0, build_cache=False, since=0, paths=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "prune", "run"))
+    parser.add_argument("action", choices=("check", "prune", "prune-test-evidence", "run"))
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--build-cache", action="store_true")
     parser.add_argument("--no-prune", action="store_true", help="guard build/check commands without a post-run scan")
@@ -215,13 +291,21 @@ def main():
         parser.error("invalid arguments")
     if args.max_output_gib is not None and args.action != "run":
         parser.error("--max-output-gib requires run")
-    if args.prune_under and (args.action == "check" or args.no_prune or args.build_cache):
+    if args.prune_under and (args.action not in {"prune", "run"} or args.no_prune or args.build_cache):
         parser.error("--prune-under requires pruning without --no-prune or --build-cache")
+    if args.action == "prune-test-evidence" and (args.build_cache or args.no_prune or args.hours):
+        parser.error("prune-test-evidence accepts only --apply")
     try:
         if args.action == "check":
             check_space(ROOT, args.minimum_gib)
             return 0
+        if args.action == "prune-test-evidence" and not args.apply:
+            prune_test_evidence(ROOT)
+            return 0
         with exclusive(ROOT):
+            if args.action == "prune-test-evidence":
+                prune_test_evidence(ROOT, apply=True)
+                return 0
             cleanup_roots(ROOT, args.prune_under)
             if args.action == "prune":
                 prune(ROOT, apply=args.apply, hours=args.hours, build_cache=args.build_cache,

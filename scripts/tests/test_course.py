@@ -99,16 +99,22 @@ class HarnessTests(unittest.TestCase):
             evidence = Path("obj/current/course")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertTrue(run_stage(root, "pa1", app, bless=True))
+                self.assertTrue(run_stage(root, "pa1", app))
                 self.assertTrue(run_stage(root, "pa1", app, evidence_root=evidence))
                 self.assertFalse(run_stage(root, "pa1", [sys.executable, "-c", "print('changed')"],
                                            evidence_root=root / evidence))
+                self.assertFalse(run_stage(root, "pa1", [sys.executable, "-c", "print('changed')"]))
             runs = sorted((root / evidence / "pa1").iterdir())
             self.assertEqual(len(runs), 2)
             self.assertEqual((runs[0] / "tests/x.rs.stdout").read_bytes(), b"gold\n")
             self.assertEqual((runs[1] / "tests/x.rs.stdout").read_bytes(), b"changed\n")
             self.assertEqual((tests / "x.rs.ref").read_bytes(), b"gold\n")
             self.assertFalse(json.loads((runs[1] / "results.json").read_text())["cases"][0]["passed"])
-            self.assertEqual(len(list((root / "obj/tests/pa1").iterdir())), 1)
+            blessed, passed, failed = sorted((root / "obj/tests/pa1").iterdir())
+            self.assertEqual((blessed / "tests/x.rs.stdout").read_bytes(), b"gold\n")
+            self.assertEqual({path.name for path in passed.iterdir()}, {"results.json"})
+            self.assertTrue(json.loads((passed / "results.json").read_text())["cases"][0]["passed"])
+            self.assertEqual((failed / "tests/x.rs.stdout").read_bytes(), b"changed\n")
 
     def test_evidence_roots_reject_escapes_caches_and_symlinks(self):
         with tempfile.TemporaryDirectory() as name:

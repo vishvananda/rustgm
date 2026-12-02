@@ -565,9 +565,16 @@ the original preflight failure and 17.20 GiB of functional artifact cleanup.
 
 For a validation batch, pass `scripts/course.py --evidence-root obj/BATCH/course`
 and include that directory in the storage guard's `--prune-under` roots. This
-keeps the same fixture comparisons and complete receipts while avoiding a cleanup
-walk through historical course runs. The default remains `obj/tests`; custom
+keeps the same fixture comparisons and full per-case output while avoiding a
+cleanup walk through historical course runs. The default `obj/tests` stores a
+`results.json` receipt for every run, with per-case output for failures,
+reference generation, explicit case selections and pinned evidence. Custom
 evidence roots follow the storage guard's containment, cache and symlink rules.
+
+To preview removal of old per-case output from passing runs in `obj/tests`, run
+`python3 scripts/storage.py prune-test-evidence`. Add `--apply` to perform the
+cleanup. The command keeps the receipts, failed runs, reference generation runs
+and pinned evidence.
 
 ## Oracles
 

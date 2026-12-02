@@ -17,7 +17,7 @@ from case_inputs import source_bytes, support_files, validate as validate_inputs
 from crate_graph import candidate_graph, validate_source_profile
 from course_suites import check_publishers, discovery, run_released, shared_outputs, suite_paths
 import finite_contracts
-from storage import cleanup_roots
+from storage import COURSE_OUTPUT_SUFFIXES, cleanup_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 SIDECARS = (".ref", ".ref.stderr", ".ref.exit_status")
@@ -281,7 +281,8 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     if not artifact_root.is_absolute():
         artifact_root = root.resolve() / artifact_root
     # Use the same containment, cache and symlink rules as scoped cleanup.
-    cleanup_roots(root.resolve(), [artifact_root])
+    evidence_directory = artifact_root / paths.evidence
+    pinned = not cleanup_roots(root.resolve(), [evidence_directory])
     results = []
 
     def worker(case):
@@ -306,19 +307,22 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(worker, cases))
-    artifacts = artifact_root / paths.evidence / str(time.time_ns())
+    passed = sum(not errors for _, _, _, errors in results)
+    keep_output = bless or evidence_root is not None or case_paths is not None or pinned
+    artifacts = evidence_directory / str(time.time_ns())
     artifacts.mkdir(parents=True)
-    for case, _, actual, _ in results:
-        if actual is not None:
-            destination = artifacts / case["path"]
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            for suffix, value in zip((".stdout", ".stderr", ".exit_status"), actual):
-                Path(str(destination) + suffix).write_bytes(value)
+    if keep_output or passed != len(cases):
+        for case, _, actual, _ in results:
+            if actual is not None:
+                destination = artifacts / case["path"]
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                for suffix, value in zip(COURSE_OUTPUT_SUFFIXES, actual):
+                    Path(str(destination) + suffix).write_bytes(value)
     (artifacts / "results.json").write_text(json.dumps({"stage": stage, **paths.identity, "cwd": str(root.resolve()), "command": [*app, manifest["mode"], "--edition=2024"],
-        "bless": bless, "cases": [{"path": case["path"], "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"), "args": case.get("args", []), "environment": case.get("environment", {}), "passed": not errors, "errors": errors}
+        "bless": bless, "keep_output": keep_output, "cases": [{"path": case["path"], "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"), "args": case.get("args", []), "environment": case.get("environment", {}), "passed": not errors, "errors": errors}
                                    for case, _, _, errors in results]}, indent=2) + "\n")
     # Check every independent expected outcome before changing any reference.
-    if bless and not any(errors for _, _, _, errors in results):
+    if bless and passed == len(cases):
         if unit is not None:
             shared_outputs(root, stage, results)
         source_hashes = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -351,10 +355,7 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
                     for suffix, value in zip(SIDECARS, actual)} for case, _, actual, _ in results}
             paths.reference.parent.mkdir(parents=True, exist_ok=True)
             paths.reference.write_text(json.dumps(receipt, indent=2) + "\n")
-    passed = 0
     for case, _, _, errors in results:
-        if not errors:
-            passed += 1
         print(f"{stage}/{case['path']}: {'FAIL (0/1)' if errors else 'PASS (1/1)'}")
         for error in errors:
             print(error)
@@ -374,7 +375,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
     parser.add_argument("--timeout", type=float, default=10)
     parser.add_argument("--evidence-root", type=Path,
-                        help="store run evidence under this directory inside obj (default: obj/tests)")
+                        help="retain full output under this directory inside obj (default: obj/tests)")
     args = parser.parse_args()
     if args.jobs < 1 or args.timeout <= 0:
         parser.error("jobs and timeout must be positive")

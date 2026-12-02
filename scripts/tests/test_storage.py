@@ -1,6 +1,7 @@
 """Artifact pruning must preserve evidence, pins, caches and paths outside obj."""
 from contextlib import redirect_stdout
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -9,10 +10,45 @@ import time
 import unittest
 from unittest.mock import patch
 
-from storage import check_space, exclusive, main, minimum_reserve, prune
+from storage import check_space, exclusive, main, minimum_reserve, prune, prune_test_evidence
 
 
 class StorageTests(unittest.TestCase):
+    def test_test_evidence_prune_only_removes_passing_course_sidecars(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            evidence = root / "obj/tests/pa1"
+            passing = {"bless": False, "cases": [{"path": "tests/x.rs", "passed": True}]}
+
+            def run(folder, report):
+                (folder / "tests").mkdir(parents=True)
+                for suffix in (".stdout", ".stderr", ".exit_status", ".rs"):
+                    (folder / f"tests/x.rs{suffix}").touch()
+                if report is not None:
+                    (folder / "results.json").write_text(json.dumps(report))
+                return folder / "tests/x.rs.stdout"
+
+            passing_output = run(evidence / "100", passing)
+            failure = run(evidence / "101", passing | {"cases": [{"path": "tests/x.rs", "passed": False}]})
+            blessed = run(evidence / "102", passing | {"bless": True})
+            pinned = run(evidence / "103", passing)
+            (evidence / "103/tests/.keep-artifacts").touch()
+            explicit = run(evidence / "104", passing | {"keep_output": True})
+            incomplete = run(evidence / "105", None)
+            custom = run(root / "obj/custom/pa1/106", passing)
+            outside = run(root / "outside", passing)
+            (evidence / "107").symlink_to(outside.parent.parent, target_is_directory=True)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(prune_test_evidence(root), 3)
+                self.assertTrue(passing_output.exists())
+                self.assertEqual(prune_test_evidence(root, apply=True), 3)
+                self.assertEqual(prune_test_evidence(root, apply=True), 0)
+            self.assertFalse(passing_output.exists())
+            self.assertTrue((evidence / "100/results.json").is_file())
+            for kept in (failure, blessed, pinned, explicit, incomplete, custom, outside,
+                         evidence / "100/tests/x.rs.rs"):
+                self.assertTrue(kept.is_file(), kept)
+
     def test_reserve_defaults_and_explicit_override(self):
         for environment, expected in (({}, 40), ({"GITHUB_ACTIONS": "true"}, 8),
                                       ({"GITHUB_ACTIONS": "false"}, 40),
