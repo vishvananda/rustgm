@@ -4,10 +4,13 @@
 //! The host speaks only the protocol in `expand::procedural::codec`. The
 //! compilation answers every callback from its own lexer and span table, so a
 //! macro never sees compiler state beyond the spans it was given.
-use super::{
+use super::super::{
     Body, Definition, Engine, Error, ExpansionId, FileId, Location, ModuleId, Scope, Sources,
     SyntaxContextId, Transparency, Visit,
-    procedural_trees::{self, SpanRow},
+};
+use super::{
+    lexing, reentry,
+    trees::{self, SpanRow},
 };
 use crate::{
     expand::{
@@ -15,12 +18,10 @@ use crate::{
         macros::input::Input,
         procedural::{
             EntryKind,
-            codec::{self, Bound, Reader, Tree, Writer, call, notify, tag},
-            literals,
+            codec::{self, Bound, Reader, Spaced, Writer, call, notify, tag},
         },
         stream::Stream,
     },
-    lex::{Lexer, token::Kind},
     syntax::token_tree::Span,
 };
 
@@ -30,7 +31,7 @@ const MAX_CALLBACKS: usize = 1 << 20;
 impl<S: Sources> Engine<'_, S> {
     /// Bind each procedural-macro crate the session names, and make one
     /// definition per entry.
-    pub(super) fn import_procedural(&mut self) -> Result<(), Error> {
+    pub(in crate::resolve::expansion) fn import_procedural(&mut self) -> Result<(), Error> {
         let config = self.config;
         for (krate, named) in config.procedural_crates().iter().enumerate() {
             let entries = self.paths.procedural_crate(
@@ -76,7 +77,7 @@ impl<S: Sources> Engine<'_, S> {
 
     /// Run a bang entry on the call's input; the output stream as the
     /// expansion `context` introduces it.
-    pub(super) fn run_procedural(
+    pub(in crate::resolve::expansion) fn run_procedural(
         &mut self,
         visit: Visit,
         file: FileId,
@@ -90,7 +91,7 @@ impl<S: Sources> Engine<'_, S> {
         let package = &self.loader.package;
         let original = package.unit(file).configured.ast.node(visit.node).span;
         let at = |message: &str| Error::at(file, original.start, message);
-        let call_site = super::super::unit::contexts::callee(&package.units, file, visit.node)?;
+        let call_site = crate::resolve::unit::contexts::callee(&package.units, file, visit.node)?;
         let edition = Some(self.definitions[definition].edition);
         let location = Location {
             file,
@@ -117,16 +118,16 @@ impl<S: Sources> Engine<'_, S> {
                     location,
                     context,
                     edition,
+                    crate_root: None,
                 })
                 .map_err(at)?;
         }
-        let trees = procedural_trees::input(
+        let converted = trees::invocation(
             &self.loader.package,
             &self.captures,
             &mut self.procedural_spans,
             file,
             &input.tokens,
-            0,
         )?;
         let mut frame = Writer::new(tag::EXPAND);
         frame.word(u32::try_from(entry).map_err(|_| at("entry index overflows"))?);
@@ -134,11 +135,22 @@ impl<S: Sources> Engine<'_, S> {
         for span in globals {
             frame.word(span);
         }
-        frame.stream(&trees).map_err(at)?;
+        frame.stream(&converted.trees).map_err(at)?;
         let frame = frame.finish().map_err(at)?;
         self.send(krate, &frame).map_err(|message| at(&message))?;
         let output = self.exchange(krate, globals[1], file, original)?;
-        procedural_trees::output(&output, &self.procedural_spans, context).map_err(at)
+        let mut stream = reentry::output(
+            &output,
+            &self.procedural_spans,
+            context,
+            &converted.captures,
+            &self.loader.package,
+        )
+        .map_err(at)?;
+        self.captures
+            .forward(&mut stream)
+            .map_err(|e| Error::at(file, original.start, e.message))?;
+        Ok(stream)
     }
 
     fn send(&mut self, krate: usize, frame: &[u8]) -> Result<(), String> {
@@ -155,7 +167,7 @@ impl<S: Sources> Engine<'_, S> {
         call_site: u32,
         file: FileId,
         original: Span,
-    ) -> Result<Vec<Tree>, Error> {
+    ) -> Result<Vec<Spaced>, Error> {
         let at = |message: &str| Error::at(file, original.start, message);
         let config = self.config;
         let name = &config.procedural_crates()[krate].interface.crate_name;
@@ -244,36 +256,50 @@ impl<S: Sources> Engine<'_, S> {
         let mut reply = Writer::new(tag::REPLY);
         let method = request.byte()?;
         match method {
-            call::FROM_STR | call::LITERAL_FROM_STR | call::IDENT => {
+            call::FROM_STR => {
                 let text = request.text()?;
-                match lex_callback(method, &text, call_site) {
+                match lexing::stream(&text, call_site) {
                     Ok(trees) => {
                         reply.flag(false);
-                        match (method, trees.as_slice()) {
-                            (call::FROM_STR, _) => reply.stream(&trees)?,
-                            (call::LITERAL_FROM_STR, [Tree::Literal(literal)]) => {
-                                reply.literal(literal)?;
-                            }
-                            (call::IDENT, [Tree::Ident { symbol, .. }]) => reply.text(symbol)?,
-                            _ => return Err("callback produced the wrong tree"),
-                        }
+                        reply.stream(&trees)?;
                     }
                     Err(message) => {
                         reply.flag(true);
-                        if method != call::IDENT {
-                            reply.text(message)?;
-                        }
+                        reply.text(message)?;
                     }
+                }
+            }
+            call::LITERAL_FROM_STR => {
+                let text = request.text()?;
+                match lexing::literal(&text, call_site) {
+                    Ok(literal) => {
+                        reply.flag(false);
+                        reply.literal(&literal)?;
+                    }
+                    Err(message) => {
+                        reply.flag(true);
+                        reply.text(message)?;
+                    }
+                }
+            }
+            call::IDENT => {
+                let text = request.text()?;
+                match lexing::identifier(&text) {
+                    Some(symbol) => {
+                        reply.flag(false);
+                        reply.text(&symbol)?;
+                    }
+                    None => reply.flag(true),
                 }
             }
             call::TO_STRING => {
                 let trees = request.stream()?;
-                reply.text(&print(&trees))?;
+                reply.text(&reentry::print(&trees, &self.procedural_spans)?)?;
             }
             call::JOIN | call::RESOLVED_AT => {
                 let (first, second) = (request.word()?, request.word()?);
                 if method == call::JOIN {
-                    let joined = procedural_trees::join(&mut self.procedural_spans, first, second)?;
+                    let joined = trees::join(&mut self.procedural_spans, first, second)?;
                     reply.optional_span(Some(joined));
                 } else {
                     let (row, at) = (
@@ -413,33 +439,6 @@ impl<S: Sources> Engine<'_, S> {
     }
 }
 
-/// Trees for `from_str`, `literal_from_str` and ident validation; every
-/// tree takes the call site's span, as rustc gives them.
-fn lex_callback(method: u8, text: &str, call_site: u32) -> Result<Vec<Tree>, &'static str> {
-    let mut trees = lex(text, call_site)?;
-    match method {
-        call::LITERAL_FROM_STR => {
-            if let [Tree::Punct { ch: b'-', .. }, Tree::Literal(literal)] = trees.as_mut_slice()
-                && matches!(
-                    literal.kind,
-                    codec::LiteralKind::Integer | codec::LiteralKind::Float
-                )
-            {
-                literal.symbol.insert(0, '-');
-                trees.remove(0);
-            }
-            if matches!(trees.as_slice(), [Tree::Literal(_)]) {
-                Ok(trees)
-            } else {
-                Err("cannot parse string into literal")
-            }
-        }
-        call::IDENT if matches!(trees.as_slice(), [Tree::Ident { raw: false, .. }]) => Ok(trees),
-        call::IDENT => Err("invalid identifier"),
-        _ => Ok(trees),
-    }
-}
-
 fn panicked(file: FileId, original: Span, message: Option<&str>) -> Error {
     Error::at(
         file,
@@ -451,153 +450,43 @@ fn panicked(file: FileId, original: Span, message: Option<&str>) -> Error {
     )
 }
 
-/// The physical source location a span stands for, through expansion origins.
-fn physical(package: &super::Package, mut location: Location) -> Option<Location> {
+/// The physical source location a span stands for, through expansion
+/// origins. Within a copied token of unchanged length a span keeps its
+/// offsets, so one character of an operator maps to that character; an
+/// empty span at a token's end stays at that end.
+fn physical(package: &super::super::Package, mut location: Location) -> Option<Location> {
     for _ in 0..64 {
-        if (location.span.start as usize) < package.unit(location.file).source.physical_len() {
+        let Span { start, end } = location.span;
+        if (end as usize) <= package.unit(location.file).source.physical_len() {
             return Some(location);
         }
-        let origin = package.origin(location.file, location.span.start)?;
-        location = origin.original;
+        let origin = package.origin(location.file, start).or_else(|| {
+            (start == end)
+                .then(|| start.checked_sub(1))
+                .flatten()
+                .and_then(|probe| package.origin(location.file, probe))
+        })?;
+        let (generated, original) = (origin.generated, origin.original);
+        let same = generated.end - generated.start == original.span.end - original.span.start;
+        // Otherwise a span covers the whole original, and an empty one sits
+        // at the end it is nearer.
+        let map = |offset: u32, closing: bool| {
+            if same {
+                original.span.start + offset.clamp(generated.start, generated.end) - generated.start
+            } else if closing {
+                original.span.end
+            } else {
+                original.span.start
+            }
+        };
+        let at_end = start == end && start >= generated.end;
+        location = Location {
+            file: original.file,
+            span: Span {
+                start: map(start, at_end),
+                end: map(end, start != end || at_end),
+            },
+        };
     }
     None
-}
-
-/// Lex a string into bridge trees, every one at `span`.
-fn lex(text: &str, span: u32) -> Result<Vec<Tree>, &'static str> {
-    let mut lexer = Lexer::new(text).map_err(|e| e.message)?;
-    let mut stack: Vec<(codec::Delimiter, Vec<Tree>)> = Vec::new();
-    let mut trees = Vec::new();
-    let mut tokens = Vec::new();
-    while let Some(token) = lexer.next_token().map_err(|e| e.message)? {
-        tokens.push(token);
-    }
-    for (index, token) in tokens.iter().enumerate() {
-        let spelling = &text[token.start as usize..token.end as usize];
-        let out = stack.last_mut().map_or(&mut trees, |(_, trees)| trees);
-        match token.kind {
-            Kind::Whitespace | Kind::LineComment | Kind::BlockComment => {}
-            Kind::OuterLineDoc | Kind::InnerLineDoc | Kind::OuterBlockDoc | Kind::InnerBlockDoc => {
-                return Err("doc comments in `from_str` are not implemented");
-            }
-            Kind::Punctuation(punctuation) => {
-                use crate::lex::token::Punctuation as P;
-                let delimiter = match punctuation {
-                    P::OpenParen | P::CloseParen => Some(codec::Delimiter::Parenthesis),
-                    P::OpenBrace | P::CloseBrace => Some(codec::Delimiter::Brace),
-                    P::OpenBracket | P::CloseBracket => Some(codec::Delimiter::Bracket),
-                    _ => None,
-                };
-                match (delimiter, punctuation) {
-                    (Some(delimiter), P::OpenParen | P::OpenBrace | P::OpenBracket) => {
-                        stack.push((delimiter, Vec::new()));
-                    }
-                    (Some(delimiter), _) => {
-                        let (open, stream) = stack.pop().ok_or("unbalanced delimiter")?;
-                        if open != delimiter {
-                            return Err("mismatched delimiter");
-                        }
-                        stack
-                            .last_mut()
-                            .map_or(&mut trees, |(_, trees)| trees)
-                            .push(Tree::Group(codec::Group {
-                                delimiter,
-                                open: span,
-                                close: span,
-                                entire: span,
-                                stream,
-                            }));
-                    }
-                    (None, _) => {
-                        let next_punct = tokens.get(index + 1).is_some_and(|next| {
-                            next.start == token.end && matches!(next.kind, Kind::Punctuation(_))
-                        });
-                        let count = spelling.len();
-                        for (position, ch) in spelling.bytes().enumerate() {
-                            out.push(Tree::Punct {
-                                ch,
-                                joint: position + 1 < count || next_punct,
-                                span,
-                            });
-                        }
-                    }
-                }
-            }
-            Kind::Identifier | Kind::RawIdentifier => out.push(Tree::Ident {
-                symbol: spelling.trim_start_matches("r#").to_owned(),
-                raw: token.kind == Kind::RawIdentifier,
-                span,
-            }),
-            Kind::Lifetime | Kind::RawLifetime => {
-                let name = &spelling[1..];
-                out.push(Tree::Punct {
-                    ch: b'\'',
-                    joint: true,
-                    span,
-                });
-                out.push(Tree::Ident {
-                    symbol: name.trim_start_matches("r#").to_owned(),
-                    raw: name.starts_with("r#"),
-                    span,
-                });
-            }
-            kind => {
-                let (kind, symbol, suffix) =
-                    literals::parts(kind, spelling).ok_or("token has no bridge form")?;
-                out.push(Tree::Literal(codec::Literal {
-                    kind,
-                    symbol: symbol.to_owned(),
-                    suffix: suffix.map(str::to_owned),
-                    span,
-                }));
-            }
-        }
-    }
-    if stack.is_empty() {
-        Ok(trees)
-    } else {
-        Err("unclosed delimiter")
-    }
-}
-
-/// Trees as source text: one space between tokens, none after joint
-/// punctuation.
-fn print(trees: &[Tree]) -> String {
-    let mut text = String::new();
-    print_into(trees, &mut text);
-    text
-}
-
-fn print_into(trees: &[Tree], text: &mut String) {
-    let mut space = false;
-    for tree in trees {
-        if space {
-            text.push(' ');
-        }
-        space = true;
-        match tree {
-            Tree::Group(group) => {
-                let (open, close) = match group.delimiter {
-                    codec::Delimiter::Parenthesis => ("(", ")"),
-                    codec::Delimiter::Brace => ("{ ", " }"),
-                    codec::Delimiter::Bracket => ("[", "]"),
-                    codec::Delimiter::None => ("", ""),
-                };
-                text.push_str(open);
-                print_into(&group.stream, text);
-                text.push_str(close);
-            }
-            Tree::Punct { ch, joint, .. } => {
-                text.push(char::from(*ch));
-                space = !joint;
-            }
-            Tree::Ident { symbol, raw, .. } => {
-                if *raw {
-                    text.push_str("r#");
-                }
-                text.push_str(symbol);
-            }
-            Tree::Literal(literal) => text.push_str(&literals::spelling(literal)),
-        }
-    }
 }

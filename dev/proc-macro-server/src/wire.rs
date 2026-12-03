@@ -14,52 +14,16 @@
 //!   - ident (2): symbol, raw byte, span
 //!   - literal (3): kind byte, raw hash count byte, symbol, optional suffix,
 //!     span
+//!
+//!   and then its spacing: a flags byte, followed by a `u32` capture when
+//!   [`spacing::CAPTURE`] is set.
 //! - A span is a `u32` handle into the compilation's span table.
 use std::io::{self, Read, Write};
 
 use proc_macro::Delimiter;
 use proc_macro::bridge::{DelimSpan, Group, Ident, LitKind, Literal, Punct, TokenTree};
 
-/// The protocol version, sent in the host's greeting.
-pub const VERSION: u32 = 1;
-/// The largest payload either side accepts.
-pub const MAX_FRAME: usize = 64 << 20;
-/// The deepest group nesting either side decodes.
-pub const MAX_DEPTH: usize = 1024;
-
-/// Payload tags.
-pub mod tag {
-    /// Compilation: run one entry.
-    pub const EXPAND: u8 = 0x01;
-    /// Compilation: the answer to the host's last callback.
-    pub const REPLY: u8 = 0x02;
-    /// Compilation: exit cleanly.
-    pub const SHUTDOWN: u8 = 0x03;
-    /// Host: version, identity key and entry count.
-    pub const HELLO: u8 = 0x10;
-    /// Host: a callback, answered by one `REPLY`.
-    pub const CALL: u8 = 0x11;
-    /// Host: a diagnostic or a tracked input, which has no answer.
-    pub const NOTIFY: u8 = 0x12;
-    /// Host: the entry's output stream.
-    pub const RESULT: u8 = 0x13;
-    /// Host: the entry panicked; the host aborts after this frame.
-    pub const PANIC: u8 = 0x14;
-}
-
-/// The kind of an expansion request, as the interface records it.
-pub mod kind {
-    pub const BANG: u8 = 0;
-    pub const ATTRIBUTE: u8 = 1;
-    pub const DERIVE: u8 = 2;
-}
-
-/// Notification kinds.
-pub mod notify {
-    pub const DIAGNOSTIC: u8 = 0;
-    pub const ENVIRONMENT: u8 = 1;
-    pub const PATH: u8 = 2;
-}
+pub use crate::protocol::{MAX_DEPTH, MAX_FRAME, VERSION, kind, notify, spacing, tag};
 
 /// Span handles, as the bridge's server sees them.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -69,9 +33,41 @@ pub struct Span(pub u32);
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Symbol(pub String);
 
-/// One token stream.
+/// One token stream. Each tree keeps the spacing rustc's streams record,
+/// until the macro takes the stream apart into trees.
 #[derive(Clone, Default)]
-pub struct Stream(pub Vec<Tree>);
+pub struct Stream(pub Vec<Spaced>);
+
+/// What rustc's streams record about a tree and the bridge's trees do not
+/// show: the compilation's `codec::Spacing`, which the host only carries.
+#[derive(Clone, Copy, Default)]
+pub struct Spacing {
+    /// The [`spacing`] flags.
+    pub flags: u8,
+    /// The capture a delimiter-free group stands for.
+    pub capture: Option<u32>,
+}
+
+/// A tree and its spacing.
+#[derive(Clone)]
+pub struct Spaced {
+    pub tree: Tree,
+    pub spacing: Spacing,
+}
+impl Spaced {
+    /// A tree the macro built, which rustc's server gives `Alone` spacing
+    /// unless it is joint punctuation.
+    pub fn new(tree: Tree) -> Self {
+        let joint = matches!(&tree, TokenTree::Punct(punct) if punct.joint);
+        Self {
+            tree,
+            spacing: Spacing {
+                flags: if joint { spacing::JOINT } else { 0 },
+                capture: None,
+            },
+        }
+    }
+}
 
 pub type Tree = TokenTree<Stream, Span, Symbol>;
 
@@ -123,8 +119,16 @@ impl Writer {
     }
     pub fn stream(&mut self, stream: &Stream) -> io::Result<()> {
         self.word(length(stream.0.len())?);
-        for tree in &stream.0 {
-            self.tree(tree)?;
+        for spaced in &stream.0 {
+            self.tree(&spaced.tree)?;
+            let Spacing { flags, capture } = spaced.spacing;
+            match capture {
+                Some(capture) => {
+                    self.byte(flags | spacing::CAPTURE);
+                    self.word(capture);
+                }
+                None => self.byte(flags & !spacing::CAPTURE),
+            }
         }
         Ok(())
     }
@@ -272,7 +276,20 @@ impl Reader {
         let count = self.count()?;
         let mut trees = Vec::with_capacity(count);
         for _ in 0..count {
-            trees.push(self.tree(depth)?);
+            let tree = self.tree(depth)?;
+            let flags = self.byte()?;
+            if flags & !spacing::ALL != 0 {
+                return Err(invalid("unknown spacing flag"));
+            }
+            let capture = if flags & spacing::CAPTURE == 0 {
+                None
+            } else {
+                Some(self.word()?)
+            };
+            trees.push(Spaced {
+                tree,
+                spacing: Spacing { flags, capture },
+            });
         }
         Ok(Stream(trees))
     }

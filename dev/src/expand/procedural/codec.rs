@@ -14,72 +14,14 @@
 //!   - ident (2): symbol, raw byte, span
 //!   - literal (3): kind byte, raw hash count byte, symbol, optional suffix,
 //!     span
+//!
+//!   and then its spacing: a flags byte, followed by a `u32` capture when
+//!   [`spacing::CAPTURE`] is set.
 //! - A span is a `u32` handle into the compilation's span table.
 //!
 //! This module only encodes and decodes; the driver moves the bytes.
 
-/// The protocol version the host sends in its greeting.
-pub const VERSION: u32 = 1;
-/// The largest payload either side accepts.
-pub const MAX_FRAME: usize = 64 << 20;
-/// The deepest group nesting either side decodes.
-pub const MAX_DEPTH: usize = 1024;
-
-/// Payload tags.
-pub mod tag {
-    /// Compilation: run one entry.
-    pub const EXPAND: u8 = 0x01;
-    /// Compilation: the answer to the host's last callback.
-    pub const REPLY: u8 = 0x02;
-    /// Compilation: exit cleanly.
-    pub const SHUTDOWN: u8 = 0x03;
-    /// Host: version, identity key and entry count.
-    pub const HELLO: u8 = 0x10;
-    /// Host: a callback, answered by one `REPLY`.
-    pub const CALL: u8 = 0x11;
-    /// Host: a diagnostic or a tracked input, which has no answer.
-    pub const NOTIFY: u8 = 0x12;
-    /// Host: the entry's output stream.
-    pub const RESULT: u8 = 0x13;
-    /// Host: the entry panicked; the host aborts after this frame.
-    pub const PANIC: u8 = 0x14;
-}
-
-/// The kind of an expansion request.
-pub mod kind {
-    pub const BANG: u8 = 0;
-    pub const ATTRIBUTE: u8 = 1;
-    pub const DERIVE: u8 = 2;
-}
-
-/// Notification kinds.
-pub mod notify {
-    pub const DIAGNOSTIC: u8 = 0;
-    pub const ENVIRONMENT: u8 = 1;
-    pub const PATH: u8 = 2;
-}
-
-/// Callback methods.
-pub mod call {
-    pub const FROM_STR: u8 = 0;
-    pub const TO_STRING: u8 = 1;
-    pub const LITERAL_FROM_STR: u8 = 2;
-    pub const IDENT: u8 = 3;
-    pub const DEBUG: u8 = 4;
-    pub const PARENT: u8 = 5;
-    pub const SOURCE: u8 = 6;
-    pub const BYTE_RANGE: u8 = 7;
-    pub const START: u8 = 8;
-    pub const END: u8 = 9;
-    pub const LINE: u8 = 10;
-    pub const COLUMN: u8 = 11;
-    pub const FILE: u8 = 12;
-    pub const LOCAL_FILE: u8 = 13;
-    pub const JOIN: u8 = 14;
-    pub const SUBSPAN: u8 = 15;
-    pub const RESOLVED_AT: u8 = 16;
-    pub const SOURCE_TEXT: u8 = 17;
-}
+pub use super::protocol::{MAX_DEPTH, MAX_FRAME, VERSION, call, kind, notify, spacing, tag};
 
 /// A group's delimiter, `None` included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,7 +63,54 @@ pub struct Group {
     pub open: u32,
     pub close: u32,
     pub entire: u32,
-    pub stream: Vec<Tree>,
+    pub stream: Vec<Spaced>,
+}
+
+/// What rustc's token streams record about a tree and the bridge's trees do
+/// not show. The host keeps it while a stream stays whole and drops it when
+/// the macro takes the stream apart, as rustc's server does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Spacing {
+    /// The next tree followed with no space: rustc's `Joint` or
+    /// `JointHidden`. A joint `Punct` is always joint here too.
+    pub joint: bool,
+    /// A group's first tree followed its opening delimiter with no space.
+    pub open: bool,
+    /// The capture a delimiter-free group stands for: a `macro_rules` fragment,
+    /// which rustc keeps as an invisible group of its own kind.
+    pub capture: Option<u32>,
+    /// This `#` begins a doc comment of this form, which continues with an
+    /// optional `!` and a bracket group, as rustc's server presents a
+    /// `DocComment`.
+    pub doc: Option<Comment>,
+}
+
+/// A doc comment's form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Comment {
+    Line,
+    Block,
+}
+
+/// A tree with its spacing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spaced {
+    pub tree: Tree,
+    pub spacing: Spacing,
+}
+impl Spaced {
+    /// A tree the macro built: only joint punctuation is joint.
+    #[must_use]
+    pub fn new(tree: Tree) -> Self {
+        let joint = matches!(tree, Tree::Punct { joint: true, .. });
+        Self {
+            tree,
+            spacing: Spacing {
+                joint,
+                ..Spacing::default()
+            },
+        }
+    }
 }
 
 /// One token tree of the bridge's model.
@@ -222,10 +211,26 @@ impl Writer {
     }
     /// # Errors
     /// Rejects a stream longer than the protocol's lengths.
-    pub fn stream(&mut self, stream: &[Tree]) -> Result<()> {
+    pub fn stream(&mut self, stream: &[Spaced]) -> Result<()> {
         self.word(length(stream.len())?);
-        for tree in stream {
-            self.tree(tree)?;
+        for spaced in stream {
+            self.tree(&spaced.tree)?;
+            let flags = [
+                (spaced.spacing.joint, spacing::JOINT),
+                (spaced.spacing.open, spacing::OPEN),
+                (spaced.spacing.capture.is_some(), spacing::CAPTURE),
+                (spaced.spacing.doc.is_some(), spacing::DOC),
+                (spaced.spacing.doc == Some(Comment::Block), spacing::BLOCK),
+            ];
+            self.byte(
+                flags
+                    .iter()
+                    .filter(|(set, _)| *set)
+                    .fold(0, |byte, (_, bit)| byte | bit),
+            );
+            if let Some(capture) = spaced.spacing.capture {
+                self.word(capture);
+            }
         }
         Ok(())
     }
@@ -387,17 +392,57 @@ impl<'a> Reader<'a> {
     }
     /// # Errors
     /// Rejects a malformed stream.
-    pub fn stream(&mut self) -> Result<Vec<Tree>> {
+    pub fn stream(&mut self) -> Result<Vec<Spaced>> {
         self.nested(0)
     }
-    fn nested(&mut self, depth: usize) -> Result<Vec<Tree>> {
+    fn nested(&mut self, depth: usize) -> Result<Vec<Spaced>> {
         if depth > MAX_DEPTH {
             return Err("groups nest deeper than the protocol limit");
         }
         let count = self.count()?;
         let mut trees = Vec::with_capacity(count);
         for _ in 0..count {
-            trees.push(self.tree(depth)?);
+            let tree = self.tree(depth)?;
+            let flags = self.byte()?;
+            if flags & !spacing::ALL != 0 {
+                return Err("unknown spacing flag");
+            }
+            let capture = if flags & spacing::CAPTURE == 0 {
+                None
+            } else {
+                Some(self.word()?)
+            };
+            let group = matches!(tree, Tree::Group(_));
+            let invisible = matches!(
+                tree,
+                Tree::Group(Group {
+                    delimiter: Delimiter::None,
+                    ..
+                })
+            );
+            let doc = match (flags & spacing::DOC != 0, flags & spacing::BLOCK != 0) {
+                (false, false) => None,
+                (true, false) => Some(Comment::Line),
+                (true, true) => Some(Comment::Block),
+                (false, true) => return Err("block spacing flag without a doc comment"),
+            };
+            if (flags & spacing::OPEN != 0 && !group)
+                || (capture.is_some() && !invisible)
+                || (doc.is_some() && !matches!(tree, Tree::Punct { ch: b'#', .. }))
+            {
+                return Err("spacing flag on the wrong tree");
+            }
+            let joint =
+                flags & spacing::JOINT != 0 || matches!(tree, Tree::Punct { joint: true, .. });
+            trees.push(Spaced {
+                tree,
+                spacing: Spacing {
+                    joint,
+                    open: flags & spacing::OPEN != 0,
+                    capture,
+                    doc,
+                },
+            });
         }
         Ok(trees)
     }

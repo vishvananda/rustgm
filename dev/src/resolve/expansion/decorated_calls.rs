@@ -162,9 +162,9 @@ impl<S: Sources> Engine<'_, S> {
                 continue;
             }
             match self.procedural_attribute(visit, key, index, name)? {
-                super::procedural_entries::Claim::Other => {}
-                super::procedural_entries::Claim::Seen => continue,
-                super::procedural_entries::Claim::New(candidate) => {
+                super::procedural::entries::Claim::Other => {}
+                super::procedural::entries::Claim::Seen => continue,
+                super::procedural::entries::Claim::New(candidate) => {
                     self.procedural.push(candidate);
                     continue;
                 }

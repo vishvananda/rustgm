@@ -8,6 +8,7 @@ pub mod codec;
 pub mod harness;
 pub mod interface;
 pub mod literals;
+pub mod protocol;
 
 use crate::support::edition::Edition;
 

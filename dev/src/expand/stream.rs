@@ -331,6 +331,39 @@ impl Stream {
         last.joint = Some(joint);
         Ok(span)
     }
+    /// A capture a procedural macro returned whole: the invocation's own
+    /// handle, forwarded as `macro_rules` output forwards one. The registry
+    /// resolves it when the stream is forwarded.
+    ///
+    /// # Errors
+    /// Rejects arena overflow.
+    pub(crate) fn procedural_capture(
+        &mut self,
+        capture: u32,
+        spelling: &str,
+        original: Location,
+        joint: bool,
+    ) -> Result<Span, LexError> {
+        let local = Kind::interpolated(
+            u32::try_from(self.opaque.len())
+                .map_err(|_| error(original.span.start, "too many forwarded inputs"))?,
+        )?;
+        let destination = self.token(local, spelling, original, None, ExpansionId(0))?;
+        let last = self
+            .origins
+            .last_mut()
+            .ok_or_else(|| error(original.span.start, "procedural capture has no origin"))?;
+        last.joint = Some(joint);
+        self.opaque.push(Opaque {
+            payload: OpaqueSource::Forwarded {
+                index: capture,
+                origin: PieceOrigin::Invocation,
+            },
+            original: original.span,
+            destination,
+        });
+        Ok(destination)
+    }
     /// A builtin can construct typed syntax over a diagnostic image directly.
     pub(crate) fn image(
         &mut self,

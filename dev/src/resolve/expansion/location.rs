@@ -152,27 +152,56 @@ impl crate::expand::stringify::Sources for TokenSources<'_> {
     }
     fn joint(
         &self,
-        mut file: super::FileId,
+        file: super::FileId,
         token: crate::lex::token::Token,
     ) -> Result<bool, crate::lex::token::LexError> {
+        Ok(match self.resolve(file, token)? {
+            Resolved::Tail(tail) => {
+                !tail.starts_with("//")
+                    && !tail.starts_with("/*")
+                    && tail
+                        .chars()
+                        .next()
+                        .is_some_and(|ch| !crate::lex::is_whitespace(ch))
+            }
+            Resolved::Fixed(joint) => joint,
+        })
+    }
+}
+
+/// Where a token's spacing comes from.
+enum Resolved<'a> {
+    /// The source text after the token's physical spelling.
+    Tail(&'a str),
+    /// Spacing an expansion fixed.
+    Fixed(bool),
+}
+
+impl TokenSources<'_> {
+    fn resolve(
+        &self,
+        mut file: super::FileId,
+        token: crate::lex::token::Token,
+    ) -> Result<Resolved<'_>, crate::lex::token::LexError> {
         let mut span = super::Span {
             start: token.start,
             end: token.end,
         };
         for _ in 0..4096 {
             let Some(origin) = self.package.origin(file, span.start) else {
-                let tail = self.source(file).get(span.end as usize..).ok_or_else(|| {
-                    crate::syntax::token_tree::error(span.end, "invalid token spacing source")
-                })?;
-                return Ok(!tail.starts_with("//")
-                    && !tail.starts_with("/*")
-                    && tail
-                        .chars()
-                        .next()
-                        .is_some_and(|ch| !crate::lex::is_whitespace(ch)));
+                let tail = self
+                    .package
+                    .unit(file)
+                    .source
+                    .text()
+                    .get(span.end as usize..)
+                    .ok_or_else(|| {
+                        crate::syntax::token_tree::error(span.end, "invalid token spacing source")
+                    })?;
+                return Ok(Resolved::Tail(tail));
             };
             if let Some(joint) = origin.joint {
-                return Ok(joint);
+                return Ok(Resolved::Fixed(joint));
             }
             // A transcribed definition token is alone, but its group keeps its
             // delimiter spacing, except that rustc's transcriber always spaces
@@ -191,7 +220,7 @@ impl crate::expand::stringify::Sources for TokenSources<'_> {
                 || origin.generated.end - origin.generated.start
                     != origin.original.span.end - origin.original.span.start
             {
-                return Ok(false);
+                return Ok(Resolved::Fixed(false));
             }
             span = super::Span {
                 start: origin.original.span.start + span.start - origin.generated.start,
@@ -203,6 +232,23 @@ impl crate::expand::stringify::Sources for TokenSources<'_> {
             token.start,
             "token spacing provenance exceeds 4096",
         ))
+    }
+    /// Whether the source token after this one is punctuation, as rustc's
+    /// lexer decides `Joint` against `JointHidden`; `None` when an expansion
+    /// fixed the spacing and the source no longer says.
+    pub(super) fn punctuation_follows(
+        &self,
+        file: super::FileId,
+        token: crate::lex::token::Token,
+    ) -> Result<Option<bool>, crate::lex::token::LexError> {
+        Ok(match self.resolve(file, token)? {
+            Resolved::Tail(tail) => Some(tail.bytes().next().is_some_and(|byte| {
+                b"=<>!~+-*/%^&|@.,;:#$?".contains(&byte)
+                    && !tail.starts_with("//")
+                    && !tail.starts_with("/*")
+            })),
+            Resolved::Fixed(_) => None,
+        })
     }
 }
 impl<S: Sources> Engine<'_, S> {

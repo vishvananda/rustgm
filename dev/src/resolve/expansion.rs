@@ -72,9 +72,7 @@ pub(crate) use endpoint_permissions::PatTyRangeSite;
 pub use permission_session::MacroAllowanceSession;
 mod choice_dispatch;
 mod paths;
-mod procedural_calls;
-mod procedural_entries;
-mod procedural_trees;
+mod procedural;
 mod resources;
 #[cfg(test)]
 #[path = "../../tests/invariants/role_declarations.rs"]
@@ -169,7 +167,7 @@ pub struct Report {
     pub(crate) names_resolved: bool,
     pub(crate) attribute_effects: Option<Box<attribute_effects::Effects>>,
     /// The procedural-macro crate's entry attributes, in definition order.
-    procedural: Vec<procedural_entries::Candidate>,
+    procedural: Vec<procedural::entries::Candidate>,
     /// The crate names of the session's procedural-macro crates.
     procedural_names: Vec<String>,
 }
@@ -275,8 +273,8 @@ struct Engine<'a, S> {
     cfg_memo: Option<Box<permission_session::Memo>>,
     attribute_effects: Option<Box<attribute_effects::Effects>>,
     allocators: Vec<allocator_items::Expanded>,
-    procedural: Vec<procedural_entries::Candidate>,
-    procedural_spans: procedural_trees::Spans,
+    procedural: Vec<procedural::entries::Candidate>,
+    procedural_spans: procedural::trees::Spans,
 }
 /// Expand textual macro invocations, including generated syntax and modules.
 /// PA8's path-resolution and hygiene integration builds on this retained state.
@@ -470,7 +468,7 @@ impl<'a, S: Sources> Engine<'a, S> {
             cfg_memo: None,
             allocators: Vec::new(),
             procedural: Vec::new(),
-            procedural_spans: procedural_trees::Spans::default(),
+            procedural_spans: procedural::trees::Spans::default(),
         };
         engine.import_macros()?;
         engine.import_procedural()?;
@@ -1619,9 +1617,11 @@ impl<'a, S: Sources> Engine<'a, S> {
             .span
             .start;
         self.require_invocable(definition, builtin::BuiltinKind::Bang, file, offset)?;
+        // Stringify and procedural macros see doc comments as comments;
+        // every other macro sees the attributes they desugar to.
         let docs = matches!(
             self.definitions[definition].body,
-            Body::Builtin(Builtin::Stringify)
+            Body::Builtin(Builtin::Stringify) | Body::Procedural { .. }
         );
         let input = self.input(file, capture, docs)?;
         let context = ExpansionId(

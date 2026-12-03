@@ -9,29 +9,8 @@ use proc_macro::Level;
 use proc_macro::bridge::server::Server;
 use proc_macro::bridge::{Diagnostic, ExpnGlobals, Literal};
 
-use crate::wire::{Reader, Span, Stream, Symbol, Tree, Writer, notify, tag};
-
-/// Callback methods, in the order of the compilation's dispatcher.
-mod call {
-    pub const FROM_STR: u8 = 0;
-    pub const TO_STRING: u8 = 1;
-    pub const LITERAL_FROM_STR: u8 = 2;
-    pub const IDENT: u8 = 3;
-    pub const DEBUG: u8 = 4;
-    pub const PARENT: u8 = 5;
-    pub const SOURCE: u8 = 6;
-    pub const BYTE_RANGE: u8 = 7;
-    pub const START: u8 = 8;
-    pub const END: u8 = 9;
-    pub const LINE: u8 = 10;
-    pub const COLUMN: u8 = 11;
-    pub const FILE: u8 = 12;
-    pub const LOCAL_FILE: u8 = 13;
-    pub const JOIN: u8 = 14;
-    pub const SUBSPAN: u8 = 15;
-    pub const RESOLVED_AT: u8 = 16;
-    pub const SOURCE_TEXT: u8 = 17;
-}
+use crate::protocol::call;
+use crate::wire::{Reader, Spaced, Span, Stream, Symbol, Tree, Writer, notify, tag};
 
 /// One expansion's server: the connection, the request's spans and the
 /// spans the macro saved.
@@ -187,7 +166,9 @@ fn bound(frame: &mut Writer, bound: Bound<usize>) -> io::Result<()> {
     }
 }
 
-fn concat(base: Option<Stream>, trees: impl IntoIterator<Item = Tree>) -> Stream {
+/// Streams concatenate whole, keeping their spacing; trees the macro built
+/// take the spacing rustc's server gives them.
+fn concat(base: Option<Stream>, trees: impl IntoIterator<Item = Spaced>) -> Stream {
     let mut stream = base.unwrap_or_default();
     stream.0.extend(trees);
     stream
@@ -270,16 +251,16 @@ impl Server for &mut Host<'_> {
         .unwrap_or_default()
     }
     fn ts_from_token_tree(&mut self, tree: Tree) -> Stream {
-        Stream(vec![tree])
+        Stream(vec![Spaced::new(tree)])
     }
     fn ts_concat_trees(&mut self, base: Option<Stream>, trees: Vec<Tree>) -> Stream {
-        concat(base, trees)
+        concat(base, trees.into_iter().map(Spaced::new))
     }
     fn ts_concat_streams(&mut self, base: Option<Stream>, streams: Vec<Stream>) -> Stream {
         concat(base, streams.into_iter().flat_map(|stream| stream.0))
     }
     fn ts_into_trees(&mut self, stream: Stream) -> Vec<Tree> {
-        stream.0
+        stream.0.into_iter().map(|spaced| spaced.tree).collect()
     }
     fn span_debug(&mut self, span: Span) -> String {
         self.span_call(call::DEBUG, span, Reader::text)

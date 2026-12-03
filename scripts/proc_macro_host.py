@@ -34,6 +34,7 @@ import pa37_self_host as pa37  # noqa: E402
 FORMAT = 'rustgm-proc-macro-host/1'
 SERVER = 'rustgm_proc_macro_server'
 SERVER_SOURCE = ROOT / 'dev/proc-macro-server/src'
+PROTOCOL = ROOT / 'dev/src/expand/procedural/protocol.rs'
 LIBRARY_GUESTS = [
     {'name': 'rustc_literal_escaper', 'edition': '2021',
      'path': 'library/vendor/rustc-literal-escaper-0.0.8/src/lib.rs',
@@ -50,6 +51,10 @@ def assemble(sources):
     if server.exists():
         shutil.rmtree(server)
     pa37.copy_tree_regular(SERVER_SOURCE, server)
+    # The server includes the protocol's constants by path from the frontend.
+    protocol = sources / 'rustgm/src/expand/procedural/protocol.rs'
+    protocol.parent.mkdir(parents=True, exist_ok=True)
+    protocol.write_bytes(PROTOCOL.read_bytes())
 
 
 def identity(graph, sources, compiler):

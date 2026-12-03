@@ -2,7 +2,7 @@
 //!
 //! They are inert in the session's procedural-macro crate, where they name
 //! its host's entries, and an error in every other crate, as in rustc.
-use super::{Engine, Error, Report, Sources, Visit};
+use super::super::{Engine, Error, Report, Sources, Visit};
 use crate::{
     expand::procedural::{Entry, EntryKind, Location},
     lex::token::Punctuation,
@@ -33,7 +33,7 @@ impl Word {
 }
 
 /// What [`Engine::procedural_attribute`] made of an attribute.
-pub(super) enum Claim {
+pub(in crate::resolve::expansion) enum Claim {
     /// Not a procedural-macro attribute.
     Other,
     /// A procedural-macro attribute the engine already keeps.
@@ -55,7 +55,7 @@ impl<S: Sources> Engine<'_, S> {
     /// A procedural-macro attribute of the procedural-macro crate, which the
     /// caller keeps; an error anywhere else. Other attributes are not this
     /// module's, and an attribute seen again is kept once.
-    pub(super) fn procedural_attribute(
+    pub(in crate::resolve::expansion) fn procedural_attribute(
         &self,
         visit: Visit,
         owner: NodeKey,

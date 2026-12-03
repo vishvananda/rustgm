@@ -3174,10 +3174,23 @@ Streams use the bridge's tree model. Its trees are:
 - `Ident`: a symbol and its raw flag
 - `Literal`: a kind, symbol and suffix
 
+Each tree also carries what rustc's token streams record and the bridge's
+trees do not show:
+
+- whether the next tree follows with no space (`Joint` or `JointHidden`)
+- for a group, whether its first tree follows the opening delimiter so
+- for a `None` group, the capture it stands for
+- for a `#`, that it begins a doc comment, and the comment's form
+
+The host keeps this record while a stream stays whole, through cloning and
+concatenation. It drops the record when the macro takes the stream apart
+into trees, as rustc's server converts trees back with `Alone` spacing.
+
 A span is a `u32` handle into the compilation's span table. The frontend's
 codec is a pure module of `dev/src/expand`; process and socket handling stay in
-`dev/bin`. The server crate has its own codec, and the two are tested against
-each other.
+`dev/bin`. The server crate has its own codec. The protocol's constants are
+one file of the frontend, `dev/src/expand/procedural/protocol.rs`, which the
+server crate includes by path.
 
 The host computes these locally:
 
@@ -3197,30 +3210,44 @@ a callback to the compilation:
 
 ### Tokens, spans and hygiene
 
-RustGM's tokens become trees as follows:
+RustGM's tokens become trees as rustc's server presents its own
+(`rustc_expand/src/proc_macro_server.rs`):
 
 - A delimiter pair becomes a `Group`.
-- A compound punctuation token becomes one `Punct` per character. All but the
-  last are joint; the last takes the spacing derived for the token.
-- A lifetime becomes a joint `'` followed by an `Ident`.
+- A compound punctuation token becomes one `Punct` per character, each with
+  its own span. All but the last are joint. The last is joint only when the
+  next source token is punctuation (rustc's `Joint`); an adjacent identifier,
+  literal or delimiter is recorded only in the spacing (`JointHidden`).
+- A lifetime becomes a joint `'` followed by an `Ident`. `_` and `$crate` are
+  identifiers.
 - A literal's kind, symbol and suffix come from its spelling.
-- Doc comments arrive through the existing `#[doc = r"…"]` desugaring.
-- A captured nonterminal becomes a `None` group around its original tokens.
+- A doc comment becomes `#`, `!` for an inner comment, and a bracket group
+  holding `doc = "…"`, with the text escaped as `char::escape_debug` escapes
+  it. Non-ASCII doc text fails until RustGM carries the Unicode properties
+  that escaping reads.
+- A macro_rules capture becomes a `None` group around its original tokens.
+  A capture holding only another capture is that capture.
 
-Spacing follows rustc's rule for parsed source: a `Punct` is joint only before
-another `Punct`, and `'` is joint before an identifier.
+`from_str` lexes the same way, with every tree at the call site.
+`to_string` prints the trees' tokens and recorded spacing with the stringify
+printer, as rustc prints with `pprust`. A doc comment kept whole prints as the
+comment.
 
-Returned trees are printed to one expansion image and lexed once; joint
-`Punct`s glue by longest match. Each token gets one `Origin`:
+Returned trees are spelled into one expansion image and lexed; a run of joint
+`Punct`s lexes as one spelling, so it glues by longest match. Each token gets
+one `Origin`, with the tree's recorded spacing:
 
 - An input token keeps its location and syntax context.
 - A new token takes the span it was given. Call-site spans are Transparent,
   mixed-site SemiOpaque and def-site Opaque. All three carry the procedural
   expansion's mark, so every generated token has the macro crate's edition.
-  Call-site and mixed-site use the invocation's location; def-site uses the
-  entry's definition location.
-- A `None` group whose contents are exactly a capture returns as that
-  capture's handle. Any other `None` group parses as one invisible group.
+  All three use the invocation's location.
+- A `None` group that still stands for a capture returns as that capture's
+  handle, keeping its fragment's grouping. Any other `None` group's contents
+  re-enter in place: rustc's parser skips the delimiters of an invisible group
+  a macro built (`InvisibleOrigin::ProcMacro`).
+- A `$crate` identifier returns with its input span's crate. A doc comment
+  kept whole returns as the comment.
 
 The output is parsed once by the ordinary expansion parser for the
 invocation's context. It is then configured and installed as macro_rules
@@ -3229,9 +3256,18 @@ output is.
 Span callbacks read existing facts:
 
 - `line`, `column`, `file`, `local_file`, `source_text` and `byte_range` use
-  the origin and position lookups.
+  the origin and position lookups. Within a copied token of unchanged length
+  a span keeps its offsets.
 - `start`, `end`, `join`, `subspan` and `resolved_at` add rows to the table.
 - `parent` and `source` follow the invocation's parent and original location.
+
+Two of rustc's presentations still differ, and the PA38 transport cases
+record them as failures until they are fixed:
+
+- rustc gives a capture's `None` group the span of its `$name` in the macro
+  definition, where RustGM gives the captured tokens' span.
+- rustc presents a `lifetime` fragment as a `None` group around the
+  lifetime, where RustGM presents the lifetime alone.
 
 ### Failures and limits
 

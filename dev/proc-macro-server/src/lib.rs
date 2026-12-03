@@ -20,6 +20,9 @@
 extern crate proc_macro;
 
 mod host;
+/// The protocol's constants, shared with the compilation's codec.
+#[path = "../../src/expand/procedural/protocol.rs"]
+mod protocol;
 mod wire;
 
 use std::io;
