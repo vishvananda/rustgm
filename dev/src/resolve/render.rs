@@ -135,6 +135,41 @@ pub fn count_expanded(report: &Report, out: &mut impl Write) -> io::Result<()> {
     )
 }
 
+/// A macro definition row's body fields.
+fn body(
+    report: &Report,
+    definition: &crate::resolve::expansion::Definition,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match &definition.body {
+        Body::Declarative(compiled) => writeln!(
+            out,
+            " rules={} local-inner={}",
+            compiled.definition.rules.len(),
+            definition.local_inner_macros
+        )?,
+        Body::Builtin(builtin) => writeln!(out, " builtin={}", builtin.name())?,
+        Body::Procedural { krate, entry, kind } => writeln!(
+            out,
+            " procedural={} entry={entry} kind={}",
+            report.procedural_crate(*krate).unwrap_or("?"),
+            match kind {
+                crate::expand::builtin::BuiltinKind::Bang => "bang",
+                crate::expand::builtin::BuiltinKind::Attribute => "attribute",
+                crate::expand::builtin::BuiltinKind::Derive => "derive",
+            }
+        )?,
+        Body::Scoped { compiled, mode } => {
+            writeln!(
+                out,
+                " scoped={mode:?} rules={}",
+                compiled.definition.rules.len()
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Draft PA8 diagnostic vocabulary. Earlier syntax and name views are reused
 /// directly; no output text is a compiler input or an intermediate representation.
 /// # Errors
@@ -160,22 +195,7 @@ pub fn expanded(report: &Report, out: &mut impl Write) -> io::Result<()> {
         } else {
             write!(out, "builtin")?;
         }
-        match &definition.body {
-            Body::Declarative(compiled) => writeln!(
-                out,
-                " rules={} local-inner={}",
-                compiled.definition.rules.len(),
-                definition.local_inner_macros
-            )?,
-            Body::Builtin(builtin) => writeln!(out, " builtin={}", builtin.name())?,
-            Body::Scoped { compiled, mode } => {
-                writeln!(
-                    out,
-                    " scoped={mode:?} rules={}",
-                    compiled.definition.rules.len()
-                )?;
-            }
-        }
+        body(report, definition, out)?;
     }
     for (index, invocation) in report.invocations.iter().enumerate() {
         write!(
@@ -193,6 +213,11 @@ pub fn expanded(report: &Report, out: &mut impl Write) -> io::Result<()> {
         )?;
         if let Some(rule) = invocation.rule {
             write!(out, "{rule}")?;
+        } else if matches!(
+            report.definitions[invocation.definition].body,
+            Body::Procedural { .. }
+        ) {
+            write!(out, "procedural")?;
         } else {
             write!(out, "builtin")?;
         }

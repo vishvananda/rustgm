@@ -38,6 +38,7 @@ mod gate_provenance;
 pub mod package;
 mod paths;
 mod patterns;
+mod procedural_crates;
 #[path = "impl_admission.rs"]
 pub(crate) mod specialization_authority;
 mod table;

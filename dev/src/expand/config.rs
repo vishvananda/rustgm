@@ -51,6 +51,9 @@ pub struct Config {
     lint_cap: crate::support::diagnostics::LintCap,
     flags: HashSet<String>,
     values: HashMap<String, HashSet<String>>,
+    /// A procedural-macro crate: `cfg(proc_macro)` holds and its root declares
+    /// the entries of a host executable.
+    proc_macro: bool,
     /// Additional crate roots and their cfg options stay out of line.
     crates: Option<Box<GuestScopes>>,
 }
@@ -59,6 +62,8 @@ pub struct Config {
 struct GuestScopes {
     roots: Vec<crate::support::crates::Guest>,
     scopes: Vec<(String, Config)>,
+    /// The procedural-macro crates the session names, in host order.
+    procedural: Vec<super::procedural::Extern>,
 }
 
 impl Config {
@@ -84,6 +89,27 @@ impl Config {
                 crates.len() - 1
             });
         &mut crates[index].1
+    }
+    /// Make this scope's crate a procedural-macro crate, as rustc's
+    /// `--crate-type proc-macro` does: the compiler-controlled `proc_macro`
+    /// cfg holds for it alone.
+    pub const fn set_proc_macro(&mut self) {
+        self.proc_macro = true;
+    }
+    #[must_use]
+    pub const fn proc_macro(&self) -> bool {
+        self.proc_macro
+    }
+    /// Name the procedural-macro crates whose hosts the driver runs, in the
+    /// order its transport indexes them.
+    pub fn set_procedural_crates(&mut self, crates: Vec<super::procedural::Extern>) {
+        self.crates.get_or_insert_with(Box::default).procedural = crates;
+    }
+    #[must_use]
+    pub fn procedural_crates(&self) -> &[super::procedural::Extern] {
+        self.crates
+            .as_deref()
+            .map_or(&[], |crates| crates.procedural.as_slice())
     }
     /// Supply the additional crate roots in the session's dependency order.
     pub fn set_guest_crates(&mut self, guests: Vec<crate::support::crates::Guest>) {
@@ -165,6 +191,8 @@ impl Config {
         let Some(value) = value else {
             return if name == "ub_checks" {
                 self.runtime_checks.ub_checks()
+            } else if name == "proc_macro" {
+                self.proc_macro
             } else {
                 matches!(
                     name,

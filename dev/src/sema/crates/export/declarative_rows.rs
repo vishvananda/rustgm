@@ -586,6 +586,9 @@ fn row(
             ));
         }
         Body::Builtin(_) => return Err(error("exported builtin macro lost its identity")),
+        Body::Procedural { .. } => {
+            return Err(error("procedural macros are not exported through metadata"));
+        }
     }
     if !root {
         return Err(error("exported macro_rules rows belong to the crate root"));
@@ -612,6 +615,9 @@ fn image_row(
         Body::Declarative(compiled) => compiled,
         Body::Scoped { compiled, .. } => compiled.as_ref(),
         Body::Builtin(_) => return Err(error("exported builtin macro lost its identity")),
+        Body::Procedural { .. } => {
+            return Err(error("procedural macros are not exported through metadata"));
+        }
     };
     let internal_unstable = definition.exported_internal_unstable().map_err(error)?;
     let unit = report.package.unit(node.file);

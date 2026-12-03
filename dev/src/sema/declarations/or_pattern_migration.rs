@@ -38,7 +38,7 @@ pub(super) fn check(report: &Report, facts: &mut Declarations) -> Result<(), Err
         let definition = match &macro_.body {
             Body::Declarative(compiled) => &compiled.definition,
             Body::Scoped { compiled, .. } => &compiled.definition,
-            Body::Builtin(_) => continue,
+            Body::Builtin(_) | Body::Procedural { .. } => continue,
         };
         steps = steps
             .saturating_add(definition.nodes.len())

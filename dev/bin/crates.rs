@@ -35,6 +35,8 @@ pub struct Options {
     pub census: Option<String>,
     pub census_progress: Option<String>,
     pub export_census: Option<String>,
+    pub procedural: crate::procedural::Options,
+    pub targets: crate::procedural::Targets,
     guests: Vec<Guest>,
     guest_cfgs: Vec<GuestCfg>,
     bringup_guests: bool,
@@ -75,6 +77,7 @@ impl Options {
                 self.metadata = Some(args.next().ok_or("--metadata-output requires a path")?);
             }
             "--bringup-guest" | "--source-guest" => self.guest(arg, args.next().as_deref())?,
+            _ if self.procedural.consume(arg, args)? || self.targets.consume(arg, args)? => {}
             "--bringup-guest-cfg" => self.guest_cfg("--bringup-guest-cfg", args.next())?,
             "--source-guest-cfg" => self.guest_cfg("--source-guest-cfg", args.next())?,
             "--crate-type=lib" => self.output = Some(OutputKind::Library),
@@ -402,6 +405,7 @@ impl Options {
                 );
             }
         }
+        self.procedural.validate(mode, &self.guests)?;
         for cfg in &self.guest_cfgs {
             if !self.guests.iter().any(|guest| guest.name() == cfg.name) {
                 return Err(format!(
@@ -423,6 +427,8 @@ impl Options {
         &mut self,
         config: &mut rustgm::expand::config::Config,
     ) -> Result<(), String> {
+        self.procedural.configure(config, &self.guests);
+        self.targets.configure(config)?;
         if !self.guests.is_empty() {
             config.set_guest_crates(std::mem::take(&mut self.guests));
         }

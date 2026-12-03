@@ -129,8 +129,11 @@ set for that check only, and it is never built by rustc.
   - environment and path tracking
 - **Panics in the abort profile:**
   - `serve` installs its panic hook before running any entry.
-  - The client's hook calls it when a panic cannot unwind
-    (`bridge/client.rs:225-243`).
+  - `serve` runs every entry with `force_show_panics` set. The client's hook
+    then always calls the previous hook (`bridge/client.rs:225-243`). Without
+    it the client hook hides the panic: an ordinary `panic!` reports
+    `can_unwind()` even under `panic = "abort"`, and the process aborts
+    silently.
   - The hook sends the message as a frame; the process then aborts, and RustGM
     reports the message at the invocation.
   - After PA40 the host builds with unwind and receives `PanicMessage`
@@ -272,6 +275,29 @@ checkpoint commit with focused evidence.
 | 5 Native and originals | Consumers suite; introspection and hygiene programs; the proc-macro2/quote macro crate; scaling cases | Native outputs equal pinned rustc; scaling bounds hold | `make test-upstream` and the consumers suite |
 | 6 Release | Complete manifest; `docs/pa38-host-tools-release.md` with candidate SHA and qualification table; `assignments.json` status and evidence; unit fields; Makefile active list and report line; ROADMAP row; student export; placement audit | PA38 implemented | `make integration-check`; all active independent suites; full debug tests; handout release checks |
 
+## Phase 0 findings
+
+RustGM compiled one host graph: the std graph, `rustc-literal-escaper`, the
+original `proc_macro`, a stub server, three macro entries and the table rustc's
+harness generates. The linked program ran every entry through the real bridge,
+including `selfless_reify`'s wrappers. Its output, and its abort-profile panic
+path, equal the rustc-built program's.
+
+| Blocker | Cause | Owner |
+| --- | --- | --- |
+| `#![allow(rustc::internal)]` | The capped lint check did not accept rustc's own lint tool `rustc` | PA31 |
+| `type_name::<F>()` in `mem::conjure_zst`'s assertion message | The type-name printer refuses fn items, closures, fn pointers and objects (`pa31/tests/spec/type-names/refused.rs`) | PA31 |
+| `extern "C" fn(BridgeConfig)` | The C aggregate classifier rejected the zero-sized `PhantomData` field of the bridge's `Closure`; SysV classification ignores zero-sized fields | PA30 |
+
+No other blocker, waived fence or unproven body remained. Each fix lands in
+its owning assignment with fixtures, as the
+[full self-hosting plan](full-self-hosting-plan.md#gaps-in-earlier-assignments)
+requires.
+
+Cost: the host graph compiles in about 41 s, against 40 s for the std graph
+with a small program alone. The std graph dominates, so caching each host by
+identity matters more than the macro crate's own size.
+
 ## Placement with PA39
 
 PA38 owns:
@@ -293,14 +319,14 @@ The placement review records this split.
 
 ## Risks
 
-- **Compiling `proc_macro`.** `selfless_reify` relies on `mem::conjure_zst`, a
-  `const` block assertion and generic `extern "C"` wrappers instantiated per
-  closure type. Phase 0 measures this before any contract work.
+- **Compiling `proc_macro`.** Phase 0 compiled and ran it; three gaps in
+  earlier assignments remain (see [Phase 0 findings](#phase-0-findings)).
 - **Cost of a host build.** Each host is a whole-graph session over std until
   separate compilation exists. Phase 0 measures one, and the suite builds each
   host once per run. The acceleration plan's C1 is the lever.
-- **Abort-profile panics.** The message travels through the hook. A macro that
-  relies on `catch_unwind` behaves differently until PA40.
+- **Abort-profile panics.** The message travels through the hook, which
+  requires `force_show_panics`. A macro that relies on `catch_unwind` behaves
+  differently until PA40.
 - **Jointness fidelity.** For parsed source, rustc reports Joint only before
   another `Punct`, or for `'` before an identifier
   (`library/proc_macro/src/lib.rs:1060-1080`). RustGM's derived spacing must

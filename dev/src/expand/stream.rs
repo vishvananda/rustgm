@@ -306,6 +306,31 @@ impl Stream {
         });
         Ok(generated)
     }
+    /// One classified token of a procedural macro's output, with its span's
+    /// location, hygiene, origin kind and spacing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "an origin's fields, which the caller chose"
+    )]
+    pub(crate) fn procedural_token(
+        &mut self,
+        kind: Kind,
+        spelling: &str,
+        original: Location,
+        context: SyntaxContextId,
+        introduction: ExpansionId,
+        origin: OriginKind,
+        joint: bool,
+    ) -> Result<Span, LexError> {
+        let span = self.token(kind, spelling, original, Some(context), introduction)?;
+        let last = self
+            .origins
+            .last_mut()
+            .ok_or_else(|| error(original.span.start, "procedural token has no origin"))?;
+        last.kind = origin;
+        last.joint = Some(joint);
+        Ok(span)
+    }
     /// A builtin can construct typed syntax over a diagnostic image directly.
     pub(crate) fn image(
         &mut self,

@@ -44,6 +44,11 @@ pub trait Sources {
     fn environment(&mut self, _name: &str) -> Result<Option<String>, String> {
         Ok(None)
     }
+    /// The hosts of the session's procedural-macro crates. A driver without
+    /// hosts runs no procedural macro.
+    fn procedural(&mut self) -> Option<&mut dyn crate::expand::procedural::Transport> {
+        None
+    }
 }
 struct Directory {
     path: PathBuf,
@@ -638,6 +643,9 @@ impl<S: Sources> Loader<'_, S> {
             .as_ref()
             .map(|bytes| bytes.as_deref())
             .map_err(Clone::clone)
+    }
+    pub(crate) fn procedural(&mut self) -> Option<&mut dyn crate::expand::procedural::Transport> {
+        self.sources.procedural()
     }
     pub(crate) fn environment(&mut self, name: &str) -> Result<Option<&str>, String> {
         let value = self

@@ -897,6 +897,21 @@ impl Paths {
         self.work.extend(&self.state.facts);
         Ok(root)
     }
+    /// Bind a procedural-macro crate and its entries; the entries'
+    /// definitions in table order.
+    pub(super) fn procedural_crate(
+        &mut self,
+        package: &mut Package,
+        alias: &str,
+        interface: &crate::expand::procedural::Interface,
+    ) -> Result<Vec<DefId>, Error> {
+        let entries = self
+            .state
+            .bind(package)
+            .procedural_crate(alias, interface)?;
+        self.work.extend(&self.state.facts);
+        Ok(entries)
+    }
     /// An authenticated imported row executes as this definition of its kind.
     pub(super) fn imported_macro(
         &mut self,

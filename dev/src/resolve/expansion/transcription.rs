@@ -54,7 +54,7 @@ impl<S: Sources> Engine<'_, S> {
         let (compiled, mode) = match &mut entry.body {
             Body::Declarative(compiled) => (compiled, Transparency::SemiOpaque),
             Body::Scoped { compiled, mode } => (compiled.as_mut(), *mode),
-            Body::Builtin(_) => {
+            Body::Builtin(_) | Body::Procedural { .. } => {
                 return Err(Error::at(
                     file,
                     original.start,

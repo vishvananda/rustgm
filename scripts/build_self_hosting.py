@@ -48,8 +48,13 @@ def cfg(arguments, flag, name, settings):
         arguments.extend([flag, setting if name is None else f'{name}={setting}'])
 
 
-def source_arguments(configuration):
-    """Build the strict CLI from an ordered crate plan with explicit cfg resets."""
+def source_arguments(configuration, application=True):
+    """Build the strict CLI from an ordered crate plan with explicit cfg resets.
+
+    The graph ends with the binary guest `app` unless `application` is false,
+    as for a session that only expands its final guest. Optional `arguments`
+    are further driver options, such as a procedural-macro crate's name.
+    """
     core = configuration['core']
     disambiguator = core['disambiguator']
     if identifier(disambiguator) != disambiguator:
@@ -59,7 +64,7 @@ def source_arguments(configuration):
                  '--source-core', f'core@{disambiguator}']
     cfg(arguments, '--cfg', None, core['cfg'])
     guests = configuration['guests']
-    if not isinstance(guests, list) or not guests or guests[-1]['name'] != 'app':
+    if not isinstance(guests, list) or not guests or (application and guests[-1]['name'] != 'app'):
         raise ValueError('the source graph must end with the compiler application')
     names = {'core'}
     for guest in guests:
@@ -72,6 +77,11 @@ def source_arguments(configuration):
         arguments.extend(['--source-guest', f'{name}@{edition}={path}'])
     for guest in guests:
         cfg(arguments, '--source-guest-cfg', guest['name'], guest.get('cfg'))
+    extra = configuration.get('arguments', [])
+    if not isinstance(extra, list) or any(
+            not isinstance(value, str) or not value or '\0' in value for value in extra):
+        raise ValueError('invalid source graph driver arguments')
+    arguments.extend(extra)
     return arguments, roots
 
 

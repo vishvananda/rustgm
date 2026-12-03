@@ -72,6 +72,9 @@ pub(crate) use endpoint_permissions::PatTyRangeSite;
 pub use permission_session::MacroAllowanceSession;
 mod choice_dispatch;
 mod paths;
+mod procedural_calls;
+mod procedural_entries;
+mod procedural_trees;
 mod resources;
 #[cfg(test)]
 #[path = "../../tests/invariants/role_declarations.rs"]
@@ -87,6 +90,13 @@ pub enum Body {
     Scoped {
         compiled: Box<Compiled>,
         mode: Transparency,
+    },
+    /// Entry `entry` of the session's procedural-macro crate `krate`, run by
+    /// that crate's host.
+    Procedural {
+        krate: usize,
+        entry: usize,
+        kind: builtin::BuiltinKind,
     },
 }
 #[derive(Clone, Copy)]
@@ -130,6 +140,7 @@ impl Definition {
     fn macro_kind(&self) -> builtin::BuiltinKind {
         match self.body {
             Body::Builtin(role) => role.kind(),
+            Body::Procedural { kind, .. } => kind,
             _ => builtin::BuiltinKind::Bang,
         }
     }
@@ -157,6 +168,17 @@ pub struct Report {
     pub(crate) pending: Vec<super::index::Pending>,
     pub(crate) names_resolved: bool,
     pub(crate) attribute_effects: Option<Box<attribute_effects::Effects>>,
+    /// The procedural-macro crate's entry attributes, in definition order.
+    procedural: Vec<procedural_entries::Candidate>,
+    /// The crate names of the session's procedural-macro crates.
+    procedural_names: Vec<String>,
+}
+impl Report {
+    /// The name of procedural-macro crate `krate`.
+    #[must_use]
+    pub fn procedural_crate(&self, krate: usize) -> Option<&str> {
+        self.procedural_names.get(krate).map(String::as_str)
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Visit {
@@ -253,6 +275,8 @@ struct Engine<'a, S> {
     cfg_memo: Option<Box<permission_session::Memo>>,
     attribute_effects: Option<Box<attribute_effects::Effects>>,
     allocators: Vec<allocator_items::Expanded>,
+    procedural: Vec<procedural_entries::Candidate>,
+    procedural_spans: procedural_trees::Spans,
 }
 /// Expand textual macro invocations, including generated syntax and modules.
 /// PA8's path-resolution and hygiene integration builds on this retained state.
@@ -350,6 +374,13 @@ fn finish_analysis<S: Sources>(mut engine: Engine<'_, S>) -> Result<Report, Erro
         pending,
         names_resolved: false,
         attribute_effects: engine.attribute_effects,
+        procedural: engine.procedural,
+        procedural_names: engine
+            .config
+            .procedural_crates()
+            .iter()
+            .map(|named| named.interface.crate_name.clone())
+            .collect(),
     };
     let validation = super::bindings::validate_expanded_features(&report)
         .map_err(|error| report.diagnostic(error))
@@ -438,8 +469,11 @@ impl<'a, S: Sources> Engine<'a, S> {
             attribute_effects: None,
             cfg_memo: None,
             allocators: Vec::new(),
+            procedural: Vec::new(),
+            procedural_spans: procedural_trees::Spans::default(),
         };
         engine.import_macros()?;
+        engine.import_procedural()?;
         // The worklist is a stack: each guest waits below the crates before it.
         let guests = engine.loader.package.guest_slots().rev();
         engine.work.extend(guests.map(Work::Guest));
@@ -1606,11 +1640,49 @@ impl<'a, S: Sources> Engine<'a, S> {
             }
             return self.invoke_builtin(visit, grammar, definition, context, &input, builtin);
         }
-        let transcription::Transcribed {
+        let produced = if matches!(self.definitions[definition].body, Body::Procedural { .. }) {
+            Produced {
+                stream: self.run_procedural(visit, file, definition, context, &input)?,
+                rule: None,
+                parser_calls: 0,
+            }
+        } else {
+            let transcription::Transcribed {
+                stream,
+                rule,
+                parser_calls,
+            } = self.transcribe(file, visit.node, definition, context, &input)?;
+            Produced {
+                stream,
+                rule: Some(rule),
+                parser_calls,
+            }
+        };
+        self.install_stream(
+            visit,
+            file,
+            grammar,
+            definition,
+            (context, parent),
+            produced,
+        )
+    }
+    /// Parse, configure and install a macro's output stream as the call's
+    /// expansion.
+    fn install_stream(
+        &mut self,
+        visit: Visit,
+        file: FileId,
+        grammar: MacroContext,
+        definition: usize,
+        (context, parent): (ExpansionId, ExpansionId),
+        produced: Produced,
+    ) -> Result<ExpansionId, Error> {
+        let Produced {
             stream,
             rule,
             parser_calls,
-        } = self.transcribe(file, visit.node, definition, context, &input)?;
+        } = produced;
         let config = self.loader.package.crate_config(self.config, file).1;
         let package = &mut self.loader.package;
         let units = &package.units;
@@ -1650,11 +1722,17 @@ impl<'a, S: Sources> Engine<'a, S> {
             },
             original,
             definition,
-            rule: Some(rule),
+            rule,
             generated,
             parser_calls,
             parent,
         });
         Ok(context)
     }
+}
+/// A macro's output and the rule that produced it, if it has rules.
+struct Produced {
+    stream: Stream,
+    rule: Option<usize>,
+    parser_calls: usize,
 }

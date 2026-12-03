@@ -11,8 +11,13 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
 };
-struct Files;
+struct Files {
+    hosts: crate::procedural::Hosts,
+}
 impl Sources for Files {
+    fn procedural(&mut self) -> Option<&mut dyn rustgm::expand::procedural::Transport> {
+        Some(&mut self.hosts)
+    }
     fn resource(&mut self, path: &Path) -> Result<Option<Vec<u8>>, String> {
         match fs::read(path) {
             Ok(bytes) => Ok(Some(bytes)),
@@ -78,6 +83,9 @@ pub fn run(
         path: path.filter(|p| *p != "-").unwrap_or("<anon>").into(),
         source,
     };
+    let mut files = Files {
+        hosts: crates.targets.hosts(config),
+    };
     let artifact =
         matches!(mode, Mode::Lowir) || (crates.source_client.is_some() && crates.census.is_some());
     let context = crates.context(artifact)?;
@@ -97,7 +105,7 @@ pub fn run(
             return Err("provided-contracts-v1 currently requires an executable consumer".into());
         }
         return rustgm::lower::instances::with_provided_client(
-            resolve::crates::ConsumerRequest::new(root, &mut Files, config, &context), |report, facts, program| {
+            resolve::crates::ConsumerRequest::new(root, &mut files, config, &context), |report, facts, program| {
                 emit_warnings(facts)?;
                 let links = crate::link_manifest::prepare(report, facts, crates.native_links.as_deref())?;
                 crate::link_manifest::write(&links, crates.native_links.as_deref())?;
@@ -121,7 +129,7 @@ pub fn run(
             | Mode::Constants
             | Mode::Lowir
     ) {
-        let report = resolve::expansion::analyze_with_context(root, &mut Files, config, &context)
+        let report = resolve::expansion::analyze_with_context(root, &mut files, config, &context)
             .and_then(resolve::analyze_expanded);
         if crates.census.is_some() {
             return crate::census::run(report, crates, matches!(mode, Mode::Semantics));
@@ -144,14 +152,9 @@ pub fn run(
         ) {
             return semantic(report, count, mode, crates, out);
         }
-        return if count {
-            resolve::render::count_expanded(&report, out)
-        } else {
-            resolve::render::expanded(&report, out)
-        }
-        .map_err(|e| e.to_string());
+        return expanded(&report, crates, count, out);
     }
-    let mut package = resolve::load::load_with_context(root, &mut Files, config, &context)
+    let mut package = resolve::load::load_with_context(root, &mut files, config, &context)
         .map_err(|e| e.to_string())?;
     let facts = resolve::analyze(&mut package).map_err(|e| e.to_string())?;
     if count {
@@ -169,6 +172,24 @@ pub fn run(
     } else {
         resolve::render::write(&package, &facts, out).map_err(|e| e.to_string())
     }
+}
+
+/// The crate expansion view, or a procedural-macro crate's interface files.
+fn expanded(
+    report: &resolve::expansion::Report,
+    crates: &crate::crates::Options,
+    count: bool,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    if crates.procedural.writes_interface() {
+        return crates.procedural.write(report);
+    }
+    if count {
+        resolve::render::count_expanded(report, out)
+    } else {
+        resolve::render::expanded(report, out)
+    }
+    .map_err(|e| e.to_string())
 }
 
 fn phase_error(

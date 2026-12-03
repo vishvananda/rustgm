@@ -7,6 +7,7 @@ pub mod crate_syntax;
 mod link_conditions;
 pub mod macros;
 pub mod marks;
+pub mod procedural;
 pub mod registry;
 pub mod render;
 pub mod stream;

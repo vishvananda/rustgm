@@ -3042,6 +3042,215 @@ actual binder scope and feature checks; consuming an anonymous impl Trait bound
 must not erase either. Invalid modifier order and modified lifetime bounds fail
 through the ordinary parser rather than being reinterpreted downstream.
 
+## Host tools and procedural macros
+
+PA38 owns this contract; the [PA38 plan](docs/pa38-plan.md) records its design
+and phases. RustGM compiles every host tool of a graded build. The pinned rustc
+is only a test oracle and the source of recorded hosted configuration.
+
+### Host tools
+
+A host tool is a build script or a procedural-macro host. Each is one strict
+whole-graph session:
+
+1. the std graph in its hosted configuration
+2. the tool's own dependencies, in plan order
+3. the tool crate, which is the binary unit
+
+CPPGM's object backend and the host `cc` link it. The host supplies the C
+runtime and the compiler-builtin symbols (crt, libc, libgcc). RustGM supplies
+only what rustc supplies itself: an empty `compiler_builtins` crate, generated
+tables and entry points.
+
+The hosted configuration of the std graph has two sources:
+
+- each crate's features and edges from the frozen Cargo unit graph
+- the outputs of the sysroot's own build scripts, std's and libc's, recorded
+  once from the pinned toolchain
+
+Neither source is a hand-written cfg. A host tool's identity key covers the
+compiler, the configuration, every source and the tool's dependencies. A
+cached tool is reused only under an equal key, and only after its recorded
+SHA-256 is checked again.
+
+A build script runs under PA34's contract: the package root as working
+directory, the declared environment, ordered directives and a dedicated output
+directory. Compiler-version probes from a script query the pinned rustc; their
+answers are recorded as configuration inputs. A failing script, a directive
+outside PA34's grammar or a probe that is not a version query fails the unit.
+
+### Procedural-macro hosts
+
+A procedural-macro crate becomes a host executable in two sessions over the
+same graph.
+
+1. **Interface.** `--emit-expanded-crate` with
+   `--proc-macro-interface-output PATH` expands the std graph, the original
+   `proc_macro` and its dependency, the macro crate's dependencies and the
+   macro crate, which is the session's final guest. It runs no later phase
+   and renders no view.
+   - `--proc-macro-crate NAME` makes guest NAME a procedural-macro crate: the
+     compiler-controlled `proc_macro` cfg holds for it alone, and only its
+     root may carry `#[proc_macro]`, `#[proc_macro_attribute]` and
+     `#[proc_macro_derive]`.
+   - After expansion, RustGM collects those functions in definition order.
+     Each must be a `pub fn` in the crate root, as rustc requires.
+   - `--proc-macro-interface-output PATH` receives the interface artifact.
+   - `--proc-macro-harness-output PATH` receives the harness crate.
+   - `--proc-macro-identity KEY` gives the identity key that both record.
+2. **Host.** An ordinary strict `--emit-lowir` session compiles the same graph,
+   then the server crate, then the harness crate as the binary unit, with
+   `--proc-macro-crate NAME` again.
+
+The harness crate is the table rustc's harness generates
+(`compiler/rustc_builtin_macros/src/proc_macro_harness.rs`): one
+`proc_macro::bridge::client::Client` per entry, built by `Client::expand1` or
+`Client::expand2`, in the interface's order. Its `main` passes the table and
+the identity key to the server crate's `serve`, and returns `serve`'s exit
+code. Expanding the graph costs a small part of compiling it, so the first
+session adds little to the host build.
+
+The server crate is the bridge's server half. It plays the part
+`rustc_expand/src/proc_macro_server.rs` plays inside rustc. It is course
+infrastructure source (`dev/proc-macro-server`), compiled only by RustGM as a
+guest of each host, and it contains no unsafe code. It runs each entry with
+`force_show_panics` set and installs its own panic hook first. Under the abort
+profile, the hook is then the only path by which a panic message leaves the
+host.
+
+The interface artifact is text and starts with the magic
+`rustgm-proc-macro-interface-v1`. It records:
+
+- the crate name and edition
+- the identity key
+- each entry's kind, name, derive trait and helper attributes, in table order
+- each entry's definition location
+
+### Target compilation
+
+A target compilation names each procedural-macro crate with two options:
+
+- `--proc-macro-extern ALIAS=INTERFACE` reads an interface artifact and binds
+  ALIAS in the extern prelude to a crate whose only members are the entries,
+  in the macro namespace, as imported macros are bound.
+- `--proc-macro-host ALIAS=PATH` names the host executable built for it.
+
+`--proc-macro-timeout SECONDS` (1 to 3600, default 120) bounds each wait for
+the host. A bang entry expands through the host. Applying an attribute or
+derive entry is PA39 work and fails with a diagnostic until then.
+
+The compilation starts one host process per macro crate, at that crate's first
+invocation, and keeps it to the end of the compilation. Macro statics
+therefore persist across invocations, as they do inside rustc. The host
+inherits the compilation's environment and working directory, which the build
+driver sets to the target unit's declared build environment and package root.
+Its standard output and error go to RustGM's standard error, so a macro's
+output cannot corrupt a frame or a printed view. A compilation without
+procedural invocations starts no host. The host's greeting must repeat the
+interface's identity key and entry count.
+
+### Protocol
+
+The compilation listens on a Unix-domain socket in its scratch directory and
+passes the socket's path as the host's only argument. Every message is a
+length-prefixed frame. The handshake carries the protocol version and the
+identity key; a key different from the interface's fails as a load error.
+
+An expansion request carries:
+
+- the entry index and kind
+- the input stream
+- the span handles of `ExpnGlobals` (def-site, call-site and mixed-site)
+- the limits
+
+The host may answer with callback requests before its result. The result is
+the output stream or a panic message, plus its diagnostics and its tracked
+environment variables and paths.
+
+Streams use the bridge's tree model. Its trees are:
+
+- `Group`: a delimiter (`None` included) and a `DelimSpan`
+- `Punct`: a character and its jointness
+- `Ident`: a symbol and its raw flag
+- `Literal`: a kind, symbol and suffix
+
+A span is a `u32` handle into the compilation's span table. The frontend's
+codec is a pure module of `dev/src/expand`; process and socket handling stay in
+`dev/bin`. The server crate has its own codec, and the two are tested against
+each other.
+
+The host computes these locally:
+
+- tree construction and destructuring
+- symbol interning
+- span saving and recovery
+
+`ts_expand_expr` answers `Err(())`, because it is unstable. Everything else is
+a callback to the compilation:
+
+- `ts_from_str` and `literal_from_str`, lexed by RustGM's lexer
+- `ts_to_string`, printed by RustGM's stringify printer
+- non-ASCII identifier validation (the client validates ASCII ones)
+- every span query
+- diagnostics
+- environment and path tracking
+
+### Tokens, spans and hygiene
+
+RustGM's tokens become trees as follows:
+
+- A delimiter pair becomes a `Group`.
+- A compound punctuation token becomes one `Punct` per character. All but the
+  last are joint; the last takes the spacing derived for the token.
+- A lifetime becomes a joint `'` followed by an `Ident`.
+- A literal's kind, symbol and suffix come from its spelling.
+- Doc comments arrive through the existing `#[doc = r"…"]` desugaring.
+- A captured nonterminal becomes a `None` group around its original tokens.
+
+Spacing follows rustc's rule for parsed source: a `Punct` is joint only before
+another `Punct`, and `'` is joint before an identifier.
+
+Returned trees are printed to one expansion image and lexed once; joint
+`Punct`s glue by longest match. Each token gets one `Origin`:
+
+- An input token keeps its location and syntax context.
+- A new token takes the span it was given. Call-site spans are Transparent,
+  mixed-site SemiOpaque and def-site Opaque. All three carry the procedural
+  expansion's mark, so every generated token has the macro crate's edition.
+  Call-site and mixed-site use the invocation's location; def-site uses the
+  entry's definition location.
+- A `None` group whose contents are exactly a capture returns as that
+  capture's handle. Any other `None` group parses as one invisible group.
+
+The output is parsed once by the ordinary expansion parser for the
+invocation's context. It is then configured and installed as macro_rules
+output is.
+
+Span callbacks read existing facts:
+
+- `line`, `column`, `file`, `local_file`, `source_text` and `byte_range` use
+  the origin and position lookups.
+- `start`, `end`, `join`, `subspan` and `resolved_at` add rows to the table.
+- `parent` and `source` follow the invocation's parent and original location.
+
+### Failures and limits
+
+Each failure is one diagnostic at the invocation location, and the compilation
+exits with status 1:
+
+| Class | Examples |
+| --- | --- |
+| Load | A missing executable or interface; a failed handshake; an identity key that differs from the interface's |
+| Resolution | An unknown entry; a wrong kind, such as a derive used as a bang macro. Reported before any host work |
+| Execution | A panic with a string or other payload; abort; a signal; a timeout; a protocol violation |
+| Output | Output that does not parse in the invocation's context; `compile_error!` in the output; a `from_str` error |
+
+After an execution failure, the next invocation of that crate starts a new
+process. Wall time per invocation, output tokens per invocation and callbacks
+per invocation each have a coarse limit. Exceeding one is an execution
+failure. The limits are runaway guards; they are not part of any expected
+output.
+
 ## Semantic identity and demand
 
 Intern names, types, declarations, trait goals, instances and layouts with

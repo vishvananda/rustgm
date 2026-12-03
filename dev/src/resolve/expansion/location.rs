@@ -136,9 +136,9 @@ fn physical_location(
     ))
 }
 
-struct TokenSources<'a> {
-    package: &'a super::Package,
-    captures: &'a crate::expand::registry::Registry,
+pub(super) struct TokenSources<'a> {
+    pub(super) package: &'a super::Package,
+    pub(super) captures: &'a crate::expand::registry::Registry,
 }
 impl crate::expand::stringify::Sources for TokenSources<'_> {
     fn source(&self, file: super::FileId) -> &str {

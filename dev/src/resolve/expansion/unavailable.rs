@@ -127,6 +127,7 @@ impl<S: Sources> Engine<'_, S> {
         let actual_kind = declared_role.map_or_else(
             || match actual.body {
                 Body::Builtin(role) => role.kind(),
+                Body::Procedural { kind, .. } => kind,
                 _ => crate::expand::builtin::BuiltinKind::Bang,
             },
             crate::expand::builtin::Builtin::kind,

@@ -1,0 +1,55 @@
+{
+  "format": "rustgm-hosted-configuration/1",
+  "source": "original sysroot scripts run by scripts/stdlib_targets.py --archives with the pinned rustc 1.98.0 and Cargo 1.98.0",
+  "graph_sha256": "0278c38f4515fadab309a52f355f039798a9efff7a301675d799c783e8c6a197",
+  "host_receipt_sha256": "a806442fc21cc3bd13bea887af87c1340bcaf47f4c685af99e26772419a6d93d",
+  "scripts": {
+    "libc": {
+      "stdout": [
+        "cargo:rerun-if-changed=build.rs",
+        "cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_FREEBSD_VERSION",
+        "cargo:rustc-cfg=freebsd12",
+        "cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_MUSL_V1_2_3",
+        "cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_LINUX_TIME_BITS64",
+        "cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_GNU_FILE_OFFSET_BITS",
+        "cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_GNU_TIME_BITS",
+        "cargo:rustc-check-cfg=cfg(emscripten_old_stat_abi)",
+        "cargo:rustc-check-cfg=cfg(espidf_picolibc)",
+        "cargo:rustc-check-cfg=cfg(espidf_time32)",
+        "cargo:rustc-check-cfg=cfg(freebsd10)",
+        "cargo:rustc-check-cfg=cfg(freebsd11)",
+        "cargo:rustc-check-cfg=cfg(freebsd12)",
+        "cargo:rustc-check-cfg=cfg(freebsd13)",
+        "cargo:rustc-check-cfg=cfg(freebsd14)",
+        "cargo:rustc-check-cfg=cfg(freebsd15)",
+        "cargo:rustc-check-cfg=cfg(gnu_file_offset_bits64)",
+        "cargo:rustc-check-cfg=cfg(gnu_time_bits64)",
+        "cargo:rustc-check-cfg=cfg(libc_deny_warnings)",
+        "cargo:rustc-check-cfg=cfg(linux_time_bits64)",
+        "cargo:rustc-check-cfg=cfg(musl_v1_2_3)",
+        "cargo:rustc-check-cfg=cfg(musl32_time64)",
+        "cargo:rustc-check-cfg=cfg(musl_redir_time64)",
+        "cargo:rustc-check-cfg=cfg(vxworks_lt_25_09)",
+        "cargo:rustc-check-cfg=cfg(target_os,values(\"switch\",\"aix\",\"ohos\",\"hurd\",\"rtems\",\"visionos\",\"nuttx\",\"cygwin\",\"qurt\"))",
+        "cargo:rustc-check-cfg=cfg(target_env,values(\"illumos\",\"wasi\",\"aix\",\"ohos\",\"nto71_iosock\",\"nto80\"))",
+        "cargo:rustc-check-cfg=cfg(target_arch,values(\"loongarch64\",\"mips32r6\",\"mips64r6\",\"csky\"))"
+      ],
+      "stdout_sha256": "5ebee67a09277bba1c7c1e08d9870fd64e449a74eb63fc4cd69356f33ad7f967",
+      "key": "2e6a0527d4074c26747c95956d58b953e9f8600350766763747c50c49f2ebc52"
+    },
+    "std": {
+      "stdout": [
+        "cargo:rerun-if-changed=build.rs",
+        "cargo:rustc-check-cfg=cfg(netbsd10)",
+        "cargo::rustc-check-cfg=cfg(no_global_oom_handling)",
+        "cargo:rustc-check-cfg=cfg(restricted_std)",
+        "cargo:rustc-check-cfg=cfg(backtrace_in_libstd)",
+        "cargo:rustc-cfg=backtrace_in_libstd",
+        "cargo:rustc-env=STD_ENV_ARCH=x86_64",
+        "cargo:rustc-check-cfg=cfg(vxworks_lt_25_09)"
+      ],
+      "stdout_sha256": "9678188fb58073e169b52275fbe1c9e4b82819fb391c5622028eb77abbcdc571",
+      "key": "ebedae9e7ccff8c20372833314f43a8af03b06472da841244901469e699edbdb"
+    }
+  }
+}

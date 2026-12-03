@@ -1,0 +1,35 @@
+# The proc-macro bridge's server half. RustGM compiles it as a guest of every
+# procedural-macro host; no rustc build of it is ever used. This manifest
+# exists so that the audit and strict Clippy can read the crate: they set
+# `RUSTC_BOOTSTRAP=1` for that check only, because the bridge's server API is
+# behind `proc_macro_internals`.
+[package]
+name = "rustgm-proc-macro-server"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+autobins = false
+autotests = false
+license = "Apache-2.0"
+
+[lib]
+name = "rustgm_proc_macro_server"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+exit = "deny"
+mem_forget = "deny"

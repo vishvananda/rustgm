@@ -161,12 +161,13 @@ impl<S: Sources> Engine<'_, S> {
                 )?;
                 continue;
             }
-            if name == Some("register_tool") {
-                return Err(Error::at(
-                    file,
-                    attribute.span.start,
-                    "source tool registration is not implemented",
-                ));
+            match self.procedural_attribute(visit, key, index, name)? {
+                super::procedural_entries::Claim::Other => {}
+                super::procedural_entries::Claim::Seen => continue,
+                super::procedural_entries::Claim::New(candidate) => {
+                    self.procedural.push(candidate);
+                    continue;
+                }
             }
             if self.non_macro_attribute(key, index, name, attribute.input)? {
                 continue;
@@ -203,6 +204,18 @@ impl<S: Sources> Engine<'_, S> {
         name: Option<&str>,
         input: Input,
     ) -> Result<bool, Error> {
+        if name == Some("register_tool") {
+            let unit = self.loader.package.unit(owner.file);
+            return Err(Error::at(
+                owner.file,
+                unit.configured.effects[effect]
+                    .attribute
+                    .attribute
+                    .span
+                    .start,
+                "source tool registration is not implemented",
+            ));
+        }
         if name == Some("crate_type") {
             let unit = self.loader.package.unit(owner.file);
             let retained = &unit.configured.effects[effect];
