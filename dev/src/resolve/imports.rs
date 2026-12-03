@@ -653,7 +653,11 @@ impl Resolver<'_> {
                     return Err(self.import_error(import, "private glob target"));
                 }
                 let definition = &self.facts.definitions[binding.target.0 as usize];
-                if !matches!(definition.kind, DefKind::Module | DefKind::Enum) {
+                // An `extern crate` binding's members are its crate root's.
+                if !matches!(
+                    definition.kind,
+                    DefKind::Module | DefKind::ExternCrate | DefKind::Enum
+                ) {
                     return Err(self.import_error(import, "glob target is not a module or enum"));
                 }
                 definition

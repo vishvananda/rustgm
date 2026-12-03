@@ -389,7 +389,11 @@ fn optional_path(
         ));
     };
     work.charge(key, last.len(), 0)?;
-    if first != "rustdoc" && crate::support::decorations::PredefinedTool::named(first).is_none() {
+    // rustc's own lint tools are `clippy`, `rustc` and `rustdoc`; the other
+    // predefined attribute tools are also accepted in lint paths.
+    if !matches!(first, "rustc" | "rustdoc")
+        && crate::support::decorations::PredefinedTool::named(first).is_none()
+    {
         return Err(invalid(
             key,
             attribute,

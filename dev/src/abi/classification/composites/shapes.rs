@@ -185,12 +185,15 @@ impl Query<'_> {
             super::super::account_work(self.steps, 1)?;
             let ty = self.types.storage_head(ty)?;
             let offset = offsets[index];
-            self.field(layout, ty, offset)?;
-            children.push(Field { ty, offset });
+            // As in rustc's SysV classification, a zero-sized field such as
+            // `PhantomData` occupies no eightbyte and is not classified.
+            if self.field(layout, ty, offset)?.size != 0 {
+                children.push(Field { ty, offset });
+            }
         }
         Ok(Kind::Struct(children.into_boxed_slice()))
     }
-    fn field(&self, parent: Layout, ty: TypeId, offset: u64) -> Result<(), &'static str> {
+    fn field(&self, parent: Layout, ty: TypeId, offset: u64) -> Result<Layout, &'static str> {
         let child = self
             .layouts
             .get(ty)
@@ -207,6 +210,6 @@ impl Query<'_> {
         {
             return Err("C aggregate ABI field exceeds object span");
         }
-        Ok(())
+        Ok(*child)
     }
 }

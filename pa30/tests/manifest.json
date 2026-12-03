@@ -32,6 +32,7 @@
   "tests/spec/aggregate-abi/composites/wrong-arity.rs",
   "tests/spec/aggregate-abi/composites/wrong-nominal.rs",
   "tests/spec/aggregate-abi/composites/zero-array-field.rs",
+  "tests/spec/aggregate-abi/composites/zero-sized-fields.rs",
   "tests/spec/conventions",
   "tests/spec/imports",
   "tests/spec/linkage/alias.rs",
@@ -2050,6 +2051,30 @@
     "outcome": "pass",
     "providers": [
      "tests/spec/aggregate-abi/composites/zero-array-field.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/composites/zero-sized-fields.rs",
+   "source_sha256": "288d11b984756db9d4926d6637596e060a0fa0515aad6fa5489dfb9ef32806b7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.composite-abi"
+   ],
+   "work_units": [
+    "c-abi"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "providers": [
+     "tests/spec/aggregate-abi/composites/zero-sized-fields.c"
     ]
    }
   },

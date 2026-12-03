@@ -256,6 +256,30 @@
       "host_extension": "GNU C zero-length array; separate portability probe"
     },
     {
+      "path": "tests/spec/aggregate-abi/composites/zero-sized-fields.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "source_sha256": "288d11b984756db9d4926d6637596e060a0fa0515aad6fa5489dfb9ef32806b7",
+      "features": [
+        "pa30.composite-abi"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      },
+      "host_provider": "tests/spec/aggregate-abi/composites/zero-sized-fields.c",
+      "classes_hypothesis": [
+        "INTEGER"
+      ],
+      "bytes": 8,
+      "align": 4
+    },
+    {
       "path": "tests/spec/aggregate-abi/composites/packed-inner.rs",
       "mode": "--emit-lowir",
       "exit_status": 1,

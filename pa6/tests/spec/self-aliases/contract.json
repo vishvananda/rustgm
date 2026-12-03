@@ -51,6 +51,11 @@
       "path": "pa6/tests/spec/self-aliases/private.rs",
       "sha256": "0238fb4f6e192967ba0ee2654833768dd3521c800ab55c610c5dcf4fcb38b888",
       "metadata": 1
+    },
+    {
+      "path": "pa6/tests/spec/self-aliases/glob.rs",
+      "sha256": "2ccf45d98b2adb34234c36c45192985c0418bdeeef7fe17dc8d70b0e2fe9a0a5",
+      "metadata": 0
     }
   ]
 }

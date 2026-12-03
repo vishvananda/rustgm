@@ -1281,51 +1281,99 @@ fn strict_type_names(case: &str) -> Result<Output> {
         .output()?)
 }
 
-/// A supported type can be named under strict CTFE. The unsupported
-/// function-pointer case still fails at its actual inline constant.
+/// The little-endian bytes of one `LowIR` integer initializer such as `u8 62`
+/// or `i64 -3`; a longer constant `&str` packs its bytes into wide words.
+fn initializer_bytes(line: &str) -> Option<Vec<u8>> {
+    let (kind, value) = line.split_once(' ')?;
+    let width: usize = kind.strip_prefix(['i', 'u'])?.parse().ok()?;
+    let bytes = value.parse::<i128>().ok()?.to_le_bytes();
+    matches!(width, 8 | 16 | 32 | 64 | 128).then(|| bytes[..width / 8].to_vec())
+}
+
+/// The UTF-8 text of each read-only object of a `LowIR` module whose
+/// initializer is only integers, as a constant `&str` keeps its bytes.
+fn readonly_texts(lowir: &str) -> Vec<String> {
+    let mut texts = Vec::new();
+    let mut bytes: Option<Vec<u8>> = None;
+    for line in lowir.lines() {
+        let line = line.trim();
+        if let Some(open) = bytes.as_mut() {
+            if let Some(word) = initializer_bytes(line) {
+                open.extend(word);
+                continue;
+            }
+            let closed = bytes.take().unwrap_or_default();
+            if let (true, Ok(text)) = (line == "}", String::from_utf8(closed)) {
+                texts.push(text);
+            }
+        } else if line.starts_with("global @")
+            && line.contains("storage=readonly")
+            && line.ends_with("= {")
+        {
+            bytes = Some(Vec::new());
+        }
+    }
+    texts
+}
+
+/// The names rustc 1.98.0 printed for a case, in a crate named `krate`.
+/// The function-pointer case adds its `fn(u8) -> u8` to the names case.
+fn expected_type_names(case: &str, krate: &str) -> Result<Vec<String>> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let recorded = if case == "callables" { case } else { "names" };
+    let stdout = std::fs::read_to_string(root.join(TYPE_NAMES).join(format!("{recorded}.stdout")))?;
+    let mut names: Vec<String> = stdout
+        .lines()
+        .map(|name| name.replace("minicore::", &format!("{krate}::")))
+        .collect();
+    if case == "refused" {
+        names.push("fn(u8) -> u8".into());
+    }
+    Ok(names)
+}
+
+/// Every name of `case` is constant text of the compiled `lowir`.
+fn assert_type_names(case: &str, krate: &str, lowir: &str) -> Result {
+    assert!(!lowir.contains("rg.trap."), "{case}: {lowir}");
+    let texts = readonly_texts(lowir);
+    for name in expected_type_names(case, krate)? {
+        assert!(
+            texts.contains(&name),
+            "{case}: {name} is missing from {texts:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Every name the fixtures record is computed under strict CTFE and in the
+/// bring-up library profile, including function pointers, function items,
+/// constructors and closures.
 #[test]
 fn type_names_run_in_checked_source_constants() -> Result {
-    const UNSPELLED: &str =
-        "type name of a function, closure, object, opaque or foreign type is not implemented";
-    let strict = strict_type_names("names")?;
-    let stderr = String::from_utf8(strict.stderr)?;
-    assert!(
-        strict.status.success() && !stderr.contains("bringup-"),
-        "{stderr}"
-    );
-    let lowered = String::from_utf8(strict.stdout)?;
-    assert!(!lowered.contains("rg.trap."));
-    assert!(lowered.contains("global @NAMES : obj<416x8>"), "{lowered}");
+    for case in ["names", "refused", "callables"] {
+        let strict = strict_type_names(case)?;
+        let stderr = String::from_utf8(strict.stderr)?;
+        assert!(
+            strict.status.success() && !stderr.contains("bringup-"),
+            "{case}: {stderr}"
+        );
+        let lowered = String::from_utf8(strict.stdout)?;
+        if case == "names" {
+            assert!(lowered.contains("global @NAMES : obj<416x8>"), "{lowered}");
+        }
+        assert_type_names(case, "probe", &lowered)?;
 
-    let strict_refused = strict_type_names("refused")?;
-    let stderr = String::from_utf8(strict_refused.stderr)?;
-    assert_eq!(strict_refused.status.code(), Some(1), "{stderr}");
-    assert!(
-        stderr.contains(UNSPELLED) && !stderr.contains("bringup-"),
-        "{stderr}"
-    );
-
-    let (passed, lowir) = type_names("names", Some(""))?;
-    let stderr = String::from_utf8(passed.stderr)?;
-    assert!(passed.status.success(), "{stderr}");
-    assert!(
-        waived(&stderr)
-            .iter()
-            .all(|reason| !reason.contains("type_name")),
-        "{stderr}"
-    );
-    assert!(!std::fs::read_to_string(lowir)?.contains("rg.trap."));
-    let (refused, _) = type_names("refused", Some(""))?;
-    let stderr = String::from_utf8(refused.stderr)?;
-    assert_eq!(refused.status.code(), Some(1), "{stderr}");
-    let rows = rows(&stderr, "bringup-blocker\t");
-    let &[row] = rows.as_slice() else {
-        return Err(format!("expected one blocker: {stderr}").into());
-    };
-    assert!(
-        row.contains("\tname_of\t") && row.contains(UNSPELLED),
-        "{row}"
-    );
+        let (passed, lowir) = type_names(case, Some(""))?;
+        let stderr = String::from_utf8(passed.stderr)?;
+        assert!(passed.status.success(), "{case}: {stderr}");
+        assert!(
+            waived(&stderr)
+                .iter()
+                .all(|reason| !reason.contains("type_name") && !reason.contains("type name")),
+            "{case}: {stderr}"
+        );
+        assert_type_names(case, "minicore", &std::fs::read_to_string(lowir)?)?;
+    }
     Ok(())
 }
 /// Every name, printed by a C observer, is the one rustc 1.98.0 prints.
@@ -1333,19 +1381,22 @@ fn type_names_run_in_checked_source_constants() -> Result {
 #[ignore = "requires the locked CPPGM object backend and a C compiler"]
 fn type_names_execute_as_rustc_prints_them() -> Result {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let (passed, lowir) = type_names("names", Some(""))?;
-    assert!(
-        passed.status.success(),
-        "{}",
-        String::from_utf8_lossy(&passed.stderr)
-    );
-    let folder = lowir.parent().ok_or("type names output folder")?;
-    crate::observed_program::execute_lowir(
-        folder,
-        &lowir,
-        &root.join(TYPE_NAMES).join("observe.c"),
-        &std::fs::read(root.join(TYPE_NAMES).join("names.stdout"))?,
-    )
+    for (case, observer) in [("names", "observe.c"), ("callables", "callables.c")] {
+        let (passed, lowir) = type_names(case, Some(""))?;
+        assert!(
+            passed.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&passed.stderr)
+        );
+        let folder = lowir.parent().ok_or("type names output folder")?;
+        crate::observed_program::execute_lowir(
+            folder,
+            &lowir,
+            &root.join(TYPE_NAMES).join(observer),
+            &std::fs::read(root.join(TYPE_NAMES).join(format!("{case}.stdout")))?,
+        )?;
+    }
+    Ok(())
 }
 
 const ENTRY_ROOTS: &str = "pa31/tests/spec/closure-entry-roots";

@@ -2802,6 +2802,17 @@
       }
     },
     {
+      "path": "tests/spec/self-aliases/glob.rs",
+      "exit_status": 0,
+      "features": [
+        "pa6.names"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
       "path": "tests/spec/reexport-visibility/crate-constructor.rs",
       "exit_status": 0,
       "features": [

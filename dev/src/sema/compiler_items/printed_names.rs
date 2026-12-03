@@ -1,9 +1,13 @@
 //! Type names are computed for checked source constant calls.
 //! `type_name::<T>()` is T's name as rustc 1.98.0 prints it. A nominal type
-//! is its declaration's crate and module path followed by its arguments, each
-//! lifetime erased to `'_`; a reference leaves its lifetime out. Every other
-//! structural type is spelled as Rust writes it. A type whose name would need
-//! any other path, or a form this printer does not spell, is refused.
+//! is its declaration's path followed by its arguments, each lifetime erased
+//! to `'_`; a reference leaves its lifetime out unless a function pointer
+//! binds it. A function item, constructor or closure is the path of its
+//! declaration instance (see `paths`); every other structural type is spelled
+//! as Rust writes it. Trait objects, opaque, future and pattern types, other
+//! crates' declarations and paths with another segment are refused.
+mod enclosing;
+mod paths;
 mod printer;
 use super::Catalog;
 use crate::{

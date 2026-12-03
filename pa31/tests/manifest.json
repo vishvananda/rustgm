@@ -1581,6 +1581,40 @@
     "reason": "Metadata forgery/identity mismatch is a RustGM crate-artifact contract check."
    },
    "source_client_mismatch": true
+  },
+  {
+   "path": "tests/grading/capped-tool-lints/client.rs",
+   "source_sha256": "67f5cd623864aef4c070e73bce2d38080830669ece238ed73c3ea74893b317a4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "tools",
+     "path": "tests/grading/capped-tool-lints/provider.rs",
+     "crate_name": "tools",
+     "disambiguator": "capped_tool_lints",
+     "externs": {},
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "tools": "tools"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
   }
  ]
 }

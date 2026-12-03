@@ -1,0 +1,60 @@
+fn(u8) -> u8
+unsafe extern "C" fn(*const u8, ...) -> i32
+fn(&'_ u8) -> &'_ u8
+extern "C" fn()
+unsafe fn(u8)
+fn() -> !
+fn((u8, u16), [u8; 2])
+fn(&u8)
+fn(minicore::Holder<'_>)
+fn(&'_ mut u8)
+fn(fn(&'_ u8))
+extern "C-unwind" fn()
+extern "rust-call" fn((u8,))
+minicore::Wrap<fn(u8)>
+minicore::Def<u8>
+minicore::Def<u8, u32>
+*const minicore::{{extern}}::Opaque
+minicore::plain
+minicore::generic<u8>
+minicore::early<'_>
+minicore::far::deeper::konst<3>
+minicore::S::method
+minicore::Wrap<u16>::item
+minicore::Wrap<u8>::both<u32>
+<minicore::Wrap<u8> as minicore::Tr>::assoc
+<minicore::Holder<'_> as minicore::Tr>::run
+<u8 as minicore::Clone>::clone
+minicore::num::<impl u8>::count
+minicore::far::<impl minicore::Holder<'_>>::far
+minicore::{{extern}}::abs
+minicore::Choice<u8>::One::{{constructor}}
+minicore::Wrap<u8>::{{constructor}}
+minicore::Def<u8>::{{constructor}}
+minicore::Holder<'_>::{{constructor}}
+minicore::local::Local
+minicore::local_helper::helper
+minicore::local_constructor::Tuple::{{constructor}}
+minicore::local_method::Unit::f
+minicore::S::method::{{closure}}
+minicore::S::make<minicore::plain>::{{closure}}
+minicore::S::make<minicore::far_plain>::{{closure}}
+minicore::Wrap<u8>::get::{{closure}}
+minicore::Wrap<u8>::both<u16>::{{closure}}
+<minicore::Wrap<u8> as minicore::Tr>::run::{{closure}}
+<minicore::Wrap<u8> as minicore::Tr>::provided::{{closure}}
+<minicore::Wrap<u16> as minicore::Gen>::gen_run::{{closure}}
+<minicore::Wrap<i8> as minicore::Gen<u8>>::gen_run::{{closure}}
+<&minicore::S as minicore::Tr>::run::{{closure}}
+<u32 as minicore::Tr>::run::{{closure}}
+<minicore::far::Far as minicore::Tr>::run::{{closure}}
+minicore::far::<impl minicore::Holder<'_>>::far::{{closure}}
+minicore::far::<impl minicore::Tr for minicore::Holder<'_>>::run::{{closure}}
+minicore::closure_in<u16>::{{closure}}
+minicore::early_closure<'_>::{{closure}}
+minicore::nested::{{closure}}::{{closure}}
+minicore::fill::{{closure}}
+fn(u8)
+minicore::Wrap<&u8>
+minicore::Choice<()>
+(minicore::Wrap<u8>,)
