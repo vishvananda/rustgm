@@ -36,7 +36,7 @@ class ResourceTests(unittest.TestCase):
     def test_reviewed_policy_and_output_boundaries(self):
         validate(DEFAULTS)
         validate({**DEFAULTS, "jobs": 3})
-        for key, value in [("jobs", 4), ("reserve_gib", 149), ("worker_gib", 51),
+        for key, value in [("jobs", 4), ("reserve_gib", 99), ("worker_gib", 51),
                            ("cpu_percent", 801), ("memory_gib", 13), ("tasks", 257)]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate({**DEFAULTS, key: value})

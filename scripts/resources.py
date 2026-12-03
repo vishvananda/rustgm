@@ -51,6 +51,24 @@ def set_jobs(root, jobs):
     print(f"Shared heavy-job slots: {jobs}; other resource limits unchanged")
 
 
+def set_reserve(root, reserve_gib):
+    """Change the shared free-space reserve at an idle boundary only."""
+    found = discover(root)
+    if found is None:
+        raise ValueError("shared controller is not configured")
+    directory, policy = found
+    updated = {**policy, "reserve_gib": reserve_gib}
+    validate(updated)
+    if active_records(directory, policy["jobs"]):
+        raise ValueError("finish guarded commands before changing the reserve")
+    path = directory.parent / "rustgm-resources.json"
+    with lease(directory, root, policy, "exclusive", wait=0):
+        if json.loads(path.read_text()) != policy:
+            raise ValueError("resource policy changed; retry configuration")
+        atomic_json(path, updated)
+    print(f"Shared free-space reserve: {reserve_gib} GiB; other resource limits unchanged")
+
+
 def set_schema(root, schema):
     """An explicit idle-only barrier keeps schema 1 wrappers out of variable caps."""
     found = discover(root)
@@ -85,6 +103,8 @@ def main():
     sub.add_parser("status")
     configuration = sub.add_parser("set-jobs")
     configuration.add_argument("jobs", type=int, choices=(2, 3))
+    reserve = sub.add_parser("set-reserve")
+    reserve.add_argument("reserve_gib", type=int)
     protocol = sub.add_parser("set-schema")
     protocol.add_argument("schema", type=int, choices=(2,))
     launch = sub.add_parser("run")
@@ -99,6 +119,8 @@ def main():
             register(args.worktree.resolve(), args.name, args.output)
         elif args.action == "set-jobs":
             set_jobs(ROOT, args.jobs)
+        elif args.action == "set-reserve":
+            set_reserve(ROOT, args.reserve_gib)
         elif args.action == "set-schema":
             set_schema(ROOT, args.schema)
         elif args.action == "status":

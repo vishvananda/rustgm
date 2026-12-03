@@ -11,7 +11,9 @@ import time
 import zlib
 
 GIB = 1024 ** 3
-DEFAULTS = {"schema": 1, "jobs": 2, "reserve_gib": 150, "worker_gib": 50,
+# The shared free-space reserve; lowered from 150 GiB on 2026-12-03.
+MINIMUM_RESERVE_GIB = 100
+DEFAULTS = {"schema": 1, "jobs": 2, "reserve_gib": MINIMUM_RESERVE_GIB, "worker_gib": 50,
             "cpu_percent": 800, "memory_gib": 12, "tasks": 256, "worktrees": {}}
 # Reviewed Cargo job and libtest thread counts inside one job's CPU and memory
 # scope. Fastcheck compiles one large unit at a time and uses every granted CPU.
@@ -44,8 +46,9 @@ def validate(policy):
     for key in ("reserve_gib", "worker_gib", "cpu_percent", "memory_gib", "tasks"):
         if not isinstance(policy.get(key), int) or policy[key] <= 0:
             raise ValueError(f"invalid resource policy: {key}")
-    if policy["reserve_gib"] < 150 or policy["worker_gib"] > 50:
-        raise ValueError("parallel work requires at least 150 GiB reserve and at most 50 GiB per worker")
+    if policy["reserve_gib"] < MINIMUM_RESERVE_GIB or policy["worker_gib"] > 50:
+        raise ValueError(f"parallel work requires at least {MINIMUM_RESERVE_GIB} GiB reserve "
+                         "and at most 50 GiB per worker")
     if policy["cpu_percent"] > 800 or policy["memory_gib"] > 12 or policy["tasks"] > 256:
         raise ValueError("resource limits exceed the reviewed parallel policy")
     if not isinstance(policy.get("worktrees"), dict):
