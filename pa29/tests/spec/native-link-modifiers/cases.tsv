@@ -1,0 +1,9 @@
+bundle-off	pa29/tests/spec/native-link-modifiers/bundle-off.rs	0
+bundle-on	pa29/tests/spec/native-link-modifiers/bundle-on.rs	0
+bundle-dylib	pa29/tests/spec/native-link-modifiers/bundle-dylib.rs	1
+bundle-default-kind	pa29/tests/spec/native-link-modifiers/bundle-default-kind.rs	1
+bundle-duplicate	pa29/tests/spec/native-link-modifiers/bundle-duplicate.rs	1
+no-prefix	pa29/tests/spec/native-link-modifiers/no-prefix.rs	1
+unknown	pa29/tests/spec/native-link-modifiers/unknown.rs	1
+repeated-argument	pa29/tests/spec/native-link-modifiers/repeated-argument.rs	1
+libc-shape	pa29/tests/spec/native-link-modifiers/libc-shape.rs	0

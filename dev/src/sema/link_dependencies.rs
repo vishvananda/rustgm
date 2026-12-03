@@ -74,7 +74,7 @@ fn parse(
 ) -> Result<Library, Error> {
     let unit = report.package.unit(key.file);
     let error = |message| Error::at(key.file, attribute.span.start, message);
-    let (mut name, mut kind) = (None, None);
+    let (mut name, mut kind, mut modifiers) = (None, None, None);
     for argument in link_arguments::arguments(forest, attribute)
         .map_err(|failure| Error::at(key.file, failure.offset, failure.message))?
     {
@@ -102,13 +102,15 @@ fn parse(
                     _ => return Err(error("unsupported native library kind")),
                 });
             }
-            Some("modifiers" | "import_name_type") => {
-                return Err(error(
-                    "native link modifiers/import names are not implemented",
-                ));
+            Some("modifiers") if modifiers.is_none() => modifiers = Some(value),
+            Some("import_name_type") => {
+                return Err(error("native link import names are not implemented"));
             }
             _ => return Err(error("unknown or duplicate native link argument")),
         }
+    }
+    if let Some(modifiers) = modifiers {
+        check_modifiers(&modifiers, kind).map_err(error)?;
     }
     Library::new(
         name.as_deref()
@@ -116,6 +118,40 @@ fn parse(
         kind.unwrap_or(Kind::Dylib),
     )
     .map_err(error)
+}
+
+/// rustc's checks of a `modifiers` list. `bundle` decides only what a static
+/// library contributes to an rlib; a program that `RustGM` links whole links
+/// the archive either way, so the plan is unchanged.
+fn check_modifiers(modifiers: &str, kind: Option<Kind>) -> Result<(), &'static str> {
+    let mut bundle = false;
+    for modifier in modifiers.split(',') {
+        let Some(word) = modifier.strip_prefix(['+', '-']) else {
+            return Err(
+                "invalid linking modifier syntax, expected '+' or '-' prefix before one of: bundle, verbatim, whole-archive, as-needed",
+            );
+        };
+        match (word, kind) {
+            ("bundle", Some(Kind::Static)) if bundle => {
+                return Err("multiple `bundle` modifiers in a single `modifiers` argument");
+            }
+            ("bundle", Some(Kind::Static)) => bundle = true,
+            ("bundle", _) => {
+                return Err(
+                    "linking modifier `bundle` is only compatible with `static` linking kind",
+                );
+            }
+            ("export-symbols" | "verbatim" | "whole-archive" | "as-needed", _) => {
+                return Err("native link modifiers other than `bundle` are not implemented");
+            }
+            _ => {
+                return Err(
+                    "unknown linking modifier, expected one of bundle, export-symbols, verbatim, whole-archive or as-needed",
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -72,6 +72,36 @@ fn independent_cases_keep_conditional_linking_separate_from_visibility_and_unsaf
     Ok(())
 }
 #[test]
+fn link_modifiers_follow_rustc() -> Result {
+    let cases = crate::test_source::fixture("pa29/tests/spec/native-link-modifiers/cases.tsv")?;
+    let mut count = 0;
+    for row in cases.lines() {
+        let columns: Vec<_> = row.split('\t').collect();
+        let [name, path, status] = columns.as_slice() else {
+            return Err("invalid link modifier case".into());
+        };
+        let source = crate::test_source::fixture(path)?;
+        for edition in [Edition::Rust2021, Edition::Rust2024] {
+            let mut config = Config::in_edition(edition);
+            config.set_lint_cap(LintCap::Allow);
+            let actual = (|| -> Result {
+                let report = report(&source, &config)?;
+                crate::pipeline::analyze_source(&report)?;
+                Ok(())
+            })();
+            assert_eq!(
+                actual.is_ok(),
+                *status == "0",
+                "{name} {edition:?}: {:?}",
+                actual.err()
+            );
+        }
+        count += 1;
+    }
+    assert_eq!(count, 9);
+    Ok(())
+}
+#[test]
 fn selected_dependencies_use_actual_configuration_and_source_order() -> Result {
     let source = "#![feature(link_cfg)]#[link(name=\"first\",cfg(feature=\"enabled\"))]unsafe extern \"C\"{}\n#[link(name=\"second\",kind=\"static\",cfg(all()))]unsafe extern \"C\"{}";
     for enabled in [false, true] {

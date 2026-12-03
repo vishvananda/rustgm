@@ -24,7 +24,8 @@ The implementation retains an evaluated condition with the actual configured
 attribute. Enabled `dylib` and `static` dependencies become a separate bounded
 plan. An explicit `--native-links-output` serializes it for the external backend;
 LowIR and foreign symbol names remain separate typed contracts. Dynamic-library
-dependencies also have a versioned crate metadata extension. Static archive
+dependencies also have a versioned crate metadata extension. The `bundle`
+modifier is accepted (see `../native-link-modifiers/`). Static archive
 bundling, other native kinds and modifiers, and broader imported transport
 qualification remain required PA29 work. An unsupported publication must fail
 instead of silently losing its native dependency. This packet does not release
