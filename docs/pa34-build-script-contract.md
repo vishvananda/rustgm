@@ -47,8 +47,10 @@ targets, compiler versions or feature configurations.
 ## Driver responsibilities
 
 Keep the build-script host toolchain separate from the target frontend. A host
-rustc is explicitly permitted during bootstrap; the target crate and every
-target Rust dependency must still pass through RustGM. Record a script's compiler
+rustc is explicitly permitted for PA34's finite contract; the target crate and
+every target Rust dependency must still pass through RustGM. From PA38 on,
+RustGM compiles build scripts as well, and the host rustc is only an oracle and
+a recorded version probe ([full self-hosting plan](full-self-hosting-plan.md)). Record a script's compiler
 version queries as configuration inputs. Reporting an older compiler version to
 select easier library paths would not qualify the declared upstream target.
 

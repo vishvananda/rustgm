@@ -116,6 +116,35 @@ tools as they behave today; they change together with the tools.
 - The controller admits two heavy jobs at a time so that RustGM does not
   dominate a shared host. Queue for a slot; do not raise the job count.
 
+## Direction adopted 2026-12-03
+
+The [full self-hosting plan](docs/full-self-hosting-plan.md) governs PA38–PA45.
+Where it conflicts with an older rule, it wins.
+
+- **CPPGM's rule.** RustGM compiles every Rust crate in a graded build:
+  - target crates
+  - the sysroot from original sources
+  - build scripts
+  - procedural-macro crates and their dependencies
+- **Never reimplement the library.** Use original std, `proc_macro`, `test`
+  and crates.io sources unmodified. RustGM supplies only what rustc supplies
+  itself: the proc-macro bridge's server half, generated entry tables and
+  harnesses, entry points and builtins.
+- **Roles of the pinned tools.** The pinned rustc is only the stage-0 seed, a
+  test oracle and the source of recorded hosted configuration (the sysroot's
+  features and build-script outputs). Cargo only plans. The host links and
+  supplies the C runtime (crt, libc, libgcc).
+- **Host tools** are whole-graph sessions over the std graph, cached by
+  identity, until the alloc and std export census sizes separate compilation.
+- **Gaps in earlier assignments.** When this work exposes a missing feature
+  or test in an earlier assignment:
+  - implement it and place its fixtures in the earliest owning `paN/tests/`
+  - rerun that assignment's suite
+  - record the change in its unit or requirement row
+
+  Never waive the gap or defer it past the graph that needs it, even when
+  that assignment is released or closed at a finite contract.
+
 ## Generated storage
 
 - Check free space before every build, validation batch or benchmark. Use the

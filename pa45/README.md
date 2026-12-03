@@ -30,6 +30,24 @@ Run the full selected crate-build and LowIR pipeline. Build original
 Compile each selected target Rust unit with RustGM and link it through
 the pinned CPPGM backend.
 
+## Full self-hosting
+
+Finish the self-hosting that [PA37](../pa37/README.md) began. Your compiler
+compiles every Rust crate of a graded build: target crates, the standard
+library from its original sources, build scripts, and procedural-macro crates
+with their dependencies. The pinned rustc builds only the stage-0 seed, serves
+as a reference oracle, and supplies recorded hosted configuration. The host
+links objects and supplies the C runtime, as CPPGM's host does.
+
+- Build every stage with your compiler's declared Cargo profile. Plan the
+  standard library's features and recorded build-script outputs as the
+  pinned toolchain does.
+- Build every Rust package of your compiler with stage 1, including the
+  in-process backend bridge with its build script and C interface.
+- Run every active assignment suite through stage 1, and build the PA35,
+  PA36 and PA39 upstream graphs with it.
+- Stage 2 must match stage 1 byte for byte.
+
 ## Check your implementation
 
 Run the preceding assignment suites and compile and execute complete

@@ -7,7 +7,11 @@ whole-graph build. It supersedes the execution order of the
 [self-hosting plan](docs/self-hosting-plan.md), whose milestone ladder stands.
 In the [student course order](student/README.md#course-order), PA37 is the
 self-hosting milestone after the library bootstrap and PA45 is final
-frontend acceptance.
+frontend acceptance. After PA37, the
+[full self-hosting plan](docs/full-self-hosting-plan.md), adopted 2026-12-03,
+governs PA38–PA45: RustGM compiles every Rust crate of a graded build,
+including build scripts and procedural-macro hosts, and PA45's gate is full
+self-hosting.
 
 The [implicit result-field checkpoint](docs/pa20-implicit-result-fields.md)
 prepares exact solved protocol results before readonly drop queries.17 source
@@ -501,7 +505,7 @@ release record):
 | [35](pa35/README.md) | Upstream crate acceptance | implemented (finite contract) |
 | [36](pa36/README.md) | Std and platform bootstrap | implemented |
 | [37](pa37/README.md) | Reproducible self-hosting | implemented |
-| [38](pa38/README.md) | Procedural macro host | planned |
+| [38](pa38/README.md) | Host tools and procedural macros | planned |
 | [39](pa39/README.md) | Derive and attribute macros | planned |
 | [40](pa40/README.md) | Panic and unwinding | planned |
 | [41](pa41/README.md) | Edition and attribute closure | planned |

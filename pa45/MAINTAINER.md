@@ -35,6 +35,17 @@ Include the complete required upstream core/alloc/std and real-crate acceptance
 graph, not only isolated language fixtures. The [PA37 self-hosting milestone](../pa37/README.md) follows the library
 bootstrap. PA45 covers final frontend integration.
 
+The `complete-self-hosting` unit is PA45's self-hosting gate: criteria F1–F4 of
+the [full self-hosting plan](../docs/full-self-hosting-plan.md).
+
+- **F1:** the recorded sysroot configuration and the declared profile.
+- **F2:** RustGM-compiled host tools.
+- **F3:** stage 1 builds every RustGM package, including `dev/backend-bridge`.
+- **F4:** stage 1 runs every active suite and builds the upstream graphs, and
+  stage 2 is identical.
+
+Each stage remains one strict whole-graph session.
+
 The maintainer implements compiler responsibilities in `dev/src/` and introduces
 typed interfaces before text views. Follow [spec.md](../spec.md), the pinned Rust
 Reference and CPPGM's efficient representation principles. Parse once, retain
@@ -58,6 +69,7 @@ the configured CPPGM backend; text output alone is insufficient.
 - Deterministic output.
 - Performance.
 - Upstream library and crate acceptance.
+- Full self-hosting.
 
 Place each fixture in the earliest assignment owning all features it exercises.
 Keep original upstream bytes, attribution and checksums. Declare expected outcomes

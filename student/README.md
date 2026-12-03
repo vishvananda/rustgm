@@ -50,9 +50,12 @@ CPPGM backend lock. The installer verifies the archive and executable hashes.
    Stage 1 runs the PA1–PA24 suites (`make -C pa37 test-through-pa24`) and
    stage 2 must reproduce stage 1 byte for byte (`MATCH rustgm`).
 
-The initial track ends at PA37. Procedural macros, unwinding, the remaining
-edition and target work, and async are a separate follow-on track (PA38–PA44).
-PA45 integrates the broader course profile after those features.
+The initial track ends at PA37. Host tools and procedural macros, unwinding,
+the remaining edition and target work, and async are a separate follow-on
+track (PA38–PA44). From PA38 on, your compiler also builds the build scripts
+and procedural-macro crates. PA45 integrates the broader course profile and
+finishes self-hosting: every Rust crate of a build is compiled by your
+compiler.
 
 Every exported assignment folder (PA1–PA37) has a `README.md`, a grading suite
 manifest, and a runnable `make -C paN test` target.

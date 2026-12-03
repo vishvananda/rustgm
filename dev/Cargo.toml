@@ -37,6 +37,10 @@ mem_forget = "deny"
 
 [profile.release]
 debug = 1
+# The self-hosting profile: the stage-0 seed and every RustGM-built stage abort
+# on panic. Production code never panics or catches a panic, and Cargo ignores
+# this setting for tests.
+panic = "abort"
 
 # Keep one reusable, bounded cache for the development feedback loop.
 [profile.dev-fast]

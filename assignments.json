@@ -775,11 +775,12 @@
     {
       "number": 38,
       "path": "pa38",
-      "title": "Procedural macro host",
-      "mode": "--emit-expanded",
+      "title": "Host tools and procedural macros",
+      "mode": "--emit-expanded-crate",
       "status": "planned",
-      "scope": "Macro crates, host execution and token/span protocol",
+      "scope": "Build scripts and procedural-macro hosts compiled by RustGM over the real std graph; original proc_macro, macro interfaces, host execution and token/span protocol",
       "test_families": [
+        "build scripts",
         "host/target split",
         "token transport",
         "isolation",
@@ -790,9 +791,9 @@
       "number": 39,
       "path": "pa39",
       "title": "Derive and attribute macros",
-      "mode": "--emit-expanded",
+      "mode": "--emit-expanded-crate",
       "status": "planned",
-      "scope": "Item replacement, helper attributes, nested expansion and token conversion; original serde_derive and native derived applications",
+      "scope": "Item replacement, helper attributes, nested expansion and token conversion; original serde_derive and its graph compiled by RustGM, with native derived applications",
       "test_families": [
         "derive output",
         "attribute order",
@@ -876,14 +877,15 @@
       "title": "Frontend acceptance",
       "mode": "--emit-lowir",
       "status": "planned",
-      "scope": "Complete language/library census, upstream crate corpus, debug locations, reproducibility and scaling",
+      "scope": "Complete language/library census, upstream crate corpus, debug locations, reproducibility and scaling; full self-hosting with every Rust crate compiled by RustGM",
       "test_families": [
         "all previous stages",
         "round trips",
         "no stubs",
         "deterministic output",
         "performance",
-        "upstream library and crate acceptance"
+        "upstream library and crate acceptance",
+        "full self-hosting"
       ],
       "carries": {
         "pa25": {

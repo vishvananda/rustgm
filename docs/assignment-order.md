@@ -207,14 +207,16 @@ assignment-plan.json.
 | 28 | PA35 | Original alloc-only serde_json graph (`alloc-crates`) | missing | unpublished |
 | 29 | PA36 | Original std and platform consumers (`std-artifact`) | missing | unpublished |
 | 30 | PA37 | Reproducible self-hosting (`self-hosting`) | missing | unpublished |
-| 31 | PA38 | Procedural macro host (`proc-host`) | missing | unpublished |
-| 32 | PA39 | Original derives and attribute macros (`proc-derive`) | missing | unpublished |
-| 33 | PA40 | Unwinding and C-unwind (`unwind`) | missing | unpublished |
-| 34 | PA41 | Remaining edition and attribute closure (`edition-closure`) | missing | unpublished |
-| 35 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
-| 36 | PA43 | Async lowering (`async`) | missing | unpublished |
-| 37 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |
-| 38 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | missing | unpublished |
+| 31 | PA38 | Build scripts compiled by RustGM (`host-tools`) | missing | unpublished |
+| 32 | PA38 | Procedural macro host (`proc-host`) | missing | unpublished |
+| 33 | PA39 | Original derives and attribute macros (`proc-derive`) | missing | unpublished |
+| 34 | PA45 | Full self-hosting (`complete-self-hosting`) | missing | unpublished |
+| 35 | PA40 | Unwinding and C-unwind (`unwind`) | missing | unpublished |
+| 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | missing | unpublished |
+| 37 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
+| 38 | PA43 | Async lowering (`async`) | missing | unpublished |
+| 39 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |
+| 40 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | missing | unpublished |
 
 A fixture can declare `work_units` selecting its actual owning unit(s). Feature
 owners are then checked against those units' transitive prerequisite graph and

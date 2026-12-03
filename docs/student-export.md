@@ -1,9 +1,9 @@
 # RustGM student export
 
 The initial release for `rustgm-assignments` includes PA1–PA37, ending
-with self-hosting at PA37. PA38–PA45 are the follow-on track (procedural
-macros, unwinding, remaining edition/target/async closure, and final
-frontend acceptance). Maintainer and student PA numbers match directly,
+with self-hosting at PA37. PA38–PA45 are the follow-on track (host tools
+and procedural macros, unwinding, remaining edition/target/async closure, and
+final frontend acceptance with full self-hosting). Maintainer and student PA numbers match directly,
 with no renumbering during export. The [course order](../student/README.md#course-order)
 explains which parts of crate building and target support precede `core`.
 

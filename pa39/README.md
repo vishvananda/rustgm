@@ -14,7 +14,8 @@ attributes and append the items emitted by derives. Preserve nested
 expansion order, source provenance, delimiter-none groups, and punctuation
 jointness across host token conversions.
 
-Build the original `serde_derive` host crate and its locked dependencies.
+Build the original `serde_derive` host crate and its locked dependencies
+with your compiler, as [PA38](../pa38/README.md) builds macro hosts.
 Compile a target application that uses its real `Serialize` and
 `Deserialize` expansions. Use the host/target separation from
 [PA34](../pa34/README.md) and the runtime environment from

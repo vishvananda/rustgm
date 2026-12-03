@@ -226,11 +226,13 @@ serde_json selects arithmetic configuration. Preserve their real outputs and
 inputs. The base libraries do not require Serde procedural derives; their own
 tri macro also means question-mark is not their first observed blocker.
 
-Use an explicitly selected host toolchain for build-time tools when bootstrap
-requires it, recording that dependency separately. All target Rust library and
-crate code must go through RustGM. A rustc-built target sysroot, opaque rustc
-metadata, prebuilt target dependency or frontend fallback cannot satisfy these
-milestones. A fully RustGM-hosted build-tool chain belongs to self-hosting.
+All target Rust library and crate code must go through RustGM. A rustc-built
+target sysroot, opaque rustc metadata, prebuilt target dependency or frontend
+fallback cannot satisfy these milestones. PA34's finite contract used an
+explicitly selected host toolchain for build-time tools. From PA38 on, RustGM
+compiles build scripts and procedural-macro hosts as well. The pinned rustc is
+only the stage-0 seed, a test oracle and the source of recorded hosted
+configuration ([full self-hosting plan](full-self-hosting-plan.md)).
 
 ## Backend and configuration gates
 

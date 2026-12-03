@@ -4,3 +4,8 @@ version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
+
+# PA37 and PA45 self-host in the abort profile: build the stage-0 seed the same
+# way. Cargo ignores this setting for tests.
+[profile.release]
+panic = "abort"

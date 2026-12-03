@@ -2,7 +2,7 @@
 
 Planned: no graded fixtures or generated reference outputs yet.
 
-Required families: host/target split; token transport; isolation; expansion failures.
+Required families: build scripts; host/target split; token transport; isolation; expansion failures.
 
 Follow the [owning brief](../README.md) and
 [library bootstrap plan](../../docs/library-bootstrap-roadmap.md).

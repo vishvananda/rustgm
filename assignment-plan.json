@@ -658,6 +658,21 @@
       "release_evidence": "docs/pa37-self-hosting-release.md"
     },
     {
+      "id": "host-tools",
+      "owner": "pa38",
+      "title": "Build scripts compiled by RustGM",
+      "implementation": "missing",
+      "publication": "unpublished",
+      "depends_on": [
+        "std-artifact",
+        "build-editions",
+        "self-hosting"
+      ],
+      "scope": "The real std-graph configuration (sysroot features from the pinned library workspace plan, sysroot build-script outputs recorded from the pinned toolchain) and non-sysroot build scripts compiled and run by RustGM; the pinned rustc is only an oracle and a recorded version probe.",
+      "requirements": [],
+      "exit": "RustGM-built scripts, including PA34's driver script and proc-macro2's, emit the same directives and outputs as their rustc-built oracles, and their consumers run natively; no hand-written sysroot cfg remains."
+    },
+    {
       "id": "proc-host",
       "owner": "pa38",
       "title": "Procedural macro host",
@@ -665,11 +680,12 @@
       "publication": "unpublished",
       "depends_on": [
         "std-artifact",
-        "build-editions"
+        "build-editions",
+        "host-tools"
       ],
-      "scope": "Original host macro crates and token/span/isolation protocol.",
+      "scope": "Original proc_macro compiled by RustGM; one host executable per macro crate with the generated entry table and RustGM's bridge server half; macro interfaces, token/span/isolation protocol and bang expansion.",
       "requirements": [],
-      "exit": "Build/run genuine host macros and qualify expansion failures and source identities."
+      "exit": "Build and run genuine host macros compiled by RustGM, including a macro crate over original proc-macro2 and quote; qualify transport, expansion failures and source identities against rustc-built native oracles."
     },
     {
       "id": "proc-derive",
@@ -681,9 +697,25 @@
         "proc-host",
         "std-artifact"
       ],
-      "scope": "Original serde_derive and its complete graph, with actual target applications.",
+      "scope": "Original serde_derive and its complete graph compiled by RustGM, with actual target applications.",
       "requirements": [],
-      "exit": "Execute Serialize/Deserialize derive applications and native round trips."
+      "exit": "Execute Serialize/Deserialize derive applications and native round trips with every host crate compiled by RustGM."
+    },
+    {
+      "id": "complete-self-hosting",
+      "owner": "pa45",
+      "title": "Full self-hosting",
+      "implementation": "missing",
+      "publication": "unpublished",
+      "depends_on": [
+        "self-hosting",
+        "host-tools",
+        "proc-host",
+        "proc-derive"
+      ],
+      "scope": "Self-hosting under the rule that RustGM compiles every Rust crate in a graded build: real configuration, host tools, every RustGM package including dev/backend-bridge, and every active suite through stage 1.",
+      "requirements": [],
+      "exit": "F1-F4 of docs/full-self-hosting-plan.md: stage 1 built with the declared profile and recorded configuration builds rustgm and the backend bridge, passes every active suite and builds the PA35, PA36 and PA39 graphs; stage 2 is byte-identical to stage 1; no rustc compiles anything after stage 0."
     },
     {
       "id": "unwind",
@@ -795,17 +827,19 @@
         "std-artifact",
         "unicode-crates",
         "self-hosting",
+        "host-tools",
         "proc-host",
         "proc-derive",
+        "complete-self-hosting",
         "unwind",
         "edition-closure",
         "target-closure",
         "async",
         "async-ownership"
       ],
-      "scope": "All retained assignment requirements, whole-library/crate graphs, debug locations, deterministic outputs and scaling.",
+      "scope": "All retained assignment requirements, whole-library/crate graphs, debug locations, deterministic outputs, scaling and full self-hosting.",
       "requirements": [],
-      "exit": "Full assignment closure, independent/source/native/debug/architecture/Clippy and performance release qualification."
+      "exit": "Full assignment closure, the full self-hosting gate, independent/source/native/debug/architecture/Clippy and performance release qualification."
     }
   ]
 }
