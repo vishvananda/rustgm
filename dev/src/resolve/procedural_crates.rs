@@ -12,7 +12,8 @@ use crate::support::source::FileId;
 
 impl super::index::Resolver<'_> {
     /// Bind `alias` in the extern prelude to a new crate root, and each entry
-    /// at that root. Returns the entries' definitions in table order.
+    /// at that root. Returns the entries' definitions in table order. In a
+    /// whole-graph session the alias belongs to the final guest's prelude.
     pub(crate) fn procedural_crate(
         &mut self,
         alias: &str,
@@ -60,6 +61,25 @@ impl super::index::Resolver<'_> {
             }
             entries.push(definition);
         }
+        let alias = self
+            .package
+            .names
+            .intern(alias)
+            .map_err(|message| Error::at(FileId(0), 0, message))?;
+        if self
+            .facts
+            .procedural_roots
+            .iter()
+            .any(|&(name, _)| name == alias)
+        {
+            return Err(error("two procedural-macro crates share one alias"));
+        }
+        // A whole-graph session's final guest is the crate the macros serve;
+        // its extern prelude is built when it is entered.
+        if self.package.has_guests() {
+            self.facts.procedural_roots.push((alias, root));
+            return Ok(entries);
+        }
         let external = if let Some(scope) = self.facts.extern_scope {
             scope
         } else {
@@ -67,11 +87,6 @@ impl super::index::Resolver<'_> {
             self.facts.extern_scope = Some(scope);
             scope
         };
-        let alias = self
-            .package
-            .names
-            .intern(alias)
-            .map_err(|message| Error::at(FileId(0), 0, message))?;
         let previous = self
             .facts
             .bindings

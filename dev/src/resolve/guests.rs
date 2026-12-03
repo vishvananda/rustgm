@@ -613,6 +613,17 @@ impl Resolver<'_> {
                 )
                 .map_err(|message| Error::at(file, 0, message))?;
         }
+        if slot.0 as usize + 1 == self.package.crate_members().len() {
+            for &(alias, target) in &self.facts.procedural_roots {
+                self.facts
+                    .bindings
+                    .insert_key(
+                        (externs, alias, Namespace::Type, ItemContext::ROOT),
+                        public(target),
+                    )
+                    .map_err(|message| Error::at(file, 0, message))?;
+            }
+        }
         let mut root = Root {
             definition,
             scope,

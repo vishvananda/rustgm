@@ -402,6 +402,9 @@ pub struct Resolution {
     pub drop_trait: Option<DefId>,
     /// Supported external crate metadata, separate from the crate's lexical root.
     pub extern_scope: Option<ScopeId>,
+    /// The procedural-macro crates a session's final guest names, by alias,
+    /// bound in its extern prelude when it is entered.
+    pub procedural_roots: Vec<(NameId, DefId)>,
     /// Alternative occurrences of one or-pattern binding share its definition.
     pub pattern_aliases: Vec<(NodeKey, DefId)>,
     /// Field restrictions are resolved once, before semantic field selection.
