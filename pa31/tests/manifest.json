@@ -1615,6 +1615,29 @@
     "kind": "execute",
     "outcome": "pass"
    }
+  },
+  {
+   "path": "tests/grading/local/forwarded-macro-attributes.rs",
+   "source_sha256": "b2fc28585ebba21b5740729e2d67292870d36c174588fcedb7548f6776e59823",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
   }
  ]
 }

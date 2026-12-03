@@ -1,0 +1,32 @@
+function @rg.14() -> void {
+  slot $s0 : i32
+  block ^b0:
+    store i32 7, $s0
+    %t0 = load i32 $s0
+    %t1 = binary sub i32 %t0, 6
+    %t2 = binary xor i32 %t0, %t1
+    %t3 = binary xor i32 %t0, 6
+    %t4 = binary and i32 %t2, %t3
+    %t5 = cmp lt i32 %t4, 0
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    %t6 = cmp eq i32 %t1, 0
+    branch %t6, ^b1, ^b3
+  block ^b3:
+    %t7 = cmp eq i32 1, 2147483648
+    %t8 = cmp eq i32 %t1, 4294967295
+    %t9 = binary and i64 %t7, %t8
+    branch %t9, ^b1, ^b4
+  block ^b4:
+    %t10 = binary div i32 1, %t1
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.14()
+    return i64 0
+}
