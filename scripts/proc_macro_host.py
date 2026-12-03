@@ -13,8 +13,8 @@ tree (spec.md, "Procedural-macro hosts"):
 
 The graph file names the macro crate's own guests (its dependencies, then the
 crate): `{"crate": NAME, "guests": [{name, edition, path, cfg}, ...]}`, with
-paths relative to `--sources`. The std graph comes from PA37's configuration
-in its hosted form.
+paths relative to `--sources`. The std graph is in its hosted configuration
+(`scripts/hosted_configuration.py`).
 """
 import argparse
 import hashlib
@@ -27,9 +27,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import build_self_hosting as whole  # noqa: E402
+import hosted_configuration  # noqa: E402
 import link_self_hosting as link_stage  # noqa: E402
 import pa37_self_host as pa37  # noqa: E402
-import setup_rust_src  # noqa: E402
 
 FORMAT = 'rustgm-proc-macro-host/1'
 SERVER = 'rustgm_proc_macro_server'
@@ -43,28 +43,9 @@ LIBRARY_GUESTS = [
 ]
 
 
-def std_graph():
-    """Core and the std graph's guests, through std."""
-    base = json.loads((ROOT / 'pa37/configuration.json').read_text())
-    guests = []
-    for guest in base['guests']:
-        guests.append(guest)
-        if guest['name'] == 'std':
-            break
-    return base['core'], guests
-
-
 def assemble(sources):
-    """Copy the original library sources and the server crate under `sources`."""
-    library = setup_rust_src.ensure_rust_library(ROOT, verify=False)
-    for sub in (*pa37.STDLIB_LIBRARY_SUBTREES, 'proc_macro'):
-        target = sources / 'library' / sub
-        if not target.exists():
-            pa37.copy_tree_regular(library / sub, target)
-    for crate in (*pa37.STDLIB_VENDOR_CRATES, 'rustc-literal-escaper-0.0.8'):
-        target = sources / 'library/vendor' / crate
-        if not target.exists():
-            pa37.copy_tree_regular(library / 'vendor' / crate, target)
+    """The hosted std graph's sources, `proc_macro` and the server crate."""
+    hosted_configuration.assemble(sources, ('proc_macro',), ('rustc-literal-escaper-0.0.8',))
     server = sources / 'rustgm/proc-macro-server/src'
     if server.exists():
         shutil.rmtree(server)
@@ -96,7 +77,7 @@ def build(graph_path, sources, compiler, work, timeout, optimization):
     harness.parent.mkdir(parents=True, exist_ok=True)
     if harness.exists():
         harness.unlink()
-    core, std_guests = std_graph()
+    core, std_guests, _ = hosted_configuration.guests()
     macro_guests = [*std_guests, *LIBRARY_GUESTS, *graph['guests']]
     key = identity(graph, sources, compiler)
     interface = work / f'{name}.interface'

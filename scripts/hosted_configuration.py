@@ -147,6 +147,25 @@ def guests(graph=GRAPH, recorded=RECORDED):
     return core, result, environment
 
 
+def assemble(sources, library_subtrees=(), vendor_crates=()):
+    """Copy the std graph's original sources, the workspace shims and the
+    builtins stand-in under `sources`, plus further library subtrees and
+    vendored crates that a host tool needs. Existing copies are kept."""
+    import pa37_self_host as pa37
+    import setup_rust_src
+    library = setup_rust_src.ensure_rust_library(ROOT, verify=False)
+    for sub in (*pa37.STDLIB_LIBRARY_SUBTREES, 'rustc-std-workspace-core',
+                'rustc-std-workspace-alloc', *library_subtrees):
+        if not (sources / 'library' / sub).exists():
+            pa37.copy_tree_regular(library / sub, sources / 'library' / sub)
+    for crate in (*pa37.STDLIB_VENDOR_CRATES, *vendor_crates):
+        if not (sources / 'library/vendor' / crate).exists():
+            pa37.copy_tree_regular(library / 'vendor' / crate, sources / 'library/vendor' / crate)
+    builtins = sources / BUILTINS_PATH
+    builtins.parent.mkdir(parents=True, exist_ok=True)
+    builtins.write_bytes(BUILTINS.read_bytes())
+
+
 def record(receipt, graph=GRAPH, out=RECORDED):
     """Write the configuration from one stdlib_targets host run's receipt folder."""
     receipt = Path(receipt)
