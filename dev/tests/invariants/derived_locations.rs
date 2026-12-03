@@ -268,7 +268,9 @@ fn marker_shape_ordinary_storage_and_derive_owner_layouts_preserve_boundaries() 
         );
         // Inline import work adds one lineage pointer and nine usize counters,
         // plus the lineage ledger's admitted-byte grant (census batch 3).
-        assert_eq!(size_of::<super::super::Report>(), 3104);
+        // Procedural-macro crates add three vectors: their entry attributes,
+        // their crate names and the roots a session's final guest binds.
+        assert_eq!(size_of::<super::super::Report>(), 3176);
         assert_eq!(size_of::<super::super::Body>(), 96);
         assert_eq!(size_of::<super::super::Definition>(), 136);
         assert_eq!(size_of::<crate::syntax::ast::Node>(), 36);

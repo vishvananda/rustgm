@@ -52,19 +52,12 @@ pub fn write_report(source: &str, report: &Report, output: &mut impl Write) -> i
         for piece in &invocation.transcription.pieces {
             match piece {
                 Piece::Token { token, origin } => {
-                    let (label, text) = match origin {
-                        Origin::Definition => ("definition", source),
-                        Origin::Invocation => ("invocation", input_source),
-                    };
-                    write!(output, "token {label} {} ", token.kind.name())?;
-                    quoted::bytes(
-                        output,
-                        &text.as_bytes()[token.start as usize..token.end as usize],
-                        false,
-                    )?;
-                    writeln!(output)?;
+                    write_token(output, *token, *origin, (source, input_source))?;
                 }
-                Piece::Opaque(id) => writeln!(output, "opaque {}", id.0)?,
+                Piece::Substituted { token, .. } => {
+                    write_token(output, *token, Origin::Invocation, (source, input_source))?;
+                }
+                Piece::Opaque { capture, .. } => writeln!(output, "opaque {}", capture.0)?,
                 Piece::Identifier { name, .. } => {
                     write!(output, "token definition identifier ")?;
                     quoted::bytes(output, report.names.get(*name).as_bytes(), false)?;
@@ -97,6 +90,24 @@ pub fn write_report(source: &str, report: &Report, output: &mut impl Write) -> i
         report.definitions.len(),
         report.invocations.len()
     )
+}
+fn write_token(
+    output: &mut impl Write,
+    token: crate::lex::token::Token,
+    origin: Origin,
+    (definition, invocation): (&str, &str),
+) -> io::Result<()> {
+    let (label, text) = match origin {
+        Origin::Definition => ("definition", definition),
+        Origin::Invocation => ("invocation", invocation),
+    };
+    write!(output, "token {label} {} ", token.kind.name())?;
+    quoted::bytes(
+        output,
+        &text.as_bytes()[token.start as usize..token.end as usize],
+        false,
+    )?;
+    writeln!(output)
 }
 fn write_captures(
     source: &str,

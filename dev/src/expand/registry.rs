@@ -108,6 +108,16 @@ impl Registry {
             &self.tokens[entry.tokens.start as usize..entry.tokens.end as usize],
         ))
     }
+    /// Where a capture's tokens are written: its file and span there.
+    ///
+    /// # Errors
+    /// Rejects handles outside this registry.
+    pub fn original(&self, id: ExpansionId) -> Result<(FileId, Span), LexError> {
+        self.entries
+            .get(id.get() as usize)
+            .map(|entry| (entry.file, entry.original))
+            .ok_or_else(|| error(0, "missing persistent macro capture"))
+    }
     #[must_use]
     pub fn token_count(&self) -> usize {
         self.tokens.len()

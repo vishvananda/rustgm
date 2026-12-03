@@ -10,6 +10,9 @@
 //! - A lifetime becomes a joint `'` before an identifier, `_` and `$crate`
 //!   become identifiers, and a doc comment becomes `#`, an optional `!` and a
 //!   bracket group holding `doc = "…"`.
+//! - A capture's group spans the `$name` that `macro_rules` substituted. A
+//!   substituted lifetime is a group too; a substituted identifier or token
+//!   tree is not.
 //!
 //! Every tree gets a span handle for its location and syntax context.
 use super::super::{Error, FileId, Location, Package, SyntaxContextId, location::TokenSources};
@@ -22,10 +25,12 @@ use crate::{
             literals,
         },
         registry::Registry,
+        stream::Site,
         stringify::Sources as _,
     },
     lex::token::{ExpansionId, Kind, Punctuation, Token},
     support::edition::Edition,
+    support::hash::HashMap,
     syntax::token_tree::Span,
 };
 
@@ -64,6 +69,50 @@ impl Spans {
             .copied()
             .ok_or("the host named an unknown span")
     }
+}
+
+/// Where each substitution in an installed expansion stands in its macro's
+/// definition, by the substituted token's file and generated span.
+#[derive(Default)]
+pub(in crate::resolve::expansion) struct Sites(HashMap<(FileId, u32), (u32, Location)>);
+impl Sites {
+    /// Record an expansion's sites; its text begins at `base` in `file`.
+    pub(in crate::resolve::expansion) fn record(
+        &mut self,
+        file: FileId,
+        base: u32,
+        sites: &[Site],
+    ) -> Result<(), &'static str> {
+        self.0
+            .try_reserve(sites.len())
+            .map_err(|_| "substitution sites exceed memory")?;
+        for site in sites {
+            let shift = |offset: u32| {
+                offset
+                    .checked_add(base)
+                    .ok_or("substitution site overflows")
+            };
+            self.0.insert(
+                (file, shift(site.generated.start)?),
+                (shift(site.generated.end)?, site.site),
+            );
+        }
+        Ok(())
+    }
+    fn at(&self, file: FileId, token: Token) -> Option<Location> {
+        self.0
+            .get(&(file, token.start))
+            .filter(|(end, _)| *end == token.end)
+            .map(|&(_, site)| site)
+    }
+}
+
+/// What every level of one conversion reads.
+#[derive(Clone, Copy)]
+pub(super) struct Shared<'a> {
+    pub(super) package: &'a Package,
+    pub(super) registry: &'a Registry,
+    pub(super) sites: &'a Sites,
 }
 
 /// One open stream: its trees, and whether its last tree is punctuation
@@ -119,6 +168,7 @@ pub(super) struct Converted {
 struct Converter<'a> {
     package: &'a Package,
     registry: &'a Registry,
+    sites: &'a Sites,
     spans: &'a mut Spans,
     captures: &'a mut Vec<u32>,
     file: FileId,
@@ -138,6 +188,23 @@ impl Converter<'_> {
     }
     fn row(&mut self, token: Token) -> Result<u32, Error> {
         self.row_at(token, token.start, token.end)
+    }
+    /// The span of the `$name` a substituted token replaced, if it replaced
+    /// one. It keeps the token's syntax context.
+    fn site(&mut self, token: Token) -> Result<Option<u32>, Error> {
+        let Some(location) = self.sites.at(self.file, token) else {
+            return Ok(None);
+        };
+        let context = self.package.syntax_context(self.file, token.start)?;
+        self.spans
+            .push(SpanRow {
+                location,
+                context,
+                edition: None,
+                crate_root: None,
+            })
+            .map(Some)
+            .map_err(|message| self.error(token, message))
     }
     fn row_at(&mut self, token: Token, start: u32, end: u32) -> Result<u32, Error> {
         let context = self.package.syntax_context(self.file, start)?;
@@ -227,27 +294,7 @@ impl Converter<'_> {
                 );
             }
             Kind::Punctuation(_) => self.punctuation(token, spelling)?,
-            Kind::Lifetime | Kind::RawLifetime => {
-                let span = self.row(token)?;
-                let joint = self.joint(token)?;
-                let name = &spelling[1..];
-                self.push(
-                    Tree::Punct {
-                        ch: b'\'',
-                        joint: true,
-                        span,
-                    },
-                    true,
-                );
-                self.push(
-                    Tree::Ident {
-                        symbol: name.trim_start_matches("r#").to_owned(),
-                        raw: name.starts_with("r#"),
-                        span,
-                    },
-                    joint,
-                );
-            }
+            Kind::Lifetime | Kind::RawLifetime => self.lifetime(token, spelling)?,
             Kind::Interpolated(capture) => self.capture(token, capture)?,
             Kind::OuterLineDoc | Kind::InnerLineDoc | Kind::OuterBlockDoc | Kind::InnerBlockDoc => {
                 let span = self.row(token)?;
@@ -274,6 +321,53 @@ impl Converter<'_> {
                     joint,
                 );
             }
+        }
+        Ok(())
+    }
+    /// A lifetime: a joint `'` before an identifier. A substituted lifetime
+    /// stays in a delimiter-free group, as rustc keeps it.
+    fn lifetime(&mut self, token: Token, spelling: &str) -> Result<(), Error> {
+        let span = self.row(token)?;
+        let joint = self.joint(token)?;
+        let name = &spelling[1..];
+        let quote = Tree::Punct {
+            ch: b'\'',
+            joint: true,
+            span,
+        };
+        let ident = Tree::Ident {
+            symbol: name.trim_start_matches("r#").to_owned(),
+            raw: name.starts_with("r#"),
+            span,
+        };
+        if let Some(site) = self.site(token)? {
+            let quote = Spaced {
+                tree: quote,
+                spacing: Spacing {
+                    joint: true,
+                    ..Spacing::default()
+                },
+            };
+            let ident = Spaced {
+                tree: ident,
+                spacing: Spacing::default(),
+            };
+            self.level().push(
+                Spaced {
+                    tree: Tree::Group(Group {
+                        delimiter: Delimiter::None,
+                        open: site,
+                        close: site,
+                        entire: site,
+                        stream: vec![quote, ident],
+                    }),
+                    spacing: Spacing::default(),
+                },
+                false,
+            );
+        } else {
+            self.push(quote, true);
+            self.push(ident, joint);
         }
         Ok(())
     }
@@ -318,7 +412,10 @@ impl Converter<'_> {
     /// that holds only another capture is that capture, as rustc collapses
     /// nested fragments of one kind.
     fn capture(&mut self, token: Token, mut capture: ExpansionId) -> Result<(), Error> {
-        let span = self.row(token)?;
+        let span = match self.site(token)? {
+            Some(site) => site,
+            None => self.row(token)?,
+        };
         let (mut inner, mut held) = self
             .registry
             .tokens(capture)
@@ -336,9 +433,13 @@ impl Converter<'_> {
                 .tokens(capture)
                 .map_err(|e| self.error(token, e.message))?;
         }
+        let shared = Shared {
+            package: self.package,
+            registry: self.registry,
+            sites: self.sites,
+        };
         let stream = input(
-            self.package,
-            self.registry,
+            shared,
             self.spans,
             self.captures,
             (inner, held),
@@ -395,22 +496,24 @@ impl Converter<'_> {
 
 /// The bridge's trees for one invocation's classified tokens of `file`.
 pub(super) fn invocation(
-    package: &Package,
-    registry: &Registry,
+    shared: Shared<'_>,
     spans: &mut Spans,
     file: FileId,
     tokens: &[Token],
 ) -> Result<Converted, Error> {
     let mut captures = Vec::new();
-    let trees = input(package, registry, spans, &mut captures, (file, tokens), 0)?;
+    let trees = input(shared, spans, &mut captures, (file, tokens), 0)?;
     captures.sort_unstable();
     captures.dedup();
     Ok(Converted { trees, captures })
 }
 
 fn input(
-    package: &Package,
-    registry: &Registry,
+    Shared {
+        package,
+        registry,
+        sites,
+    }: Shared<'_>,
     spans: &mut Spans,
     captures: &mut Vec<u32>,
     (file, tokens): (FileId, &[Token]),
@@ -422,6 +525,7 @@ fn input(
     let mut converter = Converter {
         package,
         registry,
+        sites,
         spans,
         captures,
         file,

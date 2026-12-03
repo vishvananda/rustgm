@@ -11,7 +11,7 @@
 //! capture the macro kept whole re-enters as the capture itself, keeping its
 //! fragment's grouping, as rustc keeps the invisible group of a `macro_rules`
 //! fragment.
-use super::super::Package;
+use super::super::{Location, Package};
 use super::trees::{Spans, unescape};
 use crate::{
     expand::{
@@ -20,6 +20,7 @@ use crate::{
             codec::{Comment, Delimiter, Group, Spaced, Tree},
             literals,
         },
+        registry::Registry,
         stream::{OriginKind, Stream},
         stringify,
     },
@@ -87,7 +88,6 @@ enum Event<'a> {
     },
     Capture {
         capture: u32,
-        span: u32,
         joint: bool,
     },
     Enter,
@@ -317,7 +317,6 @@ fn classify(
             Form::Capture(capture) => {
                 sink(Event::Capture {
                     capture,
-                    span: piece.span,
                     joint: piece.joint,
                 })?;
                 index += 1;
@@ -386,7 +385,7 @@ pub(super) fn output(
     trees: &[Spaced],
     spans: &Spans,
     introduction: ExpansionId,
-    captures: &[u32],
+    (captures, registry): (&[u32], &Registry),
     package: &Package,
 ) -> Result<Stream, &'static str> {
     let mut speller = Speller {
@@ -423,15 +422,19 @@ pub(super) fn output(
                     )
                     .map_err(|e| e.message)?;
             }
-            Event::Capture {
-                capture,
-                span,
-                joint,
-            } => {
+            Event::Capture { capture, joint } => {
                 if captures.binary_search(&capture).is_err() {
                     return Err("the host returned a capture it was not given");
                 }
-                let location = spans.get(span)?.location;
+                // The capture re-enters as the text it was written as; its
+                // group's span is where `macro_rules` substituted it.
+                let (file, original) = crate::lex::token::ExpansionId::new(capture)
+                    .and_then(|id| registry.original(id))
+                    .map_err(|e| e.message)?;
+                let location = Location {
+                    file,
+                    span: original,
+                };
                 let spelling = package
                     .unit(location.file)
                     .source

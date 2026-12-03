@@ -72,12 +72,22 @@ pub enum OpaqueSource {
     Capture(CaptureId),
     Forwarded { index: u32, origin: PieceOrigin },
 }
+/// Where a capture was substituted: the `$name` in the definition. rustc
+/// gives a procedural macro the substituted capture as a delimiter-free
+/// group with this span.
+#[derive(Clone, Copy, Debug)]
+pub struct Site {
+    pub generated: Span,
+    pub site: Location,
+}
 #[derive(Default)]
 pub struct Stream {
     pub source: String,
     pub tokens: Vec<Token>,
     pub origins: Vec<Origin>,
     pub opaque: Vec<Opaque>,
+    /// Substitution sites, in generated order.
+    pub sites: Vec<Site>,
     pub(crate) registered: bool,
 }
 impl Stream {
@@ -120,6 +130,15 @@ impl Stream {
                 Piece::Token { token, origin } => {
                     output.copy_token(token, origin, environment, &mut contexts)?;
                 }
+                Piece::Substituted { token, site } => {
+                    let generated = output.copy_token(
+                        token,
+                        PieceOrigin::Invocation,
+                        environment,
+                        &mut contexts,
+                    )?;
+                    output.site(generated, environment, site);
+                }
                 Piece::Identifier { name, span } => {
                     let spelling = names.get(name);
                     let kind = if spelling == "_" {
@@ -138,7 +157,7 @@ impl Stream {
                         &mut contexts,
                     )?;
                 }
-                Piece::Opaque(capture) => {
+                Piece::Opaque { capture, site } => {
                     let value = matched
                         .captures
                         .values
@@ -163,6 +182,7 @@ impl Stream {
                         original,
                         destination,
                     });
+                    output.site(destination, environment, site);
                 }
                 Piece::Crate(span) => {
                     output.token(
@@ -239,7 +259,7 @@ impl Stream {
         origin: PieceOrigin,
         environment: &Environment<'_>,
         contexts: &mut impl FnMut(Location, PieceOrigin) -> Result<Option<SyntaxContextId>, LexError>,
-    ) -> Result<(), LexError> {
+    ) -> Result<Span, LexError> {
         let source = match origin {
             PieceOrigin::Definition => environment.definition,
             PieceOrigin::Invocation => environment.invocation,
@@ -288,7 +308,16 @@ impl Stream {
                 destination,
             });
         }
-        Ok(())
+        Ok(destination)
+    }
+    fn site(&mut self, generated: Span, environment: &Environment<'_>, site: Span) {
+        self.sites.push(Site {
+            generated,
+            site: Location {
+                file: environment.definition.file,
+                span: site,
+            },
+        });
     }
     fn token(
         &mut self,

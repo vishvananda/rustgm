@@ -46,7 +46,7 @@ fn docs_create_attribute_tokens_with_a_mapping_to_the_original_comment() -> Resu
             .transcription
             .pieces
             .iter()
-            .any(|p| matches!(p, Piece::Opaque(_)))
+            .any(|p| matches!(p, Piece::Opaque { .. }))
     );
     Ok(())
 }

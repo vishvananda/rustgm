@@ -30,7 +30,18 @@ pub enum Piece {
         origin: Origin,
     },
     /// Only the later syntax consumer may clone/splice this parsed fragment.
-    Opaque(CaptureId),
+    /// `site` is the `$name` it replaces in the definition.
+    Opaque {
+        capture: CaptureId,
+        site: Span,
+    },
+    /// A capture's only token, copied from the invocation, that rustc gives
+    /// a procedural macro as a delimiter-free group spanning `site`, the
+    /// `$name` in the definition: a lifetime, or a fragment forwarded whole.
+    Substituted {
+        token: Token,
+        site: Span,
+    },
     /// Definition-site crate identity is attached by the expansion session.
     Crate(Span),
     /// Canonical generated spelling, anchored in the actual definition context.
@@ -185,7 +196,11 @@ impl Writer<'_> {
                                 "metavariable is still repeating at this depth",
                             ));
                         };
-                        self.capture(capture)?;
+                        let site = Span {
+                            start: dollar.start,
+                            end: identifier.end,
+                        };
+                        self.capture(capture, site)?;
                     } else {
                         // Unknown substitutions can be bindings of a generated nested macro.
                         self.token(dollar, Origin::Definition)?;
@@ -256,12 +271,13 @@ impl Writer<'_> {
         }
         Ok(())
     }
-    fn capture(&mut self, id: CaptureId) -> Result<(), LexError> {
+    fn capture(&mut self, id: CaptureId, site: Span) -> Result<(), LexError> {
         let capture = &self.matched.captures.values[id.0 as usize];
         if !matches!(capture.payload, Payload::Transparent) {
-            self.output.pieces.push(Piece::Opaque(id));
+            self.output.pieces.push(Piece::Opaque { capture: id, site });
             return Ok(());
         }
+        let grouped = !matches!(capture.fragment, Fragment::Identifier | Fragment::Tree);
         let mut position = capture.start;
         let end = capture.end;
         while position != end {
@@ -269,8 +285,14 @@ impl Writer<'_> {
                 .input
                 .token(self.source, position)?
                 .ok_or_else(|| error(0, "capture extends beyond macro input"))?;
-            self.token(token, Origin::Invocation)?;
+            let first = position == capture.start;
             position = self.input.advance(self.source, position)?;
+            if grouped && first && position == end {
+                self.tick(token.start)?;
+                self.output.pieces.push(Piece::Substituted { token, site });
+            } else {
+                self.token(token, Origin::Invocation)?;
+            }
         }
         Ok(())
     }

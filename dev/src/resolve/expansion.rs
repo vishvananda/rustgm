@@ -275,6 +275,11 @@ struct Engine<'a, S> {
     allocators: Vec<allocator_items::Expanded>,
     procedural: Vec<procedural::entries::Candidate>,
     procedural_spans: procedural::trees::Spans,
+    /// Each substitution's `$name`, kept for procedural macros' input.
+    procedural_sites: procedural::trees::Sites,
+    /// The first text a macro's `from_str` could not lex during the current
+    /// invocation. rustc reports it even when the macro recovers.
+    procedural_lexing: Option<String>,
 }
 /// Expand textual macro invocations, including generated syntax and modules.
 /// PA8's path-resolution and hygiene integration builds on this retained state.
@@ -469,6 +474,8 @@ impl<'a, S: Sources> Engine<'a, S> {
             allocators: Vec::new(),
             procedural: Vec::new(),
             procedural_spans: procedural::trees::Spans::default(),
+            procedural_sites: procedural::trees::Sites::default(),
+            procedural_lexing: None,
         };
         engine.import_macros()?;
         engine.import_procedural()?;
@@ -1684,6 +1691,7 @@ impl<'a, S: Sources> Engine<'a, S> {
             parser_calls,
         } = produced;
         let config = self.loader.package.crate_config(self.config, file).1;
+        let procedural = matches!(self.definitions[definition].body, Body::Procedural { .. });
         let package = &mut self.loader.package;
         let units = &package.units;
         let original = units[file.0 as usize].configured.ast.node(visit.node).span;
@@ -1702,7 +1710,17 @@ impl<'a, S: Sources> Engine<'a, S> {
         });
         let ast =
             fragment::parse_expansion_with_inputs(&stream.source, &stream.tokens, grammar, &inputs)
-                .map_err(|e| diagnostics::stream_error(&stream, file, original, e))?;
+                .map_err(|e| {
+                    if procedural {
+                        Error::at(
+                            file,
+                            original.start,
+                            format!("procedural macro output does not parse: {}", e.message),
+                        )
+                    } else {
+                        diagnostics::stream_error(&stream, file, original, e)
+                    }
+                })?;
         let inputs = cfg_gates::SourceInputs {
             inputs: &inputs,
             source: package.source_core(),
@@ -1712,6 +1730,11 @@ impl<'a, S: Sources> Engine<'a, S> {
         let generated = package.units[file.0 as usize]
             .install_expansion(visit.node, &stream.source, configured, &stream.origins)
             .map_err(|e| Error::at(file, original.start, e.message))?;
+        if !self.config.procedural_crates().is_empty() {
+            self.procedural_sites
+                .record(file, generated.start, &stream.sites)
+                .map_err(|message| Error::at(file, original.start, message))?;
+        }
         self.introduce(context, parent, definition)
             .map_err(|message| Error::at(file, original.start, message))?;
         self.invocations.push(Invocation {

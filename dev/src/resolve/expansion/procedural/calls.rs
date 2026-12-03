@@ -123,8 +123,11 @@ impl<S: Sources> Engine<'_, S> {
                 .map_err(at)?;
         }
         let converted = trees::invocation(
-            &self.loader.package,
-            &self.captures,
+            trees::Shared {
+                package: &self.loader.package,
+                registry: &self.captures,
+                sites: &self.procedural_sites,
+            },
             &mut self.procedural_spans,
             file,
             &input.tokens,
@@ -143,7 +146,7 @@ impl<S: Sources> Engine<'_, S> {
             &output,
             &self.procedural_spans,
             context,
-            &converted.captures,
+            (&converted.captures, &self.captures),
             &self.loader.package,
         )
         .map_err(at)?;
@@ -179,6 +182,7 @@ impl<S: Sources> Engine<'_, S> {
             )
         };
         let mut errors = Vec::new();
+        self.procedural_lexing = None;
         for _ in 0..MAX_CALLBACKS {
             let payload = self
                 .loader
@@ -212,6 +216,9 @@ impl<S: Sources> Engine<'_, S> {
                         Ok(reader.stream().map_err(failed)?)
                     };
                     reader.end().map_err(failed)?;
+                    if let Some(message) = self.procedural_lexing.take() {
+                        return Err(at(&message));
+                    }
                     if let Some(error) = errors.first() {
                         return Err(self.diagnostic_error(error, file, original));
                     }
@@ -219,6 +226,9 @@ impl<S: Sources> Engine<'_, S> {
                 }
                 tag::PANIC => {
                     let message = reader.optional_text().map_err(failed)?;
+                    if let Some(lexing) = self.procedural_lexing.take() {
+                        return Err(at(&lexing));
+                    }
                     return Err(panicked(file, original, message.as_deref()));
                 }
                 _ => return Err(failed("the host sent an unknown frame")),
@@ -264,6 +274,11 @@ impl<S: Sources> Engine<'_, S> {
                         reply.stream(&trees)?;
                     }
                     Err(message) => {
+                        // The macro sees the error, and the invocation fails
+                        // with it whatever the macro does next, as in rustc.
+                        self.procedural_lexing.get_or_insert_with(|| {
+                            format!("{message} in text lexed by `from_str`")
+                        });
                         reply.flag(true);
                         reply.text(message)?;
                     }
