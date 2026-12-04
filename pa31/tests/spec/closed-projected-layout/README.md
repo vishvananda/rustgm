@@ -15,5 +15,13 @@ SHA-256s are in outcomes.json. These cases require PA31's actual source intrinsi
 role; the projection syntax itself remains owned by PA20. No upstream bytes or
 checksums change, and PA31 stays planned rather than becoming an empty graded suite.
 
+`caller-regions.rs` lays out `Held<Borrowed<'a>>`, whose field
+`<Borrowed<'a> as Storage>::Out` is `&'a u8`, in the `SIZE` of a generic
+callee reached from a body that borrows a local. The instance still names the
+caller's body lifetime, which no closed storage proof knows, so the layout
+kernel erases lifetimes before preparing storage. Rust 1.98.0 accepts it; the
+predecessor of this change rejected it with "invalid lifetime constraint
+identity". The private harness requires the erased 16-byte layout.
+
 The correction and retained proof/work requirements are documented in
 [the layout checkpoint](../../../../docs/pa31-closed-projected-layout.md).

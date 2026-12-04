@@ -348,6 +348,69 @@ fn closed_projected_alignment_prepares_the_actual_stored_field() -> Result {
     Ok(())
 }
 
+/// A callee's `SIZE` of a type whose projected field borrows from its
+/// caller's body is laid out without the caller's lifetimes.
+#[test]
+fn caller_lifetimes_leave_a_callee_layout_closed() -> Result {
+    let input =
+        crate::test_source::fixture("pa31/tests/spec/closed-projected-layout/caller-regions.rs")?;
+    let report = crate::test_source::source_provider(&input, "caller_regions")?;
+    let Analysis {
+        mut facts,
+        prepared,
+    } = pipeline::analyze_source(&report)?;
+    let exports: Vec<_> = facts
+        .functions
+        .iter()
+        .filter(|function| {
+            report
+                .package
+                .names
+                .get(report.resolution.definitions[function.definition.0 as usize].name)
+                == "observed_size"
+        })
+        .map(|function| function.definition)
+        .collect();
+    assert_eq!(exports.len(), 1);
+    crate::lower::instances::build_roots_prepared(
+        &report,
+        &mut facts,
+        crate::lower::Roots {
+            entry: None,
+            exports: &exports,
+        },
+        prepared,
+    )?;
+    let item = |name: &str| -> Result<ItemId> {
+        let definition = report
+            .resolution
+            .definitions
+            .iter()
+            .position(|definition| report.package.names.get(definition.name) == name)
+            .ok_or("missing layout owner")?;
+        Ok(ItemId(u32::try_from(definition)?))
+    };
+    let lifetime = facts
+        .types
+        .intern_arguments(&[crate::types::arguments::Argument::Lifetime(
+            crate::types::RegionId::STATIC,
+        )])?;
+    let borrowed = facts
+        .types
+        .intern(crate::types::Kind::Adt(item("Borrowed")?, lifetime))?;
+    let arguments = facts
+        .types
+        .intern_arguments(&[crate::types::arguments::Argument::Type(borrowed)])?;
+    let held = facts
+        .types
+        .intern(crate::types::Kind::Adt(item("Held")?, arguments))?;
+    assert_eq!(
+        facts.layouts.get(held).ok_or("missing erased layout")?.size,
+        16
+    );
+    Ok(())
+}
+
 fn closed_layout_type(
     report: &crate::resolve::expansion::Report,
     facts: &mut Declarations,

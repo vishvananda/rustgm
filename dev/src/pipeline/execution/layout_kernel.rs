@@ -184,12 +184,17 @@ impl Engine {
         if selected.fallback && !self.function(report, facts, instance)? {
             return Ok(false);
         }
-        if !self.storage_ready(facts, selected.element)? {
+        // Layout ignores lifetimes. A callee's element may still name its
+        // caller's body regions, which no closed storage proof knows.
+        let element = crate::types::substitute::Bound::vtable()
+            .apply(&mut facts.types, selected.element)
+            .map_err(error)?;
+        if !self.storage_ready(facts, element)? {
             return Ok(false);
         }
         let layout = facts
             .layouts
-            .get(selected.element)
+            .get(element)
             .ok_or_else(|| error("source layout result is not prepared"))?;
         let bits = match selected.kind {
             LayoutIntrinsic::SizeOf => layout.size,

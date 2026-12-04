@@ -1210,9 +1210,11 @@ regression preserves the whole parent proof after resolving the common output;
 source formation, borrowing and native behavior retain their existing tests.
 
 `spec/closed-projected-layout/` freezes independently accepted projected and
-direct-field alignment assertions for the AtomicPtr storage-layout blocker.
-`outcomes.json` declares acceptance and the exact baseline failure; the private
-regression checks actual normalized fields and repeated layout preparation.
+direct-field alignment assertions for the AtomicPtr storage-layout blocker, and
+a callee `SIZE` whose projected field borrows from its caller's body, laid out
+without the caller's lifetimes. `outcomes.json` declares acceptance and the
+exact baseline failures; the private regressions check actual normalized
+fields, repeated layout preparation and the erased layout.
 
 `spec/nested-projection-work/` freezes eight independently checked, authored
 source-role reductions for repeated projected-size proofs: generic depths1,4,12,

@@ -27,6 +27,14 @@
       "expected_rustgm_status": 0,
       "expected_alignment": 8,
       "first_qualified_rustgm_status": 0
+    },
+    {
+      "path": "caller-regions.rs",
+      "source_sha256": "af90a0b9f5e96ea17df18d545ef87750aaed3c21c29019416fded768c8e8cc7d",
+      "rustc_status": 0,
+      "baseline_rustgm_status": 1,
+      "expected_rustgm_status": 0,
+      "expected_size": 16
     }
   ],
   "rustc_command": [
