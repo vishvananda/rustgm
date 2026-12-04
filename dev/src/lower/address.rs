@@ -1,8 +1,12 @@
 //! Address provenance and alignment shared by expression and cleanup lowering.
-use crate::lowir::{
-    builder::Builder,
-    program::{Operand, Value},
-    vocabulary::{Binary, Type},
+use super::virtual_dispatch::ALIGN_OFFSET;
+use crate::{
+    abi::tails::{Alignment, Offset},
+    lowir::{
+        builder::Builder,
+        program::{Operand, Value},
+        vocabulary::{Binary, Convert, Predicate, Type, Unary},
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -33,6 +37,28 @@ impl Address {
         let operand = builder.index(Type::U8, pointer, value)?.operand;
         let align = self.align.min(1_u32 << offset.trailing_zeros().min(29));
         Ok(Self { operand, align })
+    }
+    /// A field at its tail offset: an object tail is placed by the
+    /// alignment its vtable records.
+    pub fn field(
+        self,
+        builder: &mut Builder,
+        offset: Offset,
+        metadata: Option<Value>,
+    ) -> Result<Self, &'static str> {
+        let (prefix, alignment) = match offset {
+            Offset::Fixed(offset) => return self.offset(builder, offset),
+            Offset::Aligned { prefix, alignment } => (prefix, alignment),
+        };
+        let table = metadata.ok_or("dynamic field offset lacks object metadata")?;
+        let value = vtable_layout_word(builder, table, ALIGN_OFFSET)?;
+        let offset = align_tail_offset(builder, prefix, alignment, value)?;
+        let pointer = self.pointer(builder)?;
+        let operand = builder.index(Type::U8, pointer, offset)?.operand;
+        Ok(Self {
+            operand,
+            align: self.align.min(alignment.minimum),
+        })
     }
     pub fn indexed(
         self,
@@ -115,4 +141,69 @@ impl super::context::Context<'_> {
             ),
         })
     }
+}
+
+pub(super) fn vtable_layout_word(
+    builder: &mut Builder,
+    table: Value,
+    offset: u64,
+) -> Result<Value, &'static str> {
+    if table.ty != Type::Ptr {
+        return Err("object layout word requires vtable metadata");
+    }
+    let address = Address {
+        operand: table.operand,
+        align: 8,
+    }
+    .offset(builder, offset)?;
+    builder.load(Type::I64, address.operand)
+}
+pub(super) fn align_tail_offset(
+    builder: &mut Builder,
+    prefix: u64,
+    alignment: Alignment,
+    object_align: Value,
+) -> Result<Value, &'static str> {
+    let prefix = builder.integer(Type::I64, u128::from(prefix))?;
+    let align = clamp_alignment(builder, object_align, alignment)?;
+    round_extent(builder, prefix, align)
+}
+pub(super) fn round_extent(
+    builder: &mut Builder,
+    extent: Value,
+    align: Value,
+) -> Result<Value, &'static str> {
+    let one = builder.integer(Type::I64, 1)?;
+    let mask = builder.binary(Binary::Sub, align, one)?;
+    let rounded = builder.binary(Binary::Add, extent, mask)?;
+    let mask = builder.unary(Unary::BitNot, mask)?;
+    builder.binary(Binary::And, rounded, mask)
+}
+pub(super) fn clamp_alignment(
+    builder: &mut Builder,
+    mut value: Value,
+    alignment: Alignment,
+) -> Result<Value, &'static str> {
+    if alignment.minimum != 1 {
+        value = alignment_limit(builder, value, alignment.minimum, Predicate::Ult)?;
+    }
+    if alignment.maximum != Alignment::OBJECT.maximum {
+        value = alignment_limit(builder, value, alignment.maximum, Predicate::Ugt)?;
+    }
+    Ok(value)
+}
+fn alignment_limit(
+    builder: &mut Builder,
+    value: Value,
+    bound: u32,
+    predicate: Predicate,
+) -> Result<Value, &'static str> {
+    let bound = builder.integer(Type::I64, u128::from(bound))?;
+    let outside = builder.compare(predicate, value, bound)?;
+    let outside = builder.convert(Convert::Zext, Type::I64, outside)?;
+    let zero = builder.integer(Type::I64, 0)?;
+    let mask = builder.binary(Binary::Sub, zero, outside)?;
+    let difference = builder.binary(Binary::Xor, value, bound)?;
+    let difference = builder.binary(Binary::And, difference, mask)?;
+    builder.binary(Binary::Xor, value, difference)
 }

@@ -17,7 +17,7 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const PACKET: &str = "pa31/tests/spec/owned-boxes";
 /// Programs rustc accepts, with what rustc's build of each prints.
-const ACCEPTED: [(&str, &str); 13] = [
+const ACCEPTED: [(&str, &str); 16] = [
     ("move-out", "alloc 1\ndrop 7\nfree\nvalue 7\n"),
     ("drop-whole", "alloc 1\ndrop 5\nfree\nvalue 5\n"),
     ("partial-move", "alloc 2\ndrop 1\ndrop 2\nfree\nvalue 1\n"),
@@ -37,6 +37,9 @@ const ACCEPTED: [(&str, &str); 13] = [
         "box-in-box",
         "alloc 1\nalloc 8\ndrop 3\nfree\nfree\nvalue 3\n",
     ),
+    ("borrowed-field", "alloc 8\nfree\nvalue 42\n"),
+    ("generic-wrapped-dyn", "alloc 1\ndrop 4\nfree\nvalue 4\n"),
+    ("prefixed-wrapped-dyn", "alloc 16\ndrop 5\nfree\nvalue 5\n"),
 ];
 /// Programs rustc rejects, with the message `RustGM` rejects each with.
 const REJECTED: [(&str, &str); 6] = [

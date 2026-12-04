@@ -16,6 +16,8 @@ pub(super) struct State {
     flags: Vec<SlotId>,
     work: Vec<emit::Work>,
     steps: usize,
+    /// An unsized recipe's own pointer metadata, which its tail shares.
+    metadata: Option<crate::lowir::program::Value>,
 }
 impl State {
     pub fn allocate(&mut self, builder: &mut Builder, plan: &Plan) -> Result<(), &'static str> {
@@ -66,12 +68,12 @@ impl Context<'_> {
             .destruction
             .and_then(|proof| proof.recipes().get(id))
             .ok_or("missing proved destructor recipe")?;
-        let parameters: &[Type] = match recipe.kind {
-            glue::Shape::Slice { .. } => &[Type::Ptr, Type::I64],
-            glue::Shape::Dynamic => &[Type::Ptr, Type::Ptr],
-            _ => &[Type::Ptr],
+        let signature = match self.glue_metadata(recipe)? {
+            Some(metadata) => self
+                .output
+                .signature(&[Type::Ptr, metadata], Type::Void, false)?,
+            None => self.output.signature(&[Type::Ptr], Type::Void, false)?,
         };
-        let signature = self.output.signature(parameters, Type::Void, false)?;
         let symbol = self.output.declare(
             self.internal_name(format!("rg.drop.{}", id.0)),
             signature,
@@ -83,6 +85,35 @@ impl Context<'_> {
             .ok_or("invalid destructor demand index")? = Some(symbol);
         self.drop_queue.push(id);
         Ok(symbol)
+    }
+}
+impl Context<'_> {
+    /// The metadata a recipe's entry receives beside its data pointer: a
+    /// slice's length or an object's vtable, also for a struct whose tail is
+    /// one, as rustc's `drop_in_place` takes a wide pointer to it.
+    pub(super) fn glue_metadata(
+        &mut self,
+        recipe: &glue::Recipe,
+    ) -> Result<Option<Type>, &'static str> {
+        match recipe.kind {
+            glue::Shape::Slice { .. } => return Ok(Some(Type::I64)),
+            glue::Shape::Dynamic => return Ok(Some(Type::Ptr)),
+            _ => {}
+        }
+        if !self.wide_referent(recipe.ty)? {
+            return Ok(None);
+        }
+        match self
+            .layouts
+            .pointer_metadata(self.types, self.aggregates, recipe.ty)?
+        {
+            crate::abi::metadata::Metadata::Thin => Ok(None),
+            crate::abi::metadata::Metadata::Length => Ok(Some(Type::I64)),
+            crate::abi::metadata::Metadata::VTable(_) => Ok(Some(Type::Ptr)),
+            crate::abi::metadata::Metadata::Unknown(_) => {
+                Err("cleanup referent has unresolved metadata")
+            }
+        }
     }
 }
 pub(super) fn cleanup(

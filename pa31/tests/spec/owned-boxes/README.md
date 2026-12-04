@@ -1,6 +1,6 @@
 # Owned boxes (source core)
 
-Nineteen no_core source-core programs exercise `#[lang = "owned_box"]`, which
+Twenty-two no_core source-core programs exercise `#[lang = "owned_box"]`, which
 rustc 1.98.0 makes the built-in owning pointer. Their shared prefix is a mini
 core and a mini alloc written for this packet: its `Box<T: ?Sized, A = Global>`
 keeps alloc's `(Unique<T>, A)` field shape, `Unique` holds a `NonNull` around
@@ -25,8 +25,16 @@ call, and dropping a box drops the remaining content, then runs the box's own
 - `method-move` moves a field out of `self: Box<Self>`;
 - `slice-content` drops an unsized content through its length;
 - `borrowed-content` writes through `&mut *b`;
+- `borrowed-field` reads a borrowed field of a boxed struct through `&Box`;
 - `dyn-content` converts `Box<Noisy>` to `Box<dyn Speak>`, whose `NonNull`
   field gains the concrete type's vtable;
+- `generic-wrapped-dyn` returns `Box::new(Wrap::new(noisy))` as
+  `Box<Wrap<dyn Speak<T>>>` from a generic function, so the unsized wrapper the
+  result names is not `Wrap::new`'s input, and its cleanup drops the
+  wrapper's `dyn` tail through the box's vtable;
+- `prefixed-wrapped-dyn` boxes a `Tagged { tag: u8, value: Loud }` as
+  `Box<Tagged<dyn Speak<T>>>`, whose tail field sits at the offset the
+  vtable's alignment gives it, both for the read and for the drop;
 - `pattern-move`, `pattern-dyn` and `pattern-slice` use a prefix whose
   `NonNull` holds `pattern_type!(*const T is !null)` as core's does, with
   core's `CoerceUnsized` impl for that pattern type, and move, convert to a

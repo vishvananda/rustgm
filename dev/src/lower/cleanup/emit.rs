@@ -88,10 +88,25 @@ impl Emitter<'_, '_> {
             }
             return self.dynamic();
         }
-        let layout = self.context.layout(recipe.ty)?;
+        let align = if let Some(metadata) = self.context.glue_metadata(&recipe)? {
+            if recipe.method.is_some() {
+                return Err("unsized cleanup destructor requires a wide receiver");
+            }
+            self.state.metadata = Some(Value {
+                ty: metadata,
+                operand: Operand::Parameter(1),
+            });
+            self.context
+                .layouts
+                .unsized_extent(self.context.types, self.context.aggregates, recipe.ty)?
+                .alignment
+                .minimum
+        } else {
+            self.context.layout(recipe.ty)?.align
+        };
         let base = Address {
             operand: Operand::Parameter(0),
-            align: layout.align,
+            align,
         };
         if let glue::Shape::Boxed { content, .. } = recipe.kind {
             self.box_content(recipe.ty, base, content)?;
@@ -165,21 +180,36 @@ impl Emitter<'_, '_> {
     ) -> Result<(), &'static str> {
         let pointer = self.box_pointer(ty, base)?;
         let data = self.builder.load(Type::Ptr, pointer.operand)?;
-        let metadata = match self.recipes()?.get(content).map(|recipe| recipe.kind) {
-            Some(glue::Shape::Slice { .. }) => Some(Type::I64),
-            Some(glue::Shape::Dynamic) => Some(Type::Ptr),
-            Some(_) => None,
-            None => return Err("box cleanup lost its content recipe"),
+        let recipe = *self
+            .recipes()?
+            .get(content)
+            .ok_or("box cleanup lost its content recipe")?;
+        let metadata = match self.context.glue_metadata(&recipe)? {
+            Some(metadata) => {
+                let tail = pointer.offset(self.builder, 8)?;
+                Some(self.builder.load(metadata, tail.operand)?)
+            }
+            None => None,
         };
-        let mut arguments = vec![data];
-        if let Some(metadata) = metadata {
-            let tail = pointer.offset(self.builder, 8)?;
-            arguments.push(self.builder.load(metadata, tail.operand)?);
-        }
-        let symbol = self.context.demand_drop(content)?;
+        self.entry(content, data, metadata)
+    }
+    /// Call a recipe's shared entry on its data pointer and metadata.
+    fn entry(
+        &mut self,
+        id: glue::Id,
+        data: Value,
+        metadata: Option<Value>,
+    ) -> Result<(), &'static str> {
+        let symbol = self.context.demand_drop(id)?;
         let signature = self.context.output.symbols[symbol.0 as usize].signature;
-        self.builder
-            .call(signature, Type::Void, Operand::Symbol(symbol), &arguments)?;
+        let arguments = [data, metadata.unwrap_or(data)];
+        let count = if metadata.is_some() { 2 } else { 1 };
+        self.builder.call(
+            signature,
+            Type::Void,
+            Operand::Symbol(symbol),
+            &arguments[..count],
+        )?;
         Ok(())
     }
     /// A partly moved box: the content's selected cleanup, then the box's
@@ -371,12 +401,8 @@ impl Emitter<'_, '_> {
             }
             base = aligned;
         }
-        let symbol = self.context.demand_drop(id)?;
-        let signature = self.context.output.symbols[symbol.0 as usize].signature;
         let pointer = base.pointer(self.builder)?;
-        self.builder
-            .call(signature, Type::Void, Operand::Symbol(symbol), &[pointer])?;
-        Ok(())
+        self.entry(id, pointer, None)
     }
     fn field(&mut self, mut sequence: Sequence) -> Result<(), &'static str> {
         if sequence.range.start == sequence.range.end {
@@ -403,6 +429,23 @@ impl Emitter<'_, '_> {
         };
         sequence.range.start += 1;
         self.state.work.push(Work::Fields(sequence));
+        if self.context.wide_referent(sequence.ty)? {
+            // An unsized struct's tail is its last field, placed by and
+            // dropped with the metadata of the struct's own wide pointer.
+            let (ty, offset) = self.context.place_field(sequence.ty, selection)?;
+            let base = sequence
+                .base
+                .field(self.builder, offset, self.state.metadata)?;
+            if !self.context.wide_referent(ty)? {
+                self.state.work.push(Work::Drop(target, ty, base));
+                return Ok(());
+            }
+            let Target::Glue(id) = target else {
+                return Err("selected cleanup cannot own an unsized tail");
+            };
+            let data = base.pointer(self.builder)?;
+            return self.entry(id, data, self.state.metadata);
+        }
         let layout = self.context.layout(sequence.ty)?;
         let (ty, offset) = self.context.selected_field(&layout, selection)?;
         let base = sequence.base.offset(self.builder, offset)?;

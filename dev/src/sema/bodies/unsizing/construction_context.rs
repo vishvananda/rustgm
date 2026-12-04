@@ -102,11 +102,11 @@ impl Checker<'_> {
             {
                 continue;
             }
+            // An unsized hint cannot be a by-value input even when it names
+            // the caller's parameters, as in `Box<Wrap<dyn Trait<T>>>`;
+            // rustc's rvalue hint drops it by its unsized tail alike.
             match self.state.infer.resolved(&mut self.facts.types, to) {
-                Ok(ty)
-                    if self.facts.types.contains_parameters(ty) == Some(false)
-                        && self.facts.types.is_sized(ty) == Some(false) =>
-                {
+                Ok(ty) if self.facts.types.is_sized(ty) == Some(false) => {
                     if matches!(
                         self.facts.types.kind(ty),
                         Some(crate::types::Kind::Dynamic { .. })
