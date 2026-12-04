@@ -1,0 +1,104 @@
+selected-patterns 1
+type 0 never
+type 1 tuple []
+type 2 primitive bool
+type 3 primitive char
+type 4 primitive str
+type 5 primitive i8
+type 6 primitive i16
+type 7 primitive i32
+type 8 primitive i64
+type 9 primitive i128
+type 10 primitive isize
+type 11 primitive u8
+type 12 primitive u16
+type 13 primitive u32
+type 14 primitive u64
+type 15 primitive u128
+type 16 primitive usize
+type 17 primitive f32
+type 18 primitive f64
+type 19 primitive f16
+type 20 primitive f128
+type 21 aggregate def=13
+type 22 parameter def=14 index=0
+type 23 parameter def=14 index=1
+type 24 aggregate def=14 arguments=[type:22,type:23]
+type 25 parameter def=19 index=0
+type 26 aggregate def=19 arguments=[type:25]
+type 27 aggregate def=24
+type 28 aggregate def=14 arguments=[type:21,type:11]
+type 29 function binders=0 parameters=[28] result=11 unsafe=false
+type 30 function-item def=26 signature=29
+type 31 function-item def=27 signature=29
+type 32 tuple [21,11]
+type 33 function binders=0 parameters=[32] result=11 unsafe=false
+type 34 function-item def=28 signature=33
+type 35 function binders=0 parameters=[27] result=11 unsafe=false
+type 36 function-item def=29 signature=35
+type 37 aggregate def=19 arguments=[type:21]
+type 38 function binders=0 parameters=[37] result=11 unsafe=false
+type 39 function-item def=30 signature=38
+type 40 function binders=0 parameters=[] result=1 unsafe=false
+type 41 function-item def=31 signature=40
+type 42 function binders=0 parameters=[22] result=24 unsafe=false
+type 43 function-item def=16 signature=42
+type 44 function binders=0 parameters=[23] result=24 unsafe=false
+type 45 function-item def=18 signature=44
+type 46 function binders=0 parameters=[25] result=26 unsafe=false
+type 47 function-item def=23 signature=46
+type 48 function binders=0 parameters=[21,11] result=27 unsafe=false
+type 49 function-item def=25 signature=48
+type 50 function binders=0 parameters=[11] result=28 unsafe=false
+type 51 function-item def=18 signature=50 arguments=[type:21,type:11]
+root 0:34 pattern=0
+root 0:41 pattern=2
+root 0:62 pattern=4
+root 0:65 pattern=6
+root 0:81 pattern=7
+root 0:84 pattern=10
+root 0:99 pattern=11
+root 0:116 pattern=14
+root 0:123 pattern=15
+pattern 0 source=0:34 input=28 product variant=1 fields=0:1
+pattern 1 source=0:33 input=11 bind def=55 local=11 mutable=false capture=value subpattern=-
+pattern 2 source=0:41 input=28 product variant=0 fields=1:2
+pattern 3 source=0:40 input=21 bind def=56 local=21 mutable=false capture=value subpattern=-
+pattern 4 source=0:62 input=28 product variant=1 fields=2:3
+pattern 5 source=0:61 input=11 bind def=58 local=11 mutable=false capture=value subpattern=-
+pattern 6 source=0:65 input=28 wildcard
+pattern 7 source=0:81 input=32 product variant=- fields=3:5
+pattern 8 source=0:79 input=21 wildcard
+pattern 9 source=0:80 input=11 range=0
+pattern 10 source=0:84 input=32 wildcard
+pattern 11 source=0:99 input=27 product variant=4 fields=5:7
+pattern 12 source=0:97 input=21 wildcard
+pattern 13 source=0:98 input=11 bind def=61 local=11 mutable=false capture=value subpattern=-
+pattern 14 source=0:116 input=37 product variant=2 fields=7:7
+pattern 15 source=0:123 input=37 product variant=3 fields=7:8
+pattern 16 source=0:122 input=21 wildcard
+field 0 nominal=1 pattern=1
+field 1 nominal=0 pattern=3
+field 2 nominal=1 pattern=5
+field 3 tuple=0 pattern=8
+field 4 tuple=1 pattern=9
+field 5 nominal=3 pattern=12
+field 6 nominal=4 pattern=13
+field 7 nominal=2 pattern=16
+range 0 ranks=1:1
+match 0 source=0:45 input=0:29 arms=0:2 exhaustive=true uninhabited=false work=67
+match 1 source=0:43 input=0:42 arms=2:2 exhaustive=true uninhabited=true work=2
+match 2 source=0:68 input=0:57 arms=2:4 exhaustive=true uninhabited=false work=42
+match 3 source=0:87 input=0:78 arms=4:6 exhaustive=true uninhabited=true work=99
+match 4 source=0:102 input=0:95 arms=6:7 exhaustive=true uninhabited=true work=26
+match 5 source=0:126 input=0:113 arms=7:9 exhaustive=true uninhabited=false work=55
+arm 0 source=0:36 pattern=0 guard=- useful=true value=0:35
+arm 1 source=0:44 pattern=2 guard=- useful=true value=0:43
+arm 2 source=0:64 pattern=4 guard=- useful=true value=0:63
+arm 3 source=0:67 pattern=6 guard=- useful=true value=0:66
+arm 4 source=0:83 pattern=7 guard=- useful=true value=0:82
+arm 5 source=0:86 pattern=10 guard=- useful=true value=0:85
+arm 6 source=0:101 pattern=11 guard=- useful=true value=0:100
+arm 7 source=0:118 pattern=14 guard=- useful=true value=0:117
+arm 8 source=0:125 pattern=15 guard=- useful=true value=0:124
+eof roots=9 patterns=17 fields=8 alternatives=0 ranges=1 matches=6 arms=9 coverage-work=291 region-vars=0 region-equalities=0 conditions=0 chains=0

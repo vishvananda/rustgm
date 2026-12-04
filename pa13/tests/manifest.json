@@ -11117,6 +11117,63 @@
       },
       "mode": "--emit-patterns",
       "maintainer_origin": "dev/tests/canonical_inhabitation.rs"
+    },
+    {
+      "path": "tests/spec/empty-arms/nested-empty-arms.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.lint-policy",
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-patterns"
+    },
+    {
+      "path": "tests/spec/empty-arms/nested-redundant-arm.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.lint-policy",
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-patterns"
+    },
+    {
+      "path": "tests/spec/empty-arms/root-empty-arm.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.lint-policy",
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-patterns"
+    },
+    {
+      "path": "tests/spec/empty-arms/empty-variant-run.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
+      }
     }
   ]
 }

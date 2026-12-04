@@ -503,14 +503,39 @@ impl Checker<'_> {
         valid: bool,
     ) -> Result<patterns::coverage::Outcome, Error> {
         let decision = &self.facts.patterns.decisions[id as usize];
+        let (report, source) = (self.report, self.key(decision.source.node));
+        self.facts
+            .aggregates
+            .prepare(&mut self.facts.types, ty)
+            .map_err(|message| crate::sema::model::Declarations::error(report, source, message))?;
+        let (mut outcome, emptiness) = self.cover_arms(id, ty, valid, true)?;
+        // As in rustc 1.98.0, an empty type or variant makes an arm
+        // unreachable only when the valid input's own type is directly empty.
+        // Elsewhere it may still be omitted, but an arm covering only such
+        // values remains reachable. An input of unknown validity keeps every
+        // variant and field possible.
+        if emptiness && outcome.useful.contains(&false) {
+            let (reachable, _) = self.cover_arms(id, ty, false, false)?;
+            outcome.work = outcome.work.saturating_add(reachable.work);
+            outcome.useful = reachable.useful;
+        }
+        Ok(outcome)
+    }
+    /// Each arm's usefulness at an input of the given validity and, when
+    /// `exhaustiveness` is set, a witness the arms miss. Also reports whether
+    /// an empty type or variant below a directly empty input removed values.
+    fn cover_arms(
+        &mut self,
+        id: u32,
+        ty: TypeId,
+        valid: bool,
+        exhaustiveness: bool,
+    ) -> Result<(patterns::coverage::Outcome, bool), Error> {
+        let decision = &self.facts.patterns.decisions[id as usize];
         let (node, start, end) = (decision.source.node, decision.start, decision.end);
         let (report, source) = (self.report, self.key(node));
         let error =
             |message: &str| crate::sema::model::Declarations::error(report, source, message);
-        self.facts
-            .aggregates
-            .prepare(&mut self.facts.types, ty)
-            .map_err(error)?;
         let mut coverage = patterns::coverage::Coverage::new(
             self.facts,
             report,
@@ -529,13 +554,18 @@ impl Checker<'_> {
             let pattern = arm.pattern.ok_or_else(|| error("missing arm pattern"))?;
             usefulness.push(coverage.arm(pattern, arm.guard.is_some()).map_err(error)?);
         }
-        let missing = coverage.missing().map_err(error)?;
-        Ok(patterns::coverage::Outcome {
+        let missing = if exhaustiveness {
+            coverage.missing().map_err(error)?
+        } else {
+            None
+        };
+        let outcome = patterns::coverage::Outcome {
             useful: usefulness,
             missing,
             work: coverage.work(),
             uninhabited: coverage.uninhabited(),
-        })
+        };
+        Ok((outcome, coverage.consulted_emptiness()))
     }
     fn constructor_binding(&mut self, root: PatternId, valid: bool) -> Result<(), Error> {
         let pattern = &self.facts.patterns.nodes[root.0 as usize];

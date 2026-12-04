@@ -228,6 +228,11 @@ pub struct Coverage<'a> {
     roots: Roots<'a>,
     slice_aliases: Option<HashMap<TypeId, Vec<u64>>>,
     texts: Option<text::Domain>,
+    /// The input's own type has no constructors: `!` or an empty enum.
+    directly_empty: bool,
+    /// Whether an empty type or variant removed values anywhere other than a
+    /// directly empty input.
+    emptiness: bool,
 }
 impl Drop for Coverage<'_> {
     fn drop(&mut self) {
@@ -269,18 +274,19 @@ impl<'a> Coverage<'a> {
         work.clear();
         children.clear();
         let mut inhabited = Inhabited::new(facts, report, module, cache);
+        let directly_empty = match facts.types.kind(ty) {
+            Some(Type::Never) => true,
+            Some(Type::Adt(item, _)) => {
+                !facts.members.external_open(item) && facts.members.variants(item).is_empty()
+            }
+            _ => false,
+        };
         // Dereferenced places need not contain valid field values. Only an
         // explicitly empty root domain permits an empty match in that case.
         let possible = if root_valid {
             inhabited.get(ty, &mut graph)?
         } else {
-            match facts.types.kind(ty) {
-                Some(Type::Never) => false,
-                Some(Type::Adt(item, _)) => {
-                    facts.members.external_open(item) || !facts.members.variants(item).is_empty()
-                }
-                _ => true,
-            }
+            !directly_empty
         };
         let universe = if possible { Id::ALL } else { Id::EMPTY };
         places.push(Place {
@@ -305,6 +311,8 @@ impl<'a> Coverage<'a> {
             roots,
             slice_aliases: None,
             texts: None,
+            directly_empty,
+            emptiness: false,
         })
     }
     pub fn work(&self) -> u64 {
@@ -312,6 +320,11 @@ impl<'a> Coverage<'a> {
     }
     pub fn uninhabited(&self) -> bool {
         self.universe == Id::EMPTY
+    }
+    /// Whether an empty type or variant below a directly empty input removed
+    /// values from an arm. Otherwise usefulness is the same at any validity.
+    pub fn consulted_emptiness(&self) -> bool {
+        self.emptiness
     }
     pub fn arm(&mut self, pattern: PatternId, guarded: bool) -> Result<bool, &'static str> {
         let set = self.pattern(pattern)?;
@@ -384,6 +397,7 @@ impl<'a> Coverage<'a> {
                 let tags = self
                     .inhabited
                     .tags(info.ty, item, info.valid, &mut self.graph)?;
+                self.emptiness |= tags.len() < self.facts.members.variants(item).len();
                 let external_open = self.facts.members.external_open(item);
                 let maximum = tags
                     .len()
@@ -459,6 +473,7 @@ impl<'a> Coverage<'a> {
         let place = self.places[query.place.0 as usize];
         let start = self.children.len();
         if place.valid && !self.inhabited.get(place.ty, &mut self.graph)? {
+            self.emptiness |= query.place != PlaceId(0) || !self.directly_empty;
             return Ok(Work::Finish {
                 query,
                 operation: Operation::Intersection,

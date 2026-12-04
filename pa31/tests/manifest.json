@@ -914,9 +914,6 @@
    "path": "tests/grading/transport/enum-policy-and-dyn-inherent/client.rs",
    "source_sha256": "35482b97e9454127bddb3b629df4baa3753721582e746848d5a342e1810f8da1",
    "exit_status": 0,
-   "warnings": [
-    "unreachable_patterns"
-   ],
    "input": "file",
    "features": [
     "pa31.source-declarations"

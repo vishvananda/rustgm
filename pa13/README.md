@@ -189,6 +189,11 @@ deterministic partial assignment such as `{ $.0 = false, $.1 = true }` or
 and `[N]` selects an array element. Unconstrained inputs render `_`; these are
 diagnostic constraints, not Rust source to reparse. Whole-arm usefulness still
 ignores guard outcomes and does not diagnose individual redundant alternatives.
+An empty type or variant makes an arm unreachable only when the valid input's
+own type is directly empty: `!` or an enum without variants. An arm that
+covers only values of an empty field or variant below any other input remains
+reachable, as `Res::Ok(n) => match n {}` does for `Res<Never, u8>`, although
+exhaustiveness lets it be omitted (`tests/spec/empty-arms/`).
 Retained `allow`, `warn`, `deny` and `forbid(unreachable_patterns)` policies
 control rejection of wholly unreachable arms. The default warning level does not
 reject them: default and explicit `warn` emit a typed

@@ -1,6 +1,6 @@
 # PA13 fixture ownership
 
-The manifest declares 803 cases, with exact stdout, stderr and exit-status
+The manifest declares 809 cases, with exact stdout, stderr and exit-status
 oracles. Its default mode is `--emit-lowir`; cases explicitly select the
 supplementary `--emit-patterns` view when testing selection and pending proofs.
 
@@ -20,6 +20,7 @@ supplementary `--emit-patterns` view when testing selection and pending proofs.
 | text | 46 | Exact string/byte identity, coverage and module provenance |
 | references | 85 | Shared constants, places, alignment and root validity |
 | boundaries | 9 | Pending reference proofs remain explicit |
+| empty-arms | 4 | Arms below empty types stay reachable unless the input itself is directly empty |
 
 These are authored course fixtures drawn from declared maintainer controls.
 Every input and auxiliary module appears in the manifest. Preserve their bytes:
