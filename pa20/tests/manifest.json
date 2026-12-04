@@ -27192,6 +27192,24 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/projections/member-inference/projected-subject.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/projected-lifetime-headers/trait-argument.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,

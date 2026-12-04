@@ -47,7 +47,11 @@ not establish equality of Self or any trait argument. An associated equality
 whose subject still holds inference variables, such as `<E<?X> as It>::Item ==
 u16` from a blanket implementation's condition, infers them through the member
 of the only implementation header that can match that subject; ambiguous headers
-and a differing member still reject (`tests/spec/projections/member-inference/`).
+and a differing member still reject. A subject whose trait input is itself a
+projection, such as a flattened iterator's
+`<<I as Iter>::Item as IntoIter>::Item` while its element is an open integer,
+leaves the member to ordinary normalization
+(`tests/spec/projections/member-inference/`).
 
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same

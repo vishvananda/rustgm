@@ -95,19 +95,16 @@ impl Search<'_> {
         }
         let first = frame.available_region().max(self.query.allocations.floor());
         let context = &mut frame.inputs.context;
-        if context
-            .projection_item(&facts.types, root)
-            .map_err(inference)?
+        if decided(context.projection_item(&facts.types, root))?
+            .flatten()
             .is_none()
-            || context
-                .trait_result(&facts.types, root)
-                .map_err(inference)?
+            || decided(context.trait_result(&facts.types, root))?.unwrap_or(true)
         {
             return Ok(None);
         }
-        let application = context
-            .projection_application(&facts.types, root)
-            .map_err(inference)?;
+        let Some(application) = decided(context.projection_application(&facts.types, root))? else {
+            return Ok(None);
+        };
         if !application.arguments.is_empty()
             || facts.associated.callable_output() == Some(DefId(application.item.0))
         {
@@ -117,8 +114,8 @@ impl Search<'_> {
         let Some((item, _)) = goal.trait_arguments() else {
             return Ok(None);
         };
-        let Some(subject @ Subject::Rigid(_)) =
-            Subject::query(&facts.types, context, goal.subject()).map_err(inference)?
+        let Some(Some(subject @ Subject::Rigid(_))) =
+            decided(Subject::query(&facts.types, context, goal.subject()))?
         else {
             return Ok(None);
         };
@@ -128,9 +125,12 @@ impl Search<'_> {
         let Some(registry) = &mut facts.generics.implementations else {
             return Ok(None);
         };
-        let Candidates::Ready(owners) = registry
-            .candidates(&mut facts.types, context, &goal, self.query.availability)
-            .map_err(inference)?
+        let Some(Candidates::Ready(owners)) = decided(registry.candidates(
+            &mut facts.types,
+            context,
+            &goal,
+            self.query.availability,
+        ))?
         else {
             return Ok(None);
         };
@@ -156,6 +156,17 @@ impl Search<'_> {
                 template,
             }),
         )
+    }
+}
+
+/// A query that needs a normal form first, such as one whose trait
+/// subject is itself a projection, leaves the member undecided: ordinary
+/// normalization proves the equality once that subject is known.
+fn decided<T>(result: Result<T, infer::Error>) -> Result<Option<T>, String> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(infer::Error::Normalization) => Ok(None),
+        Err(error) => Err(inference(error)),
     }
 }
 
