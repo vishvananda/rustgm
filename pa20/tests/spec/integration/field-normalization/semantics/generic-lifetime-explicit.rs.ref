@@ -142,6 +142,7 @@ region-equal body=0:99 left=region:2 right=bound:0:0
 region-equal body=0:99 left=region:1 right=region:1
 region-equal body=0:99 left=region:1 right=region:1
 region-equal body=0:99 left=region:1 right=region:1
+region-equal body=0:99 left=region:1 right=region:1
 region-equal body=0:99 left=region:1 right=bound:0:0
 region-equal body=0:123 left=region:1 right=region:6
 region-equal body=0:123 left=region:1 right=region:1

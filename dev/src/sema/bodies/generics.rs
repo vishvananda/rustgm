@@ -140,7 +140,7 @@ impl Checker<'_> {
             self.bind_pattern_self(node, rigid, base, &bindings)?;
         }
         if supplied.is_some() {
-            self.bind_method_owner(node, &arguments, &bindings, Some(signature))?;
+            self.bind_method_owner(node, &arguments, &bindings)?;
             self.bind_trait_arguments(node, &arguments, &bindings)?;
         }
         let projected_signature = self.facts.types.contains_projections(signature) == Some(true);
@@ -264,7 +264,9 @@ impl Checker<'_> {
             }
             Err(e) => Err(self.error(node, e)),
         }?;
-        if self.state.projections.active() && transformed != term {
+        // A copy under new regions is a new application: its projections need
+        // their own normal forms even when no other projection is pending.
+        if transformed != term {
             self.defer_normalization(
                 node,
                 crate::types::lifetime_proof::ScopeId::ROOT,

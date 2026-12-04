@@ -50,9 +50,10 @@ type 47 aggregate def=13 arguments=[region:region:1,type:29]
 type 48 function binders=0 parameters=[47] result=1 unsafe=false
 type 49 reference mutable=false region=static referent=31
 type 50 reference mutable=true region=static referent=31
-type 51 function-item def=16 signature=48 arguments=[region:region:1,type:29]
-type 52 reference mutable=false region=bound:0:1 referent=29
-type 53 reference mutable=false region=region:1 referent=29
+type 51 aggregate def=13 arguments=[region:region:4,type:29]
+type 52 function-item def=16 signature=48 arguments=[region:region:1,type:29]
+type 53 reference mutable=false region=bound:0:1 referent=29
+type 54 reference mutable=false region=region:1 referent=29
 def 13 type=22 name="S" source=0:6
 def 14 type=41 name="S" source=0:6
 def 15 type=24 name="Self" source=0:19
@@ -91,12 +92,13 @@ parameter owner=15 binding=40 argument=region:bound:0:0 default=-
 parameter owner=15 binding=41 argument=type:23 default=-
 parameter owner=17 binding=43 argument=type:29 default=-
 predicate owner=17 source=0:22 subject=29 bound=copy
-method-call source=0:33 method=16 callable=51 dereferences=1 borrow=- receiver=47 origin=inherent
+method-call source=0:33 method=16 callable=52 dereferences=1 borrow=- receiver=47 origin=inherent
 region-var region:1 body=0:34 source=0:33 origin=item-argument pending
 region-var region:2 body=0:34 source=0:33 origin=universal-alias pending
 region-var region:3 body=0:34 source=0:33 origin=universal-alias pending
+region-var region:4 body=0:34 source=0:33 origin=inference pending
 region-equal body=0:34 left=region:2 right=bound:0:0
 region-equal body=0:34 left=region:3 right=bound:0:1
-region-equal body=0:34 left=region:1 right=region:3
+region-equal body=0:34 left=region:1 right=region:4
 region-coercion body=0:34 source=0:33 actual=30 expected=47 kind=same-shape pending
 eof owners=1 members=1 parameters=5 predicates=1 impls=0 calls=1 paths=0 impl-uses=0

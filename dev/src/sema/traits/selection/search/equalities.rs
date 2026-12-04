@@ -103,31 +103,21 @@ impl Search<'_> {
         let Purpose::Equality(equality) = &mut normalization.purpose else {
             return Err("invalid equality completion purpose".into());
         };
-        let left = frame
-            .inputs
-            .context
-            .known(
-                &facts.types,
-                equality.left.ok_or("missing normalized equality subject")?,
-            )
-            .map_err(inference)?;
-        let right = if equality.right.is_some() {
-            frame
-                .inputs
-                .context
-                .known(&facts.types, value)
-                .map_err(inference)?
+        let left = equality.left.ok_or("missing normalized equality subject")?;
+        let context = &mut frame.inputs.context;
+        let compared = if equality.right.is_some() {
+            // Both sides are this query's complete normal forms.
+            context.equate_normal_forms(&mut facts.types, left, value)
         } else {
-            frame
+            let result = frame
                 .goal
                 .projection_result()
-                .ok_or("missing equality result")?
+                .ok_or("missing equality result")?;
+            context
+                .known(&facts.types, left)
+                .and_then(|left| context.equate_scoped_terms(&facts.types, left, result))
         };
-        match frame
-            .inputs
-            .context
-            .equate_scoped_terms(&facts.types, left, right)
-        {
+        match compared {
             Ok(()) => {}
             Err(infer::Error::Mismatch | infer::Error::Occurs) => return Ok(Decision::Absent),
             Err(infer::Error::Unresolved | infer::Error::Normalization) => {

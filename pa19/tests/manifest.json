@@ -18772,6 +18772,79 @@
       },
       "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-subtyping/value-receiver.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-subtyping/path-argument.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.call-argument-context"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-subtyping/unrelated-lifetimes.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-subtyping/invariant-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-subtyping/result-escape.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
     }
   ]
 }

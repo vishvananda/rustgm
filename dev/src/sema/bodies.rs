@@ -2227,7 +2227,7 @@ impl Checker<'_> {
         {
             return Ok(());
         }
-        self.coerce_equality(source, actual, expected, actual_head, expected_head)
+        self.coerce_equality(source, actual, expected, actual_head)
     }
     fn coerce_equality(
         &mut self,
@@ -2235,20 +2235,8 @@ impl Checker<'_> {
         actual: TermId,
         expected: TermId,
         actual_head: Option<Constructor>,
-        expected_head: Option<Constructor>,
     ) -> Result<(), Error> {
-        let inferred = if expected_head.is_none() {
-            match self.try_inferred_regions(source, actual)? {
-                Ok(inferred) => inferred,
-                // A nested projection has no exposed reference shape until it
-                // is normalized, so the type is related by equality unchanged,
-                // as a projection head is in `coerce_one`.
-                Err(crate::types::infer::Error::Normalization) => actual,
-                Err(error) => return Err(self.error(source, error)),
-            }
-        } else {
-            actual
-        };
+        let inferred = self.directed_source(source, actual, expected)?;
         self.callable_shape(source, inferred, expected)?;
         let index = self.state.adjustments.len();
         self.record_adjustment(source, expected, AdjustmentKind::Equality)?;

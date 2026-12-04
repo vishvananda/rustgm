@@ -30,19 +30,30 @@ impl Blocked<'_> {
 
 impl Context {
     /// Compare independently normalized types while preserving callable binders.
-    /// Projection inputs are never treated as injective result constructors.
-    /// Outer region equations still require the caller's lifetime proof.
+    /// A projection left in a normal form is related as rustc 1.98.0 relates a
+    /// rigid alias: one associated item with one layout relates its inputs
+    /// invariantly, and its lifetimes become region equations. Result equality
+    /// never infers a projection's inputs, and a pair this cannot relate stays
+    /// `Error::Normalization`. Outer region equations still require the
+    /// caller's lifetime proof.
     /// # Errors
-    /// Rejects mismatched types, unresolved projections, capture and exhausted work.
+    /// Rejects mismatched types, unrelated projections, capture and exhausted work.
     pub fn equate_normal_forms(
         &mut self,
-        store: &Store,
+        store: &mut Store,
         left: super::TypeId,
         right: super::TypeId,
     ) -> Result<(), Error> {
         let left = self.known(store, left)?;
         let right = self.known(store, right)?;
-        self.equate_scoped_terms(store, left, right)
+        let equations = self.region_equalities.len();
+        match self.equate_scoped_terms(store, left, right) {
+            Err(Error::Normalization) => {
+                self.region_equalities.truncate(equations);
+                self.relate_normal_forms(store, left, right)
+            }
+            result => result,
+        }
     }
 
     /// Compare inferred normal forms without treating projections as injective.

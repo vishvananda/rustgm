@@ -31,6 +31,13 @@ compilers; nine negatives preserve method conformance, caller escape, receiver
 invariance and coherence requirements. The associated
 output-only lifetime rejection belongs to PA20.
 
+`receiver-subtyping/` instantiates the selected impl afresh for each call. A
+by-value `Res<Cow<'de>, u8>` receiver, or the same argument to `Res::map` or a
+free function, is a subtype of the instance, so a mapper whose impl requires
+`R: Conv<Cow<'a>>` applies under `'de: 'a`. Two programs execute; three
+negatives reject unrelated lifetimes, an invariant argument and a result
+outliving its receiver.
+
 `trait-bounds/written-self/` keeps a `Self` written among a trait path's
 arguments as the enclosing trait's `Self`, not the bound's subject: a method
 bound `T: Fill<Self>` in its declaration, conformance and a call, with an

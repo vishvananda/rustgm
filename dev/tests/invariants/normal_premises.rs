@@ -274,12 +274,15 @@ fn projection_outside_the_premise_keeps_the_exact_normalization_result() -> Test
     // Nested inputs and other blocked pairs are related only against the
     // premise's own outermost projection subterms.
     let mut premise = Premise::new(premise);
-    let result =
-        context.relate_normal_premise(&mut fixture.store, vec![(goal, outside)], &mut premise);
+    let result = context.relate_normal_premise(
+        &mut fixture.store,
+        vec![(goal, outside)],
+        Some(&mut premise),
+    );
     assert_eq!(result, Err(Error::Normalization));
     assert!(context.region_equalities.is_empty());
     let result =
-        context.relate_normal_premise(&mut fixture.store, vec![(goal, inside)], &mut premise);
+        context.relate_normal_premise(&mut fixture.store, vec![(goal, inside)], Some(&mut premise));
     assert_eq!(result, Ok(()));
     assert_eq!(context.region_equalities, vec![(GOAL, PREMISE)]);
     Ok(())
@@ -295,7 +298,11 @@ fn equal_pairs_allocate_no_premise_subterms_or_related_set() -> TestResult {
     let left = context.known(&fixture.store, premise_ty)?;
     let right = context.known(&fixture.store, premise_ty)?;
     let mut premise = Premise::new(canonical);
-    context.relate_normal_premise(&mut fixture.store, vec![(left, right); 8], &mut premise)?;
+    context.relate_normal_premise(
+        &mut fixture.store,
+        vec![(left, right); 8],
+        Some(&mut premise),
+    )?;
     assert!(premise.subterms.is_none());
     assert!(context.region_equalities.is_empty());
     // A projection-free rewrite result records no mark, allocates no

@@ -357,7 +357,7 @@ impl Context {
             // A hole may name a complete canonical projection. Only comparisons
             // between results wait; they never infer a projection's inputs.
             if let Some(premise) = premise {
-                return self.relate_normal_premise(store, blocked, premise);
+                return self.relate_normal_premise(store, blocked, Some(premise));
             }
             for (left, right) in blocked {
                 if self.resolved(store, left)? != self.resolved(store, right)? {

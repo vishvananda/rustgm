@@ -27209,6 +27209,183 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projected-lifetime-headers/trait-argument.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "7f54f20201449c33f688046b26f4a0eed33b4868162d1bf3e1380451d1eedd3c",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-lifetime-headers/self-lifetime.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "5acfc215de40285909e7dbf4fab0c541ce890c6cb0825950f753b9d23ae43880",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-lifetime-headers/associated-output.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "7332ad9b045957e25d63b400fc89592d77dded5233b3391b4f4871ce23239e0a",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-lifetime-headers/result-bound.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "8f4de468eecdc009a1cdf21ce76cc3b336399eb9af8159a11b4b7c4b38475e81",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-lifetime-headers/other-argument.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 1,
+      "source_sha256": "16150d5f0e7b79d1fa31a20471207a309733219c57affd24544740f9d44b19f5",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/pending-projections/congruent-results.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "ef5d633f20aec40973f2179e90cbb00715dd3967ed1b2601b84292e192e79290",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-projections/distinct-inputs.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 1,
+      "source_sha256": "f6cec3db78dd59d8a0fe0a1afe55ad965f7786ca0e950e5645c57f7b20493b4d",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/pending-projections/region-mapped-variant.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 0,
+      "source_sha256": "e5c169c7b4fefb6dfabbf91d2a367288169e581ea6aa67fd8380531def797ccf",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-projections/unrelated-variant-error.rs",
+      "mode": "--emit-lowir",
+      "exit_status": 1,
+      "source_sha256": "1a091217749c0dbd2af78036ed6679c947b93cdf940dd26c2f0f0fef2ba6f189",
+      "input": "file",
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

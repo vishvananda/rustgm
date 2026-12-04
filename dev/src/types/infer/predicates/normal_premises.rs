@@ -31,16 +31,40 @@ const fn unchanged(error: Error) -> Error {
 }
 
 impl Context {
+    /// Relate the projections left blocked between two complete normal forms
+    /// as rigid aliases. Equal inputs give equal results whether or not an
+    /// alias is rigid, so this proves equality only: every failure is
+    /// `Error::Normalization`, never evidence that the results differ.
+    pub(in crate::types::infer) fn relate_normal_forms(
+        &mut self,
+        store: &mut Store,
+        left: TermId,
+        right: TermId,
+    ) -> Result<(), Error> {
+        let mut blocked = Vec::new();
+        self.equate_scoped_graph(
+            store,
+            left,
+            right,
+            &[],
+            Some(super::super::scoped::Blocked::Pairs(&mut blocked)),
+        )
+        .map_err(unchanged)?;
+        self.relate_normal_premise(store, blocked, None)
+    }
+
     /// Blocked pairs of a certified premise equation, in their original order.
-    /// A pair with differing identities is related only when its goal side is a
-    /// recorded rigid normal form, its premise side is one of the premise's
-    /// projection subterms, and both apply one associated item with one layout.
-    /// Every other differing pair keeps the exact compare's `Error::Normalization`.
+    /// A pair with differing identities is related only when both sides apply
+    /// one associated item with one layout and, given a premise, its goal side
+    /// is a recorded rigid normal form and its premise side is one of the
+    /// premise's projection subterms. Without a premise, both sides are one
+    /// query's complete normal forms. Every other differing pair keeps the
+    /// exact compare's `Error::Normalization`.
     pub(in crate::types::infer) fn relate_normal_premise(
         &mut self,
         store: &mut Store,
         mut work: Vec<(TermId, TermId)>,
-        premise: &mut Premise,
+        mut premise: Option<&mut Premise>,
     ) -> Result<(), Error> {
         work.reverse();
         let mut related: Option<HashSet<(TermId, TermId)>> = None;
@@ -51,7 +75,7 @@ impl Context {
                 continue;
             }
             let pair = (self.root(left)?, self.root(right)?);
-            if !self.rigid_premise_pair(store, pair, other, premise)? {
+            if !self.rigid_premise_pair(store, pair, other, premise.as_deref_mut())? {
                 return Err(Error::Normalization);
             }
             if related.get_or_insert_with(HashSet::default).insert(pair) {
@@ -67,9 +91,12 @@ impl Context {
         store: &Store,
         (left, right): (TermId, TermId),
         other: TypeId,
-        premise: &mut Premise,
+        premise: Option<&mut Premise>,
     ) -> Result<bool, Error> {
-        if self.rigid_projection(left).is_none() || !self.premise_subterm(store, premise, other)? {
+        if let Some(premise) = premise
+            && (self.rigid_projection(left).is_none()
+                || !self.premise_subterm(store, premise, other)?)
+        {
             return Ok(false);
         }
         let (Constructor::Projection(a), Constructor::Projection(b)) = (

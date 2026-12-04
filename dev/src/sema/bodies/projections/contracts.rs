@@ -25,7 +25,7 @@ impl Checker<'_> {
         let right = self.normalize_body_type(node, &mut proof, ScopeId::ROOT, right)?;
         let mut context = crate::types::infer::Context::default();
         context
-            .equate_normal_forms(&self.facts.types, left, right)
+            .equate_normal_forms(&mut self.facts.types, left, right)
             .map_err(|e| self.error(node, e))?;
         self.state
             .infer

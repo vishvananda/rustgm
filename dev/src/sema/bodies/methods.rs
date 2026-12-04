@@ -19,7 +19,6 @@ impl Checker<'_> {
         node: NodeId,
         arguments: &[Argument],
         bindings: &[(ParameterId, Argument)],
-        signature: Option<TypeId>,
     ) -> Result<(), Error> {
         if self.bind_collection_prefix(node, bindings)?
             || self.bind_library_owner(node, bindings)?
@@ -67,24 +66,18 @@ impl Checker<'_> {
             self.defer_normalization(node, crate::types::lifetime_proof::ScopeId::ROOT, target)?;
         }
         if let Some((_, prefix)) = dot {
-            let mut prefix = self.alias_argument(node, prefix)?;
-            // `fn get(&'a self)` in `impl<'a> D<'a>` borrows the receiver for
-            // one of its own lifetimes, which `&'s D<'a>` reaches only by
-            // shortening `'a`, as other arguments may also require.
-            if self.receiver_borrows_own_lifetime(signature)
-                || self
-                    .arguments_constrain_receiver(owner, signature)
-                    .map_err(|e| self.error(node, e))?
-            {
-                // Leave receiver lifetimes open for the other arguments to
-                // constrain. The actual borrow proves the complete directed
-                // receiver relation, including mutable invariance.
-                prefix = match self.try_inferred_regions(node, prefix)? {
-                    Ok(inferred) => inferred,
-                    Err(crate::types::infer::Error::Normalization) => prefix,
-                    Err(error) => return Err(self.error(node, error)),
-                };
-            }
+            let prefix = self.alias_argument(node, prefix)?;
+            // As rustc 1.98.0 instantiates an impl for each call, the receiver
+            // does not fix the impl's lifetimes: other arguments, the method's
+            // bounds and its result constrain them. `fn get(&'a self)` in
+            // `impl<'a> D<'a>` reaches `&'s D<'a>` only by shortening `'a`.
+            // The actual receiver proves the complete directed relation,
+            // including mutable invariance.
+            let prefix = match self.try_inferred_regions(node, prefix)? {
+                Ok(inferred) => inferred,
+                Err(crate::types::infer::Error::Normalization) => prefix,
+                Err(error) => return Err(self.error(node, error)),
+            };
             return self.equate(node, target, prefix);
         }
         let selected = selected.ok_or_else(|| self.error(node, "missing selected method owner"))?;
@@ -106,63 +99,6 @@ impl Checker<'_> {
         };
         let prefix = self.alias_argument(node, prefix)?;
         self.equate(node, target, prefix)
-    }
-    /// Whether the receiver input is `&'r Self` for one of `Self`'s own
-    /// region arguments `'r`.
-    fn receiver_borrows_own_lifetime(&self, signature: Option<TypeId>) -> bool {
-        let types = &self.facts.types;
-        let Some(Kind::Function { parameters, .. }) = signature.and_then(|ty| types.kind(ty))
-        else {
-            return false;
-        };
-        let Some(Kind::Reference {
-            region, referent, ..
-        }) = types
-            .list(parameters)
-            .and_then(|inputs| inputs.first())
-            .and_then(|&input| types.kind(input))
-        else {
-            return false;
-        };
-        matches!(types.kind(referent), Some(Kind::Adt(_, arguments))
-        if types.arguments(arguments).is_some_and(|mut arguments| {
-            arguments.any(|argument| {
-                argument == crate::types::arguments::Argument::Lifetime(region)
-            })
-        }))
-    }
-    fn arguments_constrain_receiver(
-        &self,
-        owner: TypeId,
-        signature: Option<TypeId>,
-    ) -> Result<bool, &'static str> {
-        let types = &self.facts.types;
-        if types.contains_parameters(owner) != Some(true) {
-            return Ok(false);
-        }
-        let Some(Kind::Function { parameters, .. }) = signature.and_then(|ty| types.kind(ty))
-        else {
-            return Ok(false);
-        };
-        let inputs = types.list(parameters).ok_or("missing method inputs")?;
-        let mut constraining_inputs = inputs
-            .iter()
-            .copied()
-            .skip(1)
-            .filter(|&input| types.contains_parameters(input) == Some(true));
-        let Some(first) = constraining_inputs.next() else {
-            return Ok(false);
-        };
-        let mut receiver = Uses::constraining();
-        receiver.collect(types, owner)?;
-        let mut arguments = Uses::constraining();
-        for input in std::iter::once(first).chain(constraining_inputs) {
-            arguments.collect(types, input)?;
-        }
-        Ok(receiver
-            .parameters
-            .iter()
-            .any(|parameter| arguments.parameters.contains(parameter)))
     }
     pub(super) fn refine_trait_receiver_regions(
         &mut self,

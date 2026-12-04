@@ -139,6 +139,7 @@ region-equal body=0:73 left=region:1 right=region:1
 region-equal body=0:73 left=region:1 right=region:1
 region-equal body=0:73 left=region:1 right=region:1
 region-equal body=0:73 left=region:1 right=region:1
+region-equal body=0:73 left=region:1 right=region:1
 region-equal body=0:73 left=region:1 right=bound:0:0
 region-equal body=0:113 left=region:3 right=region:8
 region-coercion body=0:73 source=0:71 actual=33 expected=46 kind=reborrow pending

@@ -50,9 +50,10 @@ type 47 function-item def=18 signature=46 regions=[region:3]
 type 48 aggregate def=15 arguments=[region:region:1,type:30]
 type 49 aggregate def=15 arguments=[region:region:3,type:30]
 type 50 function binders=0 parameters=[49] result=1 unsafe=false
-type 51 function-item def=18 signature=50 arguments=[region:region:3,type:30]
-type 52 reference mutable=false region=bound:0:0 referent=30
-type 53 reference mutable=false region=region:3 referent=30
+type 51 aggregate def=15 arguments=[region:region:4,type:30]
+type 52 function-item def=18 signature=50 arguments=[region:region:3,type:30]
+type 53 reference mutable=false region=bound:0:0 referent=30
+type 54 reference mutable=false region=region:3 referent=30
 def 14 type=23 name="Self" source=0:1
 def 15 type=22 name="S" source=0:8
 def 16 type=43 name="S" source=0:8
@@ -97,15 +98,16 @@ parameter owner=19 binding=47 argument=type:30 default=-
 predicate owner=13 source=0:1 subject=23 bound=trait:13 arguments=[region:bound:0:0]
 predicate owner=17 source=0:14 subject=24 bound=trait:13 arguments=[region:bound:0:0]
 predicate owner=19 source=0:36 subject=30 bound=trait:13 arguments=[region:bound:0:1]
-method-call source=0:46 method=18 callable=51 dereferences=0 borrow=- receiver=49 origin=inherent
+method-call source=0:46 method=18 callable=52 dereferences=0 borrow=- receiver=49 origin=inherent
 region-var region:1 body=0:23 source=0:23 origin=universal-alias pending
 region-var region:1 body=0:47 source=0:47 origin=universal-alias pending
 region-var region:2 body=0:47 source=0:47 origin=universal-alias pending
 region-var region:3 body=0:47 source=0:46 origin=item-argument pending
+region-var region:4 body=0:47 source=0:46 origin=inference pending
 region-equal body=0:23 left=region:1 right=bound:0:0
 region-equal body=0:47 left=region:1 right=bound:0:0
 region-equal body=0:47 left=region:2 right=bound:0:1
-region-equal body=0:47 left=region:3 right=region:1
+region-equal body=0:47 left=region:3 right=region:4
 region-equal body=0:47 left=region:3 right=region:2
 region-coercion body=0:47 source=0:46 actual=31 expected=49 kind=same-shape pending
 eof owners=2 members=1 parameters=7 predicates=3 impls=0 calls=1 paths=0 impl-uses=0

@@ -118,6 +118,8 @@ region-equal body=0:72 left=region:3 right=bound:0:0
 region-equal body=0:72 left=region:4 right=bound:0:1
 region-equal body=0:72 left=region:1 right=region:1
 region-equal body=0:72 left=region:2 right=region:2
+region-equal body=0:72 left=region:1 right=region:1
+region-equal body=0:72 left=region:2 right=region:2
 region-equal body=0:72 left=region:1 right=bound:0:0
 region-equal body=0:72 left=region:2 right=bound:0:1
 region-equal body=0:85 left=region:1 right=region:7

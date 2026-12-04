@@ -186,6 +186,33 @@ impl Checker<'_> {
             .map_err(|error| self.error(node, error))
     }
 
+    /// The source a coercion relates to `expected`. Holes in `expected`, at
+    /// any depth, must not bind to the actual's own lifetimes: a fresh copy
+    /// takes their place, and the retained directed relation supplies what the
+    /// actual outlives, as rustc 1.98.0 subtypes an argument into its
+    /// parameter. A fixed `expected` keeps the actual; so does a nested
+    /// projection with no exposed shape. The readiness test interns nothing.
+    pub(super) fn directed_source(
+        &mut self,
+        node: NodeId,
+        actual: TermId,
+        expected: TermId,
+    ) -> Result<TermId, Error> {
+        let fixed = self
+            .state
+            .infer
+            .inputs_fixed(&self.facts.types, expected)
+            .map_err(|error| self.error(node, error))?;
+        if fixed {
+            return Ok(actual);
+        }
+        match self.try_inferred_regions(node, actual)? {
+            Ok(inferred) => Ok(inferred),
+            Err(crate::types::infer::Error::Normalization) => Ok(actual),
+            Err(error) => Err(self.error(node, error)),
+        }
+    }
+
     /// As `inferred_regions`, returning a freshening failure to the caller.
     /// No body regions are reserved for a failed walk.
     pub(super) fn try_inferred_regions(

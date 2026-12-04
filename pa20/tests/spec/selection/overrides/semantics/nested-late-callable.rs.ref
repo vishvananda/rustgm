@@ -48,7 +48,7 @@ type 45 function binders=0 parameters=[37,36] result=35 unsafe=false
 type 46 reference mutable=false region=region:1 referent=35
 type 47 function binders=0 parameters=[37,46] result=35 unsafe=false
 type 48 function binders=0 parameters=[46] result=46 unsafe=false
-type 49 reference mutable=false region=region:2 referent=35
+type 49 reference mutable=false region=region:3 referent=35
 type 50 projection def=17 self=11 trait=15 arguments=[] family arguments=[]
 type 51 function binders=1 parameters=[41,40] result=12 unsafe=false
 type 52 reference mutable=false region=region:1 referent=12
@@ -121,12 +121,12 @@ trait-path source=0:123 method=22 trait=20 qualifier=explicit origin=ordinary su
 implementation-use source=0:123 owner=18 arguments=[]
 implementation-use source=0:123 owner=23 arguments=[type:11]
 region-var region:1 body=0:101 source=0:99 origin=call-argument pending
-region-var region:2 body=0:101 source=0:98 origin=inference pending
-region-var region:3 body=0:101 source=0:99 origin=universal-alias pending
+region-var region:2 body=0:101 source=0:98 origin=universal-alias pending
+region-var region:3 body=0:101 source=0:98 origin=inference pending
 region-var region:1 body=0:132 source=0:127 origin=call-argument pending
 region-var region:2 body=0:132 source=0:126 origin=expression-borrow pending
 region-var region:3 body=0:132 source=0:126 origin=inference pending
-region-equal body=0:101 left=region:3 right=bound:0:0
+region-equal body=0:101 left=region:2 right=bound:0:0
 region-coercion body=0:101 source=0:98 actual=36 expected=46 kind=reborrow pending
 region-coercion body=0:101 source=0:98 actual=49 expected=46 kind=same-shape pending
 region-coercion body=0:132 source=0:124 actual=42 expected=41 kind=function-pointer pending

@@ -164,6 +164,7 @@ region-equal body=0:112 left=region:2 right=bound:0:0
 region-equal body=0:112 left=region:1 right=region:1
 region-equal body=0:112 left=region:1 right=region:1
 region-equal body=0:112 left=region:1 right=region:1
+region-equal body=0:112 left=region:1 right=region:1
 region-equal body=0:112 left=region:1 right=bound:0:0
 region-equal body=0:136 left=region:1 right=region:7
 region-equal body=0:136 left=region:6 right=region:6

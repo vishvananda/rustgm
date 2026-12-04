@@ -107,7 +107,20 @@ the selected impl, member, substitutions and proof obligations for later phases.
 Keep immutable environments fixed for each query. A compatible candidate
 must satisfy its input equations under the current assumptions. Reject a
 candidate that would have to equate a rigid associated type with an
-unjustified parameter or concrete type. A caller premise can supply the
+unjustified parameter or concrete type. A projection left in two complete
+normal forms is a rigid alias: relate it to an application of the same
+associated item through its inputs, whose lifetimes become region obligations.
+An impl header whose trait argument projects through an impl lifetime, as in
+`impl<'de, A: Seq<'de>> Convert<'de, A::Error> for D<A>`, therefore applies to
+`<D<A> as Convert<'de, A::Error>>` and satisfies its own result bounds (see
+`tests/spec/projected-lifetime-headers/`). Applications of one associated item
+to identical inputs are one type before those inputs are known. Two pending
+projections of `Res<?V, ?E>` are therefore equal without inferring either
+variable; applications to different inputs stay distinct. A copy of a
+projection under new regions, such as a projected receiver mapped into a
+method's lifetimes, is a new application and needs its own normal form even
+when no other projection is pending (`tests/spec/pending-projections/`).
+A caller premise can supply the
 projection that fixes an inferred trait argument. Preserve that projection
 when checking the argument's type and coercion. Do not publish an unfinished
 declaration environment to break a dependency cycle. Structural type caches must

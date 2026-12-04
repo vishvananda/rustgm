@@ -579,7 +579,7 @@ impl State {
         }
         match self
             .context
-            .equate_normal_forms(&facts.types, normalized[0], normalized[1])
+            .equate_normal_forms(&mut facts.types, normalized[0], normalized[1])
         {
             Ok(()) => Ok(true),
             Err(
