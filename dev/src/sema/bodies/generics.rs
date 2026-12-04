@@ -247,26 +247,33 @@ impl Checker<'_> {
         term: TermId,
         mapping: &mut infer::RegionMapping,
     ) -> Result<TermId, Error> {
-        let transformed = match self.state.infer.resolved(&mut self.facts.types, term) {
-            Ok(ty) => {
-                let ty = self.alias_type(node, ty)?;
-                self.known(node, ty)
-            }
-            // Without body lifetime parameters there is no universal to alias,
-            // so the fold would only copy the graph; nothing awaits normalization.
-            Err(infer::Error::Unresolved)
-                if self.state.body_binders == 0 && !self.state.projections.active() =>
-            {
-                return Ok(term);
-            }
-            Err(infer::Error::Unresolved | infer::Error::Normalization) => {
-                self.alias_inferred_mapped(node, term, mapping)
-            }
-            Err(e) => Err(self.error(node, e)),
-        }?;
+        let (transformed, projections) =
+            match self.state.infer.resolved(&mut self.facts.types, term) {
+                Ok(ty) => {
+                    let ty = self.alias_type(node, ty)?;
+                    let projections = self.facts.types.contains_projections(ty) == Some(true);
+                    (self.known(node, ty)?, projections)
+                }
+                // Without body lifetime parameters there is no universal to alias,
+                // so the fold would only copy the graph; nothing awaits normalization.
+                Err(infer::Error::Unresolved)
+                    if self.state.body_binders == 0 && !self.state.projections.active() =>
+                {
+                    return Ok(term);
+                }
+                Err(infer::Error::Unresolved | infer::Error::Normalization) => {
+                    let copy = self.alias_inferred_mapped(node, term, mapping)?;
+                    (copy, mapping.projections())
+                }
+                Err(e) => return Err(self.error(node, e)),
+            };
         // A copy under new regions is a new application: its projections need
-        // their own normal forms even when no other projection is pending.
-        if transformed != term {
+        // their own normal forms even when no other projection is pending. Only
+        // a copy that applies a projection has one to find. The known type's
+        // flags or the copy itself say so; the shared term of a known type may
+        // root an inferred graph, which a search for normal forms would walk
+        // again at every call.
+        if projections && transformed != term {
             self.defer_normalization(
                 node,
                 crate::types::lifetime_proof::ScopeId::ROOT,

@@ -155,6 +155,11 @@ pub(crate) struct RegionMapping {
     projections: bool,
 }
 impl RegionMapping {
+    /// Whether any graph this mapping copied since it was last cleared holds a
+    /// projection. False proves a copy has nothing to normalize.
+    pub(crate) fn projections(&self) -> bool {
+        self.projections
+    }
     /// Forget every result, keeping small storage for the next fold.
     pub(crate) fn clear(&mut self) {
         self.results.clear();
