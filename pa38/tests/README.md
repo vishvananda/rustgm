@@ -20,5 +20,6 @@ locked SHA-256s. PA34's driver case reuses
 [pa34/tests/build-driver/gen_lib](../../pa34/tests/build-driver/gen_lib).
 
 A new case is declared in `outcomes.json` first. A failure case also declares
-`rustc_status`, which the oracle checks: 0 where rustc accepts a case that
-RustGM refuses until a later assignment, such as an attribute entry.
+`rustc_status`, which the oracle checks. It is null where rustc has no
+counterpart, such as a host that times out or cannot start. Attribute and
+derive entries are PA39 cases.

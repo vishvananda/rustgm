@@ -80,6 +80,8 @@ struct Transaction {
     invocation: usize,
     contexts: Range<usize>,
     output: Option<super::NodeId>,
+    /// The roots of the procedural members' outputs, in member order.
+    procedural: Vec<super::NodeId>,
 }
 impl<S: Sources> Engine<'_, S> {
     pub(super) fn derive_outer(&self, index: usize) -> bool {
@@ -265,6 +267,7 @@ impl<S: Sources> Engine<'_, S> {
             invocation: self.invocations.len(),
             contexts: 0..0,
             output: None,
+            procedural: Vec::new(),
         })
     }
     fn queue_derive_member(
@@ -399,10 +402,15 @@ impl<S: Sources> Engine<'_, S> {
             u32::try_from(self.invocations.len() + 1)
                 .map_err(|_| call.diagnostic("derive invocation overflow"))?,
         );
-        required_ledger(&self.loader.package, "missing derive provider")
-            .map_err(|message| call.diagnostic(message))?
-            .charge(1, 4 * size_of::<Invocation>())
-            .map_err(|message| call.diagnostic(message))?;
+        // A builtin step has already required its ledger; a procedural
+        // attribute in a course crate has none.
+        if let Some(ledger) =
+            derive_ledger(&self.loader.package).map_err(|message| call.diagnostic(message))?
+        {
+            ledger
+                .charge(1, 4 * size_of::<Invocation>())
+                .map_err(|message| call.diagnostic(message))?;
+        }
         self.paths
             .invocation(context, parent, (definition, &self.definitions[definition]))
             .map_err(|message| call.diagnostic(message))?;

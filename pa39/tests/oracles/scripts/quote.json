@@ -1,0 +1,15 @@
+{
+  "files": {},
+  "probes": [
+    {
+      "arguments": [
+        "--version"
+      ],
+      "input": null,
+      "state": "answered",
+      "status": 0
+    }
+  ],
+  "status": 0,
+  "stdout": "cargo:rerun-if-changed=build.rs\ncargo:rustc-check-cfg=cfg(no_diagnostic_namespace)\n"
+}

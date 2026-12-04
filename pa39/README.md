@@ -1,7 +1,5 @@
 # RustGM Programming Assignment 39 — Derive and attribute macros
 
-The graded suite for this assignment is pending.
-
 Extend the [PA38 host interface](../pa38/README.md) to expand procedural
 derives and attribute macros. Use ordinary typed expansion and name
 resolution for their output.
@@ -14,6 +12,23 @@ attributes and append the items emitted by derives. Preserve nested
 expansion order, source provenance, delimiter-none groups, and punctuation
 jointness across host token conversions.
 
+- **Attribute macros.** An attribute macro receives its arguments and the item
+  with every other outer attribute still on it. Its output replaces the item
+  in the same item list and expands next, so a later attribute reaches the
+  output only if the macro returns it. Each entry is an outer attribute on an
+  item: an inner attribute, a statement or an expression is an error.
+- **Derives.** A procedural derive keeps its item and appends each member's
+  output after it, in list order. The derive sees the item configured: a field
+  or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s
+  are expanded. An attribute macro sees nested attributes as written.
+- **Helpers.** A derive's helper attributes are inert inside the item it
+  derives from. On any other item, a helper name is an unresolved attribute.
+  A derive entry used as an attribute is unresolved as well.
+- **Tokens.** An item's tokens keep their source locations. A fragment that
+  `macro_rules!` substituted reaches the host as an invisible group.
+  Punctuation keeps its spacing, and an expansion's own tokens come back
+  exactly as it produced them.
+
 Build the original `serde_derive` host crate and its locked dependencies
 with your compiler, as [PA38](../pa38/README.md) builds macro hosts.
 Compile a target application that uses its real `Serialize` and
@@ -21,11 +36,16 @@ Compile a target application that uses its real `Serialize` and
 [PA34](../pa34/README.md) and the runtime environment from
 [PA36](../pa36/README.md).
 
+A course crate has no library `derive` expansion: its derive lists name only
+`Copy`, `Clone`, `PartialEq` and `Eq`. A procedural derive therefore needs a
+crate compiled over the std graph, where the original `derive` runs it. The
+crate expansion view still shows a course crate's procedural output.
+
 ## Tool surface
 
-Use the expansion inspection mode for token and item replacement checks.
-Use the crate build and LowIR pipeline to build, link, and run the
-complete application.
+Use the expansion inspection mode (`--emit-expanded-crate`) for token and item
+replacement checks. Use the crate build and LowIR pipeline to build, link, and
+run the complete application.
 
 ## Check your implementation
 
@@ -33,3 +53,24 @@ Exercise helper attribute lookup, order-sensitive replacements, nested
 derives, joint punctuation, and groups without delimiters. Run native
 serialization and deserialization round trips with the original macro
 output and the selected Serde dependency graph.
+
+## Grading
+
+Run `make test` here, or `make test-pa39` at the root. The suite is
+[outcomes.json](tests/outcomes.json), declared before any reference existed;
+[tests/README.md](tests/README.md) describes its families. The pinned rustc's
+results are recorded under `tests/oracles/`, with their hashes in
+`tests/oracles.json`. The grader builds every host tool with your compiler and
+caches it by identity under `obj/host-tools`.
+
+- **Scripts:** the build scripts of proc-macro2, quote, serde_core and serde
+  report the same status, directives and compiler probes as their rustc-built
+  scripts.
+- **Macros:** the `probe` fixture crate and original serde_derive build into
+  hosts. serde_derive's graph of syn, quote, proc-macro2 and unicode-ident is
+  compiled by your compiler.
+- **Expansions:** each success defines constants, read from the crate
+  expansion view, that equal what the rustc-built program prints. Each failure
+  exits 1 and names its cause.
+- **Programs:** native programs print what the rustc-built programs print,
+  including serde's round trips through real derived implementations.

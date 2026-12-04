@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""PA38's oracle: what the pinned rustc builds and prints for every case.
+"""A host-tools stage's oracle: what the pinned rustc builds and prints for
+every case of PA38 or PA39 (`--stage`).
 
-The outcomes in `pa38/tests/outcomes.json` come first. This script then builds
+The outcomes in `STAGE/tests/outcomes.json` come first. This script then builds
 each case with the pinned rustc 1.98.0:
 
 - each build script, run under the same declared environment and probe
@@ -13,8 +14,8 @@ each case with the pinned rustc 1.98.0:
 - each native program
 
 It refuses to write anything when a result contradicts a declared outcome.
-With `--record` it writes the references under `pa38/tests/oracles/` and
-their hashes in `pa38/tests/oracles.json`. rustc is only an oracle here;
+With `--record` it writes the references under `STAGE/tests/oracles/` and
+their hashes in `STAGE/tests/oracles.json`. rustc is only an oracle here;
 nothing it produces is an input to RustGM.
 """
 import argparse
@@ -32,8 +33,6 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 
 import grade_host_tools as grader  # noqa: E402
 
-TESTS = grader.TESTS
-ORACLES = TESTS / 'oracles'
 
 
 class Oracle:
@@ -51,7 +50,7 @@ class Oracle:
                               check=False)
 
     def write(self, relative, data):
-        path = ORACLES / relative
+        path = grader.TESTS / 'oracles' / relative
         self.files[path.relative_to(grader.STAGE).as_posix()] = data
 
     def script(self, entry):
@@ -106,10 +105,12 @@ class Oracle:
         dependencies = [self.library(name) for name in entry.get('dependencies', [])]
         output = self.work / 'macros' / f"lib{entry['name']}.so"
         output.parent.mkdir(parents=True, exist_ok=True)
-        package = (grader.STAGE / entry['package']).resolve(strict=True)
+        package = grader.package_dir(entry)
+        cfg = grader.feature_cfgs(entry.get('features', []))
         built = self.rustc_command(
             f"--edition={entry['edition']}", '--crate-name', entry['name'],
             '--crate-type', 'proc-macro', *self.extern_arguments(dependencies),
+            *[argument for setting in cfg for argument in ('--cfg', setting)],
             '-L', f"dependency={self.work / 'libraries'}",
             str(package / 'src/lib.rs'), '-o', str(output),
             env=grader.crate_environment(entry, package, entry['name']))
@@ -156,7 +157,7 @@ class Oracle:
         binary.parent.mkdir(parents=True, exist_ok=True)
         built = self.rustc_command('--edition=2021', *self.extern_arguments(externs),
                                    '-L', f"dependency={self.work / 'libraries'}",
-                                   str(TESTS / 'native' / f"{program['name']}.rs"), '-o', str(binary))
+                                   str(grader.TESTS / 'native' / f"{program['name']}.rs"), '-o', str(binary))
         if built.returncode != program.get('rustc_status', 0):
             raise ValueError(f"rustc exits {built.returncode} on program {program['name']}: "
                              f"{built.stderr.decode()[:600]}")
@@ -178,10 +179,13 @@ class Oracle:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--record', action='store_true', help='write the references and hashes')
+    parser.add_argument('--stage', default='pa38', help='the host-tools stage to record')
     args = parser.parse_args()
     try:
+        grader.select(args.stage)
         outcomes = grader.load()
-        with tempfile.TemporaryDirectory(dir=ROOT / 'obj', prefix='pa38-oracle-') as work:
+        oracles = grader.TESTS / 'oracles'
+        with tempfile.TemporaryDirectory(dir=ROOT / 'obj', prefix=f'{args.stage}-oracle-') as work:
             oracle = Oracle(outcomes, Path(work))
             for entry in outcomes['scripts']:
                 oracle.script(entry)
@@ -193,8 +197,8 @@ def main():
                 oracle.program(program)
             rustc = subprocess.check_output([str(oracle.rustc), '--version'], text=True).strip()
             if args.record:
-                if ORACLES.exists():
-                    shutil.rmtree(ORACLES)
+                if oracles.exists():
+                    shutil.rmtree(oracles)
                 hashes = {}
                 for relative, data in sorted(oracle.files.items()):
                     path = grader.STAGE / relative
@@ -202,13 +206,14 @@ def main():
                     path.write_bytes(data)
                     hashes[relative] = grader.sha256(data)
                 receipt = {'schema': 1, 'rustc': rustc, 'files': hashes,
-                           'outcomes_sha256': grader.sha256((TESTS / 'outcomes.json').read_bytes())}
-                (TESTS / 'oracles.json').write_text(json.dumps(receipt, indent=2) + '\n')
-            print(f'pa38 oracle: {len(oracle.files)} references from {rustc}'
+                           'outcomes_sha256': grader.sha256(
+                               (grader.TESTS / 'outcomes.json').read_bytes())}
+                (grader.TESTS / 'oracles.json').write_text(json.dumps(receipt, indent=2) + '\n')
+            print(f'{args.stage} oracle: {len(oracle.files)} references from {rustc}'
                   + (' recorded' if args.record else ' (not recorded)'))
         return 0
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        print(f'pa38 oracle error: {error}', file=sys.stderr)
+        print(f'{args.stage} oracle error: {error}', file=sys.stderr)
         return 1
 
 

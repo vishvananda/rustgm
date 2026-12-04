@@ -77,19 +77,33 @@ class Identity(unittest.TestCase):
                 host_tools.inputs_digest({"m": source})
 
 
+STAGES = ("pa38", "pa39")
+
+
 class Suite(unittest.TestCase):
+    def stages(self):
+        """Select each host-tools stage in turn, restoring the default after."""
+        default = grade_host_tools.NAME
+        self.addCleanup(grade_host_tools.select, default)
+        for stage in STAGES:
+            with self.subTest(stage=stage):
+                grade_host_tools.select(stage)
+                yield stage
+
     def test_committed_suite_declares_every_fixture_and_matches_its_oracles(self):
-        outcomes = grade_host_tools.load()
-        receipt = grade_host_tools.oracles()
-        self.assertEqual(receipt["schema"], 1)
-        successes = {case["name"] for case in outcomes["expansions"] if case["status"] == 0}
-        recorded = {Path(name).stem for name in receipt["files"] if "/expansion/" in name}
-        self.assertEqual(successes, recorded)
-        for case in outcomes["expansions"]:
-            if case["status"]:
-                with self.subTest(case=case["name"]):
-                    self.assertTrue(case["stderr_contains"])
-                    self.assertIn("rustc_status", case)
+        for _ in self.stages():
+            outcomes = grade_host_tools.load()
+            receipt = grade_host_tools.oracles()
+            self.assertEqual(receipt["schema"], 1)
+            successes = {case["name"] for case in outcomes["expansions"]
+                         if case["status"] == 0}
+            recorded = {Path(name).stem for name in receipt["files"] if "/expansion/" in name}
+            self.assertEqual(successes, recorded)
+            for case in outcomes["expansions"]:
+                if case["status"]:
+                    with self.subTest(case=case["name"]):
+                        self.assertTrue(case["stderr_contains"])
+                        self.assertIn("rustc_status", case)
 
     def test_crates_compile_with_their_package_environment(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -121,10 +135,11 @@ class Suite(unittest.TestCase):
                          "1 lines != 2 lines")
 
     def test_suite_manifest_names_its_files(self):
-        suite = json.loads((grade_host_tools.STAGE / "tests/suite.json").read_text())
-        self.assertEqual((suite["kind"], suite["stage"]), ("host-tools", "pa38"))
-        for key in ("outcomes", "oracles", "hosted_configuration"):
-            self.assertTrue((grade_host_tools.STAGE / suite[key]).is_file(), key)
+        for stage in self.stages():
+            suite = json.loads((grade_host_tools.STAGE / "tests/suite.json").read_text())
+            self.assertEqual((suite["kind"], suite["stage"]), ("host-tools", stage))
+            for key in ("outcomes", "oracles", "hosted_configuration"):
+                self.assertTrue((grade_host_tools.STAGE / suite[key]).is_file(), key)
 
 
 if __name__ == "__main__":

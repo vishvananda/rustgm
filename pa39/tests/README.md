@@ -1,12 +1,45 @@
 # PA39 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+[outcomes.json](outcomes.json) declares every case before any reference was
+recorded, and `scripts/grade_host_tools.py --stage pa39` refuses an undeclared
+`.rs` file. `scripts/host_tools_oracle.py --stage pa39 --record` records the
+pinned rustc's results in [oracles/](oracles) and their hashes in
+[oracles.json](oracles.json). It refuses to record when rustc contradicts a
+declared outcome. Never edit an oracle by hand.
 
-Required families: derive output; attribute order; punctuation jointness; delimiter-none groups; serde_derive integration.
+| Folder | Family | Contents |
+| --- | --- | --- |
+| `macros/` | derive and attribute hosts | `probe`: `Describe`, a derive with a `describe` helper, and the attribute macros `stamp` (keeps the item), `replace` (replaces it), `nest` (emits an item with a derive of its own) and `again` (emits another attribute). Each reports the tokens it receives: a group's delimiters, `$(`…`)$` for an invisible one, and `~` after a joint punctuation |
+| `expansion/` | attribute order, arguments, configuration, delimiter-none groups, failures | One crate per case. A success defines constants the rustc-built program prints |
+| `native/` | derive output, nested expansion, helper scope, serde_derive integration | Programs built through the LowIR pipeline and run |
 
-Follow the [owning brief](../README.md) and
-[library bootstrap plan](../../docs/library-bootstrap-roadmap.md).
-Declare independent outcomes before creating text references. Register every
-input in a nonempty `manifest.json` when the stage is ready for activation;
-no undiscovered fixtures or empty-suite success. Preserve upstream checksums,
-configuration/build provenance and linked native output evidence.
+proc-macro2 1.0.107, quote 1.0.47 and unicode-ident 1.0.26 are PA38's crates.
+Original syn 3.0.7, serde_derive 1.0.229, serde 1.0.229 and serde_core 1.0.229
+are added to them. All come from `scripts/setup_rust_src.py --with-pa35-crates`,
+checked against their locked SHA-256s.
+
+- `attribute-order`: attribute macros expand in source order. Each sees the
+  attributes still after it, and inert attributes stay where they are.
+- `attribute-arguments`: the arguments reach the host without their
+  delimiters, each punctuation with its spacing. The replaced item is gone,
+  with empty arguments too.
+- `attribute-configured`: a satisfied `cfg_attr` reaches the host as the
+  attributes it selects, each framed as its own `#[...]`. An unsatisfied one is
+  gone, and a `cfg_attr` may select an attribute macro.
+- `attribute-groups`: a `macro_rules!` fragment reaches the host as an invisible
+  group, in the item and in the arguments.
+- `helper-without-derive`, `derive-as-attribute`, `attribute-statement` and
+  `attribute-inner` are errors with rustc's statuses.
+- `course-derive`: a course crate refuses a procedural derive, which rustc
+  accepts; see the [handout](../README.md#required-implementation).
+- `probes`: derive output, helpers, nested derives and attributes, ordering
+  and jointness, run natively.
+- `helper-scope`: a helper is inert only inside the item whose derive
+  registers it.
+- `serde-roundtrip`: real `Serialize` and `Deserialize` derives, with
+  `rename`, `rename_all`, `default`, `skip` and `borrow`, through a token-stream
+  data format written in the program. Every value round-trips, a borrowed
+  string points into its input, and a missing field reports serde's message.
+
+A new case is declared in `outcomes.json` first. A failure case also declares
+`rustc_status`, which the oracle checks.

@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "stage": "pa39",
+  "language": "Rust 1.98.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "oracle": "scripts/host_tools_oracle.py: the pinned rustc builds each build script, each library, each macro crate as a proc-macro library and each program; their results are the references under tests/oracles",
+  "expectation_frozen_before_candidate": true,
+  "libraries": {
+    "unicode_ident": {
+      "crate": "unicode-ident-1.0.26",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": []
+    },
+    "proc_macro2": {
+      "crate": "proc-macro2-1.0.107",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "proc-macro"
+      ],
+      "script": "proc-macro2",
+      "dependencies": [
+        "unicode_ident"
+      ]
+    },
+    "quote": {
+      "crate": "quote-1.0.47",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "proc-macro"
+      ],
+      "script": "quote",
+      "dependencies": [
+        "proc_macro2"
+      ]
+    },
+    "syn": {
+      "crate": "syn-3.0.7",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "clone-impls",
+        "derive",
+        "parsing",
+        "printing",
+        "proc-macro"
+      ],
+      "dependencies": [
+        "proc_macro2",
+        "quote",
+        "unicode_ident"
+      ]
+    },
+    "serde_core": {
+      "crate": "serde_core-1.0.229",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "result",
+        "std"
+      ],
+      "script": "serde_core"
+    },
+    "serde": {
+      "crate": "serde-1.0.229",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [
+        "default",
+        "std"
+      ],
+      "script": "serde",
+      "dependencies": [
+        "serde_core"
+      ]
+    }
+  },
+  "scripts": [
+    {
+      "name": "proc-macro2",
+      "crate": "proc-macro2-1.0.107",
+      "edition": "2021",
+      "features": [
+        "proc-macro"
+      ],
+      "status": 0
+    },
+    {
+      "name": "quote",
+      "crate": "quote-1.0.47",
+      "edition": "2021",
+      "features": [
+        "proc-macro"
+      ],
+      "status": 0
+    },
+    {
+      "name": "serde_core",
+      "crate": "serde_core-1.0.229",
+      "edition": "2021",
+      "features": [
+        "result",
+        "std"
+      ],
+      "status": 0
+    },
+    {
+      "name": "serde",
+      "crate": "serde-1.0.229",
+      "edition": "2021",
+      "features": [
+        "default",
+        "std"
+      ],
+      "status": 0
+    }
+  ],
+  "macros": [
+    {
+      "name": "probe",
+      "package": "tests/macros/probe",
+      "edition": "2021"
+    },
+    {
+      "name": "serde_derive",
+      "crate": "serde_derive-1.0.229",
+      "edition": "2021",
+      "features": [
+        "default"
+      ],
+      "dependencies": [
+        "proc_macro2",
+        "quote",
+        "syn"
+      ]
+    }
+  ],
+  "expansions": [
+    {
+      "name": "attribute-order",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "STAMP_FIRST",
+        "STAMP_SECOND",
+        "STAMP_INNER"
+      ]
+    },
+    {
+      "name": "attribute-arguments",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "REPLACED_REMOVED",
+        "REPLACED_EMPTY"
+      ]
+    },
+    {
+      "name": "attribute-configured",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "STAMP_CONFIGURED",
+        "STAMP_SELECTED"
+      ]
+    },
+    {
+      "name": "attribute-groups",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "STAMP_GROUP",
+        "REPLACED_ARGUMENT"
+      ]
+    },
+    {
+      "name": "helper-without-derive",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "unresolved attribute macro is not in path scope"
+      ]
+    },
+    {
+      "name": "derive-as-attribute",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "unresolved attribute macro is not in path scope"
+      ]
+    },
+    {
+      "name": "attribute-statement",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "an attribute macro applies only to an item"
+      ]
+    },
+    {
+      "name": "attribute-inner",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "an attribute macro must be an outer attribute"
+      ]
+    },
+    {
+      "name": "course-derive",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 0,
+      "mode": "--emit-lowir",
+      "stderr_contains": [
+        "a course crate derives only Copy, Clone, PartialEq and Eq"
+      ]
+    }
+  ],
+  "programs": [
+    {
+      "name": "probes",
+      "macros": [
+        "probe"
+      ],
+      "status": 0
+    },
+    {
+      "name": "serde-roundtrip",
+      "crates": [
+        "serde"
+      ],
+      "macros": [
+        "serde_derive"
+      ],
+      "status": 0
+    },
+    {
+      "name": "helper-scope",
+      "macros": [
+        "probe"
+      ],
+      "rustc_status": 1,
+      "compile_stderr": "unresolved attribute macro is not in path scope"
+    }
+  ]
+}

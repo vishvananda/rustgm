@@ -53,8 +53,6 @@
     {"name": "refuse", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["refused by the macro"]},
     {"name": "unknown-entry", "macros": ["introspect"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]},
     {"name": "derive-as-bang", "macros": ["introspect"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]},
-    {"name": "attribute", "macros": ["introspect"], "status": 1, "rustc_status": 0, "stderr_contains": ["attribute and derive procedural macros are not implemented"]},
-    {"name": "derive", "macros": ["introspect"], "status": 1, "rustc_status": 0, "mode": "--emit-lowir", "stderr_contains": ["this derive requires the trait or procedural macro assignment"]},
     {"name": "missing-host", "macros": ["introspect"], "host": {"introspect": "missing"}, "status": 1, "rustc_status": null, "stderr_contains": ["cannot start host"]},
     {"name": "other-host", "macros": ["introspect"], "host": {"introspect": "isolation"}, "status": 1, "rustc_status": null, "stderr_contains": ["the host and the interface describe different builds"]},
     {"name": "hygiene-mixed", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]},
@@ -65,8 +63,7 @@
     {"name": "counter", "macros": ["isolation"], "status": 0},
     {"name": "hygiene", "macros": ["hygiene"], "status": 0},
     {"name": "course", "macros": ["course"], "status": 0},
-    {"name": "generated", "crates": ["directives"], "status": 0},
-    {"name": "derive-pending", "macros": ["introspect"], "rustc_status": 0, "compile_stderr": "attribute and derive procedural macros are not implemented"}
+    {"name": "generated", "crates": ["directives"], "status": 0}
   ],
   "scaling": {"macro": "introspect", "tokens": [1024, 8192, 65536], "max_ratio": 4}
 }

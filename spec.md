@@ -3160,9 +3160,8 @@ A target compilation names each procedural-macro crate with two options:
 - `--proc-macro-host ALIAS=PATH` names the host executable built for it.
 
 `--proc-macro-timeout SECONDS` (1 to 3600, default 120) bounds each wait for
-the host. A bang entry expands through the host. Applying an attribute or
-derive entry is PA39 work: until then it fails with "attribute and derive
-procedural macros are not implemented", and is never dropped silently.
+the host. Bang, attribute and derive entries expand through the host; the
+next section describes how attribute and derive entries apply.
 
 The compilation starts one host process per macro crate, at that crate's first
 invocation, and keeps it to the end of the compilation. Macro statics
@@ -3173,6 +3172,39 @@ Its standard output and error go to RustGM's standard error, so a macro's
 output cannot corrupt a frame or a printed view. A compilation without
 procedural invocations starts no host. The host's greeting must repeat the
 interface's identity key and entry count.
+
+### Attribute and derive application
+
+Expansion visits an item list in source order. On each item, the first
+outer attribute that names an attribute entry, after configuration, runs:
+
+- The entry receives the attribute's arguments, without their delimiters, and
+  the item. The item keeps its other outer attributes. A satisfied `cfg_attr`
+  becomes the attributes it selects, each framed as its own `#[...]`; an
+  unsatisfied one is gone. Nested attributes are as written.
+- Its output is parsed as items of the same list and replaces the item, which
+  never reaches a later phase. The output expands next, so a later attribute
+  reaches it only if the macro returned that attribute.
+- An attribute entry is valid only as an outer attribute on an item.
+
+A derive list's procedural members run in list order on the configured item:
+a field or variant whose `cfg` fails is gone with its separating comma, and
+nested `cfg_attr`s are expanded. The item stays. Each member's output is
+parsed as items after it and expands in turn. The member's helper attributes
+are inert inside the item, on the item, its fields and its variants. Anywhere
+else a helper name is an unresolved attribute. One compilation registers at
+most 2^20 helper names.
+
+An item's tokens are its source text lexed again, with their locations. In an
+item that an expansion installed, the expansion's own tokens are kept instead,
+up to 2^30 token bytes per compilation. A `macro_rules!` fragment therefore
+reaches the host as a `None`-delimited group, and a doc comment arrives as the
+expansion produced it. Punctuation keeps its jointness.
+
+A course crate has no library `derive` expansion. Its derive lists name only
+`Copy`, `Clone`, `PartialEq` and `Eq`, and semantic analysis refuses a
+procedural member with "a course crate derives only Copy, Clone, PartialEq and
+Eq". The crate expansion view still shows the member's output.
 
 ### Protocol
 
@@ -3302,7 +3334,7 @@ exits with status 1:
 | Class | Examples |
 | --- | --- |
 | Load | A missing executable or interface; a failed handshake; an identity key that differs from the interface's |
-| Resolution | An unknown entry; a wrong kind, such as a derive used as a bang macro; an attribute or derive entry, until PA39. Reported before any host work |
+| Resolution | An unknown entry; a wrong kind, such as a derive used as a bang or attribute macro; a helper attribute outside the item its derive registers it for; an attribute entry that is an inner attribute or is not on an item. Reported before any host work |
 | Execution | A panic with a string or other payload; abort; a signal; a timeout; a protocol violation |
 | Output | Output that does not parse in the invocation's context; `compile_error!` in the output; a `from_str` error |
 

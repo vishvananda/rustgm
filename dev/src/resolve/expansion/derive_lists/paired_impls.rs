@@ -94,7 +94,7 @@ impl<S: Sources> Engine<'_, S> {
                     + size_of::<[Option<derive_output::MemberContext>; MEMBERS.len()]>(),
             )
             .map_err(|message| self.calls[index].diagnostic(message))?;
-        let selected = self.derive_selection(children)?;
+        let (selected, procedural) = self.derive_selection(children)?;
         let start = self.invocations.len();
         let contexts = self.derive_contexts(index, selected, parent)?;
         let choice = selected[3]
@@ -115,6 +115,8 @@ impl<S: Sources> Engine<'_, S> {
         for invocation in &mut self.invocations[start..] {
             invocation.generated = span;
         }
+        let members = start..self.invocations.len();
+        let procedural = self.expand_procedural_derives(index, &procedural, (effect, parent))?;
         let position = self
             .derive_position(index)
             .ok_or_else(|| self.calls[index].diagnostic("derive transaction disappeared"))?;
@@ -124,8 +126,9 @@ impl<S: Sources> Engine<'_, S> {
             .and_then(|effects| effects.derives.as_deref_mut())
             .ok_or_else(|| Error::unlocated("missing derive output owner"))?
             .entries[position];
-        entry.contexts = start..self.invocations.len();
+        entry.contexts = members;
         entry.output = Some(root);
+        entry.procedural = procedural.iter().map(|&(root, _)| root).collect();
         entry.enum_default = choice;
         let invocation = entry.invocation;
         if let Some(choice) = choice {
@@ -143,14 +146,24 @@ impl<S: Sources> Engine<'_, S> {
             .effect = Effect::ExpandedDerive;
         self.invocations[invocation].generated = span;
         self.invocations[invocation].parser_calls = 1;
+        self.visit_procedural_derives(index, &procedural)?;
         self.resume_derived_owner(index, root, parent)
     }
-    fn derive_selection(&self, children: Range<usize>) -> Result<Selected, Error> {
+    /// The builtin members by slot, and the procedural members in order.
+    fn derive_selection(
+        &self,
+        children: Range<usize>,
+    ) -> Result<(Selected, Vec<(usize, usize)>), Error> {
         let mut selected = [None; MEMBERS.len()];
+        let mut procedural = Vec::new();
         for child in children {
             let definition = self.calls[child].selected.ok_or_else(|| {
                 self.calls[child].diagnostic("derive member has no actual selected definition")
             })?;
+            if matches!(self.definitions[definition].body, Body::Procedural { .. }) {
+                procedural.push((child, definition));
+                continue;
+            }
             let Body::Builtin(role) = self.definitions[definition].body else {
                 return Err(self.calls[child]
                     .diagnostic("this source derive has no executable member consumer"));
@@ -169,7 +182,7 @@ impl<S: Sources> Engine<'_, S> {
                 );
             }
         }
-        Ok(selected)
+        Ok((selected, procedural))
     }
     fn derive_contexts(
         &mut self,
@@ -313,7 +326,12 @@ impl<S: Sources> Engine<'_, S> {
             .as_deref()
             .and_then(|effects| effects.derives.as_deref())
             .map_or(&[][..], |transactions| transactions.entries.as_slice());
-        let count = entries.len() + self.allocators.len();
+        let count = entries
+            .iter()
+            .map(|entry| 1 + entry.procedural.len())
+            .sum::<usize>()
+            + self.allocators.len()
+            + self.procedural_outputs().count();
         if count == 0 {
             return Ok(());
         }
@@ -322,14 +340,17 @@ impl<S: Sources> Engine<'_, S> {
             .package
             .source
             .as_deref()
-            .and_then(crate::resolve::bindings::Source::source_expansion_contracts)
-            .ok_or_else(|| Error::unlocated("derive installation lost its provider"))?;
-        source
-            .charge(
-                count,
-                count.saturating_mul(8 * size_of::<(super::super::NodeId, super::super::NodeId)>()),
-            )
-            .map_err(Error::unlocated)?;
+            .and_then(crate::resolve::bindings::Source::source_expansion_contracts);
+        // Only a procedural attribute's output is placed in a course crate.
+        if source.is_none() && (!entries.is_empty() || !self.allocators.is_empty()) {
+            return Err(Error::unlocated("derive installation lost its provider"));
+        }
+        let pay = |steps, bytes| source.map_or(Ok(()), |source| source.charge(steps, bytes));
+        pay(
+            count,
+            count.saturating_mul(8 * size_of::<(super::super::NodeId, super::super::NodeId)>()),
+        )
+        .map_err(Error::unlocated)?;
         let mut outputs: Vec<_> = entries
             .iter()
             .map(|entry| {
@@ -338,19 +359,25 @@ impl<S: Sources> Engine<'_, S> {
                     .map(|root| (entry.owner.file, entry.owner.node, root))
                     .ok_or_else(|| Error::unlocated("derive transaction is incomplete"))
             })
+            .chain(entries.iter().flat_map(|entry| {
+                entry
+                    .procedural
+                    .iter()
+                    .map(|&root| Ok((entry.owner.file, entry.owner.node, root)))
+            }))
             .chain(
                 self.allocator_outputs()
+                    .chain(self.procedural_outputs())
                     .map(|(owner, root)| Ok((owner.file, owner.node, root))),
             )
             .collect::<Result<_, _>>()?;
-        source
-            .charge(
-                outputs
-                    .len()
-                    .saturating_mul(outputs.len().checked_ilog2().unwrap_or(0) as usize + 1),
-                0,
-            )
-            .map_err(Error::unlocated)?;
+        pay(
+            outputs
+                .len()
+                .saturating_mul(outputs.len().checked_ilog2().unwrap_or(0) as usize + 1),
+            0,
+        )
+        .map_err(Error::unlocated)?;
         outputs.sort_unstable_by_key(|(file, owner, root)| (file.0, owner.get(), root.get()));
         let mut start = 0;
         while start < outputs.len() {
@@ -360,11 +387,7 @@ impl<S: Sources> Engine<'_, S> {
                 .iter()
                 .map(|(_, owner, root)| (*owner, *root))
                 .collect();
-            let charge = |steps, bytes| {
-                source
-                    .charge(steps, bytes)
-                    .map_err(|message| error(0, message))
-            };
+            let charge = |steps, bytes| pay(steps, bytes).map_err(|message| error(0, message));
             self.loader.package.units[file.0 as usize]
                 .attach_derived(&mut items, &charge)
                 .map_err(|failure| Error::at(file, failure.offset, failure.message))?;

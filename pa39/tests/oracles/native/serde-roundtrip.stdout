@@ -1,0 +1,15 @@
+config: [Map, Str("name"), Str("probe"), Str("level"), Unsigned(3), Str("ratio"), Float(0.5), Str("tags"), Seq, Str("a"), Str("b c"), SeqEnd, Str("limit"), Some, Unsigned(10), Str("extra"), None, Str("mode"), Variant("Named"), Map, Str("low"), Unsigned(1), Str("hi"), Unsigned(9), MapEnd, Str("pairs"), Seq, Seq, Char('x'), Bool(true), SeqEnd, Seq, Char('y'), Bool(false), SeqEnd, SeqEnd, Str("inner"), Seq, Signed(-4), Str("in"), SeqEnd, Str("nothing"), Unit, MapEnd]
+config back: Config { name: "probe", verbosity: 3, ratio: 0.5, tags: ["a", "b c"], limit: Some(10), extra: None, cached: 0, mode: Named { low: 1, high: 9 }, pairs: [('x', true), ('y', false)], inner: Inner(-4, "in"), nothing: Nothing } equal=true
+mode: [Variant("Off"), Unit]
+mode back: Off equal=true
+mode: [Variant("Fixed"), Unsigned(7)]
+mode back: Fixed(7) equal=true
+mode: [Variant("Range"), Seq, Signed(-1), Signed(1), SeqEnd]
+mode back: Range(-1, 1) equal=true
+wrapper: [Map, Str("first-value"), Unsigned(2), Str("second-value"), Seq, Unsigned(3), Unsigned(4), SeqEnd, MapEnd]
+wrapper back: Wrapper { first_value: 2, second_value: [3, 4] } equal=true
+borrowed: [Map, Str("text"), Str("borrowed text"), Str("count"), Unsigned(2), MapEnd]
+borrowed back: Borrowed { text: "borrowed text", count: 2 } equal=true
+borrowed points into tokens: true
+edited back: equal=true
+missing error: missing field `level`

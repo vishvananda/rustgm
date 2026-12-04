@@ -414,7 +414,8 @@ def main():
                 parser.error("a host-tools suite has no text references to bless or units to select")
             import grade_host_tools
             selection = [argument for path in args.case_paths or [] for argument in ("--case", path)]
-            return grade_host_tools.main(["--app", str(Path(args.app).resolve()), *host_jobs, *selection])
+            return grade_host_tools.main(["--app", str(Path(args.app).resolve()), "--stage", args.stage,
+                                          *host_jobs, *selection])
         return 0 if run_stage(ROOT, args.stage, [str(Path(args.app).resolve())],
                              bless=args.bless, jobs=args.jobs, timeout=args.timeout,
                              evidence_root=args.evidence_root, case_paths=args.case_paths,

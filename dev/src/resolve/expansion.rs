@@ -185,6 +185,8 @@ struct Visit {
     node: NodeId,
     owner: Option<NodeId>,
     in_block: bool,
+    /// The kind of item list the node's items belong to.
+    items: crate::syntax::item::ItemContext,
     literal_value: bool,
     depth: usize,
     introduction: ExpansionId,
@@ -280,6 +282,8 @@ struct Engine<'a, S> {
     /// The first text a macro's `from_str` could not lex during the current
     /// invocation. rustc reports it even when the macro recovers.
     procedural_lexing: Option<String>,
+    /// What procedural attribute and derive macros keep.
+    procedural_items: Option<Box<procedural::Items>>,
 }
 /// Expand textual macro invocations, including generated syntax and modules.
 /// PA8's path-resolution and hygiene integration builds on this retained state.
@@ -476,6 +480,7 @@ impl<'a, S: Sources> Engine<'a, S> {
             procedural_spans: procedural::trees::Spans::default(),
             procedural_sites: procedural::trees::Sites::default(),
             procedural_lexing: None,
+            procedural_items: None,
         };
         engine.import_macros()?;
         engine.import_procedural()?;
@@ -500,6 +505,7 @@ impl<'a, S: Sources> Engine<'a, S> {
             node: root.root,
             owner: None,
             in_block: false,
+            items: crate::syntax::item::ItemContext::Module,
             literal_value: false,
             depth: 0,
             introduction: ExpansionId(0),
@@ -768,28 +774,7 @@ impl<'a, S: Sources> Engine<'a, S> {
             self.require_call_definition(call, definition)?;
         }
         if let Some(previous) = self.calls[index].selected {
-            if found == Some(previous) {
-                if self.derive_outer(index) {
-                    return self.finish_derive(index);
-                }
-                if self.calls[index].state == State::Removed {
-                    return Ok(());
-                }
-                if let Some(arguments) = self.calls[index].eager.as_ref() {
-                    if arguments.pending == 0 {
-                        self.finish_eager(index, previous)?;
-                    }
-                } else {
-                    self.completed(index)?;
-                }
-            } else {
-                self.calls[index].state = State::Failed;
-                if self.calls[index].error.is_none() {
-                    self.calls[index].error =
-                        Some(self.calls[index].diagnostic("macro path changed after expansion"));
-                }
-            }
-            return Ok(());
+            return self.reattempt(index, found, previous);
         }
         let Some(definition) = found else {
             self.calls[index].state = State::Waiting;
@@ -809,6 +794,10 @@ impl<'a, S: Sources> Engine<'a, S> {
             Body::Builtin(Builtin::GlobalAllocator | Builtin::AllocErrorHandler) => {
                 return self.expand_allocator(index, definition);
             }
+            Body::Procedural {
+                kind: builtin::BuiltinKind::Attribute,
+                ..
+            } => return self.expand_procedural_attribute(index, definition),
             _ => {}
         }
         self.calls[index].state = State::InProgress;
@@ -848,6 +837,35 @@ impl<'a, S: Sources> Engine<'a, S> {
         )?;
         self.scan()?;
         self.completed(index)
+    }
+
+    /// A call that already expanded resumes only while its path still selects
+    /// the same definition.
+    fn reattempt(
+        &mut self,
+        index: usize,
+        found: Option<usize>,
+        previous: usize,
+    ) -> Result<(), Error> {
+        if found != Some(previous) {
+            self.calls[index].state = State::Failed;
+            if self.calls[index].error.is_none() {
+                self.calls[index].error =
+                    Some(self.calls[index].diagnostic("macro path changed after expansion"));
+            }
+            return Ok(());
+        }
+        if self.derive_outer(index) {
+            return self.finish_derive(index);
+        }
+        if self.calls[index].state == State::Removed {
+            return Ok(());
+        }
+        match self.calls[index].eager.as_ref() {
+            Some(arguments) if arguments.pending == 0 => self.finish_eager(index, previous),
+            Some(_) => Ok(()),
+            None => self.completed(index),
+        }
     }
 
     #[expect(
@@ -1040,6 +1058,7 @@ impl<'a, S: Sources> Engine<'a, S> {
         let child = Visit {
             owner: matches!(kind, Kind::Attributed { .. }).then_some(visit.node),
             in_block: visit.in_block || matches!(kind, Kind::Block { .. }),
+            items: item_list(ast, kind, visit.items),
             ..visit
         };
         if let Some((otherwise, path_scope)) = outside
@@ -1690,11 +1709,48 @@ impl<'a, S: Sources> Engine<'a, S> {
             rule,
             parser_calls,
         } = produced;
-        let config = self.loader.package.crate_config(self.config, file).1;
         let procedural = matches!(self.definitions[definition].body, Body::Procedural { .. });
+        let original = self.loader.package.units[file.0 as usize]
+            .configured
+            .ast
+            .node(visit.node)
+            .span;
+        let configured = self.configured_output(file, grammar, &stream, original, procedural)?;
         let package = &mut self.loader.package;
+        let generated = package.units[file.0 as usize]
+            .install_expansion(visit.node, &stream.source, configured, &stream.origins)
+            .map_err(|e| Error::at(file, original.start, e.message))?;
+        self.record_procedural_input(file, generated.start, &stream)
+            .map_err(|message| Error::at(file, original.start, message))?;
+        self.introduce(context, parent, definition)
+            .map_err(|message| Error::at(file, original.start, message))?;
+        self.invocations.push(Invocation {
+            context,
+            node: NodeKey {
+                file,
+                node: visit.node,
+            },
+            original,
+            definition,
+            rule,
+            generated,
+            parser_calls,
+            parent,
+        });
+        Ok(context)
+    }
+    /// Parse and configure a macro's output stream as `grammar`.
+    fn configured_output<'s>(
+        &self,
+        file: FileId,
+        grammar: MacroContext,
+        stream: &'s Stream,
+        original: Span,
+        procedural: bool,
+    ) -> Result<crate_syntax::ConfiguredCrate<'s>, Error> {
+        let config = self.loader.package.crate_config(self.config, file).1;
+        let package = &self.loader.package;
         let units = &package.units;
-        let original = units[file.0 as usize].configured.ast.node(visit.node).span;
         let view = self
             .captures
             .view(|id| units.get(id.0 as usize).map(|u| u.source.text()));
@@ -1718,39 +1774,49 @@ impl<'a, S: Sources> Engine<'a, S> {
                             format!("procedural macro output does not parse: {}", e.message),
                         )
                     } else {
-                        diagnostics::stream_error(&stream, file, original, e)
+                        diagnostics::stream_error(stream, file, original, e)
                     }
                 })?;
         let inputs = cfg_gates::SourceInputs {
             inputs: &inputs,
             source: package.source_core(),
         };
-        let configured = crate_syntax::configure_with_inputs(&stream.source, ast, config, &inputs)
-            .map_err(|e| diagnostics::stream_error(&stream, file, original, e))?;
-        let generated = package.units[file.0 as usize]
-            .install_expansion(visit.node, &stream.source, configured, &stream.origins)
-            .map_err(|e| Error::at(file, original.start, e.message))?;
-        if !self.config.procedural_crates().is_empty() {
-            self.procedural_sites
-                .record(file, generated.start, &stream.sites)
-                .map_err(|message| Error::at(file, original.start, message))?;
+        crate_syntax::configure_with_inputs(&stream.source, ast, config, &inputs)
+            .map_err(|e| diagnostics::stream_error(stream, file, original, e))
+    }
+    /// Keep what a later procedural macro needs of an installed expansion
+    /// whose text begins at `base`: its substitution sites and its tokens.
+    fn record_procedural_input(
+        &mut self,
+        file: FileId,
+        base: u32,
+        stream: &Stream,
+    ) -> Result<(), &'static str> {
+        if self.config.procedural_crates().is_empty() {
+            return Ok(());
         }
-        self.introduce(context, parent, definition)
-            .map_err(|message| Error::at(file, original.start, message))?;
-        self.invocations.push(Invocation {
-            context,
-            node: NodeKey {
-                file,
-                node: visit.node,
-            },
-            original,
-            definition,
-            rule,
-            generated,
-            parser_calls,
-            parent,
-        });
-        Ok(context)
+        self.procedural_sites.record(file, base, &stream.sites)?;
+        self.procedural_items
+            .get_or_insert_default()
+            .recorded
+            .record(file, base, &stream.tokens)
+    }
+}
+/// The kind of item list a node's children belong to.
+fn item_list<L>(
+    ast: &crate::syntax::ast::Syntax<L>,
+    kind: Kind,
+    inherited: crate::syntax::item::ItemContext,
+) -> crate::syntax::item::ItemContext {
+    use crate::syntax::item::ItemContext;
+    let Kind::Item(index) = kind else {
+        return inherited;
+    };
+    match ast.items[index as usize].kind {
+        ItemKind::Impl { .. } => ItemContext::Impl,
+        ItemKind::Trait { .. } => ItemContext::Trait,
+        ItemKind::ExternBlock { .. } => ItemContext::External,
+        _ => ItemContext::Module,
     }
 }
 /// A macro's output and the rule that produced it, if it has rules.

@@ -208,7 +208,9 @@ fn derive(
             Some("Clone") => &mut selected.clone_,
             Some("PartialEq") => &mut equality.partial_eq,
             Some("Eq") => &mut equality.eq,
-            _ => return Err("this derive requires the trait or procedural macro assignment"),
+            // A procedural derive, and every other builtin one, needs the
+            // source library's derive expansion.
+            _ => return Err("a course crate derives only Copy, Clone, PartialEq and Eq"),
         };
         if std::mem::replace(field, true) {
             return Err("conflicting derived trait implementations");

@@ -2,13 +2,16 @@
 #[cfg(test)]
 #[path = "../../../tests/invariants/decorated_owners.rs"]
 mod tests;
-use super::{Call, CallGrammar, Engine, Error, FileId, Package, Sources, State, Visit};
+use super::{Call, CallGrammar, Engine, Error, FileId, NodeId, Package, Sources, State, Visit};
 use crate::{
     expand::configured::Effect,
     lex::token::Punctuation,
     resolve::paths::{Buffer, Segments},
     support::decorations::{Consumer, PredefinedTool},
-    syntax::attribute::Input,
+    syntax::{
+        attribute::Input,
+        token_tree::{Forest, TreeRange},
+    },
 };
 
 impl<S: Sources> Engine<'_, S> {
@@ -172,29 +175,43 @@ impl<S: Sources> Engine<'_, S> {
             if self.non_macro_attribute(key, index, name, attribute.input)? {
                 continue;
             }
-            let path = attribute.path;
-            if path.end == path.start + 3
-                && forest.punctuation(path.start + 1, Punctuation::ColonColon)
-                && forest
-                    .name(unit.source.text(), path.start)
-                    .zip(forest.name(unit.source.text(), path.start + 2))
-                    .and_then(|(tool, name)| Consumer::tool_member(tool, name))
-                    .is_some()
-            {
-                continue;
-            }
-            if path.end.saturating_sub(path.start) >= 3
-                && forest.punctuation(path.start + 1, Punctuation::ColonColon)
-                && forest
-                    .name(unit.source.text(), path.start)
-                    .and_then(PredefinedTool::named)
-                    .is_some()
-            {
+            if self.inert_path(file, visit.node, forest, unit.source.text(), attribute.path) {
                 continue;
             }
             return Ok(Some((index, attribute.span.start)));
         }
         Ok(None)
+    }
+
+    /// Whether an attribute's path names an inert attribute: a helper of the
+    /// owner's derive, a known tool member or a predefined tool's path.
+    fn inert_path(
+        &self,
+        file: FileId,
+        node: NodeId,
+        forest: &Forest,
+        source: &str,
+        path: TreeRange,
+    ) -> bool {
+        if path.end == path.start + 1 {
+            return forest
+                .name(source, path.start)
+                .is_some_and(|name| self.derive_helper(file, node, name));
+        }
+        if path.end < path.start + 3 || !forest.punctuation(path.start + 1, Punctuation::ColonColon)
+        {
+            return false;
+        }
+        let tool = forest.name(source, path.start);
+        if path.end == path.start + 3
+            && tool
+                .zip(forest.name(source, path.start + 2))
+                .and_then(|(tool, name)| Consumer::tool_member(tool, name))
+                .is_some()
+        {
+            return true;
+        }
+        tool.and_then(PredefinedTool::named).is_some()
     }
 
     fn non_macro_attribute(

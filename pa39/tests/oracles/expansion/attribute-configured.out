@@ -1,0 +1,2 @@
+# [ inline ] # [ allow ( unused ) ] fn configured ( ) { } 
+# [ doc = "kept" ] # [ doc = " A doc comment reaches the macro as an attribute." ] fn selected ( ) { } 

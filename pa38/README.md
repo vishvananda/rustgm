@@ -102,5 +102,6 @@ caches it by identity under `obj/host-tools`.
 - **Identity and scaling:** a host's key follows its compiler, plan and
   sources, and a macro's cost grows linearly with its input.
 
-Attribute and derive entries must fail with a diagnostic, never vanish.
-[PA39](../pa39/README.md) applies them on top of this host boundary.
+The interface records attribute and derive entries, and PA38 grades
+function-like expansion. [PA39](../pa39/README.md) applies attribute and
+derive entries on top of this host boundary.

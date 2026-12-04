@@ -1,0 +1,8 @@
+# [ describe ( point ) ] struct Point < '~ a , T : Clone + '~ a > { # [ describe ( x ) ] x : & '~ a T , step : fn ( u8 ) -~ > u8 , marker : core :~ : marker :~ : PhantomData < T >~ , } 
+enum Shape { Dot , Line ( u8 , u8 ) , } 
+# [ probe :~ : stamp ( second ) ] fn ordered ( ) -~ > u8 { 1 + 2 } 
+fn ordered ( ) -~ > u8 { 1 + 2 } 
+a :~ : b =~ > c , - 1 
+const GROUPED : u32 = $( 1 + 2 )$ * 2 ; 
+# [ describe ( inner ) ] pub struct Inner ; 
+3 6 12 Line(1, 2)

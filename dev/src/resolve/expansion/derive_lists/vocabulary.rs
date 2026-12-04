@@ -38,8 +38,11 @@ pub(super) fn require(
     ledger
         .charge(origins.len().saturating_mul(4), 0)
         .map_err(|_| failure())?;
+    // A list of only procedural members has an empty builtin output.
     if entry.contexts.len() > crate::expand::builtin::derive_output::MEMBERS.len()
-        || entry.contexts.is_empty()
+        || (entry.contexts.is_empty()
+            && (entry.procedural.is_empty()
+                || invocation.generated.start != invocation.generated.end))
     {
         return Err(failure());
     }

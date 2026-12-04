@@ -28,6 +28,22 @@ use crate::{
 /// The most callbacks one expansion may make.
 const MAX_CALLBACKS: usize = 1 << 20;
 
+/// One entry run: where it was invoked, what it receives and the expansion
+/// its output belongs to.
+#[derive(Clone, Copy)]
+pub(in crate::resolve::expansion) struct Request<'a> {
+    pub(in crate::resolve::expansion) file: FileId,
+    /// The call site's syntax context.
+    pub(in crate::resolve::expansion) call_site: SyntaxContextId,
+    /// The invocation's own span: the call, attribute or derive.
+    pub(in crate::resolve::expansion) original: Span,
+    pub(in crate::resolve::expansion) definition: usize,
+    pub(in crate::resolve::expansion) context: ExpansionId,
+    pub(in crate::resolve::expansion) input: &'a [crate::lex::token::Token],
+    /// An attribute entry's arguments.
+    pub(in crate::resolve::expansion) attribute: Option<&'a [crate::lex::token::Token]>,
+}
+
 impl<S: Sources> Engine<'_, S> {
     /// Bind each procedural-macro crate the session names, and make one
     /// definition per entry.
@@ -85,13 +101,46 @@ impl<S: Sources> Engine<'_, S> {
         context: ExpansionId,
         input: &Input,
     ) -> Result<Stream, Error> {
-        let Body::Procedural { krate, entry, .. } = self.definitions[definition].body else {
+        let original = self
+            .loader
+            .package
+            .unit(file)
+            .configured
+            .ast
+            .node(visit.node)
+            .span;
+        let call_site =
+            crate::resolve::unit::contexts::callee(&self.loader.package.units, file, visit.node)?;
+        self.run_entry(&Request {
+            file,
+            call_site,
+            original,
+            definition,
+            context,
+            input: &input.tokens,
+            attribute: None,
+        })
+    }
+
+    /// Run any entry: a bang or derive entry on its input, an attribute
+    /// entry on its item and attribute arguments.
+    pub(in crate::resolve::expansion) fn run_entry(
+        &mut self,
+        request: &Request<'_>,
+    ) -> Result<Stream, Error> {
+        let Request {
+            file,
+            call_site,
+            original,
+            definition,
+            context,
+            input,
+            attribute,
+        } = *request;
+        let Body::Procedural { krate, entry, kind } = self.definitions[definition].body else {
             return Err(Error::at(file, 0, "definition is not procedural"));
         };
-        let package = &self.loader.package;
-        let original = package.unit(file).configured.ast.node(visit.node).span;
         let at = |message: &str| Error::at(file, original.start, message);
-        let call_site = crate::resolve::unit::contexts::callee(&package.units, file, visit.node)?;
         let edition = Some(self.definitions[definition].edition);
         let location = Location {
             file,
@@ -122,23 +171,32 @@ impl<S: Sources> Engine<'_, S> {
                 })
                 .map_err(at)?;
         }
-        let converted = trees::invocation(
-            trees::Shared {
-                package: &self.loader.package,
-                registry: &self.captures,
-                sites: &self.procedural_sites,
-            },
-            &mut self.procedural_spans,
-            file,
-            &input.tokens,
-        )?;
+        let shared = trees::Shared {
+            package: &self.loader.package,
+            registry: &self.captures,
+            sites: &self.procedural_sites,
+        };
+        let mut converted = trees::invocation(shared, &mut self.procedural_spans, file, input)?;
+        let arguments = attribute
+            .map(|tokens| trees::invocation(shared, &mut self.procedural_spans, file, tokens))
+            .transpose()?;
         let mut frame = Writer::new(tag::EXPAND);
         frame.word(u32::try_from(entry).map_err(|_| at("entry index overflows"))?);
-        frame.byte(codec::kind::BANG);
+        frame.byte(match kind {
+            BuiltinKind::Bang => codec::kind::BANG,
+            BuiltinKind::Attribute => codec::kind::ATTRIBUTE,
+            BuiltinKind::Derive => codec::kind::DERIVE,
+        });
         for span in globals {
             frame.word(span);
         }
         frame.stream(&converted.trees).map_err(at)?;
+        if let Some(arguments) = arguments {
+            frame.stream(&arguments.trees).map_err(at)?;
+            converted.captures.extend(arguments.captures);
+            converted.captures.sort_unstable();
+            converted.captures.dedup();
+        }
         let frame = frame.finish().map_err(at)?;
         self.send(krate, &frame).map_err(|message| at(&message))?;
         let output = self.exchange(krate, globals[1], file, original)?;

@@ -93,6 +93,7 @@ def validate_workload_stage(root, stage):
         return suite, []
     if kind == "host-tools":
         import grade_host_tools
+        grade_host_tools.select(stage["path"])
         outcomes = grade_host_tools.load()
         grade_host_tools.oracles()
         for family in ("scripts", "macros", "expansions", "programs"):

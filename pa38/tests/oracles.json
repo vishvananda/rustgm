@@ -32,5 +32,5 @@
     "tests/oracles/scripts/proc-macro2.json": "e2b252cbbb351cd104b468b85cd11f0d21bf9f6768378a483317c7c37b65e142",
     "tests/oracles/scripts/quote.json": "64960201f27d0caf1e9a8a0253888a222eb82a5fda2fc7ce5f7dfafbb5cdc1ac"
   },
-  "outcomes_sha256": "1f5567a87fb474310ad5727924e408faaf8beb9d8b4faebfe0592da82047a256"
+  "outcomes_sha256": "4370722425a67cc33a6152359529c389db52228592b0bb1e574e9c59178faa06"
 }

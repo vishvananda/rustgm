@@ -105,18 +105,7 @@ impl<S: Sources> Engine<'_, S> {
                 ),
             );
         }
-        self.require_invocable(definition, call.grammar.kind(), call.file, call.offset)?;
-        // Only function-like procedural macros run yet.
-        if let Body::Procedural { kind, .. } = self.definitions[definition].body
-            && kind != crate::expand::builtin::BuiltinKind::Bang
-        {
-            return Err(Error::at(
-                call.file,
-                call.offset,
-                "attribute and derive procedural macros are not implemented",
-            ));
-        }
-        Ok(())
+        self.require_invocable(definition, call.grammar.kind(), call.file, call.offset)
     }
 
     pub(super) fn require_invocable(

@@ -798,7 +798,8 @@
       "path": "pa39",
       "title": "Derive and attribute macros",
       "mode": "--emit-expanded-crate",
-      "status": "planned",
+      "suite_kind": "host-tools",
+      "status": "implemented-draft",
       "scope": "Item replacement, helper attributes, nested expansion and token conversion; original serde_derive and its graph compiled by RustGM, with native derived applications",
       "test_families": [
         "derive output",

@@ -51,6 +51,17 @@ PA38_CRATES = (
     ("proc-macro2", "1.0.107", "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"),
     ("quote", "1.0.47", "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"),
 )
+# PA39's original serde graph: the serde_derive host over syn, and the serde
+# library its output names.
+PA39_CRATES = (
+    *PA38_CRATES,
+    ("syn", "3.0.7", "d62a2e0561533f2ca2561d0cf27fd9fedb640a1bf2616ff5d5c80d99017faadc"),
+    ("serde_core", "1.0.229", "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"),
+    ("serde", "1.0.229", "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"),
+    ("serde_derive", "1.0.229", "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"),
+)
+# Each host-tools stage's locked crates.
+HOST_TOOL_CRATES = {"pa38": PA38_CRATES, "pa39": PA39_CRATES}
 
 
 def sha256_file(path):
@@ -231,7 +242,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust-src", type=Path, help="existing pinned Rust 1.98.0 library directory")
     parser.add_argument("--with-pa35-crates", action="store_true",
-                        help="also verify and extract the locked PA35, PA37 and PA38 crates")
+                        help="also verify and extract the locked PA35, PA37, PA38 and PA39 crates")
     parser.add_argument("--crate-cache", type=Path, help="directory containing .crate archives")
     parser.add_argument("--print-library", action="store_true", help="print only the verified library path")
     parser.add_argument("--skip-core-hash", action="store_true",
@@ -241,9 +252,9 @@ def main():
         library = ensure_rust_library(ROOT, rust_src_override=args.rust_src, verify=not args.skip_core_hash)
         if args.with_pa35_crates:
             vendor = ensure_vendor_crates(ROOT, cache_dir=args.crate_cache)
-            ensure_vendor_crates(ROOT, crates=PA38_CRATES, cache_dir=args.crate_cache)
+            ensure_vendor_crates(ROOT, crates=PA39_CRATES, cache_dir=args.crate_cache)
             if not args.print_library:
-                print(f"Verified locked PA35 and PA38 crates: {vendor}")
+                print(f"Verified locked PA35, PA38 and PA39 crates: {vendor}")
         if args.print_library:
             print(library)
         else:

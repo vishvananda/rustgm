@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)",
+  "files": {
+    "tests/oracles/expansion/attribute-arguments.out": "df7aae2d7ee294a1baade481cb4e32f76feb5fcc3666e9fe7f59757171be5d63",
+    "tests/oracles/expansion/attribute-configured.out": "826d8d2e9ab6007f05bae54d3a0a53ed5e87c90d751e323c229a59ec604ccf49",
+    "tests/oracles/expansion/attribute-groups.out": "7c87450f6b1fa5a4fb69440e8edae40597093ede57318156bdbbacfc6ad49489",
+    "tests/oracles/expansion/attribute-order.out": "cba723f3bbdeef890306355e00e36be6d75335d354b18fc9141705a2c63180fd",
+    "tests/oracles/native/probes.stdout": "44eaac4077f65dfd15b22e64f737d1e9af226e7321dbd99b028b9c91cb1f5c3c",
+    "tests/oracles/native/serde-roundtrip.stdout": "861870823092e67c71a0b7e5621d6ece85dec29b6be6d3da8aa75dffc8861dd6",
+    "tests/oracles/scripts/proc-macro2.json": "e2b252cbbb351cd104b468b85cd11f0d21bf9f6768378a483317c7c37b65e142",
+    "tests/oracles/scripts/quote.json": "64960201f27d0caf1e9a8a0253888a222eb82a5fda2fc7ce5f7dfafbb5cdc1ac",
+    "tests/oracles/scripts/serde.json": "8ac551d0aa1850428d7e9f7e30ea6ac31c9b7e4ae2afb1097ca66aaefc1bb804",
+    "tests/oracles/scripts/serde_core.json": "93831a2486a110ff2b807c158e5bbbe7e695df719d827ec7c657e37866142dbf"
+  },
+  "outcomes_sha256": "c73194ae5e45c873a4ef908d5ce6383e55330b4518ba699e26faf336cf9e815d"
+}
