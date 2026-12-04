@@ -32,6 +32,12 @@ def program_case(root, item):
         if type(wanted) is not int or wanted not in (0, 1):
             raise ValueError("oracle companion must declare success or rejection")
         return path, wanted, ["--crate-type=lib"]
+    if oracle.endswith("/outcomes.json"):
+        # Inserted verbatim into an assembled provider, whose declared
+        # outcomes check_source_artifact_clients.py runs; not a whole program.
+        owner = Path(item["destination"]).parts[0]
+        if (root / owner / "tests/spec" / oracle).is_file():
+            return None
     if oracle not in ("check-pass", "compile-fail"):
         raise ValueError(f"unknown upstream oracle: {oracle}")
     return root / item["destination"], 0 if oracle == "check-pass" else 1, []

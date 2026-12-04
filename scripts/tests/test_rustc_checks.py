@@ -38,3 +38,16 @@ class RustcChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repository fixture"):
             program_case(Path("."), {"oracle": "source-fragment", "oracle_companion": {
                 "path": "../outside.rs"}})
+
+    def test_assembled_fragments_defer_to_their_declared_outcomes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            item = {"oracle": "source-integer-assembly/outcomes.json",
+                    "destination": "pa42/tests/upstream/rust/eflags.rs"}
+            with self.assertRaisesRegex(ValueError, "unknown upstream oracle"):
+                program_case(root, item)
+            outcomes = root / "pa42/tests/spec/source-integer-assembly/outcomes.json"
+            outcomes.parent.mkdir(parents=True)
+            outcomes.write_text("{}")
+            self.assertIsNone(program_case(root, item))
+
