@@ -1149,6 +1149,11 @@ impl Builder {
         if let Some(source) = facts.source_bindings.as_deref() {
             source.require_source_destructors_prepared()?;
         }
+        // A table's concrete type has erased lifetimes, so it is not the type
+        // whose projected fields the converting body normalized.
+        for &ty in types {
+            crate::body::instantiate::prepare_storage_root(facts, ty)?;
+        }
         if self.recipes.is_none() {
             if self.program.drops.is_some() || !facts.destructors.implementations().is_empty() {
                 return Err("exposure roots lost their owned destructor environment");

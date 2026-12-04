@@ -1,0 +1,2 @@
+fn check(ok:bool){if !ok{let _=fail(0);}}fn fail(x:u8)->u8{1/x}
+trait It{type Item;fn get(&self)->Self::Item;}struct R<'a>(&'a u8);impl<'a>It for R<'a>{type Item=&'a u8;fn get(&self)->&'a u8{self.0}}struct P<I:It>{held:I::Item,it:I}trait A{fn f(&self)->u8;}impl<'a>A for P<R<'a>>{fn f(&self)->u8{*self.held+*self.it.get()}}fn read(x:&dyn A)->u8{x.f()}fn main(){let v=3u8;let p=P{held:&v,it:R(&v)};check(read(&p)==6);}

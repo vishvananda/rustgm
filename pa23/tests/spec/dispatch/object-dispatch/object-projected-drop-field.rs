@@ -1,0 +1,2 @@
+fn check(ok:bool){if !ok{let _=fail(0);}}fn fail(x:u8)->u8{1/x}
+trait It{type Item;fn get(&mut self)->u8;}struct W<'a>(&'a mut u8);impl<'a>Drop for W<'a>{fn drop(&mut self){*self.0+=2;}}struct R<'a>(&'a u8);impl<'a>It for R<'a>{type Item=W<'a>;fn get(&mut self)->u8{*self.0}}struct P<I:It>{held:I::Item,it:I}trait A{fn f(&mut self)->u8;}impl<'a>A for P<R<'a>>{fn f(&mut self)->u8{*self.held.0+self.it.get()}}fn read(x:&mut dyn A)->u8{x.f()}fn main(){let mut v=7u8;let u=1u8;{let mut p=P{held:W(&mut v),it:R(&u)};check(read(&mut p)==8);}check(v==9);}

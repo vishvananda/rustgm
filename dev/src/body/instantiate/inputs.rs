@@ -97,7 +97,7 @@ pub(crate) fn prepare_signature_roots(
 /// storage: an instance argument's lifetime makes it a different type from the
 /// body's own root. The probe's lifetime facts are dropped, since the body
 /// proves its opened interface and field readiness is no evidence.
-fn prepare_root(facts: &mut Declarations, ty: TypeId) -> Result<(), &'static str> {
+pub(crate) fn prepare_root(facts: &mut Declarations, ty: TypeId) -> Result<(), &'static str> {
     use crate::types::lifetime_proof::{Obligations, ScopeId};
     facts.aggregates.prepare(&mut facts.types, ty)?;
     if !facts.aggregates.has_projected_templates()

@@ -45,3 +45,9 @@ See the handout and `docs/pa23-release.md` for the contract and release checks.
 The quantified outer-result conversion independently executes through both compilers.
 Its associated result keeps the caller lifetime outside the object quantifier;
 source qualification is shared with `dev/tests/captured_dispatch/quantifiers.rs`.
+
+`object-projected-field.rs` and `object-projected-drop-field.rs` convert a
+value whose field is the projection `<R<'a> as It>::Item` to an object. The
+vtable's concrete type has erased lifetimes, so its projected fields are
+normalized again before its drop glue is catalogued; both execute with both
+compilers.

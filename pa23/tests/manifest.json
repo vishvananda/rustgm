@@ -2173,6 +2173,38 @@
       }
     },
     {
+      "path": "tests/spec/dispatch/object-dispatch/object-projected-field.rs",
+      "exit_status": 0,
+      "features": [
+        "pa23.dispatch"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dispatch/object-dispatch/object-projected-drop-field.rs",
+      "exit_status": 0,
+      "features": [
+        "pa23.dispatch"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/dispatch/prerequisite-boundary/trait-object.rs",
       "exit_status": 0,
       "features": [

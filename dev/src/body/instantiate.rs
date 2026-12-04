@@ -31,7 +31,9 @@ pub(crate) use anonymous::{
     original_context as original_inline_context, with_result as anonymous_result,
 };
 use inputs::Inputs;
-pub(crate) use inputs::{prepare_signature, prepare_signature_roots};
+pub(crate) use inputs::{
+    prepare_root as prepare_storage_root, prepare_signature, prepare_signature_roots,
+};
 mod projections;
 use super::{
     drops,
