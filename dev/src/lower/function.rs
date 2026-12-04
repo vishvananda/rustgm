@@ -1006,7 +1006,9 @@ impl Lower<'_, '_, '_> {
         result: TypeId,
     ) -> Result<Selected, &'static str> {
         let callee = match callee {
-            Selected::Item(definition) => Operand::Symbol(self.context.demand(definition)?),
+            Selected::Item(definition) => {
+                Operand::Symbol(self.context.demand_call(definition, signature)?)
+            }
             Selected::Runtime(value) => value.operand,
             Selected::Unit | Selected::Object(_) => return Err("non-function used as call target"),
         };

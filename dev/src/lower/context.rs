@@ -1030,6 +1030,24 @@ impl<'a> Context<'a> {
         self.demand(Instance::new(self.types, ty)?)
     }
     pub fn demand(&mut self, instance: Instance) -> Result<SymbolId, &'static str> {
+        self.demand_called(instance, None)
+    }
+    /// A direct call supplies its opened signature. A virtual entry has no body
+    /// of its own, and its method item's signature keeps the late-bound binder,
+    /// under which the instance's lifetimes sit one level deeper than in the
+    /// types the instance prepared.
+    pub fn demand_call(
+        &mut self,
+        instance: Instance,
+        signature: TypeId,
+    ) -> Result<SymbolId, &'static str> {
+        self.demand_called(instance, Some(signature))
+    }
+    fn demand_called(
+        &mut self,
+        instance: Instance,
+        opened: Option<TypeId>,
+    ) -> Result<SymbolId, &'static str> {
         if matches!(self.types.kind(instance.ty()), Some(Kind::Closure { .. })) {
             return self.demand_closure(instance.ty());
         }
@@ -1037,7 +1055,7 @@ impl<'a> Context<'a> {
             return self.object_member(member);
         }
         if let Some(call) = self.objects.call(instance) {
-            return self.virtual_method(instance, call);
+            return self.virtual_method(instance, call, opened);
         }
         let Some(Kind::FunctionItem {
             item, signature, ..

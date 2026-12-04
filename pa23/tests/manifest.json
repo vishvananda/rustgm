@@ -1717,6 +1717,22 @@
       }
     },
     {
+      "path": "tests/spec/dispatch/object-dispatch/object-inherited-region-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa23.dispatch"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/dispatch/object-dispatch/object-intrinsic-outlives.rs",
       "exit_status": 0,
       "features": [

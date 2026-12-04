@@ -23,6 +23,7 @@ impl Context<'_> {
         &mut self,
         instance: Instance,
         call: Virtual,
+        opened: Option<TypeId>,
     ) -> Result<SymbolId, &'static str> {
         let key = (call.shape, call.slot);
         if let Some(&symbol) = self.virtual_symbols.get(&key) {
@@ -68,6 +69,7 @@ impl Context<'_> {
         let tracked = self
             .constants
             .caller_tracking(crate::resolve::model::DefId(item.0))?;
+        let signature = opened.unwrap_or(signature);
         let symbol = self.emit_virtual(signature, call, 0, name, tracked)?;
         self.virtual_symbols.insert(key, symbol);
         Ok(symbol)

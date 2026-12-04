@@ -32,7 +32,8 @@ existing LowIR backend contract.
   selected table without changing the established packing and validity checks.
   Raw dereference semantics remain owned by PA27.
 - Dispatch shared/mutable receiver methods, inherited and default methods,
-  associated argument/results, and lifetime-generic methods. Reified methods use
+  associated argument/results (including a result an inherited binding fixes to
+  the object's lifetime), and lifetime-generic methods. Reified methods use
   ordinary callable identities. Prove additional method conditions at the call
   or reification site; an absent conditional method slot is no proof of a bound.
 - Implement structural `Send`, `Sync`, `Unpin`, `UnwindSafe` and `RefUnwindSafe`
