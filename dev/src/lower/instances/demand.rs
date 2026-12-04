@@ -240,8 +240,12 @@ impl Ordinary {
 /// demanded bodies may legitimately grow superlinearly in input, and one
 /// budget pays for every body, adapter, factory and forwarding a session
 /// demands: a whole-graph session demands far more than any one item, so
-/// the cap is a coarse runaway guard.
-pub(in crate::lower) const BODY_BYTES: usize = 1 << 31;
+/// the cap is a coarse runaway guard. Its bytes are the running compiler's
+/// own layouts, so one session pays differently in a rustc-built and a
+/// RustGM-built compiler, and PA37's stage 2 must stay under the cap whenever
+/// stage 1 does. The compiler's own whole-source graph paid 1.3 GiB under
+/// rustc's layouts and 2.1 GiB under its own.
+pub(in crate::lower) const BODY_BYTES: usize = 1 << 32;
 pub(in crate::lower) const BODIES_EXCEEDED: &str =
     "generic instance bodies exceed their whole-graph runaway limit";
 #[derive(Default)]
