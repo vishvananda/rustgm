@@ -514,6 +514,42 @@
       "required_error_codes": [],
       "prediction": "Frozen independently before Rust observations;26/26 cap macro reference batch passed",
       "reference_receipt_sha256": "32f905bf94dd0c9149748ee21f60638752210eb0bb1feb26113d2812b9a995db"
+    },
+    {
+      "name": "note-form",
+      "path": "pa41/tests/spec/lint-cap-allow/note-form.rs",
+      "sha256": "c3583aeaa69e3771c6c4415c8e5975ee402b0ae056a9ddbe5f17eba827d21224",
+      "mode": "ordinary",
+      "editions": [
+        2021,
+        2024
+      ],
+      "expected_uncapped_status": 0,
+      "expected_uncapped_lints": {
+        "deprecated": 1
+      },
+      "expected_capped_status": 0,
+      "expected_capped_lints": {},
+      "required_error_codes": [],
+      "prediction": "frozen before Rust/candidate observation"
+    },
+    {
+      "name": "note-form-non-string",
+      "path": "pa41/tests/spec/lint-cap-allow/note-form-non-string.rs",
+      "sha256": "1f70339957000347226bb50404c8240d3e700f208725074f12c9b129e6618139",
+      "mode": "ordinary",
+      "editions": [
+        2021,
+        2024
+      ],
+      "expected_uncapped_status": 1,
+      "expected_uncapped_lints": {},
+      "expected_capped_status": 1,
+      "expected_capped_lints": {},
+      "required_error_codes": [
+        "E0539"
+      ],
+      "prediction": "frozen before Rust/candidate observation"
     }
   ]
 }

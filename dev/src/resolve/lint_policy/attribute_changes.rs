@@ -490,6 +490,18 @@ fn deprecation(
     if attribute.input == Input::Empty {
         return Ok(result);
     }
+    // `#[deprecated = "note"]` gives only the note.
+    if let Input::Equals(range) = attribute.input {
+        if range.end != range.start + 1 {
+            return Err(invalid(
+                key,
+                attribute,
+                "attribute requires a string literal",
+            ));
+        }
+        result.note = Some(string(forest, source, range.start, key, attribute, work)?);
+        return Ok(result);
+    }
     let Input::Delimited(group) = attribute.input else {
         return Err(invalid(
             key,

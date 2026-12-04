@@ -389,18 +389,34 @@ fn suppressed_macro_events_keep_deprecation_attribute_errors_hard() -> Result {
         "macro-non-string-note",
         "macro-unsafe-wrapper",
         "macro-duplicate-attributes",
+        "note-form-non-string",
     ] {
         for cap in [LintCap::Allow, LintCap::Uncapped] {
             let error = resolved(&fixture(name)?, cap, false)
                 .err()
                 .ok_or_else(|| format!("{name}: malformed deprecated attribute accepted"))?;
-            let expected = if name == "macro-non-string-note" {
+            let expected = if name.contains("non-string") {
                 "string"
             } else {
                 "deprecated"
             };
             assert!(error.to_string().contains(expected), "{name}: {error}");
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_bare_deprecation_string_is_its_note() -> Result {
+    for (cap, expected) in [(LintCap::Uncapped, 1), (LintCap::Allow, 0)] {
+        let report = resolved(&fixture("note-form")?, cap, false)?;
+        let analysis = crate::pipeline::analyze_source(&report)?;
+        let deprecated = analysis
+            .facts
+            .warnings()
+            .filter(|warning| warning.code == crate::support::diagnostics::WarningCode::Deprecated)
+            .count();
+        assert_eq!(deprecated, expected);
     }
     Ok(())
 }
