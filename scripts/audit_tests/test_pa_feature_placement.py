@@ -67,19 +67,58 @@ async fn later() {}
         self.write("pa11/tests/client.rs", "mod provider; fn main() {}")
         self.write("pa11/tests/provider.rs", "union U { field: u32 }")
         self.write("pa11/tests/rejected.rs", "union U { field: u32 }")
+        self.write("pa11/tests/rejected.rs.ref", "    %t0 = atomic_load u32 %p0, 0\n")
         self.write("pa11/tests/atomic.rs", "fn main() {}")
         self.write("pa11/tests/atomic.rs.ref", "    %t0 = atomic_load u32 %p0, 0\n")
         self.write("pa28/tests/spec/pending.rs", "async fn later() {}")
         report = self.report()
         cases = {Path(row["path"]).stem: row for row in report["cases"]}
         self.assertEqual(cases["syntax"]["status"], "ok")
-        self.assertEqual(cases["rejected"]["status"], "ok")
+        self.assertEqual(cases["rejected"]["status"], "review")
+        self.assertEqual(cases["rejected"]["exit_status"], 1)
+        self.assertEqual([item["feature"] for item in cases["rejected"]["early_evidence"]],
+                         ["union semantics"])
         self.assertEqual(cases["client"]["status"], "review")
         self.assertEqual(cases["client"]["early_evidence"][0]["path"], "pa11/tests/provider.rs")
         self.assertEqual(cases["atomic"]["status"], "early")
         self.assertEqual(cases["atomic"]["early_evidence"][0]["line"], 1)
         self.assertEqual(report["outside_course_manifests"], ["pa28/tests/spec/pending.rs"])
         self.assertEqual(report["outside_course_manifest_review"][0]["feature"], "async lowering")
+
+    def test_opaque_and_callable_types_flag_later_owners_without_flagging_pointers(self):
+        self.suite(5, "--emit-crate-ast", {"syntax": {}})
+        self.suite(20, "--emit-trait-semantics", {
+            "integration": {"mode": "--emit-lowir", "features": ["pa20.projections"]},
+            "pointer": {},
+            "opaque": {},
+            "rejected": {"exit_status": 1},
+        })
+        self.suite(11, "--emit-lowir", {})
+        self.suite(24, "--emit-lowir", {"later": {}})
+        integration = ("fn apply<F: core::ops::FnMut(u8) -> u8>(_: F, x: impl Copy) -> impl Copy { x }\n")
+        opaque = "fn pass(value: impl Copy) -> impl Copy { value }\n"
+        for pa, case in [(5, "syntax"), (20, "integration"), (20, "rejected"), (24, "later")]:
+            self.write(f"pa{pa}/tests/{case}.rs", integration)
+        self.write("pa20/tests/opaque.rs", opaque)
+        self.write("pa20/tests/pointer.rs", """
+// FnOnce() and impl Copy are mentioned here, but they are not part of the type.
+type Pointer = for<'a> fn(&'a u8) -> &'a u8;
+fn call(f: Pointer, x: &u8) -> &u8 { f(x) }
+""")
+
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        self.assertEqual(cases["integration"]["status"], "review")
+        self.assertEqual([(item["owner"], item["feature"], item["line"])
+                          for item in cases["integration"]["early_evidence"]], [
+            (21, "impl Trait", 1), (24, "callable trait bounds", 1),
+        ])
+        self.assertEqual(cases["opaque"]["status"], "review")
+        self.assertEqual([item["owner"] for item in cases["opaque"]["early_evidence"]], [21])
+        self.assertEqual(cases["rejected"]["status"], "review")
+        self.assertEqual(cases["rejected"]["early_evidence"][1]["feature"], "callable trait bounds")
+        self.assertEqual(cases["rejected"]["exit_status"], 1)
+        for case in ("syntax", "pointer", "later"):
+            self.assertEqual(cases[case]["status"], "ok", case)
 
     def test_declared_units_admit_reordered_prerequisites(self):
         self.suite(11, "--emit-lowir", {})

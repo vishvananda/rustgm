@@ -40,6 +40,11 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Audit assignment test placement
+        run: |
+          make setup-audit
+          make audit-test-placement
+
       - name: Build the pinned Linux x86-64 release
         run: |
           rustup show
