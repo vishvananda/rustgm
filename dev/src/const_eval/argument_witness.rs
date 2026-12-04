@@ -83,7 +83,10 @@ pub(super) fn checked_invoke(
     else {
         return Err("paid invoke target is not a function item");
     };
-    if item.0 != contract.0.0 || item_signature != signature || value.ty != contract.1.ty() {
+    if item.0 != contract.0.0
+        || !crate::sema::compiler_items::opened_item_signature(facts, signature, item_signature)
+        || value.ty != contract.1.ty()
+    {
         return Err("paid invoke changed its target, signature, or result type");
     }
     let Some([receiver, operands @ ..]) = body

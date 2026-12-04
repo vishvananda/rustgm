@@ -96,6 +96,13 @@ consumer at a time. Check rejected bindings and invalid type or ownership uses
 as well. Link and run the executable consumers. A successful build includes
 the full crate and independently compiled consumers.
 
+Constant evaluation reaches `core`'s generic functions with the caller's
+types. In `const N: usize = WORDS.len()` over a `&[&str]`, the instances of
+`len`, `ptr::metadata` and `ptr_metadata` name a lifetime of the constant. A
+call's record holds that lifetime in the caller, one binder above the callee's
+item signature, so compare the record with the opened item signature
+(`tests/spec/core-consumers/consts-statics.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

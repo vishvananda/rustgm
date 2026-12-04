@@ -122,7 +122,7 @@ pub(super) fn checked_call_arguments(
         position,
         target,
         contract,
-        |actual, public| actual == public,
+        |actual, public| crate::sema::compiler_items::opened_item_signature(facts, actual, public),
     )
 }
 

@@ -125,6 +125,9 @@ const DEFAULT: Config = Config { name: "default", retries: 3, ratio: 0.5 };
 static CONFIGS: [Config; 2] = [DEFAULT, Config { name: "eager", retries: 9, ..DEFAULT }];
 static NAMES: &[&str] = &["zero", "one", "two"];
 static FIRST_NAME: &&str = &NAMES[0];
+// The length of a slice whose element names a lifetime, at compile time.
+const WORDS: &[&str] = &["alpha", "beta", "gamma", "delta"];
+const WORD_COUNT: usize = WORDS.len();
 
 trait Sized2 {
     const BYTES: usize;
@@ -170,6 +173,7 @@ fn run(out: &mut Out) -> fmt::Result {
         writeln!(out, "config {} {} {}", config.name, config.retries, config.ratio)?;
     }
     writeln!(out, "names {:?} {} {}", NAMES, FIRST_NAME, NAMES.len())?;
+    writeln!(out, "words {} {}", WORD_COUNT, WORDS[WORD_COUNT - 1])?;
     writeln!(out, "assoc {} {} {} {}", u16::BYTES, u16::DOUBLE, <[u8; 5]>::BYTES, <[u8; 5]>::DOUBLE)?;
     writeln!(out, "generic {} {}", Buffer::<4>::CAPACITY, Buffer::<{ LIMIT + 1 }>::CAPACITY)?;
     writeln!(out, "{} {} {:?} {} {} {:?}", PICKED, WRAPPED, CHECKED, SHIFTED, FLOAT, CHAR)?;

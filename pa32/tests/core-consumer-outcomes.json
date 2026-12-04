@@ -137,8 +137,8 @@
         "const generics and associated consts",
         "inline const and promotion"
       ],
-      "source_sha256": "6838fb731525043f974d3e1f2c7be233e76b32799a2269291e8b8be1bf9aee34",
-      "stdout_sha256": "61c0ede207e4c7ecf3d7b47180fc82f99220e71b8913b9af2b2585c8e626189f"
+      "source_sha256": "883ea16215a0f41a297039b8dc7a99e9542438bbda469f3eb89ba6649a3b44bc",
+      "stdout_sha256": "7883a54bda22e474d3e804d5360b78175349586a7ce9af7b8e650271f07cf273"
     },
     {
       "name": "atomics",

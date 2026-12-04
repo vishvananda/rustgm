@@ -106,6 +106,56 @@ pub(super) fn opened_signature_matches(
         && store.list(parameters) == Some(inputs) && result == output)
 }
 
+/// Whether a body's call record opens an item signature that binds no
+/// lifetimes of its own. The item signature is a binder, so a caller lifetime
+/// that an instance argument names sits one level deeper in it than in the
+/// record, whose roots live in the caller. A record of an instance that names
+/// no caller lifetime is the item signature itself.
+pub(crate) fn opened_item_signature(facts: &Declarations, record: TypeId, item: TypeId) -> bool {
+    if record == item {
+        return true;
+    }
+    let store = &facts.types;
+    let Some(Kind::Function {
+        bound_regions: 0,
+        parameters,
+        result,
+        unsafe_,
+        convention,
+    }) = store.kind(item)
+    else {
+        return false;
+    };
+    let Some(inputs) = store.list(parameters) else {
+        return false;
+    };
+    let mut lookup = crate::types::substitute::lookup::Lookup::new(1);
+    let opened = open_item_types(&mut lookup, store, inputs, result);
+    // Failed work and a failed payment publish no match.
+    crate::sema::header_attributes::charge_source_contract_query(facts, lookup.steps() + 1).is_ok()
+        && opened.is_ok_and(|opened| {
+            opened.is_some_and(|(inputs, output)| {
+                opened_signature_matches(store, record, &inputs, output, unsafe_, convention)
+            })
+        })
+}
+
+fn open_item_types(
+    lookup: &mut crate::types::substitute::lookup::Lookup,
+    store: &crate::types::Store,
+    inputs: &[TypeId],
+    result: TypeId,
+) -> Result<Option<(Vec<TypeId>, TypeId)>, &'static str> {
+    let mut opened = Vec::with_capacity(inputs.len());
+    for &input in inputs {
+        let Some(actual) = lookup.ty(store, input)? else {
+            return Ok(None);
+        };
+        opened.push(actual);
+    }
+    Ok(lookup.ty(store, result)?.map(|output| (opened, output)))
+}
+
 /// Remove only the item's surrounding function binder, retaining nested local binders.
 pub(super) fn item_roots<const N: usize>(
     store: &crate::types::Store,
