@@ -19,6 +19,7 @@ impl Checker<'_> {
         node: NodeId,
         arguments: &[Argument],
         bindings: &[(ParameterId, Argument)],
+        signature: Option<TypeId>,
     ) -> Result<(), Error> {
         if self.bind_collection_prefix(node, bindings)?
             || self.bind_library_owner(node, bindings)?
@@ -67,12 +68,16 @@ impl Checker<'_> {
         }
         if let Some((_, prefix)) = dot {
             let prefix = self.alias_argument(node, prefix)?;
-            // As rustc 1.98.0 instantiates an impl for each call, the receiver
-            // does not fix the impl's lifetimes: other arguments, the method's
-            // bounds and its result constrain them. `fn get(&'a self)` in
-            // `impl<'a> D<'a>` reaches `&'s D<'a>` only by shortening `'a`.
-            // The actual receiver proves the complete directed relation,
-            // including mutable invariance.
+            // As rustc 1.98.0 instantiates an impl for each call, a receiver
+            // taken by value or shared reference does not fix the impl's
+            // lifetimes: other arguments, the method's bounds and its result
+            // constrain them. `fn get(&'a self)` in `impl<'a> D<'a>` reaches
+            // `&'s D<'a>` only by shortening `'a`. The actual receiver proves
+            // that directed relation. Under `&mut self`, Self is invariant: it
+            // is exactly the receiver's referent, lifetimes included.
+            if self.receiver_invariant(signature) {
+                return self.equate(node, target, prefix);
+            }
             let prefix = match self.try_inferred_regions(node, prefix)? {
                 Ok(inferred) => inferred,
                 Err(crate::types::infer::Error::Normalization) => prefix,
@@ -99,6 +104,29 @@ impl Checker<'_> {
         };
         let prefix = self.alias_argument(node, prefix)?;
         self.equate(node, target, prefix)
+    }
+    /// Whether the method's receiver input holds Self under a mutable
+    /// reference, as `&mut self` and `self: Pin<&mut Self>` do. Such a
+    /// receiver is invariant in Self.
+    fn receiver_invariant(&self, signature: Option<TypeId>) -> bool {
+        let types = &self.facts.types;
+        let Some(Kind::Function { parameters, .. }) = signature.and_then(|ty| types.kind(ty))
+        else {
+            return false;
+        };
+        let Some(&receiver) = types.list(parameters).and_then(|inputs| inputs.first()) else {
+            return false;
+        };
+        let mutable = |ty| matches!(types.kind(ty), Some(Kind::Reference { mutable: true, .. }));
+        match types.kind(receiver) {
+            Some(Kind::Reference { mutable, .. }) => mutable,
+            Some(Kind::Adt(_, arguments)) => types.arguments(arguments).is_some_and(|mut each| {
+                each.any(|argument| {
+                    matches!(argument, crate::types::arguments::Argument::Type(ty) if mutable(ty))
+                })
+            }),
+            _ => false,
+        }
     }
     pub(super) fn refine_trait_receiver_regions(
         &mut self,

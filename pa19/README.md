@@ -142,13 +142,15 @@ associated functions cannot be called as dot methods. Keep receiver-place
 mutability, moves, lifetime and loan legality as requirements of the selected
 call; failure does not trigger another method search.
 
-A call instantiates the selected impl afresh: the receiver does not fix the
-impl's lifetimes. It is a subtype of the impl's Self type, and so is an
-argument whose parameter type still holds inference holes, such as `Res<T, E>`
-in `Res::map(r, f)`. Other arguments, the method's bounds and its result then
-constrain those lifetimes. With `'de: 'a`, a by-value `Res<Cow<'de>, u8>`
-receiver therefore reaches a mapper whose impl requires `R: Conv<Cow<'a>>`. An
-invariant argument and a result that must outlive the receiver still reject.
+A call instantiates the selected impl afresh: a receiver taken by value or by
+shared reference does not fix the impl's lifetimes. It is a subtype of the
+impl's Self type, and so is an argument whose parameter type still holds
+inference holes, such as `Res<T, E>` in `Res::map(r, f)`. Other arguments, the
+method's bounds and its result then constrain those lifetimes. With `'de: 'a`,
+a by-value `Res<Cow<'de>, u8>` receiver therefore reaches a mapper whose impl
+requires `R: Conv<Cow<'a>>`. Under `&mut self`, Self is invariant: it is
+exactly the receiver's referent, lifetimes included. An invariant argument and
+a result that must outlive the receiver still reject.
 See `tests/spec/receiver-subtyping/`.
 
 Parameter-bound lookup fixes Self to the parameter supplying the bound and keeps
