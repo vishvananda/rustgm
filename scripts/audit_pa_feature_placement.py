@@ -32,10 +32,13 @@ TYPED = LOWIR | {"--emit-types", "--emit-body-ir", "--emit-layouts", "--emit-pat
                  "--emit-ownership", "--emit-regions", "--emit-loans", "--emit-semantics",
                  "--emit-trait-semantics", "--emit-generic-semantics", "--emit-constants"}
 ASYNC = Rule("async lowering", 43, LOWIR)
+CALLABLE_TRAIT = Rule("callable trait bounds", 24, TYPED)
+CALLABLE_TRAIT_NAMES = {b"Fn", b"FnMut", b"FnOnce"}
 SOURCE_RULES = {
     "macro_definition": Rule("macro matching and expansion", 7,
                              TYPED | {"--emit-expanded", "--emit-expanded-crate"}),
     "closure_expression": Rule("closure lowering", 24, LOWIR),
+    "abstract_type": Rule("impl Trait", 21, TYPED),
     "union_item": Rule("union semantics", 27, TYPED),
     "try_expression": Rule("Try protocol", 26, LOWIR),
     "variadic_parameter": Rule("C variadics", 30, TYPED),
@@ -128,6 +131,13 @@ def source_markers(data):
         rule = SOURCE_RULES.get(node.type)
         if node.type == "function_modifiers" and any(child.type == "async" for child in node.children):
             rule = ASYNC
+        elif node.type == "function_type":
+            # A function pointer has no trait field, even with a for<'a> binder.
+            trait = node.child_by_field_name("trait")
+            if trait is not None:
+                name = trait.child_by_field_name("name") or trait
+                if name.text in CALLABLE_TRAIT_NAMES:
+                    rule = CALLABLE_TRAIT
         if rule is not None and not node.has_error:
             found.setdefault(rule, node.start_point.row + 1)
         if node.type not in {"ERROR", "token_tree", "token_tree_pattern"}:
@@ -237,6 +247,7 @@ def case_row(root, path, case, inputs, evidence, admitted, explicit_units, revie
         status = "ok"
     return {
         "path": path.as_posix(), "manifest": case.manifest, "mode": case.mode,
+        "exit_status": case.entry["exit_status"],
         "status": status, "inputs": sorted(item.as_posix() for item in inputs),
         "evidence_floor": f"pa{strongest}",
         "suggested_pa": f"pa{suggestion}" if status == "move-candidate" else None,
@@ -305,14 +316,14 @@ def audit(root, stages, units, requirements, inventory, pas):
         admitted = (set(range(1, stage["number"] + 1)) if owners is None
                     else {int(owner[2:]) for owner in owners} | foundational)
         evidence = declared_evidence(case, mode_owners[case.mode], numbers)
-        if case.entry["exit_status"] == 0:
-            if case.mode in SOURCE_MODES:
-                for item in sorted(inputs):
-                    if item.suffix == ".rs":
-                        evidence.extend(Evidence(rule.owner, rule.feature, "source", item.as_posix(), line)
-                                        for rule, line in source(item).items() if case.mode in rule.modes)
+        if case.mode in SOURCE_MODES:
+            for item in sorted(inputs):
+                if item.suffix == ".rs":
+                    evidence.extend(Evidence(rule.owner, rule.feature, "source", item.as_posix(), line)
+                                    for rule, line in source(item).items() if case.mode in rule.modes)
+        if case.entry["exit_status"] == 0 and case.mode in LOWIR:
             oracle = PurePosixPath(f"{path}.ref")
-            if case.mode in LOWIR and oracle in inventory:
+            if oracle in inventory:
                 evidence.extend(oracle_markers(read_input(root, oracle), oracle.as_posix()))
         results.append(case_row(root, path, case, inputs, evidence, admitted, owners is not None, reviews))
 
@@ -361,9 +372,11 @@ def print_summary(report):
                     print(f"{row['path']}: requires pa{item['owner']} "
                           f"({item['feature']}, {item['path']}{where})")
         elif row["status"] == "review":
-            first, *remaining = row["early_evidence"]
+            *remaining, latest = row["early_evidence"]
             more = f" and {len(remaining)} more" if remaining else ""
-            print(f"{row['path']}: review {first['feature']} in {first['path']}:{first['line']}{more}")
+            outcome = " (expected rejection)" if row["exit_status"] != 0 else ""
+            print(f"{row['path']}{outcome}: review pa{latest['owner']} {latest['feature']} "
+                  f"in {latest['path']}:{latest['line']}{more}")
 
 
 def main():

@@ -120,8 +120,11 @@ auxiliary modules, preludes and providers. The inspection mode establishes the
 earliest possible assignment. Declared features and recognized LowIR operations
 in committed oracles can establish a later requirement. The strict target
 fails when that evidence falls outside the case's numeric or work-unit
-prerequisites. Rust syntax matches are review leads because an earlier phase
-can parse a spelling and a later assignment can test an interaction.
+prerequisites. Rust syntax matches are review leads for both accepted and
+rejected fixtures. A rejection can depend on a later feature, or it can result
+from an earlier check even when the source mentions a later feature. Review the
+expected diagnostic and compare a reduced input when the dependency is unclear.
+The assignment export workflow runs this audit before building the reference.
 Record a resolved lead in
 [assignment-placement-reviews.json](docs/assignment-placement-reviews.json).
 Each decision names its source and feature, records why the earlier
