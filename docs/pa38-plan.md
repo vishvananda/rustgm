@@ -4,7 +4,9 @@ Adopted 2026-12-03 by the user, with the decisions below. It follows the rule
 in the [full self-hosting plan](full-self-hosting-plan.md): RustGM compiles
 every Rust crate in a graded build and never reimplements the library. It
 replaces the earlier draft, in which the pinned rustc built the macro crates
-and a `RUSTC_BOOTSTRAP` loader. Phase 0 is next.
+and a `RUSTC_BOOTSTRAP` loader. It is implemented; [What was built](#what-was-built)
+records where the result differs from the design below, and the
+[release record](pa38-host-tools-release.md) its qualification.
 
 PA38 (units `host-tools` and `proc-host`, owner `pa38`):
 
@@ -274,6 +276,45 @@ checkpoint commit with focused evidence.
 | 4 Frontend | `dev/src/expand/procedural/` (interface model, codec, span table, conversion); `Body::Procedural` and dispatch; `dev/bin` process client and flags; output re-entry; failure diagnostics; host/target planner edge in `target_units.py` | Token transport, hygiene, isolation and failure text cases pass; PA7, PA8 and PA31 expansion suites unchanged | `make fastcheck`; one instruction count on the frozen core graph to show the ordinary path is unchanged |
 | 5 Native and originals | Consumers suite; introspection and hygiene programs; the proc-macro2/quote macro crate; scaling cases | Native outputs equal pinned rustc; scaling bounds hold | `make test-upstream` and the consumers suite |
 | 6 Release | Complete manifest; `docs/pa38-host-tools-release.md` with candidate SHA and qualification table; `assignments.json` status and evidence; unit fields; Makefile active list and report line; ROADMAP row; student export; placement audit | PA38 implemented | `make integration-check`; all active independent suites; full debug tests; handout release checks |
+
+## What was built
+
+- **A dedicated suite.** PA38 is a `host-tools` workload suite
+  ([outcomes.json](../pa38/tests/outcomes.json),
+  `scripts/grade_host_tools.py`), not crate-graph providers in a text
+  manifest or a consumers suite. Expansion cases read the `OUT` constant from
+  the crate expansion view and compare it with what the rustc-built program
+  prints, so a transport case needs no text oracle. Native programs, scripts,
+  identity and scaling are families of the same suite.
+- **Host tools.** `scripts/host_tools.py` builds every host tool as one strict
+  session and caches it under `obj/host-tools` by identity. Each tool's
+  source tree hard-links one shared copy of the library. A macro host is two
+  sessions (`scripts/proc_macro_host.py`): an interface session, then the
+  host session over the same graph.
+- **Tool surface.** The options are `--proc-macro-crate`,
+  `--proc-macro-interface-output`, `--proc-macro-harness-output`,
+  `--proc-macro-identity`, `--proc-macro-extern`, `--proc-macro-host` and
+  `--proc-macro-timeout` (spec.md, "Host tools and procedural macros"), not
+  `--crate-type proc-macro` and `--extern`. All three span kinds use the
+  invocation's location.
+- **F1 everywhere.** Each sysroot crate's features and recorded script output
+  are scoped to that crate (`--source-guest-cfg`, `--source-guest-env`). The
+  PA32, PA33, PA35 and PA36 consumer suites and PA37's graph use the same
+  configuration, so no hand-written sysroot cfg remains.
+- **Build-script probes.** A script's `RUSTC` is `scripts/script_probe.py`. It
+  answers version queries and metadata-only compile probes of package files
+  from the pinned rustc, and records each answer as an input.
+- **Not moved.** `host_graph.py` keeps the pinned rustc: it records the
+  sysroot's own scripts (F1) and qualifies PA34's host-graph executor. Moving
+  every Cargo-planned graph onto RustGM-built tools is F2, PA45's gate.
+
+Gaps found in earlier assignments, each fixed with fixtures in its owner:
+
+| Gap | Owner |
+| --- | --- |
+| A glob import through an `extern crate self` alias imported nothing | PA6 |
+| The three [phase 0](#phase-0-findings) blockers | PA30, PA31 |
+| A `macro_rules!` forwarded through an `item` fragment, as quote defines `quote!`, had two attribute owners and failed with "source macro attribute owner changed" | PA31 (`forwarded-macro-attributes`) |
 
 ## Phase 0 findings
 

@@ -3068,16 +3068,40 @@ The hosted configuration of the std graph has two sources:
 - the outputs of the sysroot's own build scripts, std's and libc's, recorded
   once from the pinned toolchain
 
-Neither source is a hand-written cfg. A host tool's identity key covers the
-compiler, the configuration, every source and the tool's dependencies. A
-cached tool is reused only under an equal key, and only after its recorded
-SHA-256 is checked again.
+Neither source is a hand-written cfg. Each crate gets its features and its
+script's cfgs in its own scope (`--source-guest-cfg`), and its script's
+`rustc-env` values as its own environment:
+
+- `--source-guest-env NAME=VARIABLE=VALUE` sets VARIABLE for guest NAME
+  alone. That crate's `env!` and `option_env!` read it before the process
+  environment.
+- The guest needs its own `--source-guest-cfg` scope, as Cargo gives a
+  script's directives to its crate alone.
+
+The PA32, PA33, PA35 and PA36 consumer suites and PA37's self-hosting graph
+use the same configuration; no session sets a sysroot cfg or variable for
+every crate.
+
+A host tool's identity key covers the compiler, the configuration, every
+source and the tool's dependencies. A cached tool is reused only under an
+equal key, and only after its recorded SHA-256 is checked again. Tools are
+cached under `obj/host-tools`, beside one shared copy of the library that
+each tool's source tree hard-links.
 
 A build script runs under PA34's contract: the package root as working
 directory, the declared environment, ordered directives and a dedicated output
-directory. Compiler-version probes from a script query the pinned rustc; their
-answers are recorded as configuration inputs. A failing script, a directive
-outside PA34's grammar or a probe that is not a version query fails the unit.
+directory. Its `RUSTC` is a probe wrapper (`scripts/script_probe.py`) that
+answers from the pinned rustc and records each answer, with the probed file's
+hash, as a configuration input. It answers only:
+
+- a version query (`--version` or `-vV`)
+- a metadata-only compile probe: one file inside the package, built as a
+  library with `--cap-lints=allow` and `--emit=dep-info,metadata` into a
+  folder under the script's `OUT_DIR`, as proc-macro2's script probes for
+  nightly features
+
+Anything else fails the probe. A failing script, a directive outside PA34's
+grammar or a refused probe fails the unit.
 
 ### Procedural-macro hosts
 
@@ -3137,7 +3161,8 @@ A target compilation names each procedural-macro crate with two options:
 
 `--proc-macro-timeout SECONDS` (1 to 3600, default 120) bounds each wait for
 the host. A bang entry expands through the host. Applying an attribute or
-derive entry is PA39 work and fails with a diagnostic until then.
+derive entry is PA39 work: until then it fails with "attribute and derive
+procedural macros are not implemented", and is never dropped silently.
 
 The compilation starts one host process per macro crate, at that crate's first
 invocation, and keeps it to the end of the compilation. Macro statics
@@ -3226,9 +3251,16 @@ RustGM's tokens become trees as rustc's server presents its own
   it. Non-ASCII doc text fails until RustGM carries the Unicode properties
   that escaping reads.
 - A macro_rules capture becomes a `None` group around its original tokens.
-  A capture holding only another capture is that capture.
+  The group spans the `$name` it replaced in the macro definition; the tokens
+  keep their own spans. A capture holding only another capture is that
+  capture.
+- A substituted `lifetime` fragment is a `None` group around the lifetime,
+  with the same span. A substituted `ident` or `tt` fragment is its tokens
+  alone.
 
-`from_str` lexes the same way, with every tree at the call site.
+`from_str` lexes the same way, with every tree at the call site. A lex error
+reaches the macro as an `Err`, and it also fails the invocation, as rustc
+reports it even when the macro recovers.
 `to_string` prints the trees' tokens and recorded spacing with the stringify
 printer, as rustc prints with `pprust`. A doc comment kept whole prints as the
 comment.
@@ -3243,9 +3275,10 @@ one `Origin`, with the tree's recorded spacing:
   expansion's mark, so every generated token has the macro crate's edition.
   All three use the invocation's location.
 - A `None` group that still stands for a capture returns as that capture's
-  handle, keeping its fragment's grouping. Any other `None` group's contents
-  re-enter in place: rustc's parser skips the delimiters of an invisible group
-  a macro built (`InvisibleOrigin::ProcMacro`).
+  handle, at the captured text, keeping its fragment's grouping. Any other
+  `None` group's contents re-enter in place: rustc's parser skips the
+  delimiters of an invisible group a macro built
+  (`InvisibleOrigin::ProcMacro`).
 - A `$crate` identifier returns with its input span's crate. A doc comment
   kept whole returns as the comment.
 
@@ -3261,14 +3294,6 @@ Span callbacks read existing facts:
 - `start`, `end`, `join`, `subspan` and `resolved_at` add rows to the table.
 - `parent` and `source` follow the invocation's parent and original location.
 
-Two of rustc's presentations still differ, and the PA38 transport cases
-record them as failures until they are fixed:
-
-- rustc gives a capture's `None` group the span of its `$name` in the macro
-  definition, where RustGM gives the captured tokens' span.
-- rustc presents a `lifetime` fragment as a `None` group around the
-  lifetime, where RustGM presents the lifetime alone.
-
 ### Failures and limits
 
 Each failure is one diagnostic at the invocation location, and the compilation
@@ -3277,7 +3302,7 @@ exits with status 1:
 | Class | Examples |
 | --- | --- |
 | Load | A missing executable or interface; a failed handshake; an identity key that differs from the interface's |
-| Resolution | An unknown entry; a wrong kind, such as a derive used as a bang macro. Reported before any host work |
+| Resolution | An unknown entry; a wrong kind, such as a derive used as a bang macro; an attribute or derive entry, until PA39. Reported before any host work |
 | Execution | A panic with a string or other payload; abort; a signal; a timeout; a protocol violation |
 | Output | Output that does not parse in the invocation's context; `compile_error!` in the output; a `from_str` error |
 

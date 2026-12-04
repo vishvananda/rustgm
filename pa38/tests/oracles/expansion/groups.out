@@ -1,0 +1,15 @@
+whole "{ a } [b] (c) {a}(d)[e]{}"
+rebuilt "{ a } [b] (c) { a } (d) [e] {}"
+group brace open=1:41-1:42 Some("{") 40..41 close=1:45-1:46 Some("}") 44..45 text="{ a }"
+  ident a at=1:43-1:44 Some("a") 42..43
+group bracket open=1:47-1:48 Some("[") 46..47 close=1:49-1:50 Some("]") 48..49 text="[b]"
+  ident b at=1:48-1:49 Some("b") 47..48
+group paren open=1:51-1:52 Some("(") 50..51 close=1:53-1:54 Some(")") 52..53 text="(c)"
+  ident c at=1:52-1:53 Some("c") 51..52
+group brace open=1:55-1:56 Some("{") 54..55 close=1:57-1:58 Some("}") 56..57 text="{ a }"
+  ident a at=1:56-1:57 Some("a") 55..56
+group paren open=1:58-1:59 Some("(") 57..58 close=1:60-1:61 Some(")") 59..60 text="(d)"
+  ident d at=1:59-1:60 Some("d") 58..59
+group bracket open=1:61-1:62 Some("[") 60..61 close=1:63-1:64 Some("]") 62..63 text="[e]"
+  ident e at=1:62-1:63 Some("e") 61..62
+group brace open=1:64-1:65 Some("{") 63..64 close=1:65-1:66 Some("}") 64..65 text="{}"

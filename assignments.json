@@ -777,14 +777,20 @@
       "path": "pa38",
       "title": "Host tools and procedural macros",
       "mode": "--emit-expanded-crate",
-      "status": "planned",
+      "suite_kind": "host-tools",
+      "status": "implemented",
       "scope": "Build scripts and procedural-macro hosts compiled by RustGM over the real std graph; original proc_macro, macro interfaces, host execution and token/span protocol",
       "test_families": [
         "build scripts",
         "host/target split",
         "token transport",
         "isolation",
-        "expansion failures"
+        "expansion failures",
+        "native programs",
+        "identity and scaling"
+      ],
+      "release_evidence": [
+        "docs/pa38-host-tools-release.md"
       ]
     },
     {

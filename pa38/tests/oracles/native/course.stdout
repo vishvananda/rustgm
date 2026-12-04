@@ -1,0 +1,19 @@
+321
+hello from welcome
+[4, 4, 4]
+whole x::y(1, -2) { z } [w] 'q' b"by"
+ident x
+punct : Joint
+punct : Alone
+ident y
+group paren
+  literal 1
+  punct , Alone
+  punct - Alone
+  literal 2
+group brace
+  ident z
+group bracket
+  ident w
+literal 'q'
+literal b"by"

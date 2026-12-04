@@ -1,0 +1,108 @@
+"""Host-tool rules that need no compiler: probe admission, identity and oracles."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import grade_host_tools
+import host_tools
+import script_probe
+
+TARGET = "x86_64-unknown-linux-gnu"
+
+
+def proc_macro2_probe(out_dir, probe="src/probe/proc_macro_span.rs"):
+    """The arguments proc-macro2 1.0.107's build script passes its probe."""
+    return ["--cfg=procmacro2_build_probe", "--edition=2021", "--crate-name=proc_macro2",
+            "--crate-type=lib", "--cap-lints=allow", "--emit=dep-info,metadata",
+            "--out-dir", str(out_dir / "probe"), probe, "--target", TARGET]
+
+
+class ScriptProbe(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve()
+        self.package, self.out_dir = root / "package", root / "out"
+        (self.package / "src/probe").mkdir(parents=True)
+        (self.package / "src/probe/proc_macro_span.rs").write_text("")
+        (root / "outside.rs").write_text("")
+        self.out_dir.mkdir()
+        patch = mock.patch.dict(os.environ, {"TARGET": TARGET})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_accepts_proc_macro2_metadata_probe(self):
+        source = script_probe.probe(proc_macro2_probe(self.out_dir), self.package, self.out_dir)
+        self.assertEqual(source, self.package / "src/probe/proc_macro_span.rs")
+
+    def test_rejects_other_requests(self):
+        arguments = proc_macro2_probe(self.out_dir)
+        cases = {
+            "an unlisted option": [*arguments, "-Copt-level=3"],
+            "a full build": [a for a in arguments if not a.startswith("--emit=")],
+            "a file outside the package": proc_macro2_probe(self.out_dir, "../outside.rs"),
+            "an output outside OUT_DIR": [*arguments[:6], "--out-dir", str(self.package),
+                                          *arguments[8:]],
+            "another target": [*arguments[:-1], "aarch64-unknown-linux-gnu"],
+            "two files": [*arguments, "src/probe/proc_macro_span.rs"],
+        }
+        for label, request in cases.items():
+            with self.subTest(label), self.assertRaises(ValueError):
+                script_probe.probe(request, self.package, self.out_dir)
+
+
+class Identity(unittest.TestCase):
+    def test_inputs_digest_follows_content_and_place(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source = Path(scratch) / "src"
+            source.mkdir()
+            (source / "lib.rs").write_text("pub fn f() {}\n")
+            first = host_tools.inputs_digest({"m": source})
+            self.assertEqual(first, host_tools.inputs_digest({"m": source}))
+            self.assertNotEqual(first, host_tools.inputs_digest({"n": source}))
+            (source / "lib.rs").write_text("pub fn g() {}\n")
+            self.assertNotEqual(first, host_tools.inputs_digest({"m": source}))
+
+    def test_symlinked_input_is_refused(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            source = Path(scratch) / "src"
+            source.mkdir()
+            (source / "lib.rs").symlink_to(Path(scratch) / "elsewhere.rs")
+            with self.assertRaises(ValueError):
+                host_tools.inputs_digest({"m": source})
+
+
+class Suite(unittest.TestCase):
+    def test_committed_suite_declares_every_fixture_and_matches_its_oracles(self):
+        outcomes = grade_host_tools.load()
+        receipt = grade_host_tools.oracles()
+        self.assertEqual(receipt["schema"], 1)
+        successes = {case["name"] for case in outcomes["expansions"] if case["status"] == 0}
+        recorded = {Path(name).stem for name in receipt["files"] if "/expansion/" in name}
+        self.assertEqual(successes, recorded)
+        for case in outcomes["expansions"]:
+            if case["status"]:
+                with self.subTest(case=case["name"]):
+                    self.assertTrue(case["stderr_contains"])
+                    self.assertIn("rustc_status", case)
+
+    def test_first_difference_names_the_line(self):
+        self.assertEqual(grade_host_tools.first_difference("a\nb\n", "a\nc\n"),
+                         "line 2: 'b' != 'c'")
+        self.assertEqual(grade_host_tools.first_difference("a\n", "a\nb\n"),
+                         "1 lines != 2 lines")
+
+    def test_suite_manifest_names_its_files(self):
+        suite = json.loads((grade_host_tools.STAGE / "tests/suite.json").read_text())
+        self.assertEqual((suite["kind"], suite["stage"]), ("host-tools", "pa38"))
+        for key in ("outcomes", "oracles", "hosted_configuration"):
+            self.assertTrue((grade_host_tools.STAGE / suite[key]).is_file(), key)
+
+
+if __name__ == "__main__":
+    unittest.main()

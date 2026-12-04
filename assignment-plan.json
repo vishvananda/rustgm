@@ -661,23 +661,29 @@
       "id": "host-tools",
       "owner": "pa38",
       "title": "Build scripts compiled by RustGM",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa38/tests/suite.json",
       "depends_on": [
         "std-artifact",
         "build-editions",
         "self-hosting"
       ],
-      "scope": "The real std-graph configuration (sysroot features from the pinned library workspace plan, sysroot build-script outputs recorded from the pinned toolchain) and non-sysroot build scripts compiled and run by RustGM; the pinned rustc is only an oracle and a recorded version probe.",
+      "scope": "The real std-graph configuration (sysroot features from the pinned library workspace plan, sysroot build-script outputs recorded from the pinned toolchain) and non-sysroot build scripts compiled and run by RustGM; the pinned rustc is only an oracle and the source of recorded compiler probes.",
       "requirements": [],
-      "exit": "RustGM-built scripts, including PA34's driver script and proc-macro2's, emit the same directives and outputs as their rustc-built oracles, and their consumers run natively; no hand-written sysroot cfg remains."
+      "exit": "RustGM-built scripts, including PA34's driver script and proc-macro2's, emit the same directives and outputs as their rustc-built oracles, and their consumers run natively; no hand-written sysroot cfg remains.",
+      "implementation_evidence": [
+        "docs/pa38-host-tools-release.md"
+      ],
+      "release_evidence": "docs/pa38-host-tools-release.md"
     },
     {
       "id": "proc-host",
       "owner": "pa38",
       "title": "Procedural macro host",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa38/tests/suite.json",
       "depends_on": [
         "std-artifact",
         "build-editions",
@@ -685,7 +691,11 @@
       ],
       "scope": "Original proc_macro compiled by RustGM; one host executable per macro crate with the generated entry table and RustGM's bridge server half; macro interfaces, token/span/isolation protocol and bang expansion.",
       "requirements": [],
-      "exit": "Build and run genuine host macros compiled by RustGM, including a macro crate over original proc-macro2 and quote; qualify transport, expansion failures and source identities against rustc-built native oracles."
+      "exit": "Build and run genuine host macros compiled by RustGM, including a macro crate over original proc-macro2 and quote; qualify transport, expansion failures and source identities against rustc-built native oracles.",
+      "implementation_evidence": [
+        "docs/pa38-host-tools-release.md"
+      ],
+      "release_evidence": "docs/pa38-host-tools-release.md"
     },
     {
       "id": "proc-derive",

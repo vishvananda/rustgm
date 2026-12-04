@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "stage": "pa38",
+  "language": "Rust 1.98.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "oracle": "scripts/host_tools_oracle.py: the pinned rustc builds each build script, each library, each macro crate as a proc-macro library and each program; their results are the references under tests/oracles",
+  "expectation_frozen_before_candidate": true,
+  "libraries": {
+    "unicode_ident": {"crate": "unicode-ident-1.0.26", "edition": "2021", "root": "src/lib.rs", "features": []},
+    "proc_macro2": {"crate": "proc-macro2-1.0.107", "edition": "2021", "root": "src/lib.rs", "features": ["default", "proc-macro"], "script": "proc-macro2", "dependencies": ["unicode_ident"]},
+    "quote": {"crate": "quote-1.0.47", "edition": "2021", "root": "src/lib.rs", "features": ["default", "proc-macro"], "script": "quote", "dependencies": ["proc_macro2"]},
+    "directives": {"package": "tests/build-scripts/directives", "edition": "2021", "root": "src/lib.rs", "features": ["extra"], "script": "directives"}
+  },
+  "scripts": [
+    {"name": "pa34-driver", "package": "../pa34/tests/build-driver/gen_lib", "edition": "2024", "features": [], "status": 0},
+    {"name": "proc-macro2", "crate": "proc-macro2-1.0.107", "edition": "2021", "features": ["default", "proc-macro"], "status": 0},
+    {"name": "quote", "crate": "quote-1.0.47", "edition": "2021", "features": ["default", "proc-macro"], "status": 0},
+    {"name": "directives", "package": "tests/build-scripts/directives", "edition": "2021", "features": ["extra"], "status": 0},
+    {"name": "exits", "package": "tests/build-scripts/exits", "edition": "2021", "features": [], "status": 3, "stderr_contains": ["exits: the required input is missing"]},
+    {"name": "panics", "package": "tests/build-scripts/panics", "edition": "2021", "features": [], "status": "failure", "stderr_contains": ["panics: PANICS_INPUT is not declared"]}
+  ],
+  "macros": [
+    {"name": "introspect", "package": "tests/macros/introspect", "edition": "2021"},
+    {"name": "isolation", "package": "tests/macros/isolation", "edition": "2021"},
+    {"name": "hygiene", "package": "tests/macros/hygiene", "edition": "2021"},
+    {"name": "course", "package": "tests/macros/course", "edition": "2021", "dependencies": ["unicode_ident", "proc_macro2", "quote"]}
+  ],
+  "expansions": [
+    {"name": "spacing", "macros": ["introspect"], "status": 0},
+    {"name": "paths", "macros": ["introspect"], "status": 0},
+    {"name": "words", "macros": ["introspect"], "status": 0},
+    {"name": "literals", "macros": ["introspect"], "status": 0},
+    {"name": "groups", "macros": ["introspect"], "status": 0},
+    {"name": "docs", "macros": ["introspect"], "status": 0},
+    {"name": "captures", "macros": ["introspect"], "status": 0},
+    {"name": "crate-root", "macros": ["introspect"], "status": 0},
+    {"name": "from-str", "macros": ["introspect"], "status": 0},
+    {"name": "echo-spacing", "macros": ["introspect"], "status": 0},
+    {"name": "rebuild-spacing", "macros": ["introspect"], "status": 0},
+    {"name": "spans", "macros": ["introspect"], "status": 0},
+    {"name": "construct", "macros": ["introspect"], "status": 0},
+    {"name": "course-describe", "macros": ["course"], "status": 0},
+    {"name": "counter", "macros": ["isolation"], "status": 0},
+    {"name": "nested", "macros": ["isolation"], "status": 0},
+    {"name": "noisy", "macros": ["isolation"], "status": 0, "stderr_contains": ["noisy: standard output", "noisy: standard error"]},
+    {"name": "environment", "macros": ["isolation"], "status": 0, "env": {"PA38_DECLARED": "declared value"}},
+    {"name": "panic-message", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["proc macro panicked: boom from the macro"]},
+    {"name": "panic-payload", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["proc macro panicked"]},
+    {"name": "abort", "macros": ["isolation"], "status": 1, "rustc_status": "signal", "stderr_contains": ["the host exited"]},
+    {"name": "spin", "macros": ["isolation"], "status": 1, "rustc_status": null, "timeout": 2, "stderr_contains": ["the host timed out"]},
+    {"name": "unparsable", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["procedural macro output does not parse"]},
+    {"name": "lex-error", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["unterminated quoted literal in text lexed by `from_str`"]},
+    {"name": "refuse", "macros": ["isolation"], "status": 1, "rustc_status": 1, "stderr_contains": ["refused by the macro"]},
+    {"name": "unknown-entry", "macros": ["introspect"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]},
+    {"name": "derive-as-bang", "macros": ["introspect"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]},
+    {"name": "attribute", "macros": ["introspect"], "status": 1, "rustc_status": 0, "stderr_contains": ["attribute and derive procedural macros are not implemented"]},
+    {"name": "derive", "macros": ["introspect"], "status": 1, "rustc_status": 0, "mode": "--emit-lowir", "stderr_contains": ["this derive requires the trait or procedural macro assignment"]},
+    {"name": "missing-host", "macros": ["introspect"], "host": {"introspect": "missing"}, "status": 1, "rustc_status": null, "stderr_contains": ["cannot start host"]},
+    {"name": "other-host", "macros": ["introspect"], "host": {"introspect": "isolation"}, "status": 1, "rustc_status": null, "stderr_contains": ["the host and the interface describe different builds"]},
+    {"name": "hygiene-mixed", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]},
+    {"name": "hygiene-def", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]}
+  ],
+  "programs": [
+    {"name": "introspection", "macros": ["introspect"], "status": 0},
+    {"name": "counter", "macros": ["isolation"], "status": 0},
+    {"name": "hygiene", "macros": ["hygiene"], "status": 0},
+    {"name": "course", "macros": ["course"], "status": 0},
+    {"name": "generated", "crates": ["directives"], "status": 0},
+    {"name": "derive-pending", "macros": ["introspect"], "rustc_status": 0, "compile_stderr": "attribute and derive procedural macros are not implemented"}
+  ],
+  "scaling": {"macro": "introspect", "tokens": [1024, 8192, 65536], "max_ratio": 4}
+}

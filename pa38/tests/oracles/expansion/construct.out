@@ -1,0 +1,20 @@
+built
+r#type
++
+=
+'
+life
+{ inner, }
+1 + 2
+7u8
+-3
+1.5f64
+2.0
+"a\"b\n\u{7f}"
+'\''
+b'\n'
+b"\0\xff\""
+c"c\tz"
+1_000i64
+stream built r#type += 'life { inner, } 1 + 2 7u8 -3 1.5f64 2.0 "a\"b\n\u{7f}" '\''
+b'\n' b"\0\xff\"" c"c\tz" 1_000i64

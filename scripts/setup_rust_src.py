@@ -44,6 +44,13 @@ PA35_CRATES = (
     ("tinyvec", "1.10.0", "bfa5fdc3bce6191a1dbc8c02d5c8bffcf557bafa17c124c5264a458f1b0613fa"),
     ("unicode-normalization", "0.1.25", "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"),
 )
+# PA38's original host-tool crates: a course macro crate over proc-macro2 and
+# quote, whose build scripts RustGM compiles and runs.
+PA38_CRATES = (
+    ("unicode-ident", "1.0.26", "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"),
+    ("proc-macro2", "1.0.107", "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"),
+    ("quote", "1.0.47", "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"),
+)
 
 
 def sha256_file(path):
@@ -224,7 +231,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust-src", type=Path, help="existing pinned Rust 1.98.0 library directory")
     parser.add_argument("--with-pa35-crates", action="store_true",
-                        help="also verify and extract the locked PA35/PA37 crates")
+                        help="also verify and extract the locked PA35, PA37 and PA38 crates")
     parser.add_argument("--crate-cache", type=Path, help="directory containing .crate archives")
     parser.add_argument("--print-library", action="store_true", help="print only the verified library path")
     parser.add_argument("--skip-core-hash", action="store_true",
@@ -234,8 +241,9 @@ def main():
         library = ensure_rust_library(ROOT, rust_src_override=args.rust_src, verify=not args.skip_core_hash)
         if args.with_pa35_crates:
             vendor = ensure_vendor_crates(ROOT, cache_dir=args.crate_cache)
+            ensure_vendor_crates(ROOT, crates=PA38_CRATES, cache_dir=args.crate_cache)
             if not args.print_library:
-                print(f"Verified locked PA35 crates: {vendor}")
+                print(f"Verified locked PA35 and PA38 crates: {vendor}")
         if args.print_library:
             print(library)
         else:

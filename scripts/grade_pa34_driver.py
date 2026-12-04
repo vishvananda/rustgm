@@ -34,15 +34,18 @@ def parse_build_directives(stdout):
     return cfgs, envs
 
 
-def run_once(app, fixture_dir, work_dir, tools):
+def run_once(app, fixture_dir, work_dir, tools, script_bin=None):
+    """One replay. `script_bin` is a build script compiled by RustGM (PA38);
+    without it the pinned host rustc compiles the script, as PA34 did."""
     out_dir = work_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    # 1. Build and run host build.rs using pinned host rustc.
-    script_bin = work_dir / "build-script"
-    subprocess.run(
-        ["rustc", "--edition=2024", str(fixture_dir / "gen_lib/build.rs"), "-o", str(script_bin)],
-        check=True, capture_output=True, text=True, timeout=60,
-    )
+    # 1. Build and run host build.rs.
+    if script_bin is None:
+        script_bin = work_dir / "build-script"
+        subprocess.run(
+            ["rustc", "--edition=2024", str(fixture_dir / "gen_lib/build.rs"), "-o", str(script_bin)],
+            check=True, capture_output=True, text=True, timeout=60,
+        )
     script_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OUT_DIR": str(out_dir)}
     script_run = subprocess.run(
         [str(script_bin)], env=script_env, cwd=fixture_dir / "gen_lib",

@@ -1,0 +1,41 @@
+whole "a+b #[doc = r\" doc\"] c 'd \"e\" 1u8"
+rebuilt "a + b #[doc = r\" doc\"] c 'd \"e\" 1u8"
+ident a at=27:42-27:43 Some("a") 618..619
+punct '+' Alone at=27:43-27:44 Some("+") 619..620
+ident b at=27:44-27:45 Some("b") 620..621
+punct '#' Alone at=27:46-27:53 Some("/// doc") 622..629
+group bracket open=27:46-27:53 Some("/// doc") 622..629 close=27:46-27:53 Some("/// doc") 622..629 text="[doc = r\" doc\"]"
+  ident doc at=27:46-27:53 Some("/// doc") 622..629
+  punct '=' Alone at=27:46-27:53 Some("/// doc") 622..629
+  literal r" doc" at=27:46-27:53 Some("/// doc") 622..629
+ident c at=28:9-28:10 Some("c") 638..639
+punct '\'' Joint at=28:11-28:13 Some("'d") 640..642
+ident d at=28:11-28:13 Some("'d") 640..642
+literal "e" at=28:14-28:17 Some("\"e\"") 643..646
+literal 1u8 at=28:18-28:21 Some("1u8") 647..650
+
+built
+r#type
++
+=
+'
+life
+{ inner, }
+1 + 2
+7u8
+-3
+1.5f64
+2.0
+"a\"b\n\u{7f}"
+'\''
+b'\n'
+b"\0\xff\""
+c"c\tz"
+1_000i64
+stream built r#type += 'life { inner, } 1 + 2 7u8 -3 1.5f64 2.0 "a\"b\n\u{7f}" '\''
+b'\n' b"\0\xff\"" c"c\tz" 1_000i64
+
+kept 9
+rebuilt 7
+a+b {x} (y)z | a+b {x} (y)z
+seven 7

@@ -96,9 +96,9 @@ assignments.json. The other PA1–PA20 stages retain implemented-draft; the
 [reconciliation table](docs/assignment-order.md#pa1pa20-record-reconciliation)
 lists what each record lacks. PA25–PA31, PA34, and PA35 are closed at their
 finite contracts, with deferred units and requirement rows carried by
-[PA45](pa45/MAINTAINER.md#carried-requirements). PA32, PA33, PA36, and PA37 are
-**implemented** with active consumer and self-hosting grading suites. PA38–PA45
-remain planned as whole assignments. No planned or empty suite counts as passing.
+[PA45](pa45/MAINTAINER.md#carried-requirements). PA32, PA33, and PA36–PA38 are
+**implemented** with active consumer, self-hosting and host-tool grading
+suites. PA39–PA45 remain planned as whole assignments. No planned or empty suite counts as passing.
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
 qualifies98 new exact/classified results, real source Mul const calls and native
@@ -465,6 +465,8 @@ release record):
 | `unicode-crates` | 35 | 4 consumers | 0 | [record](docs/pa35-unicode-crates-release.md) |
 | `std-artifact` | 36 | 14 consumers | 0 | [record](docs/pa36-std-bootstrap-release.md) |
 | `self-hosting` | 37 | stage1 + PA1–PA24 + stage2 + 2 controls | 0 | [record](docs/pa37-self-hosting-release.md) |
+| `host-tools` | 38 | 6 scripts + PA34 replay | 0 | [record](docs/pa38-host-tools-release.md) |
+| `proc-host` | 38 | 4 hosts + 33 expansions + 6 programs + identity + scaling | 0 | [record](docs/pa38-host-tools-release.md) |
 
 | PA | Assignment | Status |
 | --- | --- | --- |
@@ -505,7 +507,7 @@ release record):
 | [35](pa35/README.md) | Upstream crate acceptance | implemented (finite contract) |
 | [36](pa36/README.md) | Std and platform bootstrap | implemented |
 | [37](pa37/README.md) | Reproducible self-hosting | implemented |
-| [38](pa38/README.md) | Host tools and procedural macros | planned |
+| [38](pa38/README.md) | Host tools and procedural macros | implemented |
 | [39](pa39/README.md) | Derive and attribute macros | planned |
 | [40](pa40/README.md) | Panic and unwinding | planned |
 | [41](pa41/README.md) | Edition and attribute closure | planned |
@@ -527,6 +529,14 @@ bring-up records. The linked stage 1 passes every committed PA1–PA24 oracle.
 Stage 2 reproduces the LowIR, native link manifest and linked compiler byte for
 byte. The [PA37 procedure](pa37/MAINTAINER.md#tool-surface) records the ordered graph
 and qualification commands for independent review.
+
+RustGM now compiles its own build-time tools. Build scripts, including
+proc-macro2's, and bang procedural-macro hosts over original `proc_macro`,
+proc-macro2 and quote are strict whole-graph sessions over the std graph,
+cached by identity; the [PA38 record](docs/pa38-host-tools-release.md) lists
+their qualification. Every std-graph session takes each sysroot crate's
+features and recorded script output in that crate's own scope. Derive and
+attribute macros (PA39) are next.
 
 The [overflow/automatic/CI checkpoint](docs/parallel/overflow-auto-ci-main-join.md)
 clears the authenticated const-closure overflow attribute frontier. The actual

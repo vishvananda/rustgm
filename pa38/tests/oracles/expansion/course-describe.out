@@ -1,0 +1,14 @@
+whole a + b, [c] { d } (e) 1.5 "s" 'x'
+ident a
+punct + Alone
+ident b
+punct , Alone
+group bracket
+  ident c
+group brace
+  ident d
+group paren
+  ident e
+literal 1.5
+literal "s"
+literal 'x'

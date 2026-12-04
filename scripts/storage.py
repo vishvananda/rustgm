@@ -16,7 +16,7 @@ from storage_archives import archive_diagnostic, fingerprint, large_diagnostic
 
 ROOT = Path(__file__).resolve().parents[1]
 GIB = 1024 ** 3
-CACHE_DIRS = {"rust", "audit-venv", "cleanup"}
+CACHE_DIRS = {"rust", "audit-venv", "cleanup", "host-tools"}
 GENERATED_SUFFIXES = {".a", ".o", ".rlib", ".rmeta"}
 COURSE_OUTPUT_SUFFIXES = (".stdout", ".stderr", ".exit_status")
 
@@ -256,13 +256,15 @@ def prune(root, *, apply=False, hours=0, build_cache=False, since=0, paths=()):
                     freed += info.st_blocks * 512
             except FileNotFoundError:
                 continue
-        cache = obj / "rust"
-        if build_cache and cache.exists():
-            if cache.is_symlink():
-                raise ValueError("Refusing a symlinked Cargo cache")
-            log.write(json.dumps({"path": "obj/rust", "removed": apply}) + "\n")
-            if apply:
-                shutil.rmtree(cache)
+        # The Cargo cache and the RustGM-built host tools are rebuildable.
+        for name in ("rust", "host-tools"):
+            cache = obj / name
+            if build_cache and cache.exists():
+                if cache.is_symlink():
+                    raise ValueError(f"Refusing a symlinked build cache obj/{name}")
+                log.write(json.dumps({"path": f"obj/{name}", "removed": apply}) + "\n")
+                if apply:
+                    shutil.rmtree(cache)
     print(f"{'Removed' if apply else 'Would remove'} {count} generated files "
           f"({freed / GIB:.2f} GiB unshared blocks); record: {record}")
     if archived:

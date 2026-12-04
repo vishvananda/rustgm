@@ -1,0 +1,6 @@
+{
+  "files": {},
+  "probes": [],
+  "status": 3,
+  "stdout": "cargo::rustc-cfg=never_used\n"
+}

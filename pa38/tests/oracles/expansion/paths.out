@@ -1,0 +1,33 @@
+whole "x::y::<T>(1, -2.5e3f32) f(x) let (a) fn(u8) Self() pub(crate) m!()"
+rebuilt "x :: y ::< T > (1, -2.5e3f32) f(x) let (a) fn(u8) Self() pub(crate) m! ()"
+ident x at=1:41-1:42 Some("x") 40..41
+punct ':' Joint at=1:42-1:43 Some(":") 41..42
+punct ':' Alone at=1:43-1:44 Some(":") 42..43
+ident y at=1:44-1:45 Some("y") 43..44
+punct ':' Joint at=1:45-1:46 Some(":") 44..45
+punct ':' Joint at=1:46-1:47 Some(":") 45..46
+punct '<' Alone at=1:47-1:48 Some("<") 46..47
+ident T at=1:48-1:49 Some("T") 47..48
+punct '>' Alone at=1:49-1:50 Some(">") 48..49
+group paren open=1:50-1:51 Some("(") 49..50 close=1:63-1:64 Some(")") 62..63 text="(1, -2.5e3f32)"
+  literal 1 at=1:51-1:52 Some("1") 50..51
+  punct ',' Alone at=1:52-1:53 Some(",") 51..52
+  punct '-' Alone at=1:54-1:55 Some("-") 53..54
+  literal 2.5e3f32 at=1:55-1:63 Some("2.5e3f32") 54..62
+ident f at=1:65-1:66 Some("f") 64..65
+group paren open=1:66-1:67 Some("(") 65..66 close=1:68-1:69 Some(")") 67..68 text="(x)"
+  ident x at=1:67-1:68 Some("x") 66..67
+ident let at=1:70-1:73 Some("let") 69..72
+group paren open=1:74-1:75 Some("(") 73..74 close=1:76-1:77 Some(")") 75..76 text="(a)"
+  ident a at=1:75-1:76 Some("a") 74..75
+ident fn at=1:78-1:80 Some("fn") 77..79
+group paren open=1:80-1:81 Some("(") 79..80 close=1:83-1:84 Some(")") 82..83 text="(u8)"
+  ident u8 at=1:81-1:83 Some("u8") 80..82
+ident Self at=1:85-1:89 Some("Self") 84..88
+group paren open=1:89-1:90 Some("(") 88..89 close=1:90-1:91 Some(")") 89..90 text="()"
+ident pub at=1:92-1:95 Some("pub") 91..94
+group paren open=1:95-1:96 Some("(") 94..95 close=1:101-1:102 Some(")") 100..101 text="(crate)"
+  ident crate at=1:96-1:101 Some("crate") 95..100
+ident m at=1:103-1:104 Some("m") 102..103
+punct '!' Alone at=1:104-1:105 Some("!") 103..104
+group paren open=1:105-1:106 Some("(") 104..105 close=1:106-1:107 Some(")") 105..106 text="()"

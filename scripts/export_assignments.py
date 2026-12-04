@@ -34,7 +34,8 @@ PUBLIC_FILES = {
     "scripts/build_environment.py", "scripts/build_script_output.py", "scripts/build_units.py",
     "scripts/local_package.py", "scripts/manifest_lints.py", "scripts/package_snapshot.py",
     "scripts/target_units.py", "scripts/original_core_manifest.json",
-    "scripts/hosted_configuration.py",
+    "scripts/grade_host_tools.py", "scripts/host_tools.py", "scripts/proc_macro_host.py",
+    "scripts/hosted_configuration.py", "scripts/script_probe.py",
 }
 # Criterion F1's inputs, which every std-graph suite reads through
 # hosted_configuration.py: the frozen std unit graph, the sysroot scripts'
@@ -120,6 +121,15 @@ def self_hosting_files(stage):
     return {f"{stage}/README.md", f"{stage}/Makefile", f"{stage}/tests/suite.json"}
 
 
+def host_tool_files(commit, stage):
+    """The handout, the suite and every tracked fixture, reference and hosted record."""
+    tracked = git("ls-tree", "-rz", "--name-only", commit, "--", f"{stage}/tests",
+                  f"{stage}/hosted").decode().split("\0")[:-1]
+    for name in tracked:
+        check_relative_path(name.removeprefix(f"{stage}/"), stage)
+    return {f"{stage}/README.md", f"{stage}/Makefile", *tracked}
+
+
 def extract(commit, stages, public, handout_paths, tree):
     overlays = {f"student/{path}": path for path in STUDENT_FILES}
     overlays["student/assignment.mk"] = "scripts/student-assignment.mk"
@@ -186,6 +196,13 @@ def validate(tree, active_entries, public):
             if suite.get("schema") != 1 or suite.get("kind") != "self-hosting":
                 raise ValueError(f"{stage}: invalid self-hosting suite.json")
             counts[stage] = len(suite["compare_outputs"]) + len(suite["negative_controls"])
+        elif kind == "host-tools":
+            suite = json.loads((tree / stage / "tests/suite.json").read_text())
+            outcomes = json.loads((tree / stage / suite["outcomes"]).read_text())
+            if suite.get("schema") != 1 or suite.get("kind") != "host-tools":
+                raise ValueError(f"{stage}: invalid host-tools suite.json")
+            counts[stage] = sum(len(outcomes[family])
+                                for family in ("scripts", "macros", "expansions", "programs"))
         else:
             raise ValueError(f"{stage}: unsupported suite_kind {kind}")
     return counts
@@ -221,6 +238,8 @@ def export(revision, through, destination, *, include_pending=False):
             public.update(consumer_files(commit, stage))
         elif kind == "self-hosting":
             public.update(self_hosting_files(stage))
+        elif kind == "host-tools":
+            public.update(host_tool_files(commit, stage))
         else:
             raise ValueError(f"{stage}: unknown suite_kind {kind}")
     hosted = [] if all(entry.get("suite_kind", "text") == "text" for entry in active_entries) \

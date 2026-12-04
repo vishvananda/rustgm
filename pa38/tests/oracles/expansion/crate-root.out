@@ -1,0 +1,6 @@
+whole "$crate :: x"
+rebuilt "$crate :: x"
+ident $crate at=1:51-1:57 Some("$crate") 50..56
+punct ':' Joint at=1:57-1:58 Some(":") 56..57
+punct ':' Alone at=1:58-1:59 Some(":") 57..58
+ident x at=1:59-1:60 Some("x") 58..59

@@ -91,6 +91,14 @@ def validate_workload_stage(root, stage):
         if not suite.get("strict_zero_bringup") or not suite.get("compare_outputs") or not suite.get("negative_controls"):
             raise ValueError(f"self-hosting suite manifest is incomplete: {stage['path']}")
         return suite, []
+    if kind == "host-tools":
+        import grade_host_tools
+        outcomes = grade_host_tools.load()
+        grade_host_tools.oracles()
+        for family in ("scripts", "macros", "expansions", "programs"):
+            if not outcomes.get(family):
+                raise ValueError(f"host-tools suite has no {family}: {stage['path']}")
+        return suite, outcomes["expansions"]
     raise ValueError(f"unknown suite_kind: {stage['path']}: {kind}")
 
 
@@ -99,7 +107,7 @@ def collect(root=ROOT):
     for stage in stages:
         if stage["status"] not in ("planned", "implemented-draft", "implemented"):
             raise ValueError(f"unknown assignment status: {stage['path']}: {stage['status']}")
-        if stage.get("suite_kind", "text") not in ("text", "consumers", "self-hosting"):
+        if stage.get("suite_kind", "text") not in ("text", "consumers", "self-hosting", "host-tools"):
             raise ValueError(f"unknown suite_kind: {stage['path']}: {stage.get('suite_kind')}")
         if stage["status"] == "implemented":
             if not stage.get("release_evidence"):

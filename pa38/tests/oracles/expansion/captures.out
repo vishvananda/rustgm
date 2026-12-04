@@ -1,0 +1,20 @@
+whole "1 + 2; Vec<u8>; name; 'a; +"
+rebuilt "1 + 2; Vec<u8>; name; 'a; +"
+group none open=1:99-1:101 Some("$e") 98..100 close=1:99-1:101 Some("$e") 98..100 text="1 + 2"
+  literal 1 at=2:28-2:29 Some("1") 150..151
+  punct '+' Alone at=2:30-2:31 Some("+") 152..153
+  literal 2 at=2:32-2:33 Some("2") 154..155
+punct ';' Alone at=1:101-1:102 Some(";") 100..101
+group none open=1:103-1:105 Some("$t") 102..104 close=1:103-1:105 Some("$t") 102..104 text="Vec<u8>"
+  ident Vec at=2:35-2:38 Some("Vec") 157..160
+  punct '<' Alone at=2:38-2:39 Some("<") 160..161
+  ident u8 at=2:39-2:41 Some("u8") 161..163
+  punct '>' Joint at=2:41-2:42 Some(">") 163..164
+punct ';' Alone at=1:105-1:106 Some(";") 104..105
+ident name at=2:44-2:48 Some("name") 166..170
+punct ';' Alone at=1:109-1:110 Some(";") 108..109
+group none open=1:111-1:113 Some("$l") 110..112 close=1:111-1:113 Some("$l") 110..112 text="'a"
+  punct '\'' Joint at=2:50-2:52 Some("'a") 172..174
+  ident a at=2:50-2:52 Some("'a") 172..174
+punct ';' Alone at=1:113-1:114 Some(";") 112..113
+punct '+' Alone at=2:54-2:55 Some("+") 176..177

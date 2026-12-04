@@ -1,0 +1,16 @@
+whole "'c' b'x' \"s\" r#\"raw\"# b\"bs\" br\"x\" c\"c\" 1u8 0x1F 1.5 1e10 \"a\\\"b\" '\\n' 1_000i64"
+rebuilt "'c' b'x' \"s\" r#\"raw\"# b\"bs\" br\"x\" c\"c\" 1u8 0x1F 1.5 1e10 \"a\\\"b\" '\\n' 1_000i64"
+literal 'c' at=1:41-1:44 Some("'c'") 40..43
+literal b'x' at=1:45-1:49 Some("b'x'") 44..48
+literal "s" at=1:50-1:53 Some("\"s\"") 49..52
+literal r#"raw"# at=1:54-1:62 Some("r#\"raw\"#") 53..61
+literal b"bs" at=1:63-1:68 Some("b\"bs\"") 62..67
+literal br"x" at=1:69-1:74 Some("br\"x\"") 68..73
+literal c"c" at=1:75-1:79 Some("c\"c\"") 74..78
+literal 1u8 at=1:80-1:83 Some("1u8") 79..82
+literal 0x1F at=1:84-1:88 Some("0x1F") 83..87
+literal 1.5 at=1:89-1:92 Some("1.5") 88..91
+literal 1e10 at=1:93-1:97 Some("1e10") 92..96
+literal "a\"b" at=1:98-1:104 Some("\"a\\\"b\"") 97..103
+literal '\n' at=1:105-1:109 Some("'\\n'") 104..108
+literal 1_000i64 at=1:110-1:118 Some("1_000i64") 109..117

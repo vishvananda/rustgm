@@ -1,0 +1,78 @@
+{
+  "files": {},
+  "probes": [
+    {
+      "arguments": [
+        "--version"
+      ],
+      "input": null,
+      "state": "answered",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--cfg=procmacro2_build_probe",
+        "--edition=2021",
+        "--crate-name=proc_macro2",
+        "--crate-type=lib",
+        "--cap-lints=allow",
+        "--emit=dep-info,metadata",
+        "--out-dir",
+        "$OUT_DIR/probe",
+        "src/probe/proc_macro_span.rs",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "input": {
+        "path": "src/probe/proc_macro_span.rs",
+        "sha256": "53853f0c70170c9695294b8867821664d9b8f1c901957b003003a3c26987abbe"
+      },
+      "state": "answered",
+      "status": 1
+    },
+    {
+      "arguments": [
+        "--cfg=procmacro2_build_probe",
+        "--edition=2021",
+        "--crate-name=proc_macro2",
+        "--crate-type=lib",
+        "--cap-lints=allow",
+        "--emit=dep-info,metadata",
+        "--out-dir",
+        "$OUT_DIR/probe",
+        "src/probe/proc_macro_span_location.rs",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "input": {
+        "path": "src/probe/proc_macro_span_location.rs",
+        "sha256": "e022386204b6e042b3c55a6c809923849a2f915199bcbf3be72d0b7c8ffa7f83"
+      },
+      "state": "answered",
+      "status": 0
+    },
+    {
+      "arguments": [
+        "--cfg=procmacro2_build_probe",
+        "--edition=2021",
+        "--crate-name=proc_macro2",
+        "--crate-type=lib",
+        "--cap-lints=allow",
+        "--emit=dep-info,metadata",
+        "--out-dir",
+        "$OUT_DIR/probe",
+        "src/probe/proc_macro_span_file.rs",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "input": {
+        "path": "src/probe/proc_macro_span_file.rs",
+        "sha256": "e7fb4cf8852d9d589bfa3321d8d5cdc8cccb45606ec816a6b8a08f73e416b9ce"
+      },
+      "state": "answered",
+      "status": 0
+    }
+  ],
+  "status": 0,
+  "stdout": "cargo:rustc-check-cfg=cfg(fuzzing)\ncargo:rustc-check-cfg=cfg(no_is_available)\ncargo:rustc-check-cfg=cfg(no_literal_byte_character)\ncargo:rustc-check-cfg=cfg(no_literal_c_string)\ncargo:rustc-check-cfg=cfg(no_source_text)\ncargo:rustc-check-cfg=cfg(proc_macro_span)\ncargo:rustc-check-cfg=cfg(proc_macro_span_file)\ncargo:rustc-check-cfg=cfg(proc_macro_span_location)\ncargo:rustc-check-cfg=cfg(procmacro2_backtrace)\ncargo:rustc-check-cfg=cfg(procmacro2_build_probe)\ncargo:rustc-check-cfg=cfg(procmacro2_nightly_testing)\ncargo:rustc-check-cfg=cfg(procmacro2_semver_exempt)\ncargo:rustc-check-cfg=cfg(randomize_layout)\ncargo:rustc-check-cfg=cfg(span_locations)\ncargo:rustc-check-cfg=cfg(super_unstable)\ncargo:rustc-check-cfg=cfg(wrap_proc_macro)\ncargo:rerun-if-changed=src/probe/proc_macro_span.rs\ncargo:rustc-cfg=wrap_proc_macro\ncargo:rerun-if-changed=src/probe/proc_macro_span_location.rs\ncargo:rustc-cfg=proc_macro_span_location\ncargo:rerun-if-changed=src/probe/proc_macro_span_file.rs\ncargo:rustc-cfg=proc_macro_span_file\ncargo:rerun-if-env-changed=RUSTC_BOOTSTRAP\n"
+}

@@ -1,0 +1,22 @@
+whole "/// line doc \"quoted\"\nstruct S; /** block */\n //! inner\nx"
+rebuilt "#[doc = \" line doc \\\"quoted\\\"\"] struct S; #[doc = \" block \"] # !\n[doc = \" inner\"] x"
+punct '#' Alone at=2:5-2:26 Some("/// line doc \"quoted\"") 46..67
+group bracket open=2:5-2:26 Some("/// line doc \"quoted\"") 46..67 close=2:5-2:26 Some("/// line doc \"quoted\"") 46..67 text="[doc = \" line doc \\\"quoted\\\"\"]"
+  ident doc at=2:5-2:26 Some("/// line doc \"quoted\"") 46..67
+  punct '=' Alone at=2:5-2:26 Some("/// line doc \"quoted\"") 46..67
+  literal " line doc \"quoted\"" at=2:5-2:26 Some("/// line doc \"quoted\"") 46..67
+ident struct at=3:5-3:11 Some("struct") 72..78
+ident S at=3:12-3:13 Some("S") 79..80
+punct ';' Alone at=3:13-3:14 Some(";") 80..81
+punct '#' Alone at=4:5-4:17 Some("/** block */") 86..98
+group bracket open=4:5-4:17 Some("/** block */") 86..98 close=4:5-4:17 Some("/** block */") 86..98 text="[doc = \" block \"]"
+  ident doc at=4:5-4:17 Some("/** block */") 86..98
+  punct '=' Alone at=4:5-4:17 Some("/** block */") 86..98
+  literal " block " at=4:5-4:17 Some("/** block */") 86..98
+punct '#' Alone at=5:5-5:14 Some("//! inner") 103..112
+punct '!' Alone at=5:5-5:14 Some("//! inner") 103..112
+group bracket open=5:5-5:14 Some("//! inner") 103..112 close=5:5-5:14 Some("//! inner") 103..112 text="[doc = \" inner\"]"
+  ident doc at=5:5-5:14 Some("//! inner") 103..112
+  punct '=' Alone at=5:5-5:14 Some("//! inner") 103..112
+  literal " inner" at=5:5-5:14 Some("//! inner") 103..112
+ident x at=6:5-6:6 Some("x") 117..118

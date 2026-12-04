@@ -364,6 +364,12 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     return passed == len(cases)
 
 
+def suite_kind(root, stage):
+    """The kind a stage's suite manifest declares; text stages have none."""
+    suite = root / stage / "tests/suite.json"
+    return json.loads(suite.read_text()).get("kind", "text") if suite.is_file() else "text"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", nargs="?")
@@ -388,6 +394,14 @@ def main():
             run_released(ROOT, lambda stage, unit: run_stage(ROOT, stage, [str(Path(args.app).resolve())],
                          jobs=args.jobs, timeout=args.timeout, evidence_root=args.evidence_root, unit=unit))
             return 0
+        if suite_kind(ROOT, args.stage) == "host-tools":
+            # Host-tool suites have their own grader (scripts/grade_host_tools.py).
+            if args.bless or args.unit:
+                parser.error("a host-tools suite has no text references to bless or units to select")
+            import grade_host_tools
+            selection = [argument for path in args.case_paths or [] for argument in ("--case", path)]
+            return grade_host_tools.main(["--app", str(Path(args.app).resolve()), "--jobs",
+                                          str(args.jobs), *selection])
         return 0 if run_stage(ROOT, args.stage, [str(Path(args.app).resolve())],
                              bless=args.bless, jobs=args.jobs, timeout=args.timeout,
                              evidence_root=args.evidence_root, case_paths=args.case_paths,

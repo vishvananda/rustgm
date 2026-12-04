@@ -1,0 +1,25 @@
+whole "a+b c :: d /// doc\ne 'f g!(h) {i} -1"
+rebuilt "a + b c :: d #[doc = \" doc\"] e 'f g! (h) { i } - 1"
+ident a at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct '+' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident b at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident c at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct ':' Joint at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct ':' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident d at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct '#' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+group bracket open=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 close=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 text="[doc = \" doc\"]"
+  ident doc at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+  punct '=' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+  literal " doc" at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident e at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct '\'' Joint at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident f at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+ident g at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct '!' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+group paren open=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 close=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 text="(h)"
+  ident h at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+group brace open=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 close=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85 text="{ i }"
+  ident i at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+punct '-' Alone at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85
+literal 1 at=1:19-1:86 Some("introspect::describe_str!(\"a+b c :: d /// doc\\n e 'f g!(h) {i} -1\")") 18..85

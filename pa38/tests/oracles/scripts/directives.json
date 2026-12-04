@@ -1,0 +1,9 @@
+{
+  "files": {
+    "nested/text.txt": "bd279ecd164ad41b9fa74edb0ffb14c28d6edb1792c717dc0bfae9c2bcbed764",
+    "values.rs": "bc01b9feb694e0baa9813e8f8013e09ed87e6258cbdc9b29c45ee7b2177d1b74"
+  },
+  "probes": [],
+  "status": 0,
+  "stdout": "cargo::rerun-if-changed=build.rs\ncargo::rerun-if-env-changed=DIRECTIVE_INPUT\ncargo::rustc-check-cfg=cfg(directive_mode)\ncargo::rustc-check-cfg=cfg(directive_value, values(\"seven\"))\ncargo::rustc-cfg=directive_mode\ncargo::rustc-cfg=directive_value=\"seven\"\ncargo::rustc-env=DIRECTIVE_TAG=tagged\ncargo::rustc-env=DIRECTIVE_FEATURES=EXTRA\ncargo::rustc-env=DIRECTIVE_TARGET=x86_64-unknown-linux-gnu\ncargo::warning=directives ran in directives\n"
+}

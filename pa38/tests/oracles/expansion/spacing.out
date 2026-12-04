@@ -1,0 +1,33 @@
+whole "a+b a + b a+=b -> :: ..= ... x.0 #[a] #!c $d"
+rebuilt "a + b a + b a += b -> :: ..= ... x.0 #[a] #! c $d"
+ident a at=1:41-1:42 Some("a") 40..41
+punct '+' Alone at=1:42-1:43 Some("+") 41..42
+ident b at=1:43-1:44 Some("b") 42..43
+ident a at=1:45-1:46 Some("a") 44..45
+punct '+' Alone at=1:47-1:48 Some("+") 46..47
+ident b at=1:49-1:50 Some("b") 48..49
+ident a at=1:51-1:52 Some("a") 50..51
+punct '+' Joint at=1:52-1:53 Some("+") 51..52
+punct '=' Alone at=1:53-1:54 Some("=") 52..53
+ident b at=1:54-1:55 Some("b") 53..54
+punct '-' Joint at=1:56-1:57 Some("-") 55..56
+punct '>' Alone at=1:57-1:58 Some(">") 56..57
+punct ':' Joint at=1:59-1:60 Some(":") 58..59
+punct ':' Alone at=1:60-1:61 Some(":") 59..60
+punct '.' Joint at=1:62-1:63 Some(".") 61..62
+punct '.' Joint at=1:63-1:64 Some(".") 62..63
+punct '=' Alone at=1:64-1:65 Some("=") 63..64
+punct '.' Joint at=1:66-1:67 Some(".") 65..66
+punct '.' Joint at=1:67-1:68 Some(".") 66..67
+punct '.' Alone at=1:68-1:69 Some(".") 67..68
+ident x at=1:70-1:71 Some("x") 69..70
+punct '.' Alone at=1:71-1:72 Some(".") 70..71
+literal 0 at=1:72-1:73 Some("0") 71..72
+punct '#' Alone at=1:74-1:75 Some("#") 73..74
+group bracket open=1:75-1:76 Some("[") 74..75 close=1:77-1:78 Some("]") 76..77 text="[a]"
+  ident a at=1:76-1:77 Some("a") 75..76
+punct '#' Joint at=1:79-1:80 Some("#") 78..79
+punct '!' Alone at=1:80-1:81 Some("!") 79..80
+ident c at=1:81-1:82 Some("c") 80..81
+punct '$' Alone at=1:83-1:84 Some("$") 82..83
+ident d at=1:84-1:85 Some("d") 83..84

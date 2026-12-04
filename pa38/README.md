@@ -1,7 +1,5 @@
 # RustGM Programming Assignment 38 — Host tools and procedural macros
 
-The graded suite for this assignment is pending.
-
 Compile the build-time tools of a crate graph with your own compiler and run
 them. [PA34](../pa34/README.md) ran build scripts compiled by the pinned host
 toolchain; from this assignment on, the pinned rustc is only a reference
@@ -77,5 +75,26 @@ describes [procedural macros](../doc/rust-reference/src/procedural-macros.md).
   - failure diagnostics
 - **Native runs:** build and run target programs that use the generated syntax.
 
-[PA39](../pa39/README.md) adds derive and attribute expansion on top of this
-host boundary.
+## Grading
+
+Run `make test` here, or `make test-host-tools` at the root. The suite is
+[outcomes.json](tests/outcomes.json), declared before any reference existed;
+[tests/README.md](tests/README.md) describes its families. The pinned rustc's
+results are recorded under `tests/oracles/`, with their hashes in
+`tests/oracles.json`. The grader builds every host tool with your compiler and
+caches it by identity under `obj/host-tools`.
+
+- **Scripts:** each build script's status, directives, generated files and
+  compiler probes equal those of the rustc-built script. PA34's driver then
+  replays its suite with the script your compiler built.
+- **Macros:** each macro crate builds into a host, over original crates that
+  the scripts your compiler built have configured.
+- **Expansions:** each case's `OUT` constant, read from the crate expansion
+  view, equals what the rustc-built program prints. Each failure case fails
+  with status 1 and names its cause.
+- **Programs:** native programs print what the rustc-built programs print.
+- **Identity and scaling:** a host's key follows its compiler, plan and
+  sources, and a macro's cost grows linearly with its input.
+
+Attribute and derive entries must fail with a diagnostic, never vanish.
+[PA39](../pa39/README.md) applies them on top of this host boundary.

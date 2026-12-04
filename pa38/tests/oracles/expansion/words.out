@@ -1,0 +1,12 @@
+whole "'a 'static r#type _ self Self r#fn x_"
+rebuilt "'a 'static r#type _ self Self r#fn x_"
+punct '\'' Joint at=1:41-1:43 Some("'a") 40..42
+ident a at=1:41-1:43 Some("'a") 40..42
+punct '\'' Joint at=1:44-1:51 Some("'static") 43..50
+ident static at=1:44-1:51 Some("'static") 43..50
+ident r#type at=1:52-1:58 Some("r#type") 51..57
+ident _ at=1:59-1:60 Some("_") 58..59
+ident self at=1:61-1:65 Some("self") 60..64
+ident Self at=1:66-1:70 Some("Self") 65..69
+ident r#fn at=1:71-1:75 Some("r#fn") 70..74
+ident x_ at=1:76-1:78 Some("x_") 75..77

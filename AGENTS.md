@@ -184,7 +184,9 @@ Where it conflicts with an older rule, it wins.
   scan for commands with scattered outputs. Scoped cleanup preserves pins,
   caches, symlink protections, the reserve and the exclusive lock.
 - Use `make tidy` between work batches; `make tidy-build` also removes the
-  rebuildable Cargo cache. Cleanup refuses active compiler/test executables and
+  rebuildable Cargo cache and the host-tool cache `obj/host-tools`, whose
+  entries are keyed by compiler hash and accumulate with every rebuild.
+  Cleanup refuses active compiler/test executables and
   shares an exclusive lock with wrapped commands. Do not run cleanup during
   measurements, and do not modify another checkout's outputs.
 - Use `make tidy-archive` periodically to compact inactive PID-named scratch

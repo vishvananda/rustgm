@@ -1,4 +1,5 @@
 """The student export selects consecutive assignments directly without renumbering."""
+import ast
 from pathlib import Path
 import sys
 import unittest
@@ -8,6 +9,23 @@ from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, selec
                                 self_hosting_files, student_stage)
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+
+
+def imported_scripts(*names):
+    """The repository scripts that `names` import, transitively."""
+    seen, pending = set(), list(names)
+    while pending:
+        name = pending.pop()
+        path = SCRIPTS / f"{name}.py"
+        if name in seen or not path.is_file():
+            continue
+        seen.add(name)
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.Import):
+                pending += [alias.name.split(".")[0] for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                pending.append(node.module.split(".")[0])
+    return {f"scripts/{name}.py" for name in seen}
 
 
 class ExportAssignments(unittest.TestCase):
@@ -46,6 +64,10 @@ class ExportAssignments(unittest.TestCase):
             self_hosting_files("pa37"),
             {"pa37/README.md", "pa37/Makefile", "pa37/tests/suite.json"},
         )
+
+    def test_every_workload_grader_and_its_imports_are_public(self):
+        graders = ("grade_consumers", "grade_pa34_driver", "pa37_self_host", "grade_host_tools")
+        self.assertEqual(imported_scripts(*graders) - PUBLIC_FILES, set())
 
     def test_hosted_configuration_inputs_are_exported(self):
         root = SCRIPTS.parent

@@ -1,0 +1,7 @@
+joined Some("1:38-2:9 Some(\"first + middle\\n    last\") 37..60")
+start 1:38-1:38 Some("") 37..37
+end 2:9-2:9 Some("") 60..60
+resolved 1:38-1:43 Some("first") 37..42
+located 2:5-2:9 Some("last") 56..60
+file "tests/expansion/spans.rs" true
+call 1:19-2:10 Some("introspect::spans!(first + middle\n    last)") 18..61

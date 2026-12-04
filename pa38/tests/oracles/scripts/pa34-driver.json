@@ -1,0 +1,8 @@
+{
+  "files": {
+    "generated.rs": "42073868fc31811111977052115de23cb859f99f9fd8a83cf71ae0b31c3dd321"
+  },
+  "probes": [],
+  "status": 0,
+  "stdout": "cargo::rustc-cfg=generated_mode\ncargo::rustc-env=PA34_TAG=build_ok\n"
+}

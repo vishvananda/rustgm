@@ -68,7 +68,7 @@ def validate(root=ROOT, stages=None):
             if "suite_manifest" in unit:
                 suite = json.loads(checked_path(root, unit["suite_manifest"]).read_text())
                 if (suite.get("schema") != 1 or suite.get("stage") != unit["owner"]
-                        or suite.get("kind") not in ("consumers", "self-hosting")):
+                        or suite.get("kind") not in ("consumers", "self-hosting", "host-tools")):
                     raise ValueError(f"released workload suite manifest is malformed: {key}")
             else:
                 manifest = json.loads(checked_path(root, unit["manifest"]).read_text())
