@@ -135,6 +135,7 @@ mod size_evidence_tests;
 #[path = "../../../../tests/invariants/size_readiness.rs"]
 mod size_tests;
 mod sized_obligations;
+mod sole_headers;
 mod suspension;
 #[cfg(test)]
 #[path = "../../../../tests/invariants/universal_inference.rs"]

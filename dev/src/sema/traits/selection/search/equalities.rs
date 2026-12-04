@@ -1,5 +1,6 @@
 //! Associated equality premises retain normalization proof and explicit callable equations.
 use super::normalization::{Normalization, Purpose};
+use super::sole_headers::Member;
 use super::{Action, Decision, Declarations, Frame, Node, Search, Source, inference};
 use crate::types::{TypeId, infer};
 
@@ -24,7 +25,21 @@ impl Search<'_> {
             .resolved(&mut facts.types, frame.goal.subject())
         {
             Ok(ty) => ty,
-            Err(infer::Error::Unresolved) => return self.infer_callable_equality(facts, frame),
+            Err(infer::Error::Unresolved) => match self.infer_member_equality(facts, frame)? {
+                Member::Undecided => return self.infer_callable_equality(facts, frame),
+                Member::Absent => return Ok(Action::Complete(Decision::Absent)),
+                Member::Inferred => match frame
+                    .inputs
+                    .context
+                    .resolved(&mut facts.types, frame.goal.subject())
+                {
+                    Ok(ty) => ty,
+                    Err(infer::Error::Unresolved) => {
+                        return Ok(Action::Complete(Decision::Deferred));
+                    }
+                    Err(error) => return Err(inference(error)),
+                },
+            },
             Err(error) => return Err(inference(error)),
         };
         let result = frame

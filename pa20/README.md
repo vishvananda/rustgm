@@ -43,7 +43,11 @@ method contracts and demanded bodies. Preserve declaration-time formation and
 lifetime obligations even if the resulting type no longer mentions their inputs.
 Keep retained declaration field types available for variance while layout consumes
 normalized storage. Associated equality is not injective: equal output types do
-not establish equality of Self or any trait argument.
+not establish equality of Self or any trait argument. An associated equality
+whose subject still holds inference variables, such as `<E<?X> as It>::Item ==
+u16` from a blanket implementation's condition, infers them through the member
+of the only implementation header that can match that subject; ambiguous headers
+and a differing member still reject (`tests/spec/projections/member-inference/`).
 
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same
