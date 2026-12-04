@@ -3,6 +3,7 @@ use super::graph::{Graph, quantified_value};
 use super::{Bound, Checker, Error, NodeKey, Pending, Predicate, RegionId, regions};
 use crate::support::hash::HashSet;
 use crate::types::{
+    Kind,
     parameters::clauses::{Clause, Quantifier},
     substitute,
 };
@@ -38,6 +39,7 @@ impl Checker<'_> {
         let mut regions = Vec::new();
         let mut seen = HashSet::default();
         let mut autos = 0_u8;
+        let mut results = Vec::new();
         while let Some(visit) = graph
             .next(&mut self.facts)
             .map_err(|e| self.error(key, e))?
@@ -60,11 +62,31 @@ impl Checker<'_> {
                         regions.push(region);
                     }
                 }
+                if let Bound::ProjectionEqual(result) = predicate.bound
+                    && let Some(Kind::Projection(application)) = self.facts.types.kind(predicate.ty)
+                    && application.subject == visit.predicate.ty
+                {
+                    results.push(result);
+                }
             }
         }
         self.facts
             .types
             .declare_dynamic_outlives(item, arguments, &regions)
+            .map_err(|e| self.error(key, e))?;
+        let mut lowered = Vec::with_capacity(results.len());
+        for result in results {
+            match substitute::Bound::lower(1).apply(&mut self.facts.types, result) {
+                Ok(result) => lowered.push(result),
+                // A result naming the binding's own quantified lifetimes is not
+                // written in the template's slots and adds no requirement.
+                Err("cannot lower a captured local lifetime") => {}
+                Err(error) => return Err(self.error(key, error)),
+            }
+        }
+        self.facts
+            .types
+            .declare_dynamic_bindings(item, arguments, &lowered)
             .map_err(|e| self.error(key, e))?;
         self.facts
             .types

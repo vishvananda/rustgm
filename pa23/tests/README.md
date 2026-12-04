@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 420 course-authored LowIR fixtures: 274 accept and 146 reject.
+The manifest owns 429 course-authored LowIR fixtures: 280 accept and 149 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 89 native execution controls and 185 explicit
+oracles. Accepted inputs include 95 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -13,8 +13,8 @@ claiming to execute those bodies.
 | members | 49 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 147 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
-| dispatch | 44 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 20 | Container defaults, object extents and erased referent obligations |
+| dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
+| lifetimes | 26 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
@@ -45,6 +45,16 @@ See the handout and `docs/pa23-release.md` for the contract and release checks.
 The quantified outer-result conversion independently executes through both compilers.
 Its associated result keeps the caller lifetime outside the object quantifier;
 source qualification is shared with `dev/tests/captured_dispatch/quantifiers.rs`.
+
+`lifetimes/supertrait-bindings/` checks the bounds an object takes from its
+principal's elaborated supertrait bindings. With `trait Tr<'a, T: 'a>:
+It<Item = &'a T>`, `dyn Tr<'a, T>` implies `T: 'a` in a signature, through a
+nested supertrait and nested result as well, and requires it where the type is
+written. A result `&'a &'b u8` implies `'b: 'a`. A binding whose result names no
+reference implies nothing, and the trait's own bounds are never implied. RustGM
+rejected the first shape, from syn's `punctuated::Iter`, until PA39. Its
+outcomes were declared, and rustc 1.98.0 confirmed them, before any RustGM run
+of these bytes; the three accepted cases execute.
 
 `object-projected-field.rs` and `object-projected-drop-field.rs` convert a
 value whose field is the projection `<R<'a> as It>::Item` to an object. The

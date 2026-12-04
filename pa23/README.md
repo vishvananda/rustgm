@@ -15,6 +15,11 @@ existing LowIR backend contract.
   marker-only objects and aliases. Distinguish user traits from builtin markers
   by resolved identity. Retain the binding time of defaulted object lifetimes,
   including defaults supplied by container parameters and supertraits.
+  An object also keeps the equalities that its principal's supertraits bind
+  for `Self`. Their results' outlives requirements are the object's own:
+  required where its type is written and implied by a signature that names it.
+  The trait's own where-clauses are neither; see
+  `tests/spec/lifetimes/supertrait-bindings/`.
 - Check dyn compatibility before forming an object. Reject incompatible
   supertraits, associated constants, unrestricted generic methods, required
   generic associated types and forbidden uses of `Self`. Respect `Self: Sized`

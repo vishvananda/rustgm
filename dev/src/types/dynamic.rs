@@ -1,9 +1,11 @@
 //! Object bound shapes separate declaration identities from substitutable inputs.
 mod guarantees;
+mod principal_bindings;
 mod promises;
 use super::{GenericArgs, ItemId, Store, arguments::Argument, auto_traits::AutoTrait};
 use crate::support::hash::HashMap;
 use crate::support::intern_slice::Slices;
+pub(crate) use principal_bindings::BindingBound;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ShapeId(pub u32);
@@ -45,6 +47,7 @@ pub(super) struct Storage {
     autos: Slices<AutoTrait>,
     inherited_autos: HashMap<ItemId, u8>,
     outlives: HashMap<ItemId, Box<[guarantees::Promise]>>,
+    binding_bounds: HashMap<ItemId, Box<[principal_bindings::Requirement]>>,
 }
 
 impl Store {

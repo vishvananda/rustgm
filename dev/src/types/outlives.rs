@@ -343,6 +343,7 @@ impl Scan<'_> {
                             self.record(pair)?;
                         }
                     }
+                    self.binding_bounds(types, ty, depth, demand)?;
                 }
                 Kind::Adt(item, arguments) if arguments != GenericArgs::EMPTY => {
                     self.budget.push(
@@ -371,6 +372,36 @@ impl Scan<'_> {
                 _ => {}
             }
             children(types, ty, depth, &mut self.work, &mut self.budget)?;
+        }
+        Ok(())
+    }
+
+    /// An object's type keeps its principal's elaborated supertrait bindings,
+    /// so their results' requirements are the object's own.
+    fn binding_bounds(
+        &mut self,
+        types: &Store,
+        ty: TypeId,
+        depth: u16,
+        demand: &mut impl requirements::Demand,
+    ) -> Result<(), &'static str> {
+        let nested = depth
+            .checked_add(1)
+            .ok_or("object binding depth overflow")?;
+        for requirement in types.dynamic_binding_bounds(ty, depth)? {
+            self.budget.charge()?;
+            match requirement? {
+                Some(super::dynamic::BindingBound::Regions(pair)) => self.record(pair)?,
+                Some(super::dynamic::BindingBound::Type(referent, shorter)) => demand.require(
+                    self,
+                    types,
+                    referent,
+                    shorter,
+                    nested,
+                    ComponentKind::Outlives,
+                )?,
+                None => {}
+            }
         }
         Ok(())
     }

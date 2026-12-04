@@ -6,7 +6,7 @@ use super::{ItemId, Store};
 use crate::support::hash::HashMap;
 use crate::types::{GenericArgs, Kind, RegionId, TypeId, arguments::Argument};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Promise {
     Static,
     Argument(usize),
