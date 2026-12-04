@@ -54,10 +54,8 @@ pub struct Config {
     /// A procedural-macro crate: `cfg(proc_macro)` holds and its root declares
     /// the entries of a host executable.
     proc_macro: bool,
-    /// Environment variables declared for this crate alone, as Cargo sets a
-    /// build script's `rustc-env` and `OUT_DIR` for its own crate's compile.
-    variables: Vec<(String, String)>,
-    /// Additional crate roots and their cfg options stay out of line.
+    /// Additional crate roots and their cfg options stay out of line, as does
+    /// a crate scope's own environment.
     crates: Option<Box<GuestScopes>>,
 }
 
@@ -67,6 +65,10 @@ struct GuestScopes {
     scopes: Vec<(String, Config)>,
     /// The procedural-macro crates the session names, in host order.
     procedural: Vec<super::procedural::Extern>,
+    /// Environment variables declared for this scope's crate alone, as Cargo
+    /// sets a build script's `rustc-env` and `OUT_DIR` for its own crate's
+    /// compile. Only a few sysroot crates have any.
+    variables: Vec<(String, String)>,
 }
 
 impl Config {
@@ -106,17 +108,20 @@ impl Config {
     /// Declare `name` for this scope's crate; a later declaration replaces an
     /// earlier one, as a later `rustc-env` directive does.
     pub fn set_variable(&mut self, name: &str, value: &str) {
-        if let Some(seen) = self.variables.iter_mut().find(|(seen, _)| seen == name) {
+        let variables = &mut self.crates.get_or_insert_with(Box::default).variables;
+        if let Some(seen) = variables.iter_mut().find(|(seen, _)| seen == name) {
             value.clone_into(&mut seen.1);
         } else {
-            self.variables.push((name.to_owned(), value.to_owned()));
+            variables.push((name.to_owned(), value.to_owned()));
         }
     }
     /// A variable declared for this scope's crate. `env!` reads it before the
     /// session's environment.
     #[must_use]
     pub fn variable(&self, name: &str) -> Option<&str> {
-        self.variables
+        self.crates
+            .as_deref()?
+            .variables
             .iter()
             .find(|(seen, _)| seen == name)
             .map(|(_, value)| value.as_str())

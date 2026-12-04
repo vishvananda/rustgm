@@ -34,7 +34,9 @@ fn transcribe(rules: &str, source: &str) -> Result<(Vec<String>, usize), String>
             }
             Piece::Integer { value, .. } => value.to_string(),
             Piece::Identifier { name, .. } => names.get(name).to_owned(),
-            Piece::Substituted { token, .. } => {
+            Piece::Substituted { capture, .. } => {
+                let token = transcribe::substituted(&matched, &input, source, capture)
+                    .map_err(|e| format!("{e:?}"))?;
                 source[token.start as usize..token.end as usize].to_owned()
             }
             Piece::Opaque { capture, .. } => format!("opaque{}", capture.0),

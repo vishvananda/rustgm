@@ -234,7 +234,9 @@ fn observe_layouts() {
     assert_eq!(size_of::<Package>(), 256);
     // Inline import work adds one lineage pointer and nine usize counters,
     // plus the lineage ledger's admitted-byte grant (census batch 3).
-    assert_eq!(size_of::<Report>(), 3104);
+    // Procedural-macro crates add two vectors: entry attributes and crate
+    // names.
+    assert_eq!(size_of::<Report>(), 3152);
     assert_eq!(size_of::<crate::sema::associated::OwnerKind>(), 20);
     assert_eq!(size_of::<crate::sema::associated::Owner>(), 32);
     assert_eq!(size_of::<crate::body::ir::Body>(), 456);

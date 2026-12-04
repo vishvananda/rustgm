@@ -81,6 +81,9 @@ pub struct Guests {
     members: Vec<Member>,
     files: Vec<CrateSlot>,
     roots: Vec<Root>,
+    /// The procedural-macro crates the final guest names, by alias, bound in
+    /// its extern prelude when it is entered.
+    procedural_roots: Vec<(NameId, DefId)>,
 }
 impl Guests {
     /// Begin a guest session over the loaded host root.
@@ -93,6 +96,7 @@ impl Guests {
             members: Vec::new(),
             files: vec![CrateSlot::HOST],
             roots: Vec::new(),
+            procedural_roots: Vec::new(),
         };
         let name = guests.name(&mut package.names, &host)?;
         let macro_root = guests.macro_root(&mut package.names)?;
@@ -224,6 +228,31 @@ impl Package {
     pub(crate) fn entered_guest(&self, module: ModuleId) -> Option<&Root> {
         let slot = self.modules.get(module.0 as usize)?.krate.guest()?;
         self.guest_state()?.roots.get(slot)
+    }
+    /// The procedural-macro crates the final guest names, by alias.
+    pub(super) fn procedural_roots(&self) -> &[(NameId, DefId)] {
+        self.guest_state()
+            .map_or(&[], |guests| guests.procedural_roots.as_slice())
+    }
+    /// Name procedural-macro crate `root` as `alias` in the final guest's
+    /// extern prelude; an alias names one crate.
+    pub(super) fn add_procedural_root(
+        &mut self,
+        alias: NameId,
+        root: DefId,
+    ) -> Result<(), &'static str> {
+        let guests = self
+            .guest_state_mut()
+            .ok_or("procedural-macro crates of a guest session need its guests")?;
+        if guests
+            .procedural_roots
+            .iter()
+            .any(|&(name, _)| name == alias)
+        {
+            return Err("two procedural-macro crates share one alias");
+        }
+        guests.procedural_roots.push((alias, root));
+        Ok(())
     }
     fn guest_definition(&self, guest: usize) -> Option<DefId> {
         self.guest_state()?
@@ -614,7 +643,7 @@ impl Resolver<'_> {
                 .map_err(|message| Error::at(file, 0, message))?;
         }
         if slot.0 as usize + 1 == self.package.crate_members().len() {
-            for &(alias, target) in &self.facts.procedural_roots {
+            for &(alias, target) in self.package.procedural_roots() {
                 self.facts
                     .bindings
                     .insert_key(

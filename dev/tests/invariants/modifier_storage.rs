@@ -160,11 +160,15 @@ fn cold_storage_and_enclosing_layouts() -> TestResult {
     assert_eq!(size_of::<crate::resolve::lint_policy::Policy>(), 268);
     // One cold lineage pointer and its nine-counter budget belong to import
     // Work, and the lineage ledger's admitted-byte grant (census batch 3).
-    assert_eq!(size_of::<Report>(), 3104);
+    // Procedural-macro crates add two vectors: entry attributes and crate
+    // names.
+    assert_eq!(size_of::<Report>(), 3152);
     // The engine's import Work holds the same lineage grant, and the engine
     // records each `#[global_allocator]`/`#[alloc_error_handler]` expansion
-    // until its kept item's outputs are attached (24).
-    assert_eq!(size_of::<Engine<'_, NoFiles>>(), 4176);
+    // until its kept item's outputs are attached (24). Procedural-macro
+    // calls add the entry candidates, the span table, the substitution sites
+    // and a pending `from_str` lex error (104).
+    assert_eq!(size_of::<Engine<'_, NoFiles>>(), 4280);
     assert_eq!(size_of::<crate::resolve::expansion::Body>(), 96);
     assert_eq!(size_of::<crate::resolve::expansion::Definition>(), 136);
     // The boxed error record also holds the unprojected position it was raised

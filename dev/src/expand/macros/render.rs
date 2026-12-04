@@ -54,8 +54,15 @@ pub fn write_report(source: &str, report: &Report, output: &mut impl Write) -> i
                 Piece::Token { token, origin } => {
                     write_token(output, *token, *origin, (source, input_source))?;
                 }
-                Piece::Substituted { token, .. } => {
-                    write_token(output, *token, Origin::Invocation, (source, input_source))?;
+                Piece::Substituted { capture, .. } => {
+                    let token = super::transcribe::substituted(
+                        &invocation.matched,
+                        &invocation.input,
+                        input_source,
+                        *capture,
+                    )
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?;
+                    write_token(output, token, Origin::Invocation, (source, input_source))?;
                 }
                 Piece::Opaque { capture, .. } => writeln!(output, "opaque {}", capture.0)?,
                 Piece::Identifier { name, .. } => {

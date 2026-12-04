@@ -5,7 +5,7 @@ use super::macros::{
     capture::CaptureId,
     input::Input,
     matcher::Matched,
-    transcribe::{Origin as PieceOrigin, Piece, Transcription},
+    transcribe::{Origin as PieceOrigin, Piece, Transcription, substituted},
 };
 use super::marks::{ExpansionId, SyntaxContextId};
 use crate::{
@@ -130,7 +130,8 @@ impl Stream {
                 Piece::Token { token, origin } => {
                     output.copy_token(token, origin, environment, &mut contexts)?;
                 }
-                Piece::Substituted { token, site } => {
+                Piece::Substituted { capture, site } => {
+                    let token = substituted(matched, input, environment.invocation.text, capture)?;
                     let generated = output.copy_token(
                         token,
                         PieceOrigin::Invocation,

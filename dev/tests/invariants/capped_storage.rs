@@ -32,8 +32,9 @@ fn caps_preserve_retained_attribute_debt_and_compact_records() -> Result {
     // Amended: one pointer to the cfg scopes of bring-up guest crates.
     assert_eq!(size_of::<Config>(), 104);
     assert_eq!(size_of::<crate::resolve::package::Package>(), 256);
-    // The lineage ledger's admitted-byte grant (census batch 3).
-    assert_eq!(size_of::<crate::resolve::expansion::Report>(), 3104);
+    // The lineage ledger's admitted-byte grant (census batch 3). Procedural-
+    // macro crates add two vectors: entry attributes and crate names.
+    assert_eq!(size_of::<crate::resolve::expansion::Report>(), 3152);
     // Amended: both ledgers record their admitted-source grant.
     assert_eq!(size_of::<Producer>(), 384);
     assert_eq!(size_of::<Owner>(), 160);

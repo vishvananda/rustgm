@@ -66,18 +66,12 @@ impl super::index::Resolver<'_> {
             .names
             .intern(alias)
             .map_err(|message| Error::at(FileId(0), 0, message))?;
-        if self
-            .facts
-            .procedural_roots
-            .iter()
-            .any(|&(name, _)| name == alias)
-        {
-            return Err(error("two procedural-macro crates share one alias"));
-        }
         // A whole-graph session's final guest is the crate the macros serve;
         // its extern prelude is built when it is entered.
         if self.package.has_guests() {
-            self.facts.procedural_roots.push((alias, root));
+            self.package
+                .add_procedural_root(alias, root)
+                .map_err(error)?;
             return Ok(entries);
         }
         let external = if let Some(scope) = self.facts.extern_scope {

@@ -38,8 +38,10 @@ pub enum Piece {
     /// A capture's only token, copied from the invocation, that rustc gives
     /// a procedural macro as a delimiter-free group spanning `site`, the
     /// `$name` in the definition: a lifetime, or a fragment forwarded whole.
+    /// Consumers read the token again with [`substituted`], which keeps every
+    /// piece as small as a definition token.
     Substituted {
-        token: Token,
+        capture: CaptureId,
         site: Span,
     },
     /// Definition-site crate identity is attached by the expansion session.
@@ -76,6 +78,25 @@ struct Writer<'a> {
     indices: Vec<PathIndex>,
     cardinalities: Option<Box<Cardinalities>>,
     output: Transcription,
+}
+/// The only token of capture `id`, which a [`Piece::Substituted`] stands for,
+/// read from the invocation `source` that the transcription read.
+/// # Errors
+/// Rejects a capture identity or position that names no token.
+pub fn substituted(
+    matched: &Matched,
+    input: &Input,
+    source: &str,
+    id: CaptureId,
+) -> Result<Token, LexError> {
+    let capture = matched
+        .captures
+        .values
+        .get(id.0 as usize)
+        .ok_or_else(|| error(0, "invalid substituted capture identity"))?;
+    input
+        .token(source, capture.start)?
+        .ok_or_else(|| error(0, "substituted capture has no token"))
 }
 /// # Errors
 /// Reports repetition cardinality/depth errors, corrupt capture facts and output limits.
@@ -289,7 +310,9 @@ impl Writer<'_> {
             position = self.input.advance(self.source, position)?;
             if grouped && first && position == end {
                 self.tick(token.start)?;
-                self.output.pieces.push(Piece::Substituted { token, site });
+                self.output
+                    .pieces
+                    .push(Piece::Substituted { capture: id, site });
             } else {
                 self.token(token, Origin::Invocation)?;
             }

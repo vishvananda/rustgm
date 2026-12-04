@@ -46,7 +46,9 @@ fn complete_module_costs_prepay_sort_forest_transactions_and_enclosing_layouts()
     assert_eq!(size_of::<crate::resolve::package::Package>(), 256);
     // Inline import work adds one lineage pointer and nine usize counters,
     // plus the lineage ledger's admitted-byte grant (census batch 3).
-    assert_eq!(size_of::<crate::resolve::expansion::Report>(), 3104);
+    // Procedural-macro crates add two vectors: entry attributes and crate
+    // names.
+    assert_eq!(size_of::<crate::resolve::expansion::Report>(), 3152);
     assert_eq!(size_of::<s::TraitFlags>(), 2);
     println!(
         "v2 layouts ValidatedRows={} Payload={} Interface={} Columns={} SourceRows={} ModuleColumns={} ModuleRows={} Binding={} Domain={} ForestFrame={} Attributes={}",
