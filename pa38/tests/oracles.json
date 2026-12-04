@@ -22,7 +22,7 @@
     "tests/oracles/expansion/words.out": "766746836753692a0c6e2b2066efe37209d04959cbaf2ce2a2b3f449abaf668b",
     "tests/oracles/native/counter.stdout": "9a0520b187c3bb0e0bc0a7e00f7151114276d10eef40c197a1dae2c02cdf9429",
     "tests/oracles/native/course.stdout": "2851483c48673c0d8a55bf496d896412c454aec88cb83646737039b111a296b9",
-    "tests/oracles/native/generated.stdout": "b69fa248d9612fb5793e3419b5f54ebb975e292beacf3702ebf789ddda8ca4c1",
+    "tests/oracles/native/generated.stdout": "fe15b075858696dd88bb5555b02a62dbe9f92b100e1590b8081e6aaced045804",
     "tests/oracles/native/hygiene.stdout": "13b9194407c834c4e685a13f684d74d084fbfe4b5c2dce83d918a31b26c46401",
     "tests/oracles/native/introspection.stdout": "2b2ebafebef9fa44773d24659340e7f57d801bc9578af1ad36b3498c9e8da259",
     "tests/oracles/scripts/directives.json": "735b3798d9a2c904b72c9cd1b751866824ce9f96559b372c6ccef808bf379065",

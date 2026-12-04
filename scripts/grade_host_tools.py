@@ -29,12 +29,14 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import backend  # noqa: E402
 from resource_runner import quiet_crash_reports  # noqa: E402
+import build_environment  # noqa: E402
 import build_self_hosting as whole  # noqa: E402
 import grade_pa34_driver  # noqa: E402
 import host_tools  # noqa: E402
@@ -100,19 +102,39 @@ def package_dir(entry):
     return (STAGE / entry['package']).resolve(strict=True)
 
 
+def package_environment(entry, package):
+    """Cargo's package environment for a crate's compiles and its script run: an
+    original crate's from its manifest; a fixture package, which has none,
+    declares its folder's name and version 0.0.0."""
+    if 'crate' in entry:
+        identity = re.fullmatch(r'(.+?)-(\d+\.\d+\.\d+.*)', package.name)
+        if identity is None:
+            raise ValueError(f'crate folder {package.name} lacks its version')
+        return build_environment.package_environment(
+            SimpleNamespace(root=package, name=identity[1], version=identity[2]))
+    environment = {'CARGO_MANIFEST_DIR': str(package), 'CARGO_PKG_NAME': package.name,
+                   'CARGO_PKG_VERSION': '0.0.0', 'CARGO_PKG_AUTHORS': ''}
+    for key, value in (('MAJOR', '0'), ('MINOR', '0'), ('PATCH', '0'), ('PRE', '')):
+        environment['CARGO_PKG_VERSION_' + key] = value
+    return environment
+
+
+def crate_environment(entry, package, name):
+    """The environment Cargo gives one crate's compile."""
+    return {**package_environment(entry, package), 'CARGO_CRATE_NAME': name}
+
+
 def feature_cfgs(features):
     return [f'feature="{feature}"' for feature in features]
 
 
 def script_environment(entry, package, out_dir, log, compiler):
     """PA34's declared environment for one script run."""
-    name, _, version = package.name.rpartition('-') if 'crate' in entry else (package.name, '', '0.0.0')
     environment = {
         'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'OUT_DIR': str(out_dir),
         'TARGET': TARGET, 'HOST': TARGET, 'NUM_JOBS': '1', 'OPT_LEVEL': '0',
         'DEBUG': 'false', 'PROFILE': 'debug', 'CARGO_ENCODED_RUSTFLAGS': '',
-        'CARGO_PKG_NAME': name, 'CARGO_PKG_VERSION': version or '0.0.0',
-        'CARGO_MANIFEST_DIR': str(package), 'CARGO_CFG_TARGET_OS': 'linux',
+        **package_environment(entry, package), 'CARGO_CFG_TARGET_OS': 'linux',
         'CARGO_CFG_TARGET_ARCH': 'x86_64', 'CARGO_CFG_TARGET_POINTER_WIDTH': '64',
         'CARGO_CFG_TARGET_ENDIAN': 'little', 'CARGO_CFG_TARGET_FAMILY': 'unix',
         'CARGO_CFG_UNIX': '', 'CARGO_CFG_PANIC': 'abort',
@@ -289,20 +311,19 @@ class Grader:
         library = self.outcomes['libraries'][name]
         package = package_dir(library)
         cfg = feature_cfgs(library['features'])
-        environment = {}
+        environment = crate_environment(library, package, name)
         if library.get('script'):
             observed = self.scripts.get(library['script'])
             if observed is None:
                 raise ValueError(f"library {name} lacks its script {library['script']}")
-            cfgs, environment = directives(observed['stdout'])
+            cfgs, variables = directives(observed['stdout'])
             cfg += cfgs
+            environment.update(variables)
             environment['OUT_DIR'] = str(generated_store(observed['out_dir']))
         root = Path(library['root'])
         folder = f'crates/{name}/{root.parent.as_posix()}'
         guest = {'name': name, 'edition': library['edition'],
-                 'path': f'crates/{name}/{root.as_posix()}', 'cfg': cfg}
-        if environment:
-            guest['env'] = environment
+                 'path': f'crates/{name}/{root.as_posix()}', 'cfg': cfg, 'env': environment}
         return guest, {folder: package / root.parent}
 
     def libraries(self, names):
@@ -328,7 +349,7 @@ class Grader:
         package = (STAGE / macro['package']).resolve(strict=True)
         graph = {'crate': name, 'guests': [*guests, {
             'name': name, 'edition': macro['edition'], 'path': f'macros/{name}/src/lib.rs',
-            'cfg': []}]}
+            'cfg': [], 'env': crate_environment(macro, package, name)}]}
         inputs[f'macros/{name}/src'] = package / 'src'
         return proc_macro_host.build_graph(graph, inputs, self.app, timeout=COMPILE_TIMEOUT)
 

@@ -9,7 +9,7 @@ oracle by hand.
 
 | Folder | Family | Contents |
 | --- | --- | --- |
-| `build-scripts/` | build scripts | Scripts with generated files, cfg, env and warning directives; a script that exits 3; a script that panics |
+| `build-scripts/` | build scripts | Scripts with generated files, cfg, env and warning directives, consumed by a library that also reads its package environment; a script that exits 3; a script that panics |
 | `macros/` | host/target split | Four macro crates: `introspect` (transport and span callbacks), `isolation` (statics, output, environment and failures), `hygiene` (call, mixed and def sites) and `course` (over original proc-macro2 and quote) |
 | `expansion/` | token transport, isolation, expansion failures | One crate per case. A success defines `OUT`; the rustc-built program prints it |
 | `native/` | native runs | Programs built through the LowIR pipeline and run |

@@ -79,11 +79,12 @@ class Oracle:
         dependencies = [self.library(dependency) for dependency in library.get('dependencies', [])]
         package = grader.package_dir(library)
         cfg = grader.feature_cfgs(library['features'])
-        environment = {}
+        environment = grader.crate_environment(library, package, name)
         if library.get('script'):
             observed = self.scripts[library['script']]
-            cfgs, environment = grader.directives(observed['stdout'])
+            cfgs, variables = grader.directives(observed['stdout'])
             cfg += cfgs
+            environment.update(variables)
             environment['OUT_DIR'] = str(observed['out_dir'])
         output = self.work / 'libraries' / f'lib{name}.rlib'
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -105,11 +106,13 @@ class Oracle:
         dependencies = [self.library(name) for name in entry.get('dependencies', [])]
         output = self.work / 'macros' / f"lib{entry['name']}.so"
         output.parent.mkdir(parents=True, exist_ok=True)
+        package = (grader.STAGE / entry['package']).resolve(strict=True)
         built = self.rustc_command(
             f"--edition={entry['edition']}", '--crate-name', entry['name'],
             '--crate-type', 'proc-macro', *self.extern_arguments(dependencies),
             '-L', f"dependency={self.work / 'libraries'}",
-            str(grader.STAGE / entry['package'] / 'src/lib.rs'), '-o', str(output))
+            str(package / 'src/lib.rs'), '-o', str(output),
+            env=grader.crate_environment(entry, package, entry['name']))
         if built.returncode:
             raise ValueError(f"rustc rejects macro crate {entry['name']}: {built.stderr.decode()[:600]}")
         self.macros[entry['name']] = (entry['name'], output)

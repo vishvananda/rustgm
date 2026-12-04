@@ -23,6 +23,12 @@ under PA34's contract:
 
 Record its compiler-version probes as configuration inputs.
 
+Compile each library and macro crate with the environment Cargo gives that
+compile: its package's `CARGO_PKG_*` values and `CARGO_MANIFEST_DIR` from the
+original manifest, `CARGO_CRATE_NAME`, and its script's `rustc-env` values and
+`OUT_DIR`. A fixture package has no manifest; it declares its folder's name and
+version 0.0.0. Its script runs with the same package values.
+
 ## Procedural macros
 
 Compile the original `proc_macro` library from the pinned sources. Compile a

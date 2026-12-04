@@ -12,9 +12,22 @@ pub const MODE: &str = "plain";
 #[cfg(directive_value = "seven")]
 pub const VALUE: u32 = 7;
 
+/// Cargo's package environment for this crate's own compile.
+pub const PACKAGE: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    " ",
+    env!("CARGO_PKG_VERSION"),
+    " [",
+    env!("CARGO_PKG_VERSION_PRE"),
+    "] ",
+    env!("CARGO_PKG_VERSION_PATCH"),
+    " ",
+    env!("CARGO_CRATE_NAME")
+);
+
 pub fn summary() -> String {
     format!(
-        "{GENERATED} {TEXT:?} {TAG} {MODE} {VALUE} [{}] {}",
+        "{GENERATED} {TEXT:?} {TAG} {MODE} {VALUE} [{}] {} {PACKAGE}",
         env!("DIRECTIVE_FEATURES"),
         env!("DIRECTIVE_TARGET")
     )

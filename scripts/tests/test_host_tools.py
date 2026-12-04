@@ -91,6 +91,29 @@ class Suite(unittest.TestCase):
                     self.assertTrue(case["stderr_contains"])
                     self.assertIn("rustc_status", case)
 
+    def test_crates_compile_with_their_package_environment(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            package = Path(scratch) / "demo-crate-2.3.4-rc.1"
+            package.mkdir()
+            (package / "Cargo.toml").write_text(
+                '[package]\nname = "demo-crate"\nversion = "2.3.4-rc.1"\n'
+                'authors = ["A", "B"]\ndescription = "demo"\n')
+            original = grade_host_tools.crate_environment(
+                {"crate": package.name}, package, "demo_crate")
+            fixture = grade_host_tools.crate_environment(
+                {"package": "tests/fixture"}, package, "fixture")
+        self.assertEqual({key: original[key] for key in (
+            "CARGO_PKG_NAME", "CARGO_PKG_VERSION", "CARGO_PKG_VERSION_PATCH",
+            "CARGO_PKG_VERSION_PRE", "CARGO_PKG_AUTHORS", "CARGO_PKG_DESCRIPTION",
+            "CARGO_CRATE_NAME")}, {
+            "CARGO_PKG_NAME": "demo-crate", "CARGO_PKG_VERSION": "2.3.4-rc.1",
+            "CARGO_PKG_VERSION_PATCH": "4", "CARGO_PKG_VERSION_PRE": "rc.1",
+            "CARGO_PKG_AUTHORS": "A:B", "CARGO_PKG_DESCRIPTION": "demo",
+            "CARGO_CRATE_NAME": "demo_crate"})
+        self.assertEqual((fixture["CARGO_PKG_NAME"], fixture["CARGO_PKG_VERSION_MAJOR"],
+                          fixture["CARGO_PKG_VERSION_PRE"], fixture["CARGO_CRATE_NAME"]),
+                         ("demo-crate-2.3.4-rc.1", "0", "", "fixture"))
+
     def test_first_difference_names_the_line(self):
         self.assertEqual(grade_host_tools.first_difference("a\nb\n", "a\nc\n"),
                          "line 2: 'b' != 'c'")
