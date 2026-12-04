@@ -68,9 +68,13 @@ impl Checker<'_> {
         }
         if let Some((_, prefix)) = dot {
             let mut prefix = self.alias_argument(node, prefix)?;
-            if self
-                .arguments_constrain_receiver(owner, signature)
-                .map_err(|e| self.error(node, e))?
+            // `fn get(&'a self)` in `impl<'a> D<'a>` borrows the receiver for
+            // one of its own lifetimes, which `&'s D<'a>` reaches only by
+            // shortening `'a`, as other arguments may also require.
+            if self.receiver_borrows_own_lifetime(signature)
+                || self
+                    .arguments_constrain_receiver(owner, signature)
+                    .map_err(|e| self.error(node, e))?
             {
                 // Leave receiver lifetimes open for the other arguments to
                 // constrain. The actual borrow proves the complete directed
@@ -102,6 +106,30 @@ impl Checker<'_> {
         };
         let prefix = self.alias_argument(node, prefix)?;
         self.equate(node, target, prefix)
+    }
+    /// Whether the receiver input is `&'r Self` for one of `Self`'s own
+    /// region arguments `'r`.
+    fn receiver_borrows_own_lifetime(&self, signature: Option<TypeId>) -> bool {
+        let types = &self.facts.types;
+        let Some(Kind::Function { parameters, .. }) = signature.and_then(|ty| types.kind(ty))
+        else {
+            return false;
+        };
+        let Some(Kind::Reference {
+            region, referent, ..
+        }) = types
+            .list(parameters)
+            .and_then(|inputs| inputs.first())
+            .and_then(|&input| types.kind(input))
+        else {
+            return false;
+        };
+        matches!(types.kind(referent), Some(Kind::Adt(_, arguments))
+        if types.arguments(arguments).is_some_and(|mut arguments| {
+            arguments.any(|argument| {
+                argument == crate::types::arguments::Argument::Lifetime(region)
+            })
+        }))
     }
     fn arguments_constrain_receiver(
         &self,

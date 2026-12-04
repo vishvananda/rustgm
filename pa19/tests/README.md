@@ -24,8 +24,11 @@ the entry function.
 
 `impl-lifetimes/` covers independent omitted and named lifetime inputs in Self
 and trait arguments, nested references, callable binders and result ownership.
-Its 16 accepted programs execute with both compilers; five negatives preserve
-method conformance, caller escape and coherence requirements. The associated
+A `&'a self` method of `impl<'a> D<'a>` is reached through a shorter `&self`
+autoref by shortening `'a`, except to return the longer lifetime or through a
+mutable, invariant receiver. Its 20 accepted programs execute with both
+compilers; nine negatives preserve method conformance, caller escape, receiver
+invariance and coherence requirements. The associated
 output-only lifetime rejection belongs to PA20.
 
 `trait-bounds/written-self/` keeps a `Self` written among a trait path's
