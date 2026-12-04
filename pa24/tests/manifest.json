@@ -15046,6 +15046,98 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/blanket-callable-projections/constant-member.rs",
+      "source_sha256": "5352ef94db34b265dbb85821969c158bbacd344c45bffb72903c0dc14d0276ac",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/blanket-callable-projections/condition-member.rs",
+      "source_sha256": "c354e7eb7485438900a0a39e4006b4f4412ca935e058ceb1e282a262b5a3ecec",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/blanket-callable-projections/stream-capture.rs",
+      "source_sha256": "a4d4e42b149076348089cefb6217280a7683eed3a1db0919d54c23ecfbdbdb61",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/blanket-callable-projections/conflicting-result.rs",
+      "source_sha256": "e1ef8fa2d5bef675b028843d8c240d94ea9a3bf5f5fd1cee739e4d85643691f3",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/blanket-callable-projections/escaping-input.rs",
+      "source_sha256": "4d448ceee1ca222068ad35353c619babd1a822c9c81260353cecc2e0ed883984",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
     }
   ]
 }

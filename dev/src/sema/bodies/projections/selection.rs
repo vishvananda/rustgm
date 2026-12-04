@@ -284,7 +284,7 @@ impl Checker<'_> {
                         .map_err(|e| self.error(node, e))?
                 {
                     proof
-                        .append_at(opened.proof, scope)
+                        .append_streamed_at(opened.proof, scope)
                         .map_err(|e| self.error(node, e))?;
                     return Ok(Progress::InputsRefined);
                 }
@@ -315,8 +315,10 @@ impl Checker<'_> {
                 &counts,
             )
             .map_err(|e| self.error(node, e))?;
+        // A selected impl's quantified condition keeps its binders below the
+        // projection's own scope, as its selection opened them there.
         proof
-            .append_at(opened.proof, scope)
+            .append_streamed_at(opened.proof, scope)
             .map_err(|e| self.error(node, e))?;
         if matches!(
             self.availability,

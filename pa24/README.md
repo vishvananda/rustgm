@@ -48,6 +48,10 @@ LowIR instances.
   associated projections while retaining their original proof obligations.
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
+  A blanket implementation whose condition is a quantified callable bound
+  normalizes its members for a closure whose result is still being inferred,
+  keeping that condition's binders below the projection's own scope
+  (`tests/spec/blanket-callable-projections/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,
