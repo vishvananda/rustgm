@@ -4,7 +4,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from export_assignments import PUBLIC_FILES, STUDENT_FILES, selection, self_hosting_files, student_stage
+from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, selection,
+                                self_hosting_files, student_stage)
+
+SCRIPTS = Path(__file__).resolve().parents[1]
 
 
 class ExportAssignments(unittest.TestCase):
@@ -43,6 +46,13 @@ class ExportAssignments(unittest.TestCase):
             self_hosting_files("pa37"),
             {"pa37/README.md", "pa37/Makefile", "pa37/tests/suite.json"},
         )
+
+    def test_hosted_configuration_inputs_are_exported(self):
+        root = SCRIPTS.parent
+        self.assertEqual(len(HOSTED_FILES), 3)
+        for name in HOSTED_FILES:
+            self.assertTrue((root / name).is_file(), name)
+        self.assertIn("scripts/hosted_configuration.py", PUBLIC_FILES)
 
 
 if __name__ == "__main__":

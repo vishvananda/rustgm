@@ -12,6 +12,7 @@ import tempfile
 
 from case_inputs import support_files
 from course import ROOT, SIDECARS, check_relative_path, load_cases
+import hosted_configuration
 import upstream
 
 PUBLIC_FILES = {
@@ -33,7 +34,14 @@ PUBLIC_FILES = {
     "scripts/build_environment.py", "scripts/build_script_output.py", "scripts/build_units.py",
     "scripts/local_package.py", "scripts/manifest_lints.py", "scripts/package_snapshot.py",
     "scripts/target_units.py", "scripts/original_core_manifest.json",
+    "scripts/hosted_configuration.py",
 }
+# Criterion F1's inputs, which every std-graph suite reads through
+# hosted_configuration.py: the frozen std unit graph, the sysroot scripts'
+# recorded output and the builtins stand-in. They are exported with the first
+# such suite, ahead of the assignments that own them.
+HOSTED_FILES = tuple(path.relative_to(ROOT).as_posix() for path in (
+    hosted_configuration.GRAPH, hosted_configuration.RECORDED, hosted_configuration.BUILTINS))
 STUDENT_FILES = {
     ".gitignore", "Cargo.toml", "Cargo.lock", "Makefile", "README.md", "src/main.rs",
     "assignment.mk", "assignment-consumers.mk", "examples/lowir-library/return42.c",
@@ -215,13 +223,16 @@ def export(revision, through, destination, *, include_pending=False):
             public.update(self_hosting_files(stage))
         else:
             raise ValueError(f"{stage}: unknown suite_kind {kind}")
+    hosted = [] if all(entry.get("suite_kind", "text") == "text" for entry in active_entries) \
+        else list(HOSTED_FILES)
+    public.update(hosted)
     sources = git_json(commit, "third_party/sources.json")
     sources["files"] = [entry for entry in sources["files"] if entry["destination"] in public]
     assignments["stages"] = [student_stage(entry) for entry in selected]
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".rustgm-export-", dir=destination.parent) as scratch:
         tree = Path(scratch) / "tree"
-        extract(commit, stages, public, handout_paths, tree)
+        extract(commit, stages, public, [*handout_paths, *hosted], tree)
         write_json(tree / "assignments.json", assignments)
         write_json(tree / "third_party/sources.json", sources)
         for entry in active_entries:

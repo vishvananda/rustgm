@@ -75,8 +75,13 @@ omitted guest cfg inherits the session cfg. An explicit list, including an
 empty list, replaces it. The last guest is the RustGM binary under the
 application name `app`.
 
-Use the [ordered configuration](configuration.json) for the Linux x86-64
-abort-profile build. Place the pinned Rust 1.98.0 library sources in `library/`,
+[configuration.json](configuration.json) lists RustGM's own crates in order.
+The std graph before them comes from the hosted configuration (criterion F1,
+spec.md "Host tools"): each sysroot crate's planned features and recorded
+build-script output, in that crate's own scope. `scripts/pa37_self_host.py`
+joins the two and writes the whole configuration to
+`obj/pa37/configuration.json`; freeze that file. Place the pinned Rust 1.98.0
+library sources in `library/`,
 their locked registry packages in `library/vendor/`, and RustGM's locked registry
 packages in `vendor/`. Export `dev/` from the compiler revision under test into
 the same source directory. Preserve the original package bytes.
@@ -89,7 +94,7 @@ Freeze the source inventory and tool identities before building either stage.
 
 ```sh
 python3 scripts/storage.py run --no-prune -- \
-    python3 scripts/build_self_hosting.py freeze pa37/configuration.json \
+    python3 scripts/build_self_hosting.py freeze obj/pa37/configuration.json \
     --sources "$SOURCES" --stage0 "$STAGE0" --linker "$LINKER" \
     --out obj/stage37/graph.json
 ```

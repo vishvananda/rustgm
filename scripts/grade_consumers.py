@@ -14,6 +14,8 @@ import tempfile
 import time
 
 import backend
+import build_self_hosting as whole
+import hosted_configuration
 import native_links
 import setup_rust_src
 from target_units import ENVIRONMENT, bringup_record
@@ -24,14 +26,6 @@ CORE_IDENTITY = f"core@{CORE_DISAMBIGUATOR}"
 SOURCE_LIMITS = (
     "--source-contract-attempted-bytes=4294967295",
     "--source-contract-retained-bytes=67108864",
-)
-CORE_CFGS = (
-    "--cfg", 'feature="nightly"',
-    "--cfg", 'feature="rustc-internal-api"',
-)
-STD_CFGS = (
-    *CORE_CFGS,
-    "--cfg", "backtrace_in_libstd",
 )
 RUN_TIMEOUT = 60
 COMPILE_TIMEOUT = 600
@@ -203,7 +197,7 @@ def build_standalone_core(app, library, out_dir, tools, *, check_reproducibility
             "--crate-disambiguator", CORE_DISAMBIGUATOR,
             "--source-core", CORE_IDENTITY,
             "--source-profile", "module-body-operations-v14",
-            *SOURCE_LIMITS, *CORE_CFGS,
+            *SOURCE_LIMITS, *core_cfgs(),
             "--metadata-output", run_dir / "core.rgcrate",
             "--native-links-output", run_dir / "core.native-links.json",
             "-o", run_dir / "core.lowir",
@@ -256,24 +250,41 @@ def build_standalone_core(app, library, out_dir, tools, *, check_reproducibility
     }
 
 
+def core_cfgs():
+    """core's cfgs in F1's configuration of the std graph."""
+    core, _, _ = hosted_configuration.guests()
+    arguments = []
+    whole.cfg(arguments, "--cfg", None, core["cfg"])
+    return arguments
+
+
+def hosted_path(library, path):
+    """A path of F1's configuration, which names an assembled sources tree."""
+    if path == hosted_configuration.BUILTINS_PATH:
+        return hosted_configuration.BUILTINS
+    relative = Path(path)
+    if relative.parts[0] != "library":
+        raise ValueError(f"hosted configuration path is outside the library: {path}")
+    return library.joinpath(*relative.parts[1:])
+
+
 def whole_graph_guests(strategy, library, vendor):
-    guests = [("--source-guest", f"alloc@2024={library}/alloc/src/lib.rs")]
-    cfgs = list(CORE_CFGS)
+    """The session's guests, each with its features and recorded build-script
+    output in its own scope (criterion F1): alloc's graph, or std's."""
+    _, hosted, _ = hosted_configuration.guests()
+    names = [guest["name"] for guest in hosted]
+    if strategy not in ("whole-graph-std", "whole-graph-unicode"):
+        hosted = hosted[:names.index("alloc") + 1]
+    guests = [("--source-guest", f"{guest['name']}@{guest['edition']}={hosted_path(library, guest['path'])}")
+              for guest in hosted]
+    cfgs = core_cfgs()
     env = {**ENVIRONMENT}
-    if strategy in ("whole-graph-std", "whole-graph-unicode"):
-        cfgs = list(STD_CFGS)
-        env["STD_ENV_ARCH"] = "x86_64"
-        guests += [
-            ("--source-guest", f"cfg_if@2018={library}/vendor/cfg-if-1.0.4/src/lib.rs"),
-            ("--source-guest", f"libc@2021={library}/vendor/libc-0.2.185/src/lib.rs"),
-            ("--source-guest", f"unwind@2024={library}/unwind/src/lib.rs"),
-            ("--source-guest", f"std_detect@2024={library}/std_detect/src/lib.rs"),
-            ("--source-guest", f"hashbrown@2024={library}/vendor/hashbrown-0.17.1/src/lib.rs"),
-            ("--source-guest", f"rustc_demangle@2015={library}/vendor/rustc-demangle-0.1.27/src/lib.rs"),
-            ("--source-guest", f"panic_abort@2024={library}/panic_abort/src/lib.rs"),
-            ("--source-guest", f"std@2024={library}/std/src/lib.rs"),
-        ]
     guest_cfgs = []
+    for guest in hosted:
+        whole.cfg(guest_cfgs, "--source-guest-cfg", guest["name"], guest["cfg"])
+    for guest in hosted:
+        for key, value in sorted(guest.get("env", {}).items()):
+            guest_cfgs += ["--source-guest-env", f"{guest['name']}={key}={value}"]
     if strategy == "whole-graph-unicode":
         guests += [
             ("--source-guest", f"unicode_ident@2021={vendor}/unicode-ident-1.0.24/src/lib.rs"),

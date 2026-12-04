@@ -30,6 +30,7 @@ import time
 
 import build_self_hosting as whole
 import compare_self_hosting as cmp_stages
+import hosted_configuration
 from host_process import digest
 import link_self_hosting as link_stage
 import setup_rust_src
@@ -53,28 +54,18 @@ STDLIB_VENDOR_CRATES = (
     "hashbrown-0.17.1",
     "rustc-demangle-0.1.27",
 )
-STDLIB_BASE_CONFIG = {
-    "core": {
-        "path": "library/core/src/lib.rs",
-        "disambiguator": "core_1_98_88d9",
-        "cfg": [
-            'feature="nightly"',
-            'feature="rustc-internal-api"',
-            "backtrace_in_libstd",
-        ],
-    },
-    "guests": [
-        {"name": "alloc", "edition": "2024", "path": "library/alloc/src/lib.rs"},
-        {"name": "cfg_if", "edition": "2018", "path": "library/vendor/cfg-if-1.0.4/src/lib.rs"},
-        {"name": "libc", "edition": "2021", "path": "library/vendor/libc-0.2.185/src/lib.rs"},
-        {"name": "unwind", "edition": "2024", "path": "library/unwind/src/lib.rs"},
-        {"name": "std_detect", "edition": "2024", "path": "library/std_detect/src/lib.rs"},
-        {"name": "hashbrown", "edition": "2024", "path": "library/vendor/hashbrown-0.17.1/src/lib.rs"},
-        {"name": "rustc_demangle", "edition": "2015", "path": "library/vendor/rustc-demangle-0.1.27/src/lib.rs"},
-        {"name": "panic_abort", "edition": "2024", "path": "library/panic_abort/src/lib.rs"},
-        {"name": "std", "edition": "2024", "path": "library/std/src/lib.rs"},
-    ],
-}
+def stdlib_base():
+    """The std graph in F1's configuration: each crate's planned features and
+    the sysroot's recorded build-script output, in that crate's own scope."""
+    core, guests, _ = hosted_configuration.guests()
+    return {"core": core, "guests": guests}
+
+
+def maintainer_configuration(root):
+    """The std graph, then RustGM's own crates from `pa37/configuration.json`."""
+    own = json.loads((Path(root) / "pa37/configuration.json").read_text())
+    base = stdlib_base()
+    return {"core": base["core"], "guests": [*base["guests"], *own["guests"]]}
 
 
 def is_maintainer_repo(root):
@@ -153,7 +144,8 @@ def discover_student_configuration(root, sources_dir):
         order.append(pkg_id)
 
     visit(root_id)
-    guests = list(STDLIB_BASE_CONFIG["guests"])
+    base = stdlib_base()
+    guests = list(base["guests"])
     vendor_dst = sources_dir / "vendor"
     for pkg_id in order:
         if pkg_id == root_id:
@@ -204,7 +196,7 @@ def discover_student_configuration(root, sources_dir):
         "path": rel_bin,
         "cfg": root_features,
     })
-    return {"core": dict(STDLIB_BASE_CONFIG["core"]), "guests": guests}
+    return {"core": base["core"], "guests": guests}
 
 
 def assemble_sources(root, work_dir, *, rust_src=None, crate_cache=None, skip_core_hash=False):
@@ -216,10 +208,7 @@ def assemble_sources(root, work_dir, *, rust_src=None, crate_cache=None, skip_co
         shutil.rmtree(sources)
     sources.mkdir(parents=True, exist_ok=True)
     library = setup_rust_src.ensure_rust_library(root, rust_src_override=rust_src, verify=not skip_core_hash)
-    for sub in STDLIB_LIBRARY_SUBTREES:
-        copy_tree_regular(library / sub, sources / "library" / sub)
-    for crate in STDLIB_VENDOR_CRATES:
-        copy_tree_regular(library / "vendor" / crate, sources / "library/vendor" / crate)
+    hosted_configuration.assemble(sources, library=library)
     if is_maintainer_repo(root):
         vendor = setup_rust_src.ensure_vendor_crates(root, cache_dir=crate_cache)
         for name, version, _ in setup_rust_src.PA35_CRATES:
@@ -227,7 +216,7 @@ def assemble_sources(root, work_dir, *, rust_src=None, crate_cache=None, skip_co
             copy_tree_regular(vendor / folder, sources / "vendor" / folder)
         copy_tree_regular(root / "dev/src", sources / "dev/src")
         copy_tree_regular(root / "dev/bin", sources / "dev/bin")
-        config = json.loads((root / "pa37/configuration.json").read_text())
+        config = maintainer_configuration(root)
     else:
         config = discover_student_configuration(root, sources)
     config_path.write_text(json.dumps(config, indent=2) + "\n")

@@ -122,7 +122,12 @@ def order(units):
 
 
 def guests(graph=GRAPH, recorded=RECORDED):
-    """The core root, the std-graph guests and the session environment."""
+    """The core root, the std-graph guests and the session environment.
+
+    A recorded script's `rustc-env` values are its own crate's environment,
+    as Cargo gives them to that compile alone. The session environment
+    gathers them too, for drivers that set one environment for every crate.
+    """
     plan, scripts = load(graph, recorded)
     units = plan['units']
     core, result, environment = None, [], {}
@@ -131,6 +136,7 @@ def guests(graph=GRAPH, recorded=RECORDED):
         name = unit['target']['name']
         cfg = [f'feature="{feature}"' for feature in unit['features']]
         package = package_name(unit['pkg_id'])
+        variables = {}
         if package in scripts:
             cfgs, variables = scripts[package]
             cfg += cfgs
@@ -138,22 +144,28 @@ def guests(graph=GRAPH, recorded=RECORDED):
                 if environment.setdefault(key, value) != value:
                     raise ValueError(f'sysroot scripts disagree on {key}')
         if name == 'core':
+            if variables:
+                raise ValueError('core has no build-script environment')
             core = {'path': library_path(unit), 'disambiguator': CORE_DISAMBIGUATOR, 'cfg': cfg}
             continue
         path = BUILTINS_PATH if name == 'compiler_builtins' else library_path(unit)
-        result.append({'name': name, 'edition': unit['target']['edition'], 'path': path, 'cfg': cfg})
+        guest = {'name': name, 'edition': unit['target']['edition'], 'path': path, 'cfg': cfg}
+        if variables:
+            guest['env'] = dict(variables)
+        result.append(guest)
     if core is None or result[-1]['name'] != 'std':
         raise ValueError('std unit graph must contain core and end with std')
     return core, result, environment
 
 
-def assemble(sources, library_subtrees=(), vendor_crates=()):
+def assemble(sources, library_subtrees=(), vendor_crates=(), library=None):
     """Copy the std graph's original sources, the workspace shims and the
     builtins stand-in under `sources`, plus further library subtrees and
     vendored crates that a host tool needs. Existing copies are kept."""
     import pa37_self_host as pa37
     import setup_rust_src
-    library = setup_rust_src.ensure_rust_library(ROOT, verify=False)
+    if library is None:
+        library = setup_rust_src.ensure_rust_library(ROOT, verify=False)
     for sub in (*pa37.STDLIB_LIBRARY_SUBTREES, 'rustc-std-workspace-core',
                 'rustc-std-workspace-alloc', *library_subtrees):
         if not (sources / 'library' / sub).exists():

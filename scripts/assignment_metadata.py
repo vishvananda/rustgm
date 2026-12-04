@@ -85,8 +85,9 @@ def validate_workload_stage(root, stage):
         return suite, outcomes["cases"]
     if kind == "self-hosting":
         import build_self_hosting
-        config_path = checked_path(root, f"{stage['path']}/{suite['configuration']}")
-        build_self_hosting.source_arguments(json.loads(config_path.read_text()))
+        import pa37_self_host
+        checked_path(root, f"{stage['path']}/{suite['configuration']}")
+        build_self_hosting.source_arguments(pa37_self_host.maintainer_configuration(root))
         if not suite.get("strict_zero_bringup") or not suite.get("compare_outputs") or not suite.get("negative_controls"):
             raise ValueError(f"self-hosting suite manifest is incomplete: {stage['path']}")
         return suite, []

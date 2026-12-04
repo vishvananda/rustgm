@@ -20,12 +20,18 @@ class GradeConsumers(unittest.TestCase):
     def test_whole_graph_guests_include_expected_crates_by_strategy(self):
         lib = Path("/sysroot/library")
         vendor = Path("/vendor")
-        _, alloc_guests, _, _ = grade_consumers.whole_graph_guests("whole-graph-alloc", lib, vendor)
-        self.assertEqual(alloc_guests, ["--source-guest", f"alloc@2024={lib}/alloc/src/lib.rs"])
+        cfgs, alloc_guests, _, _ = grade_consumers.whole_graph_guests("whole-graph-alloc", lib, vendor)
+        self.assertEqual(cfgs, [])
+        self.assertEqual(alloc_guests[-1], f"alloc@2024={lib}/alloc/src/lib.rs")
+        self.assertFalse(any(arg.startswith("std@") for arg in alloc_guests))
 
-        cfgs, std_guests, _, env = grade_consumers.whole_graph_guests("whole-graph-std", lib, vendor)
-        self.assertIn("backtrace_in_libstd", cfgs)
-        self.assertEqual(env["STD_ENV_ARCH"], "x86_64")
+        # F1: std's recorded script output is std's alone, not a global cfg.
+        cfgs, std_guests, std_cfgs, env = grade_consumers.whole_graph_guests("whole-graph-std", lib, vendor)
+        self.assertEqual(cfgs, [])
+        self.assertNotIn("STD_ENV_ARCH", env)
+        self.assertIn("std=backtrace_in_libstd", std_cfgs)
+        self.assertIn("std=STD_ENV_ARCH=x86_64", std_cfgs)
+        self.assertIn('hashbrown=feature="rustc-internal-api"', std_cfgs)
         self.assertTrue(any(arg.startswith("std@2024=") for arg in std_guests))
 
         _, uni_guests, uni_cfgs, _ = grade_consumers.whole_graph_guests("whole-graph-unicode", lib, vendor)
