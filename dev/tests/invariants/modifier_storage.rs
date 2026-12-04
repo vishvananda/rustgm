@@ -167,8 +167,9 @@ fn cold_storage_and_enclosing_layouts() -> TestResult {
     // records each `#[global_allocator]`/`#[alloc_error_handler]` expansion
     // until its kept item's outputs are attached (24). Procedural-macro
     // calls add the entry candidates, the span table, the substitution sites
-    // and a pending `from_str` lex error (104).
-    assert_eq!(size_of::<Engine<'_, NoFiles>>(), 4280);
+    // and a pending `from_str` lex error (104). Procedural attribute and
+    // derive macros keep their item records behind one box (8).
+    assert_eq!(size_of::<Engine<'_, NoFiles>>(), 4288);
     assert_eq!(size_of::<crate::resolve::expansion::Body>(), 96);
     assert_eq!(size_of::<crate::resolve::expansion::Definition>(), 136);
     // The boxed error record also holds the unprojected position it was raised
