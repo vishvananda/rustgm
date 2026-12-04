@@ -643,7 +643,11 @@ under the hash of those inputs (`scripts/rustc_oracle.py`, in
 half always runs. `RUSTGM_RUSTC_ORACLE=fresh` asks rustc again for every case;
 a fresh checkout or CI runner has no records and asks rustc for every case.
 These per-case checkers use one job per granted CPU (`RUSTGM_CHECK_JOBS`).
-Whole-graph graders keep `RUSTGM_TEST_JOBS`, which memory bounds.
+Whole-graph graders (`grade_consumers.py`, `grade_host_tools.py`) use
+`RUSTGM_TEST_JOBS`. A std-graph session peaks near 1.2 GiB, so the controller
+allows 2 GiB per session within the job's memory: six in a 12 GiB job. A
+suite's reproducibility compile, lints and second standalone core run beside
+its cases.
 
 Test programs abort on purpose. A host whose core pattern pipes to a crash
 reporter such as apport spends over a second on each abort, even with a zero

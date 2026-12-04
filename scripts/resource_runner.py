@@ -9,7 +9,7 @@ import time
 
 from resource_locks import active_records, inherited, inherited_budget, lease, peer_budget
 from resource_policy import (BUILD_JOBS, GIB, OutputLimitError, UsageCache, UsageScan, atomic_json, check_usage,
-                             discover, free_space, output_budget, output_roots, usage, width)
+                             discover, free_space, graph_width, output_budget, output_roots, usage, width)
 
 
 def quiet_crash_reports():
@@ -243,10 +243,11 @@ def run(root, command, environment=None, *, kind="ordinary", wait=3600, max_outp
         raise ValueError("worktree is not registered with the shared resource controller")
     # Tests use every granted CPU. Build jobs are bounded by memory, not CPUs;
     # fastcheck sets its own wider count for its one-unit-at-a-time compiles.
-    # Whole-graph graders hold a std graph per job, so memory bounds them at
-    # two; per-case checkers compile small fixtures and use the full width.
+    # Whole-graph graders hold a std graph per job, so memory bounds them;
+    # per-case checkers compile small fixtures and use the full width.
     environment.update(CARGO_BUILD_JOBS=width(policy, BUILD_JOBS), RUST_TEST_THREADS=width(policy),
-                       CARGO_INCREMENTAL="0", RUSTGM_TEST_JOBS="2", RUSTGM_CHECK_JOBS=width(policy),
+                       CARGO_INCREMENTAL="0", RUSTGM_TEST_JOBS=graph_width(policy),
+                       RUSTGM_CHECK_JOBS=width(policy),
                        CARGO_TARGET_DIR=str(root / "obj/rust"))
     outer = inherited(directory, root, environment, kind, policy["jobs"], policy=policy)
     if outer:

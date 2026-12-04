@@ -188,8 +188,8 @@ def run_lint_manifest(app, folder, lint_rel, work):
 def build_standalone_core(app, library, out_dir, tools, *, check_reproducibility=True):
     compiler_env = {**ENVIRONMENT}
     core_src = library / "core/src/lib.rs"
-    runs = {}
-    for label in (("run-a", "run-b") if check_reproducibility else ("run-a",)):
+
+    def compile_core(label):
         run_dir = out_dir / label
         run_dir.mkdir(parents=True, exist_ok=True)
         cmd = [
@@ -208,12 +208,17 @@ def build_standalone_core(app, library, out_dir, tools, *, check_reproducibility
             cmd, cwd=library.parent, env=compiler_env,
             stdout_path=run_dir / "compile.stdout", stderr_path=run_dir / "compile.stderr",
         )
-        runs[label] = {
+        return {
             "seconds": elapsed,
             "rgcrate_sha256": sha256_file(run_dir / "core.rgcrate"),
             "lowir_sha256": sha256_file(run_dir / "core.lowir"),
             "native_links_sha256": sha256_file(run_dir / "core.native-links.json"),
         }
+
+    # The reproducibility run compiles beside the first; neither reads the other's output.
+    labels = ("run-a", "run-b") if check_reproducibility else ("run-a",)
+    with ThreadPoolExecutor(max_workers=len(labels)) as pool:
+        runs = dict(zip(labels, pool.map(compile_core, labels)))
     if check_reproducibility:
         for key in ("rgcrate_sha256", "lowir_sha256", "native_links_sha256"):
             if runs["run-a"][key] != runs["run-b"][key]:
@@ -373,7 +378,8 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
     return result
 
 
-def check_whole_graph_reproducibility(strategy, app, folder, case, first_result, work_root, library, vendor):
+def whole_graph_digests(strategy, app, folder, case, work_root, library, vendor):
+    """Compile one case again in its own directory; return the digests of what it wrote."""
     repro_dir = work_root / f"repro-{case['name']}"
     repro_dir.mkdir(parents=True, exist_ok=True)
     cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor)
@@ -397,15 +403,19 @@ def check_whole_graph_reproducibility(strategy, app, folder, case, first_result,
             cmd, cwd=folder, env=env,
             stdout_path=repro_dir / "compile.stdout", stderr_path=repro_dir / "compile.stderr",
         )
-        lowir_sha = sha256_file(lowir)
-        links_sha = sha256_file(links) if links.is_file() else None
-        if lowir_sha != first_result["lowir_sha256"] or links_sha != first_result["native_links_sha256"]:
-            raise ValueError(
-                f"reproducibility failed for {case['name']}: second compile differed from first"
-            )
-        return {"case": case["name"], "reproducible": True, "seconds": elapsed, "lowir_sha256": lowir_sha}
+        return {"seconds": elapsed, "lowir_sha256": sha256_file(lowir),
+                "native_links_sha256": sha256_file(links) if links.is_file() else None}
     finally:
         lowir.unlink(missing_ok=True)
+
+
+def reproducibility(case, first_result, second):
+    """Two independent compiles of one case must write identical bytes."""
+    if (second["lowir_sha256"] != first_result["lowir_sha256"]
+            or second["native_links_sha256"] != first_result["native_links_sha256"]):
+        raise ValueError(f"reproducibility failed for {case['name']}: second compile differed from first")
+    return {"case": case["name"], "reproducible": True, "seconds": second["seconds"],
+            "lowir_sha256": second["lowir_sha256"]}
 
 
 def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=None,
@@ -467,7 +477,15 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=No
                 core_ctx=core_ctx, library=library, vendor=vendor,
             )
 
+        repro_name = suite.get("reproducibility_case")
+        repro_case = (next((c for c in cases if c["name"] == repro_name), None)
+                      if repro_name and not skip_repro and strategy != "standalone-core" and not selected else None)
+        lint_rel = suite.get("lint_manifest")
+        # The second compile and the lints read no case output, so they run beside the cases.
         with ThreadPoolExecutor(max_workers=jobs) as pool:
+            second = (pool.submit(whole_graph_digests, strategy, app, folder, repro_case, out, library, vendor)
+                      if repro_case else None)
+            lints = pool.submit(run_lint_manifest, app, folder, lint_rel, out) if lint_rel else None
             results = list(pool.map(worker, cases))
         receipt["cases"] = results
         passed = 0
@@ -479,24 +497,19 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=No
                 print(f"{stage}/{row['name']}: FAIL — {row['error']}", flush=True)
 
         extra_ok = True
-        if not skip_repro and strategy != "standalone-core" and not selected:
-            repro_name = suite.get("reproducibility_case")
-            if repro_name:
-                target_case = next((c for c in cases if c["name"] == repro_name), None)
-                first_row = next((r for r in results if r["name"] == repro_name and r["passed"]), None)
-                if target_case and first_row:
-                    try:
-                        receipt["reproducibility"] = check_whole_graph_reproducibility(
-                            strategy, app, folder, target_case, first_row, out, library, vendor
-                        )
-                        print(f"{stage}/reproducibility ({repro_name}): PASS", flush=True)
-                    except ValueError as error:
-                        receipt["reproducibility"] = {"case": repro_name, "reproducible": False, "error": str(error)}
-                        print(f"{stage}/reproducibility ({repro_name}): FAIL — {error}", flush=True)
-                        extra_ok = False
-        if lint_rel := suite.get("lint_manifest"):
+        first_row = next((r for r in results if r["name"] == repro_name and r["passed"]), None)
+        # A failed first compile already fails its case; there is nothing to compare.
+        if second is not None and first_row is not None:
             try:
-                lint_rows = run_lint_manifest(app, folder, lint_rel, out)
+                receipt["reproducibility"] = reproducibility(repro_case, first_row, second.result())
+                print(f"{stage}/reproducibility ({repro_name}): PASS", flush=True)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                receipt["reproducibility"] = {"case": repro_name, "reproducible": False, "error": str(error)}
+                print(f"{stage}/reproducibility ({repro_name}): FAIL — {error}", flush=True)
+                extra_ok = False
+        if lints is not None:
+            try:
+                lint_rows = lints.result()
                 receipt["lints"] = {"passed": True, "cases": lint_rows}
                 print(f"{stage}/lints: PASS ({len(lint_rows)}/{len(lint_rows)})", flush=True)
             except ValueError as error:

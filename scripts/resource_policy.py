@@ -61,6 +61,11 @@ def width(policy=None, limit=WIDTH):
     return str(max(1, min(limit, granted)))
 
 
+def graph_width(policy):
+    """Whole-graph sessions peak near 1.2 GiB each; allow 2 GiB apiece within the job's memory."""
+    return str(max(1, min(int(width(policy)), policy["memory_gib"] // 2)))
+
+
 def output_budget(policy, maximum=None):
     """An explicit cap is absolute, not an allowance in addition to warm output."""
     configured = policy["worker_gib"] * GIB

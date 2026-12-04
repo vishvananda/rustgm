@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from resource_locks import (active_records, inherited, inherited_budget, lease,
                             peer_budget, process_identity, try_lock)
-from resource_policy import (DEFAULTS, GIB, OutputLimitError, atomic_json,
+from resource_policy import (DEFAULTS, GIB, OutputLimitError, atomic_json, graph_width,
                              output_budget, policy_identity, usage, validate)
 from resource_runner import finished, run, stop, supervise
 from resources import set_schema
@@ -345,10 +345,14 @@ class OutputCapTests(unittest.TestCase):
                 self.assertEqual(run(root, ['unused'], {}, wait=0), 0)
                 space.assert_called_once_with(root, policy, 50 * GIB)
                 environment = launch.call_args.args[2]
-                # Tests use the scope's eight CPUs; memory bounds general build jobs.
+                # Tests use the scope's eight CPUs; memory bounds general build jobs and
+                # whole-graph sessions (2 GiB apiece of the scope's 12).
                 self.assertEqual(environment['CARGO_BUILD_JOBS'], '2')
                 self.assertEqual(environment['RUST_TEST_THREADS'], '8')
-                self.assertEqual(environment['RUSTGM_TEST_JOBS'], '2')
+                self.assertEqual(environment['RUSTGM_CHECK_JOBS'], '8')
+                self.assertEqual(environment['RUSTGM_TEST_JOBS'], '6')
+                self.assertEqual(graph_width({**policy, 'memory_gib': 3}), '1')
+                self.assertEqual(graph_width({**policy, 'memory_gib': 64}), '8')
                 self.assertEqual(launch.call_args.args[5]['budget_bytes'], 50 * GIB)
 
     def test_schema_activation_is_idle_only_and_keeps_all_other_policy_fields(self):
