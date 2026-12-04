@@ -39,23 +39,25 @@ sysroot cfg remains.
 
 ## Qualification
 
-Candidate: release CLI `obj/rust/release/rustgm`, built from the `dev/` tree
-of e83307887, SHA-256
-`145178b32b21fdda98ad4d05f5887ac1abe09e21adcb1642512d7027e3dd5bcd`, with pinned
+Candidate: release CLI `obj/rust/release/rustgm`, built from `dev/` tree
+`2cdc4eb7763d`, SHA-256
+`a5654fd175e460d8b7f0c9c36cd16340d5d65bb4876991cd08f430b2dda16c41`, with pinned
 CPPGM v0.12.0 ([backend.lock.json](../backend.lock.json)). Qualified on
 2026-12-04:
 
 | Check | Result |
 | --- | --- |
-| PA38 suite (`--jobs 2`), every host rebuilt by the candidate | 52/52 PASS in 385.1s |
+| PA38 suite (`--jobs 2`), every host rebuilt by the candidate | 52/52 PASS in 325.3s |
 | Scripts | 6/6 and PA34's driver replay with the RustGM-built script |
 | Macro hosts | 4/4 |
 | Expansions | 33/33: 18 outputs equal rustc's, 15 declared failures |
 | Native programs | 6/6 equal the rustc-built programs |
-| Identity and scaling | PASS; echo cost grows 2.07× per 8× more tokens |
-| PA37 under F1 | stage 1 passes PA1–PA24; stage 2 LowIR and linked compiler byte-identical (`ed2e8db2…6264`); zero bring-up records; both negative controls PASS; 2270.3s |
+| Identity and scaling | PASS; echo cost grows 2.04× per 8× more tokens |
+| PA37 under F1 | stage 1 passes PA1–PA24; stage 2 linked compiler byte-identical (`4f561541…3a95`); zero bring-up records; both negative controls PASS; 2103.5s |
 | PA32, PA33, PA35, PA36 under F1 | 18/18 + 2 lints, 12/12, 4/4, 14/14, each reproducible |
-| Guest environment | `guest_crates`, 16 tests, including `--source-guest-env` scoping and usage |
+| `make integration-check` | 50/50 parts: private unit binary, harness suites, Clippy and the active text suites |
+| Independent suites | `check_native.py` for released units and PA11–PA34; `check_syntax.py` for released units and PA3–PA34; `check_literals.py`: 54/54 PASS |
+| `make -C pa38 test` and `make test-upstream` | 52/52; 140 pinned upstream fixtures verified |
 
 ## Gaps fixed in earlier assignments
 

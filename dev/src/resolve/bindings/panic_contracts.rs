@@ -219,7 +219,8 @@ pub(in crate::resolve) fn checked(
             state.charge(cost, 0).map_err(error)?;
             // A macro forwarded through an `item` fragment has nested
             // attribute owners, the transcription's and the capture's. Either
-            // names the one definition the cache already holds.
+            // names the one definition the cache already holds; the bare item
+            // inside them is no attribute owner.
             let same_owner = declaration.owner == owner.key
                 && declaration.attributes == (owner.attributes.start, owner.attributes.end);
             if !(same_owner || nested(owner.unit, declaration.owner, owner.key))
@@ -360,7 +361,15 @@ fn require_features(package: &Package, entry: Declaration) -> Result<(), &'stati
 }
 
 /// Whether one owner encloses the other through `Attributed` layers.
+/// Whether `first` and `second` are two attribute owners of one item, one
+/// wrapping the other.
 fn nested(unit: &Unit, first: NodeKey, second: NodeKey) -> bool {
+    let attributed = |key: NodeKey| {
+        matches!(
+            unit.configured.ast.node(key.node).kind,
+            Kind::Attributed { .. }
+        )
+    };
     let encloses = |outer: NodeKey, inner: NodeKey| {
         let mut node = outer.node;
         while let Kind::Attributed { value, .. } = unit.configured.ast.node(node).kind {
@@ -371,7 +380,10 @@ fn nested(unit: &Unit, first: NodeKey, second: NodeKey) -> bool {
         }
         false
     };
-    first.file == second.file && (encloses(first, second) || encloses(second, first))
+    first.file == second.file
+        && attributed(first)
+        && attributed(second)
+        && (encloses(first, second) || encloses(second, first))
 }
 fn is_macro(unit: &Unit, key: NodeKey) -> bool {
     let Kind::Item(index) = unit.configured.ast.node(key.node).kind else {
