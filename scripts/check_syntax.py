@@ -2,7 +2,6 @@
 """Independent stable-rustc checks for explicitly classified syntax fixtures."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import os
 from pathlib import Path
 import re
 import shutil
@@ -11,8 +10,9 @@ import sys
 
 from case_inputs import source_bytes
 from crate_graph import rustc_graph
-from course import ROOT, case_edition, load_cases, run_case, case_environment
+from course import ROOT, case_edition, case_environment, default_jobs, load_cases, run_case
 from course_suites import run_released, suite_paths
+import rustc_oracle
 
 
 def check_classification(case):
@@ -102,26 +102,40 @@ def independent_rustc(stage, mode, case, case_directory):
     return result, binary
 
 
+def rustc_verdict(stage, mode, case, case_directory):
+    """Confirm the declared rustc outcome, and a predicate's value; raise when rustc disagrees."""
+    metadata = case["rustc"]
+    fixture = ROOT / stage / case["path"]
+    result, binary = independent_rustc(stage, mode, case, case_directory)
+    wanted = 0 if metadata["kind"] == "predicate" else metadata["status"]
+    if result.returncode != wanted:
+        raise ValueError(f"rustc disagreement: {fixture}: {result.returncode}, wanted {wanted}\n{result.stderr.decode(errors='replace')}")
+    if metadata["kind"] != "predicate":
+        return {"status": result.returncode}
+    runtime = subprocess.run([str(binary)], capture_output=True, timeout=10)
+    expected = b"true\n" if metadata["value"] else b"false\n"
+    if runtime.returncode or runtime.stderr or runtime.stdout != expected:
+        raise ValueError(f"independent predicate expectation is wrong: {fixture}: {runtime.stdout!r}")
+    return {"status": result.returncode, "predicate": runtime.stdout.decode()}
+
+
 def check_case(stage, mode, case, app, directory):
-    """One independent check: False for a declared stream fragment, True when both compilers agree."""
+    """One independent check and whether rustc's verdict was reused; a declared stream fragment checks nothing."""
     metadata = case["rustc"]
     kind = metadata["kind"]
     if kind == "fragment":
-        return False
+        return False, False
     fixture = ROOT / stage / case["path"]
-    result, binary = independent_rustc(stage, mode, case, directory / case["path"].removesuffix(".rs"))
-    wanted = 0 if kind == "predicate" else metadata["status"]
-    if result.returncode != wanted:
-        raise ValueError(f"rustc disagreement: {fixture}: {result.returncode}, wanted {wanted}\n{result.stderr.decode(errors='replace')}")
+    record = rustc_oracle.key(ROOT, "syntax", stage, mode, case)
+    reused = rustc_oracle.lookup(ROOT, record) is not None
+    if not reused:
+        rustc_oracle.store(ROOT, record, rustc_verdict(stage, mode, case, directory / case["path"].removesuffix(".rs")))
     _, actual = run_case(ROOT, stage, mode, case, [str(app)], 10)
     if actual[2] != f"{case['exit_status']}\n".encode():
         raise ValueError(f"candidate outcome disagreement: {fixture}: {actual[1]!r}")
     check_configured_owners(metadata, actual[0])
     if kind == "predicate":
-        runtime = subprocess.run([str(binary)], capture_output=True, timeout=10)
         expected = b"true\n" if metadata["value"] else b"false\n"
-        if runtime.returncode or runtime.stderr or runtime.stdout != expected:
-            raise ValueError(f"independent predicate expectation is wrong: {fixture}: {runtime.stdout!r}")
         facts = re.findall(rb"^attribute .*? cfg=(true|false) ", actual[0], re.M)
         if facts != [expected.strip()]:
             raise ValueError(f"cfg evaluation disagrees with rustc: {fixture}: {facts!r}")
@@ -129,11 +143,11 @@ def check_case(stage, mode, case, app, directory):
         enabled = not re.search(rb"^attribute .*? cfg=false ", actual[0], re.M)
         if enabled != metadata["enabled"]:
             raise ValueError(f"configuration fact disagrees with declared ownership case: {fixture}")
-    return True
+    return True, reused
 
 
 def check(stage, app, jobs=None, *, unit=None):
-    jobs = int(os.environ.get("RUSTGM_TEST_JOBS", "4")) if jobs is None else jobs
+    jobs = default_jobs() if jobs is None else jobs
     if not 1 <= jobs <= 8:
         raise ValueError("independent check jobs must be between 1 and 8")
     paths = suite_paths(ROOT, stage, unit)
@@ -151,10 +165,13 @@ def check(stage, app, jobs=None, *, unit=None):
         return check_case(stage, manifest["mode"], case, app, directory)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        count = sum(pool.map(worker, cases))
+        results = list(pool.map(worker, cases))
+    count = sum(checked for checked, _ in results)
     if count == 0:
         raise ValueError("empty independent syntax check suite")
-    print(f"PASS: {stage}: {count} independent rustc checks; {len(cases) - count} declared stream fragments")
+    reused = sum(reused for _, reused in results)
+    print(f"PASS: {stage}: {count} independent rustc checks ({reused} recorded rustc verdicts reused); "
+          f"{len(cases) - count} declared stream fragments")
     differences = sum(c.get("rustc", {}).get("status", 0) != c["exit_status"]
                       for c in cases if c["rustc"]["kind"] != "fragment")
     if differences:

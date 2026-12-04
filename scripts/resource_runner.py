@@ -1,5 +1,6 @@
 """Run one leased process tree with kernel CPU/RAM limits and disk monitoring."""
 import os
+import resource
 from pathlib import Path
 import signal
 import subprocess
@@ -9,6 +10,19 @@ import time
 from resource_locks import active_records, inherited, inherited_budget, lease, peer_budget
 from resource_policy import (BUILD_JOBS, GIB, OutputLimitError, UsageCache, UsageScan, atomic_json, check_usage,
                              discover, free_space, output_budget, output_roots, usage, width)
+
+
+def quiet_crash_reports():
+    """Keep the host's crash reporter away from test programs this process starts.
+
+    Tests run many programs that abort on purpose. A core pattern that pipes to
+    a reporter such as apport ignores a zero core limit and costs over a second
+    per abort. The kernel skips the pipe only for the limit 1, and children
+    inherit the limit.
+    """
+    _, ceiling = resource.getrlimit(resource.RLIMIT_CORE)
+    if ceiling == resource.RLIM_INFINITY or ceiling >= 1:
+        resource.setrlimit(resource.RLIMIT_CORE, (1, ceiling))
 
 
 def scope_command(command, unit, policy):
@@ -215,6 +229,7 @@ def warm(root, entry):
 
 def run(root, command, environment=None, *, kind="ordinary", wait=3600, max_output_gib=None):
     environment = dict(os.environ if environment is None else environment)
+    quiet_crash_reports()
     found = discover(root)
     if found is None:
         if kind == "exclusive" or max_output_gib is not None:
@@ -228,8 +243,10 @@ def run(root, command, environment=None, *, kind="ordinary", wait=3600, max_outp
         raise ValueError("worktree is not registered with the shared resource controller")
     # Tests use every granted CPU. Build jobs are bounded by memory, not CPUs;
     # fastcheck sets its own wider count for its one-unit-at-a-time compiles.
+    # Whole-graph graders hold a std graph per job, so memory bounds them at
+    # two; per-case checkers compile small fixtures and use the full width.
     environment.update(CARGO_BUILD_JOBS=width(policy, BUILD_JOBS), RUST_TEST_THREADS=width(policy),
-                       CARGO_INCREMENTAL="0", RUSTGM_TEST_JOBS="2",
+                       CARGO_INCREMENTAL="0", RUSTGM_TEST_JOBS="2", RUSTGM_CHECK_JOBS=width(policy),
                        CARGO_TARGET_DIR=str(root / "obj/rust"))
     outer = inherited(directory, root, environment, kind, policy["jobs"], policy=policy)
     if outer:

@@ -17,6 +17,7 @@ from case_inputs import source_bytes, support_files, validate as validate_inputs
 from crate_graph import candidate_graph, validate_source_profile
 from course_suites import check_publishers, discovery, run_released, shared_outputs, suite_paths
 import finite_contracts
+from resource_runner import quiet_crash_reports  # noqa: F401 (graders call it through course)
 from storage import COURSE_OUTPUT_SUFFIXES, cleanup_roots
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,15 @@ def check_relative_path(value, stage):
     if (not isinstance(value, str) or not value or Path(value).is_absolute()
             or ".." in Path(value).parts or Path(value).as_posix() != value):
         raise ValueError(f"{stage}: fixture identities must be normalized relative paths")
+
+
+def default_jobs():
+    """Per-case checkers: `RUSTGM_CHECK_JOBS`, else one per available CPU up to eight.
+
+    The shared resource controller sets the variable to a job's CPU grant.
+    Whole-graph graders keep their own `RUSTGM_TEST_JOBS` default, which memory bounds.
+    """
+    return int(os.environ.get("RUSTGM_CHECK_JOBS") or min(8, len(os.sched_getaffinity(0))))
 
 
 def case_edition(case, stage="course"):
@@ -378,11 +388,15 @@ def main():
     parser.add_argument("--app", default=str(ROOT / "dev/rustgm"))
     parser.add_argument("--bless", action="store_true")
     parser.add_argument("--case", dest="case_paths", action="append", help="select one exact manifest path; repeat for a scoped batch")
-    parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
+    parser.add_argument("--jobs", type=int,
+                        help="parallel cases (default: per-case width; a host-tools suite keeps its grader's)")
     parser.add_argument("--timeout", type=float, default=10)
     parser.add_argument("--evidence-root", type=Path,
                         help="retain full output under this directory inside obj (default: obj/tests)")
     args = parser.parse_args()
+    quiet_crash_reports()
+    host_jobs = [] if args.jobs is None else ["--jobs", str(args.jobs)]
+    args.jobs = default_jobs() if args.jobs is None else args.jobs
     if args.jobs < 1 or args.timeout <= 0:
         parser.error("jobs and timeout must be positive")
     if args.released_units and (args.stage or args.unit or args.bless or args.case_paths):
@@ -400,8 +414,7 @@ def main():
                 parser.error("a host-tools suite has no text references to bless or units to select")
             import grade_host_tools
             selection = [argument for path in args.case_paths or [] for argument in ("--case", path)]
-            return grade_host_tools.main(["--app", str(Path(args.app).resolve()), "--jobs",
-                                          str(args.jobs), *selection])
+            return grade_host_tools.main(["--app", str(Path(args.app).resolve()), *host_jobs, *selection])
         return 0 if run_stage(ROOT, args.stage, [str(Path(args.app).resolve())],
                              bless=args.bless, jobs=args.jobs, timeout=args.timeout,
                              evidence_root=args.evidence_root, case_paths=args.case_paths,

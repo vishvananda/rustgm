@@ -21,7 +21,7 @@ class IndependentSyntaxTests(unittest.TestCase):
             for jobs in (0, -1, 9):
                 with self.assertRaises(ValueError):
                     check("pa1", Path("unused"), jobs)
-            with mock.patch.dict("os.environ", {"RUSTGM_TEST_JOBS": "0"}):
+            with mock.patch.dict("os.environ", {"RUSTGM_CHECK_JOBS": "0"}):
                 with self.assertRaises(ValueError):
                     check("pa1", Path("unused"))
             command.assert_not_called()

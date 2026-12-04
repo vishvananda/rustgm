@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Independent source-to-LowIR execution against pinned rustc and explicit outcomes."""
 import argparse
-import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -17,9 +16,10 @@ import reference_batches
 from backend import digest, emit_object, load_tools, verify_object
 from case_inputs import source_bytes
 from crate_graph import candidate_graph, rustc_graph
-from course import ROOT, case_edition, case_environment, library_arguments, load_cases, run_case
+from course import ROOT, case_edition, case_environment, default_jobs, library_arguments, load_cases, run_case
 from course_suites import run_released, suite_paths
 from check_syntax import rustc_arguments
+import rustc_oracle
 
 
 REVIEWED_WARNING_CODES = (
@@ -150,14 +150,64 @@ def execution(result, outcome, compiler):
         raise ValueError(f"rustc: expected a runtime panic with abort, got {result.returncode}")
 
 
-def run_executables(metadata, rustexe, native, run, linked=False):
+def executes(metadata):
     """Compilation-only controls can diverge; never execute either produced binary."""
-    if metadata.get("kind", "execute") in ("codegen", "object"):
-        return
-    outcome = metadata["outcome"]
-    independent = metadata.get("rustc_outcome", outcome)
-    execution(run([str(rustexe)], "rustc-run", 10), independent, "rustc")
-    execution(run([str(native)], "native-run", 10), outcome, "cppgm-linked" if linked else "cppgm")
+    return metadata.get("kind", "execute") not in ("codegen", "object")
+
+
+def run_native(metadata, native, run, linked=False):
+    if executes(metadata):
+        execution(run([str(native)], "native-run", 10), metadata["outcome"], "cppgm-linked" if linked else "cppgm")
+
+
+def rustc_outputs(case, folder):
+    """Whether rustc builds a library, whether a host driver executes it, and its object and executable."""
+    library = case["rustc"]["kind"] == "library"
+    library_exec = library and case["exit_status"] == 0 and "driver" in case.get("native", {})
+    rustobj = folder / "rustc-output.o"
+    return library, library_exec, rustobj, rustobj if (library and not library_exec) else folder / "rustc-output"
+
+
+def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
+    """Compile, link and run the case with pinned rustc; raise unless every declared rustc outcome holds.
+
+    The verdict depends only on the case's declared inputs and the pinned host tools,
+    so `rustc_oracle` records it for reuse.
+    """
+    library, library_exec, rustobj, rustexe = rustc_outputs(case, folder)
+    command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
+               *rustc_arguments(case, "native_check"), "-C", "panic=abort", "-C", "overflow-checks=yes",
+               "-C", "debug-assertions=off", str(source), "-o", str(rustobj if library else rustexe)]
+    if not case["rustc"].get("default_lints", False):
+        command += ["--cap-lints", "allow"]
+    if library:
+        command += ["--crate-type=lib", "--emit=obj"]
+    if "crates" in case:
+        command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", [
+            "-C", "panic=abort", "-C", "overflow-checks=yes", "-C", "debug-assertions=off"], env)
+    command += [f"-Clink-arg={provider}" for provider in providers]
+    rust = run(command, "rustc")
+    if rust.returncode != case["rustc"]["status"]:
+        raise ValueError(f"rustc outcome differs: {rust.returncode}: {rust.stderr.decode(errors='replace')}")
+    verdict = {"status": rust.returncode}
+    if case["exit_status"]:
+        return verdict
+    if library and not library_exec:
+        verify_object(rustexe)
+        if declares_empty_lowir(case):
+            empty_objects((("rustc", rustexe),))
+        verdict["object_sha256"] = digest(rustexe)
+    elif library_exec:
+        verify_object(rustobj)
+        rlibs = sorted((folder / "rustc-crates").glob("*.rlib")) if "crates" in case else []
+        result = run(["cc", str(driver_obj), str(rustobj), *map(str, rlibs), "-lm", "-o", str(rustexe)],
+                     "rustc-link")
+        if result.returncode:
+            raise ValueError(f"rustc host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
+    metadata = case["native"]
+    if executes(metadata):
+        execution(run([str(rustexe)], "rustc-run", 10), metadata.get("rustc_outcome", metadata["outcome"]), "rustc")
+    return verdict
 
 
 def native_cases(manifest, cases):
@@ -310,24 +360,13 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
             evidence["declared_warning_codes"] = case.get("warnings", [])
         if case["exit_status"] and (actual[0] or not actual[1]):
             raise ValueError("rejections require empty stdout and a diagnostic")
-        library = case["rustc"]["kind"] == "library"
-        driver_path = case.get("native", {}).get("driver") if case["exit_status"] == 0 else None
-        library_exec = library and driver_path is not None
-        rustobj = folder / "rustc-output.o"
-        rustexe = rustobj if (library and not library_exec) else folder / "rustc-output"
-        command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
-                   *rustc_arguments(case, "native_check"), "-C", "panic=abort", "-C", "overflow-checks=yes",
-                   "-C", "debug-assertions=off", str(source), "-o", str(rustobj if library else rustexe)]
-        if not case["rustc"].get("default_lints", False):
-            command += ["--cap-lints", "allow"]
-        if library:
-            command += ["--crate-type=lib", "--emit=obj"]
-        if graph is not None:
-            command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", [
-                "-C", "panic=abort", "-C", "overflow-checks=yes", "-C", "debug-assertions=off"], env)
+        library, library_exec, rustobj, rustexe = rustc_outputs(case, folder)
         providers = host_objects(stage, case, folder, run) if case["exit_status"] == 0 else []
+        if providers:
+            evidence["providers"] = {name: digest(ROOT / stage / name) for name in case["native"]["providers"]}
         driver_obj = None
         if library_exec:
+            driver_path = case["native"]["driver"]
             driver_obj = folder / "driver.o"
             result = run(["cc", "-std=c11", "-O0", "-c", str(ROOT / stage / driver_path), "-o", str(driver_obj)],
                          "driver")
@@ -335,12 +374,12 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
                 raise ValueError(f"host driver failed to compile: {driver_path}: {result.stderr.decode(errors='replace')}")
             verify_object(driver_obj)
             evidence["driver"] = {driver_path: digest(ROOT / stage / driver_path)}
-        command += [f"-Clink-arg={provider}" for provider in providers]
-        if providers:
-            evidence["providers"] = {name: digest(ROOT / stage / name) for name in case["native"]["providers"]}
-        rust = run(command, "rustc")
-        if rust.returncode != case["rustc"]["status"]:
-            raise ValueError(f"rustc outcome differs: {rust.returncode}: {rust.stderr.decode(errors='replace')}")
+        record = rustc_oracle.key(ROOT, "native", stage, mode, case)
+        verdict = rustc_oracle.lookup(ROOT, record)
+        evidence["rustc_verdict_reused"] = verdict is not None
+        if verdict is None:
+            verdict = rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env)
+            rustc_oracle.store(ROOT, record, verdict)
         if case["exit_status"] == 0:
             text = folder / "output.lowir"
             text.write_bytes(actual[0])
@@ -353,26 +392,11 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
                     raise ValueError(f"object backend failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
 
             if library and not library_exec:
-                verify_object(rustexe)
                 # A declared empty unit still crosses the object bridge, proving the backend accepts it.
                 emit_object(text, native, tools, run=object_run)
                 if declares_empty_lowir(case):
-                    empty_objects((("rustc", rustexe), ("cppgm", native)))
-                evidence["objects"] = {"rustc_sha256": digest(rustexe), "native_sha256": digest(native)}
-            elif library_exec:
-                verify_object(rustobj)
-                rlibs = sorted((folder / "rustc-crates").glob("*.rlib")) if graph is not None else []
-                result = run(["cc", str(driver_obj), str(rustobj), *map(str, rlibs), "-lm", "-o", str(rustexe)],
-                             "rustc-link")
-                if result.returncode:
-                    raise ValueError(f"rustc host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
-                units = []
-                for index, unit in enumerate([*(graph.units if graph is not None else []), text]):
-                    units.append(folder / f"native-unit-{index}.o")
-                    emit_object(unit, units[-1], tools, run=object_run)
-                result = run(["cc", str(driver_obj), *map(str, units), "-lm", "-o", str(native)], "link")
-                if result.returncode:
-                    raise ValueError(f"host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
+                    empty_objects((("cppgm", native),))
+                evidence["objects"] = {"rustc_sha256": verdict["object_sha256"], "native_sha256": digest(native)}
             elif linked:
                 # The standalone executable writer takes one unit and no host objects: emit every
                 # LowIR unit through the library object bridge and let the host linker join them.
@@ -380,7 +404,8 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
                 for index, unit in enumerate([*(graph.units if graph is not None else []), text]):
                     units.append(folder / f"native-unit-{index}.o")
                     emit_object(unit, units[-1], tools, run=object_run)
-                result = run(["cc", *map(str, units), *map(str, providers), "-lm", "-o", str(native)], "link")
+                objects = [driver_obj, *units] if library_exec else [*units, *providers]
+                result = run(["cc", *map(str, objects), "-lm", "-o", str(native)], "link")
                 if result.returncode:
                     raise ValueError(f"host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
             else:
@@ -391,7 +416,7 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
                     if result.returncode:
                         raise ValueError(f"{label} failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
             evidence["native"] = case["native"]
-            run_executables(case["native"], rustexe, native, run, linked)
+            run_native(case["native"], native, run, linked)
         for executable in (rustexe, rustobj, folder / "native-output", folder / "native-output.o",
                            *([] if driver_obj is None else [driver_obj]), *providers,
                            *folder.glob("native-unit-*.o"), *folder.glob("rustc-crates/*.rlib")):
@@ -463,8 +488,7 @@ def main():
     parser.add_argument("--unit", help="exact declared component owned by this assignment")
     parser.add_argument("--case", dest="case_paths", action="append", help="one exact LowIR manifest path; repeat for a scoped native batch")
     parser.add_argument("--app", type=Path, default=ROOT / "dev/rustgm")
-    parser.add_argument("--jobs", type=int, choices=range(1, 9),
-                        default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
+    parser.add_argument("--jobs", type=int, choices=range(1, 9), default=default_jobs())
     args = parser.parse_args()
     if args.released_units and (args.stage or args.unit or args.case_paths):
         parser.error("released-unit scheduling cannot select a stage or draft unit")

@@ -635,6 +635,21 @@ explicitly allowed for this decoding stage; inference and contextual lints are
 later assignments. Stream fragments and upstream programs are classified in the
 manifest rather than silently treated as runnable value expressions.
 
+rustc's half of an independent check depends only on the pinned host tools, the
+checker scripts that frame its command and the case's metadata and declared
+bytes. `check_syntax.py` and `check_native.py` record each verdict that passed
+under the hash of those inputs (`scripts/rustc_oracle.py`, in
+`obj/oracle-cache/rustc`) and reuse it until one of them changes. The candidate's
+half always runs. `RUSTGM_RUSTC_ORACLE=fresh` asks rustc again for every case;
+a fresh checkout or CI runner has no records and asks rustc for every case.
+These per-case checkers use one job per granted CPU (`RUSTGM_CHECK_JOBS`).
+Whole-graph graders keep `RUSTGM_TEST_JOBS`, which memory bounds.
+
+Test programs abort on purpose. A host whose core pattern pipes to a crash
+reporter such as apport spends over a second on each abort, even with a zero
+core limit. The shared runner and the course graders therefore set the core
+limit to 1, the value at which the kernel skips the pipe.
+
 PA3's `check_syntax.py pa3` checks complete programs and evaluates configuration
 predicates with the pinned target/profile. Cases may declare `args` as explicit
 `--cfg`/value or `--crate-name`/value pairs; the harness preserves argument boundaries and records them
@@ -661,7 +676,7 @@ unit through the CPPGM object bridge, and fails unless both rustc's object and
 CPPGM's define no code or data symbol. A successful case whose stderr reference
 is nonempty lists each reviewed lint code in `warnings`; `check_native.py`
 holds the reviewed codes and rejects any other code.
-The syntax runner honors `RUSTGM_TEST_JOBS`, or an explicit `--jobs` from 1 to 8.
+The syntax runner honors `RUSTGM_CHECK_JOBS`, or an explicit `--jobs` from 1 to 8.
 
 PA4's `check_syntax.py pa4` checks expression fragments in explicit wrappers.
 A mismatch between parser acceptance and rustc acceptance requires a manifest

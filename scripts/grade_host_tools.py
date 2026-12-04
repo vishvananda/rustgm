@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
 import backend  # noqa: E402
+from resource_runner import quiet_crash_reports  # noqa: E402
 import build_self_hosting as whole  # noqa: E402
 import grade_pa34_driver  # noqa: E402
 import host_tools  # noqa: E402
@@ -567,6 +568,7 @@ FAMILIES = ('scripts', 'macros', 'expansions', 'programs', 'identity', 'scaling'
 
 
 def main(argv=None):
+    quiet_crash_reports()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', default=str(ROOT / 'obj/rust/release/rustgm'))
     parser.add_argument('--jobs', type=int, default=int(os.environ.get('RUSTGM_TEST_JOBS', '2')))

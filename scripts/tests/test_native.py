@@ -10,8 +10,8 @@ import unittest
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 from check_native import (accepted_frontend, candidate_identity, classification, defined_code_or_data,
-                          empty_objects, execution, launcher_target, native_cases, native_selection,
-                          run_executables)
+                          empty_objects, execution, executes, launcher_target, native_cases,
+                          native_selection, run_native)
 
 
 def relocatable(symbols):
@@ -66,7 +66,8 @@ class NativeContract(unittest.TestCase):
         classification(case)
         def forbidden(*args):
             self.fail("relocatable objects cannot execute")
-        run_executables(case["native"], Path("rust.o"), Path("cppgm.o"), forbidden)
+        self.assertFalse(executes(case["native"]))
+        run_native(case["native"], Path("cppgm.o"), forbidden)
         for native in ({"outcome": "pass"}, {"kind": "codegen", "reason": "library"},
                        {"kind": "object"}, {"kind": "object", "reason": " "},
                        case["native"] | {"outcome": "pass"},
@@ -172,7 +173,8 @@ class NativeContract(unittest.TestCase):
         classification(case)
         def forbidden(*args):
             self.fail("codegen-only binaries must not execute")
-        run_executables(case["native"], Path("rustc"), Path("cppgm"), forbidden)
+        self.assertFalse(executes(case["native"]))
+        run_native(case["native"], Path("cppgm"), forbidden)
         for extra in ({"outcome": "pass"}, {"rustc_outcome": "panic"}, {"reason": " "},
                       {"kind": "skip"}):
             invalid = dict(case, native=case["native"] | extra)

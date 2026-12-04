@@ -14,6 +14,7 @@ import tempfile
 import time
 
 import backend
+from resource_runner import quiet_crash_reports
 import build_self_hosting as whole
 import hosted_configuration
 import native_links
@@ -516,6 +517,7 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=No
 
 
 def main():
+    quiet_crash_reports()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=("pa32", "pa33", "pa35", "pa36"))
     parser.add_argument("--app", default=str(ROOT / "dev/rustgm"))

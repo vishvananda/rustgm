@@ -16,7 +16,7 @@ from storage_archives import archive_diagnostic, fingerprint, large_diagnostic
 
 ROOT = Path(__file__).resolve().parents[1]
 GIB = 1024 ** 3
-CACHE_DIRS = {"rust", "audit-venv", "cleanup", "host-tools"}
+CACHE_DIRS = {"rust", "audit-venv", "cleanup", "host-tools", "oracle-cache"}
 GENERATED_SUFFIXES = {".a", ".o", ".rlib", ".rmeta"}
 COURSE_OUTPUT_SUFFIXES = (".stdout", ".stderr", ".exit_status")
 
