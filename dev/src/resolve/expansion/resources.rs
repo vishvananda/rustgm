@@ -21,10 +21,13 @@ impl<S: Sources> Engine<'_, S> {
                 unit.literal(index)
             })
             .map_err(|e| Error::at(file, e.offset, e.message))?;
-            let value = self
-                .loader
-                .environment(&name)
-                .map_err(|e| Error::at(file, original.start, e))?;
+            let value = match config.variable(&name) {
+                Some(value) => Some(value),
+                None => self
+                    .loader
+                    .environment(&name)
+                    .map_err(|e| Error::at(file, original.start, e))?,
+            };
             return builtin::option_environment(value, grammar, config)
                 .map_err(|e| Error::at(file, original.start, e.message));
         }
@@ -34,19 +37,21 @@ impl<S: Sources> Engine<'_, S> {
                     unit.literal(index)
                 })
                 .map_err(|e| Error::at(file, e.offset, e.message))?;
-            let value = self
-                .loader
-                .environment(&name)
-                .map_err(|e| Error::at(file, original.start, e))?
-                .ok_or_else(|| {
-                    Error::at(
-                        file,
-                        original.start,
-                        message.unwrap_or_else(|| {
-                            format!("environment variable {name:?} is not defined")
-                        }),
-                    )
-                })?;
+            let value = match config.variable(&name) {
+                Some(value) => Some(value),
+                None => self
+                    .loader
+                    .environment(&name)
+                    .map_err(|e| Error::at(file, original.start, e))?,
+            }
+            .ok_or_else(|| {
+                Error::at(
+                    file,
+                    original.start,
+                    message
+                        .unwrap_or_else(|| format!("environment variable {name:?} is not defined")),
+                )
+            })?;
             return builtin::string(value.to_owned(), grammar, config)
                 .map_err(|e| Error::at(file, original.start, e.message));
         }

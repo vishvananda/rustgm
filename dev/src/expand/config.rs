@@ -54,6 +54,9 @@ pub struct Config {
     /// A procedural-macro crate: `cfg(proc_macro)` holds and its root declares
     /// the entries of a host executable.
     proc_macro: bool,
+    /// Environment variables declared for this crate alone, as Cargo sets a
+    /// build script's `rustc-env` and `OUT_DIR` for its own crate's compile.
+    variables: Vec<(String, String)>,
     /// Additional crate roots and their cfg options stay out of line.
     crates: Option<Box<GuestScopes>>,
 }
@@ -99,6 +102,24 @@ impl Config {
     #[must_use]
     pub const fn proc_macro(&self) -> bool {
         self.proc_macro
+    }
+    /// Declare `name` for this scope's crate; a later declaration replaces an
+    /// earlier one, as a later `rustc-env` directive does.
+    pub fn set_variable(&mut self, name: &str, value: &str) {
+        if let Some(seen) = self.variables.iter_mut().find(|(seen, _)| seen == name) {
+            value.clone_into(&mut seen.1);
+        } else {
+            self.variables.push((name.to_owned(), value.to_owned()));
+        }
+    }
+    /// A variable declared for this scope's crate. `env!` reads it before the
+    /// session's environment.
+    #[must_use]
+    pub fn variable(&self, name: &str) -> Option<&str> {
+        self.variables
+            .iter()
+            .find(|(seen, _)| seen == name)
+            .map(|(_, value)| value.as_str())
     }
     /// Name the procedural-macro crates whose hosts the driver runs, in the
     /// order its transport indexes them.

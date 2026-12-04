@@ -436,6 +436,47 @@ pub extern "C" fn main() -> i32 {
 }
 "#;
 
+/// A guest that reads a variable its own scope declares, as Cargo gives a
+/// build script's `rustc-env` to the script's crate alone.
+const OWN_VARIABLE: &str = r#"#![feature(no_core, rustc_attrs)]
+#![no_core]
+#[rustc_builtin_macro]
+macro_rules! env {
+    ($name:expr $(,)?) => {{}};
+}
+pub fn own() -> &'static str {
+    env!("RUSTGM_GUEST_OWN")
+}
+"#;
+/// The next crate reads the same variable, which its scope does not declare.
+const OTHER_VARIABLE: &str = r#"#![feature(no_core, rustc_attrs)]
+#![no_core]
+#![no_main]
+#[rustc_builtin_macro]
+macro_rules! env {
+    ($name:expr $(,)?) => {{}};
+}
+fn checks() -> &'static str {
+    first::own();
+    env!("RUSTGM_GUEST_OWN")
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    checks();
+    0
+}
+"#;
+/// The same crate without the read.
+const NO_VARIABLE: &str = r#"#![feature(no_core)]
+#![no_core]
+#![no_main]
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    first::own();
+    0
+}
+"#;
+
 /// A guest constant naming the host's `pub(crate)` associated constant, in
 /// a body and in a field length.
 const HIDDEN_BODY: &str = r"#![feature(no_core)]
@@ -639,6 +680,65 @@ fn a_guest_with_cfg_options_of_its_own_never_sees_the_sessions() -> Result {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{option}: {stderr}");
         assert!(stderr.contains(message), "{option}: {stderr}");
+    }
+    Ok(())
+}
+
+/// rustc: accepts `OWN_VARIABLE` then `NO_VARIABLE` when `first` is compiled
+/// with `RUSTGM_GUEST_OWN` set; rejects `OWN_VARIABLE` without it, and
+/// `OTHER_VARIABLE` whose own compile lacks it, with "environment variable
+/// `RUSTGM_GUEST_OWN` not defined at compile time". The option errors have
+/// no rustc analog.
+#[test]
+fn a_guest_environment_variable_belongs_to_that_guest_alone() -> Result {
+    let run = |name: &str, app: &str, options: &[&str]| -> Result<Output> {
+        let (folder, mut command) =
+            prepare_graph(name, &[("first", OWN_VARIABLE), ("app", app)], false)?;
+        Ok(command.args(options).arg(folder.join("core.rs")).output()?)
+    };
+    let scoped = [
+        "--source-guest-cfg",
+        "first",
+        "--source-guest-env",
+        "first=RUSTGM_GUEST_OWN=own",
+    ];
+    accepted(&run("own-variable", NO_VARIABLE, &scoped)?)?;
+    let undefined = "environment variable \"RUSTGM_GUEST_OWN\" is not defined";
+    rejected(
+        &run("undeclared-variable", NO_VARIABLE, &[])?,
+        (1, OWN_VARIABLE),
+        "env!(",
+        undefined,
+    )?;
+    rejected(
+        &run("other-variable", OTHER_VARIABLE, &scoped)?,
+        (2, OTHER_VARIABLE),
+        "env!(",
+        undefined,
+    )?;
+    for (options, message) in [
+        (
+            &["--source-guest-env", "first=RUSTGM_GUEST_OWN=own"][..],
+            "the crate needs its own --source-guest-cfg scope",
+        ),
+        (
+            &[
+                "--source-guest-cfg",
+                "nobody",
+                "--source-guest-env",
+                "nobody=A=b",
+            ][..],
+            "no --source-guest names this crate",
+        ),
+        (
+            &["--source-guest-env", "first=RUSTGM_GUEST_OWN"][..],
+            "--source-guest-env requires NAME=VARIABLE=VALUE",
+        ),
+    ] {
+        let output = run("variable-usage", NO_VARIABLE, options)?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{options:?}: {stderr}");
+        assert!(stderr.contains(message), "{options:?}: {stderr}");
     }
     Ok(())
 }

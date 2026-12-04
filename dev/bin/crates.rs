@@ -39,12 +39,19 @@ pub struct Options {
     pub targets: crate::procedural::Targets,
     guests: Vec<Guest>,
     guest_cfgs: Vec<GuestCfg>,
+    guest_variables: Vec<GuestVariable>,
     bringup_guests: bool,
 }
 struct GuestCfg {
     name: String,
     setting: Option<String>,
     option: &'static str,
+}
+/// `--source-guest-env NAME=VARIABLE=VALUE`: one crate's own environment.
+struct GuestVariable {
+    name: String,
+    variable: String,
+    value: String,
 }
 impl Options {
     /// Consume only arguments owned by this crate/environment boundary.
@@ -80,6 +87,7 @@ impl Options {
             _ if self.procedural.consume(arg, args)? || self.targets.consume(arg, args)? => {}
             "--bringup-guest-cfg" => self.guest_cfg("--bringup-guest-cfg", args.next())?,
             "--source-guest-cfg" => self.guest_cfg("--source-guest-cfg", args.next())?,
+            "--source-guest-env" => self.guest_variable(args.next())?,
             "--crate-type=lib" => self.output = Some(OutputKind::Library),
             "--crate-type=bin" => self.output = Some(OutputKind::Binary),
             "--extern" | "--dependency-metadata" => {
@@ -153,6 +161,21 @@ impl Options {
             name: name.to_owned(),
             setting,
             option,
+        });
+        Ok(())
+    }
+    fn guest_variable(&mut self, value: Option<String>) -> Result<(), String> {
+        let required = || "--source-guest-env requires NAME=VARIABLE=VALUE".to_owned();
+        let value = value.ok_or_else(required)?;
+        let (name, rest) = value.split_once('=').ok_or_else(required)?;
+        let (variable, setting) = rest.split_once('=').ok_or_else(required)?;
+        if name.is_empty() || variable.is_empty() || self.guest_variables.len() >= 4096 {
+            return Err(required());
+        }
+        self.guest_variables.push(GuestVariable {
+            name: name.to_owned(),
+            variable: variable.to_owned(),
+            value: setting.to_owned(),
         });
         Ok(())
     }
@@ -414,6 +437,26 @@ impl Options {
                 ));
             }
         }
+        for variable in &self.guest_variables {
+            if !self
+                .guests
+                .iter()
+                .any(|guest| guest.name() == variable.name)
+            {
+                return Err(format!(
+                    "--source-guest-env {}: no {option} names this crate",
+                    variable.name
+                ));
+            }
+            // A crate's own environment belongs to its own option scope; it
+            // must not silently drop the session's cfg options for the crate.
+            if !self.guest_cfgs.iter().any(|cfg| cfg.name == variable.name) {
+                return Err(format!(
+                    "--source-guest-env {}: the crate needs its own --source-guest-cfg scope",
+                    variable.name
+                ));
+            }
+        }
         if self.bringup_guests && rustgm::support::bringup::selected().is_none() {
             return Err(
                 "--bringup-guest requires the bring-up profile (--bringup-skip-list)".into(),
@@ -439,6 +482,11 @@ impl Options {
                     format!("{} {}: {}: {}", cfg.option, cfg.name, e.offset, e.message)
                 })?;
             }
+        }
+        for variable in &self.guest_variables {
+            config
+                .crate_scope(&variable.name)
+                .set_variable(&variable.variable, &variable.value);
         }
         Ok(())
     }

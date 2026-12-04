@@ -77,6 +77,19 @@ def source_arguments(configuration, application=True):
         arguments.extend(['--source-guest', f'{name}@{edition}={path}'])
     for guest in guests:
         cfg(arguments, '--source-guest-cfg', guest['name'], guest.get('cfg'))
+    for guest in guests:
+        # A crate's own environment, as Cargo sets a build script's
+        # `rustc-env` and `OUT_DIR` for its crate alone.
+        variables = guest.get('env', {})
+        if not isinstance(variables, dict) or any(
+                not isinstance(key, str) or not key or '=' in key or '\0' in key
+                or not isinstance(value, str) or '\0' in value
+                for key, value in variables.items()):
+            raise ValueError('invalid source guest environment')
+        if variables and guest.get('cfg') is None:
+            raise ValueError('a source guest environment needs the guest\'s own cfg scope')
+        for key, value in sorted(variables.items()):
+            arguments.extend(['--source-guest-env', f"{guest['name']}={key}={value}"])
     extra = configuration.get('arguments', [])
     if not isinstance(extra, list) or any(
             not isinstance(value, str) or not value or '\0' in value for value in extra):
