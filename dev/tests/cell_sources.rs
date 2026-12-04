@@ -53,7 +53,7 @@ fn check_outcomes(read: fn(&str) -> TestResult<String>, expected: usize) -> Test
 
 #[test]
 fn actual_cell_outcomes_preserve_source_traits_and_ordinary_borrows() -> TestResult {
-    check_outcomes(fixture, 15)
+    check_outcomes(fixture, 18)
 }
 
 #[test]

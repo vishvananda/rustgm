@@ -262,7 +262,7 @@ impl Graph<'_> {
                     return Err("reached variance field count differs from storage");
                 }
                 for &ty in selected {
-                    self.visit(types, owner, ty)?;
+                    self.visit_field(types, definitions, owner, ty)?;
                 }
             }
         }

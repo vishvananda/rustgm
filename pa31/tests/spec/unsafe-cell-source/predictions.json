@@ -117,6 +117,27 @@
       "expected_status": 0,
       "semantic_cause": "",
       "native": "nullable-shapes"
+    },
+    {
+      "file": "invariant-content.rs",
+      "sha256": "276ea9908fe870be93fbede3ba89ecef853eca55315d0227e29fc8a0039242f7",
+      "expected_status": 1,
+      "semantic_cause": "lifetime",
+      "native": null
+    },
+    {
+      "file": "invariant-direct.rs",
+      "sha256": "c907c8d6d3a4a4e4eff78e95a096ab17d4548cee4905ee353a83dde1546392b4",
+      "expected_status": 1,
+      "semantic_cause": "lifetime",
+      "native": null
+    },
+    {
+      "file": "covariant-outer.rs",
+      "sha256": "a18cb90075b81a828361294b0030ff31052d6731a5dd4626837e07669816b105",
+      "expected_status": 0,
+      "semantic_cause": "",
+      "native": null
     }
   ],
   "attempt_note": "Setup repaired before any candidate observation. Initial source predictions/diagnostics archived under obj/parallel/unsafe-cell-v1/reference-v1. Empty declaration is an upstream compiler failure, excluded from semantic/native qualification. v2 native setup required actual u32 Clone/Copy and genuine const calls for size_of; all initial source bytes/diagnostics retained. No candidate observed. v3 runtime object requires actual source drop_glue, now shared consistently; prior source retained. No candidate observed. v5 adds an ordinary readonly global opponent and independently probes Freeze selection without its actual negative source implementation. Producer edits exist but no candidate has been run. The original layout observer exposed absent ordinary source enum niche selection. It is retained unchanged; nullable-shapes adds both variant orders, real constructors/matches and explicit representation opposition before candidate observation of the new input."

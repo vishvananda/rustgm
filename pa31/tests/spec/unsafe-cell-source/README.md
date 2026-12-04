@@ -12,7 +12,7 @@ existing source sizing, Clone/Copy, Freeze/Sync and synchronous Destruct/drop
 protocols and their attribution; repository NOTICE and third-party terms apply.
 
 `predictions.json` freezes each Rust input and expected independent outcome before
-its candidate observation. `cases.tsv` selects15 semantic outcomes. Four real
+its candidate observation. `cases.tsv` selects 18 semantic outcomes. Four real
 Rust object/C observers independently print:
 
 ```text
@@ -37,6 +37,10 @@ grant Copy, or grant Sync/Freeze: explicit source implementations remain real
 proofs. In particular the packet independently accepts an explicit Copy
 implementation and a Freeze use after removing its actual negative impl.
 Shared references still cannot produce an ordinary mutable field borrow.
+As rustc forces it, the actual role is invariant in what it stores, whatever
+its fields: `invariant-content.rs` and `invariant-direct.rs` reject shortening
+a stored lifetime, and `covariant-outer.rs` accepts shortening only the
+reference to the cell.
 
 The original layout observer exposed absent ordinary source enum niche
 selection: RustGM printed8 16 16. The input and expected Rust output remain

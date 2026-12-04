@@ -88,6 +88,7 @@ pub enum FieldDestruction {
 struct NominalPolicy {
     destruction: FieldDestruction,
     may_dangle: bool,
+    invariant_contents: bool,
     global_allocator: bool,
     drop_eyepatches: Option<Box<[u32]>>,
 }
@@ -284,6 +285,25 @@ impl Definitions {
             Some(super::arguments::Argument::Type(content)) => Ok(Some(content)),
             _ => Err("owned box requires its leading content type argument"),
         }
+    }
+    /// rustc forces the actual `UnsafeCell` invariant in what it stores; other
+    /// interior storage keeps the variance of its fields.
+    #[must_use]
+    pub fn invariant_contents(&self, item: ItemId) -> bool {
+        self.nominal_policies
+            .get(&item)
+            .is_some_and(|policy| policy.invariant_contents)
+    }
+    pub(crate) fn force_invariant_contents(&mut self, item: ItemId) -> Result<(), &'static str> {
+        if self.shared_mutation(item) != Some(SharedMutation::Interior) {
+            return Err("invariant contents require interior storage");
+        }
+        let policy = self.nominal_policies.entry(item).or_default();
+        if policy.invariant_contents {
+            return Err("invariant contents policy is already registered");
+        }
+        policy.invariant_contents = true;
+        Ok(())
     }
     pub(crate) fn declare_global_allocator(&mut self, item: ItemId) -> Result<(), &'static str> {
         if !self

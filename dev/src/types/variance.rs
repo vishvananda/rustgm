@@ -154,7 +154,7 @@ impl Variances {
                     return Err("variance declaration field count differs from storage");
                 }
                 for ty in declared {
-                    graph.visit(types, item, *ty)?;
+                    graph.visit_field(types, definitions, item, *ty)?;
                 }
             }
         }
@@ -319,12 +319,38 @@ impl Graph<'_> {
             Ok(position)
         }
     }
+    /// A field of `owner`. As rustc forces it, the actual `UnsafeCell` is
+    /// invariant in what it stores: a write through `&UnsafeCell<T>` could
+    /// otherwise store a shorter `T`.
+    fn visit_field(
+        &mut self,
+        types: &Store,
+        definitions: &Definitions,
+        owner: ItemId,
+        ty: TypeId,
+    ) -> Result<(), &'static str> {
+        let position = if definitions.invariant_contents(owner) {
+            Variance::Invariant
+        } else {
+            Variance::Covariant
+        };
+        self.visit_at(types, owner, ty, position)
+    }
+    fn visit(&mut self, types: &Store, owner: ItemId, ty: TypeId) -> Result<(), &'static str> {
+        self.visit_at(types, owner, ty, Variance::Covariant)
+    }
     #[expect(
         clippy::too_many_lines,
         reason = "one exhaustive variance traversal keeps binder depth and input positions together"
     )]
-    fn visit(&mut self, types: &Store, owner: ItemId, ty: TypeId) -> Result<(), &'static str> {
-        self.queue_type(ty, Term::constant(Variance::Covariant), 0)?;
+    fn visit_at(
+        &mut self,
+        types: &Store,
+        owner: ItemId,
+        ty: TypeId,
+        position: Variance,
+    ) -> Result<(), &'static str> {
+        self.queue_type(ty, Term::constant(position), 0)?;
         while let Some((ty, position, depth)) = self.work.pop() {
             self.solver.charge()?;
             if self.independent

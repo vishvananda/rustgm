@@ -13,3 +13,6 @@ runtime.rs	0
 field-drop.rs	0
 freeze-without-impl.rs	0
 nullable-shapes.rs	0
+invariant-content.rs	1
+invariant-direct.rs	1
+covariant-outer.rs	0

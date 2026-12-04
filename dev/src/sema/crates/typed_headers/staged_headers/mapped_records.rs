@@ -237,7 +237,7 @@ fn nominal_roles(
     let roles = rows.policy.roles.slice(&rows.roles).map_err(error)?;
     let policies = [
         (LangItem::PhantomData, ImportedPolicy::Phantom),
-        (LangItem::UnsafeCell, ImportedPolicy::SharedMutation),
+        (LangItem::UnsafeCell, ImportedPolicy::Cell),
         (LangItem::UnsafePinned, ImportedPolicy::SharedMutation),
         (LangItem::ManuallyDrop, ImportedPolicy::SuppressDestruction),
         (LangItem::MaybeDangling, ImportedPolicy::DanglingPointers),

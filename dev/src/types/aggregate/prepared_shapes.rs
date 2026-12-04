@@ -18,6 +18,8 @@ pub(crate) enum ImportedPolicy {
     Phantom,
     Union,
     SharedMutation,
+    /// The actual `UnsafeCell`: interior storage, invariant in what it stores.
+    Cell,
     SuppressDestruction,
     DanglingPointers,
 }
@@ -107,6 +109,7 @@ impl Definitions {
             .iter()
             .fold((0, 0), |(interior, nominal), row| match row.policy {
                 ImportedPolicy::SharedMutation => (interior + 1, nominal),
+                ImportedPolicy::Cell => (interior + 1, nominal + 1),
                 ImportedPolicy::Union
                 | ImportedPolicy::SuppressDestruction
                 | ImportedPolicy::DanglingPointers => (interior, nominal + 1),
@@ -259,7 +262,10 @@ fn stage_structs(
                 fields,
                 discriminant: 0,
             }],
-            if policy == ImportedPolicy::SharedMutation {
+            if matches!(
+                policy,
+                ImportedPolicy::SharedMutation | ImportedPolicy::Cell
+            ) {
                 SharedMutation::Interior
             } else {
                 SharedMutation::Ordinary
@@ -270,6 +276,7 @@ fn stage_structs(
             ImportedPolicy::Union => staged.suppress_field_destruction(item)?,
             ImportedPolicy::SuppressDestruction => staged.suppress_destruction(item)?,
             ImportedPolicy::DanglingPointers => staged.permit_dangling_pointers(item)?,
+            ImportedPolicy::Cell => staged.force_invariant_contents(item)?,
             _ => {}
         }
         if repr.representation == super::Representation::Simd {

@@ -104,7 +104,6 @@ pub(in crate::sema) fn register(
             role,
             LangItem::MaybeUninit
                 | LangItem::Pin
-                | LangItem::UnsafeCell
                 | LangItem::UnsafePinned
                 | LangItem::VaList
                 | LangItem::CVoid
@@ -122,6 +121,7 @@ pub(in crate::sema) fn register(
         match role {
             LangItem::ManuallyDrop => facts.aggregates.suppress_destruction(item),
             LangItem::MaybeDangling => facts.aggregates.permit_dangling_pointers(item),
+            LangItem::UnsafeCell => facts.aggregates.force_invariant_contents(item),
             _ => Err("invalid source wrapper role"),
         }
         .map_err(error)?;
@@ -159,7 +159,11 @@ pub(in crate::sema) fn complete(report: &Report, facts: &mut Declarations) -> Re
                     facts.aggregates.permits_dangling_pointers(item) != Some(true)
                 }
                 LangItem::MaybeUninit | LangItem::Pin | LangItem::VaList | LangItem::CVoid => false,
-                LangItem::UnsafeCell | LangItem::UnsafePinned => {
+                LangItem::UnsafeCell => {
+                    facts.aggregates.shared_mutation(item) != Some(SharedMutation::Interior)
+                        || !facts.aggregates.invariant_contents(item)
+                }
+                LangItem::UnsafePinned => {
                     facts.aggregates.shared_mutation(item) != Some(SharedMutation::Interior)
                 }
                 _ => true,
@@ -201,7 +205,11 @@ pub(super) fn imported(
         .get(&owner)
         .is_some_and(|rows| rows.len() == 1);
     let valid = match role {
-        LangItem::UnsafeCell | LangItem::UnsafePinned => {
+        LangItem::UnsafeCell => {
+            facts.aggregates.shared_mutation(item) == Some(SharedMutation::Interior)
+                && facts.aggregates.invariant_contents(item)
+        }
+        LangItem::UnsafePinned => {
             facts.aggregates.shared_mutation(item) == Some(SharedMutation::Interior)
         }
         LangItem::ManuallyDrop => {
