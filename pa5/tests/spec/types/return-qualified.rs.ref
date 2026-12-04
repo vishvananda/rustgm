@@ -1,0 +1,94 @@
+active [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78]
+node 0 9 16 item 0
+item 0 "A" private [] [] type-alias [] -
+node 1 0 17 item 1
+item 1 "Tr" private [] [] trait false [] [0]
+node 2 23 25 name "Tr"
+node 3 30 32 name "u8"
+node 4 40 43 name "i32"
+node 5 33 44 item 2
+item 2 "A" private [] [] type-alias [] 4
+node 6 18 45 item 3
+item 3 - private [] [] impl false false 2 3 [5]
+node 7 54 57 name "i32"
+node 8 66 69 name "i32"
+node 9 73 80 name "Default"
+node 10 83 90 name "default"
+node 11 65 90 qualified 8 9 10
+node 12 65 92 call 11 []
+node 13 58 92 return 12
+node 14 58 93 statement 13
+node 15 57 94 block Plain [14] -
+node 16 46 94 item 4
+item 4 "f" private [] [] function false false false false - [] 7 15
+node 17 100 101 binding false false "x" -
+node 18 102 106 name "bool"
+node 19 100 106 parameter 17 18
+node 20 109 112 name "i32"
+node 21 116 117 name "x"
+node 22 126 129 name "i32"
+node 23 133 140 name "Default"
+node 24 143 150 name "default"
+node 25 125 150 qualified 22 23 24
+node 26 125 152 call 25 []
+node 27 118 152 return 26
+node 28 117 153 block Plain [] 27
+node 29 113 153 if 21 28 -
+node 30 113 153 statement 29
+node 31 153 154 literal 0
+value 0 integer 153 154 infer 0
+node 32 112 155 block Plain [30] 31
+node 33 95 155 item 5
+item 5 "g" private [] [] function false false false false - [19] 20 32
+node 34 164 167 name "i32"
+node 35 181 183 name "u8"
+node 36 187 189 name "Tr"
+node 37 192 193 name "A"
+node 38 180 193 qualified 35 36 37
+node 39 197 204 name "Default"
+node 40 207 214 name "default"
+node 41 179 214 qualified 38 39 40
+node 42 179 216 call 41 []
+node 43 173 216 break - 42
+node 44 173 217 statement 43
+node 45 172 218 block Plain [44] -
+node 46 168 218 loop 45
+node 47 167 219 block Plain [] 46
+node 48 156 219 item 6
+item 6 "h" private [] [] function false false false false - [] 34 47
+node 49 228 231 name "std"
+node 50 233 236 name "ops"
+node 51 238 243 name "Range"
+node 52 244 247 name "i32"
+node 53 238 248 applied 51 [52] -
+node 54 228 248 path false [49,50,53]
+node 55 249 250 literal 1
+value 1 integer 249 250 infer 0
+node 56 253 256 name "i32"
+node 57 260 267 name "Default"
+node 58 270 277 name "default"
+node 59 252 277 qualified 56 57 58
+node 60 252 279 call 59 []
+node 61 249 279 range false 55 60
+node 62 248 280 block Plain [] 61
+node 63 220 280 item 7
+item 7 "r" private [] [] function false false false false - [] 54 62
+node 64 295 296 wildcard
+node 65 298 299 name "f"
+node 66 298 301 call 65 []
+node 67 302 303 name "g"
+node 68 304 308 literal 2
+value 2 boolean 304 308 true
+node 69 302 309 call 67 [68]
+node 70 310 311 name "h"
+node 71 310 313 call 70 []
+node 72 314 315 name "r"
+node 73 314 317 call 72 []
+node 74 297 318 tuple [66,69,71,73]
+node 75 291 319 let 64 - 74 -
+node 76 290 320 block Plain [75] -
+node 77 281 320 item 8
+item 8 "main" private [] [] function false false false false - [] - 76
+node 78 0 320 crate [1,6,16,33,48,63,77]
+root 78
+eof 321

@@ -59,8 +59,12 @@ Extend PA4's type atoms with generic arguments, const arguments, lifetime
 arguments, associated equalities/bounds, qualified paths, function pointers,
 higher-ranked lifetimes, `dyn`/`impl` trait bounds and precise `use<...>` capture
 bounds. Parse path/function generic argument forms and expression/method
-`turbofish` syntax. Angle delimiters split existing compound tokens such as
-`>>`, `>=`, `<<` and `<-` at grammar-owned boundaries without relexing source.
+`turbofish` syntax. A qualified path can begin any expression operand, so
+`return <T as Trait>::f()`, `break <<A as B>::C>::f()` and a range end such as
+`0..<T>::f()` take it as their value; `return < 1` is a malformed path, not a
+comparison with a valueless `return`. Angle delimiters split existing compound
+tokens such as `>>`, `>=`, `<<` and `<-` at grammar-owned boundaries without
+relexing source.
 An identifier in a generic argument is syntax until resolution determines
 whether it denotes a type or a constant. Retain the presence of an empty `for<>`
 binder as a typed fact. Higher-ranked binders cannot modify lifetime bounds or

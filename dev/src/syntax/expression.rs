@@ -867,6 +867,8 @@ impl<'source> Parser<'source, '_> {
             return Ok(false);
         };
         Ok(match token.kind {
+            // A qualified path such as `<T as Trait>::f()` or `<<A as B>::C>::f()`.
+            TokenKind::Punctuation(P::Less | P::ShiftLeft) => self.extended,
             TokenKind::Punctuation(punctuation) => matches!(
                 punctuation,
                 P::Minus

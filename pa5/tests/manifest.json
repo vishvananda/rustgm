@@ -2606,6 +2606,28 @@
         "status": 0,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/types/return-qualified.rs",
+      "exit_status": 0,
+      "features": [
+        "pa5.types"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/reject/return-less.rs",
+      "exit_status": 1,
+      "features": [
+        "pa5.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
     }
   ]
 }
