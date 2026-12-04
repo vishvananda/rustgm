@@ -80,6 +80,25 @@ impl Context {
         Ok(())
     }
 
+    /// A region-recording equation that reaches a trait object relates the
+    /// regions below it through the object's binder: its own regions stay
+    /// rigid and an outer region escapes at its own depth. Returns whether
+    /// the pair was an object.
+    pub(super) fn equate_object_pair(
+        &mut self,
+        store: &Store,
+        (left, right): (TermId, TermId),
+        blocked: Option<&mut Vec<(TermId, TermId)>>,
+    ) -> Result<bool, Error> {
+        if !matches!(self.materialize(store, left)?, Constructor::Dynamic { .. }) {
+            return Ok(false);
+        }
+        let pending = std::mem::take(&mut self.pairs);
+        let result = self.walk_scoped_graph(store, (left, right), &[], blocked.map(Blocked::Pairs));
+        self.pairs = pending;
+        result.map(|()| true)
+    }
+
     pub(super) fn equate_scoped_inside(
         &mut self,
         store: &Store,
@@ -96,7 +115,7 @@ impl Context {
         left: TermId,
         right: TermId,
         ambient: &[u32],
-        mut blocked: Option<Blocked<'_>>,
+        blocked: Option<Blocked<'_>>,
     ) -> Result<(), Error> {
         self.join_slot_classes(left, right)?;
         let left = self.root(left)?;
@@ -113,6 +132,18 @@ impl Context {
                 return self.equate(store, left, right);
             }
         }
+        self.walk_scoped_graph(store, (left, right), ambient, blocked)
+    }
+
+    /// Relate two roots below the ambient binders without the plain-equation
+    /// shortcut, so an object pair from a plain equation cannot re-enter it.
+    fn walk_scoped_graph(
+        &mut self,
+        store: &Store,
+        (left, right): (TermId, TermId),
+        ambient: &[u32],
+        mut blocked: Option<Blocked<'_>>,
+    ) -> Result<(), Error> {
         let mut work = vec![Work::Pair(left, right)];
         let mut binders = Binders::default();
         self.account_work(ambient.len())?;

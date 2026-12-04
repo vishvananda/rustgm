@@ -67,6 +67,25 @@ fn implicit_receiver_calls_retain_source_borrows_and_selected_method_priority() 
     ])
 }
 
+#[test]
+fn implicit_receivers_through_object_targets_relate_outer_lifetimes() -> Result {
+    let mut failures = Vec::new();
+    for (name, accepted) in [
+        ("object-lifetime.rs", true),
+        ("object-callable.rs", true),
+        ("object-escape-reject.rs", false),
+    ] {
+        let text = resolve::fixture(&format!("pa31/tests/spec/deref-objects/{name}"))?;
+        match program(&text) {
+            Ok(_) if accepted => {}
+            Err(error) if !accepted && error.to_string().contains("outlive") => {}
+            result => failures.push(format!("{name}: {:?}", result.err())),
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
 fn check_cases(cases: &[(&str, bool)]) -> Result {
     let mut failures = Vec::new();
     for &(name, accepted) in cases {

@@ -1,0 +1,40 @@
+{
+ "schema": 1,
+ "owner": "PA31 actual source Deref method receivers through trait-object targets",
+ "state": "Outcomes frozen from rustc 1.98.0 before candidate observation; full checked-body/LowIR harness selection",
+ "contract": "A method found through a user Deref whose Target is a trait object relates the object's outer lifetimes at body level and keeps their ordinary lifetime proofs.",
+ "profile": {
+  "rustc": "1.98.0",
+  "edition": 2024,
+  "target": "x86_64-unknown-linux-gnu",
+  "bootstrap": "1",
+  "panic": "abort",
+  "overflow_checks": true,
+  "debug_assertions": false,
+  "opt_level": 0,
+  "cap_lints": "allow"
+ },
+ "inputs": [
+  {
+   "path": "pa31/tests/spec/deref-objects/object-lifetime.rs",
+   "sha256": "5be12cf689d2bcaf3ca3ae54d65b0d591b4141312d0a5044afe1ee41ab412967",
+   "rustc_object_status": 0,
+   "full_body_status": 0,
+   "qualification": "Methods returning u8 and &'a u8 through a user Deref onto dyn Tr<'a> + 'a"
+  },
+  {
+   "path": "pa31/tests/spec/deref-objects/object-callable.rs",
+   "sha256": "608d6e23d9175fb674b42304225f29ebec6b0849b78a1ac71e3297d88694301d",
+   "rustc_object_status": 0,
+   "full_body_status": 0,
+   "qualification": "The object's methods return fn(&'a u8) -> u8 and &'a W<dyn Tr<'a> + 'a>"
+  },
+  {
+   "path": "pa31/tests/spec/deref-objects/object-escape-reject.rs",
+   "sha256": "ee1aad5b40a5e2ef7ff7b92b81b06a2ba59c4a0cf1d6c2336238b4d0236bcb7a",
+   "rustc_object_status": 1,
+   "full_body_status": 1,
+   "qualification": "Returning the object's &'a u8 as an unrelated &'b u8 is a lifetime error"
+  }
+ ]
+}

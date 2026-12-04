@@ -595,6 +595,11 @@ impl Context {
                     if !self.seen.insert(pair) {
                         continue;
                     }
+                    if record_regions
+                        && self.equate_object_pair(store, (a, b), blocked.as_deref_mut())?
+                    {
+                        continue;
+                    }
                     self.structural(store, a, b, record_regions)?;
                 }
             }
