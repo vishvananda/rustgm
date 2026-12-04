@@ -436,6 +436,12 @@ impl Parser<'_, '_> {
             },
         )?;
         self.expect(P::OpenBrace)?;
+        // Inner attributes open the arm list as they open a block.
+        let inner = if self.extended {
+            self.attributes(true)?
+        } else {
+            crate::syntax::item::AttributeRange::default()
+        };
         let mark = self.scratch.len();
         while !self.eat(P::CloseBrace)? {
             let attributes = if self.extended {
@@ -484,7 +490,8 @@ impl Parser<'_, '_> {
             }
         }
         let arms = self.list(mark)?;
-        self.node(start, Kind::Match { value, arms })
+        let node = self.node(start, Kind::Match { value, arms })?;
+        self.attach(inner, node)
     }
 
     pub(super) fn closure(
