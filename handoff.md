@@ -61,8 +61,11 @@ The declaration export census now runs on the pinned alloc and std graphs
 through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
-rows, and a deprecation preflight failure. Body transport still needs a
-census. Each host tool and stage uses one whole-graph session. Consumer instance names
+rows, and a deprecation preflight failure. The assembly census applies the
+v14 admission checks to checked templates. Its PA42 control checks seven
+instructions and locates two discarded-write refusals. Ordinary body and
+instance transport still need a census. Each host tool and stage uses one
+whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
 

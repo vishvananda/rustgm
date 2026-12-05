@@ -7,7 +7,7 @@ pub(super) use demand::record_demand;
 pub(super) use demand::{BODIES_EXCEEDED, BODY_BYTES};
 mod dependencies;
 mod export_census;
-pub use export_census::{DeclCensus, DeclFailure, inspect_declaration_exports};
+pub use export_census::{DeclCensus, DeclFailure, ExportCensus, inspect_declaration_exports};
 mod namespace_snapshot;
 mod proof;
 mod staged_originals;

@@ -272,6 +272,9 @@ impl Checked<'_> {
     pub(crate) fn is_empty(&self) -> bool {
         self.templates.len() == 0
     }
+    pub(crate) fn source_bodies(&self) -> impl Iterator<Item = &crate::body::ir::Body> {
+        self.templates.bodies.iter().map(|template| &template.body)
+    }
     #[must_use]
     pub fn get(&self, item: ItemId) -> Option<&Template> {
         self.state

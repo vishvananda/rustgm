@@ -16,6 +16,19 @@ pub(super) fn preflight(
     facts: &Declarations,
     body: &Body,
 ) -> Result<(), &'static str> {
+    visit_assembly_admission(stage, facts, body, |_, _, result| result)
+}
+
+pub(in crate::lower) fn visit_assembly_admission(
+    stage: &mut Stage,
+    facts: &Declarations,
+    body: &Body,
+    mut observe: impl FnMut(
+        &mut Stage,
+        &assembly::Instruction,
+        Result<(), &'static str>,
+    ) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     let Some(data) = body.assembly.as_deref() else {
         return Ok(());
     };
@@ -28,7 +41,7 @@ pub(super) fn preflight(
             .saturating_add(text_bytes(data)),
     )?;
     for instruction in &data.instructions {
-        if stage.declaration_policies() {
+        let result = if stage.declaration_policies() {
             use assembly::profile::{Profile, flags};
             flags(data, instruction, Profile::Transport, |operand| {
                 if operand.discarded_output {
@@ -63,7 +76,7 @@ pub(super) fn preflight(
                     _ if operand.output.is_some() => Err(OUTPUT),
                     _ => input_type(facts, register, ty),
                 }
-            })?;
+            })
         } else {
             assembly::profile::admit(data, instruction, |register, input| {
                 let value = body
@@ -71,8 +84,9 @@ pub(super) fn preflight(
                     .get(input.0 as usize)
                     .ok_or("assembly input lost its value")?;
                 input_type(facts, register, value.ty)
-            })?;
-        }
+            })
+        };
+        observe(stage, instruction, result)?;
     }
     Ok(())
 }
