@@ -1,0 +1,1 @@
+ERROR: file 0: 61: target_feature cannot be applied to a safe trait method

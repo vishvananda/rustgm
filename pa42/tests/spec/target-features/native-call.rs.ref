@@ -1,0 +1,28 @@
+function @rg.16() -> void {
+  block ^b0:
+    %t0 = call f64 @rg.14(4.00000000000000000e1)
+    call void @observe_target_result(%t0)
+    return void
+}
+function @rg.14(%p0 : f64) -> f64 {
+  slot $s0 : f64
+  block ^b0:
+    store f64 %p0, $s0
+    %t0 = load f64 $s0
+    %t1 = call f64 @rg.13(%t0)
+    return f64 %t1
+}
+declare function @observe_target_result(%p0 : f64) -> void
+function @rg.13(%p0 : f64) -> f64 {
+  slot $s0 : f64
+  block ^b0:
+    store f64 %p0, $s0
+    %t0 = load f64 $s0
+    %t1 = binary add f64 %t0, 2.00000000000000000e0
+    return f64 %t1
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

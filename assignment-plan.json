@@ -369,13 +369,15 @@
       "owner": "pa42",
       "title": "Typed target features and call permissions",
       "implementation": "implemented",
-      "publication": "unpublished",
+      "publication": "released",
       "depends_on": [
         "source-declarations"
       ],
       "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
       "exit": "Publish the independent attribute and call-permission controls.",
+      "manifest": "pa42/tests/units/target-features.json",
+      "release_evidence": "docs/pa42-target-features-release.md",
       "implementation_evidence": [
         "docs/source-target-feature-checkpoint.md",
         "docs/parallel/target-feature-rows.md"

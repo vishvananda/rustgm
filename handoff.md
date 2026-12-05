@@ -69,9 +69,9 @@ provider's own instances, and no test checks that.
 The development checkpoints are on `origin/pa42-target-closure`.
 
 - `simd-abi` is implemented, but unpublished.
-- `target-features` is implemented for the Linux x86-64 profile and awaits
-  publication. The typed declaration and call checks and their source artifact
-  controls are in the current history.
+- `target-features` is released for Linux x86-64, with [40 course cases](pa42/tests/units/target-features.json).
+  Its manifest checks declaration and call rules and includes a native SSE2
+  call matched against pinned Rust.
 - `assembly` passes the original `_mm_stream_ps` native prerequisite. Its C
   observer checks all 128 bits and both sentinels, and the object contains
   `movntps`. On CPPGM v0.13.1 the v14 artifact cases also execute the original

@@ -1,0 +1,902 @@
+{
+  "schema": 1,
+  "mode": "--emit-types",
+  "additional_modes": [
+    "--emit-lowir"
+  ],
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/target-features/safe-declaration.rs",
+    "tests/spec/target-features/missing-caller-feature.rs",
+    "tests/spec/target-features/unsafe-block.rs",
+    "tests/spec/target-features/matching-caller.rs",
+    "tests/spec/target-features/implied-caller.rs",
+    "tests/spec/target-features/insufficient-caller.rs",
+    "tests/spec/target-features/explicit-unsafe.rs",
+    "tests/spec/target-features/explicit-unsafe-block.rs",
+    "tests/spec/target-features/unsafe-pointer.rs",
+    "tests/spec/target-features/safe-pointer-missing.rs",
+    "tests/spec/target-features/safe-pointer-matching.rs",
+    "tests/spec/target-features/unsafe-pointer-call.rs",
+    "tests/spec/target-features/const-missing.rs",
+    "tests/spec/target-features/const-unsafe.rs",
+    "tests/spec/target-features/unknown-feature.rs",
+    "tests/spec/target-features/malformed-enable.rs",
+    "tests/spec/target-features/duplicate-features.rs",
+    "tests/spec/target-features/empty-feature.rs",
+    "tests/spec/target-features/safe-trait-method.rs",
+    "tests/spec/target-features/unsafe-trait-method.rs",
+    "tests/spec/target-features/safe-body-remains-safe.rs",
+    "tests/spec/target-features/closure-inherits.rs",
+    "tests/spec/target-features/nested-function-separate.rs",
+    "tests/spec/target-features/cfg-disabled.rs",
+    "tests/spec/target-features/nonfunction-owner.rs",
+    "tests/spec/target-features/safe-c-abi.rs",
+    "tests/spec/target-features/inline-always.rs",
+    "tests/spec/target-features/inline-always-generic.rs",
+    "tests/spec/target-features/inline-always-method.rs",
+    "tests/spec/target-features/inline-hint.rs",
+    "tests/spec/target-features/inline-never.rs",
+    "tests/spec/target-features/gated/amx-enabled.rs",
+    "tests/spec/target-features/gated/amx-missing.rs",
+    "tests/spec/target-features/gated/avx10-enabled.rs",
+    "tests/spec/target-features/gated/avx10-missing.rs",
+    "tests/spec/target-features/gated/wrong-gate.rs",
+    "tests/spec/target-features/gated/literal-grant.rs",
+    "tests/spec/target-features/gated/captured-literal.rs",
+    "tests/spec/target-features/gated/captured-meta.rs",
+    "tests/spec/target-features/native-call.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/target-features/safe-declaration.rs",
+      "source_sha256": "1264460416b44e60c84f0f0d610cc6dc1a6de2e38e23de5ccacdcaea5019117d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/missing-caller-feature.rs",
+      "source_sha256": "2238fb1b8a5756506f71b86ed9509b6274eaafb57433a230cfda497e573ef483",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-block.rs",
+      "source_sha256": "80d5b27073c60bf26d27fade54db5e0d57e43444e7eb2f44ff761bcff442b740",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/matching-caller.rs",
+      "source_sha256": "e92458be6731c508d0a3d8ef5bedd94383c562fbe56080948d0c27ededb0541e",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/implied-caller.rs",
+      "source_sha256": "0e3156a0e61337a7d542c3eaffb1fbe50c357977eedbdccfd0aa5b616ff03cdc",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/insufficient-caller.rs",
+      "source_sha256": "e409832c909c8423715f7e6c9ff0bcb813e668dcd313b17ef2380060da2ee1f7",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/explicit-unsafe.rs",
+      "source_sha256": "c4f14900030a41f568dd7e1973c3af1d43923ea9ea1ba306adf84c865f14cf33",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/explicit-unsafe-block.rs",
+      "source_sha256": "faa5e1c5865be16778806fd4bcec3e05fb955daeee029b7ff0acbd180a439244",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-pointer.rs",
+      "source_sha256": "ee4f68e2a6514fb37a2511e2fa0ac4245dbf8cbacec3f2f65f2f26e366060801",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-pointer-missing.rs",
+      "source_sha256": "e6ed0dce33911bb0dbe968a7db2f52362cc6cdfc73e3007d385d98731c81d968",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-pointer-matching.rs",
+      "source_sha256": "992b5dafa9e947bd9878062fec2863ac768026e4669723bdec328d5dc799b886",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-pointer-call.rs",
+      "source_sha256": "8e4845bf57c42e7c4cd3c78bf4773bcf2cddf5f6b0b8539e865fc533a79f8265",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/const-missing.rs",
+      "source_sha256": "6313c86d6fe8c77a634ed81bfb6e24d2fdd118964eaa44886262167b0c94214d",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/const-unsafe.rs",
+      "source_sha256": "127dc241f1ba0bc6599ebb7dd6493f56b4335d0dd63aa91ad8d071eb31842654",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/unknown-feature.rs",
+      "source_sha256": "945cae7f1ea4a5954d213f9cb90f5c7bd8fda398485ae0b1f9caa4938f502997",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/malformed-enable.rs",
+      "source_sha256": "da6a4faae97f8e64deeb36f73de4f391b905652b8a512769df161431410f4db8",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/duplicate-features.rs",
+      "source_sha256": "3269bc3513f49402f9e67a07426401e18650d35bc5d10847d26422d800e57819",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/empty-feature.rs",
+      "source_sha256": "605dbf9a5045838f1eabe10ecbc19437d6b5c9dcbb8da44f65020225760863ff",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-trait-method.rs",
+      "source_sha256": "4d20db56300e36d504a4283b2950522024c3ead6e5d1f93a537d58f855d9e2d8",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-trait-method.rs",
+      "source_sha256": "05150a67b72ddc69db74fea07358a345ee24b30eaed8ddaa117e27e70ab58fe6",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-body-remains-safe.rs",
+      "source_sha256": "ee77ad93f2b4a0707e793f991b9ba9d8604dcc860fc91d8dfb433bbc2c4a187a",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/closure-inherits.rs",
+      "source_sha256": "230445397d5f2d20623b45d57fa28321be534400d5de03207d2fb262712fe279",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/nested-function-separate.rs",
+      "source_sha256": "c466fb05de8aa7af8a88f098274e024c1fd26c16dc743f9f7010dc331928aea6",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/cfg-disabled.rs",
+      "source_sha256": "4f51421c7e3dcf9519b359f5c38f3def8ffb65e9b9c804a15de18bf6a59f0122",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/nonfunction-owner.rs",
+      "source_sha256": "d15bbef15ba4ad02ddb4ba54fddfafe466b2b40c0b38ad87c16c51bcf3cf1dc3",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-c-abi.rs",
+      "source_sha256": "9dcf5740830efd4a3807147620e257a99a1a29a8f4d7f5b959d3e0038a78d509",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/inline-always.rs",
+      "source_sha256": "38ce9559ecb51eff51c8f65cccc2d5b087a24e8b4090919001455356bbb69bae",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/inline-always-generic.rs",
+      "source_sha256": "6165bcdbd90d3cf2a2ecf7e7cff906096aae8487e8cd1211680923100b825230",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/inline-always-method.rs",
+      "source_sha256": "ef77c2485cd75f3e36597621f12bca09d733e914e87a9ee6c0c1cbe20e6e6b5d",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/inline-hint.rs",
+      "source_sha256": "cd43eb62ad4ea3a6273c6595e31719008f5a941dc566f32a345b353c2d7a1c43",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/inline-never.rs",
+      "source_sha256": "7675a246c924f7d9657fe6e93a2ab7906c3b1904103b2a6739718368efa734b4",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/amx-enabled.rs",
+      "source_sha256": "9cd25a71848538de55f124446afc9ed85877f95183070b78f4fc814afe64fe7c",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/amx-missing.rs",
+      "source_sha256": "a66643aec4d26a70932e89d9f7f7e892f192bff29aeee0df4b609dc0d6ea6ddd",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/avx10-enabled.rs",
+      "source_sha256": "8b408a09394630fdec740cf6902e6e4822741f185cfa67872a75e922fbe91e0b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/avx10-missing.rs",
+      "source_sha256": "746a0f29c972bf3dff6e024f90591260cc07faf9699f79847ddb3499ebe000c0",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/wrong-gate.rs",
+      "source_sha256": "97cef5c3f21cec9303ad988cbea54d5b11b4dfaa575adc8d666117b90f762219",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/literal-grant.rs",
+      "source_sha256": "fdc2a79a23537495ff58aab86f2be2e851cd8ba0fcf72c68f3700c5046dbbea0",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata",
+        "diagnostic_contains": [
+          "amx-tile",
+          "currently unstable"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/captured-literal.rs",
+      "source_sha256": "9110815c3b770ff47280e4e4d19c07faf5c0be62cadbd54fed50456cefa78284",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/gated/captured-meta.rs",
+      "source_sha256": "d54e423def28ac3535645ca54bae5a4b760001e3674ac20d1f0c0002e5241d80",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/target-features/native-call.rs",
+      "source_sha256": "8a3513e528e0c5552064d85baebde76d0a65af1e987a76bd50932d796766c916",
+      "exit_status": 0,
+      "input": "file",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42.0\n",
+        "providers": [
+          "tests/spec/target-features/native-observe.c"
+        ]
+      }
+    }
+  ]
+}

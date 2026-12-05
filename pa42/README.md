@@ -2,6 +2,9 @@
 
 The graded suite for this assignment is pending.
 
+The [target-features component](MAINTAINER.md#released-components) has a
+published course suite.
+
 Implement the typed target-feature, vector layout, and assembly rules
 for the course's Linux x86-64 target. Use the pinned CPPGM backend and
 its verified capabilities. Complete the core prerequisite below before
