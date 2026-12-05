@@ -132,7 +132,7 @@ fn let_else_failure_closes_only_its_initializer() -> Result<(), String> {
         .iter()
         .filter_map(|e| match e.end {
             End::Temporaries { start, end } => Some((start, end)),
-            End::Scopes(_) => None,
+            End::Scopes(_) | End::InterruptedResult(_) => None,
         })
         .collect::<Vec<_>>();
     assert_eq!(ranges, [(1, 2)]);
