@@ -331,10 +331,7 @@ impl Value {
                 ScalarType::Primitive(Scalar::Unit | Scalar::Bool | Scalar::Char)
             )
         };
-        let integer = |ty| {
-            matches!(ty, ScalarType::Primitive(value)
-            if number(ty) && !matches!(value, Scalar::F32 | Scalar::F64))
-        };
+        let integer = |ty| matches!(ty, ScalarType::Primitive(value) if value.is_integer());
         if !(number(from) && number(to)
             || matches!(from, ScalarType::Primitive(Scalar::Bool | Scalar::Char)) && integer(to)
             || from == ScalarType::Primitive(Scalar::U8)
@@ -651,6 +648,7 @@ pub enum AssemblyClass {
     Ymm,
     Zmm,
     Kreg,
+    Immediate,
     Explicit { base: u8, bytes: u8, xmm: bool },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

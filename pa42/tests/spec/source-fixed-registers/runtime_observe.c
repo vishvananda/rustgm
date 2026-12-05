@@ -38,6 +38,7 @@ static void discarded_writes(void) {
     printf("%08" PRIx32 " %d %d\n", value, same, byte == 77);
 }
 uint32_t obs_raw(uint32_t value);
+uint32_t obs_const_value(void);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -47,6 +48,7 @@ int main(void) {
     streams();
     discarded_writes();
     printf("%" PRIu32 "\n", obs_raw(41));
+    printf("%" PRIu32 "\n", obs_const_value());
     fflush(stdout);
     obs_stop();
     return 99;

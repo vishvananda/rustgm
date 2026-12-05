@@ -105,7 +105,10 @@ fn checked(
     }
     for operand in operands {
         check(operand)?;
-        if !matches!(operand.class, OperandClass::Register(_)) && profile == Some(Profile::Native) {
+        if !matches!(operand.class, OperandClass::Register(_))
+            && (profile == Some(Profile::Native)
+                || profile == Some(Profile::Transport) && operand.class == OperandClass::Immediate)
+        {
             continue;
         }
         let register = operand.register()?;

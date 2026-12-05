@@ -372,7 +372,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             .place()
             .is_some()
     );
-    for forge in 0..7 {
+    for forge in 0..8 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
@@ -390,23 +390,33 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             3 => body.values[output].ty = g::TypeRef(u32::MAX),
             4 => body.values[output].kind = s::ValueKind::Unit,
             5 => columns(body).operands[0].output = s::AssemblyDestination::Discard,
-            _ => columns(body).instructions[0].options |= profile::RAW,
+            6 => columns(body).instructions[0].options |= profile::RAW,
+            _ => {
+                let operand = &mut columns(body).operands[0];
+                operand.class = s::AssemblyClass::Immediate;
+                operand.output = s::AssemblyDestination::None;
+            }
         }
         let (_, attributes, modules) = raw(&decoded)?;
         let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
-        assert!(
-            g::Payload::from_source_module_body_operations(
-                decoded.identity(),
-                forged,
-                attributes,
-                modules,
-                descriptor.availability()?.clone(),
-                0,
-                &mut g::Work::default()
-            )
-            .is_err(),
-            "forgery {forge}"
-        );
+        let error = g::Payload::from_source_module_body_operations(
+            decoded.identity(),
+            forged,
+            attributes,
+            modules,
+            descriptor.availability()?.clone(),
+            0,
+            &mut g::Work::default(),
+        )
+        .err();
+        if forge == 7 {
+            assert_eq!(
+                error,
+                Some("source assembly const operand requires an actual integer constant")
+            );
+        } else {
+            assert!(error.is_some(), "forgery {forge}");
+        }
     }
     let mut forged = rows.clone();
     let returning = original(&rows, "nop")?;

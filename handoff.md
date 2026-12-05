@@ -62,8 +62,8 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks ten
-instructions and locates a constant-operand refusal. Ordinary body and
+v14 admission checks to checked templates. Its PA42 control checks eleven
+instructions and locates a symbol-operand refusal. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
@@ -93,6 +93,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   original input values that survive both writes.
   Fresh v14 clients also preserve raw template text and terminate through a
   `noreturn` system call. The reader checks the effect's terminating CFG edge.
+  Const operands retain their closed inline constant or integer literal. The
+  native client checks an immediate evaluated from its const-generic argument.
   Local raw templates, output-only register clobbers and nonreturning assembly
   also pass the native control in `pa42/tests/spec/asm-native/control.json`.
   Local `const` operands use the existing const evaluator, and `sym` operands

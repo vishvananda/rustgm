@@ -129,19 +129,21 @@ fn operand(
     row: &s::AssemblyOperand,
     steps: &mut usize,
 ) -> Result<Operand, &'static str> {
+    let register = match row.class {
+        s::AssemblyClass::Immediate => None,
+        s::AssemblyClass::General => Some(Register::General),
+        s::AssemblyClass::Vector => Some(Register::Xmm),
+        s::AssemblyClass::Ymm => Some(Register::Ymm),
+        s::AssemblyClass::Zmm => Some(Register::Zmm),
+        s::AssemblyClass::Kreg => Some(Register::Kreg),
+        s::AssemblyClass::Abcd => return Err(ABCD),
+        s::AssemblyClass::Byte => Some(Register::Byte),
+        s::AssemblyClass::Explicit { base, bytes, xmm } => {
+            Some(Register::Explicit { base, bytes, xmm })
+        }
+    };
     Ok(Operand {
-        class: OperandClass::Register(match row.class {
-            s::AssemblyClass::General => Register::General,
-            s::AssemblyClass::Vector => Register::Xmm,
-            s::AssemblyClass::Ymm => Register::Ymm,
-            s::AssemblyClass::Zmm => Register::Zmm,
-            s::AssemblyClass::Kreg => Register::Kreg,
-            s::AssemblyClass::Abcd => return Err(ABCD),
-            s::AssemblyClass::Byte => Register::Byte,
-            s::AssemblyClass::Explicit { base, bytes, xmm } => {
-                Register::Explicit { base, bytes, xmm }
-            }
-        }),
+        class: register.map_or(OperandClass::Immediate, OperandClass::Register),
         input: row.input.map(ValueId),
         output: row
             .output
@@ -261,6 +263,9 @@ pub(super) fn check(
     work.charge(data.operands.len())?;
     let mut available = None;
     for operand in &data.operands {
+        if operand.class == OperandClass::Immediate {
+            continue;
+        }
         let register = operand.register()?;
         if !matches!(
             register,

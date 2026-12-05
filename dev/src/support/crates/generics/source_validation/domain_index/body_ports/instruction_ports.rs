@@ -129,12 +129,22 @@ impl DomainIndex<'_, '_> {
                 if inputs.next() != Some(&input) {
                     return Err("assembly input order differs from retained operands");
                 }
-                if original
+                let value = original
                     .values
                     .get(input as usize)
-                    .is_none_or(|value| value.ty != operand.ty)
-                {
+                    .ok_or("assembly input type differs from retained operand")?;
+                if value.ty != operand.ty {
                     return Err("assembly input type differs from retained operand");
+                }
+                if operand.class == s::AssemblyClass::Immediate
+                    && !matches!(
+                        value.kind,
+                        s::ValueKind::Scalar(_) | s::ValueKind::InlineConstant(_)
+                    )
+                {
+                    return Err(
+                        "source assembly const operand requires an actual integer constant",
+                    );
                 }
             }
             if operand.late && !operand.output.writes() {
@@ -231,6 +241,16 @@ impl DomainIndex<'_, '_> {
         let types = &self.headers.rows().types;
         let ty = |reference: g::TypeRef| types.get(reference.0 as usize);
         match operand.class {
+            s::AssemblyClass::Immediate => {
+                if let Some(s::Type::Scalar(scalar)) = ty(operand.ty)
+                    && scalar.is_integer()
+                    && !operand.output.writes()
+                {
+                    Ok(())
+                } else {
+                    Err("source assembly const operand requires an actual integer constant")
+                }
+            }
             s::AssemblyClass::General => match ty(operand.ty) {
                 Some(s::Type::Scalar(
                     crate::support::crates::Scalar::I32
@@ -313,21 +333,22 @@ impl DomainIndex<'_, '_> {
                 if !self.declaration_policies {
                     return Err(profile::EXPLICIT);
                 }
-                profile::fixed_register(base, bytes, xmm)?;
-                let actual = match ty(operand.ty) {
-                    Some(s::Type::Scalar(Scalar::I32 | Scalar::U32)) => Some(4),
-                    Some(s::Type::Scalar(
-                        Scalar::I64 | Scalar::U64 | Scalar::Isize | Scalar::Usize,
-                    )) => Some(8),
-                    _ => None,
-                };
-                if actual == Some(bytes) {
-                    Ok(())
-                } else {
-                    Err("assembly fixed register width differs from its integer operand")
-                }
+                fixed_integer(base, bytes, xmm, ty(operand.ty))
             }
         }
+    }
+}
+fn fixed_integer(base: u8, bytes: u8, xmm: bool, ty: Option<&s::Type>) -> Result<(), &'static str> {
+    profile::fixed_register(base, bytes, xmm)?;
+    let actual = match ty {
+        Some(s::Type::Scalar(Scalar::I32 | Scalar::U32)) => Some(4),
+        Some(s::Type::Scalar(Scalar::I64 | Scalar::U64 | Scalar::Isize | Scalar::Usize)) => Some(8),
+        _ => None,
+    };
+    if actual == Some(bytes) {
+        Ok(())
+    } else {
+        Err("assembly fixed register width differs from its integer operand")
     }
 }
 /// A terminating invocation is evaluated once and ends its own block.

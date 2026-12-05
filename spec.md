@@ -8803,6 +8803,9 @@ Raw assembly retains literal template bytes and has an empty placeholder
 column. A `noreturn` invocation has a single evaluation, at the end of a CFG
 block with an unreachable terminator. Source artifact validation checks this
 placement before reconstructing the body.
+The immediate operand class carries a typed integer literal or an authenticated
+inline constant. The consumer evaluates the constant under the selected
+arguments before emitting the assembly immediate.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

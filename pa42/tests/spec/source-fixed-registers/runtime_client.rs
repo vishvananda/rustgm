@@ -28,6 +28,11 @@ extern "C" fn obs_raw(value: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_const_value() -> u32 {
+    base::templated_constant::<41>()
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

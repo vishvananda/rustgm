@@ -3,7 +3,7 @@
 //! feature or lowering decision is serialized: each consumer re-proves them.
 use super::{Body, Context, Declarations, Stage, g, ir, s};
 use crate::{
-    body::assembly,
+    body::assembly::{self, OperandClass},
     support::initial_assembly::{ABCD, GENERAL, OUTPUT, XMM},
     syntax::{assembly::Register, ast::List},
     types::{Kind, Primitive, TypeId},
@@ -47,8 +47,28 @@ pub(in crate::lower) fn visit_assembly_admission(
                 if operand.discarded_output && operand.input.is_none() {
                     return Err(OUTPUT);
                 }
-                let register = operand.register()?;
                 let ty = operand.ty.ok_or("source assembly operand lost its type")?;
+                if operand.class == OperandClass::Immediate {
+                    if matches!(facts.types.kind(ty), Some(Kind::Primitive(p)) if p.integer().is_some())
+                        && operand
+                            .input
+                            .and_then(|id| body.values.get(id.0 as usize))
+                            .is_some_and(|value| {
+                                matches!(
+                                    value.kind,
+                                    ir::Rvalue::Scalar(_)
+                                        | ir::Rvalue::InlineConstant(_)
+                                        | ir::Rvalue::InlineInstance(_)
+                                )
+                            })
+                    {
+                        return Ok(());
+                    }
+                    return Err(
+                        "source assembly const operand requires an actual integer constant",
+                    );
+                }
+                let register = operand.register()?;
                 if let Some(place) = operand.output
                     && body.place_type(place) != Some(ty)
                 {
@@ -221,18 +241,24 @@ fn operand_row(
     context: Context,
     operand: &assembly::Operand,
 ) -> Result<s::AssemblyOperand, &'static str> {
-    let class = match operand.register()? {
-        Register::General => s::AssemblyClass::General,
-        Register::Byte => s::AssemblyClass::Byte,
-        Register::Xmm => s::AssemblyClass::Vector,
-        Register::Ymm => s::AssemblyClass::Ymm,
-        Register::Zmm => s::AssemblyClass::Zmm,
-        Register::Kreg => s::AssemblyClass::Kreg,
-        Register::Explicit { base, bytes, xmm } => s::AssemblyClass::Explicit { base, bytes, xmm },
-        Register::ExplicitMask(_) | Register::Clobber(..) => {
-            return Err(crate::support::initial_assembly::EXPLICIT);
+    let class = if operand.class == OperandClass::Immediate {
+        s::AssemblyClass::Immediate
+    } else {
+        match operand.register()? {
+            Register::General => s::AssemblyClass::General,
+            Register::Byte => s::AssemblyClass::Byte,
+            Register::Xmm => s::AssemblyClass::Vector,
+            Register::Ymm => s::AssemblyClass::Ymm,
+            Register::Zmm => s::AssemblyClass::Zmm,
+            Register::Kreg => s::AssemblyClass::Kreg,
+            Register::Explicit { base, bytes, xmm } => {
+                s::AssemblyClass::Explicit { base, bytes, xmm }
+            }
+            Register::ExplicitMask(_) | Register::Clobber(..) => {
+                return Err(crate::support::initial_assembly::EXPLICIT);
+            }
+            Register::Abcd => return Err(ABCD),
         }
-        Register::Abcd => return Err(ABCD),
     };
     let ty = operand.ty.ok_or("source assembly operand lost its type")?;
     stage.prepare_type_arena(facts, ty)?;

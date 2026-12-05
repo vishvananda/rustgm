@@ -86,6 +86,8 @@ v14 artifact preserves the write effect, and the v13 producer rejects both
 fixtures.
 The v14 client also executes a raw template with literal braces and exits
 through a `noreturn` system call after flushing the observer's output.
+A const-generic operand crosses the same artifact and becomes the observed
+native immediate in the fresh client.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.

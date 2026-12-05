@@ -109,6 +109,8 @@ fn operand_write(
         s::AssemblyClass::Ymm => 5,
         s::AssemblyClass::Zmm => 6,
         s::AssemblyClass::Kreg => 7,
+        s::AssemblyClass::Immediate if policies => 8,
+        s::AssemblyClass::Immediate => return Err(profile::CONST_OPERAND),
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
@@ -145,6 +147,8 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         5 if read.profile.declaration_policies() => s::AssemblyClass::Ymm,
         6 if read.profile.declaration_policies() => s::AssemblyClass::Zmm,
         7 if read.profile.declaration_policies() => s::AssemblyClass::Kreg,
+        8 if read.profile.declaration_policies() => s::AssemblyClass::Immediate,
+        8 => return Err(profile::CONST_OPERAND),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;

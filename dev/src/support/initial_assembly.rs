@@ -53,6 +53,7 @@ pub const XMM: &str = "inline assembly xmm_reg input other than a 128-bit vector
 pub const YMM: &str = "inline assembly ymm_reg operand is outside the initial assembly profile";
 pub const ZMM: &str = "inline assembly zmm_reg operand is outside the initial assembly profile";
 pub const KREG: &str = "inline assembly kreg operand is outside the initial assembly profile";
+pub const CONST_OPERAND: &str = "assembly const operand is outside this source profile";
 pub const MODIFIER: &str =
     "inline assembly template modifier is outside the initial assembly profile";
 /// `/* */` and `//`, which the pinned backend's assembler lacks: it reads `#`
