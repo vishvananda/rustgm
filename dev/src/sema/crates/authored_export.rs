@@ -573,6 +573,15 @@ impl Stage {
             ),
             body_transport == BodyTransport::BootstrapNodes,
         )?;
+        Self::admission_draft(report, facts, mode, body_transport)
+    }
+
+    fn admission_draft(
+        report: &Report,
+        facts: &Declarations,
+        mode: ExportMode,
+        body_transport: BodyTransport,
+    ) -> Result<Self, &'static str> {
         let unit = report
             .package
             .units

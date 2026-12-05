@@ -136,9 +136,12 @@ after M5. Under this rule PA38 is on the path and starts now.
   sessions, although the PA33 handout asks for an alloc artifact
   (`pa33/README.md:8-10,29-31`). A source client must be `no_core` or `no_std`
   over `core` (`dev/src/resolve/bindings/client.rs:196-206`).
-- **Census status.** The export census has sized core only, outside the repo
-  (126 failures in four families, then 7), and cannot yet run on alloc or std
-  (`dev/bin/crates.rs:359-378`).
+- **Census status.** The declaration census covers the pinned alloc and std
+  graphs. Alloc checked 133,157 declarations and reported three language-role
+  refusals for `Box`, `Global` and `String`. Std checked 169,408 declarations
+  and reported 50 refusals, including 29 static storage rows. The std preflight
+  also reports the edition-sensitive `rustc_deprecated_safe_2024` transport
+  requirement. [Run the census](../pa31/tests/README.md).
 - **Duplicate instances.** CPPGM's LowIR has weak definitions but no COMDAT.
   RustGM emits every definition strong and names consumer instances
   `{providerSymbol}.i{index}` (`dev/src/lower/linkage.rs:99-105`). That name can
@@ -146,10 +149,10 @@ after M5. Under this rule PA38 is on the path and starts now.
 
 Decision: F2 builds each host tool as one whole-graph session, cached by the
 identity key the host graph already computes (`scripts/host_graph.py:96-99`).
-In parallel, extend the census to alloc and std; one run sizes the strict
-transport they need. Decide on separate compilation from those numbers. The
-main cost lever before then is the acceleration plan's C1: type and prove only
-the bodies a dependency's consumer demands.
+Extend the census to checked body and instance transport before choosing a
+separate compilation design. The acceleration plan's C1 reduces the cost of
+whole-graph builds by typing and proving only the dependency bodies a consumer
+demands.
 
 If the census shows strict transport for std is too large, the C++-style
 alternative is to re-read dependency source per consumer, as headers are. The

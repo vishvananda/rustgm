@@ -8,6 +8,8 @@ use crate::{
 /// The real v14 declaration and nominal shape gates that need no exported rows.
 pub struct DeclCensus {
     pub checked: usize,
+    /// Graph-wide publication failures observed before visiting individual declarations.
+    pub preflight: Vec<Error>,
     pub refused: Vec<DeclFailure>,
 }
 pub struct DeclFailure {
@@ -21,11 +23,23 @@ impl DeclCensus {
         report: &Report,
         facts: &Declarations,
         identity: &CrateIdentity,
+        mut preflight: Vec<Error>,
     ) -> Result<Self, &'static str> {
         let mode = ExportMode::CompilerOperations;
-        let mut stage = Stage::header_draft(report, facts, identity, mode, BodyTransport::Nodes)?;
+        let mut stage = if report.package.has_guests() {
+            super::require_provider_identity(report, identity)?;
+            if let Err(message) =
+                super::require_export_mode(report, facts, identity, mode, true, false)
+            {
+                preflight.push(Error::unlocated(message));
+            }
+            Stage::admission_draft(report, facts, mode, BodyTransport::Nodes)?
+        } else {
+            Stage::header_draft(report, facts, identity, mode, BodyTransport::Nodes)?
+        };
         let mut census = Self {
             checked: 0,
+            preflight,
             refused: Vec::new(),
         };
         let primitives = stage.referenced_primitives(report)?;

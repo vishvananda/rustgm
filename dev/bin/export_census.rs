@@ -2,7 +2,10 @@
 use rustgm::{
     lower::instances::{DeclCensus, inspect_declaration_exports},
     pipeline::Prepared,
-    resolve::{expansion::Report, package::DiagnosticFile},
+    resolve::{
+        expansion::Report,
+        package::{DiagnosticFile, Error},
+    },
     sema::model::Declarations,
 };
 use std::{
@@ -32,37 +35,28 @@ fn write(report: &Report, path: &str, census: &DeclCensus) -> io::Result<()> {
     use crate::census::field;
     let mut output =
         io::BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
+    let schema = if census.preflight.is_empty() { 1 } else { 2 };
     writeln!(
         output,
-        "rustgm-export-census\t1\tdeclaration-admission\tanalysis-only"
+        "rustgm-export-census\t{schema}\tdeclaration-admission\tanalysis-only"
     )?;
+    for error in &census.preflight {
+        writeln!(
+            output,
+            "preflight\t{}\t{}",
+            field(location(report, error).as_deref().unwrap_or("unlocated")),
+            field(&error.message)
+        )?;
+    }
     for failure in &census.refused {
         let error = &failure.diagnostic;
-        let location = match &error.file {
-            DiagnosticFile::Source(file) => {
-                report.package.file_paths.get(file.0 as usize).map(|path| {
-                    let path = path.display();
-                    report
-                        .package
-                        .unit(*file)
-                        .source
-                        .position(error.span.start)
-                        .map_or_else(
-                            |_| format!("{path}:byte-{}", error.span.start),
-                            |position| format!("{path}:{}:{}", position.line, position.column),
-                        )
-                })
-            }
-            DiagnosticFile::Imported(label) => Some(format!("{label}:byte-{}", error.span.start)),
-            DiagnosticFile::Unlocated => None,
-        };
         writeln!(
             output,
             "failed\t{}\t{}\t{}\t{}\t{}",
             failure.declaration,
             failure.kind,
             field(&failure.path),
-            field(location.as_deref().unwrap_or("unlocated")),
+            field(location(report, error).as_deref().unwrap_or("unlocated")),
             field(&error.message)
         )?;
     }
@@ -73,4 +67,25 @@ fn write(report: &Report, path: &str, census: &DeclCensus) -> io::Result<()> {
         census.refused.len()
     )?;
     output.flush()
+}
+
+fn location(report: &Report, error: &Error) -> Option<String> {
+    match &error.file {
+        DiagnosticFile::Source(file) => {
+            report.package.file_paths.get(file.0 as usize).map(|path| {
+                let path = path.display();
+                report
+                    .package
+                    .unit(*file)
+                    .source
+                    .position(error.span.start)
+                    .map_or_else(
+                        |_| format!("{path}:byte-{}", error.span.start),
+                        |position| format!("{path}:{}:{}", position.line, position.column),
+                    )
+            })
+        }
+        DiagnosticFile::Imported(label) => Some(format!("{label}:byte-{}", error.span.start)),
+        DiagnosticFile::Unlocated => None,
+    }
 }

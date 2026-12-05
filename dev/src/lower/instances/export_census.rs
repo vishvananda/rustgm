@@ -18,9 +18,19 @@ pub fn inspect_declaration_exports(
         facts,
         prepared,
         |facts, _| {
-            facts.require_deprecated_safe_transport()?;
-            authored_export::prepare_inherent_constants(report, facts, identity, false)?;
-            let census = DeclCensus::collect(report, facts, identity)
+            let mut preflight = Vec::new();
+            let mut observe = |result: Result<(), Error>| match result {
+                Err(error) if report.package.has_guests() => {
+                    preflight.push(error);
+                    Ok(())
+                }
+                other => other,
+            };
+            observe(facts.require_deprecated_safe_transport())?;
+            observe(authored_export::prepare_inherent_constants(
+                report, facts, identity, false,
+            ))?;
+            let census = DeclCensus::collect(report, facts, identity, preflight)
                 .map_err(|message| diagnostic(report, None, message.into()))?;
             Ok(ControlFlow::Break(census))
         },

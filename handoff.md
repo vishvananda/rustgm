@@ -57,10 +57,12 @@ then PA45. Each line says where the work stands and the next step.
 
 ### Separate compilation (decision 4)
 
-The export census has sized only core. Extend it to alloc and std
-(`dev/bin/crates.rs` refuses them today). One run sizes the strict transport
-they need; decide on separate compilation from those numbers. Until then each
-host tool and stage stays one whole-graph session. Consumer instance names
+The declaration export census now runs on the pinned alloc and std graphs
+through `scripts/check_export_census.py --hosted`. The alloc graph checked
+133,157 declarations and found three language-role refusals. The std graph
+checked 169,408 declarations and found 50 refusals, including 29 static storage
+rows, and a deprecation preflight failure. Body transport still needs a
+census. Each host tool and stage uses one whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
 

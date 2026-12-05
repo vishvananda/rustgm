@@ -392,7 +392,6 @@ impl Options {
             || self.metadata.is_some()
             || self.native_links.is_some()
             || output.is_some()
-            || !self.guests.is_empty()
             || self.dependency_count() != 0
             || rustgm::support::bringup::selected().is_some()
         {
@@ -405,8 +404,8 @@ impl Options {
     }
 
     /// Guest crates need a source core to depend on and an expanding view.
-    /// An analysis-only census may observe a guest session: it records every
-    /// crate's declarations and bodies and still never passes a build.
+    /// An analysis-only census may observe a guest session without permitting
+    /// its declarations or bodies to be published as a library artifact.
     fn validate_guests(&self, mode: &str) -> Result<(), String> {
         let option = if self.bringup_guests {
             "--bringup-guest"
@@ -421,6 +420,7 @@ impl Options {
                 ));
             }
             if rustgm::support::bringup::selected().is_none()
+                && self.export_census.is_none()
                 && (self.is_library() || self.metadata.is_some())
             {
                 return Err(

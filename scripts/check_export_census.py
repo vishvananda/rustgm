@@ -12,52 +12,114 @@ COMMAND = ["--emit-lowir", "--edition=2024", "--crate-type=lib", "--crate-name",
            "--crate-disambiguator", "census", "--source-core", "base@census",
            "--source-profile", "module-body-operations-v14"]
 HEADER = "rustgm-export-census\t1\tdeclaration-admission\tanalysis-only"
+PREFLIGHT_HEADER = "rustgm-export-census\t2\tdeclaration-admission\tanalysis-only"
 
 
-def run(app, out):
-    contract = json.loads((FIXTURE / "outcomes.json").read_text())
-    source = FIXTURE / contract["source"]
+def observe(app, out, source, expected, guest=None, preflight=()):
     out.mkdir(parents=True, exist_ok=False)
     census = out / "census.tsv"
-    command = [app, *COMMAND, "--export-census", census, source]
+    guests = ["--source-guest", f"guest@2024={guest}"] if guest else []
+    command = [app, *COMMAND, *guests, "--export-census", census, source]
     result = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
     (out / "census.stderr").write_text(result.stderr)
     if result.returncode != 1 or result.stdout or not census.is_file():
         raise ValueError(f"census did not exclusively produce an analysis report: {result.stderr}")
     lines = census.read_text().splitlines()
-    if lines[0] != HEADER:
+    header = PREFLIGHT_HEADER if preflight else HEADER
+    if lines[0] != header:
         raise ValueError("missing declaration admission census header")
-    issues = [line.split("\t") for line in lines[1:-1]]
-    if [row[3] for row in issues] != [case["name"] for case in contract["refused"]]:
+    issues = [line.split("\t") for line in lines[1:-1] if line.startswith("failed\t")]
+    preflights = [line.split("\t") for line in lines[1:-1] if line.startswith("preflight\t")]
+    if len(preflights) + len(issues) != len(lines) - 2:
+        raise ValueError("unexpected declaration census row")
+    if [row[3] for row in issues] != [case["name"] for _, case in expected]:
         raise ValueError(f"wrong declaration export failures: {issues}")
-    source_lines = source.read_text().splitlines()
-    for row, case in zip(issues, contract["refused"], strict=True):
+    source_lines = {path: path.read_text().splitlines() for path in (source, guest) if path}
+    for (_, location, diagnostic), case in zip(preflights, preflight, strict=True):
+        check_site(location, guest, source_lines[guest], case["source"])
+        if diagnostic != case["diagnostic"]:
+            raise ValueError(f"incorrect census preflight diagnostic: {diagnostic}")
+    for row, (path, case) in zip(issues, expected, strict=True):
         _, declaration, _, _, location, diagnostic = row
         if not declaration.isdigit() or diagnostic != case["diagnostic"]:
             raise ValueError(f"incorrect census diagnostic: {row}")
-        file, line, _ = location.rsplit(":", 2)
-        if Path(file) != source or case["source"] not in source_lines[int(line) - 1]:
-            raise ValueError(f"incorrect declaration location: {location}")
+        check_site(location, path, source_lines[path], case["source"])
     summary = lines[-1].split("\t")
     if len(summary) != 5 or summary[0] != "summary":
         raise ValueError(f"incorrect census summary: {lines[-1]}")
     if summary[1::2] != ["checked", "failed"] or int(summary[4]) != len(issues):
         raise ValueError(f"incorrect census summary: {lines[-1]}")
-    rejected = subprocess.run(
-        [*command[:-1], "--metadata-output", out / "invalid.rgcrate", source],
-        capture_output=True, text=True, timeout=60, check=False,
-    )
-    if rejected.returncode != 2 or (out / "invalid.rgcrate").exists():
-        raise ValueError("export census accepted publication output paths")
+    for option, name in [("--metadata-output", "invalid.rgcrate"), ("-o", "invalid.lowir")]:
+        artifact = out / name
+        rejected = subprocess.run(
+            [*command[:-1], option, artifact, source],
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+        if rejected.returncode != 2 or artifact.exists():
+            raise ValueError(f"export census accepted {option}")
     print(f"Export census checked {summary[2]} declarations, preserved {len(issues)} failures and emitted no library")
+
+
+def check_site(location, path, lines, expected):
+    file, line, _ = location.rsplit(":", 2)
+    if Path(file) != path or expected not in lines[int(line) - 1]:
+        raise ValueError(f"incorrect declaration location: {location}")
+
+
+def run(app, out):
+    contract = json.loads((FIXTURE / "outcomes.json").read_text())
+    source = FIXTURE / contract["source"]
+    expected = [(source, case) for case in contract["refused"]]
+    observe(app, out, source, expected)
+    guest = FIXTURE / contract["guest"]["source"]
+    guest_expected = [(guest, case) for case in contract["guest"]["refused"]]
+    observe(app, out / "guest", source, expected + guest_expected, guest, contract["guest"]["preflight"])
+
+
+def hosted(app, out, scope):
+    """Use the qualified hosted configuration to observe the original library graph."""
+    from grade_consumers import CORE_DISAMBIGUATOR, CORE_IDENTITY, SOURCE_LIMITS, whole_graph_guests
+    from setup_rust_src import ensure_rust_library
+
+    library = ensure_rust_library(ROOT)
+    cfg, guests, guest_cfg, environment = whole_graph_guests(f"whole-graph-{scope}", library, None)
+    out.mkdir(parents=True, exist_ok=False)
+    census = out / "census.tsv"
+    command = [
+        app, "--emit-lowir", "--edition=2024", "--cap-lints=allow",
+        "--crate-type=lib", "--crate-name", "core", "--crate-disambiguator", CORE_DISAMBIGUATOR,
+        "--source-core", CORE_IDENTITY, "--source-profile", "module-body-operations-v14",
+        "--export-census", census, *SOURCE_LIMITS, *cfg, *guests, *guest_cfg,
+        library / "core/src/lib.rs",
+    ]
+    (out / "command.json").write_text(json.dumps(list(map(str, command)), indent=2) + "\n")
+    result = subprocess.run(command, cwd=ROOT, env=environment, capture_output=True, timeout=600, check=False)
+    (out / "census.stdout").write_bytes(result.stdout)
+    (out / "census.stderr").write_bytes(result.stderr)
+    if result.returncode != 1 or result.stdout or not census.is_file():
+        raise ValueError(f"{scope} census produced no analysis report: {result.stderr.decode(errors='replace')}")
+    lines = census.read_text().splitlines()
+    if not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER) or not lines[-1].startswith("summary\t"):
+        raise ValueError(f"{scope} declaration census is incomplete")
+    print(lines[-1])
+    print(f"Analysis report: {census}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
     args = parser.parse_args()
-    run(args.app.resolve(strict=True), args.out)
+    app = args.app.resolve(strict=True)
+    out = args.out.resolve()
+    try:
+        if args.hosted:
+            hosted(app, out, args.hosted)
+        else:
+            run(app, out)
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

@@ -8,10 +8,13 @@ cases with 17 silent C `observe.c` native drivers). See
 [pa31-source-declarations-release.md](../../docs/pa31-source-declarations-release.md).
 
 `spec/source-export-census/outcomes.json` declares a source-provider control
-for observing independent declaration, nominal shape, and language-role
-admission failures. Run
+for observing declaration and nominal shape admission failures in a standalone
+provider and a source graph. The host's `RangeFull` role passes the range
+declaration contract. Run
 `scripts/check_export_census.py` against a prebuilt compiler. A census writes
-an analysis report and exits with failure.
+an analysis report and the compiler exits with failure. Use `--hosted alloc`
+or `--hosted std` with the pinned source dependencies to observe those library
+graphs. The report includes preflight refusals ahead of declaration rows.
 
 `spec/source-runtime-imports/outcomes.json` declares six exact runtime
 imports over an authored nominal pointee. Fresh clients exercise native
