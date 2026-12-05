@@ -21,6 +21,12 @@ pub(crate) const SHUFFLE_BOUND: &str =
     "invalid monomorphization of simd_shuffle: a shuffle index is out of bounds";
 pub(crate) const SHUFFLE_CONSTANT: &str =
     "3rd argument of `simd_shuffle` is required to be a `const` item";
+pub(crate) fn checked_lane_index(bits: u128, count: u64) -> Result<u64, &'static str> {
+    u64::try_from(bits)
+        .ok()
+        .filter(|lane| *lane < count)
+        .ok_or("invalid monomorphization of a SIMD lane access: index is out of bounds")
+}
 
 /// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +46,8 @@ pub(crate) enum SimdOperation {
     ReduceAll,
     Shuffle,
     Splat,
+    Extract { immediate: bool },
+    Insert { immediate: bool },
 }
 impl SimdOperation {
     pub(crate) fn of(kind: SourceIntrinsic) -> Option<Self> {
@@ -62,6 +70,10 @@ impl SimdOperation {
             "simd_reduce_all" => Self::ReduceAll,
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
+            "simd_extract" => Self::Extract { immediate: true },
+            "simd_extract_dyn" => Self::Extract { immediate: false },
+            "simd_insert" => Self::Insert { immediate: true },
+            "simd_insert_dyn" => Self::Insert { immediate: false },
             _ => return None,
         })
     }
@@ -79,8 +91,20 @@ impl SimdOperation {
             | Self::Gt
             | Self::Ge
             | Self::And
-            | Self::Or => 2,
-            Self::Shuffle => 3,
+            | Self::Or
+            | Self::Extract { .. } => 2,
+            Self::Shuffle | Self::Insert { .. } => 3,
+        }
+    }
+    pub(crate) const fn lane_index_constant(self) -> Option<&'static str> {
+        match self {
+            Self::Extract { immediate: true } => {
+                Some("2nd argument of `simd_extract` is required to be a `const` item")
+            }
+            Self::Insert { immediate: true } => {
+                Some("2nd argument of `simd_insert` is required to be a `const` item")
+            }
+            _ => None,
         }
     }
     pub(crate) const fn arithmetic(self) -> Option<crate::lex::token::Punctuation> {
@@ -107,8 +131,10 @@ impl SimdOperation {
     }
 
     pub(crate) const fn const_executable(self) -> bool {
-        matches!(self, Self::Splat | Self::Shuffle)
-            || self.arithmetic().is_some()
+        matches!(
+            self,
+            Self::Splat | Self::Shuffle | Self::Extract { .. } | Self::Insert { .. }
+        ) || self.arithmetic().is_some()
             || self.comparison().is_some()
     }
 }
@@ -157,6 +183,35 @@ impl SimdSelection {
             );
         }
         Ok((element, inputs, outputs))
+    }
+
+    pub(crate) fn accessed_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, u64), &'static str> {
+        let [vector, index, rest @ ..] = self.inputs() else {
+            return Err("source SIMD lane access lost its index");
+        };
+        if *index != TypeId::primitive(Primitive::U32) {
+            return Err("source SIMD lane access requires a u32 index");
+        }
+        let SimdShape::Ready { lane, count } =
+            facts.aggregates.simd_shape(&facts.types, *vector)?
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        match (self.operation, rest) {
+            (SimdOperation::Extract { .. }, []) if self.output == lane => Ok((lane, count)),
+            (SimdOperation::Insert { .. }, [value]) if *value == lane && self.output == *vector => {
+                Ok((lane, count))
+            }
+            (SimdOperation::Extract { .. }, _) => Err(
+                "invalid monomorphization of simd_extract: expected the vector element as the return type",
+            ),
+            _ => Err(
+                "invalid monomorphization of simd_insert: expected the vector element as the inserted value",
+            ),
+        }
     }
 
     pub(crate) fn arithmetic_lanes(

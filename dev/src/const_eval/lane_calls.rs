@@ -4,7 +4,10 @@ use crate::{
     body::ir::Rvalue,
     lex::token::Punctuation,
     sema::{
-        compiler_items::{SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation},
+        compiler_items::{
+            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation, SimdSelection,
+            checked_lane_index,
+        },
         model::Scalar,
         values::Overflow,
     },
@@ -65,15 +68,18 @@ impl Machine<'_, '_> {
             return Err("source SIMD call changed its actual argument types".into());
         }
         let operation = selected.operation;
+        if matches!(
+            operation,
+            SimdOperation::Extract { .. } | SimdOperation::Insert { .. }
+        ) {
+            let (_, count) = selected.accessed_lanes(facts)?;
+            let value = self.const_simd_access(body, frame, &selected, inputs, count)?;
+            self.work.calls += 1;
+            return Ok(Some(Answer::Ready(value)));
+        }
         let lanes = match (inputs, selected.inputs()) {
             (&[left, right, index], _) if operation == SimdOperation::Shuffle => {
-                if !matches!(
-                    body.values[index.0 as usize].kind,
-                    Rvalue::InlineConstant(_)
-                        | Rvalue::InlineInstance(_)
-                        | Rvalue::Constant(_)
-                        | Rvalue::AssociatedConstant(_)
-                ) {
+                if !is_immediate(body.values[index.0 as usize].kind) {
                     return Err(SHUFFLE_CONSTANT.into());
                 }
                 let (_, inputs, outputs) = selected.shuffle_lanes(facts)?;
@@ -110,6 +116,45 @@ impl Machine<'_, '_> {
         let vector = self.evaluator.fields(&[lanes], None)?;
         self.work.calls += 1;
         Ok(Some(Answer::Ready(vector)))
+    }
+
+    fn const_simd_access(
+        &mut self,
+        body: &Code,
+        frame: &Frame,
+        selected: &SimdSelection,
+        inputs: &[crate::body::ir::ValueId],
+        count: u64,
+    ) -> Result<Constant, Failure> {
+        let [input, index, rest @ ..] = inputs else {
+            return Err("source SIMD lane access lost its index".into());
+        };
+        if let Some(message) = selected.operation.lane_index_constant()
+            && !is_immediate(body.values[index.0 as usize].kind)
+        {
+            return Err(message.into());
+        }
+        let Scalar::Integer(bits) = Self::value(frame, *index)?.as_scalar()? else {
+            return Err("source SIMD lane index is not an integer".into());
+        };
+        let lane = checked_lane_index(bits, count)?;
+        let source = self.evaluator.field(Self::value(frame, *input)?, 0)?;
+        let [replacement] = rest else {
+            return self.evaluator.field(source, lane);
+        };
+        let replacement = Self::value(frame, *replacement)?;
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let mut lanes = Vec::with_capacity(capacity);
+        for index in 0..count {
+            lanes.push(if index == lane {
+                replacement
+            } else {
+                self.evaluator.field(source, index)?
+            });
+        }
+        let lanes = self.evaluator.fields(&lanes, None)?;
+        self.evaluator.fields(&[lanes], None)
     }
 
     fn const_simd_shuffle(
@@ -196,4 +241,15 @@ impl Machine<'_, '_> {
         }
         self.evaluator.fields(&lanes, None)
     }
+}
+
+fn is_immediate(kind: Rvalue) -> bool {
+    matches!(
+        kind,
+        Rvalue::Scalar(_)
+            | Rvalue::InlineConstant(_)
+            | Rvalue::InlineInstance(_)
+            | Rvalue::Constant(_)
+            | Rvalue::AssociatedConstant(_)
+    )
 }

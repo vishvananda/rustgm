@@ -26,6 +26,11 @@ extern Floats rg_float_shuffle(Floats, Floats);
 extern Doubles rg_double_shuffle(Doubles, Doubles);
 extern Floats rg_const_shuffle(void);
 extern VectorUnion rg_rotate_vector_union(VectorUnion);
+extern Doubles rg_replace_low(Doubles, Doubles);
+extern int32_t rg_fixed_lane(Words);
+extern Words rg_replace_word(Words, uint32_t, int32_t);
+extern int32_t rg_get_word(Words, uint32_t);
+extern int32_t rg_const_lane(void);
 
 VectorUnion host_rotate_vector_union(VectorUnion value) {
     Floats lanes = value.vector;
@@ -83,6 +88,29 @@ static void shuffles(void) {
     floats(rg_const_shuffle());
 }
 
+static void indexed_lanes(void) {
+    const uint64_t left[2] = {0, UINT64_C(0x8000000000000000)};
+    const uint64_t right[2] = {UINT64_C(0x7ff800000000abc9), UINT64_MAX};
+    Doubles a, b;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    Doubles replaced = rg_replace_low(a, b);
+    uint64_t bits[2];
+    memcpy(bits, &replaced, sizeof bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", bits[0], bits[1]);
+    const Words words_in = {10, -20, 30, 40};
+    Words observed;
+    for (uint32_t index = 0; index < 4; ++index) {
+        Words updated = rg_replace_word(words_in, index, (int32_t)index - 100);
+        Words expected = words_in;
+        expected[index] = (int32_t)index - 100;
+        observed[index] = memcmp(&updated, &expected, sizeof updated) == 0
+                            ? rg_get_word(updated, index) : INT32_MAX;
+    }
+    words(observed);
+    printf("%" PRId32 " %" PRId32 "\n", rg_fixed_lane(words_in), rg_const_lane());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -100,6 +128,7 @@ void rg_observe_arithmetic(void) {
     masks(a, b);
     shuffles();
     floats(rg_rotate_vector_union((VectorUnion){.vector = {1.0f, 2.0f, 3.0f, 4.0f}}).vector);
+    indexed_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

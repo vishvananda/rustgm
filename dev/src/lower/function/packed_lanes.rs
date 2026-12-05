@@ -17,6 +17,7 @@ use crate::{
     },
     types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance, length::Length},
 };
+mod lane_access;
 mod mask_lanes;
 use mask_lanes::{Pair, ScalarLanes};
 
@@ -33,6 +34,10 @@ enum Plan {
     Comparison(ScalarLanes, Predicate),
     /// One SSE2 sequence over the whole `v128`.
     Vector,
+    Indexed {
+        lane: TypeId,
+        count: u64,
+    },
     /// Lanes of `bytes` each, copied by constant index.
     Copy {
         bytes: u64,
@@ -73,6 +78,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
+        SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
+            "SIMD lane access requires a native scalar element"
+        }
     }
 }
 /// The rejected and fenced outcomes of one instance.
@@ -209,6 +217,10 @@ impl Lower<'_, '_, '_> {
                 ScalarLanes::with_byte_vector(lanes.count, bits, bits)
             }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
+            SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
+                let (lane, count) = selected.accessed_lanes(self.context.ledger)?;
+                Ok(Plan::Indexed { lane, count })
+            }
             SimdOperation::Splat => {
                 let lanes = self.simd_lanes(output)?.ok_or(NOT_VECTOR)?;
                 if lanes.element != input {
@@ -300,6 +312,9 @@ impl Lower<'_, '_, '_> {
     ) -> Result<Selected, &'static str> {
         let output = selected.output;
         match (selected.operation, plan) {
+            (_, Plan::Indexed { lane, count }) => {
+                self.indexed_lane(selected, [first, second, third], lane, count)
+            }
             (operation, Plan::Scalar(lanes)) => {
                 self.scalar_lanes(operation, output, &lanes, first, second)
             }
@@ -486,20 +501,8 @@ impl Lower<'_, '_, '_> {
     }
     /// The evaluated constant index vector of a shuffle.
     fn shuffle_indices(&self, index: ir::ValueId, count: u64) -> Result<Vec<u32>, &'static str> {
-        let value = self
-            .body
-            .values
-            .get(index.0 as usize)
-            .ok_or("source simd_shuffle index disappeared")?;
         let constants = self.context.constants;
-        let constant = match value.kind {
-            ir::Rvalue::InlineConstant(source) => constants.inline(source),
-            ir::Rvalue::InlineInstance(instance) => constants.inline_instance(instance, value.ty),
-            ir::Rvalue::Constant(definition) => constants.definition(definition),
-            ir::Rvalue::AssociatedConstant(instance) => constants.associated(instance),
-            _ => return Err(SHUFFLE_CONSTANT),
-        }
-        .ok_or("source simd_shuffle index constant was not evaluated")?;
+        let constant = self.index_constant(index, SHUFFLE_CONSTANT)?;
         let array = constants.field(constant, 0)?;
         let mut indices = Vec::new();
         indices

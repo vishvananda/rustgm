@@ -103,6 +103,9 @@ pub struct Wide([u64; 4]);
 #[repr(simd)]
 pub struct Doubles([f64; 2]);
 
+#[allow(non_camel_case_types)]
+pub type __m128d = Doubles;
+
 #[repr(simd)]
 pub struct DoubleWords([i64; 2]);
 
@@ -181,9 +184,25 @@ pub const fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
 #[rustc_nounwind]
 pub const unsafe fn simd_shuffle<T, U, V>(x: T, y: T, idx: U) -> V;
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_insert<T, U>(x: T, idx: u32, val: U) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_extract<T, U>(x: T, idx: u32) -> U;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_insert_dyn<T, U>(x: T, idx: u32, val: U) -> T;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_extract_dyn<T, U>(x: T, idx: u32) -> U;
+
 pub mod intrinsics {
     pub mod simd {
-        pub use crate::simd_shuffle;
+        pub use crate::{simd_extract, simd_insert, simd_shuffle};
     }
 }
 
@@ -204,6 +223,17 @@ macro_rules! simd_shuffle {
             const { $crate::core_arch::macros::SimdShuffleIdx($idx) },
         )
     }};
+}
+
+#[allow(unused)]
+macro_rules! simd_insert {
+    ($x:expr, $idx:expr, $val:expr $(,)?) => {{ $crate::intrinsics::simd::simd_insert($x, const { $idx }, $val) }};
+}
+
+#[allow(unused)]
+macro_rules! simd_extract {
+    ($x:expr, $idx:expr $(,)?) => {{ $crate::intrinsics::simd::simd_extract($x, const { $idx }) }};
+    ($x:expr, $idx:expr, $ty:ty $(,)?) => {{ $crate::intrinsics::simd::simd_extract::<_, $ty>($x, const { $idx }) }};
 }
 
 #[inline]
@@ -231,6 +261,48 @@ const CONSTANT_SHUFFLE: __m128 = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_shuffle() -> __m128 { CONSTANT_SHUFFLE }
+
+#[inline]
+#[target_feature(enable = "sse2")]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_cvtsd_f64(a: __m128d) -> f64 {
+    unsafe { simd_extract!(a, 0) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_replace_low(a: Doubles, b: Doubles) -> Doubles {
+    unsafe { simd_insert!(a, 0, _mm_cvtsd_f64(b)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fixed_lane(a: Words) -> i32 {
+    unsafe { simd_extract(a, 1) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_replace_word(a: Words, index: u32, word: i32) -> Words {
+    unsafe { simd_insert_dyn(a, index, word) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_get_word(a: Words, index: u32) -> i32 {
+    unsafe { simd_extract_dyn(a, index) }
+}
+
+const REPLACED_LANE: u32 = 2;
+#[rustc_const_unstable(feature = "asm_native_fixture", issue = "none")]
+const fn replace_constant_word(index: u32) -> i32 {
+    unsafe {
+        let a = simd_insert(Words([11, 22, 33, 44]), REPLACED_LANE, 12345);
+        simd_extract_dyn(a, index)
+    }
+}
+
+const REPLACED_WORD: i32 = replace_constant_word(REPLACED_LANE);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_lane() -> i32 { REPLACED_WORD }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_float_arithmetic(a: __m128, b: __m128, c: __m128) -> __m128 {

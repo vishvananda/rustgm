@@ -29,6 +29,11 @@ integer lanes, floating-point results, constant values and 256-bit storage
 passed by address. The shuffle uses the original stdarch macro and
 `_mm_unpackhi_ps` body. Native observers check NaN payloads, signed zero and
 lane order. A constant call checks the same shuffle inside evaluation.
+The original [SSE2 extraction body](upstream/rust/sse2.rs#L2567) and
+[lane macros](upstream/rust/core_arch_macros.rs#L182) check immediate
+extraction and insertion. A C caller checks exact floating-point bit patterns
+and all four positions of dynamic integer extraction and insertion. A constant
+call replaces a named lane and reads the resulting word using a dynamic index.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,
