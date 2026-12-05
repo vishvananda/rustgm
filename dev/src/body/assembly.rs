@@ -54,7 +54,7 @@ impl Operand {
             OperandClass::FunctionSymbol | OperandClass::StaticSymbol(_) => {
                 Err(crate::support::initial_assembly::SYM_OPERAND)
             }
-            OperandClass::Label => Err("assembly label operand is outside this source profile"),
+            OperandClass::Label => Err(crate::support::initial_assembly::LABEL_OPERAND),
         }
     }
 }

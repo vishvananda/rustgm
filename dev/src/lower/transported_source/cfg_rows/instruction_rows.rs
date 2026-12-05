@@ -64,6 +64,18 @@ fn transport_operand(
     body: &Body,
     operand: &assembly::Operand,
 ) -> Result<(), &'static str> {
+    if operand.class == OperandClass::Label {
+        return if operand.ty.is_none()
+            && operand.input.is_none()
+            && operand.output.is_none()
+            && !operand.discarded_output
+            && !operand.late
+        {
+            Ok(())
+        } else {
+            Err("source assembly label operand carries a value")
+        };
+    }
     if operand.discarded_output && operand.input.is_none() && operand.ty.is_none() {
         return match operand.register()? {
             Register::General | Register::Byte | Register::Abcd => Ok(()),
@@ -287,7 +299,8 @@ fn operand_row(
         OperandClass::StaticSymbol(definition) => {
             s::AssemblyClass::StaticSymbol(stage.static_declaration(definition)?)
         }
-        _ => match operand.register()? {
+        OperandClass::Label => s::AssemblyClass::Label,
+        OperandClass::Register(register) => match register {
             Register::General => s::AssemblyClass::General,
             Register::Byte => s::AssemblyClass::Byte,
             Register::Xmm => s::AssemblyClass::Vector,

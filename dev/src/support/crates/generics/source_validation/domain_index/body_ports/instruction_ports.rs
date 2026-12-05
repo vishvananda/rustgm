@@ -51,12 +51,13 @@ impl DomainIndex<'_, '_> {
         )? {
             return Err("source assembly piece ranges do not partition their column");
         }
-        let mut noreturn_count = 0;
+        let mut control_count = 0;
         for instruction in &rows.instructions {
-            noreturn_count += usize::from(instruction.options & profile::NORETURN != 0);
             Self::site(original, instruction.site, work)?;
             instruction_profile(instruction, unsafe_, self.declaration_policies)?;
             let operands = instruction.operands.slice(&rows.operands)?;
+            control_count +=
+                usize::from(instruction.options & profile::NORETURN != 0 || has_labels(operands));
             if self.declaration_policies {
                 if instruction.options & profile::CLOBBER_ABIS != 0
                     && operands.iter().any(|operand| {
@@ -87,23 +88,24 @@ impl DomainIndex<'_, '_> {
                 arguments,
             } = value.kind
             {
-                if self.headers.rows().types.get(value.ty.0 as usize)
-                    != Some(&s::Type::Scalar(crate::support::crates::Scalar::Unit))
-                {
-                    return Err("source assembly value is not a unit effect");
-                }
                 let row = &rows.instructions[instruction as usize];
-                self.inputs(
-                    original,
-                    row.operands.slice(&rows.operands)?,
-                    arguments,
-                    work,
-                )?;
+                let operands = row.operands.slice(&rows.operands)?;
+                let (result, diagnostic) = if has_labels(operands) {
+                    (Scalar::U32, "source assembly label selector is not u32")
+                } else {
+                    (Scalar::Unit, "source assembly value is not a unit effect")
+                };
+                if self.headers.rows().types.get(value.ty.0 as usize)
+                    != Some(&s::Type::Scalar(result))
+                {
+                    return Err(diagnostic);
+                }
+                self.inputs(original, operands, arguments, work)?;
             }
         }
         self.outputs(original, rows, work)?;
-        if noreturn_count != 0 {
-            noreturn_positions(original, rows, noreturn_count, work)?;
+        if control_count != 0 {
+            control_positions(original, rows, control_count, work)?;
         }
         for instruction in &rows.instructions {
             comments(rows, instruction, work)?;
@@ -118,9 +120,12 @@ impl DomainIndex<'_, '_> {
     ) -> Result<(), &'static str> {
         for operand in operands {
             match operand.ty {
-                Some(ty) if !operand.untyped_output() => {
+                Some(ty)
+                    if !operand.untyped_output() && operand.class != s::AssemblyClass::Label =>
+                {
                     self.types.root(self.headers, context, ty, work)?;
                 }
+                None if self.declaration_policies && operand.untyped_label() => {}
                 None if self.declaration_policies && operand.untyped_output() => {
                     match operand.class {
                         s::AssemblyClass::General
@@ -157,7 +162,10 @@ impl DomainIndex<'_, '_> {
             }
             if operand.input.is_none()
                 && !operand.output.writes()
-                && !matches!(operand.class, s::AssemblyClass::StaticSymbol(_))
+                && !matches!(
+                    operand.class,
+                    s::AssemblyClass::StaticSymbol(_) | s::AssemblyClass::Label
+                )
             {
                 return Err("source assembly operand has neither input nor output");
             }
@@ -377,6 +385,7 @@ impl DomainIndex<'_, '_> {
                 }
                 fixed_type(base, bytes, xmm, ty(operand_type))
             }
+            s::AssemblyClass::Label => Err("source assembly label operand carries a value"),
         }
     }
     fn nonregister_class(
@@ -469,8 +478,14 @@ fn fixed_type(base: u8, bytes: u8, xmm: bool, ty: Option<&s::Type>) -> Result<()
         Err("assembly fixed register width differs from its integer operand")
     }
 }
-/// A terminating invocation is evaluated once and ends its own block.
-fn noreturn_positions(
+fn has_labels(operands: &[s::AssemblyOperand]) -> bool {
+    operands
+        .iter()
+        .any(|operand| operand.class == s::AssemblyClass::Label)
+}
+
+/// Each control effect owns one evaluation and the actual successor dispatch.
+fn control_positions(
     original: &s::Original,
     rows: &s::Assembly,
     mut remaining: usize,
@@ -491,22 +506,72 @@ fn noreturn_positions(
                 continue;
             };
             let index = instruction as usize;
-            if rows.instructions[index].options & profile::NORETURN != 0 {
-                if reached[index]
-                    || offset + 1 != statements.len()
-                    || block.terminator != g::Terminator::Unreachable
-                {
-                    return Err("source noreturn assembly does not end its block");
+            let row = &rows.instructions[index];
+            let operands = row.operands.slice(&rows.operands)?;
+            let diverges = row.options & profile::NORETURN != 0;
+            if has_labels(operands) {
+                if reached[index] {
+                    return Err("source assembly label dispatch repeats its evaluation");
                 }
-                reached[index] = true;
-                remaining -= 1;
+                label_dispatch(original, operands, block, id, diverges, work)?;
+            } else if !diverges {
+                continue;
+            } else if reached[index]
+                || offset + 1 != statements.len()
+                || block.terminator != g::Terminator::Unreachable
+            {
+                return Err("source noreturn assembly does not end its block");
             }
+            reached[index] = true;
+            remaining -= 1;
         }
     }
     if remaining != 0 {
-        return Err("source noreturn assembly has no terminating evaluation");
+        return Err("source assembly control effect has no evaluation");
     }
     Ok(())
+}
+
+fn label_dispatch<'a>(
+    original: &'a s::Original,
+    operands: &[s::AssemblyOperand],
+    mut block: &'a g::Block,
+    selector: u32,
+    diverges: bool,
+    work: &mut Work,
+) -> Result<(), &'static str> {
+    const EDGE: &str = "source assembly label has no matching control edge";
+    work.charge(operands.len())?;
+    let value = |index: u32| original.values.get(index as usize).map(|value| value.kind);
+    for (ordinal, operand) in operands.iter().enumerate() {
+        if operand.class != s::AssemblyClass::Label {
+            continue;
+        }
+        let g::Terminator::Branch { condition, yes, no } = block.terminator else {
+            return Err(EDGE);
+        };
+        let tag = u32::try_from(ordinal + 1).map_err(|_| EDGE)?;
+        let bits = u128::from(tag).to_le_bytes();
+        if yes == no
+            || !matches!(
+                value(condition),
+                Some(s::ValueKind::Binary {
+                    operator: s::BinaryOperator::Equal, operands: s::OperandForm::Neither,
+                    left, right
+                }) if left == selector && value(right) == Some(s::ValueKind::Scalar(bits))
+            )
+        {
+            return Err(EDGE);
+        }
+        block = original.blocks.get(no as usize).ok_or(EDGE)?;
+    }
+    if diverges && block.terminator == g::Terminator::Unreachable
+        || !diverges && matches!(block.terminator, g::Terminator::Jump(_))
+    {
+        Ok(())
+    } else {
+        Err("source assembly label dispatch changed its fallthrough")
+    }
 }
 /// Assembly ordinals follow value order densely; returns their count.
 fn ordinals(original: &s::Original, work: &mut Work) -> Result<usize, &'static str> {

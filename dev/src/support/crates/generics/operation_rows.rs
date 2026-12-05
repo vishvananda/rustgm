@@ -651,6 +651,7 @@ pub enum AssemblyClass {
     Immediate,
     FunctionSymbol,
     StaticSymbol(DeclarationRef),
+    Label,
     Explicit { base: u8, bytes: u8, xmm: bool },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -658,13 +659,22 @@ pub struct AssemblyOperand {
     pub class: AssemblyClass,
     pub input: Option<u32>,
     pub output: AssemblyDestination,
-    /// Absent only for a register write with neither an input nor a place.
+    /// Absent for a label or a register write with neither an input nor a place.
     pub ty: Option<TypeRef>,
     pub late: bool,
 }
 impl AssemblyOperand {
     pub(crate) fn untyped_output(&self) -> bool {
         self.input.is_none() && self.output == AssemblyDestination::Discard
+    }
+    pub(crate) fn untyped_label(&self) -> bool {
+        self.class == AssemblyClass::Label
+            && self.input.is_none()
+            && self.output == AssemblyDestination::None
+            && !self.late
+    }
+    pub(crate) fn untyped(&self) -> bool {
+        self.untyped_output() || self.untyped_label()
     }
 }
 /// Version fourteen preserves writes even when the invocation discards the result.

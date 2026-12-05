@@ -455,6 +455,37 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
     Ok(())
 }
 
+#[test]
+fn assembly_labels_keep_their_actual_selector_dispatch() -> Result {
+    let foundation = crate::test_source::fixture(PROVIDER)?;
+    let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;
+    let labels = crate::test_source::fixture("pa42/tests/spec/source-fixed-registers/labels.rs")?;
+    let source = format!(
+        "#![feature(asm_goto_with_outputs)]\n{foundation}\nimpl Clone for u32{{fn clone(&self)->Self{{*self}}}}impl Copy for u32{{}}\n{labels}"
+    );
+    let interface = exported_profile(&source, SourcePublication::ModuleBodyOperations, "labels")?;
+    let decoded = crates::decode(&crates::encode(&interface)?)?;
+    let (mut rows, _, _) = raw(&decoded)?;
+    let index = original(&rows, "cmp {value:e}, 23")?;
+    let body = &mut rows.originals[index];
+    let comparison = body
+        .values
+        .iter_mut()
+        .find_map(|value| match &mut value.kind {
+            s::ValueKind::Binary { operator, .. } if *operator == s::BinaryOperator::Equal => {
+                Some(operator)
+            }
+            _ => None,
+        })
+        .ok_or("actual label comparison")?;
+    *comparison = s::BinaryOperator::NotEqual;
+    assert_eq!(
+        v14_error(&decoded, rows)?,
+        Some("source assembly label has no matching control edge")
+    );
+    Ok(())
+}
+
 fn fixed_provider() -> Result<crates::Interface> {
     let foundation = crate::test_source::fixture(PROVIDER)?;
     let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;

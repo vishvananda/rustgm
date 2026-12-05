@@ -88,6 +88,21 @@ extern "C" fn obs_word_view(value: u16) -> u16 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_labelled_paths(value: u32) -> u32 {
+    base::labelled_paths::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_labelled_jump(value: u32) -> u32 {
+    base::labelled_jump::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_labelled_output(value: u32) -> u32 {
+    base::labelled_output::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

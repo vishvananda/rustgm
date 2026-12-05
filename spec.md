@@ -8821,6 +8821,11 @@ the corresponding vectors.
 General register placeholders preserve their low-byte, word, doubleword and
 quadword views. The high-byte view requires `reg_abcd`. Vector placeholders
 preserve their explicit XMM, YMM or ZMM views.
+The label operand records its class, and its assembly effect produces a `u32`
+selector. Each label uses its operand ordinal plus one as its exit tag.
+The consumer verifies the comparisons against those tags and checks the
+fallthrough terminator, including the unreachable fallback of `noreturn`
+assembly. Typed assembly outputs are stored before the label dispatch.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

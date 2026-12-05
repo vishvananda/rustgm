@@ -143,6 +143,7 @@ fn forged_store_columns_reject_by_profile_text_at_decode() -> Result {
             )),
             profile::SYM_OPERAND,
         ),
+        (11, Some(s::AssemblyClass::Label), profile::LABEL_OPERAND),
     ] {
         let mut bytes = honest.clone();
         bytes[at] = tag;

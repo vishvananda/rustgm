@@ -132,6 +132,7 @@ fn operand(
         s::AssemblyClass::StaticSymbol(declaration) => {
             OperandClass::StaticSymbol(view.declaration(declaration, steps)?)
         }
+        s::AssemblyClass::Label => OperandClass::Label,
         s::AssemblyClass::General => OperandClass::Register(Register::General),
         s::AssemblyClass::Vector => OperandClass::Register(Register::Xmm),
         s::AssemblyClass::Ymm => OperandClass::Register(Register::Ymm),

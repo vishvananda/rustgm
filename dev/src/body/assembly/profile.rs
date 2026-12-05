@@ -61,9 +61,11 @@ pub(crate) fn flags(
     checked(data, instruction, Some(profile), |value| {
         if value.input.is_none()
             && value.output.is_none()
-            && !matches!(value.class, OperandClass::StaticSymbol(_))
+            && !matches!(
+                value.class,
+                OperandClass::StaticSymbol(_) | OperandClass::Label
+            )
             && !value.discarded_output
-            && !(profile == Profile::Native && value.class == OperandClass::Label)
         {
             return Err(OUTPUT);
         }
@@ -111,6 +113,7 @@ fn checked(
                         OperandClass::Immediate
                             | OperandClass::FunctionSymbol
                             | OperandClass::StaticSymbol(_)
+                            | OperandClass::Label
                     ))
         {
             continue;

@@ -115,6 +115,8 @@ fn operand_write(
         s::AssemblyClass::FunctionSymbol | s::AssemblyClass::StaticSymbol(_) => {
             return Err(profile::SYM_OPERAND);
         }
+        s::AssemblyClass::Label if policies => 11,
+        s::AssemblyClass::Label => return Err(profile::LABEL_OPERAND),
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
@@ -137,7 +139,7 @@ fn operand_write(
     }
     let ty = match row.ty {
         Some(ty) => ty.0,
-        None if policies && row.untyped_output() => UNTYPED,
+        None if policies && row.untyped() => UNTYPED,
         None => return Err("source assembly operand has no type"),
     };
     id(out, ty)?;
@@ -167,6 +169,8 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
             s::AssemblyClass::StaticSymbol(crates::owner_catalog::DeclarationRef(read.id()?))
         }
         9 | 10 => return Err(profile::SYM_OPERAND),
+        11 if read.profile.declaration_policies() => s::AssemblyClass::Label,
+        11 => return Err(profile::LABEL_OPERAND),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;
@@ -186,7 +190,7 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         ty: (ty != UNTYPED).then_some(super::g::TypeRef(ty)),
         late: read.boolean()?,
     };
-    if row.ty.is_none() && (!read.profile.declaration_policies() || !row.untyped_output()) {
+    if row.ty.is_none() && (!read.profile.declaration_policies() || !row.untyped()) {
         return Err("source assembly operand has no type");
     }
     Ok(row)

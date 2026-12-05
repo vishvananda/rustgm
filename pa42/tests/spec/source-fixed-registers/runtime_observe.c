@@ -51,6 +51,9 @@ float obs_discard_vector(float);
 double obs_scalar_vector(double);
 uint64_t obs_high_byte(uint64_t);
 uint16_t obs_word_view(uint16_t);
+uint32_t obs_labelled_paths(uint32_t);
+uint32_t obs_labelled_jump(uint32_t);
+uint32_t obs_labelled_output(uint32_t);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -72,6 +75,10 @@ int main(void) {
            obs_fixed_vector(2.5f), obs_discard_vector(2.5f), obs_scalar_vector(3.75));
     printf("%016" PRIx64 " %u\n", obs_high_byte(UINT64_C(0x123456789abc1234)),
            (unsigned)obs_word_view(UINT16_C(0xfffc)));
+    printf("%u %u %u %u %u %u %u\n",
+           obs_labelled_paths(23), obs_labelled_paths(29), obs_labelled_paths(0),
+           obs_labelled_jump(0), obs_labelled_jump(5), obs_labelled_output(0),
+           obs_labelled_output(5));
     fflush(stdout);
     obs_stop();
     return 99;
