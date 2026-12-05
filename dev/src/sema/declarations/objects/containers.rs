@@ -58,7 +58,7 @@ impl Checker<'_> {
         application: NodeKey,
         owner: DefId,
         parameter: DefId,
-        mut node: NodeKey,
+        node: NodeKey,
         context: regions::Context,
     ) -> Result<(), Error> {
         let Some(choice) = self
@@ -70,13 +70,9 @@ impl Checker<'_> {
         else {
             return Ok(());
         };
-        loop {
-            match self.kind(node) {
-                Kind::Group(child) | Kind::Attributed { value: child, .. } => node.node = child,
-                Kind::TraitType { opaque: false, .. } => break,
-                _ => return Ok(()),
-            }
-        }
+        let Some(node) = self.object_annotation(node) else {
+            return Ok(());
+        };
         let choice = match choice {
             Choice::Ambiguous => Choice::Ambiguous,
             Choice::Unique(Source::Static) => Choice::Unique(RegionId::STATIC),

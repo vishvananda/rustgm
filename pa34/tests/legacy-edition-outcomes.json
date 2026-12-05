@@ -469,7 +469,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "bare-trait-object",
@@ -478,7 +478,7 @@
    "crate_type": "lib",
    "edition": "2018",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "bare-trait-object",

@@ -144,9 +144,16 @@ pub(super) fn node<L>(
                 Optional(result)
             )
         }
-        Kind::TraitType { opaque, bounds } => {
-            write!(output, "trait-type {opaque} {}", Children(ast, bounds))
-        }
+        Kind::TraitType { flavor, bounds } => write!(
+            output,
+            "trait-type {} {}",
+            match flavor {
+                crate::syntax::ast::TraitTypeFlavor::Opaque => "true",
+                crate::syntax::ast::TraitTypeFlavor::Dynamic => "false",
+                crate::syntax::ast::TraitTypeFlavor::Bare => "bare",
+            },
+            Children(ast, bounds)
+        ),
         Kind::FieldDefinition {
             name,
             visibility: vis,

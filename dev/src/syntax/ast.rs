@@ -105,6 +105,13 @@ pub enum TypeFlavor {
     PointerMut,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TraitTypeFlavor {
+    Opaque,
+    Dynamic,
+    Bare,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MacroContext {
     Expression,
@@ -210,7 +217,7 @@ pub enum Kind {
     },
     FunctionType(u32),
     TraitType {
-        opaque: bool,
+        flavor: TraitTypeFlavor,
         bounds: List,
     },
     PreciseCapture(List),

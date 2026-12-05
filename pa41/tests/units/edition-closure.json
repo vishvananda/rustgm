@@ -210,6 +210,61 @@
         "kind": "library",
         "status": 0
       }
+    },
+    {
+      "path": "tests/spec/edition-tokens/bare-object-2015.rs",
+      "source_sha256": "36b500a56b8a4f1c6583589198cf338e178f87365f34003a46c2576326663351",
+      "edition": "2015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/bare-bounds-2018.rs",
+      "source_sha256": "7eee1bb70080d9207d2c8d1d0ee8f2ce87e81250a0ba122fc7735603cb818991",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/bare-object-2021.rs",
+      "source_sha256": "a9be31bc8717ba4a9ac4be1d6884685d34513ca892cb3cf2f4c6cab2b7903db7",
+      "edition": "2021",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      }
     }
   ],
   "additional_modes": [

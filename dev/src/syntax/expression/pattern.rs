@@ -409,6 +409,10 @@ impl Parser<'_, '_> {
     }
 
     pub(super) fn ty(&mut self) -> Result<NodeId, LexError> {
+        self.type_with_bounds(true)
+    }
+
+    fn type_with_bounds(&mut self, allow_bare_bounds: bool) -> Result<NodeId, LexError> {
         if let Some(node) = self.interpolated(&[F::Type])? {
             return Ok(node);
         }
@@ -421,7 +425,7 @@ impl Parser<'_, '_> {
         }
         self.depth += 1;
         let result = if self.extended {
-            self.rich_type()
+            self.rich_type(allow_bare_bounds)
         } else {
             self.type_inner()
         };
@@ -469,7 +473,7 @@ impl Parser<'_, '_> {
             } else {
                 return Err(self.error("pointer type requires const or mut")?);
             };
-            let ty = self.ty()?;
+            let ty = self.type_with_bounds(false)?;
             self.scratch.push(ty);
             flavor
         } else if self.eat(P::OpenParen)? {
@@ -517,7 +521,7 @@ impl Parser<'_, '_> {
     ) -> Result<NodeId, LexError> {
         let mark = self.scratch.len();
         self.scratch.extend(lifetime);
-        let ty = self.ty()?;
+        let ty = self.type_with_bounds(false)?;
         self.scratch.push(ty);
         let elements = self.list(mark)?;
         let flavor = if mutable {

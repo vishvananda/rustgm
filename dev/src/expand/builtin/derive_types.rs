@@ -163,7 +163,8 @@ pub(super) fn node(
         // Object fields retain the original bounds; the derived impl's own
         // trait and lifetime checks still decide whether the field is legal.
         Kind::TraitType {
-            opaque: false,
+            flavor:
+                crate::syntax::ast::TraitTypeFlavor::Dynamic | crate::syntax::ast::TraitTypeFlavor::Bare,
             bounds,
         } if source.owner.is_some() => {
             *bounds = list(source, *bounds, target, charge, depth + 1)?;

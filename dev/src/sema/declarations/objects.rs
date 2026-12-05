@@ -6,11 +6,12 @@ use crate::sema::traits::object_bounds::graph;
 mod lifetimes;
 mod selections;
 use super::{
-    Checker, DefId, Error, Kind, List, NodeKey, RegionId, Type, TypeId, Work,
+    Checker, DefId, DefKind, Error, Kind, List, NodeKey, RegionId, Target, Type, TypeId, Work,
     generics::bounds::{Written, lexical::Scope},
     regions,
 };
 use crate::support::hash::HashMap;
+use crate::syntax::ast::TraitTypeFlavor;
 use crate::types::parameters::predicates::{Bound, Predicate};
 
 #[derive(Default)]
@@ -36,9 +37,53 @@ struct Principal {
 }
 
 impl Checker<'_> {
+    pub(super) fn require_legacy_object(&self, key: NodeKey) -> Result<(), Error> {
+        let unit = self.report.package.unit(key.file);
+        let span = unit.configured.ast.node(key.node).span;
+        let edition = crate::resolve::unit::editions::leading(key.file, span, |file| {
+            self.report.package.units.get(file.0 as usize)
+        })
+        .map_err(|error| self.error(key, error.message))?;
+        if edition.legacy().is_none() {
+            return Err(self.error(key, "trait object types require `dyn` in this edition"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn object_trait_kind(kind: DefKind) -> bool {
+        matches!(
+            kind,
+            DefKind::Trait | DefKind::BuiltinTrait | DefKind::TraitAlias
+        )
+    }
+
+    fn object_annotation(&self, mut key: NodeKey) -> Option<NodeKey> {
+        loop {
+            match self.kind(key) {
+                Kind::Group(child) | Kind::Attributed { value: child, .. } => key.node = child,
+                Kind::TraitType {
+                    flavor: TraitTypeFlavor::Dynamic | TraitTypeFlavor::Bare,
+                    ..
+                } => {
+                    return Some(key);
+                }
+                Kind::Path { .. } | Kind::Applied { .. } | Kind::Name(..) => {
+                    let Some(Target::Definition(id)) =
+                        self.facts.node(key).and_then(|facts| facts.reference)
+                    else {
+                        return None;
+                    };
+                    let kind = self.report.resolution.definitions[id.0 as usize].kind;
+                    return Self::object_trait_kind(kind).then_some(key);
+                }
+                _ => return None,
+            }
+        }
+    }
+
     pub(super) fn object_reference_default(
         &mut self,
-        mut key: NodeKey,
+        key: NodeKey,
         region: RegionId,
         context: regions::Context,
     ) {
@@ -50,15 +95,8 @@ impl Checker<'_> {
         {
             return;
         }
-        loop {
-            match self.kind(key) {
-                Kind::Group(node) | Kind::Attributed { value: node, .. } => key.node = node,
-                Kind::TraitType { opaque: false, .. } => {
-                    self.object_syntax.defaults.insert(key, region);
-                    return;
-                }
-                _ => return,
-            }
+        if let Some(object) = self.object_annotation(key) {
+            self.object_syntax.defaults.insert(object, region);
         }
     }
 
@@ -72,17 +110,64 @@ impl Checker<'_> {
         if !finish {
             self.work.push(Work::Node(key, true, context));
             let pending = self.prepare_object(key, bounds, context)?;
-            self.prepare_object_binding_times(context)?;
-            self.object_syntax.pending.insert(key, pending);
-            return Ok(None);
+            return self.schedule_object(key, pending, context).map(|()| None);
         }
+        self.finish_object_type(key, context).map(Some)
+    }
+
+    pub(super) fn schedule_bare_object(
+        &mut self,
+        key: NodeKey,
+        context: regions::Context,
+    ) -> Result<(), Error> {
+        self.require_legacy_object(key)?;
+        let written = self.trait_bound(key)?;
+        let mut pending = Pending {
+            principal: None,
+            region: None,
+            autos: Vec::new(),
+        };
+        match written {
+            Written::Trait(Bound::Auto(marker)) => pending.autos.push(marker),
+            Written::User {
+                path, definition, ..
+            } => {
+                if let Some(marker) = self.source_object_auto(path, definition)? {
+                    pending.autos.push(marker);
+                } else {
+                    let scope = self.call_bound_scope(key, written, None, context)?;
+                    pending.principal =
+                        Some(self.prepare_object_principal(path, definition, scope, context)?);
+                }
+            }
+            _ => return Err(self.error(key, "object principal must be dyn compatible")),
+        }
+        self.schedule_object(key, pending, context)
+    }
+
+    fn schedule_object(
+        &mut self,
+        key: NodeKey,
+        pending: Pending,
+        context: regions::Context,
+    ) -> Result<(), Error> {
+        self.prepare_object_binding_times(context)?;
+        self.object_syntax.pending.insert(key, pending);
+        Ok(())
+    }
+
+    pub(super) fn finish_object_type(
+        &mut self,
+        key: NodeKey,
+        context: regions::Context,
+    ) -> Result<TypeId, Error> {
         let pending = self
             .object_syntax
             .pending
             .remove(&key)
             .ok_or_else(|| self.error(key, "missing object annotation continuation"))?;
         let Some(principal) = &pending.principal else {
-            return self.auto_object_type(key, &pending, context).map(Some);
+            return self.auto_object_type(key, &pending, context);
         };
         let inner = principal
             .scope
@@ -128,7 +213,7 @@ impl Checker<'_> {
         self.object_syntax
             .uses
             .push((key, ty, principal.definition));
-        Ok(Some(ty))
+        Ok(ty)
     }
 
     fn auto_object_type(
@@ -236,14 +321,7 @@ impl Checker<'_> {
             }
             let scope = self.bound_scope(source, quantified.then_some(binders), context, false)?;
             let scope = self.call_bound_scope(source, written, scope, context)?;
-            let inner = scope.map_or(context, |scope| scope.context(context));
-            self.schedule_associated_bindings(path, inner)?;
-            self.work.push(Work::PathArguments(path, definition, inner));
-            principal = Some(Principal {
-                path,
-                definition,
-                scope,
-            });
+            principal = Some(self.prepare_object_principal(path, definition, scope, context)?);
         }
         if principal.is_none() && autos.is_empty() {
             return Err(self.error(key, "object requires at least one trait"));
@@ -252,6 +330,23 @@ impl Checker<'_> {
             principal,
             region,
             autos,
+        })
+    }
+
+    fn prepare_object_principal(
+        &mut self,
+        path: NodeKey,
+        definition: DefId,
+        scope: Option<Scope>,
+        context: regions::Context,
+    ) -> Result<Principal, Error> {
+        let inner = scope.map_or(context, |scope| scope.context(context));
+        self.schedule_associated_bindings(path, inner)?;
+        self.work.push(Work::PathArguments(path, definition, inner));
+        Ok(Principal {
+            path,
+            definition,
+            scope,
         })
     }
 

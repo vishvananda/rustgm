@@ -1305,11 +1305,16 @@ impl Checker<'_> {
             return Ok(());
         }
         let kind = self.kind(key);
-        if let Kind::TraitType { opaque, bounds } = kind {
-            let ty = if opaque {
-                self.opaque_result(key, bounds, context, finish)?
-            } else {
-                self.object_type(key, bounds, context, finish)?
+        if let Kind::TraitType { flavor, bounds } = kind {
+            use crate::syntax::ast::TraitTypeFlavor;
+            let ty = match flavor {
+                TraitTypeFlavor::Opaque => self.opaque_result(key, bounds, context, finish)?,
+                TraitTypeFlavor::Dynamic | TraitTypeFlavor::Bare => {
+                    if !finish && flavor == TraitTypeFlavor::Bare {
+                        self.require_legacy_object(key)?;
+                    }
+                    self.object_type(key, bounds, context, finish)?
+                }
             };
             if let Some(ty) = ty {
                 self.store(key, ty)?;
@@ -1337,6 +1342,10 @@ impl Checker<'_> {
                 else {
                     return Err(self.error(key, "missing type path resolution"));
                 };
+                if Self::object_trait_kind(self.report.resolution.definitions[id.0 as usize].kind) {
+                    let ty = self.finish_object_type(key, context)?;
+                    return self.store(key, ty);
+                }
                 if self.partial_generic_path(key, id, context)? {
                     return Ok(());
                 }
@@ -1364,6 +1373,9 @@ impl Checker<'_> {
         };
         super::deprecation::compatibility(self.report, &mut self.facts, Some((key, id)))?;
         let kind = self.report.resolution.definitions[id.0 as usize].kind;
+        if Self::object_trait_kind(kind) {
+            return self.schedule_bare_object(key, context);
+        }
         if kind == DefKind::TypeAlias && self.facts.associated.owner(id).is_some() {
             return Err(self.error(
                 key,
@@ -1388,27 +1400,6 @@ impl Checker<'_> {
             && (self.facts.associated.schema(id).is_some()
                 || self.alias_self_schema(id)?.is_some())))
         {
-            if kind == DefKind::Trait {
-                // Before 2021 the path's own edition makes it a trait object type.
-                let span = self
-                    .report
-                    .package
-                    .unit(key.file)
-                    .configured
-                    .ast
-                    .node(key.node)
-                    .span;
-                let edition = crate::resolve::unit::editions::introducer(key.file, span, |file| {
-                    self.report.package.units.get(file.0 as usize)
-                })
-                .map_err(|error| self.error(key, error.message))?;
-                if let Some(legacy) = edition.legacy() {
-                    return Err(self.error(
-                        key,
-                        crate::support::edition::LegacyRule::BareTraitObjects.unsupported(legacy),
-                    ));
-                }
-            }
             self.census_isolated_self(id);
             return Err(self.error(
                 key,

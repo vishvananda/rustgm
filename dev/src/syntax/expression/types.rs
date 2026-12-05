@@ -1,6 +1,6 @@
 //! Type paths, binders and generic argument syntax; no name/type resolution.
 use super::{Kind, LexError, List, NORMAL, NodeId, P, Parser, Span, Token, TokenKind, Word, error};
-use crate::syntax::item::GenericFlavor;
+use crate::syntax::{ast::TraitTypeFlavor, item::GenericFlavor};
 
 use super::fragment::FragmentKind as F;
 
@@ -221,7 +221,7 @@ impl Parser<'_, '_> {
         Ok((self.list(mark)?, None, false))
     }
 
-    pub(super) fn rich_type(&mut self) -> Result<NodeId, LexError> {
+    pub(super) fn rich_type(&mut self, allow_bare_bounds: bool) -> Result<NodeId, LexError> {
         let Some((token, word)) = self.cursor.current()? else {
             return Err(error(self.cursor.end(), "expected type"));
         };
@@ -229,14 +229,31 @@ impl Parser<'_, '_> {
         match word {
             Word::Dyn | Word::Impl if word == Word::Impl || self.explicit_dyn(token)? => {
                 self.required()?;
-                let opaque = word == Word::Impl;
+                let flavor = if word == Word::Impl {
+                    TraitTypeFlavor::Opaque
+                } else {
+                    TraitTypeFlavor::Dynamic
+                };
                 let bounds = self.bounds()?;
                 if bounds.start == bounds.end {
                     return Err(error(start, "trait type requires a bound"));
                 }
-                return self.node(start, Kind::TraitType { opaque, bounds });
+                return self.node(start, Kind::TraitType { flavor, bounds });
             }
-            Word::For | Word::Unsafe | Word::Extern | Word::Fn => return self.function_type(),
+            Word::For => {
+                let binders = self.binders()?;
+                if matches!(
+                    self.cursor.peek_word(0)?,
+                    Word::Unsafe | Word::Extern | Word::Fn
+                ) {
+                    return self.function_type(start, binders);
+                }
+                let path = self.rich_path(true)?;
+                return self.bare_trait_type(start, path, Some(binders), allow_bare_bounds);
+            }
+            Word::Unsafe | Word::Extern | Word::Fn => {
+                return self.function_type(start, Self::empty_list());
+            }
             Word::Underscore => return self.type_inner(),
             _ => {}
         }
@@ -248,12 +265,58 @@ impl Parser<'_, '_> {
         ) {
             return self.type_inner();
         }
+        if matches!(token.kind, TokenKind::Lifetime | TokenKind::RawLifetime) {
+            let bounds = self.bounds()?;
+            return self.node(
+                start,
+                Kind::TraitType {
+                    flavor: TraitTypeFlavor::Bare,
+                    bounds,
+                },
+            );
+        }
         let path = self.rich_path(true)?;
         if self.eat(P::Bang)? {
             return self.macro_capture(path, crate::syntax::ast::MacroContext::Type);
         }
+        if allow_bare_bounds && self.cursor.at(P::Plus)? {
+            return self.bare_trait_type(start, path, None, true);
+        }
         // A path type is its path node; no wrapper records the type position.
         Ok(path)
+    }
+
+    fn bare_trait_type(
+        &mut self,
+        start: u32,
+        path: NodeId,
+        binders: Option<List>,
+        allow_bare_bounds: bool,
+    ) -> Result<NodeId, LexError> {
+        let mark = self.scratch.len();
+        let first = self.node(
+            start,
+            Kind::Bound {
+                optional: false,
+                constness: crate::support::constness::Constness::Ordinary,
+                quantified: binders.is_some(),
+                binders: binders.unwrap_or_else(Self::empty_list),
+                value: path,
+            },
+        )?;
+        self.scratch.push(first);
+        let bounds = if allow_bare_bounds && self.eat(P::Plus)? {
+            self.bounds_from(mark)?
+        } else {
+            self.list(mark)?
+        };
+        self.node(
+            start,
+            Kind::TraitType {
+                flavor: TraitTypeFlavor::Bare,
+                bounds,
+            },
+        )
     }
 
     fn explicit_dyn(&mut self, token: Token) -> Result<bool, LexError> {
@@ -374,7 +437,10 @@ impl Parser<'_, '_> {
     }
 
     pub(super) fn bounds(&mut self) -> Result<List, LexError> {
-        let mark = self.scratch.len();
+        self.bounds_from(self.scratch.len())
+    }
+
+    fn bounds_from(&mut self, mark: usize) -> Result<List, LexError> {
         while let Some(token) = self.cursor.peek(0)? {
             if matches!(
                 token.kind,
@@ -537,9 +603,7 @@ impl Parser<'_, '_> {
         self.list(mark)
     }
 
-    fn function_type(&mut self) -> Result<NodeId, LexError> {
-        let start = self.cursor.peek(0)?.map_or(self.cursor.end(), |t| t.start);
-        let binders = self.binders()?;
+    fn function_type(&mut self, start: u32, binders: List) -> Result<NodeId, LexError> {
         let unsafe_ = self.eat_word(Word::Unsafe)?;
         let abi = if self.eat_word(Word::Extern)? {
             crate::syntax::item::Abi::Extern(self.abi()?)

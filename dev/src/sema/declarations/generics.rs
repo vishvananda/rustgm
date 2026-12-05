@@ -165,7 +165,7 @@ impl Checker<'_> {
     }
     fn generic_syntax(&self, key: NodeKey) -> Result<GenericParameter, Error> {
         if let Kind::TraitType {
-            opaque: true,
+            flavor: crate::syntax::ast::TraitTypeFlavor::Opaque,
             bounds,
         } = self.kind(key)
         {
@@ -268,7 +268,13 @@ impl Checker<'_> {
                 }
             }
         };
-        let anonymous = matches!(self.kind(key), Kind::TraitType { opaque: true, .. });
+        let anonymous = matches!(
+            self.kind(key),
+            Kind::TraitType {
+                flavor: crate::syntax::ast::TraitTypeFlavor::Opaque,
+                ..
+            }
+        );
         self.facts
             .generics
             .parameters

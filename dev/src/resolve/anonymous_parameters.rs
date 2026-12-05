@@ -83,7 +83,7 @@ impl Resolver<'_> {
             }
             match ast.node(node).kind {
                 Kind::TraitType {
-                    opaque: true,
+                    flavor: crate::syntax::ast::TraitTypeFlavor::Opaque,
                     bounds,
                 } => {
                     let mut trait_bound = false;

@@ -156,7 +156,7 @@ impl Checker<'_> {
                 names.insert(id);
             }
             if let Kind::TraitType {
-                opaque: true,
+                flavor: crate::syntax::ast::TraitTypeFlavor::Opaque,
                 bounds,
             } = self.kind(source)
             {

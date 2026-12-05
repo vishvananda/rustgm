@@ -46,6 +46,31 @@ pub(crate) fn introducer<'a>(
     )
 }
 
+/// The first identifier or path punctuation may start with a Unicode scalar.
+pub(crate) fn leading<'a>(
+    file: FileId,
+    span: Span,
+    unit: impl Fn(FileId) -> Option<&'a Unit>,
+) -> Result<Edition, LexError> {
+    let source = unit(file).ok_or_else(|| error(span.start, "missing token edition source"))?;
+    let width = source
+        .spelling(span)?
+        .chars()
+        .next()
+        .and_then(|first| u32::try_from(first.len_utf8()).ok())
+        .ok_or_else(|| error(span.start, "missing syntax edition introducer"))?;
+    at(
+        Location {
+            file,
+            span: Span {
+                end: span.start + width,
+                ..span
+            },
+        },
+        unit,
+    )
+}
+
 pub(crate) fn at<'a>(
     mut location: Location,
     unit: impl Fn(FileId) -> Option<&'a Unit>,

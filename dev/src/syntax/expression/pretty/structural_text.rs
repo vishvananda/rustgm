@@ -175,8 +175,12 @@ impl<'a> Writer<'a> {
                 }
                 self.enqueue(&[W("<"), view.ty().n(ty)])
             }
-            Kind::TraitType { opaque, bounds } => self.enqueue(&[
-                W(if opaque { "impl " } else { "dyn " }),
+            Kind::TraitType { flavor, bounds } => self.enqueue(&[
+                W(match flavor {
+                    crate::syntax::ast::TraitTypeFlavor::Opaque => "impl ",
+                    crate::syntax::ast::TraitTypeFlavor::Dynamic => "dyn ",
+                    crate::syntax::ast::TraitTypeFlavor::Bare => "",
+                }),
                 view.ty().sequence(bounds, " + "),
             ]),
             Kind::PreciseCapture(parameters) => {

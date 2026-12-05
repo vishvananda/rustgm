@@ -41,8 +41,6 @@ impl Edition {
 /// A pre-2021 rule `RustGM` rejects explicitly instead of applying a newer rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LegacyRule {
-    /// A path type naming a trait is a trait object before 2021.
-    BareTraitObjects,
     /// Older `panic!` and `assert!` accept a non-format literal or payload.
     /// Older `unreachable!` is implemented: it delegates to `unreachable_2015`.
     PanicMacros,
@@ -69,7 +67,6 @@ impl LegacyRule {
             };
         }
         messages! {
-            BareTraitObjects => "trait objects without dyn",
             PanicMacros => "the pre-2021 panic macro form",
             ArrayIntoIterator => "array method dispatch that skips by-value into_iter",
         }
