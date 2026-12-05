@@ -701,15 +701,20 @@
       "id": "proc-derive",
       "owner": "pa39",
       "title": "Original derives and attribute macros",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
+      "suite_manifest": "pa39/tests/suite.json",
       "depends_on": [
         "proc-host",
         "std-artifact"
       ],
       "scope": "Original serde_derive and its complete graph compiled by RustGM, with actual target applications.",
       "requirements": [],
-      "exit": "Execute Serialize/Deserialize derive applications and native round trips with every host crate compiled by RustGM."
+      "exit": "Execute Serialize/Deserialize derive applications and native round trips with every host crate compiled by RustGM.",
+      "implementation_evidence": [
+        "docs/pa39-derive-macros-release.md"
+      ],
+      "release_evidence": "docs/pa39-derive-macros-release.md"
     },
     {
       "id": "complete-self-hosting",

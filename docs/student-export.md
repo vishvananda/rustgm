@@ -7,11 +7,12 @@ final frontend acceptance with full self-hosting). Maintainer and student PA num
 with no renumbering during export. The [course order](../student/README.md#course-order)
 explains which parts of crate building and target support precede `core`.
 
-PA38, the first follow-on assignment, is active: its host-tools suite
-(`scripts/grade_host_tools.py`) builds build scripts and procedural-macro
-hosts with the student's compiler. Export it with `--through pa38`; it needs
-`make setup-rust-src`, which also extracts proc-macro2, quote and
-unicode-ident.
+PA38 and PA39, the first follow-on assignments, are active. Their host-tools
+suites (`scripts/grade_host_tools.py`) build build scripts, procedural-macro
+hosts and, in PA39, original serde_derive with the student's compiler. Export
+them with `--through pa39`; they need `make setup-rust-src`, which also
+extracts proc-macro2, quote, unicode-ident, syn, serde_core, serde and
+serde_derive.
 
 All 37 assignments on the self-hosting track (PA1–PA37) now have active
 grading suites: PA1–PA31 and PA34 use text/native oracle manifests (with PA34
@@ -30,7 +31,7 @@ python3 scripts/export_assignments.py --self-hosting obj/rustgm-assignments
 `--self-hosting` (equivalent to `--through pa37`) requires every assignment on
 the track to have a grading suite and produces `"handouts_only": []` in
 `export.json`. `--include-pending-handouts` remains available only for
-previewing planned stages beyond PA38 (PA39–PA45). Choose `--through paN` to
+previewing planned stages beyond PA39 (PA40–PA45). Choose `--through paN` to
 export a prefix.
 
 ```sh

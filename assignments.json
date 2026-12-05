@@ -799,7 +799,7 @@
       "title": "Derive and attribute macros",
       "mode": "--emit-expanded-crate",
       "suite_kind": "host-tools",
-      "status": "implemented-draft",
+      "status": "implemented",
       "scope": "Item replacement, helper attributes, nested expansion and token conversion; original serde_derive and its graph compiled by RustGM, with native derived applications",
       "test_families": [
         "derive output",
@@ -807,6 +807,9 @@
         "punctuation jointness",
         "delimiter-none groups",
         "serde_derive integration"
+      ],
+      "release_evidence": [
+        "docs/pa39-derive-macros-release.md"
       ]
     },
     {
