@@ -10,6 +10,7 @@ impl Checked<'_> {
     pub(crate) fn retain(self, actual: Rc<Templates>) -> Result<Retained, Error> {
         if !std::ptr::eq(self.templates, actual.as_ref()) {
             return Err(Error {
+                moved: None,
                 node: None,
                 message: "retained proofs require their actual checked template allocation".into(),
             });
@@ -155,6 +156,7 @@ impl Retained {
         run: impl for<'a> FnOnce(&Checked<'a>) -> R,
     ) -> Result<R, Error> {
         let state = self.state.take().ok_or_else(|| Error {
+            moved: None,
             node: None,
             message: "retained template proof storage is already borrowed".into(),
         })?;
@@ -170,6 +172,7 @@ impl Retained {
 
 fn error(message: &str) -> Error {
     Error {
+        moved: None,
         node: None,
         message: message.into(),
     }

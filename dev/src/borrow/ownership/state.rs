@@ -151,6 +151,18 @@ impl<I: Maybe> State<I> {
         });
         Ok(result)
     }
+    pub(super) fn first_missing(&self, path: &Path) -> Option<u32> {
+        let mut missing = None;
+        range(path, |index, mask| {
+            let absent = !self.words[index].must & mask;
+            if absent != 0 && missing.is_none() {
+                missing = u32::try_from(index)
+                    .ok()
+                    .map(|index| index * 64 + absent.trailing_zeros());
+            }
+        });
+        missing
+    }
     pub(super) fn shallow(&self, bit: u32) -> bool {
         self.words[bit as usize / 64].must & (1 << (bit % 64)) != 0
     }
@@ -186,6 +198,7 @@ pub(super) fn verify<I: Maybe>(
 ) -> Result<Vec<Word<I>>, Error> {
     let flow = if I::TRACK_VALUES { flow } else { None };
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -229,6 +242,7 @@ fn verify_iterative<I: Maybe>(
     refinements: Option<&super::variant_liveness::Refinements>,
 ) -> Result<Vec<Word<I>>, Error> {
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -343,6 +357,7 @@ fn verify_acyclic<I: Maybe>(
     ),
 ) -> Result<Vec<Word<I>>, Error> {
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -448,15 +463,29 @@ fn transfer_plain<I: Maybe>(
     types: Option<&crate::types::Store>,
 ) -> Result<(), Error> {
     let block = &body.blocks[index];
-    for statement in &body.statements[block.start as usize..block.end as usize] {
+    for before in block.start..block.end {
+        let statement = &body.statements[before as usize];
         let error = |message| {
             let node = body.diagnostic_site(statement.source);
-            Error { node, message }
+            Error {
+                node,
+                message,
+                moved: None,
+            }
         };
         if let Some(types) = types {
             facts
                 .inspect(body, types, state, statement.action)
-                .map_err(error)?;
+                .map_err(|failure| {
+                    failure.report(
+                        body.diagnostic_site(statement.source),
+                        (index, before),
+                        body,
+                        types,
+                        facts,
+                        state,
+                    )
+                })?;
         }
         facts
             .transfer(body, state, statement.action)
@@ -476,7 +505,11 @@ fn transfer_block<I: Maybe>(
     let block = &body.blocks[index];
     let error = |source, message| {
         let node = body.diagnostic_site(source);
-        Error { node, message }
+        Error {
+            node,
+            message,
+            moved: None,
+        }
     };
     let block_id = BlockId(
         u32::try_from(index).map_err(|_| error(block.source, "too many ownership blocks"))?,
@@ -513,7 +546,18 @@ fn transfer_block<I: Maybe>(
         }
         let action = body.statements[before as usize].action;
         if let Some(types) = types {
-            facts.inspect(body, types, state, action).map_err(error)?;
+            facts
+                .inspect(body, types, state, action)
+                .map_err(|failure| {
+                    failure.report(
+                        body.diagnostic_site(source),
+                        (index, before),
+                        body,
+                        types,
+                        facts,
+                        state,
+                    )
+                })?;
         }
         if let Some((r, scratch)) = refinement.as_mut() {
             r.before(location, state, scratch).map_err(error)?;

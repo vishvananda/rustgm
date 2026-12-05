@@ -239,20 +239,16 @@ fn region_proofs(
         &contracts,
         program,
     )
-    .map_err(|e| {
-        borrow_error(
-            report,
-            rustgm::borrow::Error {
-                node: e.source,
-                message: e.message,
-            },
-        )
-    })
+    .map_err(|e| borrow_error(report, e.source, e.message))
 }
-fn borrow_error(report: &resolve::expansion::Report, error: rustgm::borrow::Error) -> String {
-    match error.node {
-        Some(node) => phase_error(report, node, &error.message),
-        None => error.message,
+fn borrow_error(
+    report: &resolve::expansion::Report,
+    node: Option<rustgm::body::ir::ProofSite>,
+    message: String,
+) -> String {
+    match node {
+        Some(node) => phase_error(report, node, &message),
+        None => message,
     }
 }
 fn ownership_view(
@@ -281,7 +277,10 @@ fn ownership_view(
         &contracts,
         program,
     )
-    .map_err(|error| failure_message(facts, borrow_error(report, error)))?;
+    .map_err(|error| {
+        let error = rustgm::pipeline::render_borrow_error(report, facts, error);
+        failure_message(facts, borrow_error(report, error.node, error.message))
+    })?;
     rustgm::lower::alignment::check(facts, program).map_err(|e| {
         failure_message(
             facts,

@@ -144,14 +144,14 @@ fn one_with<'body>(
             )
         })
         .map(|analysis| (Checked::new(body, *purpose, regions), Some(analysis)))
-        .map_err(|e| e.message);
+        .map_err(|error| super::render_borrow_error(report, facts, error).message);
     }
     facts.types.arena_identity();
     facts.aggregates.arena_identity();
     let mut initial = with_environment(facts, &mut copies, |environment| {
         verifier.begin(environment, body, parameters, regions)
     })
-    .map_err(|e| e.message)?;
+    .map_err(|error| super::render_borrow_error(report, facts, error).message)?;
     if function_qualification_body(facts, body) {
         with_environment(facts, &mut copies, |environment| {
             verifier.begin_qualification(
@@ -300,6 +300,7 @@ pub(crate) fn templates<'a>(
         (batch, contracts.bodies)
     };
     let precise = precise_live_drops(report, facts).map_err(|message| borrow::Error {
+        moved: None,
         node: None,
         message,
     })?;
@@ -358,6 +359,7 @@ fn staged_row(
     if row.active()? {
         let (plan, contract) = row.input();
         let error = |message| borrow::Error {
+            moved: None,
             node: Some(plan.body().source.into()),
             message,
         };
@@ -403,6 +405,7 @@ fn qualify_row(
     let questions = input.questions;
     let contract = input.contract;
     let error = |message: String| borrow::Error {
+        moved: None,
         node: Some(body.source.into()),
         message,
     };
@@ -485,6 +488,7 @@ pub(crate) fn ordinary(
 ) -> std::result::Result<borrow::incremental::Proved, borrow::Error> {
     borrow::incremental::with_const_original(body, |body| {
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -493,7 +497,8 @@ pub(crate) fn ordinary(
         let mut copies = Copies::default();
         let mut initial = with_environment(facts, &mut copies, |environment| {
             verifier.begin_const_original(environment, body, &regions)
-        })?;
+        })
+        .map_err(|error| super::render_borrow_error(report, facts, error))?;
         let mut selected = qualify_native(
             facts,
             input,
@@ -555,6 +560,7 @@ fn qualify_native(
         return Ok(None);
     }
     let error = |message: String| borrow::Error {
+        moved: None,
         node: Some(body.source.into()),
         message,
     };

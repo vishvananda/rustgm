@@ -1,0 +1,3 @@
+ERROR: file 0: 341: ownership of Ticket was transferred
+label: this value already moved
+note: take a reference to share it

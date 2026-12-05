@@ -27,6 +27,7 @@ mod lookup;
 pub mod model;
 mod parameter_ribs;
 mod prelude_scope;
+pub(crate) mod rewording;
 mod standard_imports;
 pub use crate::support::names;
 #[path = "unstable_aliases.rs"]

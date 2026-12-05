@@ -142,6 +142,7 @@ impl Verifier {
         let (pending, work) = pending;
         *work = work.saturating_add(pending.ports().len());
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };

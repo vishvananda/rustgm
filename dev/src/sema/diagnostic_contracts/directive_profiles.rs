@@ -1,14 +1,14 @@
 //! Validate the source directives that describe a failed call or macro match.
 use super::attribute_directives::{OptionKind, Parser};
 use crate::{
-    lex::token::Punctuation,
     resolve::{
         expansion::Report,
-        package::Error,
+        package::{Error, ModuleId},
+        rewording::Diagnostic,
         unit::{FileId, NodeKey},
     },
     sema::model::Declarations,
-    support::diagnostics::WarningCode,
+    support::{diagnostics::WarningCode, hash::HashMap},
     syntax::{
         ast::Kind,
         attribute::{Attribute, Input},
@@ -17,49 +17,24 @@ use crate::{
     },
 };
 
-/// The directives whose crate feature makes rustc read them.
-#[derive(Clone, Copy)]
-enum Directive {
-    Const,
-    UnmatchedArgs,
-    Move,
-}
-
 /// Crate requests only control diagnostic metadata; no operation is authorized.
 #[derive(Default)]
-pub(super) struct Requests([Option<bool>; 3]);
+pub(super) struct Requests(HashMap<(ModuleId, Diagnostic), bool>);
 impl Requests {
-    fn enabled(&mut self, report: &Report, directive: Directive) -> Result<bool, Error> {
-        let index = directive as usize;
-        if let Some(enabled) = self.0[index] {
+    fn enabled(
+        &mut self,
+        report: &Report,
+        file: FileId,
+        directive: Diagnostic,
+    ) -> Result<bool, Error> {
+        let package = &report.package;
+        let key = (package.file_crate_root(file), directive);
+        if let Some(&enabled) = self.0.get(&key) {
             return Ok(enabled);
         }
-        let package = &report.package;
-        let enabled = match directive {
-            Directive::Const => package.requested_diagnostic_directive(false),
-            Directive::UnmatchedArgs => package.requested_diagnostic_directive(true),
-            Directive::Move => package.requested_move_directive(),
-        }
-        .map_err(Error::unlocated)?;
-        self.0[index] = Some(enabled);
+        let enabled = package.requested_diagnostic(file, directive)?;
+        self.0.insert(key, enabled);
         Ok(enabled)
-    }
-}
-
-fn recognized(attribute: Attribute, forest: &Forest, source: &str) -> Option<Directive> {
-    let path = attribute.path;
-    if path.end != path.start + 3
-        || forest.name(source, path.start) != Some("diagnostic")
-        || !forest.punctuation(path.start + 1, Punctuation::ColonColon)
-    {
-        return None;
-    }
-    match forest.name(source, path.start + 2)? {
-        "on_const" => Some(Directive::Const),
-        "on_unmatched_args" => Some(Directive::UnmatchedArgs),
-        // `#[diagnostic::on_move]` only rewords a use-after-move error.
-        "on_move" => Some(Directive::Move),
-        _ => None,
     }
 }
 
@@ -97,7 +72,7 @@ pub(super) fn defer(
 ) -> Result<bool, Error> {
     let file = key.file;
     let source = report.package.units[file.0 as usize].source.text();
-    let Some(directive) = recognized(attribute, forest, source) else {
+    let Some(directive) = Diagnostic::from_path(attribute, forest, source) else {
         return Ok(false);
     };
     if attribute.unsafe_wrapper {
@@ -112,15 +87,8 @@ pub(super) fn defer(
     if !report.package.lint_cap().suppresses_lints() {
         // The pinned handlers ignore metadata when their crate feature is absent;
         // allow_internal_unstable does not enable any diagnostic handler.
-        if !requests.enabled(report, directive)? {
+        if !requests.enabled(report, file, directive)? {
             return Ok(true);
-        }
-        if matches!(directive, Directive::Move) {
-            return Err(Error::at(
-                file,
-                attribute.span.start,
-                "uncapped move diagnostic directive profile is not implemented",
-            ));
         }
         let mut parser = Parser::new(report, facts, key, attribute, forest);
         check_owner(&mut parser, directive)?;
@@ -129,7 +97,7 @@ pub(super) fn defer(
     Ok(true)
 }
 
-fn check_owner(parser: &mut Parser<'_, '_>, directive: Directive) -> Result<(), Error> {
+fn check_owner(parser: &mut Parser<'_, '_>, directive: Diagnostic) -> Result<(), Error> {
     let ast = &parser.report.package.unit(parser.key.file).configured.ast;
     let mut node = parser.key.node;
     while let Kind::Attributed { value, .. } = ast.node(node).kind {
@@ -141,7 +109,7 @@ fn check_owner(parser: &mut Parser<'_, '_>, directive: Directive) -> Result<(), 
         None
     };
     let invalid = match directive {
-        Directive::Const
+        Diagnostic::Const
             if !matches!(
                 item,
                 Some(ItemKind::Impl {
@@ -153,13 +121,21 @@ fn check_owner(parser: &mut Parser<'_, '_>, directive: Directive) -> Result<(), 
         {
             Some("on_const requires a non-const trait implementation")
         }
-        Directive::UnmatchedArgs
+        Diagnostic::UnmatchedArgs
             if !matches!(
                 item,
                 Some(ItemKind::MacroRules { .. } | ItemKind::DeclarativeMacro { .. })
             ) =>
         {
             Some("on_unmatched_args requires a macro definition")
+        }
+        Diagnostic::Move
+            if !matches!(
+                item,
+                Some(ItemKind::Struct { .. } | ItemKind::Enum { .. } | ItemKind::Union { .. })
+            ) =>
+        {
+            Some("on_move requires a struct, enum or union definition")
         }
         _ => None,
     };
@@ -172,7 +148,7 @@ fn check_owner(parser: &mut Parser<'_, '_>, directive: Directive) -> Result<(), 
 fn check_options(
     parser: &mut Parser<'_, '_>,
     attribute: Attribute,
-    directive: Directive,
+    directive: Diagnostic,
 ) -> Result<(), Error> {
     let Some(parts) = parser.option_parts(attribute)? else {
         return parser.warn(
@@ -202,10 +178,10 @@ fn check_options(
         }
         parser.charge(value.len(), 0)?;
         if !valid_format(&value, directive) {
-            let message = if matches!(directive, Directive::Const) {
-                "invalid on_const format literal"
-            } else {
-                "invalid on_unmatched_args format literal"
+            let message = match directive {
+                Diagnostic::Const => "invalid on_const format literal",
+                Diagnostic::UnmatchedArgs => "invalid on_unmatched_args format literal",
+                Diagnostic::Move => "invalid on_move format literal",
             };
             parser.warn(WarningCode::MalformedDiagnosticFormatLiterals, message)?;
         }
@@ -213,7 +189,7 @@ fn check_options(
     Ok(())
 }
 
-fn valid_format(mut text: &str, directive: Directive) -> bool {
+fn valid_format(mut text: &str, directive: Diagnostic) -> bool {
     while let Some(index) = text.find(['{', '}']) {
         let brace = text.as_bytes()[index];
         text = &text[index + 1..];
@@ -232,8 +208,8 @@ fn valid_format(mut text: &str, directive: Directive) -> bool {
     true
 }
 
-fn valid_argument(name: &str, directive: Directive) -> bool {
-    if matches!(directive, Directive::UnmatchedArgs) {
+fn valid_argument(name: &str, directive: Diagnostic) -> bool {
+    if matches!(directive, Diagnostic::UnmatchedArgs) {
         return name == "This";
     }
     let mut chars = name.chars();

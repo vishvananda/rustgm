@@ -60,6 +60,7 @@ pub(crate) fn verify_iter<'a, S: std::hash::BuildHasher>(
     ) -> Result<crate::body::drops::MemberPosition, &'static str>,
 ) -> Result<Vec<Analysis>, Error> {
     let error = |message: &str| Error {
+        moved: None,
         node: None,
         message: message.into(),
     };
@@ -82,6 +83,7 @@ pub(crate) fn verify_iter<'a, S: std::hash::BuildHasher>(
     for template in templates {
         let body = &template.body;
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -193,6 +195,7 @@ impl Verifier {
             state
                 .check_environment(parameters, &mut defining)
                 .map_err(|message| Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: message.into(),
                 })?;
@@ -207,6 +210,7 @@ impl Verifier {
             environment.source_copy,
         )
         .map_err(|message| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         })?;
@@ -219,10 +223,7 @@ impl Verifier {
             body,
             order.as_ref(),
         )
-        .map_err(|e| Error {
-            node: Some(e.node),
-            message: e.message.into(),
-        })?;
+        .map_err(Error::from)?;
         Ok(Initial::new(
             environment,
             facts,
@@ -249,6 +250,7 @@ impl Verifier {
         initial
             .require(environment, contract, self.owner.as_ref())
             .map_err(|message| Error {
+                moved: None,
                 node: Some(initial.body().source.into()),
                 message: message.into(),
             })?;
@@ -259,6 +261,7 @@ impl Verifier {
             facts
                 .destructor_moves(environment.types, |item| self.custom.contains(&item))
                 .map_err(|e| Error {
+                    moved: None,
                     node: Some(e.node),
                     message: e.message.into(),
                 })?;
@@ -271,6 +274,7 @@ impl Verifier {
                 requirements
                     .settle_copied(body, &mut needed)
                     .map_err(|message| Error {
+                        moved: None,
                         node: Some(body.source.into()),
                         message: message.into(),
                     })?;
@@ -297,6 +301,7 @@ impl Verifier {
                     position,
                 )
                 .map_err(|e| Error {
+                    moved: None,
                     node: Some(e.node),
                     message: e.message.into(),
                 })?,
@@ -338,6 +343,7 @@ pub fn check(
 ) -> Result<Vec<Analysis>, Error> {
     if ownership.len() != templates.len() || contracts.bodies.len() != templates.len() {
         return Err(Error {
+            moved: None,
             node: templates.bodies.first().map(|t| t.body.source.root_site()),
             message: "template loan facts have different body coverage".into(),
         });
@@ -349,6 +355,7 @@ pub fn check(
     for contract in &contracts.bodies {
         if index.insert(contract.key, contract).is_some() {
             return Err(Error {
+                moved: None,
                 node: Some(contract.source.into()),
                 message: "duplicate template loan contract".into(),
             });
@@ -358,6 +365,7 @@ pub fn check(
     for (ordinal, template) in templates.iter().enumerate() {
         let body = &template.body;
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -378,6 +386,7 @@ pub fn check(
             .remove(&body.key())
             .ok_or_else(|| error("template loan contract is missing or repeated"))?;
         let storage = storage::check(body).map_err(|e| Error {
+            moved: None,
             node: Some(e.node),
             message: e.message.into(),
         })?;
@@ -391,6 +400,7 @@ pub fn check(
                 &storage,
             )
             .map_err(|e| Error {
+                moved: None,
                 node: Some(e.node),
                 message: e.message.into(),
             })?,

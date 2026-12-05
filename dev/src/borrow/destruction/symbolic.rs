@@ -104,18 +104,16 @@ fn select_inside(
     ) -> Result<crate::body::drops::MemberPosition, &'static str>,
     mode: initialization::Refinement,
 ) -> Result<Plan, Error> {
-    let refinement_steps = facts
-        .refine_variants(types, definitions, &custom, mode, &position)
-        .map_err(|message| Error {
-            node: facts.body().source.into(),
-            message,
-        })?;
-    facts.destructor_moves(types, &custom)?;
     let source = facts.body().source;
     let error = |message| Error {
+        moved: None,
         node: source.into(),
         message,
     };
+    let refinement_steps = facts
+        .refine_variants(types, definitions, &custom, mode, &position)
+        .map_err(error)?;
+    facts.destructor_moves(types, &custom)?;
     let mut builder = Builder {
         types,
         definitions,

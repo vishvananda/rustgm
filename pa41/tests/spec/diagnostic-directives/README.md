@@ -1,6 +1,6 @@
-# Diagnostic-only const and macro directives
+# Diagnostic-only const, move and macro directives
 
-This unpublished PA41 packet covers `diagnostic_on_const` and
+The original PA41 prediction packet covers `diagnostic_on_const` and
 `diagnostic_on_unmatched_args` in the pinned Rust 1.98.0 source. The active
 prediction contract is `contract-v4.json`; `cases-v4.tsv` selects 59 original
 fixtures in both the 2021 and 2024 editions. Primary implementation paths and
@@ -22,11 +22,11 @@ Its attribute-free control must have the same behavior. Do not replace these
 calls with a constant-output driver or use another Rust frontend to lower them.
 
 The uncapped checks validate the active directive's owner and options. The
-macro mismatch cases check the selected macro's custom message, label and
-notes when the defining crate requests the feature. The same hard failure
-keeps its text under an Allow cap. An inactive feature request leaves the
-ordinary mismatch diagnostic in effect. Custom const-failure text and imported
-diagnostic metadata remain open.
+custom diagnostic cases check messages, labels and notes for a failed macro
+match, an ordinary implementation selected for a failed const obligation,
+and a type consumed by a move. The controls cover an inactive feature,
+a missing implementation and a read of conditionally initialized storage.
+The same hard error keeps its authored text under an Allow cap.
 
 The first prediction packet is retained as failed investigation evidence. Its
 independent oracle disproved hard suffix errors and exposed two incorrectly

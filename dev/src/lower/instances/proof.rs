@@ -408,12 +408,14 @@ impl Builder {
             .collect();
         for body in &bodies {
             let input = inputs.get(&body.key()).ok_or_else(|| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: "missing original output contract".into(),
             })?;
             input
                 .prepare_outlives(&mut facts.types, &mut facts.lifetimes.nominal_requirements)
                 .map_err(|message| borrow::Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: message.into(),
                 })?;
@@ -438,6 +440,7 @@ impl Builder {
             }),
         )
         .map_err(|e| borrow::Error {
+            moved: None,
             node: e.source,
             message: e.message,
         })?;
@@ -451,6 +454,7 @@ impl Builder {
                 .is_some()
             {
                 return Err(borrow::Error {
+                    moved: None,
                     node: None,
                     message: "duplicate original region proof".into(),
                 });
@@ -466,6 +470,7 @@ impl Builder {
         bodies: &[Body],
     ) -> Result<(), borrow::Error> {
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: None,
             message: message.into(),
         };
@@ -497,6 +502,7 @@ impl Builder {
             pairs,
         )
         .map_err(|e| borrow::Error {
+            moved: None,
             node: e.source,
             message: e.message,
         })?;
@@ -521,11 +527,13 @@ impl Builder {
             .as_mut()
             .and_then(|r| r.remove(&body.key()))
             .ok_or_else(|| borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: "missing paired conditional region proof".into(),
             })?;
         let RegionProof::Parent(retained) = retained else {
             return Err(borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: "conditional parent has an ordinary region cache row".into(),
             });
@@ -573,6 +581,7 @@ impl Builder {
         let proved = proved?;
         if history_gap {
             return Err(borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: "const conditional parent value-history qualification is not implemented"
                     .into(),
@@ -580,6 +589,7 @@ impl Builder {
         }
         self.retain_row(facts, requirements, None)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: message.into(),
             })?;
@@ -592,12 +602,14 @@ impl Builder {
     ) -> Result<usize, borrow::Error> {
         self.require_current_store(&facts.types)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(proof.body().source.into()),
                 message: message.into(),
             })?;
         proof
             .resolve_callables(&mut facts.types, None)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(proof.body().source.into()),
                 message: message.into(),
             })?;
@@ -609,6 +621,7 @@ impl Builder {
         let source = proof.body().source;
         self.retain_proof(facts, proof, None)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: message.into(),
             })
@@ -660,6 +673,7 @@ impl Builder {
         facts
             .charge_caller_inputs(1, size_of::<crate::body::coroutines::Permit>())
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(prepared.body.source.into()),
                 message: message.into(),
             })?;
@@ -683,6 +697,7 @@ impl Builder {
     ) -> Result<usize, borrow::Error> {
         let permit = crate::body::primitive_methods::validate(facts, selected, &body, input)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
             })?;
@@ -707,6 +722,7 @@ impl Builder {
         let permit =
             crate::body::pointers::validate(facts, selected, &body, input).map_err(|message| {
                 borrow::Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: message.into(),
                 }
@@ -731,6 +747,7 @@ impl Builder {
     ) -> Result<usize, borrow::Error> {
         let permit = crate::body::clone_shims::validate(facts, selected, &body, input).map_err(
             |message| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
             },
@@ -755,6 +772,7 @@ impl Builder {
     ) -> Result<usize, borrow::Error> {
         let source = body.source;
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: Some(source.into()),
             message: message.into(),
         };
@@ -795,6 +813,7 @@ impl Builder {
                 None => crate::body::copy_requirements::prepare(facts, &body, &mut prepared),
             }
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message,
             })?;
@@ -805,6 +824,7 @@ impl Builder {
             );
             if *budget > super::demand::BODY_BYTES {
                 return Err(borrow::Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: "factory source contracts exceed their retained instance budget"
                         .into(),
@@ -825,6 +845,7 @@ impl Builder {
         let requirements =
             crate::body::drops::requirements(facts, &body, &mut query).map_err(|message| {
                 borrow::Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: message.into(),
                 }
@@ -852,6 +873,7 @@ impl Builder {
         budget: &mut usize,
     ) -> Result<usize, borrow::Error> {
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: Some(prepared.body.source.into()),
             message: message.into(),
         };
@@ -878,11 +900,13 @@ impl Builder {
         );
         let requirements = crate::body::drops::requirements(facts, &prepared.body, &mut query)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(prepared.body.source.into()),
                 message: message.into(),
             })?;
         crate::body::promote::instance(report, facts, &mut prepared.body, &requirements).map_err(
             |error| borrow::Error {
+                moved: None,
                 node: Some(prepared.body.source.into()),
                 message: error.to_string(),
             },
@@ -911,6 +935,7 @@ impl Builder {
     ) -> Result<usize, borrow::Error> {
         self.require_current_store(&facts.types)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
             })?;
@@ -929,6 +954,7 @@ impl Builder {
             proof
                 .resolve_callables(&mut facts.types, None)
                 .map_err(|message| borrow::Error {
+                    moved: None,
                     node: Some(input.source.into()),
                     message: message.into(),
                 })?;
@@ -950,6 +976,7 @@ impl Builder {
         let proof = match original {
             Original::Adapter(index, template) => {
                 let source = self.bodies.get(index).ok_or_else(|| borrow::Error {
+                    moved: None,
                     node: Some(input.source.into()),
                     message: "receiver adapter has no proved original source".into(),
                 })?;
@@ -995,6 +1022,7 @@ impl Builder {
         proof
             .resolve_callables(&mut facts.types, constructor_caller)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(input.source.into()),
                 message: message.into(),
             })?;
@@ -1014,6 +1042,7 @@ impl Builder {
         mut demand: Option<&mut usize>,
     ) -> Result<usize, borrow::Error> {
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: Some(input.source.into()),
             message: message.into(),
         };
@@ -1080,12 +1109,14 @@ impl Builder {
     ) -> Result<borrow::regions::Body, borrow::Error> {
         self.require_current_store(&facts.types)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
             })?;
         input
             .prepare_outlives(&mut facts.types, &mut facts.lifetimes.nominal_requirements)
             .map_err(|message| borrow::Error {
+                moved: None,
                 node: Some(input.source.into()),
                 message: message.into(),
             })?;
@@ -1119,6 +1150,7 @@ impl Builder {
         });
         self.queries = queries.into_cache();
         result.map_err(|e| borrow::Error {
+            moved: None,
             node: e.source,
             message: e.message,
         })
@@ -1253,6 +1285,7 @@ impl Builder {
         input: &Contract,
     ) -> Result<(), borrow::Error> {
         let proved = self.bodies.get(index).ok_or_else(|| borrow::Error {
+            moved: None,
             node: Some(input.source.into()),
             message: "ordinary original observer lost its actual proved body".into(),
         })?;
@@ -1275,6 +1308,7 @@ impl Builder {
             .is_some_and(|proofs| !proofs.is_empty())
         {
             return Err(borrow::Error {
+                moved: None,
                 node: None,
                 message: "unconsumed original nested region proof".into(),
             });

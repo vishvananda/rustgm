@@ -69,6 +69,7 @@ impl Proved {
     pub(crate) fn new(body: &Body) -> Result<Self, Error> {
         let order = Order::new(body);
         let storage = storage::check_ordered(body, order.as_ref()).map_err(|e| Error {
+            moved: None,
             node: Some(e.node),
             message: e.message.into(),
         })?;
@@ -121,6 +122,7 @@ impl Cache {
             let Proved { order, storage } = Proved::new(body)?;
             if structure.proved.order != order || structure.proved.storage != storage {
                 return Err(Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: "shared instance structure differs from its re-proof".into(),
                 });

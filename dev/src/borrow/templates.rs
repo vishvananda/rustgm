@@ -118,6 +118,7 @@ fn future_arena(
         return Ok(None);
     };
     let template = templates.get(index).ok_or_else(|| Error {
+        moved: None,
         node: None,
         message: "checked future owner index is stale".into(),
     })?;
@@ -126,6 +127,7 @@ fn future_arena(
     } = template.body.owner
     else {
         return Err(Error {
+            moved: None,
             node: Some(template.body.source.into()),
             message: "checked future arena requires its actual original owner".into(),
         });
@@ -134,6 +136,7 @@ fn future_arena(
         || !matches!(types.kind(future), Some(crate::types::Kind::Future { identity: actual, .. }) if actual == identity)
     {
         return Err(Error {
+            moved: None,
             node: Some(template.body.source.into()),
             message: "checked future arena changed its actual owner/application".into(),
         });
@@ -142,6 +145,7 @@ fn future_arena(
         .future_proof_arena(future)
         .map(Some)
         .map_err(|message| Error {
+            moved: None,
             node: Some(template.body.source.into()),
             message: message.into(),
         })
@@ -463,6 +467,7 @@ pub fn verify<'a, S: BuildHasher>(
     } = owners::indices(templates)?;
     let regions = regions::check_templates(environment.types, variances, contracts, templates)
         .map_err(|e| Error {
+            moved: None,
             node: e.source,
             message: e.message,
         })?;
@@ -477,6 +482,7 @@ pub fn verify<'a, S: BuildHasher>(
                 .remove(&template.body.key())
                 .cloned()
                 .ok_or_else(|| Error {
+                    moved: None,
                     node: Some(template.body.source.into()),
                     message: "checked template lost its input contract".into(),
                 })

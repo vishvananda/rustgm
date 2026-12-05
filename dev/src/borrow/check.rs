@@ -57,6 +57,7 @@ impl Analysis<'_> {
 pub struct Error {
     pub node: Option<crate::body::ir::ProofSite>,
     pub message: String,
+    pub(crate) moved: Option<crate::types::TypeId>,
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -64,6 +65,15 @@ impl std::fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+impl From<ownership::Error> for Error {
+    fn from(error: ownership::Error) -> Self {
+        Self {
+            node: Some(error.node),
+            message: error.message.into(),
+            moved: error.moved,
+        }
+    }
+}
 /// Typed global inputs shared by each body proof. Layout/alignment validation
 /// and lowering remain downstream responsibilities; no erased text is an input.
 pub struct Environment<'a, S: BuildHasher> {
@@ -136,6 +146,7 @@ pub fn verify_instances<'a, S: BuildHasher>(
 ) -> Result<Checked<'a>, Error> {
     if contracts.bodies.len() != program.bodies.len() {
         return Err(Error {
+            moved: None,
             node: None,
             message: "instance proofs have different body coverage".into(),
         });
@@ -152,6 +163,7 @@ fn run<'a, const RECORD: bool, S: BuildHasher>(
     require_resolved_promotions(program)?;
     if let Some(pending) = &program.drops {
         return Err(Error {
+            moved: None,
             node: Some(pending.source),
             message: crate::body::drops::PENDING_MESSAGE.into(),
         });
@@ -164,12 +176,14 @@ fn run<'a, const RECORD: bool, S: BuildHasher>(
     let mut reused = Reused::default();
     for (ordinal, body) in program.bodies.iter().enumerate() {
         crate::body::coroutines::require_ordinary_body(body).map_err(|message| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         })?;
         let contract = if let Some(templates) = templates {
             if body.instance.is_some() && templates.contract(body).is_none() {
                 return Err(Error {
+                    moved: None,
                     node: Some(body.source.into()),
                     message: "instance has no checked original template".into(),
                 });
@@ -183,6 +197,7 @@ fn run<'a, const RECORD: bool, S: BuildHasher>(
             by_key.get(&body.key()).copied()
         }
         .ok_or_else(|| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: "body has no lifetime proof".into(),
         })?;
@@ -215,6 +230,7 @@ pub fn verify_destruction<'a, S: BuildHasher>(
     use super::destruction;
     require_resolved_promotions(program)?;
     let error = |node, message: &str| Error {
+        moved: None,
         node,
         message: message.into(),
     };
@@ -272,6 +288,7 @@ fn require_resolved_promotions(program: &Program) -> Result<(), Error> {
 fn require_body_promotions(body: &Body) -> Result<(), Error> {
     if body.has_resolved_callables() {
         return Err(Error {
+            moved: None,
             node: Some(body.source.into()),
             message: "resolved callable targets require a completed body proof".into(),
         });
@@ -282,6 +299,7 @@ fn require_body_promotions(body: &Body) -> Result<(), Error> {
         .is_some_and(|p| p.deferred().next().is_some())
     {
         return Err(Error {
+            moved: None,
             node: Some(body.source.into()),
             message: "deferred promotion values require concrete instantiation".into(),
         });
@@ -332,6 +350,7 @@ fn prove_body_using<const RECORD: bool, S: BuildHasher>(
     )
     .and_then(|view| view.generated(environment.types, body, future))
     .map_err(|message| Error {
+        moved: None,
         node: Some(body.source.into()),
         message: message.into(),
     })?;
@@ -343,10 +362,7 @@ fn prove_body_using<const RECORD: bool, S: BuildHasher>(
         body,
         order,
     )
-    .map_err(|e| Error {
-        node: Some(e.node),
-        message: e.message.into(),
-    })?;
+    .map_err(Error::from)?;
     let proof = loans::analyze::<RECORD>(
         environment.types,
         &mut reused.components,
@@ -356,6 +372,7 @@ fn prove_body_using<const RECORD: bool, S: BuildHasher>(
         storage,
     )
     .map_err(|e| Error {
+        moved: None,
         node: Some(e.node),
         message: e.message.into(),
     })?;

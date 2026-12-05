@@ -70,6 +70,7 @@ pub(crate) fn select_reusing_defining(
     let mut selected = None;
     let plan = select_inside(catalog, facts, transitions, Some(&mut selected))?;
     facts.install_selected(selected).map_err(|message| Error {
+        moved: None,
         node: facts.body().source.into(),
         message,
     })?;
@@ -84,6 +85,7 @@ fn select_inside(
     facts.destructor_moves(catalog.types(), |item| catalog.custom(item))?;
     let body = facts.body();
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };

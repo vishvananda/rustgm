@@ -156,6 +156,7 @@ pub(super) fn parent_history_gap(
             0,
         )
         .map_err(|message| crate::borrow::Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         })?;

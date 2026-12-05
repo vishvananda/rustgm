@@ -26,6 +26,7 @@ pub(crate) fn with_const_original(
     let completed = check(&body)?;
     if completed.body != NonNull::from(&body) || completed.seal.is_some() {
         return Err(Error {
+            moved: None,
             node: Some(body.source.into()),
             message: "completed const cleanup belongs to another owned body".into(),
         });
@@ -45,6 +46,7 @@ impl Verifier {
         contract: &regions::Body,
     ) -> Result<cstage::Initial<'a, 'static>, Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -89,6 +91,7 @@ impl Verifier {
         ),
     ) -> Result<(), Error> {
         let owner = self.const_owner.as_ref().ok_or_else(|| Error {
+            moved: None,
             node: Some(initial.body().source.into()),
             message: "const qualification lost its actual verifier".into(),
         })?;
@@ -100,6 +103,7 @@ impl Verifier {
             Some(owner),
         )
         .map_err(|message| Error {
+            moved: None,
             node: Some(initial.body().source.into()),
             message: message.into(),
         })
@@ -112,11 +116,13 @@ impl Verifier {
         answers: &crate::body::defining_cleanups::Qualification<'_>,
     ) -> Result<(), Error> {
         let owner = self.const_owner.as_ref().ok_or_else(|| Error {
+            moved: None,
             node: Some(initial.body().source.into()),
             message: "const qualification lost its actual verifier".into(),
         })?;
         cstage::accept_qualification(environment, initial, contract, answers, Some(owner)).map_err(
             |message| Error {
+                moved: None,
                 node: Some(initial.body().source.into()),
                 message: message.into(),
             },
@@ -130,6 +136,7 @@ impl Verifier {
         catalog: &mut glue::Catalog<'_>,
     ) -> Result<ConstOriginal<'a>, Error> {
         let owner = self.const_owner.as_ref().ok_or_else(|| Error {
+            moved: None,
             node: Some(initial.body().source.into()),
             message: "const initializer lost its actual verifier".into(),
         })?;
@@ -151,6 +158,7 @@ impl Verifier {
     ) -> Result<Completed, Error> {
         let body = NonNull::from(prepared.body());
         let error = |message: &str| Error {
+            moved: None,
             node: Some(prepared.body().source.into()),
             message: message.into(),
         };

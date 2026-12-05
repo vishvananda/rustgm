@@ -92,6 +92,7 @@ enum Original<'a> {
 impl Original<'_> {
     fn validate_source(&self, types: &crate::types::Store, body: &Body) -> Result<(), Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -133,6 +134,7 @@ impl Original<'_> {
         body: &Body,
     ) -> Result<(), Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -294,6 +296,7 @@ impl Verifier {
         original: Original<'_>,
     ) -> Result<Proved, Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -404,6 +407,7 @@ pub(crate) fn assemble_forwarded(
     let owned_cleanup = program.drops.is_some();
     if forwarding.keys().any(|&index| index >= bodies.len()) {
         return Err(Error {
+            moved: None,
             node: None,
             message: "factory forwarding has no actual proved body index".into(),
         });
@@ -423,6 +427,7 @@ pub(crate) fn assemble_forwarded(
         })
     {
         return Err(Error {
+            moved: None,
             node: None,
             message: "instance assembly contains unproved bodies or inconsistent cleanup".into(),
         });

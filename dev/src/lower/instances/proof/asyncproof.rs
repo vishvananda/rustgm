@@ -10,6 +10,7 @@ impl Builder {
         application: &Materialized,
     ) -> Result<(borrow::incremental::Completed, borrow::regions::Body), borrow::Error> {
         let error = |message: &str| borrow::Error {
+            moved: None,
             node: Some(application.body.source.into()),
             message: message.into(),
         };

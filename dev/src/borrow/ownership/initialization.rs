@@ -476,6 +476,7 @@ fn analyze_with<'a, S: BuildHasher>(
 ) -> Result<Facts<'a>, Error> {
     let mut ownership = super::prepare(types, definitions, derives, copies, body, true)?;
     let consumption = Effects::build(body, types, &ownership.paths).map_err(|message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     })?;
@@ -484,12 +485,14 @@ fn analyze_with<'a, S: BuildHasher>(
     } else {
         std::borrow::Cow::Owned(crate::borrow::storage::check_ordered(body, order).map_err(
             |error| Error {
+                moved: None,
                 node: error.node,
                 message: error.message,
             },
         )?)
     };
     let owners = Owners::build(body, &ownership.paths).map_err(|message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     })?;

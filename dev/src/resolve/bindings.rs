@@ -554,36 +554,26 @@ impl super::package::Package {
             "documentation feature client identity changed",
         )
     }
-    pub(crate) fn requested_diagnostic_directive(
-        &self,
-        unmatched: bool,
-    ) -> Result<bool, &'static str> {
-        self.requested_expression_feature(
-            if unmatched {
-                policy::Feature::DiagnosticUnmatched
-            } else {
-                policy::Feature::DiagnosticConst
-            },
-            "diagnostic directive client identity changed",
-        )
-    }
-    pub(in crate::resolve) fn requested_unmatched_diagnostic(
+    pub(crate) fn requested_diagnostic(
         &self,
         file: crate::support::source::FileId,
+        directive: super::rewording::Diagnostic,
     ) -> Result<bool, super::package::Error> {
+        use super::rewording::Diagnostic;
+        let feature = match directive {
+            Diagnostic::Const => policy::Feature::DiagnosticConst,
+            Diagnostic::UnmatchedArgs => policy::Feature::DiagnosticUnmatched,
+            Diagnostic::Move => policy::Feature::DiagnosticMove,
+        };
         if self.source_core().is_some() {
-            self.requested_own_root(file, policy::Feature::DiagnosticUnmatched)
+            self.requested_own_root(file, feature)
         } else {
-            self.requested_diagnostic_directive(true)
-                .map_err(|message| super::package::Error::at(file, 0, message))
+            self.requested_expression_feature(
+                feature,
+                "diagnostic directive client identity changed",
+            )
+            .map_err(|message| super::package::Error::at(file, 0, message))
         }
-    }
-    /// Whether the crate enables `#[diagnostic::on_move]` directives.
-    pub(crate) fn requested_move_directive(&self) -> Result<bool, &'static str> {
-        self.requested_expression_feature(
-            policy::Feature::DiagnosticMove,
-            "diagnostic directive client identity changed",
-        )
     }
     fn requested_expression_feature(
         &self,

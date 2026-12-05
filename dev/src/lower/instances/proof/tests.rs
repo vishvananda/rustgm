@@ -260,6 +260,7 @@ fn prove(
     };
     incremental::Verifier::new(None)
         .map_err(|e| borrow::Error {
+            moved: None,
             node: None,
             message: e.into(),
         })?

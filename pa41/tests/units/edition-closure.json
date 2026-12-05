@@ -8911,6 +8911,153 @@
       "diagnostic_excludes": [
         "inactive custom text"
       ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/const-custom-failure.rs",
+      "source_sha256": "d6deb39fe9d8a491d230909c9353f8d6d2fe49267028307ee1125e130c899e69",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "mode": "--emit-types",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_contains": [
+          "ordinary Measure for u8",
+          "requires a const implementation",
+          "evaluate this at runtime"
+        ]
+      },
+      "diagnostic_contains": [
+        "ordinary Measure for u8",
+        "requires a const implementation",
+        "evaluate this at runtime"
+      ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/const-missing-implementation.rs",
+      "source_sha256": "c7789ec8b0fd8e1c71bf4da682cc3b209ea3b1d35adc1702c439b31ba5491dbd",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "mode": "--emit-types",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_excludes": [
+          "ordinary Measure for",
+          "requires a const implementation",
+          "evaluate this at runtime"
+        ]
+      },
+      "diagnostic_excludes": [
+        "ordinary Measure for",
+        "requires a const implementation",
+        "evaluate this at runtime"
+      ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/move-custom-failure.rs",
+      "source_sha256": "d6637bf70ac89d118daa23014ceff62670160dcd0630e223545b0fe71a45fa69",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "mode": "--emit-loans",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_contains": [
+          "ownership of Ticket was transferred",
+          "this value already moved",
+          "take a reference to share it"
+        ]
+      },
+      "diagnostic_contains": [
+        "ownership of Ticket was transferred",
+        "this value already moved",
+        "take a reference to share it"
+      ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/move-branch.rs",
+      "source_sha256": "dad4e2b1bfb401158b25de9e2dcd2f906947ddfb7d51b08a0c78aa6b76a54497",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "mode": "--emit-loans",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_contains": [
+          "Ticket holding u8 might have moved"
+        ]
+      },
+      "diagnostic_contains": [
+        "Ticket holding u8 might have moved"
+      ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/move-uninitialized.rs",
+      "source_sha256": "89762a322a2543cc480d54bfcf3435dcdafdff0c4a56bce18ee328e180d5e48c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "mode": "--emit-loans",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_excludes": [
+          "the ticket moved"
+        ]
+      },
+      "diagnostic_excludes": [
+        "the ticket moved"
+      ]
     }
   ],
   "additional_modes": [

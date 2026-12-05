@@ -128,6 +128,7 @@ fn prepare_using<'a, S: BuildHasher>(
         }),
     )
     .map_err(|e| Error {
+        moved: None,
         node: e.source,
         message: e.message,
     })?;
@@ -279,6 +280,7 @@ fn source_regions<S: BuildHasher>(
         }),
     )
     .map_err(|e| Error {
+        moved: None,
         node: e.source,
         message: e.message,
     })?;
@@ -286,6 +288,7 @@ fn source_regions<S: BuildHasher>(
 }
 fn error(message: &str) -> Error {
     Error {
+        moved: None,
         node: None,
         message: message.into(),
     }

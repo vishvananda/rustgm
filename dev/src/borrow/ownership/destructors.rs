@@ -11,6 +11,7 @@ pub(super) fn check(
     facts: &BodyFacts,
 ) -> Result<(), Error> {
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -49,6 +50,7 @@ pub(super) fn check(
         }) {
             let node = body.diagnostic_site(statement.source);
             return Err(Error {
+                moved: None,
                 node,
                 message: "cannot move a non-Copy field out of a type that implements Drop",
             });

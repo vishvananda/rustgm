@@ -289,6 +289,7 @@ impl Verifier {
         parameters: Arc<Environment>,
     ) -> Result<Analysis, Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(prepared.body().source.into()),
             message: message.into(),
         };
@@ -331,6 +332,7 @@ impl Verifier {
                 analysis
             })
             .map_err(|e| Error {
+                moved: None,
                 node: Some(e.node),
                 message: e.message.into(),
             })
@@ -341,6 +343,7 @@ pub(super) fn require_arenas<S: std::hash::BuildHasher>(
     body: &Body,
 ) -> Result<(), Error> {
     crate::borrow::loans::seal::Seal::require_arenas(environment).map_err(|message| Error {
+        moved: None,
         node: Some(body.source.into()),
         message: message.into(),
     })

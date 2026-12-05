@@ -31,6 +31,7 @@ pub(super) fn insert(
 ) -> Result<(), Error> {
     let body = &template.body;
     let error = |message: &str| Error {
+        moved: None,
         node: Some(body.source.into()),
         message: message.into(),
     };

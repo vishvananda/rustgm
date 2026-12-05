@@ -12,6 +12,7 @@ impl Verifier {
     ) -> Result<Prepared<'a, destruction::Plan>, Error> {
         let body = initial.body();
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };
@@ -31,6 +32,7 @@ impl Verifier {
         let mut plan =
             destruction::select_reusing_defining(catalog, &mut initial.facts, &mut Vec::new())
                 .map_err(|error| Error {
+                    moved: None,
                     node: Some(error.node),
                     message: error.message.into(),
                 })?;

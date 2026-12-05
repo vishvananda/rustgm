@@ -4,6 +4,7 @@ mod consumption;
 mod destructors;
 mod guards;
 pub mod initialization;
+mod move_diagnostic;
 mod paths;
 mod state;
 pub mod templates;
@@ -13,6 +14,7 @@ pub mod view;
 pub struct Error {
     pub node: crate::body::ir::ProofSite,
     pub message: &'static str,
+    pub(crate) moved: Option<crate::types::TypeId>,
 }
 use crate::{
     body::ir::{Action, Body, LocalKind, Place, Program, ProjectionKind, Rvalue},
@@ -22,6 +24,7 @@ use crate::{
         copy::{Copies, Declaration},
     },
 };
+use move_diagnostic::InspectionError;
 use paths::Access;
 pub use paths::{Component, Path, PathId, Paths, Root, Segment};
 use state::State;
@@ -112,6 +115,7 @@ fn visit<'a, S: BuildHasher>(
 ) -> Result<Checked<'a>, Error> {
     if let Some(pending) = &program.drops {
         return Err(Error {
+            moved: None,
             node: pending.source,
             message: crate::body::drops::PENDING_MESSAGE,
         });
@@ -132,6 +136,7 @@ fn visit<'a, S: BuildHasher>(
     }
     if let Some(node) = pending {
         return Err(Error {
+            moved: None,
             node: node.into(),
             message: "reference expression execution requires region and loan proofs",
         });
@@ -170,6 +175,7 @@ pub(crate) fn analyze_body_ordered<S: BuildHasher>(
 ) -> Result<BodyFacts, Error> {
     if let Some(assembly) = &body.assembly {
         let error = |message| Error {
+            moved: None,
             node: body.source.into(),
             message,
         };
@@ -197,6 +203,7 @@ fn prepare<S: BuildHasher>(
     retain_initialization: bool,
 ) -> Result<BodyFacts, Error> {
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -318,22 +325,22 @@ impl BodyFacts {
         types: &Store,
         state: &mut State<I>,
         action: Action,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), InspectionError> {
         match action {
             Action::FutureTake { projection, target } => {
                 crate::body::coroutines::transfer(types, body, projection, target)?;
                 let source = self.paths.place(Place::Projection(projection))?;
                 if source.access != Access::Mutable {
-                    return Err("future transfer requires its actual exclusive frame");
+                    return Err("future transfer requires its actual exclusive frame".into());
                 }
                 if let Some(path) = source.path
                     && !state.initialized(&self.paths.entries[path.0 as usize])?
                 {
-                    return Err("future transfer receiver may be uninitialized or moved");
+                    return Err("future transfer receiver may be uninitialized or moved".into());
                 }
                 let target = &self.paths.entries[target.0 as usize];
                 if state.was_written(target.start) {
-                    return Err("future transfer target was already initialized");
+                    return Err("future transfer target was already initialized".into());
                 }
             }
             Action::CheckInitialized(place) => {
@@ -341,7 +348,7 @@ impl BodyFacts {
                 if let Some(path) = info.path
                     && !state.initialized(&self.paths.entries[path.0 as usize])?
                 {
-                    return Err("closure wildcard input may be uninitialized or moved");
+                    return Err("closure wildcard input may be uninitialized or moved".into());
                 }
             }
             Action::GuardUse(id) => {
@@ -356,7 +363,7 @@ impl BodyFacts {
                         .get(local as usize)
                         .ok_or("invalid guard view")?;
                     if !state.initialized(path)? {
-                        return Err("guard binding may be uninitialized at guard completion");
+                        return Err("guard binding may be uninitialized at guard completion".into());
                     }
                 }
             }
@@ -365,7 +372,7 @@ impl BodyFacts {
                     body.locals.get(view.0 as usize).map(|l| l.kind),
                     Some(LocalKind::Guard(_))
                 ) {
-                    return Err("view binding requires an internal guard local");
+                    return Err("view binding requires an internal guard local".into());
                 }
                 let (path, shallow) = self.paths.guard_target(self.paths.place(place)?);
                 if let Some(path) = path {
@@ -376,7 +383,7 @@ impl BodyFacts {
                         state.initialized(path)?
                     };
                     if !initialized {
-                        return Err("guard binding may be uninitialized or moved");
+                        return Err("guard binding may be uninitialized or moved".into());
                     }
                 }
             }
@@ -398,7 +405,8 @@ impl BodyFacts {
                         "indexed array may be uninitialized or moved"
                     } else {
                         "dereferenced pointer may be uninitialized or moved"
-                    });
+                    }
+                    .into());
                 }
             }
             Action::Store { place, .. } => self.inspect_store(body, state, place)?,
@@ -412,13 +420,13 @@ impl BodyFacts {
         types: &Store,
         state: &mut State<I>,
         id: crate::body::ir::ValueId,
-    ) -> Result<(), &'static str> {
+    ) -> Result<(), InspectionError> {
         let borrowing = match body.values[id.0 as usize].kind {
             Rvalue::Borrow { place, .. } | Rvalue::Address(place) => {
                 let Some(Kind::Reference { mutable, .. } | Kind::Pointer { mutable, .. }) =
                     types.kind(body.values[id.0 as usize].ty)
                 else {
-                    return Err("borrow value has no reference type");
+                    return Err("borrow value has no reference type".into());
                 };
                 Some((place, mutable, false))
             }
@@ -432,14 +440,17 @@ impl BodyFacts {
             let info = self.paths.place(place)?;
             let (path, shallow) = self.paths.guard_target(info);
             if let Some(path) = path {
-                let path = &self.paths.entries[path.0 as usize];
+                let entry = &self.paths.entries[path.0 as usize];
                 let initialized = if shallow {
-                    state.shallow(path.start)
+                    state.shallow(entry.start)
                 } else {
-                    state.initialized(path)?
+                    state.initialized(entry)?
                 };
                 if !initialized {
-                    return Err("borrowed place may be uninitialized or moved");
+                    return Err(InspectionError::unavailable(
+                        path,
+                        "borrowed place may be uninitialized or moved",
+                    ));
                 }
             }
             let unique = generic
@@ -451,7 +462,7 @@ impl BodyFacts {
                     }
                 );
             if unique && !mutable && !generic {
-                return Err("unique capture requires an exclusive reference");
+                return Err("unique capture requires an exclusive reference".into());
             }
             if mutable {
                 self.mutable_borrow(body, info, unique)?;
@@ -466,7 +477,10 @@ impl BodyFacts {
             if let Some(path) = info.path
                 && !state.initialized(&self.paths.entries[path.0 as usize])?
             {
-                return Err("pattern input may be uninitialized or moved");
+                return Err(InspectionError::unavailable(
+                    path,
+                    "pattern input may be uninitialized or moved",
+                ));
             }
         }
         if let Rvalue::Read(place) = body.values[id.0 as usize].kind {
@@ -475,27 +489,30 @@ impl BodyFacts {
                 && let Some(path) = info.path
                 && !state.initialized(&self.paths.entries[path.0 as usize])?
             {
-                return Err(if self.uses[id.0 as usize] == Use::Copy {
-                    "local may be uninitialized at this read"
-                } else {
-                    "local may be uninitialized or moved at this read"
-                });
+                return Err(InspectionError::unavailable(
+                    path,
+                    if self.uses[id.0 as usize] == Use::Copy {
+                        "local may be uninitialized at this read"
+                    } else {
+                        "local may be uninitialized or moved at this read"
+                    },
+                ));
             }
             if self.uses[id.0 as usize] == Use::Move
                 && self.paths.view_root(body, info.path).is_some()
             {
-                return Err("cannot move a non-Copy value out of a guard binding");
+                return Err("cannot move a non-Copy value out of a guard binding".into());
             }
             // Eligibility to move through a place still applies to an
             // empty subarray, even though it reads no initialization bits.
             if info.access != Access::Owned && self.uses[id.0 as usize] == Use::Move {
-                return Err("cannot move a non-Copy value out of a reference");
+                return Err("cannot move a non-Copy value out of a reference".into());
             }
             if info.path.is_none() && self.uses[id.0 as usize] == Use::Move {
-                return Err("cannot move a non-Copy value out of static storage");
+                return Err("cannot move a non-Copy value out of static storage".into());
             }
             if info.indexed && self.uses[id.0 as usize] == Use::Move {
-                return Err("cannot move a non-Copy value through array indexing");
+                return Err("cannot move a non-Copy value through array indexing".into());
             }
         }
         Ok(())

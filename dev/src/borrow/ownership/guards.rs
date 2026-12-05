@@ -376,6 +376,7 @@ pub(super) fn verify(body: &Body, facts: &BodyFacts, types: &Store) -> Result<()
         return Ok(());
     }
     let error = |message| Error {
+        moved: None,
         node: body.source.into(),
         message,
     };
@@ -432,6 +433,7 @@ pub(super) fn verify(body: &Body, facts: &BodyFacts, types: &Store) -> Result<()
         }
         for statement in body.statements(block).iter().rev() {
             let error = |message| Error {
+                moved: None,
                 node: body.diagnostic_site(statement.source),
                 message,
             };

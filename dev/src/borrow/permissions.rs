@@ -15,6 +15,7 @@ pub(super) fn check<S: BuildHasher>(
         return Ok(None);
     };
     let error = |message: &str| Error {
+        moved: None,
         node: Some(proof.source.into()),
         message: message.into(),
     };
@@ -38,6 +39,7 @@ pub(super) fn check<S: BuildHasher>(
     let mut shapes = parameters.as_ref().map(|e| Shapes::new(Arc::clone(e)));
     for &(source, predicate) in &requirements.predicates {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(source),
             message: message.into(),
         };

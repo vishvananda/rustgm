@@ -9,6 +9,7 @@ pub(crate) use asyncbody::future_drop;
 pub(crate) use asyncbody::future_poll;
 mod marked_definitions;
 mod original_contexts;
+mod ownership_errors;
 use crate::support::hash::HashMap;
 use crate::{
     body::{self, regions::Collector, templates},
@@ -22,6 +23,7 @@ use crate::{
     types::{ItemId, opaque::OpaqueId},
 };
 pub(crate) use original_contexts::Original as OriginalInput;
+pub use ownership_errors::render_borrow_error;
 
 /// Definition CFGs and contracts already demanded during semantic analysis.
 #[derive(Default)]

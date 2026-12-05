@@ -1,0 +1,3 @@
+ERROR: file 0: 358: ordinary Measure for u8
+label: requires a const implementation
+note: evaluate this at runtime

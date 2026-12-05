@@ -2,8 +2,8 @@
 
 ## Where things stand
 
-`main` is pushed to `origin`. Its commit `2c618082f` completes PA39, and this
-handoff follows it. The previous handoff, with the November lane history, is
+`main` is pushed to `origin`. Commit `cae305f68` completes PA40. The previous
+handoff, with the November lane history, is
 `git show 899260d90:handoff.md`.
 
 - **PA1–PA39 are implemented.** PA1–PA13 and PA15–PA20 are recorded as
@@ -66,9 +66,9 @@ placement, form and permission checks. The draft unit covers Rust 2015
 keywords and anonymous trait parameters, pre-2021 literal prefixes, bare
 trait objects and older inclusive range syntax. Its attribute cases cover
 retained documentation, deprecation, import diagnostics and lint scopes.
-The original standard library supplies the array method dispatch headers.
-Finish mixed-edition runtime qualification and custom diagnostic text
-before closing the unit. PA39 already fixed `#[deprecated = "note"]` here.
+The hosted mixed-edition program uses original std to check array dispatch,
+macro token origins, captures and destructor order. The remaining work is
+qualifying typed const and move diagnostics and activating the grade suite.
 
 ### PA42 Target features and assembly
 

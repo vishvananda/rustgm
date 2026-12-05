@@ -32,6 +32,7 @@ impl Builder {
             || self.forwarding.contains_key(&self.bodies.len())
         {
             return Err(borrow::Error {
+                moved: None,
                 node: Some(source.into()),
                 message: "caller forwarding exceeds its actual instance budget or repeats a body"
                     .into(),

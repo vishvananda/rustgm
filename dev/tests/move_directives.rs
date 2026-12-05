@@ -1,24 +1,12 @@
 //! `#[diagnostic::on_move]` (feature `diagnostic_on_move`) rewords rustc's
 //! use-after-move error for a type, as alloc's `Rc` and `Arc` do; it grants
 //! nothing and rejects nothing. Like `on_const` and `on_unmatched_args`, a
-//! session with capped lints validates the directive's literals and defers
-//! its rendering, an uncapped session that enables the feature fails closed,
-//! and without the feature the directive is ignored, as rustc ignores it.
+//! session with capped lints validates literals and defers rendering until
+//! a failed ownership check. Without the feature, the directive is ignored.
 //!
-//! Every outcome was declared before either compiler ran. rustc 1.98.0 is the
-//! oracle (`RUSTC_BOOTSTRAP=1 rustc +1.98.0 --edition=2024 --crate-type=lib
-//! --crate-name core`, with `--cap-lints=allow` unless a case is uncapped).
-//! It accepts `move-directive`, `ungated-move-directive`,
-//! `function-move-directive`, `uncapped-move-directive` and
-//! `uncapped-ungated-move-directive`. It rejects `escaped-move-directive`
-//! with "unknown character escape", `misspelled-move-feature` with E0635,
-//! `unsafe-move-directive` as a safe attribute in an unsafe wrapper and
-//! `moved-twice` with E0382. `uncapped-move-directive` is the one declared
-//! divergence: the uncapped profile is not implemented, so `RustGM` rejects
-//! it. The cases first ran with `--emit-types`, which stops before ownership
-//! checking and so accepted `moved-twice`; they now run through
-//! `--emit-ownership`, and its message for `moved-twice` was pinned after
-//! that run. Every other verdict was unchanged.
+//! The pinned Rust oracle rejects unknown escapes, a misspelled feature,
+//! an unsafe wrapper and a repeated move. The repeated move uses the
+//! custom message even with an Allow cap.
 use std::{path::Path, process::Command};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -120,7 +108,7 @@ const CASES: [Case; 9] = [
         header: GATED,
         items: &[DIRECTIVE, HOLDER],
         capped: false,
-        rejected: Some("uncapped move diagnostic directive profile is not implemented"),
+        rejected: None,
     },
     Case {
         name: "uncapped-ungated-move-directive",
@@ -130,7 +118,7 @@ const CASES: [Case; 9] = [
         rejected: None,
     },
 ];
-const MOVED_TWICE: &str = "local may be uninitialized or moved at this read";
+const MOVED_TWICE: &str = "the type `Holder` does not implement `Copy`";
 
 fn rejects(stderr: &str, message: &str) -> bool {
     stderr.lines().any(|line| {

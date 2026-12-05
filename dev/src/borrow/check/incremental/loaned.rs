@@ -19,6 +19,7 @@ impl Verifier {
         catalog: &mut glue::Catalog<'_>,
     ) -> Result<Completed, Error> {
         let error = |message: &str| Error {
+            moved: None,
             node: Some(body.source.into()),
             message: message.into(),
         };

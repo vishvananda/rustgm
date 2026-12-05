@@ -194,6 +194,7 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
         .as_ref()
         .map(|e| Copies::in_environment(Arc::clone(e)));
     let error = |message: &str| Error {
+        moved: None,
         node: Some(body.source.into()),
         message: message.into(),
     };
@@ -235,10 +236,7 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
             order.as_ref(),
         )
     }
-    .map_err(|e| Error {
-        node: Some(e.node),
-        message: e.message.into(),
-    })?;
+    .map_err(Error::from)?;
     Ok(Initial {
         facts: init,
         seal: Seal::new(environment, body, contract, owner),
@@ -257,6 +255,7 @@ pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(
 ) -> Result<Prepared<'body, 'slot>, Error> {
     let body = initial.body();
     let error = |message: &str| Error {
+        moved: None,
         node: Some(body.source.into()),
         message: message.into(),
     };
@@ -282,6 +281,7 @@ pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(
         destruction::select_reusing(catalog, init, &mut reused.transitions)
     }
     .map_err(|e| Error {
+        moved: None,
         node: Some(e.node),
         message: e.message.into(),
     })?;
@@ -332,6 +332,7 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
     regions: RegionUse,
 ) -> Result<(Option<destruction::Plan>, Seal), Error> {
     let error = |message: &str| Error {
+        moved: None,
         node: Some(prepared.body().source.into()),
         message: message.into(),
     };
@@ -350,6 +351,7 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
             destruction::schedule::Schedule::concrete(&prepared.plan),
         )
         .map_err(|e| Error {
+            moved: None,
             node: Some(e.node),
             message: e.message.into(),
         })?;
@@ -369,6 +371,7 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
         schedule,
     )
     .map_err(|e| Error {
+        moved: None,
         node: Some(e.node),
         message: e.message.into(),
     })?;

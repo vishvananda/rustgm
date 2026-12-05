@@ -209,6 +209,7 @@ impl<'a, 'p> InitialRow<'a, 'p> {
                 position,
             )
             .map_err(|message| Error {
+                moved: None,
                 node: Some(self.initial.body().source.into()),
                 message: message.into(),
             })
@@ -223,6 +224,7 @@ impl<'a, 'p> InitialRow<'a, 'p> {
             .initial
             .questions(types, definitions)
             .map_err(|message| Error {
+                moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
             })?;
@@ -255,6 +257,7 @@ impl<'a, 'p> InitialRow<'a, 'p> {
         self.verifier
             .accept_qualification(environment, &mut self.initial, self.region, answers)
             .map_err(|message| Error {
+                moved: None,
                 node: Some(self.initial.body().source.into()),
                 message: message.into(),
             })
@@ -312,12 +315,14 @@ impl Row<'_, '_> {
         self.plan
             .resolve_selected(types, definitions)
             .map_err(|message| Error {
+                moved: None,
                 node: Some(self.plan.body().source.into()),
                 message: message.into(),
             })
     }
     pub(crate) fn active(&self) -> Result<bool, Error> {
         self.plan.active_const().map_err(|message| Error {
+            moved: None,
             node: Some(self.plan.body().source.into()),
             message: message.into(),
         })
@@ -381,6 +386,7 @@ fn refresh(
         ));
     }
     *region = regions::check_one(types, variances, queries, input, body).map_err(|e| Error {
+        moved: None,
         node: e.source,
         message: e.message,
     })?;
@@ -388,6 +394,7 @@ fn refresh(
 }
 fn error(message: &str) -> Error {
     Error {
+        moved: None,
         node: None,
         message: message.into(),
     }

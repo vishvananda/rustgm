@@ -2767,18 +2767,18 @@ unsafe, API and CTFE checks. Unknown optional expectations may remain witnessed
 debt under the explicit cap, never fulfilled or evidence of strict completion.
 Capped source observations require separate manifests recording the effective
 cap and cannot close an uncapped library goal. Other cap levels remain required.
-The [const/macro diagnostic packet](pa41/tests/spec/diagnostic-directives/README.md)
+The [diagnostic directive packet](pa41/tests/spec/diagnostic-directives/README.md)
 recognizes diagnostic-only requests without installing semantic capabilities.
 Check textual literal validity from retained attribute forests, including disabled
 owners and nested configuration input; keep optional suffix policy separate from
 expression literal interpretation. Under the authenticated Allow bring-up profile,
 defer diagnostic option rendering without allocating rendering tables or weakening
-actual const/trait/unsafe/macro checks. Custom hard-error text is not suppressed by
-rustc's lint cap: its rendering and imported metadata remain explicit unfinished
-requirements, with feature-enabled uncapped directive use currently rejected rather
-than qualified. Without the actual crate feature, ignore diagnostic metadata in
-strict compilation too; internal macro allowances do not enable these handlers.
-Keep this diagnostic-only request state separate from semantic permissions.
+actual const, trait, ownership, unsafe and macro checks. Render custom hard-error
+text even under an Allow cap. Select the directive from the ordinary implementation
+of a failed const obligation, the type of the moved local or the declarative macro
+whose rules failed to match. Read feature requests from the defining crate.
+Internal macro allowances grant no permission to these handlers. Strict separate
+compilation of diagnostic metadata follows the export census.
 Documentation options have distinct hard feature and token-origin cfg gates.
 The [documentation packet](pa41/tests/spec/documentation-gates/README.md) uses the
 syntax-owned cfg grammar and a flat occurrence collector shared with expansion.
