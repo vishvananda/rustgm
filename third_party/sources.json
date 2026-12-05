@@ -1308,6 +1308,15 @@
       "adaptation": "none; the original 64-bit pointer macro and four functions are used verbatim",
       "oracle": "source-byte-registers/outcomes.json",
       "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/compiler-builtins/compiler-builtins/src/probestack.rs",
+      "destination": "pa42/tests/upstream/rust/probestack.rs",
+      "sha256": "0ee11ae0cce89f3727341bb825e235736a4f666c5f04c9ac5303ba2f30fa460b",
+      "adaptation": "none; complete original module used by asm-native/custom-stack-control.json",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
     }
   ]
 }

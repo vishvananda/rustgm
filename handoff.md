@@ -106,6 +106,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Assembly argument selection honors `cfg` and `cfg_attr` before expanding
   templates and assigning operands. Native controls cover inline, naked, and
   module-scope assembly.
+  The original Linux x86-64 compiler-builtins stack probe uses a naked
+  `extern "custom"` entry. A C observer checks short and multi-page requests,
+  and the object retains the authored frame rules. Rust calls to custom-ABI
+  types are rejected. The native assembler reads line and block comments.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms and further operand and register forms.
   PA42 grading is still planned.

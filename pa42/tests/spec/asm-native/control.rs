@@ -14,10 +14,10 @@ pub extern "C" fn rg_assembly_control() -> ! {
         asm!(
             #[cfg(any())]
             options(raw),
-            "mov rax, 99",
+            "mov rax, 99 // write the explicit clobber",
             #[cfg_attr(all(), cfg(any()))]
             "ud2",
-            "add {code}, 1",
+            "add {code}, /* increment */ 1",
             #[cfg(not(any()))]
             code = inout(reg) code,
             out("rax") _,

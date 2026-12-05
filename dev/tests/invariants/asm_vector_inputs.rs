@@ -72,11 +72,8 @@ fn numeric_widths_and_nonvectors_keep_register_type_rules() -> Result {
         assert!(error.to_string().contains(message), "{name}: {error}");
     }
     prove(&vector_source("explicit")?)?;
-    // rustc accepts a ymm operand under the body's own `avx`. It types here
-    // and stops at the initial assembly profile when its body is lowered.
-    let comment = crate::support::initial_assembly::COMMENT;
     match super::ymm::check(&vector_source("ymm-body-feature")?, "f")? {
-        (Ok(()), Err(error)) if error.to_string().contains(comment) => Ok(()),
+        (Ok(()), Ok(())) => Ok(()),
         outcome => Err(format!("ymm-body-feature: {outcome:?}").into()),
     }
 }

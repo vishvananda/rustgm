@@ -115,6 +115,7 @@ pub(in crate::resolve) enum Feature {
     DocMasked = 91,
     AsmGotoWithOutputs = 92,
     AsmUnwind = 93,
+    AbiCustom = 94,
 }
 
 #[cfg(test)]
@@ -177,6 +178,7 @@ impl Request {
             "allocator_internals" => Self::Capability(Feature::AllocatorInternals),
             "dropck_eyepatch" => Self::Capability(Feature::DropckEyepatch),
             "abi_unadjusted" => Self::Capability(Feature::AbiUnadjusted),
+            "abi_custom" => Self::Capability(Feature::AbiCustom),
             "lang_items" => Self::Capability(Feature::LangItems),
             "intrinsics" => Self::Capability(Feature::Intrinsics),
             "rustc_attrs" => Self::Capability(Feature::RustcAttributes),
@@ -293,6 +295,7 @@ impl Features {
             || self.has(Feature::CfgSanitizerCfi)
             || self.has(Feature::CfgFloatReliability)
             || self.has(Feature::AbiUnadjusted)
+            || self.has(Feature::AbiCustom)
             || self.has(Feature::NegativeCoherence)
             || self.has(Feature::UnsizedFnParams)
             || self.has(Feature::LinkLlvmIntrinsics)

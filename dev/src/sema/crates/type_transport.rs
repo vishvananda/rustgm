@@ -247,6 +247,9 @@ pub(super) fn export_roots(
             crate::types::callable::Abi::RustCall => {
                 return Err(error("rust-call export is outside the metadata profile"));
             }
+            crate::types::callable::Abi::Custom => {
+                return Err(error("custom ABI export is outside the metadata profile"));
+            }
         },
     })
 }

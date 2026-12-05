@@ -196,3 +196,17 @@ uses `cfg_attr` to remove a template. The naked function selects its Linux
 return template. The module-scope control removes a template macro written
 for another architecture before resolving that macro. Each observer retains
 its declared result.
+
+## Original compiler-builtins stack probe
+
+`custom-stack-control.json` uses the full original `probestack.rs` with the
+Linux x86-64 `unmangled-names` configuration. A module assembly wrapper
+passes the requested size in RAX to the actual custom-ABI symbol. A C
+observer checks that the callee preserves the sizes of a short and a
+multi-page request. Object inspection checks the probe instructions and
+its authored call frame information. `custom-abi-errors.json` checks the
+feature gate, the naked definition requirement, and rejection of a Rust
+call through a custom-ABI pointer.
+
+The native controls also qualify GAS line and block comments. The legacy
+source artifact profiles keep their original comment grammar.

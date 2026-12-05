@@ -29,7 +29,8 @@ def diagnostics(check, args, contract):
             args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
             "--target", contract["target"], "--cap-lints=allow", "--emit=metadata",
             "-o", check.folder / (name + ".rmeta"), source
-        ], case["rustc_status"], timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+        ], case["rustc_status"], case.get("rustc_diagnostics", ()), timeout=30,
+                  environment={"RUSTC_BOOTSTRAP": "1"})
         check.run(name + "-rustgm", [
             check.app, *RUSTGM, "--source-core", "control@asm_native",
             "--crate-name", "control", "--crate-disambiguator", "asm_native",
@@ -45,7 +46,8 @@ def main():
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
                                            "register-control", "label-control", "unwind-control",
                                            "naked-control", "module-control", "vector-alias-control",
-                                           "vector-alias-errors"),
+                                           "vector-alias-errors", "custom-stack-control",
+                                           "custom-abi-errors"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
@@ -54,7 +56,10 @@ def main():
         diagnostics(check, args, contract)
         print(f"PASS: {args.case} distinguishes Rust errors from backend limits")
         return
-    _, body, entry = contract["inputs"]
+    _, body, entry, *modules = contract["inputs"]
+    for module in modules:
+        path = SPEC / module
+        (check.folder / path.name).write_bytes(path.read_bytes())
     source = check.folder / "control.rs"
     source.write_bytes(source_bytes(contract, body, contract.get("features", [])))
     cfg = [part for option in contract.get("cfg", []) for part in ("--cfg", option)]
@@ -89,6 +94,12 @@ def main():
     backend.build_objects([lowir], candidate, native_objects=objects)
     obj = candidate.with_suffix(".unit-0.o")
     check_instructions(check, obj, contract["required_instructions"])
+    if unwind_frames := contract.get("required_unwind_frames"):
+        for name, object_path in (("pinned", oracle), ("rustgm", obj)):
+            frames = check.run(name + "-frames", ["readelf", "--debug-dump=frames", object_path],
+                               timeout=15).stdout.decode()
+            if any(frame not in frames for frame in unwind_frames):
+                raise ValueError(f"{name} lost an assembly unwind rule")
     if relocations := contract.get("required_relocations"):
         table = check.run("relocations", ["objdump", "-r", obj], timeout=15).stdout.decode()
         for name, kind in relocations.items():

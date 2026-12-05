@@ -250,6 +250,9 @@ impl Stage {
                 crate::types::callable::Abi::Unadjusted => {
                     return Err("unadjusted ABI source metadata is not implemented");
                 }
+                crate::types::callable::Abi::Custom => {
+                    return Err("custom ABI source metadata is not implemented");
+                }
             },
             variadic: parts.convention.variadic,
         })

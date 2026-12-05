@@ -1,10 +1,7 @@
-//! `zmm_reg` and `kreg` operands type as rustc's x86 register table admits
-//! them under `avx512f`: `zmm_reg` takes 32- and 64-bit scalars and 128-, 256-
-//! or 512-bit vectors, and `kreg` 8- and 16-bit integers, with `avx512bw` for
-//! 32 and 64 bits. Vector widths count `f16` lanes. The initial assembly
-//! profile still rejects both classes before native lowering or export.
+//! Checked avx512 operands keep their source rules through native lowering.
+//! The legacy export profile retains its separate boundary.
 use super::Result;
-use crate::support::initial_assembly::{COMMENT, MODIFIER, ZMM};
+use crate::support::initial_assembly::ZMM;
 use std::fmt::Write as _;
 const PACKET: &str = "pa42/tests/spec/asm-avx512";
 /// rustc's typing rejections, each with this checker's reason.
@@ -21,26 +18,23 @@ const REJECTED: [(&str, &str); 11] = [
     ("zmm-scalar-u8", "incompatible with register class"),
     ("xmm-f16x16", "exactly 128 bits"),
 ];
-/// Accepted forms and the profile text that stops their lowering: options
-/// come first, then each operand's output and class in order, and comments
-/// last.
-const ACCEPTED: [(&str, Option<&str>); 15] = [
-    ("stream-ps512", None),
-    ("mask-load-ss", None),
-    ("mask-load-sh", None),
-    ("mask-store-sh", None),
-    ("zmm-i64x8", Some(COMMENT)),
-    ("zmm-i32x4", Some(COMMENT)),
-    ("zmm-f32x8", Some(COMMENT)),
-    ("zmm-scalar-f64", Some(ZMM)),
-    ("zmm-modifier-y", Some(MODIFIER)),
-    ("zmm-output", Some(COMMENT)),
-    ("kreg-u16", Some(COMMENT)),
-    ("kreg-u64-bw", Some(COMMENT)),
-    ("kreg-fp16-implies", Some(COMMENT)),
-    // Its eight `f16` lanes pass the class; its `/* */` reaches the comment fence.
-    ("xmm-f16x8", Some(COMMENT)),
-    ("ymm-f16x16", Some(COMMENT)),
+/// Accepted forms all lower through the native profile.
+const ACCEPTED: [&str; 15] = [
+    "stream-ps512",
+    "mask-load-ss",
+    "mask-load-sh",
+    "mask-store-sh",
+    "zmm-i64x8",
+    "zmm-i32x4",
+    "zmm-f32x8",
+    "zmm-scalar-f64",
+    "zmm-modifier-y",
+    "zmm-output",
+    "kreg-u16",
+    "kreg-u64-bw",
+    "kreg-fp16-implies",
+    "xmm-f16x8",
+    "ymm-f16x16",
 ];
 
 /// A std-form case after `prefix`: crate attributes and the `asm` import are
@@ -97,7 +91,7 @@ fn entry(name: &str) -> Result<String> {
 }
 
 #[test]
-fn avx512_operands_type_like_rustc_and_stop_at_the_assembly_profile() -> Result {
+fn avx512_operands_type_like_rustc_and_lower_natively() -> Result {
     let mut failures = Vec::new();
     for (name, reason) in REJECTED {
         match super::ymm::check(&case_source(name)?, &entry(name)?)? {
@@ -105,20 +99,13 @@ fn avx512_operands_type_like_rustc_and_stop_at_the_assembly_profile() -> Result 
             (typed, _) => failures.push(format!("{name}: typing {typed:?}")),
         }
     }
-    for (name, profile) in ACCEPTED {
-        match (
-            super::ymm::check(&case_source(name)?, &entry(name)?)?,
-            profile,
-        ) {
-            ((Ok(()), Ok(())), None) => {}
-            ((Ok(()), Err(error)), Some(profile)) if error.to_string().contains(profile) => {}
-            (outcome, _) => failures.push(format!("{name}: {outcome:?}")),
+    for name in ACCEPTED {
+        let outcome = super::ymm::check(&case_source(name)?, &entry(name)?)?;
+        if !matches!(outcome, (Ok(()), Ok(()))) {
+            failures.push(format!("{name}: {outcome:?}"));
         }
     }
-    // Module-body export applies the same profile, so no published body
-    // carries a zmm operand for a consumer to re-prove. `kreg` shares the
-    // profile's class table; core's kreg forms stop earlier at export, at
-    // their mask type alias.
+    // The legacy module-body profile rejects ZMM operands at export.
     let mut prefix = super::lowering::native_prefix("#[repr(simd)]")?;
     prefix.push_str("impl<T:Copy,const N:usize>Clone for [T;N]{fn clone(&self)->Self{*self}}impl<T:Copy,const N:usize>Copy for [T;N]{}");
     match crate::module_packets::exported_profile(

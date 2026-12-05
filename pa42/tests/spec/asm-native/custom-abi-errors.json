@@ -1,0 +1,30 @@
+{
+  "inputs": ["native.rs", "custom-abi-clothed.rs", "custom-abi-pointer.rs"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "diagnostics": [
+    {
+      "name": "missing-custom-feature",
+      "input": "custom-abi-clothed.rs",
+      "rustc_status": 1,
+      "rustc_diagnostics": ["abi_custom"],
+      "rustgm_diagnostic": "custom ABI requires abi_custom"
+    },
+    {
+      "name": "requires-naked",
+      "input": "custom-abi-clothed.rs",
+      "features": ["abi_custom"],
+      "rustc_status": 1,
+      "rustc_diagnostics": ["defined via naked functions"],
+      "rustgm_diagnostic": "a function with the custom ABI must be naked"
+    },
+    {
+      "name": "rust-call-of-custom-pointer",
+      "input": "custom-abi-pointer.rs",
+      "features": ["abi_custom"],
+      "rustc_status": 1,
+      "rustc_diagnostics": ["ABI cannot be called"],
+      "rustgm_diagnostic": "the custom ABI cannot be called from Rust"
+    }
+  ]
+}

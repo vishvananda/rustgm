@@ -1,7 +1,5 @@
-//! `ymm_reg` operands type as rustc's x86 register table admits them under
-//! `avx`: integer and float scalars of 32 or 64 bits and 128- or 256-bit
-//! vectors. The initial assembly profile still rejects the class before
-//! native lowering or export, so no imported body carries one.
+//! Checked ymm operands keep their source rules through native lowering.
+//! The legacy export profile retains its separate boundary.
 use super::Result;
 use crate::pipeline;
 use std::fmt::Write as _;
@@ -15,22 +13,19 @@ const REJECTED: [(&str, &str); 6] = [
     ("modifier-e", "not supported by its class"),
     ("xmm-256", "exactly 128 bits"),
 ];
-/// Accepted forms and the profile text that stops their lowering: an output
-/// operand is checked before its class.
-const ACCEPTED: [(&str, Option<&str>); 10] = [
-    ("stream-ps", None),
-    ("stream-pd", None),
-    ("stream-si256", None),
-    ("vector-i32x4", Some(COMMENT)),
-    ("vector-i16x16", Some(COMMENT)),
-    ("scalar-f64", Some(YMM)),
-    ("scalar-u32", Some(YMM)),
-    ("avx2-implies", Some(COMMENT)),
-    ("modifier-x", Some(MODIFIER)),
-    ("output", Some(COMMENT)),
+/// Accepted forms all lower through the native profile.
+const ACCEPTED: [&str; 10] = [
+    "stream-ps",
+    "stream-pd",
+    "stream-si256",
+    "vector-i32x4",
+    "vector-i16x16",
+    "scalar-f64",
+    "scalar-u32",
+    "avx2-implies",
+    "modifier-x",
+    "output",
 ];
-const COMMENT: &str = crate::support::initial_assembly::COMMENT;
-const MODIFIER: &str = crate::support::initial_assembly::MODIFIER;
 const YMM: &str = crate::support::initial_assembly::YMM;
 
 /// A core stream store after `prefix`: its crate attribute and `arch`
@@ -114,7 +109,7 @@ pub(super) fn check(text: &str, entry: &str) -> Result<(Result, Result)> {
 }
 
 #[test]
-fn ymm_operands_type_like_rustc_and_stop_at_the_assembly_profile() -> Result {
+fn ymm_operands_type_like_rustc_and_lower_natively() -> Result {
     let mut failures = Vec::new();
     for (name, reason) in REJECTED {
         match check(&case_source(name)?, &entry(name))? {
@@ -122,15 +117,13 @@ fn ymm_operands_type_like_rustc_and_stop_at_the_assembly_profile() -> Result {
             (typed, _) => failures.push(format!("{name}: typing {typed:?}")),
         }
     }
-    for (name, profile) in ACCEPTED {
-        match (check(&case_source(name)?, &entry(name))?, profile) {
-            ((Ok(()), Ok(())), None) => {}
-            ((Ok(()), Err(error)), Some(profile)) if error.to_string().contains(profile) => {}
-            (outcome, _) => failures.push(format!("{name}: {outcome:?}")),
+    for name in ACCEPTED {
+        let outcome = check(&case_source(name)?, &entry(name))?;
+        if !matches!(outcome, (Ok(()), Ok(()))) {
+            failures.push(format!("{name}: {outcome:?}"));
         }
     }
-    // Module-body export applies the same profile, so no published body
-    // carries a ymm operand for a consumer to re-prove.
+    // The legacy module-body profile rejects YMM operands at export.
     match crate::module_packets::exported_profile(
         &export_source()?,
         crate::lower::instances::SourcePublication::ModuleBodies,

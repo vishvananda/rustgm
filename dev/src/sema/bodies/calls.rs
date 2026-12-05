@@ -422,9 +422,17 @@ impl Checker<'_> {
         term: TermId,
         expected: Option<TermId>,
     ) -> Result<TermId, Error> {
-        let Some(Constructor::Function { bound_regions, .. }) = self.head(node, term)? else {
+        let Some(Constructor::Function {
+            bound_regions,
+            convention,
+            ..
+        }) = self.head(node, term)?
+        else {
             return Err(self.error(node, "call requires a known function type"));
         };
+        if convention.abi == crate::types::callable::Abi::Custom {
+            return Err(self.error(node, "the custom ABI cannot be called from Rust"));
+        }
         let root = self
             .state
             .infer

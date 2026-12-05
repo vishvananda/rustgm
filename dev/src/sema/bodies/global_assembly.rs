@@ -44,18 +44,11 @@ impl Checker<'_> {
             operands: Vec::new(),
             options: 0,
         };
-        let mut comments = crate::support::initial_assembly::Comments::default();
         for &arg in ast.list(args) {
             match ast.node(arg).kind {
                 Kind::AssemblyOptions(bits) => assembly.options |= bits,
                 Kind::AssemblyTemplate { value, pieces } => {
                     let template = self.module_template(value, ast.list(pieces))?;
-                    comments
-                        .template(
-                            &template.text,
-                            template.uses.iter().map(|piece| (piece.start, piece.end)),
-                        )
-                        .map_err(|message| self.error(arg, message))?;
                     assembly.templates.push(template);
                 }
                 Kind::AssemblyOperand {

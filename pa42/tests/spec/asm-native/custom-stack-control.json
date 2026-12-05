@@ -1,0 +1,18 @@
+{
+  "inputs": ["native.rs", "custom-stack-control.rs", "custom-stack-observe.c", "../../upstream/rust/probestack.rs"],
+  "features": ["abi_custom"],
+  "cfg": ["feature=\"unmangled-names\""],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "pub mod arch {",
+  "status": 0,
+  "stdout": "64 8288\n",
+  "observer": true,
+  "required_lowir": ["assembly_function @", "assembly_global @asm", ".cfi_startproc", "__rust_probestack"],
+  "required_unwind_frames": ["DW_CFA_offset: r6 (rbp) at cfa-16", "DW_CFA_def_cfa_register: r6 (rbp)", "DW_CFA_def_cfa_register: r7 (rsp)"],
+  "required_instructions": [
+    "\\bmov\\s+r11,rax",
+    "\\bsub\\s+rsp,0x1000",
+    "\\btest\\s+QWORD PTR \\[rsp\\+0x8\\],rsp",
+    "\\bleave\\b"
+  ]
+}

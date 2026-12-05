@@ -55,54 +55,21 @@ fn templates(lowir: &str) -> Vec<&str> {
         .collect()
 }
 #[test]
-fn every_form_outside_the_profile_keeps_its_declared_fence() -> Result {
+fn former_profile_boundaries_lower_natively() -> Result {
     let cases = crate::test_source::fixture(&format!("{SPEC}/opponents.tsv"))?;
     let mut count = 0;
     for line in cases.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<_> = line.split('\t').collect();
-        let &[path, status, expected] = &fields[..] else {
+        let &[path, status, _] = &fields[..] else {
             return Err(format!("opponent row: {line}").into());
         };
         assert_eq!(status, "0", "{path}: rustc must accept every opponent");
         let text = fixture_source(&format!("{SPEC}/{path}"))?;
-        if matches!(
-            path,
-            "opponents/att-syntax.rs"
-                | "opponents/noreturn.rs"
-                | "opponents/raw.rs"
-                | "opponents/clobber.rs"
-                | "opponents/output.rs"
-                | "opponents/inout.rs"
-                | "opponents/pure.rs"
-                | "opponents/readonly.rs"
-        ) {
-            let (_, templates) = lowered(&text, "asm_flags_extension", "f")?;
-            assert_eq!(templates, Some(1));
-            count += 1;
-            continue;
-        }
-        let expected = if matches!(
-            path,
-            "opponents/nomem.rs"
-                | "opponents/reg-integer.rs"
-                | "opponents/reg-function.rs"
-                | "opponents/reg-abcd.rs"
-                | "opponents/reg-byte.rs"
-                | "opponents/explicit.rs"
-                | "opponents/xmm-scalar.rs"
-                | "opponents/modifier.rs"
-        ) {
-            crate::support::initial_assembly::COMMENT
-        } else {
-            expected
-        };
-        let error = lowered(&text, "asm_form_fence", "f")
-            .err()
-            .ok_or_else(|| format!("{path}: unsupported form lowered"))?;
-        assert!(error.to_string().contains(expected), "{path}: {error}");
+        let (_, templates) = lowered(&text, "asm_native_profile", "f")
+            .map_err(|error| format!("{path}: {error}"))?;
+        assert_eq!(templates, Some(1), "{path}");
         count += 1;
     }
-    // B1's 16 forms, then the two comment forms of A's comment fence.
     assert_eq!(count, 18);
     Ok(())
 }

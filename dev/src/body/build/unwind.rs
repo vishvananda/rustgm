@@ -32,6 +32,9 @@ impl Builder<'_> {
                     Abi::CUnwind => true,
                     Abi::Rust | Abi::RustCall => self.unwinds(),
                     Abi::C | Abi::Unadjusted => false,
+                    Abi::Custom => {
+                        return Err(self.error(node, "the custom ABI cannot be called from Rust"));
+                    }
                 })
             }
             Rvalue::Binary { operator, left, .. } if self.unwinds() => Ok(self

@@ -197,6 +197,7 @@ impl<'a> Printer<'a> {
             Abi::C => Some("C"),
             Abi::CUnwind => Some("C-unwind"),
             Abi::Unadjusted => Some("unadjusted"),
+            Abi::Custom => Some("custom"),
         };
         if let Some(abi) = abi {
             self.push("extern \"")?;

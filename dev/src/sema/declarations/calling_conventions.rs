@@ -149,6 +149,7 @@ pub(in crate::sema) fn callable_convention(
         b"C" => Abi::C,
         b"C-unwind" => Abi::CUnwind,
         b"unadjusted" => Abi::Unadjusted,
+        b"custom" => Abi::Custom,
         _ => return Err(Declarations::error(report, key, "unsupported callable ABI")),
     };
     Ok(Convention {

@@ -134,6 +134,10 @@ fn checked(
             return Err(form);
         }
     }
+    // The pinned native assembler parses GAS line and block comments itself.
+    if profile == Some(Profile::Native) {
+        return Ok(());
+    }
     let templates = data
         .templates
         .get(instruction.templates.start as usize..instruction.templates.end as usize)
@@ -144,16 +148,14 @@ fn checked(
             .ok_or("assembly piece range is invalid")
     };
     for template in templates {
-        if profile != Some(Profile::Native)
-            && pieces(template)?.iter().any(|piece| {
-                piece.modifier != 0
-                    && !(profile == Some(Profile::Transport)
-                        && matches!(piece.modifier, b'e' | b'r')
-                        && operands.get(piece.operand as usize).is_some_and(|operand| {
-                            operand.class == OperandClass::Register(Register::General)
-                        }))
-            })
-        {
+        if pieces(template)?.iter().any(|piece| {
+            piece.modifier != 0
+                && !(profile == Some(Profile::Transport)
+                    && matches!(piece.modifier, b'e' | b'r')
+                    && operands.get(piece.operand as usize).is_some_and(|operand| {
+                        operand.class == OperandClass::Register(Register::General)
+                    }))
+        }) {
             return Err(MODIFIER);
         }
     }

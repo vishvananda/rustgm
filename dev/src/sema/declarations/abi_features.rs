@@ -14,30 +14,53 @@ use crate::{
 };
 
 pub(super) fn validate(report: &Report) -> Result<(), Error> {
-    if report
+    let unadjusted = report
         .package
         .requested_unadjusted_abi()
-        .map_err(Error::unlocated)?
-    {
+        .map_err(Error::unlocated)?;
+    let custom = report
+        .package
+        .requested_custom_abi()
+        .map_err(Error::unlocated)?;
+    if unadjusted && custom {
         return Ok(());
     }
-    let feature = FeatureName::new("abi_unadjusted").map_err(Error::unlocated)?;
     let mut session = report.macro_allowances();
-    visit(&report.package, |file, span| {
+    visit(&report.package, |file, span, abi| {
+        let (name, granted) = match abi {
+            Experimental::Unadjusted => ("abi_unadjusted", unadjusted),
+            Experimental::Custom => ("abi_custom", custom),
+        };
+        if granted {
+            return Ok(());
+        }
+        let feature = FeatureName::new(name).map_err(Error::unlocated)?;
         if session.allows_at(file, span, &feature)? {
             return Ok(());
         }
         Err(Error::at(
             file,
             span.start,
-            "unadjusted ABI requires abi_unadjusted or its actual macro allowance",
+            match abi {
+                Experimental::Unadjusted => {
+                    "unadjusted ABI requires abi_unadjusted or its actual macro allowance"
+                }
+                Experimental::Custom => {
+                    "custom ABI requires abi_custom or its actual macro allowance"
+                }
+            },
         ))
     })
 }
 
+enum Experimental {
+    Unadjusted,
+    Custom,
+}
+
 fn visit(
     package: &Package,
-    mut check: impl FnMut(FileId, Span) -> Result<(), Error>,
+    mut check: impl FnMut(FileId, Span, Experimental) -> Result<(), Error>,
 ) -> Result<(), Error> {
     for (file, unit) in package.units.iter().enumerate() {
         if unit.include_context.is_some() {
@@ -61,20 +84,20 @@ fn visit(
             .iter()
             .filter_map(|ty| ty.abi.literal());
         for node in headers.chain(pointers) {
-            if let Some(span) =
-                unadjusted(unit, node).map_err(|message| Error::at(file, 0, message))?
+            if let Some((span, abi)) =
+                experimental(unit, node).map_err(|message| Error::at(file, 0, message))?
             {
-                check(file, span)?;
+                check(file, span, abi)?;
             }
         }
     }
     Ok(())
 }
 
-fn unadjusted(
+fn experimental(
     unit: &crate::resolve::unit::Unit,
     node: NodeId,
-) -> Result<Option<Span>, &'static str> {
+) -> Result<Option<(Span, Experimental)>, &'static str> {
     if unit.configured.active.get(node.get() as usize) != Some(&true) {
         return Ok(None);
     }
@@ -87,6 +110,12 @@ fn unadjusted(
     let Kind::Literal(index) = literal.kind else {
         return Err("ABI requires its parsed string literal");
     };
-    Ok(matches!(unit.literal(index).map_err(|e| e.message)?, crate::literal::Value::String(value) if value.as_ref() == b"unadjusted")
-        .then_some(constructor.span))
+    let crate::literal::Value::String(value) = unit.literal(index).map_err(|e| e.message)? else {
+        return Ok(None);
+    };
+    Ok(match value.as_ref() {
+        b"unadjusted" => Some((constructor.span, Experimental::Unadjusted)),
+        b"custom" => Some((constructor.span, Experimental::Custom)),
+        _ => None,
+    })
 }

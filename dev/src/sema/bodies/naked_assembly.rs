@@ -48,6 +48,17 @@ impl Checker<'_> {
         body: NodeKey,
     ) -> Result<(), Error> {
         if !self.naked_attribute(function.node) {
+            if matches!(
+                self.facts.types.kind(function.signature),
+                Some(super::Type::Function { convention, .. })
+                    if convention.abi == crate::types::callable::Abi::Custom
+            ) {
+                return Err(Declarations::error(
+                    self.report,
+                    function.node,
+                    "a function with the custom ABI must be naked",
+                ));
+            }
             return Ok(());
         }
         let unit = self.report.package.unit(body.file);

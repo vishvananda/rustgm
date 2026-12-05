@@ -6773,6 +6773,13 @@ weaken language call safety or grant body transport/backend capability. The
 [vector join checkpoint](docs/source-asm-vector-join.md) records the actual source,
 ordinary proof opponents, charged-work observations and remaining boundaries.
 
+Assembly argument `cfg` and `cfg_attr` use ordinary configuration before
+template expansion and operand numbering. The pinned native assembler processes
+GAS line and block comments. The legacy source profiles retain their original
+comment grammar. A function defined with `extern "custom"` requires the
+`abi_custom` feature and a naked body. Its symbol can be referenced from
+assembly. Rust call expressions cannot invoke a function with that convention.
+
 A `ymm_reg` operand types as rustc's x86 register table admits it: under
 `avx`, a 32- or 64-bit integer or float scalar or a genuine vector of 128 or
 256 supported lane bits, with the `x`, `y` and `z` modifiers. The extended

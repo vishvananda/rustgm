@@ -423,6 +423,12 @@ impl super::package::Package {
             "unadjusted-ABI client identity changed",
         )
     }
+    pub(crate) fn requested_custom_abi(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::AbiCustom,
+            "custom ABI client identity changed",
+        )
+    }
     pub(crate) fn requested_negative_impls(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::NegativeImpls,

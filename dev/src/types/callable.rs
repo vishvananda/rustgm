@@ -14,6 +14,8 @@ pub enum Abi {
     Unadjusted,
     /// The C calling convention with a distinct foreign-unwind contract.
     CUnwind,
+    /// Assembly-defined entry with a calling convention supplied by its author.
+    Custom,
 }
 impl Abi {
     pub(crate) const fn uses_c_calling_convention(self) -> bool {

@@ -282,6 +282,7 @@ impl<'a> Spelling<'a> {
                     Abi::C => "C",
                     Abi::CUnwind => "C-unwind",
                     Abi::Unadjusted => "unadjusted",
+                    Abi::Custom => "custom",
                 });
                 self.signature(parameters, result)
             }
