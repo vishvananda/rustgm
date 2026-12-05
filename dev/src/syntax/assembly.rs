@@ -67,6 +67,7 @@ pub(crate) enum Register {
     /// `avx512bw` for 32- and 64-bit operands.
     Kreg,
     ExplicitMask(u8),
+    Clobber(ClobberBank, Option<u8>),
     Explicit {
         base: u8,
         bytes: u8,
@@ -110,6 +111,7 @@ impl Register {
                 base, xmm: true, ..
             } => Some(PhysicalRegister::Vector(base)),
             Self::ExplicitMask(number) => Some(PhysicalRegister::Mask(number)),
+            Self::Clobber(bank, Some(number)) => Some(PhysicalRegister::Clobber(bank, number)),
             _ => None,
         }
     }
@@ -120,7 +122,17 @@ pub(crate) enum PhysicalRegister {
     General(u8),
     Vector(u8),
     Mask(u8),
+    Clobber(ClobberBank, u8),
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClobberBank {
+    X87,
+    Mmx,
+    Tile,
+    MaskZero,
+}
+
 pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static str> {
     if !explicit {
         return match name {
@@ -131,6 +143,10 @@ pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static 
             "ymm_reg" => Ok(Register::Ymm),
             "zmm_reg" => Ok(Register::Zmm),
             "kreg" => Ok(Register::Kreg),
+            "kreg0" => Ok(Register::Clobber(ClobberBank::MaskZero, None)),
+            "x87_reg" => Ok(Register::Clobber(ClobberBank::X87, None)),
+            "mmx_reg" => Ok(Register::Clobber(ClobberBank::Mmx, None)),
+            "tmm_reg" => Ok(Register::Clobber(ClobberBank::Tile, None)),
             _ => Err("assembly register class is not implemented for this target"),
         };
     }
@@ -186,7 +202,23 @@ pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static 
             });
         }
     }
-    Err("assembly explicit register is reserved or not implemented")
+    clobber_register(name).ok_or("assembly explicit register is reserved or not implemented")
+}
+
+fn clobber_register(name: &str) -> Option<Register> {
+    if name == "st" {
+        return Some(Register::Clobber(ClobberBank::X87, Some(0)));
+    }
+    let (bank, index) =
+        if let Some(index) = name.strip_prefix("st(").and_then(|s| s.strip_suffix(')')) {
+            (ClobberBank::X87, index)
+        } else if let Some(index) = name.strip_prefix("mm") {
+            (ClobberBank::Mmx, index)
+        } else {
+            (ClobberBank::Tile, name.strip_prefix("tmm")?)
+        };
+    let number = register_number(index).filter(|&number| number < 8)?;
+    Some(Register::Clobber(bank, Some(number)))
 }
 
 fn register_number(spelling: &str) -> Option<u8> {

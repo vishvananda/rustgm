@@ -116,6 +116,7 @@ pub(in crate::resolve) enum Feature {
     AsmGotoWithOutputs = 92,
     AsmUnwind = 93,
     AbiCustom = 94,
+    AsmExperimentalReg = 95,
 }
 
 #[cfg(test)]
@@ -226,6 +227,7 @@ impl Request {
             "offset_of_enum" => Self::Capability(Feature::OffsetOfEnum),
             "asm_goto_with_outputs" => Self::Capability(Feature::AsmGotoWithOutputs),
             "asm_unwind" => Self::Capability(Feature::AsmUnwind),
+            "asm_experimental_reg" => Self::Capability(Feature::AsmExperimentalReg),
             "deprecated_suggestion" => Self::Capability(Feature::DeprecatedSuggestion),
             "f16" => Self::Capability(Feature::F16),
             "f128" => Self::Capability(Feature::F128),
@@ -310,6 +312,7 @@ impl Features {
             || self.has(Feature::OffsetOfEnum)
             || self.has(Feature::AsmGotoWithOutputs)
             || self.has(Feature::AsmUnwind)
+            || self.has(Feature::AsmExperimentalReg)
             || self.has(Feature::DeprecatedSuggestion)
             || self.has(Feature::ImplRestriction)
             || self.has(Feature::MinSpecialization)

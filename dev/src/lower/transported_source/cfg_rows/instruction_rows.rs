@@ -215,7 +215,9 @@ fn operand_row(
         Register::Zmm => s::AssemblyClass::Zmm,
         Register::Kreg => s::AssemblyClass::Kreg,
         Register::Explicit { base, bytes, xmm } => s::AssemblyClass::Explicit { base, bytes, xmm },
-        Register::ExplicitMask(_) => return Err(crate::support::initial_assembly::EXPLICIT),
+        Register::ExplicitMask(_) | Register::Clobber(..) => {
+            return Err(crate::support::initial_assembly::EXPLICIT);
+        }
         Register::Abcd => return Err(ABCD),
     };
     let ty = operand.ty.ok_or("source assembly operand lost its type")?;

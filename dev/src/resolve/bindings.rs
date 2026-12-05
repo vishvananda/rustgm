@@ -429,6 +429,12 @@ impl super::package::Package {
             "custom ABI client identity changed",
         )
     }
+    pub(crate) fn requested_asm_experimental_reg(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::AsmExperimentalReg,
+            "experimental assembly register client identity changed",
+        )
+    }
     pub(crate) fn requested_negative_impls(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::NegativeImpls,

@@ -6800,6 +6800,13 @@ The generic `zmm_reg` register class can allocate all 32 vector registers.
 Version fourteen carries the supported generic AVX-512 vector and mask
 operands. See the [PA42 controls](pa42/tests/spec/asm-native/README.md).
 
+`asm_experimental_reg` admits 128-bit integers in vector register classes.
+Their native transfers use the full 128-bit payload. The Rust source rules
+also admit half and quad floating-point operands in the vector classes.
+Native scalar floating-point representation for those widths remains open.
+The clobber-only x87, MMX and tile classes require explicit discarded
+outputs. The pinned backend cannot represent their register constraints.
+
 Target-feature policy reuses the two declaration/function owners as typed rows,
 retaining declared safety, exact contributing source attributes/input trees and
 the canonical feature closure. Query authenticated rows without reparsing. A

@@ -167,6 +167,16 @@ word-to-pointer operations, checks an XMM-carried pointer, and observes a
 signed 32-bit result from an unsigned input. The compiler checks Copy and the
 output place at their respective Rust types.
 
+`wide-scalar-control.json` qualifies an experimental `u128` operand in
+an XMM register. A C observer checks both halves after `pshufd` swaps them.
+`wide-scalar-errors.json` checks the experimental register gate and the
+native scalar representation boundary for `f16` and `f128`.
+
+`clobber-class-control.json` checks explicit x87, MMX and tile outputs with
+discarded values. Those forms type-check and reach the pinned backend's
+register-constraint boundary. A generic clobber-only class and conflicting
+aliases are Rust validity errors.
+
 ## Local assembly labels
 
 `label-control.json` declares two jump destinations and ordinary fallthrough,

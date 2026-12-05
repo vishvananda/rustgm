@@ -11,7 +11,7 @@ use crate::{
         program::{MemorySpan, Operand, Value},
         vocabulary::{Convert, Type},
     },
-    syntax::assembly::{self as syntax, PhysicalRegister, Register},
+    syntax::assembly::{self as syntax, ClobberBank, PhysicalRegister, Register},
     types::{Kind as TypeKind, Primitive, Store},
 };
 
@@ -171,6 +171,7 @@ impl Lower<'_, '_, '_> {
             }
             Some(PhysicalRegister::Vector(base)) => Registers::Fixed(FixedRegister::Vector(base)),
             Some(PhysicalRegister::Mask(number)) => Registers::Fixed(FixedRegister::Mask(number)),
+            Some(PhysicalRegister::Clobber(bank, _)) => return Err(clobber_backend_limit(bank)),
             None if register == Register::Zmm => Registers::Zmm,
             None => Registers::Default,
         };
@@ -225,12 +226,15 @@ impl Lower<'_, '_, '_> {
                     self.builder.convert(Convert::Zext, native, value)
                 }
             }
-            Kind::Vector | Kind::WideVector(_) => {
-                let Selected::Object(snapshot) = selected else {
-                    return Err("assembly vector input lacks its snapshot storage");
-                };
-                self.pointer(snapshot)
-            }
+            Kind::Vector | Kind::WideVector(_) => match selected {
+                Selected::Object(snapshot) => self.pointer(snapshot),
+                Selected::Runtime(value) if kind == Kind::Vector && value.ty == Type::I128 => {
+                    let slot = Operand::Slot(self.builder.slot(Type::I128)?);
+                    self.builder.store(value, slot)?;
+                    self.builder.address(slot)
+                }
+                _ => Err("assembly vector input lacks its snapshot storage"),
+            },
             Kind::Immediate | Kind::Symbol | Kind::Label | Kind::ExitTag => {
                 Err("expected an assembly register")
             }
@@ -296,6 +300,7 @@ impl Lower<'_, '_, '_> {
                     native @ (Type::I32 | Type::U32 | Type::I64 | Type::F32 | Type::F64),
                 ) => Ok(Kind::VectorScalar(native)),
                 Representation::Scalar(Type::Ptr) => Ok(Kind::VectorScalar(Type::I64)),
+                Representation::Scalar(Type::I128) => Ok(Kind::Vector),
                 Representation::Object(span) if span.bytes <= u64::from(maximum) => {
                     match span.bytes {
                         16 => Ok(Kind::Vector),
@@ -419,7 +424,7 @@ fn abi_clobbers(
                 Some(PhysicalRegister::General(base)) => general |= 1 << base,
                 Some(PhysicalRegister::Vector(base)) => vector |= 1 << base,
                 Some(PhysicalRegister::Mask(number)) => masks |= 1 << number,
-                None => {}
+                None | Some(PhysicalRegister::Clobber(..)) => {}
             }
         }
     }
@@ -506,10 +511,19 @@ fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
             ..
         } => Kind::WideVector(Wide::Zmm),
         Register::Kreg | Register::ExplicitMask(_) => Kind::Mask(Type::U16),
+        Register::Clobber(bank, _) => return Err(clobber_backend_limit(bank)),
         Register::Explicit { .. } => {
             return Err(crate::support::initial_assembly::EXPLICIT);
         }
     })
+}
+const fn clobber_backend_limit(bank: ClobberBank) -> &'static str {
+    match bank {
+        ClobberBank::X87 => "the pinned backend does not represent x87 register clobbers",
+        ClobberBank::Mmx => "the pinned backend does not represent MMX register clobbers",
+        ClobberBank::Tile => "the pinned backend does not represent tile register clobbers",
+        ClobberBank::MaskZero => "assembly kreg0 requires an explicit k0 clobber",
+    }
 }
 fn pieces<'a>(all: &'a [Piece], template: &Template) -> Result<&'a [Piece], &'static str> {
     all.get(template.pieces.start as usize..template.pieces.end as usize)

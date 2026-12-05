@@ -25,14 +25,15 @@ def diagnostics(check, args, contract):
         name = case["name"]
         source = check.folder / (name + ".rs")
         source.write_bytes(source_bytes(contract, case["input"], case.get("features", [])))
+        cfg = [part for option in case.get("cfg", []) for part in ("--cfg", option)]
         check.run(name + "-rustc", [
-            args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
+            args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib", *cfg,
             "--target", contract["target"], "--cap-lints=allow", "--emit=metadata",
             "-o", check.folder / (name + ".rmeta"), source
         ], case["rustc_status"], case.get("rustc_diagnostics", ()), timeout=30,
                   environment={"RUSTC_BOOTSTRAP": "1"})
         check.run(name + "-rustgm", [
-            check.app, *RUSTGM, "--source-core", "control@asm_native",
+            check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
             "--crate-name", "control", "--crate-disambiguator", "asm_native",
             "-o", check.folder / (name + ".lowir"), source
         ], 1, (case["rustgm_diagnostic"],), timeout=30)
@@ -74,7 +75,9 @@ def main():
                                            "register-control", "label-control", "unwind-control",
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
-                                           "custom-abi-errors", "fp16-control", "tied-control"),
+                                           "custom-abi-errors", "fp16-control", "tied-control",
+                                           "clobber-class-control", "wide-scalar-control",
+                                           "wide-scalar-errors"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)

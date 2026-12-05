@@ -21,7 +21,9 @@ pub(crate) const fn class(register: Register) -> Option<&'static str> {
     match register {
         Register::Abcd => Some(ABCD),
         Register::Byte => Some(BYTE),
-        Register::Explicit { .. } | Register::ExplicitMask(_) => Some(EXPLICIT),
+        Register::Explicit { .. } | Register::ExplicitMask(_) | Register::Clobber(..) => {
+            Some(EXPLICIT)
+        }
         Register::Ymm => Some(YMM),
         Register::Zmm => Some(ZMM),
         Register::Kreg => Some(KREG),

@@ -1,0 +1,42 @@
+{
+  "inputs": ["native.rs", "clobber-class-control.rs"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "diagnostics": [
+    {
+      "name": "x87-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["x87_clobber"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "the pinned backend does not represent x87 register clobbers"
+    },
+    {
+      "name": "mmx-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["mmx_clobber"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "the pinned backend does not represent MMX register clobbers"
+    },
+    {
+      "name": "tile-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["tile_clobber"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "the pinned backend does not represent tile register clobbers"
+    },
+    {
+      "name": "generic-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["generic_clobber"],
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly register class is clobber-only and requires an explicit discarded output"
+    },
+    {
+      "name": "overlapping-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["overlap"],
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly operands overlap the same explicit register"
+    }
+  ]
+}

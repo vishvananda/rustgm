@@ -107,6 +107,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   original AVX-512 FP16 masked load and store bodies pass object inspection.
   Native tied operands preserve pointer and integer bits across same-width
   destinations, including when the shared register is an XMM register.
+  Experimental 128-bit integer operands use the full vector storage path.
+  Typed controls distinguish explicit x87, MMX and tile clobbers from
+  unsupported native register constraints. The scalar half and quad float
+  controls reach the existing native representation boundary.
   Assembly argument selection honors `cfg` and `cfg_attr` before expanding
   templates and assigning operands. Native controls cover inline, naked, and
   module-scope assembly.

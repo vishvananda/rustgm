@@ -1,0 +1,29 @@
+{
+  "inputs": ["native.rs", "wide-scalar-control.rs", "wide-scalar-floats.rs"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "diagnostics": [
+    {
+      "name": "no-experimental-registers",
+      "input": "wide-scalar-control.rs",
+      "rustc_status": 1,
+      "rustgm_diagnostic": "128-bit integer assembly operands require asm_experimental_reg"
+    },
+    {
+      "name": "half-precision-scalar",
+      "input": "wide-scalar-floats.rs",
+      "features": ["f16"],
+      "cfg": ["half"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "wide floating runtime lowering is not implemented"
+    },
+    {
+      "name": "quad-precision-scalar",
+      "input": "wide-scalar-floats.rs",
+      "features": ["f128"],
+      "cfg": ["quad"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "wide floating runtime lowering is not implemented"
+    }
+  ]
+}

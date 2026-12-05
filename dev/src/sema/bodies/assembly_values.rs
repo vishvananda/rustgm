@@ -263,6 +263,12 @@ impl Checker<'_> {
         if physical == Some(PhysicalRegister::Mask(0)) {
             return Err(self.error(node, "assembly register k0 can only be clobbered"));
         }
+        if matches!(bank, Register::Clobber(..)) {
+            return Err(self.error(
+                node,
+                "assembly register class is clobber-only and requires an explicit discarded output",
+            ));
+        }
         let missing = match bank {
             Register::Xmm if !available.supports_xmm() => Some("sse"),
             Register::Ymm if !available.supports_ymm() => Some("avx"),
@@ -341,7 +347,12 @@ impl Checker<'_> {
                             b"lxer".contains(&modifier)
                         }
                         Some(Register::Abcd) => b"lhxer".contains(&modifier),
-                        Some(Register::Byte | Register::Kreg | Register::ExplicitMask(_))
+                        Some(
+                            Register::Byte
+                            | Register::Kreg
+                            | Register::ExplicitMask(_)
+                            | Register::Clobber(..),
+                        )
                         | None => false,
                         Some(
                             Register::Xmm
@@ -372,13 +383,14 @@ impl Checker<'_> {
             Some(Type::Primitive(p)) => {
                 let bytes = match p {
                     Primitive::U8 | Primitive::I8 => 1,
-                    Primitive::U16 | Primitive::I16 => 2,
+                    Primitive::U16 | Primitive::I16 | Primitive::F16 => 2,
                     Primitive::U32 | Primitive::I32 | Primitive::F32 => 4,
                     Primitive::U64
                     | Primitive::I64
                     | Primitive::Usize
                     | Primitive::Isize
                     | Primitive::F64 => 8,
+                    Primitive::U128 | Primitive::I128 | Primitive::F128 => 16,
                     _ => {
                         return Err(self.error(
                             node,
@@ -418,12 +430,28 @@ impl Checker<'_> {
             }
             | Register::Byte => !float && bytes == 1,
             Register::General | Register::Abcd | Register::Explicit { xmm: false, .. } => {
-                bytes >= 2 && !vector
+                matches!(bytes, 2 | 4 | 8) && !vector
             }
             Register::Xmm
             | Register::Ymm
             | Register::Zmm
-            | Register::Explicit { xmm: true, .. } => matches!(bytes, 4 | 8) || vector,
+            | Register::Explicit { xmm: true, .. } => {
+                if bytes == 16
+                    && !float
+                    && !vector
+                    && !self
+                        .report
+                        .package
+                        .requested_asm_experimental_reg()
+                        .map_err(|message| self.error(node, message))?
+                {
+                    return Err(self.error(
+                        node,
+                        "128-bit integer assembly operands require asm_experimental_reg",
+                    ));
+                }
+                matches!(bytes, 4 | 8 | 16) || (float && bytes == 2)
+            }
             Register::Kreg | Register::ExplicitMask(_) if float || vector => false,
             Register::Kreg | Register::ExplicitMask(_)
                 if matches!(bytes, 4 | 8) && !available.supports_wide_masks() =>
@@ -433,7 +461,8 @@ impl Checker<'_> {
                     "assembly kreg operand of 32 or 64 bits requires the avx512bw target feature",
                 ));
             }
-            Register::Kreg | Register::ExplicitMask(_) => true,
+            Register::Kreg | Register::ExplicitMask(_) => bytes <= 8,
+            Register::Clobber(..) => false,
         };
         if valid {
             Ok(())
