@@ -6,6 +6,8 @@ use crate::{
     sema::model::Declarations,
     types::{Kind, TypeId},
 };
+#[path = "suspension_layout.rs"]
+mod suspension_layout;
 
 /// Complete storage from the one actual checked family before immutable cleanup queries.
 /// This supplies no generated constructor, poll/drop entry or native permission.
@@ -33,11 +35,11 @@ pub(crate) fn checked_future_storage(
         let crate::body::ir::Owner::AsyncBody { future, .. } = template.body.owner else {
             return Err("future storage lost its actual deferred body".into());
         };
-        if facts.types.pending_future_frame(future).is_some()
-            && checked.await_points(identity).is_some_and(<[_]>::is_empty)
-        {
-            facts.types.seal_capture_frame(identity, arena)?;
-            facts.wake_opaque_applications(identity)?;
+        if facts.types.pending_future_frame(future).is_some() {
+            let awaits = checked
+                .await_points(identity)
+                .ok_or("future frame lost its checked await points")?;
+            suspension_layout::seal(facts, template, identity, future, arena, awaits)?;
         }
         facts.infer_checked_async_future(owner, arena)?;
         facts.close_opaque_results(report, owner, &regions.hidden_regions)?;
@@ -109,7 +111,7 @@ pub(crate) fn future_poll(
         .await_points(identity)
         .ok_or("poll lost its checked suspension points")?;
     if !awaits.is_empty() {
-        return Err("future poll requires a frame for its checked suspension points".into());
+        return Err("future poll requires lowering its checked suspension transitions".into());
     }
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(

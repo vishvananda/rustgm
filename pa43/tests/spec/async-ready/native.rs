@@ -89,16 +89,22 @@ mod provider {
         #[lang = "poll"]
         fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
     }
+    pub trait IntoFuture {
+        type Output;
+        type IntoFuture: Future<Output = Self::Output>;
+        #[lang = "into_future"]
+        fn into_future(self) -> Self::IntoFuture;
+    }
     pub fn context() -> Context<'static> {
         Context { token: &() }
     }
 }
 #[cfg(not(rustc_oracle))]
-use provider::{Context, Future, Pin, Poll, context};
+use provider::{Context, Future, IntoFuture, Pin, Poll, context};
 
 #[cfg(rustc_oracle)]
 use std::{
-    future::Future,
+    future::{Future, IntoFuture},
     pin::Pin,
     task::{Context, Poll},
 };
@@ -183,8 +189,45 @@ pub extern "C" fn rg_poll_wide() -> u128 {
     }
 }
 
+struct Start(u8);
+struct Counter(u16);
+
+impl IntoFuture for Start {
+    type Output = u16;
+    type IntoFuture = Counter;
+
+    fn into_future(self) -> Counter {
+        rg_record_dormant_event(10);
+        Counter(self.0 as u16)
+    }
+}
+
+impl Future for Counter {
+    type Output = u16;
+
+    fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u16> {
+        Poll::Pending
+    }
+}
+
+async fn dormant(before: u8, value: u8) -> (u8, u16) {
+    let saved = before;
+    let ready = Start(value).await;
+    (saved, ready)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_drop_suspending_future(before: u8, value: u8) {
+    rg_record_dormant_event(1);
+    {
+        let _future = dormant(before, value);
+    }
+    rg_record_dormant_event(2);
+}
+
 unsafe extern "C" {
     fn rg_observe_ready();
+    safe fn rg_record_dormant_event(event: u8);
 }
 
 fn main() {

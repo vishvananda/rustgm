@@ -5,6 +5,7 @@ use rustgm::{
     body::ir::{Action, Owner, Place, Rvalue, ValueId},
     expand::config::Config,
     resolve::load::{InputFile, Sources},
+    sema::model::Declarations,
     support::source::SourceFile,
     types::{Primitive, TypeId},
 };
@@ -36,7 +37,10 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
         &Config::default(),
         &mut AwaitFixture,
     )?;
-    let mut facts = rustgm::pipeline::analyze_source(&report)?.facts;
+    let rustgm::pipeline::Analysis {
+        mut facts,
+        prepared,
+    } = rustgm::pipeline::analyze_source(&report)?;
     let (templates, inputs) = checks::prepare(&report, &mut facts)?;
     let body = &templates
         .bodies
@@ -107,5 +111,31 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
             .get(report.resolution.definitions[name.0 as usize].name),
         "saved"
     );
+    let observed_fields = [
+        TypeId::primitive(Primitive::U8),
+        body.locals[0].ty,
+        body.locals[1].ty,
+        body.values[future.0 as usize].ty,
+        body.locals[saved.0 as usize].ty,
+    ];
+    rustgm::lower::instances::inspect_prepared(&report, &mut facts, prepared, |facts, _| {
+        assert_storage(facts, &mut layouts, outer, &observed_fields)
+    })??;
+    Ok(())
+}
+
+fn assert_storage(
+    facts: &Declarations,
+    layouts: &mut Layouts,
+    future: TypeId,
+    fields: &[TypeId],
+) -> Result {
+    let id = layouts.demand(&facts.types, &facts.aggregates, future)?;
+    let layout = layouts.at(id).ok_or("missing sealed suspension layout")?;
+    let [variant] = layouts.variants(layout) else {
+        return Err("future requires one physical storage layout".into());
+    };
+    assert_eq!(facts.types.list(variant.fields), Some(fields));
+    assert!(layout.inhabited);
     Ok(())
 }

@@ -26,7 +26,7 @@ pub(super) fn scalar_captures(types: &Store, future: TypeId) -> Result<&[TypeId]
         return Err("future lost its actual state and capture storage");
     };
     if *state != TypeId::primitive(Primitive::U8)
-        || fields != captures
+        || !fields.starts_with(captures)
         || captures.iter().any(|&ty| !native_scalar(types, ty))
     {
         return Err("future frame requires cleanup-free scalar captures");

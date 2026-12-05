@@ -16,6 +16,11 @@ pub struct Await {
     /// Drop-only storage and storage backing live addresses require ownership proofs.
     pub live_after: Box<[Place]>,
 }
+impl Await {
+    pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
+        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
+    }
+}
 
 pub(in crate::borrow) fn awaits(
     body: &Body,

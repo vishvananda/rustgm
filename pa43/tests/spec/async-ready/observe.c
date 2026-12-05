@@ -9,6 +9,11 @@ extern void rg_drop_word(uint64_t);
 extern bool rg_poll_flag(void);
 extern double rg_poll_float(float, double);
 extern unsigned __int128 rg_poll_wide(void);
+extern void rg_drop_suspending_future(uint8_t, uint8_t);
+
+void rg_record_dormant_event(uint8_t event) {
+    printf("dormant %" PRIu8 "\n", event);
+}
 
 void rg_observe_ready(void) {
     const unsigned __int128 wide = rg_poll_wide();
@@ -18,6 +23,7 @@ void rg_observe_ready(void) {
     rg_drop_word(UINT64_MAX);
     printf("%" PRIu32 " %.2f\n",
            rg_poll_word(UINT64_C(4294967305)), rg_poll_float(-0.5f, 3.75));
+    rg_drop_suspending_future(UINT8_C(7), UINT8_C(47));
 }
 
 __attribute__((weak)) int main(void) {

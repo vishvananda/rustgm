@@ -153,9 +153,11 @@ an incompatible return type. The deferred CFG records the selected
 and loan verification, a backward CFG walk records the converted future and
 storage used after each reachable await. The fixture checks that the saved
 local survives and the await result is produced on resume. Physical frame
-layout waits for a checked suspension frame. Native pending polls, generated
-coroutines and executable future artifact transport remain open. PA44 owns
-pinning, cancellation and `AsyncDrop`.
+layout reserves slots for the converted future and saved values in closed,
+cleanup-free frames. A native observer constructs and drops such a future
+before its first poll and checks that conversion stays deferred. Native
+pending polls, generated coroutines and executable future artifact transport
+remain open. PA44 owns pinning, cancellation and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

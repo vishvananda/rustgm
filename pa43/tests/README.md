@@ -9,12 +9,16 @@ The integer cases exercise narrowing conversions. The floating-point case
 combines a widening conversion with addition inside the generated poll.
 The observer passes different integer and floating-point captures and drops
 a separate unpolled future.
+The observer also constructs and drops a future whose body contains `.await`.
+It records the calls before construction and after drop, with no conversion
+event between them.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
 suspension operand and the result binding through ordinary ownership and
 loan verification. The checked await records the converted future and the
-local read after resumption.
+local read after resumption. The layout test checks the slots assigned to
+both values after template verification.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

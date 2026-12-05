@@ -59,9 +59,15 @@ pub(super) struct Shape {
     body_signature: TypeId,
     output: TypeId,
     authored_await: bool,
-    capture_frame_ready: bool,
+    frame: Frame,
     applications: HashMap<GenericArgs, Cached>,
     budget: Rc<Budget>,
+}
+#[derive(Clone, Copy)]
+enum Frame {
+    Pending,
+    Captures,
+    Suspension(ListId),
 }
 impl Store {
     pub(crate) fn authored_future_template(
@@ -157,7 +163,11 @@ impl Store {
             body_signature,
             output,
             authored_await,
-            capture_frame_ready: !authored_await,
+            frame: if authored_await {
+                Frame::Pending
+            } else {
+                Frame::Captures
+            },
             applications: HashMap::default(),
             budget: Rc::new(budget),
         };
@@ -269,7 +279,7 @@ impl Store {
             .get(identity.0 as usize)?
             .future
             .as_deref()?;
-        (!shape.capture_frame_ready).then_some(identity)
+        matches!(shape.frame, Frame::Pending).then_some(identity)
     }
 
     pub(crate) fn future_storage(
@@ -283,18 +293,60 @@ impl Store {
             .and_then(|rows| rows.get(identity.0 as usize))
             .and_then(|entry| entry.future.as_deref())
             .ok_or("future storage requires its genuine authored shape")?;
-        if !shape.capture_frame_ready {
-            return Err(PENDING_FRAME);
+        match shape.frame {
+            Frame::Pending => Err(PENDING_FRAME),
+            Frame::Captures => Ok(self
+                .future_application(identity, arguments)?
+                .capture_storage),
+            Frame::Suspension(fields) if arguments == GenericArgs::EMPTY => Ok(fields),
+            Frame::Suspension(_) => {
+                Err("sealed suspension frame requires its exact future application")
+            }
         }
-        Ok(self
-            .future_application(identity, arguments)?
-            .capture_storage)
     }
 
     pub(crate) fn seal_capture_frame(
         &mut self,
         identity: OpaqueId,
         arena: &super::arena::Identity,
+    ) -> Result<(), &'static str> {
+        self.seal_frame(identity, arena, Frame::Captures)
+    }
+
+    pub(crate) fn seal_suspension_frame(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        suspension: &[TypeId],
+    ) -> Result<(), &'static str> {
+        let captures = self
+            .future_application(identity, GenericArgs::EMPTY)?
+            .capture_storage;
+        let shape = self
+            .opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .ok_or("suspension frame lost its genuine authored shape")?;
+        let budget = Rc::clone(&shape.budget);
+        let captures = self
+            .list(captures)
+            .ok_or("suspension frame lost its capture storage")?;
+        let count = captures.len().saturating_add(suspension.len());
+        budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+        let mut fields = Vec::with_capacity(count);
+        fields.extend_from_slice(captures);
+        fields.extend_from_slice(suspension);
+        let fields = self
+            .intern_list_observed::<true>(&fields, &|steps, bytes| budget.charge(steps, bytes))?;
+        self.seal_frame(identity, arena, Frame::Suspension(fields))
+    }
+
+    fn seal_frame(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        frame: Frame,
     ) -> Result<(), &'static str> {
         if !self.has_identity(arena) {
             return Err("future frame belongs to another actual type store");
@@ -304,8 +356,11 @@ impl Store {
             .as_mut()
             .and_then(|rows| rows.get_mut(identity.0 as usize))
             .and_then(|entry| entry.future.as_deref_mut())
-            .ok_or("checked capture frame requires its genuine authored shape")?;
-        shape.capture_frame_ready = true;
+            .ok_or("checked frame requires its genuine authored shape")?;
+        if !matches!(shape.frame, Frame::Pending) {
+            return Err("future frame storage has already been sealed");
+        }
+        shape.frame = frame;
         Ok(())
     }
     pub(super) fn prepare_future<const CHARGED: bool>(
