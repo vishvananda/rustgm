@@ -351,7 +351,7 @@ fn sparse_pending_queries_do_not_scan_unrelated_attribute_owners() -> TestResult
             .new_progress(key)
             .map_err(crate::resolve::package::Error::from)?
             .ok_or("request progress")?;
-        assert_eq!(producer.expectation_owners.len(), 1);
+        assert_eq!(producer.expectation_locations.len(), 1);
         assert_eq!(producer.owners.len(), width + 1);
         let before = producer.work();
         let pending = producer
@@ -369,7 +369,7 @@ fn sparse_pending_queries_do_not_scan_unrelated_attribute_owners() -> TestResult
                 .is_err()
         );
         println!(
-            "lint pending unrelated_owners={width} expectation_owners=1 steps={steps} progress_bytes={}",
+            "lint pending unrelated_owners={width} expectation_locations=1 steps={steps} progress_bytes={}",
             size_of_val(progress.as_ref())
         );
     }

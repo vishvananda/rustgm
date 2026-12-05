@@ -11,12 +11,25 @@ use crate::{
     resolve::{package::Package, unit::NodeKey},
     syntax::token_tree::Span,
 };
-use std::{cell::Cell, sync::Arc};
+use std::{cell::Cell, num::NonZeroU32, sync::Arc};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ExpectationId {
-    pub(super) owner: Tail,
-    pub(super) index: u32,
+pub(crate) struct ExpectationId(NonZeroU32);
+
+impl ExpectationId {
+    pub(super) fn from_index(index: usize) -> Option<Self> {
+        NonZeroU32::new(u32::try_from(index.checked_add(1)?).ok()?).map(Self)
+    }
+
+    pub(super) const fn index(self) -> usize {
+        self.0.get() as usize - 1
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ExpectationLocation {
+    pub owner: Tail,
+    pub first: ExpectationId,
 }
 pub(super) struct Expectation {
     pub effect: u32,
@@ -183,7 +196,7 @@ impl Producer {
     }
     pub(crate) fn new_progress(&self, key: NodeKey) -> Result<Option<Box<Progress>>, Violation> {
         self.attribute_read(key, 1)?;
-        if self.expectation_owners.is_empty() {
+        if self.expectation_locations.is_empty() {
             return Ok(None);
         }
         let Some(domain) = &self.domain else {
@@ -221,12 +234,16 @@ impl Producer {
     ) -> Result<&Expectation, Violation> {
         self.require_cap(package, key)?;
         self.attribute_read(key, 1)?;
-        let owner = self.record(id.owner, key)?;
+        let location = self
+            .expectation_locations
+            .get(id.index())
+            .ok_or_else(|| invalid(key, "unknown lint expectation identity"))?;
+        let owner = self.record(location.owner, key)?;
         self.authenticate(package, owner)?;
         let row = owner
             .parsed
             .expectations
-            .get(id.index as usize)
+            .get(id.index() - location.first.index())
             .ok_or_else(|| invalid(key, "unknown lint expectation identity"))?;
         self.attribute_read(
             key,
@@ -325,17 +342,18 @@ impl Producer {
         };
         self.validate_progress(progress, root)?;
         let mut result = Vec::new();
-        for &tail in &self.expectation_owners {
+        for locations in self
+            .expectation_locations
+            .chunk_by(|a, b| a.owner == b.owner)
+        {
             self.attribute_read(root, 1)?;
-            let owner = self.record(tail, root)?;
+            let location = locations[0];
+            let owner = self.record(location.owner, root)?;
             self.authenticate(package, owner)?;
             for (index, row) in owner.parsed.expectations.iter().enumerate() {
                 self.attribute_read(owner.key, 1)?;
-                let id = ExpectationId {
-                    owner: tail,
-                    index: u32::try_from(index)
-                        .map_err(|_| invalid(owner.key, "expectation index overflow"))?,
-                };
+                let id = ExpectationId::from_index(location.first.index() + index)
+                    .ok_or_else(|| invalid(owner.key, "expectation index overflow"))?;
                 if row.early.get() || progress.states.contains_key(&id) {
                     continue;
                 }
@@ -621,7 +639,7 @@ impl Producer {
     }
 
     pub(crate) fn has_expectations(&self) -> bool {
-        !self.expectation_owners.is_empty()
+        !self.expectation_locations.is_empty()
     }
     pub(crate) fn require_deprecation_transport(&self, package: &Package) -> Result<(), Violation> {
         for owner in &self.owners {

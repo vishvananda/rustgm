@@ -17,7 +17,7 @@ use crate::{
 pub(super) fn owner(
     package: &Package,
     key: NodeKey,
-    tail: super::producer::Tail,
+    expectation_start: usize,
     effects: std::ops::Range<usize>,
     work: &mut Work,
     cap: crate::support::diagnostics::LintCap,
@@ -68,7 +68,7 @@ pub(super) fn owner(
                 attribute,
                 Setting {
                     level,
-                    tail,
+                    expectation_start,
                     effect,
                     cap,
                     unit,
@@ -204,7 +204,7 @@ pub(super) fn coverage(
 }
 struct Setting<'a> {
     level: Level,
-    tail: super::producer::Tail,
+    expectation_start: usize,
     effect: u32,
     cap: crate::support::diagnostics::LintCap,
     unit: &'a Unit,
@@ -218,7 +218,7 @@ fn changes(
     key: NodeKey,
     work: &mut Work,
 ) -> Result<(), Violation> {
-    let (level, tail, effect) = (setting.level, setting.tail, setting.effect);
+    let (level, effect) = (setting.level, setting.effect);
     let source = setting.unit.source.text();
     if setting.cap.suppresses_lints() && attribute.unsafe_wrapper {
         return Err(invalid(
@@ -283,7 +283,7 @@ fn changes(
                 Some(register(
                     parsed,
                     attribute,
-                    (tail, effect, ordinal),
+                    (setting.expectation_start, effect, ordinal),
                     selected,
                     key,
                     work,
@@ -405,16 +405,15 @@ fn optional_path(
 fn register(
     parsed: &mut Parsed,
     attribute: Attribute,
-    identity: (super::producer::Tail, u32, u32),
+    (start, effect, ordinal): (usize, u32, u32),
     selected: &[Lint],
     key: NodeKey,
     work: &mut Work,
 ) -> Result<super::ExpectationId, Violation> {
-    let id = super::ExpectationId {
-        owner: identity.0,
-        index: u32::try_from(parsed.expectations.len())
-            .map_err(|_| invalid(key, attribute, "expectation ordinal overflow"))?,
-    };
+    let id = start
+        .checked_add(parsed.expectations.len())
+        .and_then(super::ExpectationId::from_index)
+        .ok_or_else(|| invalid(key, attribute, "expectation identity exceeds 32 bits"))?;
     let growth = crate::support::retained::Growth::vector::<super::expectations::Expectation>(
         parsed.expectations.len(),
         parsed.expectations.capacity(),
@@ -423,8 +422,8 @@ fn register(
     work.charge(key, 1 + growth.work, growth.bytes)?;
     work.expectations = work.expectations.saturating_add(1);
     parsed.expectations.push(super::expectations::Expectation {
-        effect: identity.1,
-        ordinal: identity.2,
+        effect,
+        ordinal,
         span: attribute.span,
         lint: selected[0],
         members: selected

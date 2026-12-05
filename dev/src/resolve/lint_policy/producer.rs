@@ -10,6 +10,7 @@ mod storage_tests;
 #[cfg(test)]
 #[path = "../../../tests/invariants/lint_producer.rs"]
 mod tests;
+use super::expectations::{ExpectationId, ExpectationLocation};
 use super::{Change, Policy, Violation, attribute_changes};
 use crate::{
     expand::builtin::BuiltinKind,
@@ -198,7 +199,7 @@ pub(crate) struct Producer {
     /// its record is read as plain fields.
     pub(super) authentic: Cell<bool>,
     pub(super) domain: Option<Arc<super::expectations::Domain>>,
-    pub(super) expectation_owners: Vec<Tail>,
+    pub(super) expectation_locations: Vec<ExpectationLocation>,
     pub(super) early: Vec<super::expectations::Early>,
     #[expect(
         clippy::box_collection,
@@ -224,7 +225,7 @@ impl Producer {
             reads: Cell::default(),
             authentic: Cell::new(false),
             domain: None,
-            expectation_owners: Vec::new(),
+            expectation_locations: Vec::new(),
             early: Vec::new(),
             hidden_globs: None,
             ineffective_headers: None,
@@ -399,8 +400,14 @@ impl Producer {
             .and_then(NonZeroU32::new)
             .ok_or_else(|| invalid(key, "source lint owner identities exceed 32 bits"))?;
         let tail = Tail(value);
-        let (parsed, deferred) =
-            attribute_changes::owner(package, key, tail, effects.clone(), &mut self.work, cap)?;
+        let (parsed, deferred) = attribute_changes::owner(
+            package,
+            key,
+            self.expectation_locations.len(),
+            effects.clone(),
+            &mut self.work,
+            cap,
+        )?;
         self.publish_deferred(key, deferred)?;
         let next = if parsed.has_policy() {
             Some(tail)
@@ -457,14 +464,20 @@ impl Producer {
         parsed: &Parsed,
     ) -> Result<(), Violation> {
         if !parsed.expectations.is_empty() {
-            let growth = crate::support::retained::Growth::vector::<Tail>(
-                self.expectation_owners.len(),
-                self.expectation_owners.capacity(),
-                1,
+            let start = self.expectation_locations.len();
+            let count = parsed.expectations.len();
+            let overflow = || invalid(key, "lint expectation identity exceeds 32 bits");
+            let first = ExpectationId::from_index(start).ok_or_else(overflow)?;
+            let end = start.checked_add(count).ok_or_else(overflow)?;
+            let growth = crate::support::retained::Growth::vector::<ExpectationLocation>(
+                start,
+                self.expectation_locations.capacity(),
+                count,
             );
             self.work.charge(key, 1 + growth.work, growth.bytes)?;
             self.ensure_domain(key)?;
-            self.expectation_owners.push(tail);
+            self.expectation_locations
+                .resize(end, ExpectationLocation { owner: tail, first });
         }
         self.has_suggestions |= parsed.has_suggestion();
         Ok(())

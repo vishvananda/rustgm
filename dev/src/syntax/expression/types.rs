@@ -265,7 +265,13 @@ impl Parser<'_, '_> {
         ) {
             return self.type_inner();
         }
-        if allow_plus && matches!(token.kind, TokenKind::Lifetime | TokenKind::RawLifetime) {
+        if allow_plus
+            && matches!(token.kind, TokenKind::Lifetime | TokenKind::RawLifetime)
+            && self
+                .cursor
+                .peek(1)?
+                .is_some_and(|next| next.kind == TokenKind::Punctuation(P::Plus))
+        {
             let bounds = self.bounds()?;
             return self.node(
                 start,

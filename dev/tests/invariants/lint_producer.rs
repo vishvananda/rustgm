@@ -326,7 +326,7 @@ fn failed_frame_growth_keeps_real_tail_storage_and_extent_unpublished() -> TestR
 }
 
 #[test]
-fn expectation_owner_index_growth_is_paid_before_publication() -> TestResult {
+fn expectation_location_index_growth_is_paid_before_publication() -> TestResult {
     let report = report(
         "#[expect(deprecated)]fn f0(){}#[expect(deprecated)]fn f1(){}#[expect(deprecated)]fn f2(){}#[expect(deprecated)]fn f3(){}#[expect(deprecated)]fn f4(){}",
     )?;
@@ -336,11 +336,11 @@ fn expectation_owner_index_growth_is_paid_before_publication() -> TestResult {
         node: report.package.modules[0].root,
     };
     let keys: Vec<_> = source
-        .expectation_owners
+        .expectation_locations
         .iter()
-        .map(|tail| {
+        .map(|location| {
             source
-                .record(*tail, root)
+                .record(location.owner, root)
                 .map(|owner| owner.key)
                 .map_err(Error::from)
         })
@@ -351,9 +351,9 @@ fn expectation_owner_index_growth_is_paid_before_publication() -> TestResult {
             .owner(&report.package, key, None)
             .map_err(Error::from)?;
     }
-    let growth = crate::support::retained::Growth::vector::<Tail>(
-        observed.expectation_owners.len(),
-        observed.expectation_owners.capacity(),
+    let growth = crate::support::retained::Growth::vector::<ExpectationLocation>(
+        observed.expectation_locations.len(),
+        observed.expectation_locations.capacity(),
         1,
     );
     assert!(growth.bytes > 0);
@@ -377,12 +377,12 @@ fn expectation_owner_index_growth_is_paid_before_publication() -> TestResult {
         .err()
         .ok_or("unpaid index was published")?;
     assert_eq!(error.message, "source lint policy storage budget exceeded");
-    assert_eq!(limited.expectation_owners.len(), 4);
+    assert_eq!(limited.expectation_locations.len(), 4);
     assert_eq!(limited.owners.len(), 4);
     assert_eq!(limited.index.len(), 4);
     assert_eq!(limited.work().bytes, 64 * 1024 * 1024 + growth.bytes);
     assert!(limited.work().steps > steps);
     assert!(limited.owner(&report.package, keys[4], None).is_err());
-    assert_eq!(limited.expectation_owners.len(), 4);
+    assert_eq!(limited.expectation_locations.len(), 4);
     Ok(())
 }

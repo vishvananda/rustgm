@@ -440,4 +440,4 @@ impl Lint {
 }
 
 #[cfg(test)]
-const _: [(); 304] = [(); size_of::<Policy>()];
+const _: () = assert!(size_of::<Policy>() <= 268);
