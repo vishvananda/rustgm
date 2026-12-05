@@ -60,10 +60,9 @@ impl DomainIndex<'_, '_> {
                 usize::from(instruction.options & profile::NORETURN != 0 || has_labels(operands));
             if self.declaration_policies {
                 if instruction.options & profile::CLOBBER_ABIS != 0
-                    && operands.iter().any(|operand| {
-                        operand.output.writes()
-                            && !matches!(operand.class, s::AssemblyClass::Explicit { .. })
-                    })
+                    && operands
+                        .iter()
+                        .any(|operand| operand.output.writes() && !operand.class.is_fixed())
                 {
                     return Err("clobber_abi requires explicit register outputs");
                 }
@@ -132,9 +131,13 @@ impl DomainIndex<'_, '_> {
                     match operand.class {
                         s::AssemblyClass::General
                         | s::AssemblyClass::Byte
-                        | s::AssemblyClass::Abcd => {}
+                        | s::AssemblyClass::Abcd
+                        | s::AssemblyClass::Kreg => {}
                         s::AssemblyClass::Explicit { base, bytes, xmm } => {
                             profile::fixed_register(base, bytes, xmm)?;
+                        }
+                        s::AssemblyClass::ExplicitMask(number) => {
+                            profile::fixed_mask(number, false)?;
                         }
                         _ => return Err(profile::OUTPUT),
                     }
@@ -157,6 +160,7 @@ impl DomainIndex<'_, '_> {
         let mut inputs = arguments.iter();
         let mut fixed = [0_u8; 16];
         let mut vectors = [0_u8; 32];
+        let mut masks = [0_u8; 8];
         for operand in operands {
             work.charge(1)?;
             if operand.output.writes() && !self.declaration_policies {
@@ -216,7 +220,7 @@ impl DomainIndex<'_, '_> {
             if let Some(ty) = operand.ty {
                 self.class(operand, ty, work)?;
             }
-            fixed_alias(operand, &mut fixed, &mut vectors)?;
+            fixed_alias(operand, &mut fixed, &mut vectors, &mut masks)?;
         }
         if inputs.next().is_some() {
             return Err("assembly input order differs from retained operands");
@@ -339,12 +343,12 @@ impl DomainIndex<'_, '_> {
                     Err(form)
                 }
             }
-            s::AssemblyClass::Kreg => {
+            s::AssemblyClass::Kreg | s::AssemblyClass::ExplicitMask(_) => {
                 if !self.declaration_policies {
                     return Err(profile::KREG);
                 }
-                if operand.output.place().is_some() {
-                    return Err(profile::OUTPUT);
+                if let s::AssemblyClass::ExplicitMask(number) = operand.class {
+                    profile::fixed_mask(number, true)?;
                 }
                 match ty(operand_type) {
                     Some(s::Type::Scalar(
@@ -645,7 +649,7 @@ fn placeholders(
                 return Err(MALFORMED);
             }
             let operand = operands.get(piece.operand as usize).ok_or(MALFORMED)?;
-            if matches!(operand.class, s::AssemblyClass::Explicit { .. }) {
+            if operand.class.is_fixed() {
                 return Err("source assembly explicit register is named by a placeholder");
             }
             if piece.modifier != 0 && !(extended && assembly_view(operand.class, piece.modifier)) {
@@ -698,15 +702,18 @@ fn fixed_alias(
     operand: &s::AssemblyOperand,
     general: &mut [u8; 16],
     vector: &mut [u8; 32],
+    masks: &mut [u8; 8],
 ) -> Result<(), &'static str> {
-    let s::AssemblyClass::Explicit { base, xmm, .. } = operand.class else {
-        return Ok(());
-    };
     // The class check admitted the base in its own bank.
-    let previous = if xmm {
-        &mut vector[base as usize]
-    } else {
-        &mut general[base as usize]
+    let previous = match operand.class {
+        s::AssemblyClass::Explicit {
+            base, xmm: false, ..
+        } => &mut general[base as usize],
+        s::AssemblyClass::Explicit {
+            base, xmm: true, ..
+        } => &mut vector[base as usize],
+        s::AssemblyClass::ExplicitMask(number) => &mut masks[number as usize],
+        _ => return Ok(()),
     };
     let reads = operand.input.is_some();
     let writes = operand.output.writes();

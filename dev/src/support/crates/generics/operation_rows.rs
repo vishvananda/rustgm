@@ -653,6 +653,12 @@ pub enum AssemblyClass {
     StaticSymbol(DeclarationRef),
     Label,
     Explicit { base: u8, bytes: u8, xmm: bool },
+    ExplicitMask(u8),
+}
+impl AssemblyClass {
+    pub(crate) const fn is_fixed(self) -> bool {
+        matches!(self, Self::Explicit { .. } | Self::ExplicitMask(_))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AssemblyOperand {

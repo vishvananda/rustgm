@@ -138,6 +138,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Fixed vector and mask registers preserve physical aliases. The native
   control checks SSE and AVX scalar values and the exact bits of a floating
   input bound to a general register. AVX-512 bindings pass object inspection.
+  Source artifacts retain allocated and fixed mask registers, typed outputs
+  and discarded writes, including the clobber-only `k0`. The consumer checks
+  mask widths against the defining function's declared target features.
   Generic `zmm_reg` operands can use all 32 vector registers. The three
   original AVX-512 FP16 masked load and store bodies pass object inspection.
   Native tied operands preserve pointer and integer bits across same-width
@@ -162,8 +165,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   insertion preserve untouched lanes and floating-point payloads in native
   calls. The constant case replaces a named lane and reads it by dynamic
   index. The PA30 `ffi-closure` draft checks `repr(C)` union classification
-  in both call directions, and
-  the SIMD observer checks a 128-bit vector union with an integer member
+  in both call directions. The SIMD observer checks a 128-bit vector union
+  with an integer member
   overlapping its first eightbyte. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.

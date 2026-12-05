@@ -78,9 +78,12 @@ fn transport_operand(
     }
     if operand.discarded_output && operand.input.is_none() && operand.ty.is_none() {
         return match operand.register()? {
-            Register::General | Register::Byte | Register::Abcd => Ok(()),
+            Register::General | Register::Byte | Register::Abcd | Register::Kreg => Ok(()),
             Register::Explicit { base, bytes, xmm } => {
                 crate::support::initial_assembly::fixed_register(base, bytes, xmm)
+            }
+            Register::ExplicitMask(number) => {
+                crate::support::initial_assembly::fixed_mask(number, false)
             }
             _ => Err(OUTPUT),
         };
@@ -146,6 +149,11 @@ fn transport_operand(
             }
         }
         Register::Xmm | Register::Ymm | Register::Zmm => transport_vector(facts, register, ty),
+        Register::ExplicitMask(number) => {
+            crate::support::initial_assembly::fixed_mask(number, true)?;
+            input_type(facts, register, ty)
+        }
+        Register::Kreg => input_type(facts, register, ty),
         _ if operand.output.is_some() => Err(OUTPUT),
         _ => input_type(facts, register, ty),
     }
@@ -182,7 +190,7 @@ fn input_type(facts: &Declarations, register: Register, ty: TypeId) -> Result<()
         }
         (Register::General, _) => Err(GENERAL),
         (Register::Xmm | Register::Ymm | Register::Zmm, Some(Kind::Adt(..))) => Ok(()),
-        (Register::Kreg, Some(Kind::Primitive(primitive)))
+        (Register::Kreg | Register::ExplicitMask(_), Some(Kind::Primitive(primitive)))
             if assembly::profile::mask_bytes(primitive).is_some() =>
         {
             Ok(())
@@ -310,7 +318,8 @@ fn operand_row(
             Register::Explicit { base, bytes, xmm } => {
                 s::AssemblyClass::Explicit { base, bytes, xmm }
             }
-            Register::ExplicitMask(_) | Register::Clobber(..) => {
+            Register::ExplicitMask(number) => s::AssemblyClass::ExplicitMask(number),
+            Register::Clobber(..) => {
                 return Err(crate::support::initial_assembly::EXPLICIT);
             }
             Register::Abcd => s::AssemblyClass::Abcd,

@@ -226,7 +226,7 @@ fn encoded_calls_reject_real_wrong_type_arity_trait_and_dead_borrow() -> Result 
 
 #[test]
 fn wider_register_body_uses_its_owner_features_even_for_a_stronger_caller() -> Result {
-    use crate::support::crates::generics::{self as g, source as s};
+    use crate::support::crates::generics::source as s;
     let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
     let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
     // These authored companions do not call the original streaming functions:
@@ -242,7 +242,6 @@ fn wider_register_body_uses_its_owner_features_even_for_a_stronger_caller() -> R
     let program =
         crate::source_packets::client(crates::decode(&crates::encode(&artifact)?)?, &source)?;
     assert!(program.assembly_templates().is_some());
-    let descriptor = artifact.source_descriptor().ok_or("source descriptor")?;
     let (mut rows, attributes, modules) = module_packets::raw(&artifact)?;
     let declarations = &rows.declarations;
     let body = rows
@@ -262,6 +261,74 @@ fn wider_register_body_uses_its_owner_features_even_for_a_stronger_caller() -> R
     for operand in &mut assembly.operands {
         operand.class = s::AssemblyClass::Zmm;
     }
+    let decoded = rewrite_assembly_source(&artifact, (rows, attributes, modules))?;
+    let error = crate::source_packets::client(decoded, &source)
+        .err()
+        .ok_or("forged body was admitted")?;
+    assert!(
+        error
+            .to_string()
+            .contains("assembly register class requires the avx512f target feature"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn fixed_wide_mask_requires_its_owners_avx512bw() -> Result {
+    let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
+    let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
+    let mask =
+        crate::test_source::fixture("pa42/tests/spec/source-wide-registers/mask-operands.rs")?;
+    let artifact = module_packets::exported_profile(
+        &format!("{foundation}\nuse crate::arch::asm;\n{mask}"),
+        SourcePublication::ModuleBodyOperations,
+        "wide_mask_owner",
+    )?;
+    let source = r#"#![feature(no_core, asm_native_fixture)]
+#![no_core]
+extern crate base;
+#[target_feature(enable = "avx512bw")]
+unsafe fn stronger(value: u64) -> u64 { unsafe { base::fixed_mask::<u8>(value) } }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn probe(value: u64) -> u64 { unsafe { stronger(value) } }
+"#;
+    let honest =
+        crate::source_packets::client(crates::decode(&crates::encode(&artifact)?)?, source)?;
+    assert!(honest.assembly_templates().is_some());
+    let (rows, mut attributes, modules) = module_packets::raw(&artifact)?;
+    let features = attributes
+        .functions
+        .iter_mut()
+        .find(|row| {
+            rows.declarations[row.declaration.0 as usize]
+                .name
+                .as_deref()
+                == Some("fixed_mask")
+        })
+        .and_then(|row| row.callable.as_deref_mut())
+        .and_then(|row| row.target_features.as_mut())
+        .ok_or("actual defining mask features")?;
+    features.names = Box::new(["avx512f".into()]);
+    let forged = rewrite_assembly_source(&artifact, (rows, attributes, modules))?;
+    let error = crate::source_packets::client(forged, source)
+        .err()
+        .ok_or("forged mask was admitted")?;
+    assert!(
+        error
+            .to_string()
+            .contains("32 or 64 bits requires the avx512bw target feature"),
+        "{error}"
+    );
+    Ok(())
+}
+
+fn rewrite_assembly_source(
+    artifact: &crates::Interface,
+    (rows, attributes, modules): module_packets::Raw,
+) -> Result<crates::Interface> {
+    use crate::support::crates::generics as g;
+    let descriptor = artifact.source_descriptor().ok_or("source descriptor")?;
     let payload = g::Payload::from_source_module_body_operations(
         artifact.identity(),
         rows,
@@ -281,15 +348,5 @@ fn wider_register_body_uses_its_owner_features_even_for_a_stronger_caller() -> R
     if let Some(macros) = artifact.macros() {
         forged = forged.with_macros(macros.clone())?;
     }
-    let decoded = crates::decode(&crates::encode(&forged)?)?;
-    let error = crate::source_packets::client(decoded, &source)
-        .err()
-        .ok_or("forged body was admitted")?;
-    assert!(
-        error
-            .to_string()
-            .contains("assembly register class requires the avx512f target feature"),
-        "{error}"
-    );
-    Ok(())
+    Ok(crates::decode(&crates::encode(&forged)?)?)
 }

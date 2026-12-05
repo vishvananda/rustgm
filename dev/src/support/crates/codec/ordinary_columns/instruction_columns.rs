@@ -117,6 +117,8 @@ fn operand_write(
         }
         s::AssemblyClass::Label if policies => 11,
         s::AssemblyClass::Label => return Err(profile::LABEL_OPERAND),
+        s::AssemblyClass::ExplicitMask(_) if policies => 12,
+        s::AssemblyClass::ExplicitMask(_) => return Err(profile::EXPLICIT),
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
@@ -126,6 +128,9 @@ fn operand_write(
     }
     if let s::AssemblyClass::StaticSymbol(declaration) = row.class {
         id(out, declaration.0)?;
+    }
+    if let s::AssemblyClass::ExplicitMask(number) = row.class {
+        out.u8(number)?;
     }
     option(out, row.input)?;
     match row.output {
@@ -158,7 +163,6 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
             bytes: read.reader.u8()?,
             xmm: read.boolean()?,
         },
-        4 => return Err(profile::EXPLICIT),
         5 if read.profile.declaration_policies() => s::AssemblyClass::Ymm,
         6 if read.profile.declaration_policies() => s::AssemblyClass::Zmm,
         7 if read.profile.declaration_policies() => s::AssemblyClass::Kreg,
@@ -171,6 +175,10 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         9 | 10 => return Err(profile::SYM_OPERAND),
         11 if read.profile.declaration_policies() => s::AssemblyClass::Label,
         11 => return Err(profile::LABEL_OPERAND),
+        12 if read.profile.declaration_policies() => {
+            s::AssemblyClass::ExplicitMask(read.reader.u8()?)
+        }
+        4 | 12 => return Err(profile::EXPLICIT),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;

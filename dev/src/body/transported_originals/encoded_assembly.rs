@@ -138,6 +138,9 @@ fn operand(
         s::AssemblyClass::Ymm => OperandClass::Register(Register::Ymm),
         s::AssemblyClass::Zmm => OperandClass::Register(Register::Zmm),
         s::AssemblyClass::Kreg => OperandClass::Register(Register::Kreg),
+        s::AssemblyClass::ExplicitMask(number) => {
+            OperandClass::Register(Register::ExplicitMask(number))
+        }
         s::AssemblyClass::Abcd => OperandClass::Register(Register::Abcd),
         s::AssemblyClass::Byte => OperandClass::Register(Register::Byte),
         s::AssemblyClass::Explicit { base, bytes, xmm } => {
@@ -268,7 +271,7 @@ pub(super) fn check(
         let OperandClass::Register(register) = operand.class else {
             continue;
         };
-        if operand.ty.is_none() && operand.discarded_output {
+        if operand.ty.is_none() && operand.discarded_output && register != Register::Kreg {
             continue;
         }
         let register = register.class();
@@ -278,7 +281,6 @@ pub(super) fn check(
         ) {
             continue;
         }
-        let ty = operand.ty.ok_or("source assembly operand lost its type")?;
         let (baseline, imported) = match available {
             Some(features) => features,
             None => *available.insert((
@@ -287,17 +289,23 @@ pub(super) fn check(
                     .unwrap_or_default(),
             )),
         };
-        let primitive = match facts.types.kind(ty) {
+        let primitive = match operand.ty.and_then(|ty| facts.types.kind(ty)) {
             Some(crate::types::Kind::Primitive(primitive)) => Some(primitive),
             _ => None,
         };
         if register == Register::Kreg {
-            let bytes = primitive
-                .and_then(crate::body::assembly::profile::mask_bytes)
-                .ok_or(crate::support::initial_assembly::KREG)?;
+            let bytes = if operand.ty.is_none() {
+                // An untyped generic mask allocation still needs the mask bank.
+                2
+            } else {
+                primitive
+                    .and_then(crate::body::assembly::profile::mask_bytes)
+                    .ok_or(crate::support::initial_assembly::KREG)?
+            };
             baseline.admit_imported_mask(imported, bytes)?;
             continue;
         }
+        let ty = operand.ty.ok_or("source assembly operand lost its type")?;
         if !primitive.is_some_and(crate::body::assembly::profile::vector_scalar) {
             match register {
                 Register::Xmm => simd_operand(facts, ty),

@@ -646,6 +646,56 @@ fn fixed_registers_keep_their_width_alias_and_view_in_fresh_rows() -> Result {
     Ok(())
 }
 
+#[test]
+fn fixed_mask_registers_keep_their_bank_and_clobber_only_zero() -> Result {
+    let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
+    let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
+    let mask =
+        crate::test_source::fixture("pa42/tests/spec/source-wide-registers/mask-operands.rs")?;
+    let interface = exported_profile(
+        &format!("{foundation}\nuse crate::arch::asm;\n{mask}"),
+        SourcePublication::ModuleBodyOperations,
+        "fixed_masks",
+    )?;
+    let bytes = crates::encode(&interface)?;
+    let decoded = crates::decode(&bytes)?;
+    assert_eq!(crates::encode(&decoded)?, bytes);
+    let (rows, _, _) = raw(&decoded)?;
+    let fixed = original(&rows, "kmovq k2, k1")?;
+    let clobber = original(&rows, "kmovw k0, eax")?;
+    let operands = |index: usize| {
+        rows.originals[index]
+            .assembly
+            .as_deref()
+            .map(|assembly| assembly.operands.as_slice())
+    };
+    let fixed_operands = operands(fixed).ok_or("fixed mask operands")?;
+    assert_eq!(fixed_operands[0].class, s::AssemblyClass::ExplicitMask(1));
+    assert_eq!(fixed_operands[1].class, s::AssemblyClass::ExplicitMask(2));
+    let clobbers = operands(clobber).ok_or("clobbered masks")?;
+    assert_eq!(clobbers[0].class, s::AssemblyClass::Kreg);
+    assert_eq!(clobbers[1].class, s::AssemblyClass::ExplicitMask(0));
+    assert!(clobbers[..2].iter().all(s::AssemblyOperand::untyped_output));
+    for (number, expected) in [
+        (0, "assembly register k0 can only be clobbered"),
+        (8, "source assembly fixed mask register is outside its bank"),
+    ] {
+        let mut forged = rows.clone();
+        columns(&mut forged.originals[fixed]).operands[0].class =
+            s::AssemblyClass::ExplicitMask(number);
+        assert_eq!(v14_error(&decoded, forged)?, Some(expected));
+    }
+    let mut forged = rows.clone();
+    let operand = &mut columns(&mut forged.originals[fixed]).operands[1];
+    operand.class = s::AssemblyClass::ExplicitMask(1);
+    operand.late = false;
+    assert_eq!(
+        v14_error(&decoded, forged)?,
+        Some("source assembly operands overlap the same explicit register")
+    );
+    Ok(())
+}
+
 fn memory_provider() -> Result<crates::Interface> {
     let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
     let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;

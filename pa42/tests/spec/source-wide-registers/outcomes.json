@@ -15,8 +15,10 @@
     "runtime_load512.rs",
     "missing-feature.rs",
     "forged_client.rs",
-    "mask_client.rs"
+    "mask_client.rs",
+    "mask-operands.rs"
   ],
+  "append_sources": ["mask-operands.rs"],
   "originals": [
     {
       "path": "pa42/tests/upstream/rust/avx.rs",
@@ -115,12 +117,21 @@
     },
     {
       "path": "mask_client.rs",
-      "reason": "The original AVX-512F masked scalar load qualifies by object generation on this host.",
+      "reason": "The original AVX-512F masked scalar load and fixed and allocated mask operands qualify by object generation on this host.",
       "required_lowir": [
         "operand u16 ",
         "group (k1:0)",
         "zext",
-        "vmovss"
+        "vmovss",
+        "kmovq k2, k1",
+        "kmovw k0, eax",
+        "group (k0:0)"
+      ],
+      "required_instructions": [
+        "\\bkmovq\\s+k2,k1\\b",
+        "\\bkmovw\\s+k[1-7],k[1-7]\\b",
+        "\\bkmovw\\s+k0,eax\\b",
+        "\\bkmovw\\s+k[1-7],eax\\b"
       ]
     },
     {

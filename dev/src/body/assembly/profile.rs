@@ -119,13 +119,11 @@ fn checked(
             continue;
         }
         let register = operand.register()?;
-        if profile == Some(Profile::Native) && matches!(register, Register::ExplicitMask(_)) {
-            continue;
-        }
         if !(profile.is_some()
             && matches!(
                 register,
                 Register::Explicit { .. }
+                    | Register::ExplicitMask(_)
                     | Register::Byte
                     | Register::Abcd
                     | Register::Ymm

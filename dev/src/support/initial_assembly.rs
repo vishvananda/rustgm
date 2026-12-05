@@ -141,6 +141,19 @@ pub fn fixed_register(base: u8, bytes: u8, xmm: bool) -> Result<(), &'static str
     }
 }
 
+/// The physical mask bank permits k0 exclusively as a discarded clobber.
+/// # Errors
+/// Refuses an invalid register number or a typed k0 operand.
+pub fn fixed_mask(number: u8, typed: bool) -> Result<(), &'static str> {
+    if number >= 8 {
+        return Err("source assembly fixed mask register is outside its bank");
+    }
+    if typed && number == 0 {
+        return Err("assembly register k0 can only be clobbered");
+    }
+    Ok(())
+}
+
 /// The current lexical position in a template under the original profile.
 #[derive(Clone, Copy, Default)]
 enum Lexeme {
