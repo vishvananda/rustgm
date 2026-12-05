@@ -6775,20 +6775,20 @@ ordinary proof opponents, charged-work observations and remaining boundaries.
 
 A `ymm_reg` operand types as rustc's x86 register table admits it: under
 `avx`, a 32- or 64-bit integer or float scalar or a genuine vector of 128 or
-256 supported lane bits, with the `x`, `y` and `z` modifiers. The initial
-assembly profile rejects it before native lowering and module-body export
-("inline assembly ymm_reg operand is outside the initial assembly profile"),
-so no imported body carries one. Explicit ymm registers stay rejected by name.
-See the [ymm operand checkpoint](docs/pa41-ymm-operands.md).
+256 supported lane bits, with the `x`, `y` and `z` modifiers. The extended
+native profile admits scalar and vector operands as well as fixed aliases.
+Version fourteen carries the supported vector snapshot operands.
 
 A `zmm_reg` operand types under `avx512f` as a 32- or 64-bit integer or float
 scalar or a genuine vector of 128, 256 or 512 supported lane bits, with the
 `x`, `y` and `z` modifiers. A `kreg` operand types under `avx512f` as an 8- or
 16-bit integer, and under `avx512bw` also as a 32- or 64-bit integer or
 pointer. It takes no modifier. Vector lane widths count `f16` lanes, as rustc's
-`VecF16` types do. The initial assembly profile rejects both classes before
-native lowering and module-body export, so no imported body carries one. See
-the [AVX-512 operand checkpoint](docs/pa41-avx512-operands.md).
+`VecF16` types do. `xmm16` and `ymm16` through `xmm31` and `ymm31` select
+the same physical registers and class as `zmm16` through `zmm31`. `k0` is
+clobber-only. Fixed vector and mask operands are part of the native profile.
+Version fourteen carries the supported generic AVX-512 vector and mask
+operands. See the [PA42 controls](pa42/tests/spec/asm-native/README.md).
 
 Target-feature policy reuses the two declaration/function owners as typed rows,
 retaining declared safety, exact contributing source attributes/input trees and

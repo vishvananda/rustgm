@@ -59,20 +59,67 @@ pub(crate) enum Register {
     Abcd,
     Byte,
     Xmm,
-    /// `ymm_reg`, which needs `avx`. Only typing admits it; the initial
-    /// assembly profile rejects it before lowering or export.
+    /// `ymm_reg`, which needs `avx`.
     Ymm,
-    /// `zmm_reg`, which needs `avx512f`. Only typing admits it; the initial
-    /// assembly profile rejects it before lowering or export.
+    /// `zmm_reg`, which needs `avx512f`.
     Zmm,
     /// `kreg`, an AVX-512 mask register, which needs `avx512f`, and
-    /// `avx512bw` for 32- and 64-bit operands. Only typing admits it.
+    /// `avx512bw` for 32- and 64-bit operands.
     Kreg,
+    ExplicitMask(u8),
     Explicit {
         base: u8,
         bytes: u8,
         xmm: bool,
     },
+}
+impl Register {
+    pub(crate) const fn class(self) -> Self {
+        match self {
+            Self::Explicit {
+                bytes: 16,
+                xmm: true,
+                ..
+            } => Self::Xmm,
+            Self::Explicit {
+                bytes: 32,
+                xmm: true,
+                ..
+            } => Self::Ymm,
+            Self::Explicit {
+                bytes: 64,
+                xmm: true,
+                ..
+            } => Self::Zmm,
+            Self::Explicit {
+                bytes: 1,
+                xmm: false,
+                ..
+            } => Self::Byte,
+            Self::Explicit { xmm: false, .. } => Self::General,
+            Self::ExplicitMask(_) => Self::Kreg,
+            _ => self,
+        }
+    }
+    pub(crate) const fn physical(self) -> Option<PhysicalRegister> {
+        match self {
+            Self::Explicit {
+                base, xmm: false, ..
+            } => Some(PhysicalRegister::General(base)),
+            Self::Explicit {
+                base, xmm: true, ..
+            } => Some(PhysicalRegister::Vector(base)),
+            Self::ExplicitMask(number) => Some(PhysicalRegister::Mask(number)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PhysicalRegister {
+    General(u8),
+    Vector(u8),
+    Mask(u8),
 }
 pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static str> {
     if !explicit {
@@ -102,16 +149,25 @@ pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static 
             });
         }
     }
-    if let Some(n) = name
-        .strip_prefix("xmm")
-        .and_then(|s| s.parse::<u8>().ok())
-        .filter(|&n| n < 16)
+    for (prefix, bytes) in [("xmm", 16), ("ymm", 32), ("zmm", 64)] {
+        if let Some(base) = name
+            .strip_prefix(prefix)
+            .and_then(register_number)
+            .filter(|&n| n < 32)
+        {
+            return Ok(Register::Explicit {
+                base,
+                bytes: if base < 16 { bytes } else { 64 },
+                xmm: true,
+            });
+        }
+    }
+    if let Some(number) = name
+        .strip_prefix('k')
+        .and_then(register_number)
+        .filter(|&n| n < 8)
     {
-        return Ok(Register::Explicit {
-            base: n,
-            bytes: 16,
-            xmm: true,
-        });
+        return Ok(Register::ExplicitMask(number));
     }
     if let Some(number) = name.strip_prefix('r') {
         let (number, bytes) = match number.as_bytes().last() {
@@ -131,4 +187,14 @@ pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static 
         }
     }
     Err("assembly explicit register is reserved or not implemented")
+}
+
+fn register_number(spelling: &str) -> Option<u8> {
+    if spelling.is_empty()
+        || (spelling.len() != 1 && spelling.starts_with('0'))
+        || !spelling.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    spelling.parse().ok()
 }

@@ -1,0 +1,19 @@
+{
+  "inputs": ["native.rs", "vector-alias-overlap.rs", "mask-zero-input.rs"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "diagnostics": [
+    {
+      "name": "overlapping-vector-aliases",
+      "input": "vector-alias-overlap.rs",
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly operands overlap the same explicit register"
+    },
+    {
+      "name": "mask-zero-as-input",
+      "input": "mask-zero-input.rs",
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly register k0 can only be clobbered"
+    }
+  ]
+}

@@ -21,7 +21,7 @@ pub(crate) const fn class(register: Register) -> Option<&'static str> {
     match register {
         Register::Abcd => Some(ABCD),
         Register::Byte => Some(BYTE),
-        Register::Explicit { .. } => Some(EXPLICIT),
+        Register::Explicit { .. } | Register::ExplicitMask(_) => Some(EXPLICIT),
         Register::Ymm => Some(YMM),
         Register::Zmm => Some(ZMM),
         Register::Kreg => Some(KREG),
@@ -112,7 +112,12 @@ fn checked(
             continue;
         }
         let register = operand.register()?;
-        if profile == Some(Profile::Native) && register == Register::Abcd {
+        if profile == Some(Profile::Native)
+            && matches!(
+                register,
+                Register::Abcd | Register::Explicit { xmm: true, .. } | Register::ExplicitMask(_)
+            )
+        {
             continue;
         }
         if !(profile.is_some()
@@ -164,7 +169,7 @@ fn checked(
 
 /// The register class's maximum vector payload width in bytes.
 pub(crate) const fn vector_bytes(register: Register) -> Option<u8> {
-    match register {
+    match register.class() {
         Register::Xmm => Some(16),
         Register::Ymm => Some(32),
         Register::Zmm => Some(64),

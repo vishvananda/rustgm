@@ -1,0 +1,15 @@
+{
+  "inputs": ["native.rs", "vector-alias-control.rs", "vector-alias-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "7.50 -2.50 7fc01234\n",
+  "observer": true,
+  "required_lowir": ["group (xmm3:0)", "group (xmm5:0)", "group (xmm16:0)", "group (k2:0)"],
+  "required_instructions": [
+    "\\baddss\\s+xmm3,",
+    "\\bvaddss\\s+xmm5,",
+    "\\bvpxord\\s+zmm16,",
+    "\\bkmovw\\s+k2,k1"
+  ]
+}

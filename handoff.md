@@ -100,6 +100,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Module-scope assembly emits checked constants and function and static
   references. The native control calls assembly-defined symbols from C and
   reaches a private Rust function through the module assembly's `sym` operand.
+  Fixed vector and mask registers preserve physical aliases. The native
+  control checks SSE and AVX scalar values and the exact bits of a floating
+  input bound to a general register. AVX-512 bindings pass object inspection.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms and further operand and register forms.
   PA42 grading is still planned.

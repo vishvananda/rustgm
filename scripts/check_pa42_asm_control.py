@@ -44,7 +44,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
                                            "register-control", "label-control", "unwind-control",
-                                           "naked-control", "module-control"),
+                                           "naked-control", "module-control", "vector-alias-control",
+                                           "vector-alias-errors"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)

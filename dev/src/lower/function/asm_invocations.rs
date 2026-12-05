@@ -8,10 +8,10 @@ use crate::{
     lower::context::Representation,
     lowir::{
         asm::{self as lowir, Draft, FixedRegister, Gpr, Kind, Memory, Output, Wide},
-        program::{Operand, Value},
+        program::{MemorySpan, Operand, Value},
         vocabulary::{Convert, Type},
     },
-    syntax::assembly::{self as syntax, Register},
+    syntax::assembly::{self as syntax, PhysicalRegister, Register},
     types::{Kind as TypeKind, Primitive, Store},
 };
 
@@ -72,7 +72,7 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly operand range is invalid")?;
         let mut draft = self.context.output.assembly()?;
         for (kind, fixed, input, output, late) in bindings {
-            draft.bind(kind, fixed.map(FixedRegister::General), input, output, late)?;
+            draft.bind(kind, fixed, input, output, late)?;
         }
         let mut options = instruction.options;
         let selector = if operands
@@ -121,7 +121,7 @@ impl Lower<'_, '_, '_> {
         id: u32,
         ordinal: u32,
         operand: &assembly::Operand,
-    ) -> Result<(Kind, Option<Gpr>), &'static str> {
+    ) -> Result<(Kind, Option<FixedRegister>), &'static str> {
         let register = match operand.class {
             OperandClass::Immediate => {
                 self.assembly_immediate(operand)?;
@@ -159,44 +159,28 @@ impl Lower<'_, '_, '_> {
             }
             OperandClass::Register(register) => register,
         };
-        let fixed = match register {
-            Register::Explicit {
-                base, xmm: false, ..
-            } => Some(Gpr::from_base(base)?),
-            _ => None,
+        let fixed = match register.physical() {
+            Some(PhysicalRegister::General(base)) => {
+                Some(FixedRegister::General(Gpr::from_base(base)?))
+            }
+            Some(PhysicalRegister::Vector(base)) => Some(FixedRegister::Vector(base)),
+            Some(PhysicalRegister::Mask(number)) => Some(FixedRegister::Mask(number)),
+            None => None,
         };
         let Some(ty) = operand.ty else {
             return Ok((discarded_kind(register)?, fixed));
         };
         let kind = self.assembly_kind(register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
-            let value = match kind {
-                Kind::Pointer | Kind::Integer(_) | Kind::Abcd(_) | Kind::VectorScalar(_) => {
-                    self.value(input)?.runtime()?
-                }
-                Kind::Mask(native) => {
-                    let value = self.value(input)?.runtime()?;
-                    if value.ty == native {
-                        value
-                    } else {
-                        self.builder.convert(Convert::Zext, native, value)?
-                    }
-                }
-                Kind::Vector | Kind::WideVector(_) => {
-                    let Selected::Object(snapshot) = self.value(input)? else {
-                        return Err("assembly vector input lacks its snapshot storage");
-                    };
-                    self.pointer(snapshot)?
-                }
-                Kind::Immediate | Kind::Symbol | Kind::Label | Kind::ExitTag => {
-                    return Err("expected an assembly register");
-                }
-            };
+            let value = self.assembly_input(input, kind)?;
             self.arguments.push(value);
         }
         if operand.output.is_some() {
             let slot = match self.context.representation(ty)? {
-                Representation::Scalar(native) => self.builder.slot(native)?,
+                Representation::Scalar(native) => self.builder.slot(match kind {
+                    Kind::Integer(word) | Kind::Abcd(word) | Kind::Mask(word) => word,
+                    _ => native,
+                })?,
                 Representation::Object(span) if kind.is_vector() => {
                     self.builder.object_slot(span)?
                 }
@@ -212,6 +196,36 @@ impl Lower<'_, '_, '_> {
         }
         Ok((kind, fixed))
     }
+    fn assembly_input(
+        &mut self,
+        input: crate::body::ir::ValueId,
+        kind: Kind,
+    ) -> Result<Value, &'static str> {
+        let selected = self.value(input)?;
+        match kind {
+            Kind::Integer(native) | Kind::Abcd(native) => {
+                self.register_word(selected.runtime()?, native)
+            }
+            Kind::Pointer | Kind::VectorScalar(_) => selected.runtime(),
+            Kind::Mask(native) => {
+                let value = selected.runtime()?;
+                if value.ty.bits() == native.bits() {
+                    self.register_word(value, native)
+                } else {
+                    self.builder.convert(Convert::Zext, native, value)
+                }
+            }
+            Kind::Vector | Kind::WideVector(_) => {
+                let Selected::Object(snapshot) = selected else {
+                    return Err("assembly vector input lacks its snapshot storage");
+                };
+                self.pointer(snapshot)
+            }
+            Kind::Immediate | Kind::Symbol | Kind::Label | Kind::ExitTag => {
+                Err("expected an assembly register")
+            }
+        }
+    }
     fn assembly_immediate(&mut self, operand: &assembly::Operand) -> Result<(), &'static str> {
         let input = operand
             .input
@@ -226,15 +240,32 @@ impl Lower<'_, '_, '_> {
         self.arguments.push(self.builder.integer(Type::I128, bits)?);
         Ok(())
     }
+    fn register_word(&mut self, value: Value, native: Type) -> Result<Value, &'static str> {
+        if value.ty == native {
+            return Ok(value);
+        }
+        // Crossing a scalar register bank preserves the bits through an owned snapshot.
+        let align = native.bits() / 8;
+        let slot = self.builder.object_slot(MemorySpan {
+            bytes: u64::from(align),
+            align,
+        })?;
+        let address = Operand::Slot(slot);
+        self.builder.store(value, address)?;
+        self.builder.load(native, address)
+    }
     fn assembly_kind(
         &mut self,
         register: Register,
         ty: crate::types::TypeId,
         output: bool,
     ) -> Result<Kind, &'static str> {
-        if register == Register::Kreg {
-            if output {
-                return Err(OUTPUT);
+        if register.class() == Register::Kreg {
+            if matches!(
+                self.context.types.kind(ty),
+                Some(TypeKind::Pointer { .. } | TypeKind::Function { .. })
+            ) {
+                return Ok(Kind::Mask(Type::I64));
             }
             let Some(TypeKind::Primitive(primitive)) = self.context.types.kind(ty) else {
                 return Err(KREG);
@@ -266,6 +297,18 @@ impl Lower<'_, '_, '_> {
             };
         }
         match self.context.representation(ty)? {
+            Representation::Scalar(float @ (Type::F32 | Type::F64)) => {
+                let native = if float == Type::F32 {
+                    Type::U32
+                } else {
+                    Type::I64
+                };
+                Ok(if register == Register::Abcd {
+                    Kind::Abcd(native)
+                } else {
+                    Kind::Integer(native)
+                })
+            }
             Representation::Scalar(
                 native @ (Type::I8
                 | Type::U8
@@ -356,15 +399,16 @@ fn abi_clobbers(
     if options & syntax::CLOBBER_ABIS == 0 || options & syntax::NORETURN != 0 {
         return Ok(());
     }
-    let (mut general, mut vector) = (0_u16, 0_u32);
+    let (mut general, mut vector, mut masks) = (0_u16, 0_u32, 0_u8);
     for operand in operands {
         if (operand.discarded_output || operand.output.is_some())
-            && let OperandClass::Register(Register::Explicit { base, xmm, .. }) = operand.class
+            && let OperandClass::Register(register) = operand.class
         {
-            if xmm {
-                vector |= 1 << base;
-            } else {
-                general |= 1 << base;
+            match register.physical() {
+                Some(PhysicalRegister::General(base)) => general |= 1 << base,
+                Some(PhysicalRegister::Vector(base)) => vector |= 1 << base,
+                Some(PhysicalRegister::Mask(number)) => masks |= 1 << number,
+                None => {}
             }
         }
     }
@@ -395,13 +439,15 @@ fn abi_clobbers(
         }
     }
     for number in 0..8 {
-        draft.bind(
-            Kind::Mask(Type::U16),
-            Some(FixedRegister::Mask(number)),
-            false,
-            Output::Discard,
-            true,
-        )?;
+        if masks & (1 << number) == 0 {
+            draft.bind(
+                Kind::Mask(Type::U16),
+                Some(FixedRegister::Mask(number)),
+                false,
+                Output::Discard,
+                true,
+            )?;
+        }
     }
     Ok(())
 }
@@ -430,10 +476,25 @@ fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
             ..
         } => Kind::Integer(Type::I64),
         Register::Abcd => Kind::Abcd(Type::I64),
-        Register::Xmm => Kind::Vector,
-        Register::Ymm => Kind::WideVector(Wide::Ymm),
-        Register::Zmm => Kind::WideVector(Wide::Zmm),
-        Register::Kreg => Kind::Mask(Type::U16),
+        Register::Xmm
+        | Register::Explicit {
+            bytes: 16,
+            xmm: true,
+            ..
+        } => Kind::Vector,
+        Register::Ymm
+        | Register::Explicit {
+            bytes: 32,
+            xmm: true,
+            ..
+        } => Kind::WideVector(Wide::Ymm),
+        Register::Zmm
+        | Register::Explicit {
+            bytes: 64,
+            xmm: true,
+            ..
+        } => Kind::WideVector(Wide::Zmm),
+        Register::Kreg | Register::ExplicitMask(_) => Kind::Mask(Type::U16),
         Register::Explicit { .. } => {
             return Err(crate::support::initial_assembly::EXPLICIT);
         }
@@ -496,7 +557,11 @@ fn default_view(register: Register, ty: Option<crate::types::TypeId>, types: &St
             if matches!(
                 ty.and_then(|ty| types.kind(ty)),
                 Some(TypeKind::Primitive(
-                    Primitive::I16 | Primitive::U16 | Primitive::I32 | Primitive::U32
+                    Primitive::I16
+                        | Primitive::U16
+                        | Primitive::I32
+                        | Primitive::U32
+                        | Primitive::F32
                 ))
             ) =>
         {

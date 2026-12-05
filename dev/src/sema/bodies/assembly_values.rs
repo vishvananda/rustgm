@@ -2,7 +2,7 @@
 use super::{Checker, DefKind, Error, Kind, NodeId, Target, TermId, Type, TypeId, Work};
 use crate::{
     sema::target_features::FeatureSet,
-    syntax::assembly::{self, Direction, Register},
+    syntax::assembly::{self, Direction, PhysicalRegister, Register},
     types::{Primitive, aggregate::SimdShape},
 };
 const INCOMPATIBLE: &str = "assembly operand type is incompatible with register class";
@@ -166,7 +166,7 @@ impl Checker<'_> {
         self.report
             .prepare_assembly(self.key(node), count, count.saturating_mul(256))?;
         let available = self.assembly_features(node)?;
-        let mut explicit: Vec<(u8, bool, bool, bool, bool)> = Vec::with_capacity(count);
+        let mut explicit: Vec<(PhysicalRegister, bool, bool, bool)> = Vec::with_capacity(count);
         let mut classes = Vec::with_capacity(count);
         let unit = self.report.package.unit(self.state.file);
         for &arg in unit.configured.ast.list(args) {
@@ -206,27 +206,12 @@ impl Checker<'_> {
             let class = unit
                 .assembly_register(register)
                 .map_err(|e| self.error(arg, e.message))?;
-            if matches!(class, Register::Xmm | Register::Explicit { xmm: true, .. })
-                && !available.supports_xmm()
-            {
-                return Err(self.error(
-                    arg,
-                    "assembly register class requires the sse target feature",
-                ));
+            let bank = class.class();
+            let physical = class.physical();
+            if physical.is_none() || input.is_some() || output.is_some() {
+                self.check_assembly_bank(arg, bank, physical, available)?;
             }
-            if class == Register::Ymm && !available.supports_ymm() {
-                return Err(self.error(
-                    arg,
-                    "assembly register class requires the avx target feature",
-                ));
-            }
-            if matches!(class, Register::Zmm | Register::Kreg) && !available.supports_zmm() {
-                return Err(self.error(
-                    arg,
-                    "assembly register class requires the avx512f target feature",
-                ));
-            }
-            if let Register::Explicit { base, xmm, .. } = class {
+            if let Some(physical) = physical {
                 let late = matches!(direction, Direction::LateOut | Direction::InLateOut);
                 let reads = input.is_some();
                 let writes = output.is_some()
@@ -237,9 +222,8 @@ impl Checker<'_> {
                             | Direction::InOut
                             | Direction::InLateOut
                     );
-                if explicit.iter().any(|&(b, x, r, w, l)| {
-                    b == base
-                        && x == xmm
+                if explicit.iter().any(|&(register, r, w, l)| {
+                    register == physical
                         && ((reads && r)
                             || (writes && w)
                             || (reads && w && !l)
@@ -249,14 +233,38 @@ impl Checker<'_> {
                         self.error(arg, "assembly operands overlap the same explicit register")
                     );
                 }
-                explicit.push((base, xmm, reads, writes, late));
+                explicit.push((physical, reads, writes, late));
             }
             for operand in [input, output].into_iter().flatten() {
-                self.assembly_type(operand, class, available)?;
+                self.assembly_type(operand, bank, available)?;
             }
-            classes.push(Some(class));
+            classes.push(Some(bank));
         }
         self.assembly_modifiers(args, &classes)
+    }
+    fn check_assembly_bank(
+        &self,
+        node: NodeId,
+        bank: Register,
+        physical: Option<PhysicalRegister>,
+        available: FeatureSet,
+    ) -> Result<(), Error> {
+        if physical == Some(PhysicalRegister::Mask(0)) {
+            return Err(self.error(node, "assembly register k0 can only be clobbered"));
+        }
+        let missing = match bank {
+            Register::Xmm if !available.supports_xmm() => Some("sse"),
+            Register::Ymm if !available.supports_ymm() => Some("avx"),
+            Register::Zmm | Register::Kreg if !available.supports_zmm() => Some("avx512f"),
+            _ => None,
+        };
+        if let Some(name) = missing {
+            return Err(self.error(
+                node,
+                format!("assembly register class requires the {name} target feature"),
+            ));
+        }
+        Ok(())
     }
     fn assembly_nonregister(&self, operand: NodeId, direction: Direction) -> Result<(), Error> {
         let ty = self.facts.types.kind(self.ty(operand)?);
@@ -322,7 +330,8 @@ impl Checker<'_> {
                             b"lxer".contains(&modifier)
                         }
                         Some(Register::Abcd) => b"lhxer".contains(&modifier),
-                        Some(Register::Byte | Register::Kreg) | None => false,
+                        Some(Register::Byte | Register::Kreg | Register::ExplicitMask(_))
+                        | None => false,
                         Some(
                             Register::Xmm
                             | Register::Ymm
@@ -404,14 +413,16 @@ impl Checker<'_> {
             | Register::Ymm
             | Register::Zmm
             | Register::Explicit { xmm: true, .. } => matches!(bytes, 4 | 8) || vector,
-            Register::Kreg if float || vector => false,
-            Register::Kreg if matches!(bytes, 4 | 8) && !available.supports_wide_masks() => {
+            Register::Kreg | Register::ExplicitMask(_) if float || vector => false,
+            Register::Kreg | Register::ExplicitMask(_)
+                if matches!(bytes, 4 | 8) && !available.supports_wide_masks() =>
+            {
                 return Err(self.error(
                     node,
                     "assembly kreg operand of 32 or 64 bits requires the avx512bw target feature",
                 ));
             }
-            Register::Kreg => true,
+            Register::Kreg | Register::ExplicitMask(_) => true,
         };
         if valid {
             Ok(())

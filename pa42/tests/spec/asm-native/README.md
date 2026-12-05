@@ -147,6 +147,13 @@ through its default 64-bit view. It also checks a scalar `f32` tied input
 in the SSE bank. The C observer checks the register results and the object
 checks the selected aliases and the scalar SSE instruction.
 
+`vector-alias-control.json` additionally binds scalar inputs and outputs
+to `xmm3` and `ymm5` and observes exact floating-point bits in a general
+register. It inspects the object code for an upper vector register and a
+pair of fixed mask registers. The observer calls only the SSE and AVX
+functions. `vector-alias-errors.json` checks conflicting upper vector
+aliases and the clobber-only rule for `k0` against pinned Rust.
+
 ## Local assembly labels
 
 `label-control.json` declares two jump destinations and ordinary fallthrough,
