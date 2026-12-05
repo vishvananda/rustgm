@@ -33,6 +33,16 @@ extern "C" fn obs_const_value() -> u32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_symbol() -> u64 {
+    base::templated_symbol::<u8>()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_static_value() -> u32 {
+    base::static_value::<u8>()
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

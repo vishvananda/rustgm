@@ -39,6 +39,9 @@ static void discarded_writes(void) {
 }
 uint32_t obs_raw(uint32_t value);
 uint32_t obs_const_value(void);
+uint64_t obs_symbol(void);
+uint32_t obs_static_value(void);
+void rg_source_asm_target(void);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -49,6 +52,7 @@ int main(void) {
     discarded_writes();
     printf("%" PRIu32 "\n", obs_raw(41));
     printf("%" PRIu32 "\n", obs_const_value());
+    printf("%d %" PRIu32 "\n", obs_symbol() == (uintptr_t)&rg_source_asm_target, obs_static_value());
     fflush(stdout);
     obs_stop();
     return 99;

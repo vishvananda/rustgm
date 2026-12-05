@@ -44,58 +44,7 @@ pub(in crate::lower) fn visit_assembly_admission(
         let result = if stage.declaration_policies() {
             use assembly::profile::{Profile, flags};
             flags(data, instruction, Profile::Transport, |operand| {
-                if operand.discarded_output && operand.input.is_none() {
-                    return Err(OUTPUT);
-                }
-                let ty = operand.ty.ok_or("source assembly operand lost its type")?;
-                if operand.class == OperandClass::Immediate {
-                    if matches!(facts.types.kind(ty), Some(Kind::Primitive(p)) if p.integer().is_some())
-                        && operand
-                            .input
-                            .and_then(|id| body.values.get(id.0 as usize))
-                            .is_some_and(|value| {
-                                matches!(
-                                    value.kind,
-                                    ir::Rvalue::Scalar(_)
-                                        | ir::Rvalue::InlineConstant(_)
-                                        | ir::Rvalue::InlineInstance(_)
-                                )
-                            })
-                    {
-                        return Ok(());
-                    }
-                    return Err(
-                        "source assembly const operand requires an actual integer constant",
-                    );
-                }
-                let register = operand.register()?;
-                if let Some(place) = operand.output
-                    && body.place_type(place) != Some(ty)
-                {
-                    return Err("assembly tied conversions are outside this source profile");
-                }
-                let integer = match facts.types.kind(ty) {
-                    Some(Kind::Primitive(primitive)) => {
-                        assembly::profile::register_integer_bytes(register, primitive)
-                    }
-                    _ => None,
-                };
-                match register {
-                    Register::General | Register::Byte if integer.is_some() => Ok(()),
-                    Register::Explicit { base, bytes, xmm } => {
-                        crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
-                        if integer == Some(bytes) {
-                            Ok(())
-                        } else {
-                            Err("assembly fixed register width differs from its integer operand")
-                        }
-                    }
-                    Register::Xmm | Register::Ymm | Register::Zmm => {
-                        input_type(facts, register, ty)
-                    }
-                    _ if operand.output.is_some() => Err(OUTPUT),
-                    _ => input_type(facts, register, ty),
-                }
+                transport_operand(facts, body, operand)
             })
         } else {
             assembly::profile::admit(data, instruction, |register, input| {
@@ -109,6 +58,77 @@ pub(in crate::lower) fn visit_assembly_admission(
         observe(stage, instruction, result)?;
     }
     Ok(())
+}
+fn transport_operand(
+    facts: &Declarations,
+    body: &Body,
+    operand: &assembly::Operand,
+) -> Result<(), &'static str> {
+    if operand.discarded_output && operand.input.is_none() {
+        return Err(OUTPUT);
+    }
+    let ty = operand.ty.ok_or("source assembly operand lost its type")?;
+    let kind = facts.types.kind(ty);
+    let input = || operand.input.and_then(|id| body.values.get(id.0 as usize));
+    let register = match operand.class {
+        OperandClass::Register(register) => register,
+        OperandClass::Immediate => {
+            if matches!(kind, Some(Kind::Primitive(p)) if p.integer().is_some())
+                && input().is_some_and(|value| {
+                    matches!(
+                        value.kind,
+                        ir::Rvalue::Scalar(_)
+                            | ir::Rvalue::InlineConstant(_)
+                            | ir::Rvalue::InlineInstance(_)
+                    )
+                })
+            {
+                return Ok(());
+            }
+            return Err("source assembly const operand requires an actual integer constant");
+        }
+        OperandClass::FunctionSymbol => {
+            if let (Some(Kind::FunctionItem { item, .. }), Some(value)) = (kind, input())
+                && matches!(value.kind, ir::Rvalue::Function(definition) if definition.0 == item.0)
+            {
+                return Ok(());
+            }
+            return Err("source assembly sym operand requires its actual function item");
+        }
+        OperandClass::StaticSymbol(definition) => {
+            if operand.input.is_none() && body.place_type(ir::Place::Static(definition)) == Some(ty)
+            {
+                return Ok(());
+            }
+            return Err("source assembly sym operand requires its actual static allocation");
+        }
+        OperandClass::Label => return operand.register().map(|_| ()),
+    };
+    if let Some(place) = operand.output
+        && body.place_type(place) != Some(ty)
+    {
+        return Err("assembly tied conversions are outside this source profile");
+    }
+    let integer = match kind {
+        Some(Kind::Primitive(primitive)) => {
+            assembly::profile::register_integer_bytes(register, primitive)
+        }
+        _ => None,
+    };
+    match register {
+        Register::General | Register::Byte if integer.is_some() => Ok(()),
+        Register::Explicit { base, bytes, xmm } => {
+            crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
+            if integer == Some(bytes) {
+                Ok(())
+            } else {
+                Err("assembly fixed register width differs from its integer operand")
+            }
+        }
+        Register::Xmm | Register::Ymm | Register::Zmm => input_type(facts, register, ty),
+        _ if operand.output.is_some() => Err(OUTPUT),
+        _ => input_type(facts, register, ty),
+    }
 }
 fn text_bytes(data: &assembly::Payload) -> usize {
     data.templates
@@ -241,10 +261,13 @@ fn operand_row(
     context: Context,
     operand: &assembly::Operand,
 ) -> Result<s::AssemblyOperand, &'static str> {
-    let class = if operand.class == OperandClass::Immediate {
-        s::AssemblyClass::Immediate
-    } else {
-        match operand.register()? {
+    let class = match operand.class {
+        OperandClass::Immediate => s::AssemblyClass::Immediate,
+        OperandClass::FunctionSymbol => s::AssemblyClass::FunctionSymbol,
+        OperandClass::StaticSymbol(definition) => {
+            s::AssemblyClass::StaticSymbol(stage.static_declaration(definition)?)
+        }
+        _ => match operand.register()? {
             Register::General => s::AssemblyClass::General,
             Register::Byte => s::AssemblyClass::Byte,
             Register::Xmm => s::AssemblyClass::Vector,
@@ -258,7 +281,7 @@ fn operand_row(
                 return Err(crate::support::initial_assembly::EXPLICIT);
             }
             Register::Abcd => return Err(ABCD),
-        }
+        },
     };
     let ty = operand.ty.ok_or("source assembly operand lost its type")?;
     stage.prepare_type_arena(facts, ty)?;

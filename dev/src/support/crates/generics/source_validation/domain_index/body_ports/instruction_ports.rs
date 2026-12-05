@@ -122,7 +122,10 @@ impl DomainIndex<'_, '_> {
                 return Err(profile::OUTPUT);
             }
             let place = operand.output.place();
-            if operand.input.is_none() && place.is_none() {
+            if operand.input.is_none()
+                && place.is_none()
+                && !matches!(operand.class, s::AssemblyClass::StaticSymbol(_))
+            {
                 return Err("source assembly operand has neither input nor output");
             }
             if let Some(input) = operand.input {
@@ -146,6 +149,11 @@ impl DomainIndex<'_, '_> {
                         "source assembly const operand requires an actual integer constant",
                     );
                 }
+                if operand.class == s::AssemblyClass::FunctionSymbol
+                    && !matches!(value.kind, s::ValueKind::Function(_))
+                {
+                    return Err("source assembly sym operand requires its actual function item");
+                }
             }
             if operand.late && !operand.output.writes() {
                 return Err("source assembly input cannot be late");
@@ -162,7 +170,7 @@ impl DomainIndex<'_, '_> {
                     return Err("assembly output type differs from retained place");
                 }
             }
-            self.class(operand)?;
+            self.class(operand, work)?;
             fixed_alias(operand, &mut fixed)?;
         }
         if inputs.next().is_some() {
@@ -237,19 +245,14 @@ impl DomainIndex<'_, '_> {
     }
     /// A `reg` input is a raw pointer to a sized pointee; an `xmm_reg` input
     /// is a nominal the consumer's lowering proves a 128-bit vector.
-    fn class(&self, operand: &s::AssemblyOperand) -> Result<(), &'static str> {
+    fn class(&self, operand: &s::AssemblyOperand, work: &mut Work) -> Result<(), &'static str> {
         let types = &self.headers.rows().types;
         let ty = |reference: g::TypeRef| types.get(reference.0 as usize);
         match operand.class {
-            s::AssemblyClass::Immediate => {
-                if let Some(s::Type::Scalar(scalar)) = ty(operand.ty)
-                    && scalar.is_integer()
-                    && !operand.output.writes()
-                {
-                    Ok(())
-                } else {
-                    Err("source assembly const operand requires an actual integer constant")
-                }
+            s::AssemblyClass::Immediate
+            | s::AssemblyClass::FunctionSymbol
+            | s::AssemblyClass::StaticSymbol(_) => {
+                self.nonregister_class(operand, ty(operand.ty), work)
             }
             s::AssemblyClass::General => match ty(operand.ty) {
                 Some(s::Type::Scalar(
@@ -335,6 +338,40 @@ impl DomainIndex<'_, '_> {
                 }
                 fixed_integer(base, bytes, xmm, ty(operand.ty))
             }
+        }
+    }
+    fn nonregister_class(
+        &self,
+        operand: &s::AssemblyOperand,
+        ty: Option<&s::Type>,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        let has_output = operand.output.writes();
+        match operand.class {
+            s::AssemblyClass::Immediate
+                if !has_output
+                    && matches!(ty, Some(s::Type::Scalar(scalar)) if scalar.is_integer()) =>
+            {
+                Ok(())
+            }
+            s::AssemblyClass::Immediate => {
+                Err("source assembly const operand requires an actual integer constant")
+            }
+            s::AssemblyClass::FunctionSymbol
+                if !has_output
+                    && operand.input.is_some()
+                    && matches!(ty, Some(s::Type::FunctionItem(_))) =>
+            {
+                Ok(())
+            }
+            s::AssemblyClass::StaticSymbol(declaration)
+                if !has_output
+                    && operand.input.is_none()
+                    && self.headers.static_header(declaration, work)?.ty == operand.ty =>
+            {
+                Ok(())
+            }
+            _ => Err("source assembly sym operand changed its actual symbol identity or type"),
         }
     }
 }

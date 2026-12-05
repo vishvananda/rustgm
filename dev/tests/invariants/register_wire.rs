@@ -131,6 +131,18 @@ fn forged_store_columns_reject_by_profile_text_at_decode() -> Result {
         (6, None, "unknown source assembly register class"),
         (7, None, "unknown source assembly register class"),
         (8, Some(s::AssemblyClass::Immediate), profile::CONST_OPERAND),
+        (
+            9,
+            Some(s::AssemblyClass::FunctionSymbol),
+            profile::SYM_OPERAND,
+        ),
+        (
+            10,
+            Some(s::AssemblyClass::StaticSymbol(
+                crates::owner_catalog::DeclarationRef(0),
+            )),
+            profile::SYM_OPERAND,
+        ),
     ] {
         let mut bytes = honest.clone();
         bytes[at] = tag;

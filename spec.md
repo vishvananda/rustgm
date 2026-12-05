@@ -8806,6 +8806,9 @@ placement before reconstructing the body.
 The immediate operand class carries a typed integer literal or an authenticated
 inline constant. The consumer evaluates the constant under the selected
 arguments before emitting the assembly immediate.
+The function `sym` class carries the actual function item. The static `sym`
+class carries the declaration identity of a supported static and its checked
+type. The consumer resolves both relocations against those original symbols.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

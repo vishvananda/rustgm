@@ -111,12 +111,20 @@ fn operand_write(
         s::AssemblyClass::Kreg => 7,
         s::AssemblyClass::Immediate if policies => 8,
         s::AssemblyClass::Immediate => return Err(profile::CONST_OPERAND),
+        s::AssemblyClass::FunctionSymbol if policies => 9,
+        s::AssemblyClass::StaticSymbol(_) if policies => 10,
+        s::AssemblyClass::FunctionSymbol | s::AssemblyClass::StaticSymbol(_) => {
+            return Err(profile::SYM_OPERAND);
+        }
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
         out.u8(base)?;
         out.u8(bytes)?;
         out.u8(u8::from(xmm))?;
+    }
+    if let s::AssemblyClass::StaticSymbol(declaration) = row.class {
+        id(out, declaration.0)?;
     }
     option(out, row.input)?;
     match row.output {
@@ -149,6 +157,11 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         7 if read.profile.declaration_policies() => s::AssemblyClass::Kreg,
         8 if read.profile.declaration_policies() => s::AssemblyClass::Immediate,
         8 => return Err(profile::CONST_OPERAND),
+        9 if read.profile.declaration_policies() => s::AssemblyClass::FunctionSymbol,
+        10 if read.profile.declaration_policies() => {
+            s::AssemblyClass::StaticSymbol(crates::owner_catalog::DeclarationRef(read.id()?))
+        }
+        9 | 10 => return Err(profile::SYM_OPERAND),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;

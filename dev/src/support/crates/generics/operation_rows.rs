@@ -649,6 +649,8 @@ pub enum AssemblyClass {
     Zmm,
     Kreg,
     Immediate,
+    FunctionSymbol,
+    StaticSymbol(DeclarationRef),
     Explicit { base: u8, bytes: u8, xmm: bool },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

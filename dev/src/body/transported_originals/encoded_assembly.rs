@@ -129,21 +129,25 @@ fn operand(
     row: &s::AssemblyOperand,
     steps: &mut usize,
 ) -> Result<Operand, &'static str> {
-    let register = match row.class {
-        s::AssemblyClass::Immediate => None,
-        s::AssemblyClass::General => Some(Register::General),
-        s::AssemblyClass::Vector => Some(Register::Xmm),
-        s::AssemblyClass::Ymm => Some(Register::Ymm),
-        s::AssemblyClass::Zmm => Some(Register::Zmm),
-        s::AssemblyClass::Kreg => Some(Register::Kreg),
+    let class = match row.class {
+        s::AssemblyClass::Immediate => OperandClass::Immediate,
+        s::AssemblyClass::FunctionSymbol => OperandClass::FunctionSymbol,
+        s::AssemblyClass::StaticSymbol(declaration) => {
+            OperandClass::StaticSymbol(view.declaration(declaration, steps)?)
+        }
+        s::AssemblyClass::General => OperandClass::Register(Register::General),
+        s::AssemblyClass::Vector => OperandClass::Register(Register::Xmm),
+        s::AssemblyClass::Ymm => OperandClass::Register(Register::Ymm),
+        s::AssemblyClass::Zmm => OperandClass::Register(Register::Zmm),
+        s::AssemblyClass::Kreg => OperandClass::Register(Register::Kreg),
         s::AssemblyClass::Abcd => return Err(ABCD),
-        s::AssemblyClass::Byte => Some(Register::Byte),
+        s::AssemblyClass::Byte => OperandClass::Register(Register::Byte),
         s::AssemblyClass::Explicit { base, bytes, xmm } => {
-            Some(Register::Explicit { base, bytes, xmm })
+            OperandClass::Register(Register::Explicit { base, bytes, xmm })
         }
     };
     Ok(Operand {
-        class: register.map_or(OperandClass::Immediate, OperandClass::Register),
+        class,
         input: row.input.map(ValueId),
         output: row
             .output
@@ -263,10 +267,9 @@ pub(super) fn check(
     work.charge(data.operands.len())?;
     let mut available = None;
     for operand in &data.operands {
-        if operand.class == OperandClass::Immediate {
+        let OperandClass::Register(register) = operand.class else {
             continue;
-        }
-        let register = operand.register()?;
+        };
         if !matches!(
             register,
             Register::Xmm | Register::Ymm | Register::Zmm | Register::Kreg

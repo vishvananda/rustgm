@@ -88,6 +88,8 @@ The v14 client also executes a raw template with literal braces and exits
 through a `noreturn` system call after flushing the observer's output.
 A const-generic operand crosses the same artifact and becomes the observed
 native immediate in the fresh client.
+The C observer also compares a transported `sym` function address with the
+provider symbol and checks a load through a transported immutable-static `sym`.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.
