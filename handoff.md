@@ -133,7 +133,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   transport for the new assembly forms and further operand and register forms.
   The draft manifest checks the original stdarch packed float add, subtract
   and multiply bodies, wrapping integer arithmetic, constant evaluation and
-  a 256-bit result passed by address. The locked backend's C ABI object
+  a 256-bit result passed by address. It also checks all six lane comparisons,
+  NaN and signed-zero behavior, signed and unsigned integer ordering, and
+  constant masks. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.

@@ -94,6 +94,12 @@ impl Copy for i32 {}
 #[repr(simd)]
 pub struct Wide([u64; 4]);
 
+#[repr(simd)]
+pub struct Doubles([f64; 2]);
+
+#[repr(simd)]
+pub struct DoubleWords([i64; 2]);
+
 impl Clone for u64 {
     fn clone(&self) -> Self { *self }
 }
@@ -111,6 +117,30 @@ pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_eq<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ne<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_lt<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_le<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_gt<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ge<T, U>(x: T, y: T) -> U;
 
 // Original stdarch SSE arithmetic bodies.
 #[inline]
@@ -168,6 +198,36 @@ pub extern "C" fn rg_const_floats() -> __m128 { CONSTANT_FLOATS }
 pub unsafe extern "C" fn rg_wide_sums(out: *mut Wide, a: *const Wide, b: *const Wide) {
     unsafe { *out = simd_add(*a, *b) }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_float_masks(a: __m128, b: __m128, out: *mut [Words; 6]) {
+    unsafe {
+        *out = [simd_eq(a, b), simd_ne(a, b), simd_lt(a, b),
+                simd_le(a, b), simd_gt(a, b), simd_ge(a, b)];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_double_mask(a: Doubles, b: Doubles) -> DoubleWords {
+    unsafe { simd_le(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_signed_mask(a: Words, b: Words) -> Words {
+    unsafe { simd_lt(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_unsigned_mask(out: *mut Wide, a: *const Wide, b: *const Wide) {
+    unsafe { *out = simd_gt(*a, *b) }
+}
+
+const CONSTANT_MASK: Words = unsafe {
+    simd_ne(__m128([1.0, 0.0, 4.0, 6.0]), __m128([0.0, 0.0, 4.0, 7.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_mask() -> Words { CONSTANT_MASK }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

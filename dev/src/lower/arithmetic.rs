@@ -26,6 +26,22 @@ pub(super) struct Arithmetic<'a> {
 #[cfg(test)]
 const _: [(); 24] = [(); size_of::<Arithmetic<'static>>()];
 
+pub(super) const fn comparison(operator: Punctuation, ordered: bool) -> Option<Predicate> {
+    Some(match (operator, ordered) {
+        (Punctuation::EqualEqual, _) => Predicate::Eq,
+        (Punctuation::BangEqual, _) => Predicate::Ne,
+        (Punctuation::Less, true) => Predicate::Lt,
+        (Punctuation::Less, false) => Predicate::Ult,
+        (Punctuation::LessEqual, true) => Predicate::Le,
+        (Punctuation::LessEqual, false) => Predicate::Ule,
+        (Punctuation::Greater, true) => Predicate::Gt,
+        (Punctuation::Greater, false) => Predicate::Ugt,
+        (Punctuation::GreaterEqual, true) => Predicate::Ge,
+        (Punctuation::GreaterEqual, false) => Predicate::Uge,
+        _ => return None,
+    })
+}
+
 pub(super) fn abort_guard(
     builder: &mut Builder,
     panic: &mut Option<BlockId>,
@@ -97,32 +113,7 @@ impl Arithmetic<'_> {
         }
         let signed = primitive.integer().is_some_and(|(signed, _)| signed);
         let ordered = signed || primitive.is_float();
-        let predicate = match operator {
-            Punctuation::EqualEqual => Some(Predicate::Eq),
-            Punctuation::BangEqual => Some(Predicate::Ne),
-            Punctuation::Less => Some(if ordered {
-                Predicate::Lt
-            } else {
-                Predicate::Ult
-            }),
-            Punctuation::LessEqual => Some(if ordered {
-                Predicate::Le
-            } else {
-                Predicate::Ule
-            }),
-            Punctuation::Greater => Some(if ordered {
-                Predicate::Gt
-            } else {
-                Predicate::Ugt
-            }),
-            Punctuation::GreaterEqual => Some(if ordered {
-                Predicate::Ge
-            } else {
-                Predicate::Uge
-            }),
-            _ => None,
-        };
-        if let Some(predicate) = predicate {
+        if let Some(predicate) = comparison(operator, ordered) {
             let value = self.builder.compare(predicate, left, right)?;
             return self.builder.convert(Convert::Trunc, Type::I1, value);
         }

@@ -10,7 +10,7 @@
   "cases": [
     {
       "path": "tests/spec/simd-arithmetic/arithmetic.rs",
-      "source_sha256": "2c90395333ea769fadc4e8f84baa87b9ebc80ff1298dd210048d6010b1ada1e9",
+      "source_sha256": "ddd33199eaae761297e04c703c82f94a7e0d328b1804b7b1695f5db4d3678a91",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
@@ -35,7 +35,7 @@
       "native": {
         "kind": "execute",
         "outcome": "pass",
-        "stdout": "6.00 -1.25 -5.00 2.00\n-2147483648 -2 6 3\n-2147483648 -1 5 3\n3.00 1.00 2.00 2.00\n0 5 42 0\n",
+        "stdout": "6.00 -1.25 -5.00 2.00\n-2147483648 -2 6 3\n-2147483648 -1 5 3\n3.00 1.00 2.00 2.00\n0 5 42 0\n0 -1 0 0\n-1 0 -1 -1\n0 0 -1 0\n0 -1 -1 0\n0 0 0 -1\n0 -1 0 -1\n0 -1\n-1 0 -1 0\n18446744073709551615 0 18446744073709551615 0\n-1 0 0 -1\n",
         "providers": [
           "tests/spec/simd-arithmetic/observe.c"
         ]

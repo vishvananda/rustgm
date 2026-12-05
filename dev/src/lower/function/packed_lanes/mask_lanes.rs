@@ -7,26 +7,37 @@ pub(super) struct ScalarLanes {
     ty: Type,
     result: Type,
 }
+#[derive(Clone, Copy)]
+pub(super) enum Pair {
+    Binary(Binary),
+    Compare(Predicate),
+}
 
 impl ScalarLanes {
     pub(super) fn plan(count: u64, bits: u16, result_bits: u16) -> Result<Plan, Refusal> {
-        Self::representation(count, integer_lane(bits)?, integer_lane(result_bits)?)
+        Self::new(count, integer_lane(bits)?, integer_lane(result_bits)?).map(Plan::Scalar)
     }
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
-        let ty = match primitive {
-            Primitive::F32 => Type::F32,
-            Primitive::F64 => Type::F64,
-            _ => integer_lane(primitive.integer().ok_or(Refusal::Fenced)?.1)?,
-        };
-        Self::representation(count, ty, ty)
+        let ty = numeric_lane(primitive)?;
+        Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
-    fn representation(count: u64, ty: Type, result: Type) -> Result<Plan, Refusal> {
+    pub(super) fn comparison_plan(
+        count: u64,
+        primitive: Primitive,
+        result_bits: u16,
+        predicate: Predicate,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, numeric_lane(primitive)?, integer_lane(result_bits)?)
+            .map(|lanes| Plan::Comparison(lanes, predicate))
+    }
+
+    fn new(count: u64, ty: Type, result: Type) -> Result<Self, Refusal> {
         if count > 128 {
             return Err(Refusal::Fenced);
         }
-        Ok(Plan::Scalar(Self { count, ty, result }))
+        Ok(Self { count, ty, result })
     }
 
     pub(super) fn with_byte_vector(
@@ -46,6 +57,14 @@ impl ScalarLanes {
 
     fn result_stride(&self) -> u64 {
         u64::from(self.result.bits() / 8)
+    }
+}
+
+fn numeric_lane(primitive: Primitive) -> Result<Type, Refusal> {
+    match primitive {
+        Primitive::F32 => Ok(Type::F32),
+        Primitive::F64 => Ok(Type::F64),
+        _ => integer_lane(primitive.integer().ok_or(Refusal::Fenced)?.1),
     }
 }
 
@@ -69,19 +88,17 @@ impl Lower<'_, '_, '_> {
         first: ir::ValueId,
         second: ir::ValueId,
     ) -> Result<Selected, &'static str> {
-        match operation {
-            SimdOperation::Splat => self.scalar_splat(output, lanes, first),
-            SimdOperation::ReduceAll => self.scalar_reduce(output, lanes, first),
-            SimdOperation::Eq
-            | SimdOperation::And
-            | SimdOperation::Or
-            | SimdOperation::Add
-            | SimdOperation::Sub
-            | SimdOperation::Mul => {
-                self.scalar_lane_pairs(operation, output, lanes, [first, second])
-            }
-            _ => Err("source SIMD operation has no scalar lane lowering"),
-        }
+        let operation = match operation {
+            SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
+            SimdOperation::ReduceAll => return self.scalar_reduce(output, lanes, first),
+            SimdOperation::And => Binary::And,
+            SimdOperation::Or => Binary::Or,
+            SimdOperation::Add => Binary::Add,
+            SimdOperation::Sub => Binary::Sub,
+            SimdOperation::Mul => Binary::Mul,
+            _ => return Err("source SIMD operation has no scalar lane lowering"),
+        };
+        self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
     }
 
     fn scalar_vector(
@@ -147,9 +164,9 @@ impl Lower<'_, '_, '_> {
             .map(Selected::Runtime)
     }
 
-    fn scalar_lane_pairs(
+    pub(super) fn scalar_lane_pairs(
         &mut self,
-        operation: SimdOperation,
+        operation: Pair,
         output: TypeId,
         lanes: &ScalarLanes,
         [first, second]: [ir::ValueId; 2],
@@ -164,22 +181,17 @@ impl Lower<'_, '_, '_> {
             let left = self.builder.load(lanes.ty, left.operand)?;
             let right = self.builder.load(lanes.ty, right.operand)?;
             let value = match operation {
-                SimdOperation::Eq => {
-                    let equal = self.builder.compare(Predicate::Eq, left, right)?;
+                Pair::Compare(predicate) => {
+                    let compared = self.builder.compare(predicate, left, right)?;
                     let bit = crate::lower::casts::integer(
                         &mut self.builder,
-                        equal,
+                        compared,
                         lanes.result,
                         false,
                     )?;
                     self.builder.unary(Unary::Neg, bit)?
                 }
-                SimdOperation::And => self.builder.binary(Binary::And, left, right)?,
-                SimdOperation::Or => self.builder.binary(Binary::Or, left, right)?,
-                SimdOperation::Add => self.builder.binary(Binary::Add, left, right)?,
-                SimdOperation::Sub => self.builder.binary(Binary::Sub, left, right)?,
-                SimdOperation::Mul => self.builder.binary(Binary::Mul, left, right)?,
-                _ => return Err("source SIMD lane pair has no scalar operation"),
+                Pair::Binary(op) => self.builder.binary(op, left, right)?,
             };
             let location = self.offset(destination, lane * lanes.result_stride())?;
             self.builder.store(value, location.operand)?;

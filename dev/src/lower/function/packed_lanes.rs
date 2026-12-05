@@ -8,14 +8,17 @@ use crate::{
         vocabulary::{Binary, Convert, Predicate, Type, Vector},
     },
     sema::{
-        compiler_items::{SimdOperation, SimdSelection},
+        compiler_items::{
+            SIMD_RETURN_LENGTH as LENGTH, SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation,
+            SimdSelection,
+        },
         model::Scalar,
         values::View,
     },
     types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance, length::Length},
 };
 mod mask_lanes;
-use mask_lanes::ScalarLanes;
+use mask_lanes::{Pair, ScalarLanes};
 
 /// The lanes of a closed `repr(simd)` type.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,6 +30,7 @@ struct Lanes {
 enum Plan {
     Mask(Mask),
     Scalar(ScalarLanes),
+    Comparison(ScalarLanes, Predicate),
     /// One SSE2 sequence over the whole `v128`.
     Vector,
     /// Lanes of `bytes` each, copied by constant index.
@@ -43,11 +47,6 @@ struct Mask {
     array: bool,
 }
 
-const NOT_VECTOR: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
-const LENGTH: &str =
-    "invalid monomorphization of a SIMD intrinsic: expected a return type with the input's length";
-const INTEGER_RESULT: &str =
-    "invalid monomorphization of a SIMD intrinsic: expected a return type with integer elements";
 const INTEGER_INPUT: &str = "invalid monomorphization of a SIMD intrinsic: unsupported operation on a vector of non-integer elements";
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
 const SPLAT: &str =
@@ -64,9 +63,14 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul => {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
-        SimdOperation::Eq => "simd_eq scalar lowering covers up to 128 integer lanes",
-        SimdOperation::Gt => "simd_gt lowering covers sixteen signed 8-bit lanes",
-        SimdOperation::Lt => "simd_lt lowering covers sixteen signed 8-bit lanes",
+        SimdOperation::Eq
+        | SimdOperation::Ne
+        | SimdOperation::Lt
+        | SimdOperation::Le
+        | SimdOperation::Gt
+        | SimdOperation::Ge => {
+            "SIMD comparison lowering covers up to 128 integer, f32 or f64 lanes"
+        }
         SimdOperation::And => "simd_and scalar lowering covers up to 128 integer lanes",
         SimdOperation::Or => "simd_or scalar lowering covers up to 128 integer lanes",
         SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
@@ -190,28 +194,12 @@ impl Lower<'_, '_, '_> {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
-            SimdOperation::Eq | SimdOperation::Gt | SimdOperation::Lt => {
-                let source = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let result = self.simd_lanes(output)?.ok_or(NOT_VECTOR)?;
-                if result.count != source.count {
-                    return Err(LENGTH.into());
-                }
-                let Some((_, _, result_bits)) = self.integer_lanes(output)? else {
-                    return Err(INTEGER_RESULT.into());
-                };
-                let Some((_, signed, bits)) = self.integer_lanes(input)? else {
-                    return Err(Refusal::Fenced);
-                };
-                match selected.operation {
-                    SimdOperation::Eq => {
-                        ScalarLanes::with_byte_vector(source.count, bits, result_bits)
-                    }
-                    _ if source.count == 16 && bits == 8 && result_bits == 8 && signed => {
-                        Ok(Plan::Vector)
-                    }
-                    _ => Err(Refusal::Fenced),
-                }
-            }
+            SimdOperation::Eq
+            | SimdOperation::Ne
+            | SimdOperation::Lt
+            | SimdOperation::Le
+            | SimdOperation::Gt
+            | SimdOperation::Ge => self.comparison_plan(selected),
             SimdOperation::And | SimdOperation::Or => {
                 self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
                 let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
@@ -236,6 +224,24 @@ impl Lower<'_, '_, '_> {
                 ScalarLanes::with_byte_vector(lanes.count, bits, bits)
             }
         }
+    }
+    fn comparison_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
+        let (_, input, result_bits, count) = selected.comparison_lanes(self.context.ledger)?;
+        let operator = selected.operation;
+        if count == 16
+            && result_bits == 8
+            && (operator == SimdOperation::Eq && matches!(input, Primitive::I8 | Primitive::U8)
+                || matches!(operator, SimdOperation::Gt | SimdOperation::Lt)
+                    && input == Primitive::I8)
+        {
+            return Ok(Plan::Vector);
+        }
+        let ordered = input.is_float() || input.integer().is_some_and(|(signed, _)| signed);
+        let predicate = operator
+            .comparison()
+            .and_then(|operator| crate::lower::arithmetic::comparison(operator, ordered))
+            .ok_or("source SIMD comparison lost its predicate")?;
+        ScalarLanes::comparison_plan(count, input, result_bits, predicate)
     }
     fn bitmask_plan(&self, input: TypeId, output: TypeId) -> Result<Plan, Refusal> {
         let lanes = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
@@ -311,6 +317,9 @@ impl Lower<'_, '_, '_> {
         match (selected.operation, plan) {
             (operation, Plan::Scalar(lanes)) => {
                 self.scalar_lanes(operation, output, &lanes, first, second)
+            }
+            (_, Plan::Comparison(lanes, predicate)) => {
+                self.scalar_lane_pairs(Pair::Compare(predicate), output, &lanes, [first, second])
             }
             (SimdOperation::Splat, _) => {
                 let lane = self.value(first)?.runtime()?;

@@ -12,6 +12,10 @@ use crate::{
     },
 };
 
+pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
+pub(crate) const SIMD_RETURN_LENGTH: &str =
+    "invalid monomorphization of a SIMD intrinsic: expected a return type with the input's length";
+
 /// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SimdOperation {
@@ -19,8 +23,11 @@ pub(crate) enum SimdOperation {
     Sub,
     Mul,
     Eq,
-    Gt,
+    Ne,
     Lt,
+    Le,
+    Gt,
+    Ge,
     And,
     Or,
     Bitmask,
@@ -38,8 +45,11 @@ impl SimdOperation {
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
             "simd_eq" => Self::Eq,
-            "simd_gt" => Self::Gt,
+            "simd_ne" => Self::Ne,
             "simd_lt" => Self::Lt,
+            "simd_le" => Self::Le,
+            "simd_gt" => Self::Gt,
+            "simd_ge" => Self::Ge,
             "simd_and" => Self::And,
             "simd_or" => Self::Or,
             "simd_bitmask" => Self::Bitmask,
@@ -57,8 +67,11 @@ impl SimdOperation {
             | Self::Sub
             | Self::Mul
             | Self::Eq
-            | Self::Gt
+            | Self::Ne
             | Self::Lt
+            | Self::Le
+            | Self::Gt
+            | Self::Ge
             | Self::And
             | Self::Or => 2,
             Self::Shuffle => 3,
@@ -74,8 +87,21 @@ impl SimdOperation {
         }
     }
 
+    pub(crate) const fn comparison(self) -> Option<crate::lex::token::Punctuation> {
+        use crate::lex::token::Punctuation;
+        match self {
+            Self::Eq => Some(Punctuation::EqualEqual),
+            Self::Ne => Some(Punctuation::BangEqual),
+            Self::Lt => Some(Punctuation::Less),
+            Self::Le => Some(Punctuation::LessEqual),
+            Self::Gt => Some(Punctuation::Greater),
+            Self::Ge => Some(Punctuation::GreaterEqual),
+            _ => None,
+        }
+    }
+
     pub(crate) const fn const_executable(self) -> bool {
-        matches!(self, Self::Splat) || self.arithmetic().is_some()
+        matches!(self, Self::Splat) || self.arithmetic().is_some() || self.comparison().is_some()
     }
 }
 
@@ -115,6 +141,46 @@ impl SimdSelection {
             }
             _ => Err(
                 "invalid monomorphization of SIMD arithmetic: expected integer or floating-point elements",
+            ),
+        }
+    }
+    pub(crate) fn comparison_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, Primitive, u16, u64), &'static str> {
+        let [left, right] = *self.inputs() else {
+            return Err("source SIMD comparison requires two operands");
+        };
+        if left != right {
+            return Err("source SIMD comparison requires one vector type for both operands");
+        }
+        let shape = |ty| facts.aggregates.simd_shape(&facts.types, ty);
+        let (
+            SimdShape::Ready { lane, count },
+            SimdShape::Ready {
+                lane: mask,
+                count: mask_count,
+            },
+        ) = (shape(left)?, shape(self.output)?)
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        if count != mask_count {
+            return Err(SIMD_RETURN_LENGTH);
+        }
+        let bits = match facts.types.kind(mask) {
+            Some(Kind::Primitive(primitive)) => primitive.integer().map(|(_, bits)| bits),
+            _ => None,
+        }
+        .ok_or("invalid monomorphization of a SIMD intrinsic: expected a return type with integer elements")?;
+        match facts.types.kind(lane) {
+            Some(Kind::Primitive(primitive))
+                if primitive.integer().is_some() || primitive.is_float() =>
+            {
+                Ok((lane, primitive, bits, count))
+            }
+            _ => Err(
+                "invalid monomorphization of SIMD comparison: expected integer or floating-point elements",
             ),
         }
     }

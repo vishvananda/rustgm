@@ -2,7 +2,7 @@
 use super::{Constant, Failure, Frame, Machine, code::Code, executed_calls::Answer};
 use crate::{
     lex::token::Punctuation,
-    sema::values::Overflow,
+    sema::{model::Scalar, values::Overflow},
     types::{TypeId, aggregate::SimdShape, instance::Instance},
 };
 impl Machine<'_, '_> {
@@ -59,17 +59,28 @@ impl Machine<'_, '_> {
         {
             return Err("source SIMD call changed its actual argument types".into());
         }
-        let lanes = match (selected.operation.arithmetic(), inputs, selected.inputs()) {
-            (None, &[input], &[lane_type]) => {
+        let operation = selected.operation;
+        let lanes = match (inputs, selected.inputs()) {
+            (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
             }
-            (Some(operator), &[left, right], _) => {
-                let (lane, _, count) = selected.arithmetic_lanes(facts)?;
-                self.const_simd_arithmetic(
+            (&[left, right], _) => {
+                let (operator, lane, count, mask) = if let Some(operator) = operation.arithmetic() {
+                    let (lane, _, count) = selected.arithmetic_lanes(facts)?;
+                    (operator, lane, count, None)
+                } else {
+                    let operator = operation
+                        .comparison()
+                        .ok_or("source SIMD call has no constant operator")?;
+                    let (lane, _, bits, count) = selected.comparison_lanes(facts)?;
+                    (operator, lane, count, Some(u128::MAX >> (128 - bits)))
+                };
+                self.const_simd_pairs(
                     operator,
                     lane,
                     count,
                     [Self::value(frame, left)?, Self::value(frame, right)?],
+                    mask,
                 )?
             }
             _ => return Err("source SIMD call has a different operand count".into()),
@@ -100,26 +111,36 @@ impl Machine<'_, '_> {
         self.evaluator.repeat(value, count)
     }
 
-    fn const_simd_arithmetic(
+    fn const_simd_pairs(
         &mut self,
         operator: Punctuation,
         lane: TypeId,
         count: u64,
         [left, right]: [Constant; 2],
+        mask: Option<u128>,
     ) -> Result<Constant, Failure> {
-        let capacity = usize::try_from(count).map_err(|_| "SIMD arithmetic lane count overflow")?;
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
         self.charge(capacity)?;
         let left = self.evaluator.field(left, 0)?;
         let right = self.evaluator.field(right, 0)?;
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
-            lanes.push(self.evaluator.binary(
+            let value = self.evaluator.binary(
                 operator,
                 lane,
                 self.evaluator.field(left, index)?,
                 self.evaluator.field(right, index)?,
                 Overflow::Wrapping,
-            )?);
+            )?;
+            let value = if let Some(mask) = mask {
+                let Scalar::Boolean(condition) = value.as_scalar()? else {
+                    return Err("source SIMD comparison did not produce a condition".into());
+                };
+                Constant::scalar(Scalar::Integer(if condition { mask } else { 0 }))
+            } else {
+                value
+            };
+            lanes.push(value);
         }
         self.evaluator.fields(&lanes, None)
     }
