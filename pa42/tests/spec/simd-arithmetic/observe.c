@@ -1,5 +1,6 @@
 #include <inttypes.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,6 +9,7 @@ typedef float Floats __attribute__((vector_size(16)));
 typedef int32_t Words __attribute__((vector_size(16)));
 typedef double Doubles __attribute__((vector_size(16)));
 typedef int64_t DoubleWords __attribute__((vector_size(16)));
+typedef int8_t ByteFlags __attribute__((vector_size(16)));
 typedef union { Floats vector; uint64_t integer; } VectorUnion;
 
 _Static_assert(sizeof(VectorUnion) == 16 && _Alignof(VectorUnion) == 16, "vector union layout");
@@ -41,6 +43,11 @@ extern Floats rg_select_packed_floats(int8_t, Floats, Floats);
 extern void rg_select_packed_array(int32_t *, const uint8_t *, const int32_t *, const int32_t *);
 extern Words rg_const_select_packed(void);
 extern Words rg_const_select_packed_array(void);
+extern Floats rg_xor_floats(Floats, Floats);
+extern Words rg_const_xor(void);
+extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
+extern bool rg_reduce_words(Words, Words);
+extern bool rg_const_mask_checks(void);
 
 VectorUnion host_rotate_vector_union(VectorUnion value) {
     Floats lanes = value.vector;
@@ -153,6 +160,27 @@ static void selected_lanes(void) {
     puts("");
 }
 
+static void bitwise_lanes(void) {
+    const uint32_t left[4] = {0x7fc0abcd, 0x80000000, 0, 0xff800000};
+    const uint32_t right[4] = {0x80000000, 0, 1, 0x80000000};
+    Floats a, b;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    float_bits(rg_xor_floats(a, b));
+    words(rg_const_xor());
+
+    const ByteFlags bytes_full = {-1, -1, -1, -1, -1, -1, -1, -1,
+                                 -1, -1, -1, -1, -1, -1, -1, -1};
+    const ByteFlags bytes_mixed = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1};
+    const Words words_full = {-1, -1, -1, -1};
+    const Words words_mixed = {0, 0, 0, -1};
+    printf("%d %d %d\n", rg_reduce_bytes(bytes_mixed, bytes_full),
+           rg_reduce_bytes((ByteFlags){0}, bytes_full), rg_reduce_bytes(bytes_mixed, bytes_mixed));
+    printf("%d %d %d %d\n", rg_reduce_words(words_mixed, words_full),
+           rg_reduce_words((Words){0}, words_full), rg_reduce_words(words_mixed, words_mixed),
+           rg_const_mask_checks());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -172,6 +200,7 @@ void rg_observe_arithmetic(void) {
     floats(rg_rotate_vector_union((VectorUnion){.vector = {1.0f, 2.0f, 3.0f, 4.0f}}).vector);
     indexed_lanes();
     selected_lanes();
+    bitwise_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

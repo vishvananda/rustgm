@@ -75,10 +75,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::And => "simd_and scalar lowering covers up to 128 integer lanes",
         SimdOperation::Or => "simd_or scalar lowering covers up to 128 integer lanes",
+        SimdOperation::Xor => "simd_xor scalar lowering covers up to 128 integer lanes",
         SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
-        SimdOperation::ReduceAll => {
-            "simd_reduce_all scalar lowering covers up to 128 integer lanes"
-        }
+        SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
@@ -207,19 +206,17 @@ impl Lower<'_, '_, '_> {
             | SimdOperation::Le
             | SimdOperation::Gt
             | SimdOperation::Ge => self.comparison_plan(selected),
-            SimdOperation::And | SimdOperation::Or => {
-                self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-                if lanes.count * u64::from(bits) == 128 {
+            SimdOperation::And | SimdOperation::Or | SimdOperation::Xor => {
+                let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+                if selected.operation != SimdOperation::Xor && count * u64::from(bits) == 128 {
                     return Ok(Plan::Vector);
                 }
-                ScalarLanes::plan(lanes.count, bits, bits)
+                ScalarLanes::plan(count, bits, bits)
             }
             SimdOperation::Bitmask => self.bitmask_plan(input, output),
-            SimdOperation::ReduceAll => {
-                self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-                ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+            SimdOperation::Reduce { .. } => {
+                let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+                ScalarLanes::with_byte_vector(count, bits, bits)
             }
             SimdOperation::Select => {
                 let (lane, mask, count) = selected.selection_lanes(self.context.ledger)?;
@@ -358,14 +355,19 @@ impl Lower<'_, '_, '_> {
                     .convert(Convert::Trunc, ty, mask)
                     .map(Selected::Runtime)
             }
-            (SimdOperation::ReduceAll, _) => {
+            (SimdOperation::Reduce { all }, Plan::Vector) => {
                 // rustc 1.98.0 reads each lane's sign bit.
                 let mask = self.vector_input(first, Vector::Pmovmskb, None)?;
-                let all = self.builder.integer(Type::I32, 0xFFFF)?;
-                let equal = self.builder.compare(Predicate::Eq, mask, all)?;
+                let (predicate, bits) = if all {
+                    (Predicate::Eq, 0xffff)
+                } else {
+                    (Predicate::Ne, 0)
+                };
+                let limit = self.builder.integer(Type::I32, bits)?;
+                let result = self.builder.compare(predicate, mask, limit)?;
                 let ty = self.context.representation(output)?.result();
                 self.builder
-                    .convert(Convert::Trunc, ty, equal)
+                    .convert(Convert::Trunc, ty, result)
                     .map(Selected::Runtime)
             }
             (operation, _) => {

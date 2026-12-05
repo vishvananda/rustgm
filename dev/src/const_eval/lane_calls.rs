@@ -84,6 +84,14 @@ impl Machine<'_, '_> {
             self.work.calls += 1;
             return Ok(Some(Answer::Ready(value)));
         }
+        if let SimdOperation::Reduce { all } = operation {
+            let [input] = *inputs else {
+                return Err("source SIMD mask reduction lost its input".into());
+            };
+            let value = self.const_simd_reduce(&selected, Self::value(frame, input)?, all)?;
+            self.work.calls += 1;
+            return Ok(Some(Answer::Ready(value)));
+        }
         let lanes = match (inputs, selected.inputs()) {
             (&[first, second, third], _) => {
                 self.const_simd_ternary(body, frame, &selected, [first, second, third])?
@@ -94,6 +102,9 @@ impl Machine<'_, '_> {
             (&[left, right], _) => {
                 let (operator, lane, count, mask) = if let Some(operator) = operation.arithmetic() {
                     let (lane, _, count) = selected.arithmetic_lanes(facts)?;
+                    (operator, lane, count, None)
+                } else if let Some(operator) = operation.bitwise() {
+                    let (lane, _, count) = selected.integer_lanes(facts)?;
                     (operator, lane, count, None)
                 } else {
                     let operator = operation
@@ -115,6 +126,30 @@ impl Machine<'_, '_> {
         let vector = self.evaluator.fields(&[lanes], None)?;
         self.work.calls += 1;
         Ok(Some(Answer::Ready(vector)))
+    }
+
+    fn const_simd_reduce(
+        &mut self,
+        selected: &SimdSelection,
+        input: Constant,
+        all: bool,
+    ) -> Result<Constant, Failure> {
+        let (_, width, count) = selected.integer_lanes(self.evaluator.facts())?;
+        self.charge(usize::try_from(count).map_err(|_| "SIMD lane count overflow")?)?;
+        let lanes = self.evaluator.field(input, 0)?;
+        let true_bits = u128::MAX >> (128 - width);
+        let mut result = all;
+        for index in 0..count {
+            let Scalar::Integer(bits) = self.evaluator.field(lanes, index)?.as_scalar()? else {
+                return Err("source SIMD mask reduction lane is not an integer".into());
+            };
+            let set = bits & true_bits == true_bits;
+            if !set && bits != 0 {
+                return Err("source SIMD mask reduction lane must be zero or all ones".into());
+            }
+            result = if all { result & set } else { result | set };
+        }
+        Ok(Constant::scalar(Scalar::Boolean(result)))
     }
 
     fn const_simd_access(

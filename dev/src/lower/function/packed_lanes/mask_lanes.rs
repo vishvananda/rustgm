@@ -110,9 +110,10 @@ impl Lower<'_, '_, '_> {
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
-            SimdOperation::ReduceAll => return self.scalar_reduce(output, lanes, first),
+            SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
             SimdOperation::And => Binary::And,
             SimdOperation::Or => Binary::Or,
+            SimdOperation::Xor => Binary::Xor,
             SimdOperation::Add => Binary::Add,
             SimdOperation::Sub => Binary::Sub,
             SimdOperation::Mul => Binary::Mul,
@@ -167,20 +168,22 @@ impl Lower<'_, '_, '_> {
         output: TypeId,
         lanes: &ScalarLanes,
         input: ir::ValueId,
+        all: bool,
     ) -> Result<Selected, &'static str> {
         let source = self.scalar_vector(input, lanes)?;
         let zero = self.builder.integer(lanes.ty, 0)?;
-        let mut all = self.builder.integer(Type::I64, 1)?;
+        let mut result = self.builder.integer(Type::I64, u128::from(all))?;
+        let combine = if all { Binary::And } else { Binary::Or };
         for lane in 0..lanes.count {
             let from = self.offset(source, lane * lanes.stride())?;
             let value = self.builder.load(lanes.ty, from.operand)?;
             // As with pmovmskb, the sign bit expresses the mask truth value.
             let sign = self.builder.compare(Predicate::Lt, value, zero)?;
-            all = self.builder.binary(Binary::And, all, sign)?;
+            result = self.builder.binary(combine, result, sign)?;
         }
         let ty = self.context.representation(output)?.result();
         self.builder
-            .convert(Convert::Trunc, ty, all)
+            .convert(Convert::Trunc, ty, result)
             .map(Selected::Runtime)
     }
 

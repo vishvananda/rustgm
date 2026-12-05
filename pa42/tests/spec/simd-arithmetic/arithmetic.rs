@@ -92,6 +92,9 @@ pub union VectorUnion {
 #[repr(simd)]
 pub struct Words([i32; 4]);
 
+#[allow(non_camel_case_types)]
+pub type __m128i = Words;
+
 impl Clone for i32 {
     fn clone(&self) -> Self { *self }
 }
@@ -111,6 +114,9 @@ pub struct DoubleWords([i64; 2]);
 
 #[repr(simd)]
 pub struct ByteMask([u8; 4]);
+
+#[repr(simd)]
+pub struct ByteFlags([i8; 16]);
 
 #[repr(simd)]
 pub struct TenWords([i32; 10]);
@@ -165,6 +171,24 @@ pub const unsafe fn simd_select<M, T>(mask: M, if_true: T, if_false: T) -> T;
 #[rustc_nounwind]
 pub const unsafe fn simd_select_bitmask<M, T>(m: M, yes: T, no: T) -> T;
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_xor<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_all<T>(x: T) -> bool;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_any<T>(x: T) -> bool;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn transmute<Src, Dst>(src: Src) -> Dst;
+
+mod mem { pub use crate::transmute; }
+
 // Original stdarch internal helpers.
 #[inline(always)]
 #[rustc_const_unstable(feature = "stdarch_const_helpers", issue = "none")]
@@ -206,6 +230,23 @@ pub const fn _mm_sub_ps(a: __m128, b: __m128) -> __m128 {
 #[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
 pub const fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
     unsafe { simd_mul(a, b) }
+}
+
+#[inline]
+#[target_feature(enable = "sse")]
+// i586 only seems to generate plain `xor` instructions, so we ignore it.
+#[cfg_attr(
+    all(test, any(target_arch = "x86_64", target_feature = "sse2")),
+    assert_instr(xorps)
+)]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_xor_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe {
+        let a: __m128i = mem::transmute(a);
+        let b: __m128i = mem::transmute(b);
+        mem::transmute(simd_xor(a, b))
+    }
 }
 
 // Original shuffle declaration, stdarch macro and SSE function.
@@ -449,6 +490,36 @@ pub extern "C" fn rg_const_select_packed() -> Words { PACKED_WORDS }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_select_packed_array() -> Words { ARRAY_PACKED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_xor_floats(a: __m128, b: __m128) -> __m128 {
+    unsafe { _mm_xor_ps(a, b) }
+}
+
+const SET: i32 = 0xffff_ffff_u32 as i32;
+const XOR_WORDS: Words = unsafe {
+    simd_xor(Words([0, SET, 123, 0xffff_ff00_u32 as i32]), Words([SET, 1, 7, 255]))
+};
+const MASK_ANY: bool = unsafe { simd_reduce_any(ByteMask([0, 0, 0, 255])) };
+const MASK_ALL: bool = unsafe { simd_reduce_all(Words([SET, SET, SET, 0])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_xor() -> Words { XOR_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_reduce_bytes(mask: ByteFlags, full: ByteFlags) -> bool {
+    unsafe { simd_reduce_any(mask) && simd_reduce_all(full) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_reduce_words(mask: Words, full: Words) -> bool {
+    unsafe { simd_reduce_any(mask) && simd_reduce_all(full) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_mask_checks() -> bool {
+    if MASK_ALL { false } else { MASK_ANY }
+}
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

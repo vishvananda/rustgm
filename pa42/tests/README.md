@@ -41,6 +41,11 @@ observer checks the selected bits of NaNs, signed zero and infinity with
 The packed-mask cases check a signed native mask, a two-byte mask over ten
 lanes, and constant selection with an integer mask and a byte array. The
 observer checks that the high padding bits leave the selected lanes unchanged.
+The original [SSE XOR function](upstream/rust/sse.rs#L319) checks native
+floating-point bit patterns, including a NaN payload and signed zero. The
+observer also reads a constant integer XOR and checks `simd_reduce_any` and
+`simd_reduce_all` on byte and word masks. The fixture evaluates both mask
+reductions in constants.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

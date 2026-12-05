@@ -81,8 +81,9 @@ pub(crate) enum SimdOperation {
     Ge,
     And,
     Or,
+    Xor,
     Bitmask,
-    ReduceAll,
+    Reduce { all: bool },
     Select,
     SelectBitmask,
     Shuffle,
@@ -107,8 +108,10 @@ impl SimdOperation {
             "simd_ge" => Self::Ge,
             "simd_and" => Self::And,
             "simd_or" => Self::Or,
+            "simd_xor" => Self::Xor,
             "simd_bitmask" => Self::Bitmask,
-            "simd_reduce_all" => Self::ReduceAll,
+            "simd_reduce_all" => Self::Reduce { all: true },
+            "simd_reduce_any" => Self::Reduce { all: false },
             "simd_select" => Self::Select,
             "simd_select_bitmask" => Self::SelectBitmask,
             "simd_shuffle" => Self::Shuffle,
@@ -123,7 +126,7 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
-            Self::Bitmask | Self::ReduceAll | Self::Splat => 1,
+            Self::Bitmask | Self::Reduce { .. } | Self::Splat => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -135,6 +138,7 @@ impl SimdOperation {
             | Self::Ge
             | Self::And
             | Self::Or
+            | Self::Xor
             | Self::Extract { .. } => 2,
             Self::Select | Self::SelectBitmask | Self::Shuffle | Self::Insert { .. } => 3,
         }
@@ -160,6 +164,16 @@ impl SimdOperation {
         }
     }
 
+    pub(crate) const fn bitwise(self) -> Option<crate::lex::token::Punctuation> {
+        use crate::lex::token::Punctuation;
+        match self {
+            Self::And => Some(Punctuation::And),
+            Self::Or => Some(Punctuation::Or),
+            Self::Xor => Some(Punctuation::Caret),
+            _ => None,
+        }
+    }
+
     pub(crate) const fn comparison(self) -> Option<crate::lex::token::Punctuation> {
         use crate::lex::token::Punctuation;
         match self {
@@ -180,9 +194,11 @@ impl SimdOperation {
                 | Self::Select
                 | Self::SelectBitmask
                 | Self::Shuffle
+                | Self::Reduce { .. }
                 | Self::Extract { .. }
                 | Self::Insert { .. }
         ) || self.arithmetic().is_some()
+            || self.bitwise().is_some()
             || self.comparison().is_some()
     }
 }
@@ -199,6 +215,26 @@ impl SimdSelection {
     /// The value types of the call, in source order.
     pub(crate) fn inputs(&self) -> &[TypeId] {
         &self.inputs[..self.operation.arity()]
+    }
+
+    pub(crate) fn integer_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, u16, u64), &'static str> {
+        let SimdShape::Ready { lane, count } =
+            facts.aggregates.simd_shape(&facts.types, self.inputs[0])?
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        let Some((_, bits)) = facts.types.kind(lane).and_then(|kind| match kind {
+            Kind::Primitive(primitive) => primitive.integer(),
+            _ => None,
+        }) else {
+            return Err(
+                "invalid monomorphization of a SIMD intrinsic: unsupported operation on a vector of non-integer elements",
+            );
+        };
+        Ok((lane, bits, count))
     }
 
     pub(crate) fn selection_lanes(
@@ -438,8 +474,10 @@ impl Catalog {
         }
         let mut inputs = [TypeId::UNIT; 3];
         inputs[..parameters.len()].copy_from_slice(parameters);
-        if operation == SimdOperation::ReduceAll && result != TypeId::primitive(Primitive::Bool) {
-            return Err("source simd_reduce_all changed its bool result");
+        if matches!(operation, SimdOperation::Reduce { .. })
+            && result != TypeId::primitive(Primitive::Bool)
+        {
+            return Err("source SIMD mask reduction changed its bool result");
         }
         Ok(Some(SimdSelection {
             definition,
