@@ -444,7 +444,7 @@ impl<'p> Stater<'p> {
         let program = self.program;
         let mut scratch = instructions::Scratch::default();
         for (index, symbol) in program.symbols.iter().enumerate() {
-            let naked = symbol.body.as_ref().is_some_and(|body| body.naked);
+            let naked = symbol.is_naked();
             if naked {
                 self.forms.note("an assembly-defined function");
             }
