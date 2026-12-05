@@ -194,7 +194,7 @@ assignment-plan.json.
 | 15 | PA28 | Source intrinsic and atomic family closure (`intrinsic-closure`) | partial | unpublished |
 | 16 | PA42 | Nominal SIMD copy layout and C128 ABI (`simd-abi`) | implemented | released |
 | 17 | PA42 | Typed target features and call permissions (`target-features`) | implemented | released |
-| 18 | PA42 | Required core assembly path (`assembly`) | partial | unpublished |
+| 18 | PA42 | Required core assembly path (`assembly`) | implemented | released |
 | 19 | PA30 | Foreign representation and callable closure (`ffi-closure`) | partial | unpublished |
 | 20 | PA29 | Completed constant and foreign value metadata (`value-metadata`) | partial | unpublished |
 | 21 | PA29 | Provided-body public artifact profile (`provided-profile`) | implemented | unpublished |

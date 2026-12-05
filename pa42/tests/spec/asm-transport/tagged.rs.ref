@@ -1,0 +1,71 @@
+assembly @asm0 intel readwrite 13 24 7 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  text "# "
+  use 0 0 0 0
+}
+assembly @asm1 intel readwrite 13 24 7 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  text "# "
+  use 0 0 0 0
+}
+function @entry() -> i32 {
+  slot $s0 : u32
+  slot $s1 : ptr
+  block ^b0:
+    store u32 0, $s0
+    %t0 = addr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    call void @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i1(%t1)
+    %t2 = load ptr $s1
+    call void @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i2(%t2)
+    return i32 42
+}
+function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i1(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    asm @asm0(%t0)
+    return void
+}
+function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i2(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    asm @asm1(%t0)
+    return void
+}

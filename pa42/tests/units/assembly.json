@@ -1,0 +1,333 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "additional_modes": [
+    "--emit-types"
+  ],
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/asm-native/native.rs",
+    "tests/spec/asm-native/operand-control.rs",
+    "tests/spec/asm-native/vector-alias-overlap.rs",
+    "tests/spec/asm-native/mask-zero-input.rs",
+    "tests/spec/asm-transport/stored.rs",
+    "tests/spec/asm-transport/tagged.rs",
+    "tests/spec/asm-transport/unsafe-free.rs",
+    "tests/spec/asm-transport/mistyped.rs",
+    "tests/spec/asm-native/course-no-main.rs",
+    "tests/spec/asm-native/course-foundation.rs",
+    "tests/spec/asm-transport/provider.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/asm-native/native.rs",
+      "source_sha256": "1631be50578cad11c570aa89b0ca8d5be751bf64f62fb07b8150c48e63fd5e94",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-no-main.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "original by value: 7fc12345 80000000 00000001 7f800000\noriginal from lanes: 7fc12345 80000000 00000001 7f800000\ndefault options: ffffffff ff800001 3f800000 00800000\nreassigned after asm: 7fc12345 80000000 00000001 7f800000 | ffffffff ff800001 3f800000 00800000\nassigned by a later operand: 7fc12345 80000000 00000001 7f800000 | ffffffff ff800001 3f800000 00800000\ngeneric instances: ffffffff ff800001 3f800000 00800000 | 7fc12345 80000000 00000001 7f800000\n",
+        "providers": [
+          "tests/spec/asm-native/observer.c",
+          "tests/spec/asm-native/course-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/operand-control.rs",
+      "source_sha256": "fdf5fd316c26e327ff0a50238244647460adca215aff834ffba7069e11136b98",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "39 40 1\n",
+        "providers": [
+          "tests/spec/asm-native/operand-observe.c",
+          "tests/spec/asm-native/course-operand-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/vector-alias-overlap.rs",
+      "source_sha256": "ce2c05e566111573592d66729e01f1f0a0c4f5f844d1b7fe796c5dbfe9cacffe",
+      "exit_status": 1,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "diagnostic_contains": [
+          "conflicts with register"
+        ]
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_provider": true,
+      "mode": "--emit-types",
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "diagnostic_contains": [
+        "assembly operands overlap the same explicit register"
+      ]
+    },
+    {
+      "path": "tests/spec/asm-native/mask-zero-input.rs",
+      "source_sha256": "cdce62285612aedf3d8211bc1b3759bf2eece4b60731cca7e51263d5cd4560d6",
+      "exit_status": 1,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "diagnostic_contains": [
+          "can only be used as a clobber"
+        ]
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_provider": true,
+      "mode": "--emit-types",
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "diagnostic_contains": [
+        "assembly register k0 can only be clobbered"
+      ]
+    },
+    {
+      "path": "tests/spec/asm-transport/stored.rs",
+      "source_sha256": "621279117672d37ecb605d60be0ed24361dfda1074c356bdd092244888ab85bd",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_stored"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42\n",
+        "driver": "tests/spec/asm-transport/course-observe.c"
+      }
+    },
+    {
+      "path": "tests/spec/asm-transport/tagged.rs",
+      "source_sha256": "995ecf17c03b7dab2456fa91690932bc11f82892092f07a68ab24fec33e321de",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_tagged"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42\n",
+        "driver": "tests/spec/asm-transport/course-observe.c"
+      }
+    },
+    {
+      "path": "tests/spec/asm-transport/unsafe-free.rs",
+      "source_sha256": "cabaa17ad924134a35cb0f1eae89d50283df392133b4fe829aa9a128187f3a23",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_unsafe_free"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base"
+    },
+    {
+      "path": "tests/spec/asm-transport/mistyped.rs",
+      "source_sha256": "0ee2a2611248c792fe4ecf6947f53b4884f78109891c838df9bc08a2993a1fab",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_mistyped"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base"
+    }
+  ]
+}

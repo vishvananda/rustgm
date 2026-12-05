@@ -1,0 +1,527 @@
+assembly @asm0 intel readwrite 13 24 7 2 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand v128 1 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  text "movntps ["
+  use 0 0 0 0
+  text "],"
+  use 1 0 0 0
+}
+assembly @asm1 intel readwrite 1 24 0 2 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand v128 1 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  text "movntps ["
+  use 0 0 0 0
+  text "],"
+  use 1 0 0 0
+}
+assembly @asm2 intel readwrite 1 24 0 2 {
+  operand v128 0 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  operand ptr 1 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  text "movntps ["
+  use 1 0 0 0
+  text "],"
+  use 0 0 0 0
+}
+assembly @asm3 intel readwrite 1 24 0 2 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand v128 1 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  text "movntps ["
+  use 0 0 0 0
+  text "],"
+  use 1 0 0 0
+}
+assembly @asm4 intel readwrite 1 24 0 2 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand v128 1 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  text "movntps ["
+  use 0 0 0 0
+  text "],"
+  use 1 0 0 0
+}
+assembly @asm5 intel readwrite 1 24 0 2 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand v128 1 -1 1 1 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+      group (xmm1:0)
+      group (xmm2:0)
+      group (xmm3:0)
+      group (xmm4:0)
+      group (xmm5:0)
+      group (xmm6:0)
+      group (xmm7:0)
+      group (xmm8:0)
+      group (xmm9:0)
+      group (xmm10:0)
+      group (xmm11:0)
+      group (xmm12:0)
+      group (xmm13:0)
+      group (xmm14:0)
+      group (xmm15:0)
+    }
+  }
+  text "movntps ["
+  use 0 0 0 0
+  text "],"
+  use 1 0 0 0
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.48() -> void {
+  block ^b0:
+    call void @rg_observe()
+    return void
+}
+function @rg_stream_ps(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s2
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t1, %t4)
+    return void
+}
+function @rg_stream_lanes(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = addr $s1
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%t1)
+    %t2 = addr $s1
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t0, %t2)
+    return void
+}
+function @rg_stream_default(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s2
+    asm @asm0(%t1, %t4)
+    return void
+}
+function @rg_reassigned(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = addr $s3
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%t0)
+    %t1 = addr $s3
+    %t2 = addr $s2
+    copyobj 16x16 %t1, %t2
+    %t3 = load ptr $s0
+    %t4 = addr $s2
+    %t5 = addr $s4
+    copyobj 16x16 %t4, %t5
+    %t6 = addr $s4
+    asm @asm1(%t3, %t6)
+    %t7 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t7)
+    %t8 = addr $s5
+    %t9 = addr $s2
+    copyobj 16x16 %t8, %t9
+    %t10 = load ptr $s1
+    %t11 = addr $s2
+    %t12 = addr $s6
+    copyobj 16x16 %t11, %t12
+    %t13 = addr $s6
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t10, %t13)
+    return void
+}
+function @rg_operand_order(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = addr $s3
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%t0)
+    %t1 = addr $s3
+    %t2 = addr $s2
+    copyobj 16x16 %t1, %t2
+    %t3 = addr $s2
+    %t4 = addr $s4
+    copyobj 16x16 %t3, %t4
+    %t5 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t5)
+    %t6 = addr $s5
+    %t7 = addr $s2
+    copyobj 16x16 %t6, %t7
+    %t8 = load ptr $s0
+    %t9 = addr $s4
+    asm @asm2(%t9, %t8)
+    %t10 = load ptr $s1
+    %t11 = addr $s2
+    %t12 = addr $s6
+    copyobj 16x16 %t11, %t12
+    %t13 = addr $s6
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t10, %t13)
+    return void
+}
+function @rg_generic(%p0 : ptr, %p1 : ptr, %p2 : obj<16x16> [classes=sse_sseup], %p3 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = addr $s2
+    copyobj 16x16 %p2, %t0
+    %t1 = addr $s3
+    copyobj 16x16 %p3, %t1
+    %t2 = load ptr $s0
+    %t3 = addr $s2
+    %t4 = addr $s4
+    copyobj 16x16 %t3, %t4
+    %t5 = addr $s4
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%t2, %t5)
+    %t6 = load ptr $s1
+    %t7 = addr $s3
+    %t8 = addr $s5
+    copyobj 16x16 %t7, %t8
+    %t9 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%t6, %t9)
+    return void
+}
+declare function @rg_observe() -> void
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s2
+    asm @asm3(%t1, %t4)
+    return void
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%p0 : ptr) -> void {
+  slot $s0 : obj<16x4>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = call f32 @lane(0)
+    %t1 = call f32 @lane(1)
+    %t2 = call f32 @lane(2)
+    %t3 = call f32 @lane(3)
+    store f32 %t0, $s0
+    %t4 = addr $s0
+    %t5 = index u8 %t4, 4
+    store f32 %t1, %t5
+    %t6 = addr $s0
+    %t7 = index u8 %t6, 8
+    store f32 %t2, %t7
+    %t8 = addr $s0
+    %t9 = index u8 %t8, 12
+    store f32 %t3, %t9
+    %t10 = addr $s1
+    %t11 = addr $s0
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%t10, %t11)
+    %t12 = addr $s1
+    copyobj 16x16 %t12, %p0
+    return void
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%p0 : ptr) -> void {
+  slot $s0 : obj<16x4>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = call f32 @lane(4)
+    %t1 = call f32 @lane(5)
+    %t2 = call f32 @lane(6)
+    %t3 = call f32 @lane(7)
+    store f32 %t0, $s0
+    %t4 = addr $s0
+    %t5 = index u8 %t4, 4
+    store f32 %t1, %t5
+    %t6 = addr $s0
+    %t7 = index u8 %t6, 8
+    store f32 %t2, %t7
+    %t8 = addr $s0
+    %t9 = index u8 %t8, 12
+    store f32 %t3, %t9
+    %t10 = addr $s1
+    %t11 = addr $s0
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%t10, %t11)
+    %t12 = addr $s1
+    copyobj 16x16 %t12, %p0
+    return void
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s2
+    asm @asm4(%t1, %t4)
+    return void
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s1
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s2
+    asm @asm5(%t1, %t4)
+    return void
+}
+declare function @lane(%p0 : u32) -> f32
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x4>
+  slot $s1 : obj<16x4>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x4 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x4 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x4 %t3, %t4
+    %t5 = addr $s2
+    copyobj 16x16 %t5, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.48()
+    return i64 0
+}

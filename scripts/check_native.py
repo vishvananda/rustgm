@@ -191,6 +191,9 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
     if "crates" in case:
         command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", profile, env)
     command += [f"-Clink-arg={provider}" for provider in providers]
+    if providers and case.get("source_program"):
+        # A no_core oracle has no Rust library to bring in the host C runtime.
+        command.append("-Clink-arg=-lc")
     rust = run(command, "rustc")
     if rust.returncode != case["rustc"]["status"]:
         raise ValueError(f"rustc outcome differs: {rust.returncode}: {rust.stderr.decode(errors='replace')}")

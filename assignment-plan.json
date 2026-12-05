@@ -389,8 +389,8 @@
       "id": "assembly",
       "owner": "pa42",
       "title": "Required core assembly path",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "unsafe-places",
         "runtime-memory",
@@ -401,7 +401,13 @@
       ],
       "scope": "Genuine source asm, typed SIMD operands/const/symbol facts, effects, body transport and selected-target backend emission.",
       "requirements": [],
-      "exit": "The original _mm_stream_ps passes native MOVNTPS and 128-bit storage checks. Complete the typed constant and symbol contracts, qualified output forms and fixture publication."
+      "exit": "The original _mm_stream_ps passes native MOVNTPS and 128-bit storage checks. Complete the typed constant and symbol contracts, qualified output forms and fixture publication.",
+      "manifest": "pa42/tests/units/assembly.json",
+      "implementation_evidence": [
+        "pa42/tests/spec/asm-native/contract.json",
+        "docs/parallel/asm-transport.md"
+      ],
+      "release_evidence": "docs/pa42-assembly-release.md"
     },
     {
       "id": "ffi-closure",

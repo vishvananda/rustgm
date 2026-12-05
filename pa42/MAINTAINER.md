@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | `simd-abi` | [simd-abi.json](tests/units/simd-abi.json) | 19 | [SIMD layout and C128 copy ABI](../docs/pa42-simd-abi-release.md) |
 | `target-features` | [target-features.json](tests/units/target-features.json) | 40 | [Declaration and call checks](../docs/pa42-target-features-release.md) |
+| `assembly` | [assembly.json](tests/units/assembly.json) | 8 | [Native and source-artifact checks](../docs/pa42-assembly-release.md) |
 
 Run `python3 scripts/course.py pa42 --unit UNIT --app BIN` with
 the compiler binary. The independent metadata and executable checks use the

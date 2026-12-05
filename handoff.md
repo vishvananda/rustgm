@@ -74,7 +74,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
 - `target-features` is released for Linux x86-64, with [40 course cases](pa42/tests/units/target-features.json).
   Its manifest checks declaration and call rules and includes a native SSE2
   call matched against pinned Rust.
-- `assembly` passes the original `_mm_stream_ps` native prerequisite. Its C
+- `assembly` is released with [eight course cases](pa42/tests/units/assembly.json).
+  It passes the original `_mm_stream_ps` native prerequisite. Its C
   observer checks all 128 bits and both sentinels, and the object contains
   `movntps`. On CPPGM v0.13.1 the v14 artifact cases also execute the original
   flags, SSE2 and SSE4.1 stream, and AVX2 stream templates against pinned Rust.

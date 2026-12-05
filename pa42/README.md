@@ -2,7 +2,7 @@
 
 The graded suite for this assignment is pending.
 
-The [SIMD ABI and target-feature components](MAINTAINER.md#released-components)
+The [SIMD ABI, target-feature and core assembly components](MAINTAINER.md#released-components)
 have published course suites.
 
 Implement the typed target-feature, vector layout, and assembly rules
