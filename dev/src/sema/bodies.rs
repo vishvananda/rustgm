@@ -1904,9 +1904,9 @@ impl Checker<'_> {
                 container, fields, ..
             } => self.offset_of(node, container, fields),
             Kind::Unary {
-                op: Unary::Try,
+                op: op @ (Unary::Try | Unary::Await),
                 operand,
-            } => self.question_mark(node, operand),
+            } => self.postfix_protocol(node, operand, op),
             Kind::ConstClosure { .. } => {
                 let child = super::closures::qualification::child(self.report, self.key(node))
                     .map_err(|e| self.error(node, e))?;

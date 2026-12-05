@@ -1,8 +1,10 @@
 //! Genuine authored futures borrow their defining clauses and actual source protocol.
+mod awaiting;
 mod creation;
 mod polling;
 mod protocol;
 mod schema;
+pub(in crate::sema) use awaiting::{check_plan as check_await_plan, select as await_protocol};
 pub(crate) use creation::constructor_definition;
 pub(crate) use polling::{Entry, FutureMethod};
 pub(in crate::sema) use polling::{concrete_self, retain};

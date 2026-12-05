@@ -1931,6 +1931,10 @@ impl<'a> Builder<'a> {
                 op: crate::syntax::ast::Unary::Try,
                 operand,
             } => self.question_mark(node, operand)?,
+            Kind::Unary {
+                op: crate::syntax::ast::Unary::Await,
+                ..
+            } => return Err(self.error(node, "await requires generated suspension lowering")),
             Kind::Unary { operand, .. } => self.unary_value(node, operand)?,
             Kind::Binary { left, right, .. } => self.binary(node, left, right)?,
             Kind::Cast { value, .. } => match self.fact(node)?.operation {

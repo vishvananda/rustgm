@@ -5,7 +5,8 @@
   "edition": "2024",
   "target": "x86_64-unknown-linux-gnu",
   "discovery": [
-    "tests/spec/async-ready/native.rs"
+    "tests/spec/async-ready/native.rs",
+    "tests/spec/await-typing"
   ],
   "cases": [
     {
@@ -40,6 +41,108 @@
           "tests/spec/async-ready/observe.c"
         ]
       }
+    },
+    {
+      "path": "tests/spec/await-typing/manual.rs",
+      "source_sha256": "fa22b35bd78185b11e27552551bd9a6a54c0558cdf6e5b25384c8f639fd599c8",
+      "mode": "--emit-types",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/await-typing/outside.rs",
+      "source_sha256": "63cd2f443c18e0139d222d1b199f46f893efb8bc0203320e07c08f57708968c6",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "diagnostic_contains": [
+          "is only allowed inside"
+        ]
+      },
+      "diagnostic_contains": [
+        "await is only allowed inside an async body"
+      ]
+    },
+    {
+      "path": "tests/spec/await-typing/wrong-output.rs",
+      "source_sha256": "7e7ed24dda1e437e52909aac6afaeecf6a8ea50f0578ed367a5c8097aa858ed9",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "diagnostic_contains": [
+          "mismatched types"
+        ]
+      },
+      "diagnostic_contains": [
+        "incompatible types"
+      ]
     }
+  ],
+  "additional_modes": [
+    "--emit-types"
   ]
 }

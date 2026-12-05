@@ -145,7 +145,10 @@ A C observer polls different captures and drops a separate unpolled future.
 It reads integer, Boolean and floating-point results,
 including both words of a `u128`. The generated poll evaluates checked
 integer conversions and floating-point addition in the authored order.
-Suspension, saved locals, generated
+The type checker retains the selected `IntoFuture` and `Future::poll` calls
+and their `Poll` variants for `.await`. A custom conversion produces a
+`u16` output, and the controls reject an await outside an async body and
+an incompatible return type. Native suspension, saved locals, generated
 coroutines and executable future artifact transport remain open. PA44 owns
 pinning, cancellation and `AsyncDrop`.
 

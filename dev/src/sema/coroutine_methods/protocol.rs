@@ -13,9 +13,11 @@ pub(crate) struct Declared {
     pub method: DefId,
     pub signature: TypeId,
     pub self_type: TypeId,
+    pub pin: ItemId,
     pub poll: ItemId,
     pub pin_field: crate::sema::members::FieldId,
     pub ready: crate::sema::members::VariantId,
+    pub pending: crate::sema::members::VariantId,
 }
 
 pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str> {
@@ -84,15 +86,17 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
         return Err("demanded poll Context requires its actual one-lifetime nominal schema");
     }
     let pin_field = pin_field(facts, pin, pin_parameter)?;
-    let ready = variants(facts, poll, poll_parameter)?;
+    let (ready, pending) = variants(facts, poll, poll_parameter)?;
     signature(facts, public, self_type, pin, poll, context, output)?;
     Ok(Declared {
         method: method.definition,
         signature: public,
         self_type,
+        pin,
         poll,
         pin_field,
         ready,
+        pending,
     })
 }
 
@@ -180,7 +184,13 @@ fn variants(
     facts: &Declarations,
     poll: ItemId,
     parameter: TypeId,
-) -> Result<crate::sema::members::VariantId, &'static str> {
+) -> Result<
+    (
+        crate::sema::members::VariantId,
+        crate::sema::members::VariantId,
+    ),
+    &'static str,
+> {
     let catalog = facts
         .source_bindings
         .as_deref()
@@ -204,7 +214,7 @@ fn variants(
             "demanded poll requires exact actual Ready(Output) and unit Pending constructors",
         );
     }
-    Ok(ready_id)
+    Ok((ready_id, pending_id))
 }
 
 fn variant(
