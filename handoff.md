@@ -153,13 +153,12 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `extern "custom"` entry. A C observer checks short and multi-page requests,
   and the object retains the authored frame rules. Rust calls to custom-ABI
   types are rejected. The native assembler reads line and block comments.
-- `target-closure` is partial. The remaining work includes source artifact
-  transport for the new assembly forms and further operand and register forms.
-  The draft manifest checks the original stdarch packed float add, subtract
-  and multiply bodies, wrapping integer arithmetic, constant evaluation and
-  a 256-bit result passed by address. It also checks all six lane comparisons,
-  NaN and signed-zero behavior, signed and unsigned integer ordering, and
-  constant masks. The locked backend's C ABI object
+- `target-closure` is partial. The draft manifest checks original stdarch
+  packed float add, subtract, multiply and shuffle bodies, wrapping integer
+  arithmetic, constant evaluation and a 256-bit result passed by address.
+  It checks all six lane comparisons, NaN and signed-zero behavior, signed
+  and unsigned integer ordering, and constant masks. The shuffle observer
+  checks native float bits and constant lane order. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.

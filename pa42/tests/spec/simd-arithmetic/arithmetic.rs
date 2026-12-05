@@ -170,6 +170,62 @@ pub const fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
     unsafe { simd_mul(a, b) }
 }
 
+// Original shuffle declaration, stdarch macro and SSE function.
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shuffle<T, U, V>(x: T, y: T, idx: U) -> V;
+
+pub mod intrinsics {
+    pub mod simd {
+        pub use crate::simd_shuffle;
+    }
+}
+
+pub mod core_arch {
+    pub mod macros {
+#[allow(unused)]
+#[repr(simd)]
+pub(crate) struct SimdShuffleIdx<const LEN: usize>(pub(crate) [u32; LEN]);
+    }
+}
+
+#[allow(unused)]
+macro_rules! simd_shuffle {
+    ($x:expr, $y:expr, $idx:expr $(,)?) => {{
+        $crate::intrinsics::simd::simd_shuffle(
+            $x,
+            $y,
+            const { $crate::core_arch::macros::SimdShuffleIdx($idx) },
+        )
+    }};
+}
+
+#[inline]
+#[target_feature(enable = "sse")]
+#[cfg_attr(test, assert_instr(unpckhps))]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_unpackhi_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe { simd_shuffle!(a, b, [2, 6, 3, 7]) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_shuffle(a: __m128, b: __m128) -> __m128 {
+    unsafe { _mm_unpackhi_ps(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_double_shuffle(a: Doubles, b: Doubles) -> Doubles {
+    unsafe { simd_shuffle!(a, b, [3, 0]) }
+}
+
+const CONSTANT_SHUFFLE: __m128 = unsafe {
+    _mm_unpackhi_ps(__m128([0.5, 1.0, 2.0, 4.0]), __m128([8.0, 16.0, 32.0, 64.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_shuffle() -> __m128 { CONSTANT_SHUFFLE }
+
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_float_arithmetic(a: __m128, b: __m128, c: __m128) -> __m128 {
     unsafe { _mm_mul_ps(_mm_sub_ps(_mm_add_ps(a, b), c), b) }

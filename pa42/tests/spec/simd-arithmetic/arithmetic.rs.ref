@@ -1,24 +1,102 @@
-global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.0 : obj<16x16> [storage=readonly] = {
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.0 : obj<8x8> [storage=readonly] = {
+  u32 3
+  zero 4
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.1 : obj<16x16> [storage=readonly] = {
+  u32 1073741824
+  u32 1107296256
+  u32 1082130432
+  u32 1115684864
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.2 : obj<16x16> [storage=readonly] = {
   u32 2147483648
   u32 4294967295
   u32 5
   u32 3
 }
-global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.1 : obj<16x16> [storage=readonly] = {
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.3 : obj<16x16> [storage=readonly] = {
   u32 1077936128
   u32 1065353216
   u32 1073741824
   u32 1073741824
 }
-global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.2 : obj<16x16> [storage=readonly] = {
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.4 : obj<16x16> [storage=readonly] = {
   u32 4294967295
   zero 8
   u32 4294967295
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.84() -> void {
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.5 : obj<16x16> [storage=readonly] = {
+  u32 2
+  u32 6
+  u32 3
+  u32 7
+}
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.97() -> void {
   block ^b0:
     call void @rg_observe_arithmetic()
     return void
+}
+function @rg_float_shuffle(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = addr $s4
+    %t7 = addr $s2
+    %t8 = addr $s3
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.66(%t6, %t7, %t8)
+    return obj<16x16> $s4
+}
+function @rg_double_shuffle(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.0
+    %t7 = addr $s4
+    copyobj 8x8 %t6, %t7
+    %t8 = addr $s3
+    %t9 = index u8 %t8, 8
+    %t10 = load i64 %t9
+    store i64 %t10, $s5
+    %t11 = load i64 $s2
+    %t12 = addr $s5
+    %t13 = index u8 %t12, 8
+    store i64 %t11, %t13
+    return obj<16x16> $s5
+}
+function @rg_const_shuffle() -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.1
+    %t1 = addr $s0
+    copyobj 16x16 %t0, %t1
+    return obj<16x16> $s0
 }
 function @rg_float_arithmetic(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup], %p2 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
   slot $s0 : obj<16x16>
@@ -201,7 +279,7 @@ function @rg_wrapped_arithmetic(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<
 function @rg_const_words() -> obj<16x16> [result_classes=sse_sseup] {
   slot $s0 : obj<16x16>
   block ^b0:
-    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.0
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.2
     %t1 = addr $s0
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
@@ -209,7 +287,7 @@ function @rg_const_words() -> obj<16x16> [result_classes=sse_sseup] {
 function @rg_const_floats() -> obj<16x16> [result_classes=sse_sseup] {
   slot $s0 : obj<16x16>
   block ^b0:
-    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.1
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.3
     %t1 = addr $s0
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
@@ -774,12 +852,59 @@ function @rg_unsigned_mask(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
 function @rg_const_mask() -> obj<16x16> [result_classes=sse_sseup] {
   slot $s0 : obj<16x16>
   block ^b0:
-    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.2
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.4
     %t1 = addr $s0
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
 }
 declare function @rg_observe_arithmetic() -> void
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.66(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p1, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p2, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.5
+    %t7 = addr $s4
+    copyobj 16x16 %t6, %t7
+    %t8 = addr $s2
+    %t9 = index u8 %t8, 8
+    %t10 = load u32 %t9
+    store u32 %t10, $s5
+    %t11 = addr $s3
+    %t12 = index u8 %t11, 8
+    %t13 = load u32 %t12
+    %t14 = addr $s5
+    %t15 = index u8 %t14, 4
+    store u32 %t13, %t15
+    %t16 = addr $s2
+    %t17 = index u8 %t16, 12
+    %t18 = load u32 %t17
+    %t19 = addr $s5
+    %t20 = index u8 %t19, 8
+    store u32 %t18, %t20
+    %t21 = addr $s3
+    %t22 = index u8 %t21, 12
+    %t23 = load u32 %t22
+    %t24 = addr $s5
+    %t25 = index u8 %t24, 12
+    store u32 %t23, %t25
+    %t26 = addr $s5
+    copyobj 16x16 %t26, %p0
+    return void
+}
 function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.55(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
@@ -947,6 +1072,6 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
 }
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.84()
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.97()
     return i64 0
 }

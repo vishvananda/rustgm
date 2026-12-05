@@ -1,8 +1,13 @@
 //! Execute authenticated SIMD calls over the actual constant array fields.
 use super::{Constant, Failure, Frame, Machine, code::Code, executed_calls::Answer};
 use crate::{
+    body::ir::Rvalue,
     lex::token::Punctuation,
-    sema::{model::Scalar, values::Overflow},
+    sema::{
+        compiler_items::{SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation},
+        model::Scalar,
+        values::Overflow,
+    },
     types::{TypeId, aggregate::SimdShape, instance::Instance},
 };
 impl Machine<'_, '_> {
@@ -61,6 +66,23 @@ impl Machine<'_, '_> {
         }
         let operation = selected.operation;
         let lanes = match (inputs, selected.inputs()) {
+            (&[left, right, index], _) if operation == SimdOperation::Shuffle => {
+                if !matches!(
+                    body.values[index.0 as usize].kind,
+                    Rvalue::InlineConstant(_)
+                        | Rvalue::InlineInstance(_)
+                        | Rvalue::Constant(_)
+                        | Rvalue::AssociatedConstant(_)
+                ) {
+                    return Err(SHUFFLE_CONSTANT.into());
+                }
+                let (_, inputs, outputs) = selected.shuffle_lanes(facts)?;
+                self.const_simd_shuffle(
+                    [Self::value(frame, left)?, Self::value(frame, right)?],
+                    Self::value(frame, index)?,
+                    (inputs, outputs),
+                )?
+            }
             (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
             }
@@ -88,6 +110,36 @@ impl Machine<'_, '_> {
         let vector = self.evaluator.fields(&[lanes], None)?;
         self.work.calls += 1;
         Ok(Some(Answer::Ready(vector)))
+    }
+
+    fn const_simd_shuffle(
+        &mut self,
+        [left, right]: [Constant; 2],
+        indices: Constant,
+        (inputs, outputs): (u64, u64),
+    ) -> Result<Constant, Failure> {
+        let capacity = usize::try_from(outputs).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let left = self.evaluator.field(left, 0)?;
+        let right = self.evaluator.field(right, 0)?;
+        let indices = self.evaluator.field(indices, 0)?;
+        let mut lanes = Vec::with_capacity(capacity);
+        for index in 0..outputs {
+            let Scalar::Integer(lane) = self.evaluator.field(indices, index)?.as_scalar()? else {
+                return Err(SHUFFLE_INDEX.into());
+            };
+            let lane = u32::try_from(lane).map_err(|_| SHUFFLE_BOUND)?;
+            let lane = u64::from(lane);
+            let (source, lane) = if lane < inputs {
+                (left, lane)
+            } else if lane - inputs < inputs {
+                (right, lane - inputs)
+            } else {
+                return Err(SHUFFLE_BOUND.into());
+            };
+            lanes.push(self.evaluator.field(source, lane)?);
+        }
+        self.evaluator.fields(&lanes, None)
     }
 
     fn const_simd_splat(

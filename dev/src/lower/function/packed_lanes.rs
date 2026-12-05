@@ -9,7 +9,7 @@ use crate::{
     },
     sema::{
         compiler_items::{
-            SIMD_RETURN_LENGTH as LENGTH, SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation,
+            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation,
             SimdSelection,
         },
         model::Scalar,
@@ -51,12 +51,6 @@ const INTEGER_INPUT: &str = "invalid monomorphization of a SIMD intrinsic: unsup
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
 const SPLAT: &str =
     "invalid monomorphization of simd_splat: the value's type is not the vector's element type";
-const SHUFFLE_INDEX: &str =
-    "invalid monomorphization of simd_shuffle: the index must be a SIMD vector of `u32`";
-const SHUFFLE_ELEMENT: &str = "invalid monomorphization of simd_shuffle: expected the input's element type in the return type";
-const SHUFFLE_BOUND: &str =
-    "invalid monomorphization of simd_shuffle: a shuffle index is out of bounds";
-const SHUFFLE_CONSTANT: &str = "3rd argument of `simd_shuffle` is required to be a `const` item";
 /// The named fence of each operation outside the 16-byte lowering.
 const fn fence(operation: SimdOperation) -> &'static str {
     match operation {
@@ -77,7 +71,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::ReduceAll => {
             "simd_reduce_all scalar lowering covers up to 128 integer lanes"
         }
-        SimdOperation::Shuffle => "simd_shuffle lowering covers integer lanes",
+        SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
     }
 }
@@ -283,28 +277,19 @@ impl Lower<'_, '_, '_> {
         }))
     }
     fn shuffle_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
-        let [input, _, index] = *selected.inputs() else {
-            return Err("source simd_shuffle lost its index".into());
-        };
-        let source = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-        let indices = self
-            .simd_lanes(index)?
-            .filter(|lanes| lanes.element == TypeId::primitive(Primitive::U32))
-            .ok_or(SHUFFLE_INDEX)?;
-        let result = self.simd_lanes(selected.output)?.ok_or(NOT_VECTOR)?;
-        if result.count != indices.count {
-            return Err(LENGTH.into());
-        }
-        if result.element != source.element {
-            return Err(SHUFFLE_ELEMENT.into());
-        }
-        let Some((_, _, bits)) = self.integer_lanes(input)? else {
-            return Err(Refusal::Fenced);
+        let (element, inputs, outputs) = selected.shuffle_lanes(self.context.ledger)?;
+        let bits = match self.context.types.kind(element) {
+            Some(Kind::Primitive(Primitive::F16)) => 16,
+            Some(Kind::Primitive(Primitive::F32)) => 32,
+            Some(Kind::Primitive(Primitive::F64)) => 64,
+            Some(Kind::Primitive(Primitive::F128)) => 128,
+            Some(Kind::Primitive(primitive)) => primitive.integer().ok_or(Refusal::Fenced)?.1,
+            _ => return Err(Refusal::Fenced),
         };
         Ok(Plan::Copy {
             bytes: u64::from(bits / 8),
-            inputs: source.count,
-            outputs: result.count,
+            inputs,
+            outputs,
         })
     }
     fn lanes_operation(
@@ -483,7 +468,7 @@ impl Lower<'_, '_, '_> {
             4 => Type::U32,
             8 => Type::I64,
             16 => Type::I128,
-            _ => return Err("source simd_shuffle lane width is not an integer width"),
+            _ => return Err("source simd_shuffle lane width has no bitwise copy carrier"),
         };
         for (position, lane) in (0_u64..).zip(indices) {
             let lane = u64::from(lane);

@@ -2,6 +2,7 @@
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef float Floats __attribute__((vector_size(16)));
 typedef int32_t Words __attribute__((vector_size(16)));
@@ -18,6 +19,9 @@ extern DoubleWords rg_double_mask(Doubles, Doubles);
 extern Words rg_signed_mask(Words, Words);
 extern void rg_unsigned_mask(uint64_t *, const uint64_t *, const uint64_t *);
 extern Words rg_const_mask(void);
+extern Floats rg_float_shuffle(Floats, Floats);
+extern Doubles rg_double_shuffle(Doubles, Doubles);
+extern Floats rg_const_shuffle(void);
 
 static void floats(Floats lanes) {
     printf("%.2f %.2f %.2f %.2f\n", (double)lanes[0], (double)lanes[1],
@@ -46,6 +50,30 @@ static void masks(const uint64_t *a, const uint64_t *b) {
     words(rg_const_mask());
 }
 
+static void shuffles(void) {
+    const uint32_t left[4] = {0x3f800000, 0x40a00000, 0x7fc12345, 0x80000000};
+    const uint32_t right[4] = {0x40000000, 0x40400000, 0x7f800000, 0x00000001};
+    Floats a, b, shuffled;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    shuffled = rg_float_shuffle(a, b);
+    uint32_t bits[4];
+    memcpy(bits, &shuffled, sizeof bits);
+    printf("%08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n",
+           bits[0], bits[1], bits[2], bits[3]);
+
+    const uint64_t double_left[2] = {UINT64_C(0x8000000000000000), 0};
+    const uint64_t double_right[2] = {0, UINT64_C(0x7ff8000000000123)};
+    Doubles x, y, mixed;
+    memcpy(&x, double_left, sizeof x);
+    memcpy(&y, double_right, sizeof y);
+    mixed = rg_double_shuffle(x, y);
+    uint64_t double_bits[2];
+    memcpy(double_bits, &mixed, sizeof double_bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", double_bits[0], double_bits[1]);
+    floats(rg_const_shuffle());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -61,6 +89,7 @@ void rg_observe_arithmetic(void) {
     printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
            out[0], out[1], out[2], out[3]);
     masks(a, b);
+    shuffles();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

@@ -15,6 +15,12 @@ use crate::{
 pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
 pub(crate) const SIMD_RETURN_LENGTH: &str =
     "invalid monomorphization of a SIMD intrinsic: expected a return type with the input's length";
+pub(crate) const SHUFFLE_INDEX: &str =
+    "invalid monomorphization of simd_shuffle: the index must be a SIMD vector of `u32`";
+pub(crate) const SHUFFLE_BOUND: &str =
+    "invalid monomorphization of simd_shuffle: a shuffle index is out of bounds";
+pub(crate) const SHUFFLE_CONSTANT: &str =
+    "3rd argument of `simd_shuffle` is required to be a `const` item";
 
 /// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,7 +107,9 @@ impl SimdOperation {
     }
 
     pub(crate) const fn const_executable(self) -> bool {
-        matches!(self, Self::Splat) || self.arithmetic().is_some() || self.comparison().is_some()
+        matches!(self, Self::Splat | Self::Shuffle)
+            || self.arithmetic().is_some()
+            || self.comparison().is_some()
     }
 }
 
@@ -117,6 +125,38 @@ impl SimdSelection {
     /// The value types of the call, in source order.
     pub(crate) fn inputs(&self) -> &[TypeId] {
         &self.inputs[..self.operation.arity()]
+    }
+
+    pub(crate) fn shuffle_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, u64, u64), &'static str> {
+        let [first, second, index] = *self.inputs() else {
+            return Err("source simd_shuffle lost its index");
+        };
+        if first != second {
+            return Err("source simd_shuffle requires one vector type for both inputs");
+        }
+        let shape = |ty, not_simd| match facts.aggregates.simd_shape(&facts.types, ty)? {
+            SimdShape::NotSimd => Err(not_simd),
+            SimdShape::Pending => Err("source SIMD intrinsic requires a closed vector type"),
+            SimdShape::Ready { lane, count } => Ok((lane, count)),
+        };
+        let (element, inputs) = shape(first, SIMD_VECTOR_REQUIRED)?;
+        let (index_element, indices) = shape(index, SHUFFLE_INDEX)?;
+        if index_element != TypeId::primitive(Primitive::U32) {
+            return Err(SHUFFLE_INDEX);
+        }
+        let (output_element, outputs) = shape(self.output, SIMD_VECTOR_REQUIRED)?;
+        if outputs != indices {
+            return Err(SIMD_RETURN_LENGTH);
+        }
+        if output_element != element {
+            return Err(
+                "invalid monomorphization of simd_shuffle: expected the input's element type in the return type",
+            );
+        }
+        Ok((element, inputs, outputs))
     }
 
     pub(crate) fn arithmetic_lanes(
