@@ -60,6 +60,9 @@ pub const CONST_OPERAND: &str = "assembly const operand is outside this source p
 pub const SYM_OPERAND: &str = "assembly sym operand is outside this source profile";
 pub const MODIFIER: &str =
     "inline assembly template modifier is outside the initial assembly profile";
+pub const GPR_VIEWS: &[u8] = b"lxer";
+pub const ABCD_VIEWS: &[u8] = b"lhxer";
+pub const VECTOR_VIEWS: &[u8] = b"xyz";
 /// `/* */` and `//`, which the pinned backend's assembler lacks: it reads `#`
 /// line comments only. Checked last, after the modifiers.
 pub const COMMENT: &str =

@@ -123,7 +123,9 @@ impl DomainIndex<'_, '_> {
                 }
                 None if self.declaration_policies && operand.untyped_output() => {
                     match operand.class {
-                        s::AssemblyClass::General | s::AssemblyClass::Byte => {}
+                        s::AssemblyClass::General
+                        | s::AssemblyClass::Byte
+                        | s::AssemblyClass::Abcd => {}
                         s::AssemblyClass::Explicit { base, bytes, xmm } => {
                             profile::fixed_register(base, bytes, xmm)?;
                         }
@@ -293,14 +295,7 @@ impl DomainIndex<'_, '_> {
                 self.nonregister_class(operand, ty(operand_type), work)
             }
             s::AssemblyClass::General => match ty(operand_type) {
-                Some(s::Type::Scalar(
-                    crate::support::crates::Scalar::I32
-                    | crate::support::crates::Scalar::U32
-                    | crate::support::crates::Scalar::I64
-                    | crate::support::crates::Scalar::U64
-                    | crate::support::crates::Scalar::Isize
-                    | crate::support::crates::Scalar::Usize,
-                )) if self.declaration_policies => Ok(()),
+                ty if self.declaration_policies && gpr_payload(ty) => Ok(()),
                 Some(s::Type::RawPointer { pointee, .. })
                     if !matches!(ty(*pointee), Some(s::Type::Slice(_) | s::Type::Str) | None) =>
                 {
@@ -357,7 +352,13 @@ impl DomainIndex<'_, '_> {
                     _ => Err(profile::KREG),
                 }
             }
-            s::AssemblyClass::Abcd => Err(profile::ABCD),
+            s::AssemblyClass::Abcd => {
+                if self.declaration_policies && gpr_payload(ty(operand_type)) {
+                    Ok(())
+                } else {
+                    Err(profile::ABCD)
+                }
+            }
             s::AssemblyClass::Byte => {
                 if self.declaration_policies
                     && matches!(
@@ -412,6 +413,21 @@ impl DomainIndex<'_, '_> {
             _ => Err("source assembly sym operand changed its actual symbol identity or type"),
         }
     }
+}
+fn gpr_payload(ty: Option<&s::Type>) -> bool {
+    matches!(
+        ty,
+        Some(s::Type::Scalar(
+            Scalar::I16
+                | Scalar::U16
+                | Scalar::I32
+                | Scalar::U32
+                | Scalar::I64
+                | Scalar::U64
+                | Scalar::Isize
+                | Scalar::Usize
+        ))
+    )
 }
 fn vector_payload(ty: Option<&s::Type>) -> bool {
     matches!(
@@ -565,21 +581,13 @@ fn placeholders(
             if matches!(operand.class, s::AssemblyClass::Explicit { .. }) {
                 return Err("source assembly explicit register is named by a placeholder");
             }
-            if piece.modifier != 0
-                && !(extended
-                    && matches!(piece.modifier, b'e' | b'r')
-                    && operand.class == s::AssemblyClass::General)
-            {
+            if piece.modifier != 0 && !(extended && assembly_view(operand.class, piece.modifier)) {
                 return Err(profile::MODIFIER);
             }
             let written = text[1..text.len() - 1]
                 .rsplit_once(':')
-                .map(|(_, suffix)| suffix.trim());
-            let expected = match piece.modifier {
-                b'e' => Some("e"),
-                b'r' => Some("r"),
-                _ => None,
-            };
+                .map(|(_, suffix)| suffix.trim().as_bytes());
+            let expected = (piece.modifier != 0).then_some(std::slice::from_ref(&piece.modifier));
             if written != expected {
                 return Err(MALFORMED);
             }
@@ -587,6 +595,16 @@ fn placeholders(
         }
     }
     Ok(())
+}
+fn assembly_view(class: s::AssemblyClass, modifier: u8) -> bool {
+    match class {
+        s::AssemblyClass::General => profile::GPR_VIEWS.contains(&modifier),
+        s::AssemblyClass::Abcd => profile::ABCD_VIEWS.contains(&modifier),
+        s::AssemblyClass::Vector | s::AssemblyClass::Ymm | s::AssemblyClass::Zmm => {
+            profile::VECTOR_VIEWS.contains(&modifier)
+        }
+        _ => false,
+    }
 }
 /// Comments other than `#`, over the instruction's checked templates in
 /// order, one step per template byte.

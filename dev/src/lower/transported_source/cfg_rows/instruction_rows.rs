@@ -4,7 +4,7 @@
 use super::{Body, Context, Declarations, Stage, g, ir, s};
 use crate::{
     body::assembly::{self, OperandClass},
-    support::initial_assembly::{ABCD, GENERAL, OUTPUT, XMM},
+    support::initial_assembly::{GENERAL, OUTPUT, XMM},
     syntax::{assembly::Register, ast::List},
     types::{Kind, Primitive, TypeId},
 };
@@ -66,7 +66,7 @@ fn transport_operand(
 ) -> Result<(), &'static str> {
     if operand.discarded_output && operand.input.is_none() && operand.ty.is_none() {
         return match operand.register()? {
-            Register::General | Register::Byte => Ok(()),
+            Register::General | Register::Byte | Register::Abcd => Ok(()),
             Register::Explicit { base, bytes, xmm } => {
                 crate::support::initial_assembly::fixed_register(base, bytes, xmm)
             }
@@ -122,7 +122,7 @@ fn transport_operand(
         _ => None,
     };
     match register {
-        Register::General | Register::Byte if integer.is_some() => Ok(()),
+        Register::General | Register::Byte | Register::Abcd if integer.is_some() => Ok(()),
         Register::Explicit { base, bytes, xmm } => {
             crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
             if xmm {
@@ -300,7 +300,7 @@ fn operand_row(
             Register::ExplicitMask(_) | Register::Clobber(..) => {
                 return Err(crate::support::initial_assembly::EXPLICIT);
             }
-            Register::Abcd => return Err(ABCD),
+            Register::Abcd => s::AssemblyClass::Abcd,
         },
     };
     let ty = operand

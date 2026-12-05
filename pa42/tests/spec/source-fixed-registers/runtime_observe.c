@@ -49,6 +49,8 @@ uint8_t obs_narrow_fixed(uint8_t, uint16_t, uint16_t *);
 float obs_fixed_vector(float);
 float obs_discard_vector(float);
 double obs_scalar_vector(double);
+uint64_t obs_high_byte(uint64_t);
+uint16_t obs_word_view(uint16_t);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -68,6 +70,8 @@ int main(void) {
     uint8_t lo = obs_narrow_fixed(UINT8_C(0xfc), UINT16_C(0xfffd), &hi);
     printf("%u %u %.2f %.2f %.2f\n", (unsigned)lo, (unsigned)hi,
            obs_fixed_vector(2.5f), obs_discard_vector(2.5f), obs_scalar_vector(3.75));
+    printf("%016" PRIx64 " %u\n", obs_high_byte(UINT64_C(0x123456789abc1234)),
+           (unsigned)obs_word_view(UINT16_C(0xfffc)));
     fflush(stdout);
     obs_stop();
     return 99;

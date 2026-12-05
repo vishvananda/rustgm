@@ -5,7 +5,8 @@ use super::{Instruction, Operand, OperandClass, Payload, Template};
 use crate::{
     body::ir::ValueId,
     support::initial_assembly::{
-        ABCD, BYTE, Comments, EXPLICIT, KREG, MODIFIER, OUTPUT, YMM, ZMM, option,
+        ABCD, ABCD_VIEWS, BYTE, Comments, EXPLICIT, GPR_VIEWS, KREG, MODIFIER, OUTPUT,
+        VECTOR_VIEWS, YMM, ZMM, option,
     },
     syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NAKED, RAW, Register},
 };
@@ -115,9 +116,7 @@ fn checked(
             continue;
         }
         let register = operand.register()?;
-        if profile == Some(Profile::Native)
-            && matches!(register, Register::Abcd | Register::ExplicitMask(_))
-        {
+        if profile == Some(Profile::Native) && matches!(register, Register::ExplicitMask(_)) {
             continue;
         }
         if !(profile.is_some()
@@ -125,6 +124,7 @@ fn checked(
                 register,
                 Register::Explicit { .. }
                     | Register::Byte
+                    | Register::Abcd
                     | Register::Ymm
                     | Register::Zmm
                     | Register::Kreg
@@ -155,10 +155,7 @@ fn checked(
         if pieces.iter().any(|piece| {
             piece.modifier != 0
                 && !(profile == Some(Profile::Transport)
-                    && matches!(piece.modifier, b'e' | b'r')
-                    && operands.get(piece.operand as usize).is_some_and(|operand| {
-                        operand.class == OperandClass::Register(Register::General)
-                    }))
+                    && source_view(operands.get(piece.operand as usize), piece.modifier))
         }) {
             return Err(MODIFIER);
         }
@@ -171,6 +168,17 @@ fn checked(
         comments.template(&template.text, spans)?;
     }
     Ok(())
+}
+
+fn source_view(operand: Option<&Operand>, modifier: u8) -> bool {
+    match operand.map(|operand| operand.class) {
+        Some(OperandClass::Register(Register::General)) => GPR_VIEWS.contains(&modifier),
+        Some(OperandClass::Register(Register::Abcd)) => ABCD_VIEWS.contains(&modifier),
+        Some(OperandClass::Register(Register::Xmm | Register::Ymm | Register::Zmm)) => {
+            VECTOR_VIEWS.contains(&modifier)
+        }
+        _ => false,
+    }
 }
 
 /// The register class's maximum vector payload width in bytes.
@@ -210,7 +218,14 @@ pub(crate) const fn register_integer_bytes(
             xmm: false,
             ..
         } if matches!(primitive, Primitive::I16 | Primitive::U16) => Some(2),
-        Register::General | Register::Explicit { xmm: false, .. } => integer_bytes(primitive),
+        Register::General | Register::Abcd
+            if matches!(primitive, Primitive::I16 | Primitive::U16) =>
+        {
+            Some(2)
+        }
+        Register::General | Register::Abcd | Register::Explicit { xmm: false, .. } => {
+            integer_bytes(primitive)
+        }
         _ => None,
     }
 }

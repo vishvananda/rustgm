@@ -13,10 +13,7 @@ use crate::{
         model::Declarations,
         target_features::FeatureSet,
     },
-    support::{
-        crates::generics::source as s,
-        initial_assembly::{ABCD, CONSTANT},
-    },
+    support::{crates::generics::source as s, initial_assembly::CONSTANT},
     syntax::{assembly::Register, ast::List},
 };
 
@@ -140,7 +137,7 @@ fn operand(
         s::AssemblyClass::Ymm => OperandClass::Register(Register::Ymm),
         s::AssemblyClass::Zmm => OperandClass::Register(Register::Zmm),
         s::AssemblyClass::Kreg => OperandClass::Register(Register::Kreg),
-        s::AssemblyClass::Abcd => return Err(ABCD),
+        s::AssemblyClass::Abcd => OperandClass::Register(Register::Abcd),
         s::AssemblyClass::Byte => OperandClass::Register(Register::Byte),
         s::AssemblyClass::Explicit { base, bytes, xmm } => {
             OperandClass::Register(Register::Explicit { base, bytes, xmm })

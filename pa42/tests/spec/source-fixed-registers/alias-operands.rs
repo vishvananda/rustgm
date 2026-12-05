@@ -47,7 +47,7 @@ pub fn discard_vector<T>(value: f32) -> f32 {
 
 pub fn scalar_vector<T>(mut value: f64) -> f64 {
     unsafe {
-        asm!("addsd {v}, {v}", v = inout(xmm_reg) value, options(nomem, nostack));
+        asm!("addsd {v:x}, {v:x}", v = inout(xmm_reg) value, options(nomem, nostack));
     }
     value
 }

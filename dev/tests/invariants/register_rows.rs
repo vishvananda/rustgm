@@ -522,7 +522,7 @@ const FIXED_FORGED: [(&str, FixedForgery, &str); 8] = [
     ),
     (
         "unknown view",
-        |body| columns(body).pieces[0].modifier = b'x',
+        |body| columns(body).pieces[0].modifier = b'h',
         profile::MODIFIER,
     ),
     (
@@ -739,6 +739,7 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
     assert_eq!(crates::encode(&decoded)?, bytes);
     let (rows, _, _) = raw(&decoded)?;
     let mut seen = [0_usize; 4];
+    let mut views = [0_usize; 2];
     let mut payloads = [
         std::collections::BTreeSet::new(),
         std::collections::BTreeSet::new(),
@@ -767,9 +768,17 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
                 .ok_or("payload name")?;
             payloads[class].insert(name);
         }
-        assert!(assembly.pieces.iter().all(|piece| piece.modifier == 0));
+        for piece in &assembly.pieces {
+            match piece.modifier {
+                0 => {}
+                b'y' => views[0] += 1,
+                b'z' => views[1] += 1,
+                _ => return Err("unexpected vector view".into()),
+            }
+        }
     }
     assert!(seen.into_iter().all(|count| count > 0), "{seen:?}");
+    assert_eq!(views, [2, 2]);
     for (class, names) in [
         (0, &["Narrow128", "__m256i"][..]),
         (1, &["Narrow128", "__m256i", "__m512i"][..]),

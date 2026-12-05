@@ -77,7 +77,11 @@ fn instruction_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyInstruction, 
 fn piece_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyPiece, &'static str> {
     let (start, end, operand) = (read.id()?, read.id()?, read.id()?);
     let modifier = read.reader.u8()?;
-    if modifier != 0 && !(matches!(modifier, b'e' | b'r') && read.profile.declaration_policies()) {
+    if modifier != 0
+        && !(read.profile.declaration_policies()
+            && (profile::ABCD_VIEWS.contains(&modifier)
+                || profile::VECTOR_VIEWS.contains(&modifier)))
+    {
         return Err(profile::MODIFIER);
     }
     Ok(s::AssemblyPiece {
@@ -95,6 +99,7 @@ fn operand_write(
     // Tag four has an exact fixed-register payload only in version fourteen.
     let tag = match row.class {
         s::AssemblyClass::General => 0,
+        s::AssemblyClass::Abcd if policies => 1,
         s::AssemblyClass::Abcd => return Err(profile::ABCD),
         s::AssemblyClass::Byte if policies => 2,
         s::AssemblyClass::Byte => return Err(profile::BYTE),
@@ -141,6 +146,7 @@ fn operand_write(
 fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static str> {
     let class = match read.reader.u8()? {
         0 => s::AssemblyClass::General,
+        1 if read.profile.declaration_policies() => s::AssemblyClass::Abcd,
         1 => return Err(profile::ABCD),
         2 if read.profile.declaration_policies() => s::AssemblyClass::Byte,
         2 => return Err(profile::BYTE),

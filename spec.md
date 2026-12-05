@@ -8818,6 +8818,9 @@ Fixed general registers preserve their 8-, 16-, 32- or 64-bit aliases. Fixed
 vector registers preserve their bank, number and alias width. Supported vector
 scalars retain their own types and use the same target-feature requirements as
 the corresponding vectors.
+General register placeholders preserve their low-byte, word, doubleword and
+quadword views. The high-byte view requires `reg_abcd`. Vector placeholders
+preserve their explicit XMM, YMM or ZMM views.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

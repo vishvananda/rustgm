@@ -54,7 +54,7 @@ macro_rules! vpl{($inst:expr)=>{concat!($inst,", [{p}]")};}
 // ORIGINAL__mm_mask_load_ss
 #[cfg(not(older_profile))]
 #[target_feature(enable="avx")]
-pub unsafe fn pass256<T>(value:__m256i)->__m256i{let result:__m256i;unsafe{crate::arch::asm!("vmovdqa {result}, {value}",result=out(ymm_reg)result,value=in(ymm_reg)value,options(pure,nomem,nostack,preserves_flags));}result}
+pub unsafe fn pass256<T>(value:__m256i)->__m256i{let result:__m256i;unsafe{crate::arch::asm!("vmovdqa {result:y}, {value:y}",result=out(ymm_reg)result,value=in(ymm_reg)value,options(pure,nomem,nostack,preserves_flags));}result}
 #[cfg(not(older_profile))]
 #[target_feature(enable = "avx")]
 pub unsafe fn fixed256<T>(value: __m256i) -> __m256i {
@@ -74,7 +74,7 @@ pub unsafe fn fixed256<T>(value: __m256i) -> __m256i {
 pub unsafe fn narrow128_ymm<T>(value:Narrow128)->Narrow128{let result:Narrow128;unsafe{crate::arch::asm!("vmovdqa {result}, {value}",result=out(ymm_reg)result,value=in(ymm_reg)value,options(pure,nomem,nostack,preserves_flags));}result}
 #[cfg(not(older_profile))]
 #[target_feature(enable="avx512f")]
-pub unsafe fn pass512<T>(value:__m512i)->__m512i{let result:__m512i;unsafe{crate::arch::asm!("vmovdqa32 {result}, {value}",result=out(zmm_reg)result,value=in(zmm_reg)value,options(pure,nomem,nostack,preserves_flags));}result}
+pub unsafe fn pass512<T>(value:__m512i)->__m512i{let result:__m512i;unsafe{crate::arch::asm!("vmovdqa32 {result:z}, {value:z}",result=out(zmm_reg)result,value=in(zmm_reg)value,options(pure,nomem,nostack,preserves_flags));}result}
 #[cfg(not(older_profile))]
 #[target_feature(enable = "avx512f")]
 pub unsafe fn fixed512<T>(value: __m512i) -> __m512i {

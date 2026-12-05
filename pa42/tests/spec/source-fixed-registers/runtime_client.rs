@@ -78,6 +78,16 @@ extern "C" fn obs_scalar_vector(value: f64) -> f64 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_high_byte(value: u64) -> u64 {
+    base::high_byte::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_word_view(value: u16) -> u16 {
+    base::word_view::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }
