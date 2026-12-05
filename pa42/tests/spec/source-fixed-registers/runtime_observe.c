@@ -42,6 +42,8 @@ uint32_t obs_const_value(void);
 uint64_t obs_symbol(void);
 uint32_t obs_static_value(void);
 void rg_source_asm_target(void);
+uint64_t obs_sysv_clobber(uint64_t);
+uint64_t obs_win64_clobber(uint64_t);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -53,6 +55,9 @@ int main(void) {
     printf("%" PRIu32 "\n", obs_raw(41));
     printf("%" PRIu32 "\n", obs_const_value());
     printf("%d %" PRIu32 "\n", obs_symbol() == (uintptr_t)&rg_source_asm_target, obs_static_value());
+    printf("%016" PRIx64 " %016" PRIx64 "\n",
+           obs_sysv_clobber(UINT64_C(0xfedcba9876543210)),
+           obs_win64_clobber(UINT64_C(0x123456789abcdef0)));
     fflush(stdout);
     obs_stop();
     return 99;

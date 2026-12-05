@@ -11,11 +11,9 @@ pub enum Direction {
     Label,
 }
 pub(crate) use crate::support::initial_assembly::{
-    ATT_SYNTAX, NOMEM, NORETURN, NOSTACK, PRESERVES_FLAGS, PURE, RAW, READONLY,
+    ATT_SYNTAX, CLOBBER_ABIS, CLOBBER_SYSV, CLOBBER_WIN64, NOMEM, NORETURN, NOSTACK,
+    PRESERVES_FLAGS, PURE, RAW, READONLY,
 };
-pub(crate) const CLOBBER_SYSV: u16 = 1 << 8;
-pub(crate) const CLOBBER_WIN64: u16 = 1 << 9;
-pub(crate) const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
 pub(crate) const MAY_UNWIND: u16 = 1 << 10;
 pub(crate) const NAKED: u16 = 1 << 11;
 pub(crate) const GLOBAL: u16 = 1 << 12;

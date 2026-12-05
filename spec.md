@@ -8809,6 +8809,9 @@ arguments before emitting the assembly immediate.
 The function `sym` class carries the actual function item. The static `sym`
 class carries the declaration identity of a supported static and its checked
 type. The consumer resolves both relocations against those original symbols.
+The SysV64 and Win64 clobber selections retain their ABI bits. Each declared
+output still names an explicit register. The consumer supplies the selected
+ABI's implicit late register writes during native lowering.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

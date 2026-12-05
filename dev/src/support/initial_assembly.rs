@@ -11,8 +11,11 @@ pub const NORETURN: u16 = 16;
 pub const NOSTACK: u16 = 32;
 pub const ATT_SYNTAX: u16 = 64;
 pub const RAW: u16 = 128;
-/// Every option bit the syntax defines; no other bit has a meaning.
+/// Every option bit in the original assembly profile.
 pub const KNOWN: u16 = 0xff;
+pub const CLOBBER_SYSV: u16 = 1 << 8;
+pub const CLOBBER_WIN64: u16 = 1 << 9;
+pub const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
 
 /// The defined options outside the profile, reported in bit order before any
 /// operand.
@@ -82,6 +85,25 @@ pub fn option(options: u16) -> Result<(), &'static str> {
 /// Returns the first option outside the flags extension.
 pub fn flags_option(options: u16) -> Result<(), &'static str> {
     option(options & !(PURE | NOMEM | READONLY | ATT_SYNTAX | RAW | NORETURN))
+}
+
+/// Validate the options of an assembly row under its source artifact profile.
+/// # Errors
+/// Refuses unassigned bits and options outside the selected profile.
+pub fn source_options(options: u16, extended: bool) -> Result<(), &'static str> {
+    let admitted = if extended {
+        KNOWN | CLOBBER_ABIS
+    } else {
+        KNOWN
+    };
+    if options & !admitted != 0 {
+        return Err("unknown source assembly option");
+    }
+    if extended {
+        flags_option(options)
+    } else {
+        option(options)
+    }
 }
 
 /// Check the memory and output promises of an admitted extended instruction.

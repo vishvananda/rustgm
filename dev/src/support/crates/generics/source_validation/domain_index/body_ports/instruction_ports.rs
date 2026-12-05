@@ -58,6 +58,14 @@ impl DomainIndex<'_, '_> {
             instruction_profile(instruction, unsafe_, self.declaration_policies)?;
             let operands = instruction.operands.slice(&rows.operands)?;
             if self.declaration_policies {
+                if instruction.options & profile::CLOBBER_ABIS != 0
+                    && operands.iter().any(|operand| {
+                        operand.output.writes()
+                            && !matches!(operand.class, s::AssemblyClass::Explicit { .. })
+                    })
+                {
+                    return Err("clobber_abi requires explicit register outputs");
+                }
                 profile::effects(
                     instruction.options,
                     operands
@@ -463,14 +471,7 @@ fn instruction_profile(
     unsafe_: bool,
     flags: bool,
 ) -> Result<(), &'static str> {
-    if row.options & !profile::KNOWN != 0 {
-        return Err("unknown source assembly option");
-    }
-    if flags {
-        profile::flags_option(row.options)?;
-    } else {
-        profile::option(row.options)?;
-    }
+    profile::source_options(row.options, flags)?;
     match row.safety {
         s::CallSafety::Safe => Err("source inline assembly has no unsafe context"),
         s::CallSafety::ExplicitUnsafeBlock => Ok(()),

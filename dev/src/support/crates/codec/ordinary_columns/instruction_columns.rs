@@ -58,14 +58,7 @@ fn instruction_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyInstruction, 
     let templates = read.range()?;
     let operands = read.range()?;
     let options = read.reader.u16()?;
-    if options & !profile::KNOWN != 0 {
-        return Err("unknown source assembly option");
-    }
-    if read.profile.declaration_policies() {
-        profile::flags_option(options)?;
-    } else {
-        profile::option(options)?;
-    }
+    profile::source_options(options, read.profile.declaration_policies())?;
     let safety = match read.reader.u8()? {
         0 => return Err("source inline assembly has no unsafe context"),
         1 => s::CallSafety::ExplicitUnsafeBlock,

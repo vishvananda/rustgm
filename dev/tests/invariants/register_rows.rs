@@ -47,6 +47,20 @@ fn stage(
         work,
     ))
 }
+fn v14_error(interface: &crates::Interface, rows: s::SourceRows) -> Result<Option<&'static str>> {
+    let (_, attributes, modules) = raw(interface)?;
+    let descriptor = interface.source_descriptor().ok_or("actual descriptor")?;
+    Ok(g::Payload::from_source_module_body_operations(
+        interface.identity(),
+        rows,
+        attributes,
+        modules,
+        descriptor.availability()?.clone(),
+        0,
+        &mut g::Work::default(),
+    )
+    .err())
+}
 fn decoded(source: &str, tag: &str) -> Result<(crates::Interface, usize)> {
     let interface = exported_profile(source, SourcePublication::ModuleBodies, tag)?;
     let bytes = crates::encode(&interface)?;
@@ -372,7 +386,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             .place()
             .is_some()
     );
-    for forge in 0..8 {
+    for forge in 0..10 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
@@ -391,49 +405,39 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             4 => body.values[output].kind = s::ValueKind::Unit,
             5 => columns(body).operands[0].output = s::AssemblyDestination::Discard,
             6 => columns(body).instructions[0].options |= profile::RAW,
-            _ => {
+            7 | 8 => {
                 let operand = &mut columns(body).operands[0];
-                operand.class = s::AssemblyClass::Immediate;
+                operand.class = if forge == 7 {
+                    s::AssemblyClass::Immediate
+                } else {
+                    s::AssemblyClass::FunctionSymbol
+                };
                 operand.output = s::AssemblyDestination::None;
             }
+            _ => columns(body).instructions[0].options |= profile::CLOBBER_SYSV,
         }
-        let (_, attributes, modules) = raw(&decoded)?;
-        let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
-        let error = g::Payload::from_source_module_body_operations(
-            decoded.identity(),
-            forged,
-            attributes,
-            modules,
-            descriptor.availability()?.clone(),
-            0,
-            &mut g::Work::default(),
-        )
-        .err();
-        if forge == 7 {
-            assert_eq!(
+        let error = v14_error(&decoded, forged)?;
+        match forge {
+            7 => assert_eq!(
                 error,
                 Some("source assembly const operand requires an actual integer constant")
-            );
-        } else {
-            assert!(error.is_some(), "forgery {forge}");
+            ),
+            8 => assert_eq!(
+                error,
+                Some("source assembly sym operand requires its actual function item")
+            ),
+            9 => assert_eq!(
+                error,
+                Some("clobber_abi requires explicit register outputs")
+            ),
+            _ => assert!(error.is_some(), "forgery {forge}"),
         }
     }
     let mut forged = rows.clone();
     let returning = original(&rows, "nop")?;
     columns(&mut forged.originals[returning]).instructions[0].options |= profile::NORETURN;
-    let (_, attributes, modules) = raw(&decoded)?;
-    let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
     assert_eq!(
-        g::Payload::from_source_module_body_operations(
-            decoded.identity(),
-            forged,
-            attributes,
-            modules,
-            descriptor.availability()?.clone(),
-            0,
-            &mut g::Work::default()
-        )
-        .err(),
+        v14_error(&decoded, forged)?,
         Some("source noreturn assembly does not end its block")
     );
     let old = exported_profile(&source, SourcePublication::ModuleBodies, "integer_old");

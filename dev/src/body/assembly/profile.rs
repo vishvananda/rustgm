@@ -75,7 +75,7 @@ fn checked(
     profile: Option<Profile>,
     mut check: impl FnMut(&Operand) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    if profile != Some(Profile::Native) && instruction.options & CLOBBER_ABIS != 0 {
+    if profile.is_none() && instruction.options & CLOBBER_ABIS != 0 {
         return Err("assembly clobber ABI is outside this source profile");
     }
     if profile != Some(Profile::Native) && instruction.options & MAY_UNWIND != 0 {

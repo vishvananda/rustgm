@@ -43,6 +43,16 @@ extern "C" fn obs_static_value() -> u32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_sysv_clobber(value: u64) -> u64 {
+    base::sysv_clobber::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_win64_clobber(value: u64) -> u64 {
+    base::win64_clobber::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

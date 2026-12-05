@@ -62,8 +62,8 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks thirteen
-instructions and locates a clobber-ABI refusal. Ordinary body and
+v14 admission checks to checked templates. Its PA42 control checks fifteen
+instructions and locates a discarded output with no input. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
@@ -105,6 +105,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Local ABI clobbers add late register writes for the selected calling
   convention. The C-call control checks a symbol relocation, an explicit
   output, and a caller value that must survive the call.
+  Fresh v14 clients preserve SysV64 and Win64 clobber selections. The C observer
+  sees the original live inputs after each template overwrites its register.
   The local register control covers default and explicit general-register
   views, including the high byte, and scalar operands in the SSE bank.
   Local `label` operands branch into checked Rust blocks. The native control

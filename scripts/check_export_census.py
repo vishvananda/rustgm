@@ -99,14 +99,14 @@ def assembly(app, out, rustc):
     if result.stdout or len(lines) < 3 or lines[0] != ASSEMBLY_HEADER:
         raise ValueError("assembly census did not exclusively produce an analysis report")
     # The nongeneric stream-store is an ordinary body, outside the template scan.
-    if lines[-2] != "assembly-summary\tbodies\t13\tchecked\t13\tfailed\t1":
+    if lines[-2] != "assembly-summary\tbodies\t15\tchecked\t15\tfailed\t1":
         raise ValueError(f"incorrect assembly census summary: {lines[-2]}")
     rows = [line.split("\t") for line in lines[1:-2] if line.startswith("assembly-failed\t")]
     if len(rows) != 1 or rows[0][-1] != refusal["diagnostic"]:
         raise ValueError(f"incorrect assembly refusal: {rows}")
     invocation = next(line.strip().decode() for line in fragment.splitlines() if b"asm!(" in line)
     check_site(rows[0][1], source, source.read_text().splitlines(), invocation)
-    print("Export census checked thirteen template instructions and located the clobber-ABI refusal")
+    print("Export census checked fifteen template instructions and located the output-only refusal")
 
 
 def hosted(app, out, scope):
