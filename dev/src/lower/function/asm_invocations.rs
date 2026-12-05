@@ -6,7 +6,7 @@ use crate::{
     body::assembly::{self, OperandClass, Piece, Template},
     lower::context::Representation,
     lowir::{
-        asm::{self as lowir, Draft, Gpr, Kind, Memory, Output, Wide},
+        asm::{self as lowir, Draft, FixedRegister, Gpr, Kind, Memory, Output, Wide},
         program::{Operand, Value},
         vocabulary::{Convert, Type},
     },
@@ -65,8 +65,9 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly operand range is invalid")?;
         let mut draft = self.context.output.assembly()?;
         for (kind, fixed, input, output, late) in bindings {
-            draft.bind(kind, fixed, input, output, late)?;
+            draft.bind(kind, fixed.map(FixedRegister::General), input, output, late)?;
         }
+        abi_clobbers(&mut draft, instruction.options, operands)?;
         for (index, template) in templates.iter().enumerate() {
             if index != 0 {
                 draft.text("\n")?;
@@ -342,6 +343,65 @@ impl Lower<'_, '_, '_> {
             }
         }
     }
+}
+/// Rust ABI clobbers are late outputs. An explicit output owns its register
+/// instead, and an input can share one of the implicit late outputs.
+fn abi_clobbers(
+    draft: &mut Draft<'_>,
+    options: u16,
+    operands: &[assembly::Operand],
+) -> Result<(), &'static str> {
+    if options & syntax::CLOBBER_ABIS == 0 || options & syntax::NORETURN != 0 {
+        return Ok(());
+    }
+    let (mut general, mut vector) = (0_u16, 0_u32);
+    for operand in operands {
+        if (operand.discarded_output || operand.output.is_some())
+            && let OperandClass::Register(Register::Explicit { base, xmm, .. }) = operand.class
+        {
+            if xmm {
+                vector |= 1 << base;
+            } else {
+                general |= 1 << base;
+            }
+        }
+    }
+    let sysv = options & syntax::CLOBBER_SYSV != 0;
+    for base in [0, 1, 2, 6, 7, 8, 9, 10, 11] {
+        if general & (1 << base) == 0 && (sysv || !matches!(base, 6 | 7)) {
+            let register = FixedRegister::General(Gpr::from_base(base)?);
+            draft.bind(
+                Kind::Integer(Type::I64),
+                Some(register),
+                false,
+                Output::Discard,
+                true,
+            )?;
+        }
+    }
+    // x87, MMX and tile registers are never allocated to Rust values by this
+    // backend. The calling ABI remains in the CFG for the rest of its contract.
+    for number in 0..32 {
+        if vector & (1 << number) == 0 {
+            draft.bind(
+                Kind::Vector,
+                Some(FixedRegister::Vector(number)),
+                false,
+                Output::Discard,
+                true,
+            )?;
+        }
+    }
+    for number in 0..8 {
+        draft.bind(
+            Kind::Mask(Type::U16),
+            Some(FixedRegister::Mask(number)),
+            false,
+            Output::Discard,
+            true,
+        )?;
+    }
+    Ok(())
 }
 fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
     Ok(match register {

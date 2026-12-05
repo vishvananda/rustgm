@@ -12,6 +12,19 @@ pub enum Direction {
 pub(crate) use crate::support::initial_assembly::{
     ATT_SYNTAX, NOMEM, NORETURN, NOSTACK, PRESERVES_FLAGS, PURE, RAW, READONLY,
 };
+pub(crate) const CLOBBER_SYSV: u16 = 1 << 8;
+pub(crate) const CLOBBER_WIN64: u16 = 1 << 9;
+pub(crate) const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
+
+/// The ABI names recognized by inline assembly on the configured Linux x86-64 target.
+pub(crate) fn clobber_abi(name: &[u8]) -> Option<u16> {
+    match name {
+        b"C" | b"system" | b"sysv64" => Some(CLOBBER_SYSV),
+        b"efiapi" | b"win64" => Some(CLOBBER_WIN64),
+        _ => None,
+    }
+}
+
 pub(crate) fn option(name: &str) -> Option<u16> {
     Some(match name {
         "pure" => PURE,

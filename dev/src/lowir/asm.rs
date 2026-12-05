@@ -31,6 +31,13 @@ pub const MXCSR_CONTROL: u8 = 16;
 /// The backend vocabulary's widest property and state masks.
 const PROPERTIES: u8 = 127;
 const STATE: u8 = 63;
+const VECTOR_REGISTERS: [&str; 32] = [
+    "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10",
+    "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "xmm16", "xmm17", "xmm18", "xmm19", "xmm20",
+    "xmm21", "xmm22", "xmm23", "xmm24", "xmm25", "xmm26", "xmm27", "xmm28", "xmm29", "xmm30",
+    "xmm31",
+];
+const MASK_REGISTERS: [&str; 8] = ["k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"];
 
 /// The backend value bound to an assembly operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,11 +101,8 @@ impl Kind {
             ],
             // Every group has width zero: these names identify whole physical
             // vector registers. Payload types and template uses supply views.
-            Self::Vector | Self::WideVector(_) => &[
-                "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9",
-                "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
-            ],
-            Self::Mask(_) => &["k1", "k2", "k3", "k4", "k5", "k6", "k7"],
+            Self::Vector | Self::WideVector(_) => VECTOR_REGISTERS.split_at(16).0,
+            Self::Mask(_) => MASK_REGISTERS.split_at(1).1,
             Self::Immediate | Self::Symbol => &[],
         }
     }
@@ -187,11 +191,40 @@ impl Gpr {
         }
     }
 }
+/// A fixed physical register. Every width in the vector bank aliases its XMM key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FixedRegister {
+    General(Gpr),
+    Vector(u8),
+    Mask(u8),
+}
+impl FixedRegister {
+    fn registers(self) -> &'static [&'static str] {
+        let (bank, number): (&[&str], u8) = match self {
+            Self::General(register) => return register.registers(),
+            Self::Vector(number) => (&VECTOR_REGISTERS, number),
+            Self::Mask(number) => (&MASK_REGISTERS, number),
+        };
+        let index = usize::from(number);
+        bank.get(index..=index).unwrap_or_default()
+    }
+    fn accepts(self, kind: Kind) -> bool {
+        match self {
+            Self::General(_) => matches!(kind, Kind::Pointer | Kind::Integer(_)),
+            Self::Vector(number) => {
+                kind.is_vector() && usize::from(number) < VECTOR_REGISTERS.len()
+            }
+            Self::Mask(number) => {
+                matches!(kind, Kind::Mask(_)) && usize::from(number) < MASK_REGISTERS.len()
+            }
+        }
+    }
+}
 /// One register operand and its positions in the invocation argument list.
 #[derive(Clone, Copy, Debug)]
 pub struct Binding {
     pub kind: Kind,
-    pub fixed: Option<Gpr>,
+    fixed: Option<FixedRegister>,
     pub input: Option<u32>,
     pub output: Option<u32>,
     pub late: bool,
@@ -217,7 +250,7 @@ impl Binding {
     }
     /// The singleton fixed register or the kind's selectable register groups.
     #[must_use]
-    pub const fn registers(self) -> &'static [&'static str] {
+    pub fn registers(self) -> &'static [&'static str] {
         match self.fixed {
             Some(register) => register.registers(),
             None => self.kind.registers(),
@@ -395,12 +428,12 @@ impl<'a> Draft<'a> {
         } else {
             Output::None
         };
-        self.bind(kind, fixed, input, output, late)
+        self.bind(kind, fixed.map(FixedRegister::General), input, output, late)
     }
     pub(crate) fn bind(
         &mut self,
         kind: Kind,
-        fixed: Option<Gpr>,
+        fixed: Option<FixedRegister>,
         input: bool,
         output: Output,
         late: bool,
@@ -409,12 +442,12 @@ impl<'a> Draft<'a> {
         if index(self.assemblies.pieces.len())? != self.pieces || (!input && !writes) {
             return Err("invalid LowIR assembly operand or order");
         }
-        if matches!(kind, Kind::Immediate | Kind::Symbol) && (writes || fixed.is_some()) {
+        if matches!(kind, Kind::Immediate | Kind::Symbol) && writes {
             return Err("LowIR assembly constants and symbols require read-only inputs");
         }
         if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I32 | Type::U32 | Type::I64))
             || matches!(kind, Kind::Mask(ty) if !matches!(ty, Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
-            || fixed.is_some() && (kind.is_vector() || matches!(kind, Kind::Mask(_)))
+            || fixed.is_some_and(|register| !register.accepts(kind))
         {
             return Err("unsupported LowIR assembly register type");
         }

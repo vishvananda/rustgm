@@ -16,11 +16,16 @@ pub(crate) fn parse<'s>(
     let mut templates = true;
     while let Some(token) = parser.cursor.peek(0)? {
         let start = token.start;
-        let arg = if parser.cursor.spelling(token) == "options" {
-            templates = false;
-            parser.assembly_options(start)?
-        } else {
-            parser.assembly_argument(start, &mut templates)?
+        let arg = match parser.cursor.spelling(token) {
+            "options" => {
+                templates = false;
+                parser.assembly_options(start)?
+            }
+            "clobber_abi" => {
+                templates = false;
+                parser.assembly_abis(start)?
+            }
+            _ => parser.assembly_argument(start, &mut templates)?,
         };
         arguments.push(arg);
         if !parser.eat(P::Comma)? && parser.cursor.peek(0)?.is_some() {
@@ -64,6 +69,44 @@ impl Parser<'_, '_> {
         }
         self.node(start, Kind::AssemblyOptions(options))
     }
+    fn assembly_abis(&mut self, start: u32) -> Result<NodeId, LexError> {
+        self.required()?;
+        self.expect(P::OpenParen)?;
+        let mut abis = 0;
+        while !self.eat(P::CloseParen)? {
+            let literal = self.required()?;
+            let span = literal.start;
+            let Some(crate::literal::Value::String(name)) =
+                crate::literal::interpret(self.cursor.source, literal)?
+            else {
+                return Err(crate::syntax::token_tree::error(
+                    span,
+                    "expected ABI string literal",
+                ));
+            };
+            let abi = assembly::clobber_abi(&name).ok_or_else(|| {
+                crate::syntax::token_tree::error(span, "unsupported assembly clobber ABI")
+            })?;
+            if abis & abi != 0 {
+                return Err(crate::syntax::token_tree::error(
+                    span,
+                    "duplicate assembly clobber ABI",
+                ));
+            }
+            abis |= abi;
+            if !self.eat(P::Comma)? {
+                self.expect(P::CloseParen)?;
+                break;
+            }
+        }
+        if abis == 0 {
+            return Err(crate::syntax::token_tree::error(
+                start,
+                "clobber_abi requires an ABI",
+            ));
+        }
+        self.node(start, Kind::AssemblyOptions(abis))
+    }
     fn assembly_argument(&mut self, start: u32, templates: &mut bool) -> Result<NodeId, LexError> {
         let named = self
             .cursor
@@ -98,10 +141,10 @@ impl Parser<'_, '_> {
             "inlateout" => Some(Direction::InLateOut),
             "const" => Some(Direction::Const),
             "sym" => Some(Direction::Sym),
-            "label" | "clobber_abi" => {
+            "label" => {
                 return Err(crate::syntax::token_tree::error(
                     next.start,
-                    "assembly labels and clobber ABI require their complete control contract",
+                    "assembly labels require their complete control contract",
                 ));
             }
             _ => None,

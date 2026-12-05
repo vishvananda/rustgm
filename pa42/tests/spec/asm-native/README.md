@@ -129,3 +129,12 @@ Run `scripts/check_pa42_asm_control.py --case operand-control` with the compiler
 and pinned Rust driver. The checks cover the integer immediate and both
 relocations. The backend emits a GOT load for the external function address
 in the relocatable object, with the original `leaq` retained in LowIR.
+
+## Local ABI clobbers
+
+`abi-control.json` declares a native call to a C function through a
+`sym` operand. `clobber_abi("C")` marks caller-saved registers as late
+writes. The input shares RDI with an implicit write, and the explicit RAX
+output supplies the return value. The C observer checks the result with a
+Rust input live across the call. The control checks the PLT relocation and
+representative implicit writes, including vector and mask registers.

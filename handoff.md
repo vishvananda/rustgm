@@ -66,6 +66,8 @@ provider's own instances, and no test checks that.
 
 ### PA42 Target features and assembly
 
+The development checkpoints are on `origin/pa42-target-closure`.
+
 - `simd-abi` is implemented, but unpublished.
 - `target-features` is implemented for the Linux x86-64 profile and awaits
   publication. The typed declaration and call checks and their source artifact
@@ -81,9 +83,12 @@ provider's own instances, and no test checks that.
   Local `const` operands use the existing const evaluator, and `sym` operands
   preserve function and static relocations. The native control in
   `pa42/tests/spec/asm-native/operand-control.json` checks both dialects.
+  Local ABI clobbers add late register writes for the selected calling
+  convention. The C-call control checks a symbol relocation, an explicit
+  output, and a caller value that must survive the call.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms, further operand and register forms,
-  ABI clobbers, labels, and global, naked and unwind assembly. PA42 grading is
+  labels, and global, naked and unwind assembly. PA42 grading is
   still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)

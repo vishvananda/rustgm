@@ -18,7 +18,8 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--case", choices=("control", "operand-control"), default="control")
+    parser.add_argument("--case", choices=("control", "operand-control", "abi-control"),
+                        default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
     contract = json.loads((SPEC / (args.case + ".json")).read_text())

@@ -1,0 +1,19 @@
+{
+  "inputs": ["native.rs", "abi-control.rs", "abi-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "3\n",
+  "observer": true,
+  "required_lowir": [
+    "@rg_c_clobber",
+    "text \"call \"",
+    "operand i64 -1 -1 2 0 0 {\n    alternative 1 0 -1 {\n      group (rdi:0)",
+    "group (xmm31:0)",
+    "group (k0:0)"
+  ],
+  "required_instructions": ["\\bcall\\b", "\\bxor\\b"],
+  "required_relocations": {
+    "rg_c_clobber": "R_X86_64_PLT32"
+  }
+}

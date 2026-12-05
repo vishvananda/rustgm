@@ -95,7 +95,7 @@ fn register(name: &str) -> Option<AsmRegister> {
     } else if let Some(number) = name.strip_prefix("xmm") {
         (
             ASM_BANK_VECTOR,
-            number.parse::<u8>().ok().filter(|n| *n < 16)?,
+            number.parse::<u8>().ok().filter(|n| *n < 32)?,
         )
     } else {
         (
@@ -103,7 +103,7 @@ fn register(name: &str) -> Option<AsmRegister> {
             name.strip_prefix('k')?
                 .parse::<u8>()
                 .ok()
-                .filter(|n| (1..=7).contains(n))?,
+                .filter(|n| *n < 8)?,
         )
     };
     // `(name:0)`: the stated width is 0 and the offset absent.

@@ -98,12 +98,16 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
     let mut options = 0;
     let mut outputs = 0;
     let mut real_outputs = 0;
+    let mut generic_output = None;
     let mut positional_closed = false;
     for &row in rows {
         let node = unit.configured.ast.node(row);
         match node.kind {
             Kind::AssemblyOptions(bits) => {
                 if options & bits != 0 {
+                    if bits & assembly::CLOBBER_ABIS != 0 {
+                        return Err(error(node.span.start, "duplicate assembly clobber ABI"));
+                    }
                     return Err(error(node.span.start, "duplicate assembly option"));
                 }
                 options |= bits;
@@ -154,11 +158,36 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
                 ) {
                     outputs += 1;
                     real_outputs += usize::from(output.is_some());
+                    if !explicit {
+                        generic_output.get_or_insert(node.span.start);
+                    }
                 }
                 registers.push(explicit);
             }
             _ => {}
         }
+    }
+    check_effect_options(options, outputs, real_outputs, generic_output)?;
+    Ok(Operands {
+        names,
+        registers,
+        options,
+    })
+}
+
+fn check_effect_options(
+    options: u16,
+    outputs: usize,
+    real_outputs: usize,
+    generic_output: Option<u32>,
+) -> Result<(), LexError> {
+    if options & assembly::CLOBBER_ABIS != 0
+        && let Some(span) = generic_output
+    {
+        return Err(error(
+            span,
+            "clobber_abi requires explicit register outputs",
+        ));
     }
     if options & assembly::NOMEM != 0 && options & assembly::READONLY != 0 {
         return Err(error(
@@ -179,11 +208,7 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
     if options & assembly::NORETURN != 0 && outputs != 0 {
         return Err(error(0, "noreturn assembly cannot have outputs"));
     }
-    Ok(Operands {
-        names,
-        registers,
-        options,
-    })
+    Ok(())
 }
 
 fn placeholders(
