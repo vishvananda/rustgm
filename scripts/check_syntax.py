@@ -10,7 +10,7 @@ import sys
 
 from case_inputs import source_bytes
 from crate_graph import rustc_graph
-from course import ROOT, case_edition, case_environment, default_jobs, load_cases, run_case
+from course import ROOT, case_edition, case_environment, case_panic, default_jobs, load_cases, run_case
 from course_suites import run_released, suite_paths
 import rustc_oracle
 
@@ -85,8 +85,9 @@ def independent_rustc(stage, mode, case, case_directory):
         source.write_bytes(expression_source(data, metadata))
     else:
         source.write_bytes(data)
+    profile = ["-C", f"panic={case_panic(case, stage)}", "-C", "debug-assertions=off"]
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
-               "-C", "panic=abort", "-C", "debug-assertions=off",
+               *profile,
                *rustc_arguments(case, "syntax_check"), str(source), "-o", str(binary)]
     if not metadata.get("default_lints", False):
         command += ["--cap-lints", "allow"]
@@ -96,7 +97,7 @@ def independent_rustc(stage, mode, case, case_directory):
                     rustc_emission(metadata)]
     if "crates" in case:
         command += rustc_graph(ROOT, stage, case, case_directory / "crates",
-                               ["-C", "panic=abort", "-C", "debug-assertions=off"], case_environment(case))
+                               profile, case_environment(case))
     result = subprocess.run(command, capture_output=True, timeout=30, env=case_environment(case))
     (case_directory / "rustc.stderr").write_bytes(result.stderr)
     return result, binary

@@ -1,6 +1,9 @@
 //! Fixed course target facts plus explicit, repeatable custom cfg options,
 //! the session's and those of bring-up guest crates that have their own.
-use crate::support::hash::{HashMap, HashSet};
+use crate::support::{
+    hash::{HashMap, HashSet},
+    runtime_checks::PanicStrategy,
+};
 use crate::{
     lex::{
         keyword,
@@ -17,7 +20,6 @@ pub(crate) use crate::syntax::configuration::Evaluation;
 pub use crate::syntax::configuration::{CfgGate, CfgUse};
 
 const TARGET_VALUES: &[(&str, &str)] = &[
-    ("panic", "abort"),
     ("target_abi", ""),
     ("target_arch", "x86_64"),
     ("target_endian", "little"),
@@ -36,11 +38,6 @@ pub(crate) fn target_features() -> impl Iterator<Item = &'static str> {
     TARGET_VALUES
         .iter()
         .filter_map(|&(name, value)| (name == "target_feature").then_some(value))
-}
-
-/// The fixed target owns panic policy; custom cfg cannot replace this fact.
-pub(crate) fn target_aborts_panics() -> bool {
-    TARGET_VALUES.contains(&("panic", "abort"))
 }
 
 #[derive(Default, Debug)]
@@ -200,6 +197,16 @@ impl Config {
     }
 
     #[must_use]
+    pub const fn panic_strategy(&self) -> PanicStrategy {
+        self.runtime_checks.panic_strategy()
+    }
+
+    /// Select the panic strategy before loading the crate and its guests.
+    pub const fn set_panic_strategy(&mut self, strategy: PanicStrategy) {
+        self.runtime_checks = self.runtime_checks.with_panic_strategy(strategy);
+    }
+
+    #[must_use]
     pub const fn runtime_checks(&self) -> crate::support::runtime_checks::RuntimeCheckConfig {
         self.runtime_checks
     }
@@ -209,7 +216,7 @@ impl Config {
         &mut self,
         config: crate::support::runtime_checks::RuntimeCheckConfig,
     ) {
-        self.runtime_checks = config;
+        self.runtime_checks = config.with_panic_strategy(self.panic_strategy());
     }
 
     #[must_use]
@@ -229,6 +236,9 @@ impl Config {
                 ) || self.flags.contains(name)
             };
         };
+        if name == "panic" {
+            return value == self.panic_strategy().name();
+        }
         TARGET_VALUES.contains(&(name, value))
             || (matches!(
                 name,

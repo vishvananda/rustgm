@@ -29,6 +29,7 @@ mod autoderef;
 mod deref_coercions;
 mod dereferenced_indexes;
 mod environment_values;
+mod ffi_unwind;
 mod field_storage;
 mod finalization;
 mod for_protocol;

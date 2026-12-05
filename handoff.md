@@ -54,13 +54,21 @@ host tool and stage stays one whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
 
-### PA40 Panic and unwinding (unit `unwind`, missing)
+### PA40 Panic and unwinding (unit `unwind`, partial)
 
-This is off the self-hosting path because every profile aborts. It needs
-unwind cleanup on exceptional paths, double panics, a personality and
-`C-unwind` interoperability, with the `ffi_unwind_calls` check extended. Check
-CPPGM's unwind capabilities first. Afterwards, switch the macro hosts to
-unwinding for exact panic messages (PA38 carried item).
+PA40 selects the panic strategy for configuration and checking, including
+scoped `ffi_unwind_calls`. CPPGM v0.13.1's host ELF object driver supports
+cleanup landings and resume. It currently binds its host tables to
+`__gxx_personality_v0` even when LowIR declares another personality. A
+probe confirmed that retargeting both personality symbols in the Rust
+object lets the original Rust personality run cleanup and preserve the
+panic payload.
+
+Native work follows the typed cleanup plan. Select cleanup after operand
+transfers and before result storage, distinguish termination at a
+non-unwinding boundary from a second panic, and use the original
+`panic_unwind` graph. Afterwards, switch the macro hosts to unwinding for
+exact panic messages (PA38 carried item).
 
 ### PA41 Editions and attributes (unit `edition-closure`, missing)
 

@@ -353,6 +353,9 @@ impl Policies {
     pub(super) fn implicit_provenance_casts(&self, key: NodeKey) -> Level {
         self.at(key).implicit_provenance_casts
     }
+    pub(super) fn ffi_unwind_calls(&self, key: NodeKey) -> Level {
+        self.at(key).ffi_unwind_calls
+    }
     pub(super) fn checks_unreachable_pub(&self) -> bool {
         !self.cap.suppresses_lints()
             && self

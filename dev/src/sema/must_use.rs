@@ -312,6 +312,7 @@ impl super::safety::Policies {
             WarningCode::InvalidDocAttributes => self.invalid_doc_attributes(scope),
             WarningCode::OverflowingLiterals => self.overflowing_literals(scope),
             WarningCode::ImplicitProvenanceCasts => self.implicit_provenance_casts(scope),
+            WarningCode::FfiUnwindCalls => self.ffi_unwind_calls(scope),
             WarningCode::UnreachablePub => self.unreachable_pub(scope),
             WarningCode::PtrToIntegerTransmuteInConsts => {
                 self.ptr_to_integer_transmute_in_consts(scope)

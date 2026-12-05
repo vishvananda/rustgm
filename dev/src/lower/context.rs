@@ -195,6 +195,12 @@ fn run(
     forwarding: Option<&crate::borrow::incremental::Forwarding>,
     roots: super::roots::Selected<'_>,
 ) -> Result<Program, Error> {
+    if facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Unwind {
+        return Err(Error {
+            node: None,
+            message: "panic=unwind requires native exceptional cleanup and runtime lowering",
+        });
+    }
     if roots.functions.entry.is_some()
         && roots.startup.is_none()
         && crate::sema::entry::source_start(facts)

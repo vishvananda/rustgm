@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "mode": "--emit-types",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/ffi-unwind"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/ffi-unwind/abort.rs",
+      "source_sha256": "1a0799b5105d18b9143473cfafc9ff9e2e9bf71d92b9deaa86a41a59567d5df9",
+      "exit_status": 0,
+      "panic_strategy": "abort",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/boundary.rs",
+      "source_sha256": "9824dd9b70d52e298d83a73142312ccf018cdd2ae6bc8b9db6bef66794338b03",
+      "exit_status": 0,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/direct.rs",
+      "source_sha256": "e4d2fa79fc2ef6e6aa4d32d14f117a1a442ceb4fe77472a11619acdbfe99b971",
+      "exit_status": 1,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/expect.rs",
+      "source_sha256": "949a862d37a5461bace2d06008c1eadb88f1676928ecc1bb8df55075bd1503bf",
+      "exit_status": 0,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/pointer.rs",
+      "source_sha256": "b5878eafeabc927b0f7fa69cdaa25efaeb59c56353e08e49bdbb51f69d02aa66",
+      "exit_status": 1,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
+    }
+  ]
+}

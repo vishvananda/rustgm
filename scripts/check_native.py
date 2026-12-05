@@ -16,7 +16,7 @@ import reference_batches
 from backend import digest, emit_object, load_tools, verify_object
 from case_inputs import source_bytes
 from crate_graph import candidate_graph, rustc_graph
-from course import ROOT, case_edition, case_environment, default_jobs, library_arguments, load_cases, run_case
+from course import ROOT, case_edition, case_environment, case_panic, default_jobs, library_arguments, load_cases, run_case
 from course_suites import run_released, suite_paths
 from check_syntax import rustc_arguments
 import rustc_oracle
@@ -175,16 +175,17 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
     so `rustc_oracle` records it for reuse.
     """
     library, library_exec, rustobj, rustexe = rustc_outputs(case, folder)
+    profile = ["-C", f"panic={case_panic(case, stage)}", "-C", "overflow-checks=yes",
+               "-C", "debug-assertions=off"]
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
-               *rustc_arguments(case, "native_check"), "-C", "panic=abort", "-C", "overflow-checks=yes",
-               "-C", "debug-assertions=off", str(source), "-o", str(rustobj if library else rustexe)]
+               *rustc_arguments(case, "native_check"), *profile,
+               str(source), "-o", str(rustobj if library else rustexe)]
     if not case["rustc"].get("default_lints", False):
         command += ["--cap-lints", "allow"]
     if library:
         command += ["--crate-type=lib", "--emit=obj"]
     if "crates" in case:
-        command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", [
-            "-C", "panic=abort", "-C", "overflow-checks=yes", "-C", "debug-assertions=off"], env)
+        command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", profile, env)
     command += [f"-Clink-arg={provider}" for provider in providers]
     rust = run(command, "rustc")
     if rust.returncode != case["rustc"]["status"]:

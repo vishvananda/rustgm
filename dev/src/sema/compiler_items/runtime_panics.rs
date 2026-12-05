@@ -350,7 +350,8 @@ pub(super) fn imported(
         }
         if facts.recorded_caller_tracking(definition)? != tracks_caller(role)
             || role == LangItem::PanicNounwind
-                && !crate::resolve::package::Package::target_aborts_panics()
+                && report.package.panic_strategy()
+                    != crate::support::runtime_checks::PanicStrategy::Abort
         {
             return Err("imported panic role changed its defining caller or unwind policy");
         }

@@ -232,8 +232,8 @@ impl Package {
     pub(crate) fn target_features() -> impl Iterator<Item = &'static str> {
         crate::expand::config::target_features()
     }
-    pub(crate) fn target_aborts_panics() -> bool {
-        crate::expand::config::target_aborts_panics()
+    pub(crate) const fn panic_strategy(&self) -> crate::support::runtime_checks::PanicStrategy {
+        self.runtime_checks.panic_strategy()
     }
     pub(crate) fn requested_wide_float(&self, half: bool) -> bool {
         self.macro_features.wide_float(half)

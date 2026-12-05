@@ -24,7 +24,7 @@ impl Checker<'_> {
         !self.facts.target_feature_functions.is_empty()
             || target_features::has_any_imported(self.facts)
     }
-    fn direct_function(
+    pub(super) fn direct_function(
         &mut self,
         node: NodeId,
         mut callable: TermId,
@@ -51,6 +51,7 @@ impl Checker<'_> {
         signature: TermId,
         callable: TermId,
     ) -> Result<(), Error> {
+        self.check_ffi_unwind_call(node, callable, signature)?;
         let policy_function =
             if !self.has_any_target_feature_policy() && !self.facts.has_deprecated_safe_2024() {
                 None

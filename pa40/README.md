@@ -24,9 +24,15 @@ pinned CPPGM backend.
 
 ## Tool surface
 
-Select the panic profile as part of the crate build. Preserve its identity
-in the callable and link information. Link and run the completed
-unwinding programs through the configured runtime.
+Select the panic profile with `--panic=abort` or `--panic=unwind`. The
+default is `abort`. The strategy determines `cfg(panic)` and
+`ffi_unwind_calls`. A propagating body reports calls to foreign
+`C-unwind` declarations or through `C-unwind` pointers under the scoped
+lint policy. A closure uses its own Rust calling convention.
+
+Preserve the strategy in callable and link information. Link and run
+unwinding programs through the configured runtime and the host ELF object
+backend.
 
 ## Check your implementation
 

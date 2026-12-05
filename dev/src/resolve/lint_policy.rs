@@ -370,6 +370,7 @@ impl Lint {
             W::InvalidDocAttributes => Self::InvalidDocAttributes,
             W::OverflowingLiterals => Self::OverflowingLiterals,
             W::ImplicitProvenanceCasts => Self::ImplicitProvenanceCasts,
+            W::FfiUnwindCalls => Self::FfiUnwindCalls,
             W::UnreachablePub => Self::UnreachablePub,
             W::PtrToIntegerTransmuteInConsts => Self::PtrToIntegerTransmuteInConsts,
             W::MissingDebugImplementations => Self::MissingDebugImplementations,

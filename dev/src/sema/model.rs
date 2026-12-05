@@ -411,7 +411,8 @@ pub struct UnionWork {
 /// - one pointer for the cold names of inherent methods declared with smart
 ///   receivers;
 /// - one cold relation for source-only named opaque defining bodies;
-/// - one pointer for declaration locations of reified tracked functions.
+/// - one pointer for declaration locations of reified tracked functions;
+/// - one word including alignment for the crate's panic strategy.
 ///
 /// The operand plans of index expressions that take source Deref calls share
 /// the existing cold comparison operand box.
@@ -425,10 +426,11 @@ pub(crate) const DECLARATIONS_SIZE: usize = 7048 - size_of::<Vec<()>>()
     + size_of::<Vec<()>>()
     + 6 * size_of::<usize>()
     + 2 * size_of::<usize>()
-    + size_of::<usize>()
+    + 2 * size_of::<usize>()
     + 8 * size_of::<Option<Box<()>>>()
     + size_of::<Option<crate::types::ItemId>>();
 pub struct Declarations {
+    pub(crate) panic_strategy: crate::support::runtime_checks::PanicStrategy,
     pub(super) must_use_contracts: Option<Box<super::must_use::Contracts>>,
     /// Snapshotted before any header charge from this crate's input graph.
     pub(super) header_bound: super::header_attributes::InputBound,
@@ -795,6 +797,7 @@ impl Declarations {
         associated: super::associated::Inventory,
     ) -> Self {
         Self {
+            panic_strategy: report.package.panic_strategy(),
             must_use_contracts: None,
             header_bound: super::header_attributes::InputBound::of(report),
             source_bindings: catalog,

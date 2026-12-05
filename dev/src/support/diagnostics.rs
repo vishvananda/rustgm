@@ -49,6 +49,7 @@ pub enum WarningCode {
     InvalidDocAttributes,
     OverflowingLiterals,
     ImplicitProvenanceCasts,
+    FfiUnwindCalls,
     UnreachablePub,
     PtrToIntegerTransmuteInConsts,
 }
@@ -83,6 +84,7 @@ impl WarningCode {
             Self::InvalidDocAttributes => "invalid_doc_attributes",
             Self::OverflowingLiterals => "overflowing_literals",
             Self::ImplicitProvenanceCasts => "implicit_provenance_casts",
+            Self::FfiUnwindCalls => "ffi_unwind_calls",
             Self::UnreachablePub => "unreachable_pub",
             Self::PtrToIntegerTransmuteInConsts => "ptr_to_integer_transmute_in_consts",
         }

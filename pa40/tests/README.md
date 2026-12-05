@@ -1,6 +1,8 @@
 # PA40 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+The draft `unwind` unit covers panic-profile selection and the scoped
+`ffi_unwind_calls` diagnostics. Its manifest is
+[`units/unwind.json`](units/unwind.json). The whole assignment is pending.
 
 Required families: cleanup after panic; double panic; C-unwind; abort boundaries.
 

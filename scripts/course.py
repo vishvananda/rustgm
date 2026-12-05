@@ -48,6 +48,13 @@ def case_edition(case, stage="course"):
     return edition
 
 
+def case_panic(case, stage="course"):
+    strategy = case.get("panic_strategy", "abort")
+    if strategy not in ("abort", "unwind"):
+        raise ValueError(f"{stage}: panic_strategy must be abort or unwind")
+    return strategy
+
+
 def validate_environment(stage, environment):
     if (not isinstance(environment, dict)
             or any(not isinstance(key, str) or not key or "=" in key or "\0" in key
@@ -145,6 +152,7 @@ def load_cases(root, stage, *, unit=None):
             auxiliary.add(file)
         auxiliary.update(validate_inputs(root, stage, case, set(paths), case.get("mode", manifest["mode"])))
         case_edition(case, stage)
+        case_panic(case, stage)
         validate_environment(stage, case.get("environment", {}))
         args = case.get("args", [])
         if "cfg" in case:
@@ -191,6 +199,8 @@ def run_case(root, stage, mode, case, app, timeout, *, graph=None):
     fixture = root / stage / case["path"]
     mode = case.get("mode", mode)
     command = [*app, mode, f"--edition={case_edition(case, stage)}", *case.get("args", []), *library_arguments(case, mode)]
+    if "panic_strategy" in case:
+        command.append(f"--panic={case_panic(case, stage)}")
     data = source_bytes(root, stage, case)
     source = []
     if case.get("input") == "file":

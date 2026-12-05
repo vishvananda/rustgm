@@ -174,6 +174,16 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
                     ),
                 );
             }
+            "--panic=abort" | "--panic=unwind" => {
+                use rustgm::support::runtime_checks::PanicStrategy;
+                options
+                    .config
+                    .set_panic_strategy(if arg == "--panic=abort" {
+                        PanicStrategy::Abort
+                    } else {
+                        PanicStrategy::Unwind
+                    });
+            }
             "-o" => options.output = Some(args.next().ok_or("-o requires a path")?),
             "-" => options.input = Some(arg),
             _ if arg.starts_with('-') => return Err(format!("unknown option: {arg}")),

@@ -3,7 +3,7 @@ use super::{
     Declarations, DefId, DefKind, Error, Header, NodeKey, OwnerReads, Report, charge_query, ledger,
     validate_header_with,
 };
-use crate::support::decorations::Consumer;
+use crate::support::{decorations::Consumer, runtime_checks::PanicStrategy};
 use crate::syntax::{
     ast::Kind,
     attribute::{Attribute, Input},
@@ -61,6 +61,7 @@ pub(in crate::sema) fn consume_tracking(
     if policy == Consumer::IntrinsicNoUnwind
         && !aborting_abi(
             crate::sema::declarations::callable_convention(report, declaration, abi)?.abi,
+            report.package.panic_strategy(),
         )
     {
         return Err(error(
@@ -89,13 +90,13 @@ pub(in crate::sema) fn consume_tracking(
     Ok(())
 }
 
-fn aborting_abi(abi: crate::types::callable::Abi) -> bool {
+fn aborting_abi(abi: crate::types::callable::Abi, strategy: PanicStrategy) -> bool {
     use crate::types::callable::Abi;
     match abi {
         Abi::C | Abi::Unadjusted => true,
         // This proof has no owner-specific foreign-unwind effect information.
         Abi::CUnwind => false,
-        Abi::Rust | Abi::RustCall => crate::resolve::package::Package::target_aborts_panics(),
+        Abi::Rust | Abi::RustCall => strategy == PanicStrategy::Abort,
     }
 }
 
