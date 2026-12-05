@@ -107,8 +107,10 @@ impl DomainIndex<'_, '_> {
         if control_count != 0 {
             control_positions(original, rows, control_count, work)?;
         }
-        for instruction in &rows.instructions {
-            comments(rows, instruction, work)?;
+        if !self.declaration_policies {
+            for instruction in &rows.instructions {
+                comments(rows, instruction, work)?;
+            }
         }
         Ok(())
     }

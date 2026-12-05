@@ -64,8 +64,7 @@ pub const MODIFIER: &str =
 pub const GPR_VIEWS: &[u8] = b"lxer";
 pub const ABCD_VIEWS: &[u8] = b"lhxer";
 pub const VECTOR_VIEWS: &[u8] = b"xyz";
-/// `/* */` and `//`, which the pinned backend's assembler lacks: it reads `#`
-/// line comments only. Checked last, after the modifiers.
+/// The original profile refuses `/* */` and `//` after checking the modifiers.
 pub const COMMENT: &str =
     "inline assembly comments other than # are outside the initial assembly profile";
 /// B1's constant-context text, shared by the local checker and every reader.
@@ -142,7 +141,7 @@ pub fn fixed_register(base: u8, bytes: u8, xmm: bool) -> Result<(), &'static str
     }
 }
 
-/// Where the pinned assembler's reading of an instruction's text stands.
+/// The current lexical position in a template under the original profile.
 #[derive(Clone, Copy, Default)]
 enum Lexeme {
     #[default]
@@ -179,11 +178,10 @@ impl Lexeme {
         }
     }
 }
-/// One instruction's templates, fed in order, as the pinned assembler reads
-/// the text rustc joins with newlines: a double-quoted string with backslash
-/// escapes holds no comment, and outside one `#` starts a comment that a
-/// newline ends. Any other `/*` or `//` is a comment form outside the
-/// profile. The scan is lexical and linear in the template bytes.
+/// The original profile joins the instruction's templates with newlines.
+/// A double-quoted string with backslash escapes can contain comment markers.
+/// Outside a string, a newline ends a `#` comment. The profile refuses
+/// `/*` and `//` outside those contexts. The scan is linear in the template bytes.
 #[derive(Default)]
 pub struct Comments {
     lexeme: Lexeme,

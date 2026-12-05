@@ -6777,8 +6777,8 @@ ordinary proof opponents, charged-work observations and remaining boundaries.
 
 Assembly argument `cfg` and `cfg_attr` use ordinary configuration before
 template expansion and operand numbering. The pinned native assembler processes
-GAS line and block comments. The legacy source profiles retain their original
-comment grammar. A function defined with `extern "custom"` requires the
+GAS line and block comments in local code and v14 artifacts. The legacy source
+profiles retain their original comment grammar. A function defined with `extern "custom"` requires the
 `abi_custom` feature and a naked body. Its symbol can be referenced from
 assembly. Rust call expressions cannot invoke a function with that convention.
 

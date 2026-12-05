@@ -95,6 +95,8 @@ client qualifies through object generation.
 The label controls check two taken exits, ordinary fallthrough, a
 `noreturn` invocation that exits through its labels, and a typed output
 available on both a label and the fallthrough path.
+The comment control runs both C-style comment forms through the v14 client
+and checks the resulting arithmetic against pinned Rust.
 The v14 client also executes a raw template with literal braces and exits
 through a `noreturn` system call after flushing the observer's output.
 A const-generic operand crosses the same artifact and becomes the observed

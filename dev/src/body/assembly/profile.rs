@@ -163,6 +163,9 @@ fn checked(
             return Err(MODIFIER);
         }
     }
+    if profile == Some(Profile::Transport) {
+        return Ok(());
+    }
     let mut comments = Comments::default();
     for template in templates {
         let spans = pieces(template)?

@@ -103,6 +103,11 @@ extern "C" fn obs_labelled_output(value: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_assembler_comments(value: u32) -> u32 {
+    base::assembler_comments::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }
