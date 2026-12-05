@@ -183,7 +183,7 @@ pub(crate) fn analyze_body_ordered<S: BuildHasher>(
         for ty in assembly
             .operands
             .iter()
-            .filter_map(crate::body::assembly::Operand::register_type)
+            .flat_map(|operand| operand.register_types(body))
         {
             if !copies
                 .demand(types, definitions, derives, ty)

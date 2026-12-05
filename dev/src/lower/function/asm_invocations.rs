@@ -185,7 +185,10 @@ impl Lower<'_, '_, '_> {
         if operand.output.is_some() {
             let slot = match self.context.representation(ty)? {
                 Representation::Scalar(native) => self.builder.slot(match kind {
-                    Kind::Integer(word) | Kind::Abcd(word) | Kind::Mask(word) => word,
+                    Kind::Integer(word)
+                    | Kind::Abcd(word)
+                    | Kind::Mask(word)
+                    | Kind::VectorScalar(word) => word,
                     _ => native,
                 })?,
                 Representation::Object(span) if kind.is_vector() => {
@@ -210,10 +213,10 @@ impl Lower<'_, '_, '_> {
     ) -> Result<Value, &'static str> {
         let selected = self.value(input)?;
         match kind {
-            Kind::Integer(native) | Kind::Abcd(native) => {
+            Kind::Integer(native) | Kind::Abcd(native) | Kind::VectorScalar(native) => {
                 self.register_word(selected.runtime()?, native)
             }
-            Kind::Pointer | Kind::VectorScalar(_) => selected.runtime(),
+            Kind::Pointer => selected.runtime(),
             Kind::Mask(native) => {
                 let value = selected.runtime()?;
                 if value.ty.bits() == native.bits() {
@@ -292,6 +295,7 @@ impl Lower<'_, '_, '_> {
                 Representation::Scalar(
                     native @ (Type::I32 | Type::U32 | Type::I64 | Type::F32 | Type::F64),
                 ) => Ok(Kind::VectorScalar(native)),
+                Representation::Scalar(Type::Ptr) => Ok(Kind::VectorScalar(Type::I64)),
                 Representation::Object(span) if span.bytes <= u64::from(maximum) => {
                     match span.bytes {
                         16 => Ok(Kind::Vector),

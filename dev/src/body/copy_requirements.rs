@@ -351,7 +351,7 @@ fn read_types(
         for ty in assembly
             .operands
             .iter()
-            .filter_map(super::assembly::Operand::register_type)
+            .flat_map(|operand| operand.register_types(body))
         {
             types.insert(ty);
             if types.len() > 1_000_000 {

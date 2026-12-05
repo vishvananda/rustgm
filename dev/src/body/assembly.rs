@@ -37,12 +37,14 @@ pub(crate) enum OperandClass {
     Label,
 }
 impl Operand {
-    pub(crate) fn register_type(&self) -> Option<TypeId> {
-        if matches!(self.class, OperandClass::Register(_)) {
-            self.ty
-        } else {
-            None
-        }
+    pub(crate) fn register_types(&self, body: &super::ir::Body) -> impl Iterator<Item = TypeId> {
+        let register = matches!(self.class, OperandClass::Register(_));
+        let input = register.then_some(self.ty).flatten();
+        let output = self
+            .output
+            .and_then(|place| body.place_type(place))
+            .filter(|&ty| register && Some(ty) != input);
+        [input, output].into_iter().flatten()
     }
 
     pub(crate) fn register(self) -> Result<Register, &'static str> {
@@ -169,7 +171,7 @@ pub(crate) fn output(
         })
         .and_then(|operands| operands.get(ordinal as usize))
         .ok_or("assembly output operand is stale")?;
-    if operand.output.is_none() || operand.ty != Some(ty) {
+    if operand.output.and_then(|place| body.place_type(place)) != Some(ty) {
         return Err("assembly output differs from its retained typed place");
     }
     Ok(())
@@ -218,7 +220,9 @@ pub(crate) fn validate(body: &super::ir::Body) -> Result<(), &'static str> {
                         return Err("assembly input type differs from retained operand");
                     }
                     if let Some(place) = operand.output
-                        && body.place_type(place) != operand.ty
+                        && body
+                            .place_type(place)
+                            .is_none_or(|ty| operand.input.is_none() && operand.ty != Some(ty))
                     {
                         return Err("assembly output type differs from retained place");
                     }

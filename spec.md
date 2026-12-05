@@ -6757,6 +6757,8 @@ memory/flags/clobbers and real divergence in the executable CFG. Body cloning,
 instance proof and storage accounting consume the same owner and revalidate
 effect/output identities. Const eligibility and demanded execution reject
 assembly; const and symbol operands need their own real value/relocation facts.
+Same-width integers and thin pointers may share a tied register without changing
+their bits. The checked input and the output place retain their Rust types.
 An absent body codec or backend capability diagnoses at that boundary. Never
 replace assembly with Unit or ordinary stores. PA42 owns broader closure, but
 the selected upstream target's required slice must work by PA32. See the

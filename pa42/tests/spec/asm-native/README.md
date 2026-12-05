@@ -161,6 +161,12 @@ selected x86 template macros. Both objects must contain the masked and
 zero-masked `vmovsh` loads and the `vmovdqu16` store. The fixture qualifies
 instruction selection through object inspection.
 
+`tied-control.json` checks same-width tied operands whose Rust types differ.
+The C observer compares the address bits of pointer-to-word and
+word-to-pointer operations, checks an XMM-carried pointer, and observes a
+signed 32-bit result from an unsigned input. The compiler checks Copy and the
+output place at their respective Rust types.
+
 ## Local assembly labels
 
 `label-control.json` declares two jump destinations and ordinary fallthrough,

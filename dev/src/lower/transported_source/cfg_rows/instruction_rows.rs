@@ -36,6 +36,11 @@ pub(super) fn preflight(
                 }
                 let register = operand.register()?;
                 let ty = operand.ty.ok_or("source assembly operand lost its type")?;
+                if let Some(place) = operand.output
+                    && body.place_type(place) != Some(ty)
+                {
+                    return Err("assembly tied conversions are outside this source profile");
+                }
                 let integer = match facts.types.kind(ty) {
                     Some(Kind::Primitive(primitive)) => {
                         assembly::profile::register_integer_bytes(register, primitive)

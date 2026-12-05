@@ -1,0 +1,10 @@
+{
+  "inputs": ["native.rs", "tied-control.rs", "tied-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "1 1 1 -42\n",
+  "observer": true,
+  "required_lowir": ["operand ptr 0 1 3", "operand i64 0 1 3", "operand u32 0 1 3"],
+  "required_instructions": ["\\bmovq\\s+xmm"]
+}

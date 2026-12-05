@@ -129,9 +129,7 @@ impl Builder<'_> {
             if let Some(place) = output.output {
                 let value = self.evaluate(
                     node,
-                    output
-                        .ty
-                        .ok_or_else(|| self.error(node, "assembly output has no actual type"))?,
+                    self.place_type(node, place)?,
                     Rvalue::AssemblyOutput {
                         effect,
                         operand: u32::try_from(operand)

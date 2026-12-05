@@ -74,7 +74,7 @@ def main():
                                            "register-control", "label-control", "unwind-control",
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
-                                           "custom-abi-errors", "fp16-control"),
+                                           "custom-abi-errors", "fp16-control", "tied-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)

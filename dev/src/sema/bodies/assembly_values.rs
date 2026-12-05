@@ -184,11 +184,11 @@ impl Checker<'_> {
                 self.assignment_target(node, out)?;
             }
             if let (Some(input), Some(output)) = (input, output)
-                && self.ty(input)? != self.ty(output)?
+                && !self.compatible_tied_assembly_types(self.ty(input)?, self.ty(output)?)
             {
                 return Err(self.error(
                     arg,
-                    "assembly tied input and output must have the same type",
+                    "assembly tied input and output must have the same type or be same-size integers or pointers",
                 ));
             }
             if direction == Direction::Label {
@@ -241,6 +241,17 @@ impl Checker<'_> {
             classes.push(Some(bank));
         }
         self.assembly_modifiers(args, &classes)
+    }
+    fn compatible_tied_assembly_types(&self, input: TypeId, output: TypeId) -> bool {
+        if input == output {
+            return true;
+        }
+        let integer_width = |ty| match self.facts.types.kind(ty) {
+            Some(Type::Primitive(primitive)) => primitive.integer().map(|(_, bits)| bits),
+            Some(Type::Function { .. } | Type::Pointer { .. }) => Some(64),
+            _ => None,
+        };
+        integer_width(input).is_some_and(|bits| integer_width(output) == Some(bits))
     }
     fn check_assembly_bank(
         &self,
