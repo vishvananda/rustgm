@@ -29,7 +29,8 @@ pub(super) fn preflight(
     )?;
     for instruction in &data.instructions {
         if stage.declaration_policies() {
-            assembly::profile::flags(data, instruction, |operand| {
+            use assembly::profile::{Profile, flags};
+            flags(data, instruction, Profile::Transport, |operand| {
                 if operand.discarded_output {
                     return Err(OUTPUT);
                 }

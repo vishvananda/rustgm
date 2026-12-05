@@ -1,14 +1,20 @@
 //! The initial assembly profile and its memory/register extension share
 //! one check order over a body's payload. Its texts
 //! are `support::initial_assembly`'s, which every reader shares as well.
-use super::{Instruction, Payload, Template};
+use super::{Instruction, Operand, Payload, Template};
 use crate::{
     body::ir::ValueId,
     support::initial_assembly::{
         ABCD, BYTE, Comments, EXPLICIT, KREG, MODIFIER, OUTPUT, YMM, ZMM, option,
     },
-    syntax::assembly::Register,
+    syntax::assembly::{NORETURN, RAW, Register},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Profile {
+    Transport,
+    Native,
+}
 
 /// The text of a register class the profile never admits.
 pub(crate) const fn class(register: Register) -> Option<&'static str> {
@@ -31,7 +37,7 @@ pub(crate) fn admit(
     instruction: &Instruction,
     mut input: impl FnMut(Register, ValueId) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    checked(data, instruction, false, |operand| {
+    checked(data, instruction, None, |operand| {
         if operand.discarded_output {
             return Err(OUTPUT);
         }
@@ -46,11 +52,14 @@ pub(crate) fn admit(
 pub(crate) fn flags(
     data: &Payload,
     instruction: &Instruction,
-    operand: impl FnMut(&super::Operand) -> Result<(), &'static str>,
+    profile: Profile,
+    mut operand: impl FnMut(&Operand) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    let mut operand = operand;
-    checked(data, instruction, true, |value| {
-        if value.input.is_none() && value.output.is_none() {
+    checked(data, instruction, Some(profile), |value| {
+        if value.input.is_none()
+            && value.output.is_none()
+            && !(profile == Profile::Native && value.discarded_output)
+        {
             return Err(OUTPUT);
         }
         operand(value)
@@ -59,19 +68,25 @@ pub(crate) fn flags(
 fn checked(
     data: &Payload,
     instruction: &Instruction,
-    flags: bool,
-    mut check: impl FnMut(&super::Operand) -> Result<(), &'static str>,
+    profile: Option<Profile>,
+    mut check: impl FnMut(&Operand) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    if flags {
-        crate::support::initial_assembly::flags_option(instruction.options)?;
-    } else {
-        option(instruction.options)?;
+    match profile {
+        Some(Profile::Native) => {
+            crate::support::initial_assembly::flags_option(
+                instruction.options & !(RAW | NORETURN),
+            )?;
+        }
+        Some(Profile::Transport) => {
+            crate::support::initial_assembly::flags_option(instruction.options)?;
+        }
+        None => option(instruction.options)?,
     }
     let operands = data
         .operands
         .get(instruction.operands.start as usize..instruction.operands.end as usize)
         .ok_or("assembly operand range is invalid")?;
-    if flags {
+    if profile.is_some() {
         crate::support::initial_assembly::effects(
             instruction.options,
             operands.iter().any(|operand| operand.output.is_some()),
@@ -79,7 +94,7 @@ fn checked(
     }
     for operand in operands {
         check(operand)?;
-        if !(flags
+        if !(profile.is_some()
             && matches!(
                 operand.register,
                 Register::Explicit { xmm: false, .. }
@@ -105,7 +120,7 @@ fn checked(
     for template in templates {
         if pieces(template)?.iter().any(|piece| {
             piece.modifier != 0
-                && !(flags
+                && !(profile.is_some()
                     && matches!(piece.modifier, b'e' | b'r')
                     && operands
                         .get(piece.operand as usize)

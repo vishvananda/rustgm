@@ -76,6 +76,8 @@ provider's own instances, and no test checks that.
   flags, SSE2 and SSE4.1 stream, and AVX2 stream templates against pinned Rust.
   The AVX-512 cases qualify through object generation on this host.
   Discarded inouts lower locally as register writes without an output snapshot.
+  Local raw templates, output-only register clobbers and nonreturning assembly
+  also pass the native control in `pa42/tests/spec/asm-native/control.json`.
 - `target-closure` is partial. The remaining work includes constants and
   symbols, further operand and register forms, ABI clobbers, labels, and
   global, naked and unwind assembly. PA42 grading is still planned.

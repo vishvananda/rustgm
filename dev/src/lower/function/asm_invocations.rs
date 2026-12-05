@@ -33,20 +33,25 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly effect has no retained body data")?;
         self.arguments.clear();
         let mut bindings = Vec::new();
-        assembly::profile::flags(data, instruction, |operand| {
-            let ordinal =
-                u32::try_from(bindings.len()).map_err(|_| "too many assembly operands")?;
-            let (kind, fixed) = self.assembly_operand(id, ordinal, operand)?;
-            let output = if operand.discarded_output {
-                Output::Discard
-            } else if operand.output.is_some() {
-                Output::Snapshot
-            } else {
-                Output::None
-            };
-            bindings.push((kind, fixed, operand.input.is_some(), output, operand.late));
-            Ok(())
-        })?;
+        assembly::profile::flags(
+            data,
+            instruction,
+            assembly::profile::Profile::Native,
+            |operand| {
+                let ordinal =
+                    u32::try_from(bindings.len()).map_err(|_| "too many assembly operands")?;
+                let (kind, fixed) = self.assembly_operand(id, ordinal, operand)?;
+                let output = if operand.discarded_output {
+                    Output::Discard
+                } else if operand.output.is_some() {
+                    Output::Snapshot
+                } else {
+                    Output::None
+                };
+                bindings.push((kind, fixed, operand.input.is_some(), output, operand.late));
+                Ok(())
+            },
+        )?;
         let templates = data
             .templates
             .get(instruction.templates.start as usize..instruction.templates.end as usize)
@@ -63,12 +68,16 @@ impl Lower<'_, '_, '_> {
             if index != 0 {
                 draft.text("\n")?;
             }
-            text(
-                &mut draft,
-                template,
-                pieces(&data.pieces, template)?,
-                operands,
-            )?;
+            if instruction.options & syntax::RAW == 0 {
+                text(
+                    &mut draft,
+                    template,
+                    pieces(&data.pieces, template)?,
+                    operands,
+                )?;
+            } else {
+                draft.text(&template.text)?;
+            }
         }
         let mut properties = if instruction.options & syntax::PURE == 0 {
             lowir::SIDE_EFFECT
@@ -77,6 +86,9 @@ impl Lower<'_, '_, '_> {
         };
         if instruction.options & syntax::NOSTACK == 0 {
             properties |= lowir::STACK | lowir::RED_ZONE;
+        }
+        if instruction.options & syntax::NORETURN != 0 {
+            properties |= lowir::NORETURN;
         }
         let writes = if instruction.options & syntax::PRESERVES_FLAGS == 0 {
             STATUS
@@ -106,7 +118,15 @@ impl Lower<'_, '_, '_> {
         ordinal: u32,
         operand: &assembly::Operand,
     ) -> Result<(Kind, Option<Gpr>), &'static str> {
-        let ty = operand.ty.ok_or("assembly operand lost its type")?;
+        let fixed = match operand.register {
+            Register::Explicit {
+                base, xmm: false, ..
+            } => Some(Gpr::from_base(base)?),
+            _ => None,
+        };
+        let Some(ty) = operand.ty else {
+            return Ok((discarded_kind(operand.register)?, fixed));
+        };
         let kind = self.assembly_kind(operand.register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
             let value = match kind {
@@ -139,12 +159,6 @@ impl Lower<'_, '_, '_> {
                 .get_or_insert_with(Default::default)
                 .insert((id, ordinal), pointer);
         }
-        let fixed = match operand.register {
-            Register::Explicit {
-                base, xmm: false, ..
-            } => Some(Gpr::from_base(base)?),
-            _ => None,
-        };
         Ok((kind, fixed))
     }
     fn assembly_kind(
@@ -276,6 +290,32 @@ impl Lower<'_, '_, '_> {
             }
         }
     }
+}
+fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
+    Ok(match register {
+        Register::Byte
+        | Register::Explicit {
+            bytes: 1,
+            xmm: false,
+            ..
+        } => Kind::Integer(Type::U8),
+        Register::Explicit {
+            bytes: 4,
+            xmm: false,
+            ..
+        } => Kind::Integer(Type::U32),
+        Register::General
+        | Register::Explicit {
+            bytes: 8,
+            xmm: false,
+            ..
+        } => Kind::Integer(Type::I64),
+        Register::Xmm => Kind::Vector,
+        Register::Ymm => Kind::WideVector(Wide::Ymm),
+        Register::Zmm => Kind::WideVector(Wide::Zmm),
+        Register::Kreg => Kind::Mask(Type::U16),
+        _ => return Err(assembly::profile::class(register).unwrap_or(OUTPUT)),
+    })
 }
 fn pieces<'a>(all: &'a [Piece], template: &Template) -> Result<&'a [Piece], &'static str> {
     all.get(template.pieces.start as usize..template.pieces.end as usize)

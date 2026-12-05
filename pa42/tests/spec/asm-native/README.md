@@ -110,3 +110,11 @@ natively, because the pinned backend rejects its `.ascii` directive with
 `stream-template.lowir` is the declared template for the original function.
 The [assembly checkpoint](../../../../docs/source-asm-vector-join.md) records the
 qualification. PA42 stays planned; this is not a graded suite.
+
+## Local raw templates and nonreturning effects
+
+`control.json` declares a local native program with an output-only RAX
+clobber, a literal brace in a raw template, and a Linux exit syscall.
+`scripts/check_pa42_asm_control.py` checks the LowIR register write and
+unreachable terminator, inspects the object, and compares the exit status
+against the same source built with pinned Rust.

@@ -68,6 +68,9 @@ fn every_form_outside_the_profile_keeps_its_declared_fence() -> Result {
         if matches!(
             path,
             "opponents/att-syntax.rs"
+                | "opponents/noreturn.rs"
+                | "opponents/raw.rs"
+                | "opponents/clobber.rs"
                 | "opponents/output.rs"
                 | "opponents/inout.rs"
                 | "opponents/pure.rs"

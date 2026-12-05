@@ -1,0 +1,13 @@
+{
+  "inputs": ["native.rs", "control.rs", "control-entry.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 39,
+  "stdout": "",
+  "required_lowir": [
+    "operand i64 -1 -1 2 0 0 {",
+    "text \"nop # {raw}\"",
+    "intel readwrite 33 24 7 2 {"
+  ],
+  "required_instructions": ["\\bmov\\s+rax,0x63\\b", "\\bnop\\b", "\\bsyscall\\b"]
+}
