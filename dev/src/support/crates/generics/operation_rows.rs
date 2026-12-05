@@ -658,8 +658,14 @@ pub struct AssemblyOperand {
     pub class: AssemblyClass,
     pub input: Option<u32>,
     pub output: AssemblyDestination,
-    pub ty: TypeRef,
+    /// Absent only for a register write with neither an input nor a place.
+    pub ty: Option<TypeRef>,
     pub late: bool,
+}
+impl AssemblyOperand {
+    pub(crate) fn untyped_output(&self) -> bool {
+        self.input.is_none() && self.output == AssemblyDestination::Discard
+    }
 }
 /// Version fourteen preserves writes even when the invocation discards the result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

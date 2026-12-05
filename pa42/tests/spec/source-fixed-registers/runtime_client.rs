@@ -53,6 +53,11 @@ extern "C" fn obs_win64_clobber(value: u64) -> u64 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_output_only(value: u32) -> u32 {
+    base::output_only::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

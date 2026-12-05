@@ -154,7 +154,7 @@ fn operand(
             .place()
             .map(|place| super::regional_records::place(view, place, steps))
             .transpose()?,
-        ty: Some(view.ty(row.ty, steps)?),
+        ty: row.ty.map(|ty| view.ty(ty, steps)).transpose()?,
         late: row.late,
         discarded_output: row.output == s::AssemblyDestination::Discard,
     })

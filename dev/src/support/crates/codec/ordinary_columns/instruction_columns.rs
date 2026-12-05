@@ -2,6 +2,7 @@
 //! carries integer outputs, exact fixed GPR aliases and full-register views.
 use super::{Input, Writer, crates, id, option, range, s, write};
 use crate::support::initial_assembly as profile;
+const UNTYPED: u32 = u32::MAX;
 
 pub(super) fn assembly_write(
     out: &mut Writer,
@@ -129,7 +130,12 @@ fn operand_write(
         s::AssemblyDestination::Discard if policies => out.u8(2)?,
         s::AssemblyDestination::Discard => return Err(profile::OUTPUT),
     }
-    id(out, row.ty.0)?;
+    let ty = match row.ty {
+        Some(ty) => ty.0,
+        None if policies && row.untyped_output() => UNTYPED,
+        None => return Err("source assembly operand has no type"),
+    };
+    id(out, ty)?;
     out.u8(u8::from(row.late))
 }
 fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static str> {
@@ -166,11 +172,16 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         2 if read.profile.declaration_policies() => s::AssemblyDestination::Discard,
         _ => return Err(profile::OUTPUT),
     };
-    Ok(s::AssemblyOperand {
+    let ty = read.id()?;
+    let row = s::AssemblyOperand {
         class,
         input,
         output,
-        ty: super::g::TypeRef(read.id()?),
+        ty: (ty != UNTYPED).then_some(super::g::TypeRef(ty)),
         late: read.boolean()?,
-    })
+    };
+    if row.ty.is_none() && (!read.profile.declaration_policies() || !row.untyped_output()) {
+        return Err("source assembly operand has no type");
+    }
+    Ok(row)
 }

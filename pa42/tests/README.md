@@ -84,6 +84,9 @@ The same native client checks discarded writes in a fixed register and in a
 general register carrying a pointer. Both original input values survive. The
 v14 artifact preserves the write effect, and the v13 producer rejects both
 fixtures.
+Untyped output-only writes also take part in register allocation and overlap
+checks. The v14 client checks fixed GPR and generic writes and an explicit
+input sharing a register with a late discarded write.
 The v14 client also executes a raw template with literal braces and exits
 through a `noreturn` system call after flushing the observer's output.
 A const-generic operand crosses the same artifact and becomes the observed

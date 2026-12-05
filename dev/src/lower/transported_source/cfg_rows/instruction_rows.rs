@@ -64,8 +64,14 @@ fn transport_operand(
     body: &Body,
     operand: &assembly::Operand,
 ) -> Result<(), &'static str> {
-    if operand.discarded_output && operand.input.is_none() {
-        return Err(OUTPUT);
+    if operand.discarded_output && operand.input.is_none() && operand.ty.is_none() {
+        return match operand.register()? {
+            Register::General | Register::Byte => Ok(()),
+            Register::Explicit { base, bytes, xmm } => {
+                crate::support::initial_assembly::fixed_register(base, bytes, xmm)
+            }
+            _ => Err(OUTPUT),
+        };
     }
     let ty = operand.ty.ok_or("source assembly operand lost its type")?;
     let kind = facts.types.kind(ty);
@@ -283,8 +289,13 @@ fn operand_row(
             Register::Abcd => return Err(ABCD),
         },
     };
-    let ty = operand.ty.ok_or("source assembly operand lost its type")?;
-    stage.prepare_type_arena(facts, ty)?;
+    let ty = operand
+        .ty
+        .map(|ty| {
+            stage.prepare_type_arena(facts, ty)?;
+            stage.ty(facts, ty, context)
+        })
+        .transpose()?;
     Ok(s::AssemblyOperand {
         class,
         input: operand.input.map(|value| value.0),
@@ -295,7 +306,7 @@ fn operand_row(
         } else {
             s::AssemblyDestination::None
         },
-        ty: stage.ty(facts, ty, context)?,
+        ty,
         late: operand.late,
     })
 }

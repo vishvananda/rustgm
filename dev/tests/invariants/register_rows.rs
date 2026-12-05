@@ -202,7 +202,7 @@ const FORGED: [(&str, Forgery, &str); 15] = [
         |rows, store, _| {
             let original = &mut rows.originals[store];
             let result = original.result;
-            columns(original).operands[0].ty = result;
+            columns(original).operands[0].ty = Some(result);
             Some(())
         },
         "assembly input type differs from retained operand",
@@ -386,7 +386,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             .place()
             .is_some()
     );
-    for forge in 0..10 {
+    for forge in 0..11 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
@@ -414,7 +414,8 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
                 };
                 operand.output = s::AssemblyDestination::None;
             }
-            _ => columns(body).instructions[0].options |= profile::CLOBBER_SYSV,
+            9 => columns(body).instructions[0].options |= profile::CLOBBER_SYSV,
+            _ => columns(body).operands[0].ty = None,
         }
         let error = v14_error(&decoded, forged)?;
         match forge {
@@ -429,6 +430,10 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             9 => assert_eq!(
                 error,
                 Some("clobber_abi requires explicit register outputs")
+            ),
+            10 => assert_eq!(
+                error,
+                Some("source assembly operand has an invalid type for its destination")
             ),
             _ => assert!(error.is_some(), "forgery {forge}"),
         }
@@ -750,8 +755,8 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
             };
             seen[class] += 1;
             seen[2 + class] += usize::from(operand.output.place().is_some());
-            let Some(s::Type::Nominal { declaration, .. }) = rows.types.get(operand.ty.0 as usize)
-            else {
+            let ty = operand.ty.and_then(|ty| rows.types.get(ty.0 as usize));
+            let Some(s::Type::Nominal { declaration, .. }) = ty else {
                 return Err("vector payload lost its nominal type".into());
             };
             assert_eq!(declaration.artifact.0, 0);

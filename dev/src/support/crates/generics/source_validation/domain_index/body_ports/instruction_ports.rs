@@ -78,9 +78,7 @@ impl DomainIndex<'_, '_> {
                     return Err("noreturn assembly cannot have outputs");
                 }
             }
-            for operand in operands {
-                self.types.root(self.headers, context, operand.ty, work)?;
-            }
+            self.assembly_types(context, operands, work)?;
             placeholders(rows, instruction, self.declaration_policies, work)?;
         }
         for value in &original.values {
@@ -112,6 +110,31 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
+    fn assembly_types(
+        &mut self,
+        context: Context,
+        operands: &[s::AssemblyOperand],
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        for operand in operands {
+            match operand.ty {
+                Some(ty) if !operand.untyped_output() => {
+                    self.types.root(self.headers, context, ty, work)?;
+                }
+                None if self.declaration_policies && operand.untyped_output() => {
+                    match operand.class {
+                        s::AssemblyClass::General | s::AssemblyClass::Byte => {}
+                        s::AssemblyClass::Explicit { base, bytes, xmm } => {
+                            profile::fixed_register(base, bytes, xmm)?;
+                        }
+                        _ => return Err(profile::OUTPUT),
+                    }
+                }
+                _ => return Err("source assembly operand has an invalid type for its destination"),
+            }
+        }
+        Ok(())
+    }
     /// Each operand is an input whose value is the next argument and whose
     /// type is that value's, in the profile's class.
     fn inputs(
@@ -129,9 +152,8 @@ impl DomainIndex<'_, '_> {
             if operand.output.writes() && !self.declaration_policies {
                 return Err(profile::OUTPUT);
             }
-            let place = operand.output.place();
             if operand.input.is_none()
-                && place.is_none()
+                && !operand.output.writes()
                 && !matches!(operand.class, s::AssemblyClass::StaticSymbol(_))
             {
                 return Err("source assembly operand has neither input nor output");
@@ -144,7 +166,7 @@ impl DomainIndex<'_, '_> {
                     .values
                     .get(input as usize)
                     .ok_or("assembly input type differs from retained operand")?;
-                if value.ty != operand.ty {
+                if Some(value.ty) != operand.ty {
                     return Err("assembly input type differs from retained operand");
                 }
                 if operand.class == s::AssemblyClass::Immediate
@@ -166,7 +188,7 @@ impl DomainIndex<'_, '_> {
             if operand.late && !operand.output.writes() {
                 return Err("source assembly input cannot be late");
             }
-            if let Some(place) = place {
+            if let Some(place) = operand.output.place() {
                 self.place(original, place, None, work)?;
                 let ty = match place {
                     s::Place::Local(id) => original.locals[id as usize].ty,
@@ -174,11 +196,13 @@ impl DomainIndex<'_, '_> {
                     s::Place::Temporary(id) => original.values[id as usize].ty,
                     s::Place::Static(id) => self.headers.static_header(id, work)?.ty,
                 };
-                if ty != operand.ty {
+                if Some(ty) != operand.ty {
                     return Err("assembly output type differs from retained place");
                 }
             }
-            self.class(operand, work)?;
+            if let Some(ty) = operand.ty {
+                self.class(operand, ty, work)?;
+            }
             fixed_alias(operand, &mut fixed)?;
         }
         if inputs.next().is_some() {
@@ -228,7 +252,7 @@ impl DomainIndex<'_, '_> {
                 .get(operand as usize)
                 .ok_or("assembly output operand is stale")?;
             let place = output.output.place();
-            if place.is_none() || output.ty != value.ty || effect as usize >= index {
+            if place.is_none() || output.ty != Some(value.ty) || effect as usize >= index {
                 return Err("assembly output differs from its retained typed place");
             }
             let emitted = &mut outputs[range.start as usize + operand as usize];
@@ -253,16 +277,21 @@ impl DomainIndex<'_, '_> {
     }
     /// A `reg` input is a raw pointer to a sized pointee; an `xmm_reg` input
     /// is a nominal the consumer's lowering proves a 128-bit vector.
-    fn class(&self, operand: &s::AssemblyOperand, work: &mut Work) -> Result<(), &'static str> {
+    fn class(
+        &self,
+        operand: &s::AssemblyOperand,
+        operand_type: g::TypeRef,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
         let types = &self.headers.rows().types;
         let ty = |reference: g::TypeRef| types.get(reference.0 as usize);
         match operand.class {
             s::AssemblyClass::Immediate
             | s::AssemblyClass::FunctionSymbol
             | s::AssemblyClass::StaticSymbol(_) => {
-                self.nonregister_class(operand, ty(operand.ty), work)
+                self.nonregister_class(operand, ty(operand_type), work)
             }
-            s::AssemblyClass::General => match ty(operand.ty) {
+            s::AssemblyClass::General => match ty(operand_type) {
                 Some(s::Type::Scalar(
                     crate::support::crates::Scalar::I32
                     | crate::support::crates::Scalar::U32
@@ -282,7 +311,7 @@ impl DomainIndex<'_, '_> {
                 }
                 _ => Err(profile::GENERAL),
             },
-            s::AssemblyClass::Vector => match ty(operand.ty) {
+            s::AssemblyClass::Vector => match ty(operand_type) {
                 Some(s::Type::Nominal { .. })
                     if !operand.output.writes() || self.declaration_policies =>
                 {
@@ -297,7 +326,7 @@ impl DomainIndex<'_, '_> {
                     profile::ZMM
                 };
                 if self.declaration_policies
-                    && matches!(ty(operand.ty), Some(s::Type::Nominal { .. }))
+                    && matches!(ty(operand_type), Some(s::Type::Nominal { .. }))
                 {
                     Ok(())
                 } else {
@@ -311,7 +340,7 @@ impl DomainIndex<'_, '_> {
                 if operand.output.place().is_some() {
                     return Err(profile::OUTPUT);
                 }
-                match ty(operand.ty) {
+                match ty(operand_type) {
                     Some(s::Type::Scalar(
                         Scalar::I8
                         | Scalar::U8
@@ -331,7 +360,7 @@ impl DomainIndex<'_, '_> {
             s::AssemblyClass::Byte => {
                 if self.declaration_policies
                     && matches!(
-                        ty(operand.ty),
+                        ty(operand_type),
                         Some(s::Type::Scalar(Scalar::I8 | Scalar::U8))
                     )
                 {
@@ -344,7 +373,7 @@ impl DomainIndex<'_, '_> {
                 if !self.declaration_policies {
                     return Err(profile::EXPLICIT);
                 }
-                fixed_integer(base, bytes, xmm, ty(operand.ty))
+                fixed_integer(base, bytes, xmm, ty(operand_type))
             }
         }
     }
@@ -375,7 +404,7 @@ impl DomainIndex<'_, '_> {
             s::AssemblyClass::StaticSymbol(declaration)
                 if !has_output
                     && operand.input.is_none()
-                    && self.headers.static_header(declaration, work)?.ty == operand.ty =>
+                    && Some(self.headers.static_header(declaration, work)?.ty) == operand.ty =>
             {
                 Ok(())
             }

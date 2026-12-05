@@ -8796,9 +8796,11 @@ struct and checks the mapped array field shape before publishing either fact.
 Concrete imports use the same substituted lane and packed layout checks as
 local structs.
 An inline assembly operand's destination tag is zero for a read-only input,
-one for a typed place output, or two for a discarded write with a retained
-input. The discarded write participates in fixed-register overlap checks.
-Typed place outputs carry the ordered output value and store.
+one for a typed place output, or two for a discarded write. A discarded
+general-register or supported fixed GPR output with no input uses the absent
+type encoding. A discarded inout keeps the actual input type. Both participate
+in fixed-register overlap checks. Typed place outputs carry the ordered output
+value and store.
 Raw assembly retains literal template bytes and has an empty placeholder
 column. A `noreturn` invocation has a single evaluation, at the end of a CFG
 block with an unreachable terminator. Source artifact validation checks this
