@@ -191,6 +191,7 @@ impl SimdOperation {
         matches!(
             self,
             Self::Splat
+                | Self::Bitmask
                 | Self::Select
                 | Self::SelectBitmask
                 | Self::Shuffle

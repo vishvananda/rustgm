@@ -48,6 +48,8 @@ extern Words rg_const_xor(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
+extern uint16_t rg_pack_mask(const int32_t *);
+extern uint32_t rg_pack_constant_mask(uint8_t (*)[2]);
 
 VectorUnion host_rotate_vector_union(VectorUnion value) {
     Floats lanes = value.vector;
@@ -179,6 +181,11 @@ static void bitwise_lanes(void) {
     printf("%d %d %d %d\n", rg_reduce_words(words_mixed, words_full),
            rg_reduce_words((Words){0}, words_full), rg_reduce_words(words_mixed, words_mixed),
            rg_const_mask_checks());
+    const _Alignas(64) int32_t mask[16] = {-1, 0, -1, 0, 0, 0, 0, -1, -1, 0};
+    uint8_t packed[2];
+    const uint32_t widened = rg_pack_constant_mask(&packed);
+    printf("%" PRIu16 " %" PRIu32 " %u %u\n", rg_pack_mask(mask), widened,
+           (unsigned)packed[0], (unsigned)packed[1]);
 }
 
 void rg_observe_arithmetic(void) {

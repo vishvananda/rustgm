@@ -46,6 +46,9 @@ floating-point bit patterns, including a NaN payload and signed zero. The
 observer also reads a constant integer XOR and checks `simd_reduce_any` and
 `simd_reduce_all` on byte and word masks. The fixture evaluates both mask
 reductions in constants.
+The same ten-lane mask packs to a native `u16`, a constant `u32`, and a
+constant byte array. The C observer checks lane order and zero padding in
+all three results.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

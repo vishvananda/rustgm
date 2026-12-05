@@ -172,7 +172,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   also run in constant evaluation. Packed selection preserves low-bit-first
   lane order across integer and byte-array masks in both modes. The original
   `_mm_xor_ps` preserves lane bit patterns. Integer bitwise operations and
-  the `any` and `all` mask reductions also run in constant evaluation. The PA30
+  the `any` and `all` mask reductions also run in constant evaluation. Mask
+  packing produces the same ten lane bits in a native integer, a widened
+  constant integer, and a constant byte array. The PA30
   `ffi-closure` draft checks `repr(C)` union classification in both call
   directions. The SIMD observer
   checks a 128-bit vector union with an integer member overlapping its first

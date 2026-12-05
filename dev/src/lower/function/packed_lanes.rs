@@ -54,7 +54,6 @@ struct Mask {
     array: bool,
 }
 
-const INTEGER_INPUT: &str = "invalid monomorphization of a SIMD intrinsic: unsupported operation on a vector of non-integer elements";
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
 const PACKED_SELECT: &str = "invalid monomorphization of simd_select_bitmask: expected a fixed-width integer mask or its byte array";
 const SPLAT: &str =
@@ -178,17 +177,6 @@ impl Lower<'_, '_, '_> {
             })),
         }
     }
-    fn integer_lanes(&self, ty: TypeId) -> Result<Option<(Lanes, bool, u16)>, &'static str> {
-        let Some(lanes) = self.simd_lanes(ty)? else {
-            return Ok(None);
-        };
-        Ok(match self.context.types.kind(lanes.element) {
-            Some(Kind::Primitive(primitive)) => primitive
-                .integer()
-                .map(|(signed, bits)| (lanes, signed, bits)),
-            _ => None,
-        })
-    }
     /// rustc's monomorphization checks, then the shape this lowering covers.
     fn lane_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
         let [input, ..] = *selected.inputs() else {
@@ -213,7 +201,7 @@ impl Lower<'_, '_, '_> {
                 }
                 ScalarLanes::plan(count, bits, bits)
             }
-            SimdOperation::Bitmask => self.bitmask_plan(input, output),
+            SimdOperation::Bitmask => self.bitmask_plan(selected),
             SimdOperation::Reduce { .. } => {
                 let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
                 ScalarLanes::with_byte_vector(count, bits, bits)
@@ -242,7 +230,10 @@ impl Lower<'_, '_, '_> {
                 if lanes.element != input {
                     return Err(SPLAT.into());
                 }
-                let (_, _, bits) = self.integer_lanes(output)?.ok_or(Refusal::Fenced)?;
+                let Some(Kind::Primitive(primitive)) = self.context.types.kind(input) else {
+                    return Err(Refusal::Fenced);
+                };
+                let (_, bits) = primitive.integer().ok_or(Refusal::Fenced)?;
                 ScalarLanes::with_byte_vector(lanes.count, bits, bits)
             }
         }
@@ -265,21 +256,20 @@ impl Lower<'_, '_, '_> {
             .ok_or("source SIMD comparison lost its predicate")?;
         ScalarLanes::comparison_plan(count, input, result_bits, predicate)
     }
-    fn bitmask_plan(&self, input: TypeId, output: TypeId) -> Result<Plan, Refusal> {
-        let lanes = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-        let (_, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-        let carrier =
-            bitmask_carrier(self.context.types, output, lanes.count, false)?.ok_or(BITMASK)?;
-        if lanes.count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
+    fn bitmask_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
+        let output = selected.output;
+        let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+        let carrier = bitmask_carrier(self.context.types, output, count, false)?.ok_or(BITMASK)?;
+        if count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
             return Ok(Plan::Vector);
         }
         // Bounded straight-line extraction covers the integer carriers and
         // the portable SIMD mask sizes. Larger byte arrays need a loop.
-        if lanes.count > 128 {
+        if count > 128 {
             return Err(Refusal::Fenced);
         }
         Ok(Plan::Mask(Mask {
-            lanes: lanes.count,
+            lanes: count,
             stride: u64::from(bits / 8),
             array: matches!(carrier, BitmaskCarrier::Bytes),
         }))

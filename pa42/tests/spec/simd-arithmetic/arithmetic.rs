@@ -177,6 +177,10 @@ pub const unsafe fn simd_xor<T>(x: T, y: T) -> T;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
+pub const unsafe fn simd_bitmask<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
 pub const unsafe fn simd_reduce_all<T>(x: T) -> bool;
 
 #[rustc_intrinsic]
@@ -519,6 +523,21 @@ pub extern "C" fn rg_reduce_words(mask: Words, full: Words) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_mask_checks() -> bool {
     if MASK_ALL { false } else { MASK_ANY }
+}
+
+const TEN_FLAGS: TenWords = TenWords([SET, 0, SET, 0, 0, 0, 0, SET, SET, 0]);
+const WIDE_PACKED_MASK: u32 = unsafe { simd_bitmask(TEN_FLAGS) };
+const ARRAY_PACKED_MASK: [u8; 2] = unsafe { simd_bitmask(TEN_FLAGS) };
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_pack_mask(mask: *const TenWords) -> u16 {
+    unsafe { simd_bitmask(*mask) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_pack_constant_mask(out: *mut [u8; 2]) -> u32 {
+    unsafe { *out = ARRAY_PACKED_MASK };
+    WIDE_PACKED_MASK
 }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
