@@ -484,22 +484,34 @@ fn shapes_rustc_rejects_are_rejected() {
     }
 }
 
-/// Float equality and unsigned ordering keep their named fences.
+/// Float equality and unsigned ordering use scalar comparisons within the lane limit.
 #[test]
-fn shapes_outside_the_sixteen_byte_lowering_keep_named_fences() {
-    for (body, fence) in [
+fn comparisons_use_scalar_fallbacks_and_keep_their_lane_limit() -> Result {
+    for (body, operation) in [
         (
-            "    pub extern \"C\" fn fenced(a: f32x4, b: f32x4) -> i32x4 {\n        unsafe { simd_eq(a, b) }\n    }\n",
-            "simd_eq scalar lowering covers up to 128 integer lanes",
+            "    pub extern \"C\" fn checked(a: f32x4, b: f32x4) -> i32x4 {\n        unsafe { simd_eq(a, b) }\n    }\n",
+            "cmp eq f32 ",
         ),
         (
-            "    pub extern \"C\" fn fenced(a: u8x16) -> u8x16 {\n        unsafe { simd_gt(a, a) }\n    }\n",
-            "simd_gt lowering covers sixteen signed 8-bit lanes",
+            "    pub extern \"C\" fn checked(a: u8x16, b: u8x16) -> u8x16 {\n        unsafe { simd_gt(a, b) }\n    }\n",
+            "cmp ugt i8 ",
         ),
     ] {
-        let found = failure(&control(body));
-        assert!(found.contains(fence), "{fence}\n{found}");
+        let mut text = Vec::new();
+        rustgm::lowir::writer::write(&program(&control(body))?, &mut text)?;
+        let text = String::from_utf8(text)?;
+        assert!(text.contains(operation), "{operation}\n{text}");
     }
+    let wide = control(
+        "pub fn fenced(a: Wide, b: Wide) -> Wide { unsafe { simd_gt(a, b) } }\n\
+         #[repr(simd)] pub struct Wide([u8; 256]);\n",
+    );
+    let found = failure(&wide);
+    assert!(
+        found.contains("SIMD comparison lowering covers up to 128"),
+        "{found}"
+    );
+    Ok(())
 }
 
 /// rustc's run of the program (`program` in its results).
