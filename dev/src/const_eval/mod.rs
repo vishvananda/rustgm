@@ -483,6 +483,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             }
             let successor = match block.terminator {
                 Terminator::Jump(target) | Terminator::FalseEdge { real: target, .. } => target,
+                Terminator::Unwind { normal, .. } => normal,
                 Terminator::Branch { condition, yes, no } => {
                     if values::boolean(Self::value(&frame, condition).map_err(|e| (index, e))?)
                         .map_err(|e| (index, e))?
@@ -500,7 +501,7 @@ impl<'a, 'b> Machine<'a, 'b> {
                     }
                     continue;
                 }
-                Terminator::Panic => {
+                Terminator::Panic | Terminator::Resume => {
                     return Err((index, Failure::Fault("constant execution reached panic")));
                 }
                 Terminator::Unreachable => {

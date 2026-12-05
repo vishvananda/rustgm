@@ -62,8 +62,15 @@ pub(super) fn successors(terminator: Terminator) -> [Option<crate::body::ir::Blo
         | Terminator::FalseEdge {
             real: yes,
             imaginary: no,
+        }
+        | Terminator::Unwind {
+            normal: yes,
+            cleanup: no,
         } => [Some(yes), Some(no)],
-        Terminator::Return(_) | Terminator::Unreachable | Terminator::Panic => [None, None],
+        Terminator::Return(_)
+        | Terminator::Unreachable
+        | Terminator::Panic
+        | Terminator::Resume => [None, None],
     }
 }
 /// Blocks reachable from the entry along validated successor edges.

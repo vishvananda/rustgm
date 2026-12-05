@@ -425,8 +425,15 @@ fn successors(terminator: Terminator) -> [Option<BlockId>; 2] {
         | Terminator::FalseEdge {
             real: yes,
             imaginary: no,
+        }
+        | Terminator::Unwind {
+            normal: yes,
+            cleanup: no,
         } => [Some(yes), Some(no)],
-        Terminator::Return(_) | Terminator::Unreachable | Terminator::Panic => [None, None],
+        Terminator::Return(_)
+        | Terminator::Unreachable
+        | Terminator::Panic
+        | Terminator::Resume => [None, None],
     }
 }
 /// Compute use-point seeds, including imaginary edges, without proving loans or

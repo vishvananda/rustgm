@@ -86,8 +86,18 @@ pub enum Access {
     Ordinary,
     Volatile,
 }
+/// Host unwind regions use CPPGM's typed handler-stack instructions.
+#[derive(Clone, Copy, Debug)]
+pub enum Exception {
+    Try(BlockId),
+    Cleanup(BlockId),
+    CatchAll,
+    End,
+    Pointer,
+}
 #[derive(Clone, Copy, Debug)]
 pub enum Operation {
+    Exception(Exception),
     VaStart {
         list: Operand,
     },
@@ -197,6 +207,7 @@ pub enum Terminator {
         operand: Operand,
         span: SpanId,
     },
+    Resume,
     Unreachable,
 }
 pub struct Block {

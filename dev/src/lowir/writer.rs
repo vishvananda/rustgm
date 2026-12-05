@@ -2,8 +2,8 @@
 use super::{
     asm::{AssemblyId, Piece},
     program::{
-        Access, Function, Instruction, Literal, Operand, Operation, Program, Range, SignatureId,
-        Storage, Terminator,
+        Access, Exception, Function, Instruction, Literal, Operand, Operation, Program, Range,
+        SignatureId, Storage, Terminator,
     },
     validation,
     vocabulary::Type,
@@ -330,6 +330,7 @@ fn function_body(
             value @ (Terminator::Return(_) | Terminator::ReturnObject { .. }) => {
                 objects::returned(program, function, signature, value, out)?;
             }
+            Terminator::Resume => write!(out, "resume")?,
             Terminator::Unreachable => write!(out, "unreachable")?,
         }
         writeln!(out)?;
@@ -530,6 +531,15 @@ fn instruction(
             return Ok(());
         }
         Operation::Call { .. } => return objects::call(program, function, signature, inst, out),
+        Operation::Exception(operation) => {
+            return match operation {
+                Exception::Try(landing) => write!(out, "eh_try ^b{}", landing.0),
+                Exception::Cleanup(landing) => write!(out, "eh_cleanup ^b{}", landing.0),
+                Exception::CatchAll => write!(out, "eh_catch_all, 1"),
+                Exception::End => write!(out, "eh_end"),
+                Exception::Pointer => write!(out, "exception ptr"),
+            };
+        }
         Operation::Asm {
             template,
             arguments,

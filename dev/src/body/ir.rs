@@ -373,6 +373,13 @@ pub enum Terminator {
         yes: BlockId,
         no: BlockId,
     },
+    /// The final statement can transfer to the cleanup edge instead of returning.
+    Unwind {
+        normal: BlockId,
+        cleanup: BlockId,
+    },
+    /// Leave the current body with the exception that entered its cleanup.
+    Resume,
     Return(ValueId),
     Unreachable,
     /// A checked diverging failure using the current abort runtime contract.

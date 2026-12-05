@@ -68,12 +68,17 @@ def library_arguments(case, mode):
     library = case.get("library")
     provider = case.get("source_provider", False)
     program = case.get("source_program", False)
+    object_unit = case.get("object_unit", False)
     if not isinstance(provider, bool) or not isinstance(program, bool):
         raise ValueError("source_provider and source_program must be explicit booleans")
     if provider and program:
         raise ValueError("source_provider and source_program are mutually exclusive")
     kind = case.get("rustc", {}).get("kind")
     library_kind = kind == "library"
+    if type(object_unit) is not bool or (object_unit and (
+            not library_kind or mode != "--emit-lowir" or provider
+            or case.get("native", {}).get("kind") != "object")):
+        raise ValueError("object_unit requires a native object case without source publication")
     if provider and not library_kind:
         raise ValueError("source providers require an explicit library identity")
     if program and (kind != "program" or "crates" in case):
@@ -96,7 +101,7 @@ def library_arguments(case, mode):
     if "--crate-name" in case.get("args", [])[::2]:
         raise ValueError("library identity cannot have a competing crate-name argument")
     context = ["--source-core", f"{name}@{disambiguator}"] if (provider or program) else []
-    artifact = ["--crate-type=lib"] if (library_kind and mode == "--emit-lowir") else []
+    artifact = ["--crate-type=lib"] if (library_kind and mode == "--emit-lowir" and not object_unit) else []
     return [*context, *artifact, "--crate-name", name, "--crate-disambiguator", disambiguator]
 
 

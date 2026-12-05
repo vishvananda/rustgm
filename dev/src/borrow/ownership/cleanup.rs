@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     body::{
-        ir::{Action, Body, LocalId, LocalKind, Place, Temporary},
+        ir::{Action, BlockId, Body, LocalId, LocalKind, Place, Temporary, Terminator},
         scopes::{self, Lifetime},
         storage::{End, Location, Range},
     },
@@ -85,16 +85,21 @@ impl Owners {
             return Err("cleanup local has no storage declaration");
         }
         if let Some(owned) = &body.owned {
+            let mut returns = None;
             for temporary in &owned.created {
                 let block = body
                     .blocks
                     .get(temporary.block.0 as usize)
                     .ok_or("invalid owned creation block")?;
-                if temporary.before <= block.start
+                if temporary.before < block.start
                     || temporary.before > block.end
                     || temporary.exits_before as usize > storage.exits.len()
-                    || !matches!(body.statements[(temporary.before - 1) as usize].action,
-                        Action::Evaluate(value) if value == temporary.value)
+                    || !birth_follows_evaluation(
+                        body,
+                        temporary,
+                        temporary.before == block.start,
+                        &mut returns,
+                    )
                 {
                     return Err("invalid owned creation point");
                 }
@@ -153,6 +158,34 @@ impl Owners {
     }
 }
 
+type CallReturns = crate::support::hash::HashSet<(BlockId, u32)>;
+
+fn birth_follows_evaluation(
+    body: &Body,
+    temporary: &Temporary,
+    at_entry: bool,
+    returns: &mut Option<CallReturns>,
+) -> bool {
+    if !matches!(
+        temporary.before.checked_sub(1).and_then(|at| body.statements.get(at as usize)),
+        Some(statement) if matches!(statement.action, Action::Evaluate(value) if value == temporary.value)
+    ) {
+        return false;
+    }
+    !at_entry
+        || returns
+            .get_or_insert_with(|| {
+                body.blocks
+                    .iter()
+                    .filter_map(|block| match block.terminator {
+                        Terminator::Unwind { normal, .. } => Some((normal, block.end)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .contains(&(temporary.block, temporary.before))
+}
+
 pub(super) struct Flow<'a> {
     pub body: &'a Body,
     pub storage: &'a Analysis,
@@ -176,8 +209,37 @@ impl Flow<'_> {
         let Location::Edge { block, target } = location else {
             return Err("cleanup edge requires a successor");
         };
+        self.discard_failed_result(paths, state, block, target)?;
         for end in self.storage.edge_ends(block.0 as usize, target) {
             self.end(paths, state, location, end, &mut visitor)?;
+        }
+        Ok(())
+    }
+    fn discard_failed_result<I: Maybe>(
+        &self,
+        paths: &Paths,
+        state: &mut State<I>,
+        block: BlockId,
+        target: BlockId,
+    ) -> Result<(), &'static str> {
+        let source = &self.body.blocks[block.0 as usize];
+        if !matches!(source.terminator, Terminator::Unwind { cleanup, .. } if cleanup == target) {
+            return Ok(());
+        }
+        let statement = source
+            .end
+            .checked_sub(1)
+            .filter(|&at| at >= source.start)
+            .and_then(|at| self.body.statements.get(at as usize))
+            .ok_or("exceptional edge has no call statement")?;
+        let Action::Evaluate(value) = statement.action else {
+            return Err("exceptional edge does not follow a call evaluation");
+        };
+        // The common outgoing image includes the completed call result.
+        // On the exceptional edge the result was never initialized. Flag
+        // writes following the call already execute only on the normal path.
+        if let Some(path) = paths.temporary_path(value) {
+            state.fill(&paths.entries[path.0 as usize], false)?;
         }
         Ok(())
     }

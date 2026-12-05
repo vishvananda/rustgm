@@ -68,6 +68,7 @@ fn real_edge(terminator: ir::Terminator, target: ir::BlockId) -> bool {
     match terminator {
         ir::Terminator::Jump(next) | ir::Terminator::FalseEdge { real: next, .. } => next == target,
         ir::Terminator::Branch { yes, no, .. } => yes == target || no == target,
+        ir::Terminator::Unwind { normal, cleanup } => normal == target || cleanup == target,
         _ => false,
     }
 }
@@ -152,9 +153,25 @@ impl Lower<'_, '_, '_> {
             let (block, target, range) =
                 self.cleanup.as_ref().ok_or("missing cleanup edges")?.lanes[index].clone();
             self.builder.enter(block)?;
+            let second_panic = if matches!(
+                self.body.blocks[target.0 as usize].terminator,
+                ir::Terminator::Resume
+            ) {
+                let landing = self.builder.block()?;
+                self.builder.begin_exception_region(landing, false)?;
+                Some(landing)
+            } else {
+                None
+            };
             if !self.cleanup_events(range)? {
+                if second_panic.is_some() {
+                    self.builder.end_exception_region()?;
+                }
                 self.builder
                     .terminate(Terminator::Jump(self.blocks[target.0 as usize]))?;
+            }
+            if let Some(landing) = second_panic {
+                self.abort_cleanup_panic(landing)?;
             }
         }
         Ok(())

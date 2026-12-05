@@ -1,0 +1,228 @@
+function @rg_through(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<1x1>
+  slot $s2 : obj<1x1>
+  slot $s3 : obj<1x1>
+  slot $s4 : obj<1x1>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s3
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%t0, 65)
+    %t1 = addr $s3
+    %t2 = addr $s1
+    copyobj 1x1 %t1, %t2
+    %t3 = addr $s4
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%t3, 66)
+    %t4 = addr $s4
+    %t5 = addr $s2
+    copyobj 1x1 %t4, %t5
+    %t6 = load ptr $s0
+    eh_try ^b4
+    call void %t6() as () -> void
+    eh_end
+    jump ^b2
+  block ^b1:
+    call void @abort()
+    unreachable
+  block ^b2:
+    %t7 = addr $s2
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t7)
+    %t8 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t8)
+    return void
+  block ^b3:
+    eh_try ^b5
+    %t9 = addr $s2
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t9)
+    %t10 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t10)
+    eh_end
+    jump ^b1
+  block ^b5:
+    eh_catch_all, 1
+    %t11 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b4:
+    eh_catch_all, 1
+    %t12 = exception ptr
+    jump ^b3
+}
+function @rg_boundary() -> void {
+  slot $s0 : obj<1x1>
+  slot $s1 : obj<1x1>
+  block ^b0:
+    %t0 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%t0, 67)
+    %t1 = addr $s1
+    %t2 = addr $s0
+    copyobj 1x1 %t1, %t2
+    eh_try ^b4
+    call void @foreign_raise()
+    eh_end
+    jump ^b2
+  block ^b1:
+    call void @abort()
+    unreachable
+  block ^b2:
+    %t3 = addr $s0
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t3)
+    return void
+  block ^b3:
+    eh_try ^b5
+    %t4 = addr $s0
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t4)
+    eh_end
+    jump ^b1
+  block ^b5:
+    eh_catch_all, 1
+    %t5 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b4:
+    eh_catch_all, 1
+    %t6 = exception ptr
+    jump ^b3
+}
+function @rg_double() -> void {
+  slot $s0 : obj<1x1>
+  slot $s1 : obj<1x1>
+  slot $s2 : obj<1x1>
+  block ^b0:
+    %t0 = addr $s2
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%t0, 68)
+    %t1 = addr $s2
+    %t2 = addr $s0
+    copyobj 1x1 %t1, %t2
+    eh_try ^b4
+    call void @foreign_raise()
+    eh_end
+    jump ^b2
+  block ^b1:
+    call void @abort()
+    unreachable
+  block ^b2:
+    %t3 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.1(%t3)
+    %t4 = addr $s0
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t4)
+    return void
+  block ^b3:
+    eh_try ^b5
+    %t5 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.1(%t5)
+    %t6 = addr $s0
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t6)
+    eh_end
+    jump ^b1
+  block ^b5:
+    eh_catch_all, 1
+    %t7 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b4:
+    eh_catch_all, 1
+    %t8 = exception ptr
+    jump ^b3
+}
+function @rg_result(%p0 : i1) -> void {
+  slot $s0 : i1
+  slot $s1 : obj<1x1>
+  slot $s2 : obj<1x1>
+  slot $s3 : obj<1x1>
+  slot $s4 : obj<1x1>
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = addr $s3
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%t0, 65)
+    %t1 = addr $s3
+    %t2 = addr $s1
+    copyobj 1x1 %t1, %t2
+    %t3 = load i1 $s0
+    eh_try ^b4
+    %o0 = call obj<1x1> @foreign_guard(%t3)
+    %t4 = addr $s4
+    copyobj 1x1 %o0, %t4
+    eh_end
+    jump ^b2
+  block ^b1:
+    call void @abort()
+    unreachable
+  block ^b2:
+    %t5 = addr $s4
+    %t6 = addr $s2
+    copyobj 1x1 %t5, %t6
+    %t7 = addr $s2
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t7)
+    %t8 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t8)
+    return void
+  block ^b3:
+    eh_try ^b5
+    %t9 = addr $s1
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%t9)
+    eh_end
+    jump ^b1
+  block ^b5:
+    eh_catch_all, 1
+    %t10 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b4:
+    eh_catch_all, 1
+    %t11 = exception ptr
+    jump ^b3
+}
+function @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.17(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<1x1>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store u8 %t0, $s1
+    %t1 = addr $s1
+    copyobj 1x1 %t1, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.0(%p0 : ptr) -> void {
+  block ^b0:
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.19(%p0)
+    return void
+}
+declare function @foreign_raise() -> void
+function @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.drop.1(%p0 : ptr) -> void {
+  block ^b0:
+    call void @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.23(%p0)
+    return void
+}
+declare function @foreign_guard(%p0 : i1) -> obj<1x1> [result_classes=integer]
+function @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.19(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    call void @trace(%t1)
+    return void
+}
+declare function @trace(%p0 : u8) -> void
+function @rgc$11_706134305f756e77696e64$10_706134305f61626f7274$internal$rg.23(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    call void @trace(88)
+    eh_try ^b3
+    call void @foreign_raise()
+    eh_end
+    jump ^b2
+  block ^b1:
+    call void @abort()
+    unreachable
+  block ^b2:
+    return void
+  block ^b3:
+    eh_catch_all, 1
+    %t0 = exception ptr
+    jump ^b1
+}

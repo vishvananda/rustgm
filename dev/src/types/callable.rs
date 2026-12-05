@@ -16,8 +16,11 @@ pub enum Abi {
     CUnwind,
 }
 impl Abi {
-    pub(crate) const fn supports_c_variadic(self) -> bool {
+    pub(crate) const fn uses_c_calling_convention(self) -> bool {
         matches!(self, Self::C | Self::CUnwind)
+    }
+    pub(crate) const fn supports_c_variadic(self) -> bool {
+        self.uses_c_calling_convention()
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

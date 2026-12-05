@@ -57,17 +57,20 @@ provider's own instances, and no test checks that.
 ### PA40 Panic and unwinding (unit `unwind`, partial)
 
 PA40 selects the panic strategy for configuration and checking, including
-scoped `ffi_unwind_calls`. CPPGM v0.13.1's host ELF object driver supports
-cleanup landings and resume. It currently binds its host tables to
+scoped `ffi_unwind_calls`. Native foreign calls use the checked cleanup
+edges for normal return, exceptions, and non-unwinding boundaries. A call
+that unwinds leaves its result uninitialized. A second exception during
+cleanup terminates. CPPGM v0.13.1's host ELF object driver supports these
+landings in both the text and in-process paths. It binds its host tables to
 `__gxx_personality_v0` even when LowIR declares another personality. A
 probe confirmed that retargeting both personality symbols in the Rust
 object lets the original Rust personality run cleanup and preserve the
 panic payload.
 
-Native work follows the typed cleanup plan. Select cleanup after operand
-transfers and before result storage, distinguish termination at a
-non-unwinding boundary from a second panic, and use the original
-`panic_unwind` graph. Afterwards, switch the macro hosts to unwinding for
+Remaining work includes the original `panic_unwind` graph, the selected
+Rust personality at link time, the original termination hooks and
+`catch_unwind` intrinsic. Panic edges from checks and normal destruction
+also need cleanup. Afterwards, switch the macro hosts to unwinding for
 exact panic messages (PA38 carried item).
 
 ### PA41 Editions and attributes (unit `edition-closure`, missing)

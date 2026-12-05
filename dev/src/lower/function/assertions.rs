@@ -62,6 +62,11 @@ impl Guards<'_, '_> {
     ) -> Result<(), &'static str> {
         let Some(route) = self.context.constants.arithmetic_guard(cause) else {
             self.context.constants.require_source_assertion(cause)?;
+            if self.context.ledger.panic_strategy
+                == crate::support::runtime_checks::PanicStrategy::Unwind
+            {
+                return Err("unwind panic requires its checked source runtime");
+            }
             return abort_guard(builder, self.panic, fault);
         };
         let (body, site, native) = self.caller;

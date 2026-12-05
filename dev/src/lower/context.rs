@@ -195,12 +195,6 @@ fn run(
     forwarding: Option<&crate::borrow::incremental::Forwarding>,
     roots: super::roots::Selected<'_>,
 ) -> Result<Program, Error> {
-    if facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Unwind {
-        return Err(Error {
-            node: None,
-            message: "panic=unwind requires native exceptional cleanup and runtime lowering",
-        });
-    }
     if roots.functions.entry.is_some()
         && roots.startup.is_none()
         && crate::sema::entry::source_start(facts)
@@ -724,14 +718,6 @@ impl<'a> Context<'a> {
     fn body(&self, index: usize) -> &ir::Body {
         &self.bodies.as_slice()[index]
     }
-    pub(super) fn require_native_unwind_abi(&self, ty: TypeId) -> Result<(), &'static str> {
-        if matches!(self.types.kind(ty), Some(Kind::Function { convention, .. })
-            if convention.abi == crate::types::callable::Abi::CUnwind)
-        {
-            return Err("C-unwind native call or definition requires its unwind ABI lowering");
-        }
-        Ok(())
-    }
     pub fn signature(&mut self, ty: TypeId) -> Result<SignatureId, &'static str> {
         self.caller_signature(ty, false)
     }
@@ -740,7 +726,6 @@ impl<'a> Context<'a> {
         ty: TypeId,
         tracked: bool,
     ) -> Result<SignatureId, &'static str> {
-        self.require_native_unwind_abi(ty)?;
         if let Some(id) = self.signatures.get(&(ty, tracked)) {
             return Ok(*id);
         }
@@ -760,7 +745,7 @@ impl<'a> Context<'a> {
         let mut native = Vec::new();
         let result_type = self.representation(result)?;
         self.require_unadjusted_scalar(convention, result, result_type)?;
-        if convention.abi == crate::types::callable::Abi::C
+        if convention.abi.uses_c_calling_convention()
             && (matches!(result_type, Representation::Object(_))
                 || (!matches!(result_type, Representation::ScalarObject(_))
                     && self.non_scalar_boundary(result)?))
@@ -786,7 +771,7 @@ impl<'a> Context<'a> {
             }
             let representation = self.representation(*parameter)?;
             self.require_unadjusted_scalar(convention, *parameter, representation)?;
-            if convention.abi == crate::types::callable::Abi::C
+            if convention.abi.uses_c_calling_convention()
                 && (self.indirect_argument(*parameter)?.is_some()
                     || matches!(representation, Representation::Object(_))
                     || (!matches!(representation, Representation::ScalarObject(_))
@@ -1063,13 +1048,9 @@ impl<'a> Context<'a> {
         if let Some(call) = self.objects.call(instance) {
             return self.virtual_method(instance, call, opened);
         }
-        let Some(Kind::FunctionItem {
-            item, signature, ..
-        }) = self.types.kind(instance.ty())
-        else {
+        let Some(Kind::FunctionItem { item, .. }) = self.types.kind(instance.ty()) else {
             return Err("invalid demanded callable instance");
         };
-        self.require_native_unwind_abi(signature)?;
         let definition = DefId(item.0);
         if let Some(function) = self.foreign.and_then(|r| r.function(definition))
             && function.linkage == crate::support::linkage::Linkage::Import

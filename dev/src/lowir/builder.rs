@@ -2,9 +2,9 @@
 use super::{
     asm::AssemblyId,
     program::{
-        self, Access, Block, BlockId, Function, Instruction, Literal, LiteralId, MemorySpan,
-        Operand, Operation, Range, ResultId, SignatureId, SlotId, SpanId, Storage, TempId,
-        Terminator, Value,
+        self, Access, Block, BlockId, Exception, Function, Instruction, Literal, LiteralId,
+        MemorySpan, Operand, Operation, Range, ResultId, SignatureId, SlotId, SpanId, Storage,
+        TempId, Terminator, Value,
     },
     vocabulary::{Binary, Convert, Predicate, Type, Unary},
 };
@@ -565,6 +565,47 @@ impl Builder {
             .ok_or("LowIR terminator without open block")?;
         self.function.blocks[block.0 as usize].terminator = terminator;
         Ok(())
+    }
+    /// Begin a host exception region. A cleanup resumes the exception, while
+    /// a catch runs its handler after the unwinder selects it.
+    ///
+    /// # Errors
+    /// Rejects unknown landing blocks and inactive construction state.
+    pub fn begin_exception_region(
+        &mut self,
+        landing: BlockId,
+        cleanup: bool,
+    ) -> Result<(), &'static str> {
+        if landing.0 as usize >= self.function.blocks.len() {
+            return Err("invalid LowIR exception landing");
+        }
+        let operation = if cleanup {
+            Exception::Cleanup(landing)
+        } else {
+            Exception::Try(landing)
+        };
+        self.emit(Operation::Exception(operation), None)
+    }
+    /// End the active region on the normal path.
+    ///
+    /// # Errors
+    /// Rejects inactive construction state.
+    pub fn end_exception_region(&mut self) -> Result<(), &'static str> {
+        self.emit(Operation::Exception(Exception::End), None)
+    }
+    /// State a catch-all clause at the start of its landing.
+    ///
+    /// # Errors
+    /// Rejects inactive construction state.
+    pub fn catch_all(&mut self) -> Result<(), &'static str> {
+        self.emit(Operation::Exception(Exception::CatchAll), None)
+    }
+    /// Read the actual platform exception pointer in a landing.
+    ///
+    /// # Errors
+    /// Rejects inactive construction state and exhausted temporary identities.
+    pub fn exception_pointer(&mut self) -> Result<Value, &'static str> {
+        self.value(Type::Ptr, Operation::Exception(Exception::Pointer))
     }
     /// # Errors
     /// Rejects unfinished blocks, missing entry blocks and unplaced blocks.

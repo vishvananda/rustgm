@@ -44,6 +44,7 @@ mod text;
 mod trapped_calls;
 pub(super) use swap_call::checked as checked_typed_swap;
 mod unqualified;
+mod unwind;
 mod vararg;
 mod word_access;
 mod word_fences;
@@ -160,6 +161,7 @@ struct Lower<'a, 'b, 'c> {
     values: Vec<Option<Selected>>,
     blocks: Vec<BlockId>,
     panic: Option<BlockId>,
+    unwind_landings: Vec<(BlockId, BlockId)>,
     source: ir::BodySite,
     arguments: Vec<Value>,
     order: BlockOrder,
@@ -233,6 +235,7 @@ pub(super) fn lower<'b>(
         values: scratch.values,
         blocks: scratch.blocks,
         panic: None,
+        unwind_landings: Vec::new(),
         source: body.root_site(),
         arguments: scratch.arguments,
         order: scratch.order,
@@ -300,6 +303,11 @@ impl Lower<'_, '_, '_> {
                     yes: self.target(id, yes)?,
                     no: self.target(id, no)?,
                 },
+                ir::Terminator::Unwind { normal, .. } => {
+                    self.builder.end_exception_region()?;
+                    Terminator::Jump(self.target(id, normal)?)
+                }
+                ir::Terminator::Resume => self.resume_unwind()?,
                 ir::Terminator::Return(value) => self.returned(value)?,
                 ir::Terminator::Unreachable => Terminator::Unreachable,
                 ir::Terminator::Panic => {
@@ -323,6 +331,7 @@ impl Lower<'_, '_, '_> {
         }
         self.order = order;
         self.cleanup_edges()?;
+        self.finish_unwind_landings()?;
         if let Some(panic) = self.panic {
             self.builder.enter(panic)?;
             let symbol = self.context.abort()?;
@@ -356,6 +365,7 @@ impl Lower<'_, '_, '_> {
         action: Action,
         location: crate::body::storage::Location,
     ) -> Result<bool, &'static str> {
+        self.begin_unwind(action, location)?;
         match action {
             Action::FutureTake { projection, target } => self.future_take(projection, target)?,
             Action::BindView { view, place } => self.bind_view(view, place)?,
@@ -938,7 +948,6 @@ impl Lower<'_, '_, '_> {
                 callee,
                 arguments,
             } => {
-                self.context.require_native_unwind_abi(signature)?;
                 if let Some(value) = self.source_vararg_read(id)? {
                     return Ok(value);
                 }
@@ -1073,6 +1082,11 @@ impl BlockOrder {
                 ir::Terminator::Branch { yes, no, .. } => {
                     stack.push((no.0 as usize, false));
                     stack.push((yes.0 as usize, false));
+                }
+                ir::Terminator::Unwind { normal, cleanup } => {
+                    checked_edges = true;
+                    stack.push((cleanup.0 as usize, false));
+                    stack.push((normal.0 as usize, false));
                 }
                 _ => {}
             }

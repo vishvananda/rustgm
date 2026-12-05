@@ -83,7 +83,7 @@ impl Plans {
         else {
             return Err("C ABI plan requires a function signature");
         };
-        if convention.abi != types::callable::Abi::C {
+        if !convention.abi.uses_c_calling_convention() {
             return Err("C ABI plan requires a C convention");
         }
         let parameters = types.list(parameters).ok_or("missing C ABI inputs")?;

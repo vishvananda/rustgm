@@ -504,6 +504,32 @@ def require_bridge_weak_bindings(module, stated):
         raise ValueError(f"{module.name} does not keep its cell private and defined")
 
 
+def bridge_roundtrip(folder, form, flags, tools):
+    module, view = folder / (form + ".o"), folder / (form + ".lowir")
+    verify_object(module)
+    # Both text views must produce the same object as the in-process bridge.
+    for source, name in ((view, "view"), (folder / "text.lowir", "text")):
+        compiled = folder / f"{form}-{name}.o"
+        invoke([tools["cppgm"], "-O0", *flags, "-c", str(source), "-o", str(compiled)])
+        if module.read_bytes() != compiled.read_bytes():
+            raise ValueError(f"object compiled in process differs from the driver's object "
+                             f"of {source} ({form})")
+    return module, view.read_text()
+
+
+def bridge_unwind(folder, form, flags, tools):
+    module, stated = bridge_roundtrip(folder, form, flags, tools)
+    operations = ("eh_cleanup ^", "eh_try ^", "eh_end", "resume", "eh_catch_all, 1", "exception ptr")
+    if not all(operation in stated for operation in operations):
+        raise ValueError(f"the bridge's library view lost unwind operations ({form})")
+    observer = folder / f"{form}-observer"
+    invoke(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            str(ROOT / "tests/backend/exception-observer.cc"), str(module), "-o", str(observer)])
+    result = subprocess.run([str(observer)], capture_output=True, timeout=5)
+    if result.returncode or result.stdout or result.stderr:
+        raise ValueError(f"the bridge object failed to clean up or catch a C++ exception ({form})")
+
+
 def test_bridge():
     """The Rust side of the library handshake: the module of library.c, built
     through RustGM's LowIR model and stated by the bridge crate."""
@@ -527,19 +553,10 @@ def test_bridge():
                          + result.stderr.decode(errors="replace"))
     strict = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror"]
     for form, flags in (("fixed", []), ("pic", ["-fPIC"])):
-        module, view = folder / (form + ".o"), folder / (form + ".lowir")
-        verify_object(module)
-        stated = view.read_text()
+        module, stated = bridge_roundtrip(folder, form, flags, tools)
         missing = [words for words in BRIDGE_TEXT if words not in stated]
         if missing:
             raise ValueError(f"the bridge's library view lacks {missing}")
-        # The library's view and RustGM's own text must both make this object:
-        # the bridge states the module the reader builds from that text.
-        for source, name in ((view, "view"), (folder / "text.lowir", "text")):
-            compiled = folder / f"{form}-{name}.o"
-            invoke([tools["cppgm"], "-O0", *flags, "-c", str(source), "-o", str(compiled)])
-            if module.read_bytes() != compiled.read_bytes():
-                raise ValueError(f"object compiled in process differs from the driver's object of the {name} ({form})")
         require_bridge_weak_bindings(module, stated)
         require_instruction(module, "movntps", "0f 2b", ("rg_library_stream",))
         observer = folder / (form + "-observer")
@@ -547,6 +564,7 @@ def test_bridge():
         result = subprocess.run([str(observer)], capture_output=True, timeout=5)
         if result.returncode or result.stdout or result.stderr:
             raise ValueError(f"object the bridge compiled did not link and compute its declared results ({form})")
+        bridge_unwind(folder / "unwind", form, flags, tools)
     print("PASS: the in-process bridge states RustGM's LowIR to the library; its objects equal the driver's "
           "objects of the library view and of RustGM's text, and link")
 

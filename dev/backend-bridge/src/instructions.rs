@@ -16,22 +16,23 @@ use crate::{
         CMP_EQ, CMP_GE, CMP_GT, CMP_LE, CMP_LT, CMP_NE, CMP_UGE, CMP_UGT, CMP_ULE, CMP_ULT,
         CONVERT_FP_EXT, CONVERT_FP_TO_SI, CONVERT_FP_TO_UI, CONVERT_FP_TRUNC, CONVERT_S_EXT,
         CONVERT_SI_TO_FP, CONVERT_TRUNC, CONVERT_UI_TO_FP, CONVERT_Z_EXT, FLAG_EXACT,
-        FLAG_SIGNATURE, FLAG_VOLATILE, Instruction as Record, Literal as Bits, NO_ID, OP_ADDR,
-        OP_ASM, OP_ATOMIC_ADD_FETCH, OP_ATOMIC_COMPARE_EXCHANGE, OP_ATOMIC_EXCHANGE,
-        OP_ATOMIC_LOAD, OP_ATOMIC_STORE, OP_BINARY, OP_BRANCH, OP_CALL, OP_COMPARE, OP_CONVERT,
-        OP_COPY, OP_COPY_OBJECT, OP_INDEX, OP_JUMP, OP_LOAD, OP_RETURN, OP_STORE, OP_UNARY,
-        OP_UNREACHABLE, OP_VA_ARG, OP_VA_START, OP_VECTOR, Slot, TYPE_PTR, TYPE_VOID, Type,
-        UNARY_BIT_NOT, UNARY_COUNT_LEADING_ZEROS, UNARY_NEG, UNARY_NOT, VALUE_BLOCK, VALUE_SLOT,
-        VALUE_SYMBOL, VALUE_TEMP, VECTOR_FROMI32, VECTOR_PAND, VECTOR_PCMPEQB, VECTOR_PCMPGTB,
-        VECTOR_PMOVMSKB, VECTOR_POR, VECTOR_PSHUFD, Value,
+        FLAG_SELECTOR, FLAG_SIGNATURE, FLAG_VOLATILE, Instruction as Record, Literal as Bits,
+        NO_ID, OP_ADDR, OP_ASM, OP_ATOMIC_ADD_FETCH, OP_ATOMIC_COMPARE_EXCHANGE,
+        OP_ATOMIC_EXCHANGE, OP_ATOMIC_LOAD, OP_ATOMIC_STORE, OP_BINARY, OP_BRANCH, OP_CALL,
+        OP_COMPARE, OP_CONVERT, OP_COPY, OP_COPY_OBJECT, OP_EH_CATCH_ALL, OP_EH_CLEANUP, OP_EH_END,
+        OP_EH_TRY, OP_EXCEPTION, OP_INDEX, OP_JUMP, OP_LOAD, OP_RESUME, OP_RETURN, OP_STORE,
+        OP_UNARY, OP_UNREACHABLE, OP_VA_ARG, OP_VA_START, OP_VECTOR, Slot, TYPE_PTR, TYPE_VOID,
+        Type, UNARY_BIT_NOT, UNARY_COUNT_LEADING_ZEROS, UNARY_NEG, UNARY_NOT, VALUE_BLOCK,
+        VALUE_SLOT, VALUE_SYMBOL, VALUE_TEMP, VECTOR_FROMI32, VECTOR_PAND, VECTOR_PCMPEQB,
+        VECTOR_PCMPGTB, VECTOR_PMOVMSKB, VECTOR_POR, VECTOR_PSHUFD, Value,
     },
     stater::{self, Stater},
 };
 use rustgm::lowir::{
     boundary::{self, Classes},
     program::{
-        Access, BlockId, BoundaryArgument, CallArguments, Function, Instruction, Operand,
-        Operation, Range, ResultId, SignatureId, Storage, Terminator,
+        Access, BlockId, BoundaryArgument, CallArguments, Exception, Function, Instruction,
+        Operand, Operation, Range, ResultId, SignatureId, Storage, Terminator,
     },
     validation,
     vocabulary::{Binary, Convert, Predicate, Type as Scalar, Unary, Vector, VectorShape},
@@ -383,6 +384,7 @@ impl Body<'_, '_> {
             Operation::Call { signature, .. } => {
                 program.result_type(signature)? != boundary::Type::Scalar(Scalar::Void)
             }
+            Operation::Exception(operation) => matches!(operation, Exception::Pointer),
             _ => true,
         };
         if defines != instruction.result.is_some() {
@@ -399,6 +401,7 @@ impl Body<'_, '_> {
         };
         let record = match instruction.operation {
             Operation::Call { .. } => return self.call(instruction, result),
+            Operation::Exception(operation) => self.exception(operation),
             Operation::Asm {
                 template,
                 arguments,
@@ -419,6 +422,27 @@ impl Body<'_, '_> {
         };
         self.append(record, result);
         Ok(())
+    }
+    fn exception(&mut self, operation: Exception) -> Record {
+        match operation {
+            Exception::Try(landing) | Exception::Cleanup(landing) => {
+                let opcode = if matches!(operation, Exception::Try(_)) {
+                    OP_EH_TRY
+                } else {
+                    OP_EH_CLEANUP
+                };
+                let mut record = self.record(opcode, TYPE_VOID);
+                record.ops[0] = self.block(landing);
+                record
+            }
+            Exception::CatchAll => Record {
+                flags: FLAG_SELECTOR,
+                immediate: 1,
+                ..self.record(OP_EH_CATCH_ALL, TYPE_VOID)
+            },
+            Exception::End => self.record(OP_EH_END, TYPE_VOID),
+            Exception::Pointer => self.record(OP_EXCEPTION, TYPE_PTR),
+        }
     }
     fn arithmetic(&mut self, instruction: &Instruction) -> Result<Record, Failure> {
         Ok(match instruction.operation {
@@ -796,6 +820,7 @@ impl Body<'_, '_> {
                 record.ops[0] = self.value(operand, Context::Object)?;
                 record
             }
+            Terminator::Resume => self.record(OP_RESUME, TYPE_VOID),
             Terminator::Unreachable => self.record(OP_UNREACHABLE, TYPE_VOID),
         };
         self.append(record, None);

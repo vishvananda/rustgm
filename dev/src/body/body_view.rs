@@ -320,6 +320,10 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
             Terminator::Branch { condition, yes, no } => {
                 write!(out, "branch v{} b{} b{}", condition.0, yes.0, no.0)?;
             }
+            Terminator::Unwind { normal, cleanup } => {
+                write!(out, "unwind b{} b{}", normal.0, cleanup.0)?;
+            }
+            Terminator::Resume => write!(out, "resume")?,
             Terminator::Return(value) => write!(out, "return v{}", value.0)?,
             Terminator::Unreachable => write!(out, "unreachable")?,
             Terminator::Panic => write!(out, "panic")?,

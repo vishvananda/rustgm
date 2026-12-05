@@ -54,11 +54,17 @@ pub const OP_ATOMIC_EXCHANGE: u8 = 14;
 pub const OP_ATOMIC_COMPARE_EXCHANGE: u8 = 15;
 pub const OP_VA_ARG: u8 = 16;
 pub const OP_CALL: u8 = 21;
+pub const OP_EXCEPTION: u8 = 22;
 pub const OP_ASM: u8 = 24;
 pub const OP_STORE: u8 = 25;
 pub const OP_ATOMIC_STORE: u8 = 26;
 pub const OP_VA_START: u8 = 29;
 pub const OP_COPY_OBJECT: u8 = 32;
+pub const OP_EH_TRY: u8 = 34;
+pub const OP_EH_CLEANUP: u8 = 35;
+pub const OP_EH_CATCH_ALL: u8 = 38;
+pub const OP_EH_END: u8 = 39;
+pub const OP_RESUME: u8 = 41;
 pub const OP_JUMP: u8 = 42;
 pub const OP_BRANCH: u8 = 43;
 pub const OP_RETURN: u8 = 46;
@@ -122,6 +128,7 @@ pub const VALUE_FLOAT: u8 = 6;
 
 pub const FLAG_VOLATILE: u8 = 1;
 pub const FLAG_SIGNATURE: u8 = 2;
+pub const FLAG_SELECTOR: u8 = 8;
 pub const FLAG_EXACT: u8 = 16;
 
 pub const DATA_SCALAR: u32 = 0;

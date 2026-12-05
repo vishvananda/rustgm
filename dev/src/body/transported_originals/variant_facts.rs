@@ -633,8 +633,15 @@ fn real_successors(terminator: Terminator) -> impl Iterator<Item = crate::body::
         Terminator::Jump(target) | Terminator::FalseEdge { real: target, .. } => {
             (Some(target), None)
         }
-        Terminator::Branch { yes, no, .. } => (Some(yes), Some(no)),
-        Terminator::Return(_) | Terminator::Unreachable | Terminator::Panic => (None, None),
+        Terminator::Branch { yes, no, .. }
+        | Terminator::Unwind {
+            normal: yes,
+            cleanup: no,
+        } => (Some(yes), Some(no)),
+        Terminator::Return(_)
+        | Terminator::Unreachable
+        | Terminator::Panic
+        | Terminator::Resume => (None, None),
     };
     first.into_iter().chain(second)
 }

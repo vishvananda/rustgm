@@ -2,8 +2,8 @@
 use super::{
     boundary::{self, ObjectValue},
     program::{
-        BoundaryArgument, CallArguments, Function, Instruction, Operand, Operation, Program,
-        ResultId, SignatureId, Storage, Terminator, Value,
+        BoundaryArgument, CallArguments, Exception, Function, Instruction, Operand, Operation,
+        Program, ResultId, SignatureId, Storage, Terminator, Value,
     },
 };
 /// The typed checks the text writer applies to one instruction, for a
@@ -42,7 +42,7 @@ pub fn terminator(
     terminator: Terminator,
 ) -> Result<(), &'static str> {
     let returned = match terminator {
-        Terminator::Jump(_) | Terminator::Unreachable => return Ok(()),
+        Terminator::Jump(_) | Terminator::Resume | Terminator::Unreachable => return Ok(()),
         Terminator::Branch { condition, .. } => return scalar_operand(condition),
         Terminator::Return(_) | Terminator::ReturnObject { .. } => terminator,
     };
@@ -310,6 +310,24 @@ pub(super) fn scalar_operation(
         Ok(())
     };
     match instruction.operation {
+        Operation::Exception(Exception::Pointer) => {
+            let Some(ResultId::Scalar(id)) = instruction.result else {
+                return Err("LowIR exception pointer requires a scalar result");
+            };
+            if function.temporaries.get(id.0 as usize) != Some(&super::vocabulary::Type::Ptr) {
+                return Err("LowIR exception pointer requires a pointer result");
+            }
+        }
+        Operation::Exception(operation) => {
+            if instruction.result.is_some() {
+                return Err("LowIR exception region marker cannot have a result");
+            }
+            if let Exception::Try(landing) | Exception::Cleanup(landing) = operation
+                && function.blocks.get(landing.0 as usize).is_none()
+            {
+                return Err("invalid LowIR exception landing");
+            }
+        }
         Operation::VaStart { list } | Operation::VaArg { list, .. } => scalar_operand(list)?,
         Operation::Address(value) => scalar_operand(value)?,
         Operation::Copy(value)

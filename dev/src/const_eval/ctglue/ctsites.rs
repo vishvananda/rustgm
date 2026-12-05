@@ -42,7 +42,9 @@ pub(super) fn location(code: &Code, frame: &Frame, event: Location) -> Result<()
                 return Err("cleanup edge precedes its real terminator");
             }
             let actual = match source.terminator {
-                Terminator::Jump(target) | Terminator::FalseEdge { real: target, .. } => target,
+                Terminator::Jump(target)
+                | Terminator::FalseEdge { real: target, .. }
+                | Terminator::Unwind { normal: target, .. } => target,
                 Terminator::Branch { condition, yes, no } => {
                     if crate::const_eval::values::boolean(
                         Machine::value(frame, condition)

@@ -1755,7 +1755,7 @@ fn main() {{}}"#
 }
 
 #[test]
-fn source_c_unwind_keeps_pointer_abi_and_fences_actual_native_calls() -> TestResult {
+fn source_c_unwind_keeps_pointer_abi_and_lowers_abort_boundaries() -> TestResult {
     let mismatch = minimal_runtime_source(&format!(
         r#"{GNU_UNWIND_IMPORTS}
 fn incompatible() -> unsafe extern "C" fn(*mut _Unwind_Exception) -> ! {{ _Unwind_Resume }}"#
@@ -1786,20 +1786,21 @@ fn incompatible() -> unsafe extern "C" fn(*mut _Unwind_Exception) -> ! {{ _Unwin
     ] {
         let source =
             minimal_runtime_source(&format!("{GNU_UNWIND_IMPORTS}\n{tail}\nfn main() {{}}"))?;
-        let mut report = crate::resolve::source_provider(&source, "source_unwind_native_gate")?;
+        let mut report = crate::resolve::source_provider(&source, "source_unwind_native_boundary")?;
         let analysis = rustgm::pipeline::analyze_source(&report)?;
         let mut facts = analysis.facts;
         let entry = rustgm::sema::entry::select(&mut report, &facts)?;
-        let error =
-            rustgm::lower::instances::build_prepared(&report, &mut facts, entry, analysis.prepared)
-                .err()
-                .ok_or("native call erased its C-unwind contract")?;
-        assert!(
-            error
-                .to_string()
-                .contains("C-unwind native call or definition requires its unwind ABI lowering"),
-            "{error}"
-        );
+        let program = rustgm::lower::instances::build_prepared(
+            &report,
+            &mut facts,
+            entry,
+            analysis.prepared,
+        )?;
+        let mut text = Vec::new();
+        rustgm::lowir::writer::write(&program, &mut text)?;
+        let text = String::from_utf8(text)?;
+        assert!(text.contains("eh_try ^") && text.contains("eh_catch_all, 1"));
+        assert!(text.contains("call void @abort()"));
     }
     Ok(())
 }

@@ -36,6 +36,7 @@ mod residual_edges;
 mod retries;
 mod storage;
 pub mod templates;
+mod unwind;
 mod vararg;
 use super::ir::{
     Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Program, Rvalue,
@@ -542,6 +543,7 @@ struct Builder<'a> {
     /// Source builders never interpret imported operation ordinals as AST nodes.
     source: NodeKey,
     current: Option<BlockId>,
+    resume: Option<BlockId>,
     scope_plan: scopes::Facts,
     scope_exits: Vec<super::storage::Exit>,
     capture_places: Option<Box<environments::Places>>,
@@ -614,6 +616,7 @@ impl<'a> Builder<'a> {
             body,
             source,
             current: None,
+            resume: None,
             scope_plan,
             scope_exits,
             capture_places: None,
@@ -744,6 +747,7 @@ impl<'a> Builder<'a> {
         self.body.values.push(Value { ty, kind });
         self.record_caller_site(node, value)?;
         self.statement(node, Action::Evaluate(value))?;
+        self.unwind_after_call(node, kind)?;
         self.create_owned(node, value)?;
         Ok(value)
     }
@@ -780,6 +784,10 @@ impl<'a> Builder<'a> {
             match terminator {
                 Terminator::Jump(target) => self.scratch.reach[target.0 as usize].incoming = true,
                 Terminator::Branch { yes, no, .. }
+                | Terminator::Unwind {
+                    normal: yes,
+                    cleanup: no,
+                }
                 | Terminator::FalseEdge {
                     real: yes,
                     imaginary: no,
@@ -787,7 +795,10 @@ impl<'a> Builder<'a> {
                     self.scratch.reach[yes.0 as usize].incoming = true;
                     self.scratch.reach[no.0 as usize].incoming = true;
                 }
-                Terminator::Return(_) | Terminator::Unreachable | Terminator::Panic => {}
+                Terminator::Return(_)
+                | Terminator::Unreachable
+                | Terminator::Panic
+                | Terminator::Resume => {}
             }
             let block = &mut self.body.blocks[block.0 as usize];
             block.terminator = terminator;
@@ -1027,6 +1038,10 @@ impl<'a> Builder<'a> {
                 return Err(self.error(root, "return disagrees with solved result"));
             }
             self.return_value(root, value, self.boundary(root, scopes::Kind::Body)?)?;
+        }
+        if let Some(resume) = self.resume {
+            self.switch(root, resume)?;
+            self.terminate(root, Terminator::Resume);
         }
         for node in self.scratch.touched.drain(..) {
             self.scratch.values[self.source.file.0 as usize][node.get() as usize] = NO_VALUE;

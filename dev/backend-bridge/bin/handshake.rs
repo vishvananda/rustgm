@@ -487,12 +487,42 @@ fn module() -> Result<Program, &'static str> {
     Ok(program)
 }
 
-fn run(folder: &Path) -> Result<(), String> {
-    let program = module().map_err(str::to_owned)?;
+fn unwind_module() -> Result<Program, &'static str> {
+    let mut program = Program::default();
+    let callback = program.signature(&[], Type::Void, false)?;
+    let handler = program.signature(&[Type::Ptr], Type::Void, false)?;
+    let signature = program.signature(&[Type::Ptr, Type::Ptr], Type::Void, false)?;
+    for (name, cleanup) in [("rg_unwind_cleanup", true), ("rg_unwind_catch", false)] {
+        let symbol = program.declare(name.into(), signature, false)?;
+        let mut body = program.body_builder();
+        let entry = body.block()?;
+        let landing = body.block()?;
+        body.enter(entry)?;
+        body.begin_exception_region(landing, cleanup)?;
+        body.call(callback, Type::Void, Operand::Parameter(0), &[])?;
+        body.end_exception_region()?;
+        body.terminate(Terminator::Return(None))?;
+        body.enter(landing)?;
+        if cleanup {
+            body.call(callback, Type::Void, Operand::Parameter(1), &[])?;
+            body.terminate(Terminator::Resume)?;
+        } else {
+            body.catch_all()?;
+            let exception = body.exception_pointer()?;
+            body.call(handler, Type::Void, Operand::Parameter(1), &[exception])?;
+            body.terminate(Terminator::Return(None))?;
+        }
+        program.define(symbol, body.finish()?)?;
+    }
+    Ok(program)
+}
+
+fn write_objects(program: &Program, folder: &Path) -> Result<(), String> {
+    fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let mut text = BufWriter::new(
         fs::File::create(folder.join("text.lowir")).map_err(|error| error.to_string())?,
     );
-    writer::write(&program, &mut text).map_err(|error| error.to_string())?;
+    writer::write(program, &mut text).map_err(|error| error.to_string())?;
     drop(text);
     for (form, pic) in [("fixed", false), ("pic", true)] {
         let view = folder.join(format!("{form}.lowir"));
@@ -501,12 +531,20 @@ fn run(folder: &Path) -> Result<(), String> {
             pic,
             view: Some(&view),
         };
-        let object = rustgm_backend_bridge::compile(&program, &request)
+        let object = rustgm_backend_bridge::compile(program, &request)
             .map_err(|failure| format!("{form}: {failure}"))?;
         let bytes = object.bytes().map_err(|failure| failure.to_string())?;
         fs::write(folder.join(format!("{form}.o")), bytes).map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+fn run(folder: &Path) -> Result<(), String> {
+    write_objects(&module().map_err(str::to_owned)?, folder)?;
+    write_objects(
+        &unwind_module().map_err(str::to_owned)?,
+        &folder.join("unwind"),
+    )
 }
 
 fn main() -> ExitCode {
