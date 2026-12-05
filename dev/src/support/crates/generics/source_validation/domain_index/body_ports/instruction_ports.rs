@@ -51,7 +51,9 @@ impl DomainIndex<'_, '_> {
         )? {
             return Err("source assembly piece ranges do not partition their column");
         }
+        let mut noreturn_count = 0;
         for instruction in &rows.instructions {
+            noreturn_count += usize::from(instruction.options & profile::NORETURN != 0);
             Self::site(original, instruction.site, work)?;
             instruction_profile(instruction, unsafe_, self.declaration_policies)?;
             let operands = instruction.operands.slice(&rows.operands)?;
@@ -62,6 +64,11 @@ impl DomainIndex<'_, '_> {
                         .iter()
                         .any(|operand| operand.output.place().is_some()),
                 )?;
+                if instruction.options & profile::NORETURN != 0
+                    && operands.iter().any(|operand| operand.output.writes())
+                {
+                    return Err("noreturn assembly cannot have outputs");
+                }
             }
             for operand in operands {
                 self.types.root(self.headers, context, operand.ty, work)?;
@@ -89,6 +96,9 @@ impl DomainIndex<'_, '_> {
             }
         }
         self.outputs(original, rows, work)?;
+        if noreturn_count != 0 {
+            noreturn_positions(original, rows, noreturn_count, work)?;
+        }
         for instruction in &rows.instructions {
             comments(rows, instruction, work)?;
         }
@@ -320,6 +330,45 @@ impl DomainIndex<'_, '_> {
         }
     }
 }
+/// A terminating invocation is evaluated once and ends its own block.
+fn noreturn_positions(
+    original: &s::Original,
+    rows: &s::Assembly,
+    mut remaining: usize,
+    work: &mut Work,
+) -> Result<(), &'static str> {
+    work.charge(rows.instructions.len())?;
+    let mut reached = vec![false; rows.instructions.len()];
+    for block in &original.blocks {
+        let statements = block.statements.slice(&original.statements)?;
+        work.charge(statements.len().saturating_add(1))?;
+        for (offset, statement) in statements.iter().enumerate() {
+            let s::Action::Evaluate(id) = statement.action else {
+                continue;
+            };
+            let Some(s::ValueKind::Assembly { instruction, .. }) =
+                original.values.get(id as usize).map(|value| value.kind)
+            else {
+                continue;
+            };
+            let index = instruction as usize;
+            if rows.instructions[index].options & profile::NORETURN != 0 {
+                if reached[index]
+                    || offset + 1 != statements.len()
+                    || block.terminator != g::Terminator::Unreachable
+                {
+                    return Err("source noreturn assembly does not end its block");
+                }
+                reached[index] = true;
+                remaining -= 1;
+            }
+        }
+    }
+    if remaining != 0 {
+        return Err("source noreturn assembly has no terminating evaluation");
+    }
+    Ok(())
+}
 /// Assembly ordinals follow value order densely; returns their count.
 fn ordinals(original: &s::Original, work: &mut Work) -> Result<usize, &'static str> {
     let mut next = 0_u32;
@@ -385,7 +434,11 @@ fn placeholders(
     let operands = instruction.operands.slice(&rows.operands)?;
     for template in instruction.templates.slice(&rows.templates)? {
         let mut next = 0_usize;
-        for piece in template.pieces.slice(&rows.pieces)? {
+        let pieces = template.pieces.slice(&rows.pieces)?;
+        if instruction.options & profile::RAW != 0 && !pieces.is_empty() {
+            return Err("source raw assembly template has parsed placeholders");
+        }
+        for piece in pieces {
             work.charge(1)?;
             let (start, end) = (piece.start as usize, piece.end as usize);
             let text = template.text.get(start..end).ok_or(MALFORMED)?;

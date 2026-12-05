@@ -7,7 +7,7 @@ use crate::{
     support::initial_assembly::{
         ABCD, BYTE, Comments, EXPLICIT, KREG, MODIFIER, OUTPUT, YMM, ZMM, option,
     },
-    syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NAKED, NORETURN, RAW, Register},
+    syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NAKED, RAW, Register},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -88,12 +88,7 @@ fn checked(
         return Err("naked assembly is outside this source profile");
     }
     match profile {
-        Some(Profile::Native) => {
-            crate::support::initial_assembly::flags_option(
-                instruction.options & !(RAW | NORETURN),
-            )?;
-        }
-        Some(Profile::Transport) => {
+        Some(_) => {
             crate::support::initial_assembly::flags_option(instruction.options)?;
         }
         None => option(instruction.options)?,
@@ -150,7 +145,11 @@ fn checked(
             .ok_or("assembly piece range is invalid")
     };
     for template in templates {
-        if pieces(template)?.iter().any(|piece| {
+        let pieces = pieces(template)?;
+        if instruction.options & RAW != 0 && !pieces.is_empty() {
+            return Err("source raw assembly template has parsed placeholders");
+        }
+        if pieces.iter().any(|piece| {
             piece.modifier != 0
                 && !(profile == Some(Profile::Transport)
                     && matches!(piece.modifier, b'e' | b'r')

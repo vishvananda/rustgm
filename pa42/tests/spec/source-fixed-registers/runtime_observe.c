@@ -37,4 +37,17 @@ static void discarded_writes(void) {
     int same = obs_discarded_pointer(&byte) == &byte;
     printf("%08" PRIx32 " %d %d\n", value, same, byte == 77);
 }
-int main(void) { check(0,0);check(7,0);check(7,1);printf("%d %u %d %u %u ",obs_signed(-2),obs_ordinary(),preserved(),obs_overlap(),obs_reverse());streams();discarded_writes();return 0; }
+uint32_t obs_raw(uint32_t value);
+void obs_stop(void);
+int main(void) {
+    check(0,0);
+    check(7,0);
+    check(7,1);
+    printf("%d %u %d %u %u ",obs_signed(-2),obs_ordinary(),preserved(),obs_overlap(),obs_reverse());
+    streams();
+    discarded_writes();
+    printf("%" PRIu32 "\n", obs_raw(41));
+    fflush(stdout);
+    obs_stop();
+    return 99;
+}

@@ -348,7 +348,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
     let foundation = crate::test_source::fixture(PROVIDER)?;
     let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;
     let source = format!(
-        "{foundation} impl Clone for u64{{fn clone(&self)->Self{{*self}}}}impl Copy for u64{{}} pub fn integer<T>(mut value:u64)->u64{{unsafe{{crate::arch::asm!(\"add {{value}}, 1\",value=inout(reg)value,options(nomem,nostack));}}value}}"
+        "{foundation} impl Clone for u64{{fn clone(&self)->Self{{*self}}}}impl Copy for u64{{}} pub fn integer<T>(mut value:u64)->u64{{unsafe{{crate::arch::asm!(\"add {{value}}, 1\",value=inout(reg)value,options(nomem,nostack));}}value}} pub fn returns<T>(){{unsafe{{crate::arch::asm!(\"nop\");}}}}"
     );
     let interface = exported_profile(
         &source,
@@ -372,7 +372,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             .place()
             .is_some()
     );
-    for forge in 0..6 {
+    for forge in 0..7 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
@@ -389,7 +389,8 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             }
             3 => body.values[output].ty = g::TypeRef(u32::MAX),
             4 => body.values[output].kind = s::ValueKind::Unit,
-            _ => columns(body).operands[0].output = s::AssemblyDestination::Discard,
+            5 => columns(body).operands[0].output = s::AssemblyDestination::Discard,
+            _ => columns(body).instructions[0].options |= profile::RAW,
         }
         let (_, attributes, modules) = raw(&decoded)?;
         let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
@@ -407,6 +408,24 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
             "forgery {forge}"
         );
     }
+    let mut forged = rows.clone();
+    let returning = original(&rows, "nop")?;
+    columns(&mut forged.originals[returning]).instructions[0].options |= profile::NORETURN;
+    let (_, attributes, modules) = raw(&decoded)?;
+    let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
+    assert_eq!(
+        g::Payload::from_source_module_body_operations(
+            decoded.identity(),
+            forged,
+            attributes,
+            modules,
+            descriptor.availability()?.clone(),
+            0,
+            &mut g::Work::default()
+        )
+        .err(),
+        Some("source noreturn assembly does not end its block")
+    );
     let old = exported_profile(&source, SourcePublication::ModuleBodies, "integer_old");
     assert!(
         old.err()

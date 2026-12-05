@@ -8799,6 +8799,10 @@ An inline assembly operand's destination tag is zero for a read-only input,
 one for a typed place output, or two for a discarded write with a retained
 input. The discarded write participates in fixed-register overlap checks.
 Typed place outputs carry the ordered output value and store.
+Raw assembly retains literal template bytes and has an empty placeholder
+column. A `noreturn` invocation has a single evaluation, at the end of a CFG
+block with an unreachable terminator. Source artifact validation checks this
+placement before reconstructing the body.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

@@ -73,13 +73,13 @@ pub fn option(options: u16) -> Result<(), &'static str> {
     }
 }
 
-/// The extended profile preserves pure, readonly and memory-free effects,
-/// alongside AT&T templates.
+/// The extended profile preserves memory effects, raw templates, AT&T syntax
+/// and terminating invocations.
 /// Other options retain their original diagnostic order.
 /// # Errors
 /// Returns the first option outside the flags extension.
 pub fn flags_option(options: u16) -> Result<(), &'static str> {
-    option(options & !(PURE | NOMEM | READONLY | ATT_SYNTAX))
+    option(options & !(PURE | NOMEM | READONLY | ATT_SYNTAX | RAW | NORETURN))
 }
 
 /// Check the memory and output promises of an admitted extended instruction.

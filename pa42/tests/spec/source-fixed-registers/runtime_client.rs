@@ -21,3 +21,13 @@ extern "C" fn obs_discarded_fixed(value: u32) -> u32 {
 extern "C" fn obs_discarded_pointer(value: *mut u8) -> *mut u8 {
     base::discarded_pointer::<u8>(value)
 }
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_raw(value: u32) -> u32 {
+    base::raw_template::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_stop() -> ! {
+    base::stop::<u8>()
+}
