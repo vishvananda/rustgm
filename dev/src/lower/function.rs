@@ -173,7 +173,7 @@ pub(super) fn lower<'b>(
     body: &'b ir::Body,
     plan: Option<&'b crate::borrow::destruction::Plan>,
     native: crate::lowir::program::SignatureId,
-) -> Result<Function, Error> {
+) -> Result<(Function, bool), Error> {
     let naked = body.assembly.as_deref().is_some_and(|data| {
         data.instructions
             .iter()
@@ -267,12 +267,11 @@ pub(super) fn lower<'b>(
         arguments: lower.arguments,
         order: lower.order,
     };
-    let mut function = lower.builder.finish().map_err(|message| Error {
+    let function = lower.builder.finish().map_err(|message| Error {
         node: Some(body.source.into()),
         message,
     })?;
-    function.naked = naked;
-    Ok(function)
+    Ok((function, naked))
 }
 impl Lower<'_, '_, '_> {
     fn run(&mut self, naked: bool) -> Result<(), &'static str> {

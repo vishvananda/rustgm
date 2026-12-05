@@ -2,7 +2,7 @@
 use rustgm::lowir::{
     builder::Builder,
     data::GlobalStorage,
-    program::{Binding, Function, Literal, Program, SignatureId, Symbol, SymbolId, Terminator},
+    program::{Binding, Function, Literal, Program, SignatureId, SymbolId, Terminator},
     vocabulary::Type,
 };
 #[test]
@@ -221,15 +221,10 @@ fn invalid_definitions_do_not_change_bodies_or_canonical_names()
         program.define(SymbolId(u32::MAX), body(1)?),
         Err("invalid LowIR definition symbol")
     );
-    program.symbols.push(Symbol {
-        name: "ffi".into(),
-        signature,
-        entry: false,
-        binding: Binding::Strong,
-        body: None,
-    });
+    let noncanonical = program.declare("other".into(), signature, false)?;
+    program.symbols[noncanonical.0 as usize].name = "ffi".into();
     assert_eq!(
-        program.define(SymbolId(1), body(2)?),
+        program.define(noncanonical, body(2)?),
         Err("noncanonical LowIR definition symbol")
     );
     program.symbols[0].name = "changed".into();

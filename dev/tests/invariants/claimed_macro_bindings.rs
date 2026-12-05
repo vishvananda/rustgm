@@ -145,17 +145,27 @@ fn known_assembly_declarations_never_execute_their_placeholder_bodies() -> Resul
         assert!(definition.node.is_some());
         assert!(report.invocations.is_empty());
         let invoked = format!("{source}{}!(\"nop\");", role.name());
-        let error = expanded(&invoked)
-            .err()
-            .ok_or("unavailable assembly executed its placeholder")?;
-        assert!(
-            error.to_string().contains(if role == Builtin::Asm {
-                "inline assembly requires an expression context"
-            } else {
-                "builtin bang macro execution is not implemented"
-            }),
-            "{error}"
-        );
+        if role == Builtin::GlobalAsm {
+            let report = expanded(&invoked)?;
+            let [invocation] = report.invocations.as_slice() else {
+                return Err("global assembly lost its executed builtin invocation".into());
+            };
+            assert!(matches!(
+                report.definitions[invocation.definition].body,
+                Body::Builtin(Builtin::GlobalAsm)
+            ));
+            assert_eq!(report.resolution.introductions.module_assemblies().len(), 1);
+        } else {
+            let error = expanded(&invoked)
+                .err()
+                .ok_or("inline assembly accepted in item context")?;
+            assert!(
+                error
+                    .to_string()
+                    .contains("inline assembly requires an expression context"),
+                "{error}"
+            );
+        }
     }
     Ok(())
 }

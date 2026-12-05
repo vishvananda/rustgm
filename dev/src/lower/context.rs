@@ -565,7 +565,7 @@ impl<'a> Context<'a> {
             let ledger = self.ledger;
             let (lowered, demanded) = ledger.pay_demand_emission(index, || {
                 if let Some(lowered) = runtime_cleanup.lower(self, index, &body, signature)? {
-                    Ok(lowered)
+                    Ok((lowered, false))
                 } else {
                     function::lower(self, index, &body, plan, signature)
                 }
@@ -574,7 +574,7 @@ impl<'a> Context<'a> {
                 node: Some(body.source.into()),
                 message,
             })?;
-            let lowered = match lowered {
+            let (lowered, naked) = match lowered {
                 Ok(lowered) => lowered,
                 Err(failure) => {
                     deferred = Some(set_aside(failure, body.source.into())?);
@@ -583,7 +583,7 @@ impl<'a> Context<'a> {
                 }
             };
             self.output
-                .define(symbol, lowered)
+                .define_body(symbol, lowered, naked)
                 .map_err(|message| Error {
                     node: Some(body.source.into()),
                     message,

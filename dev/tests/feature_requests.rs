@@ -246,29 +246,30 @@ fn requests_follow_root_configuration_and_preserve_assembly_roles_and_contexts()
     );
     let invoked = format!("{declaration}fn f(){{unsafe{{asm!(\"nop\");}}}}");
     let actual = package(&invoked, &mut Files::default(), true)?;
-    assert!(actual.units.iter().any(|unit| {
-        unit.configured
-            .ast
-            .nodes
+    let assembly_count = |package: &rustgm::resolve::package::Package| {
+        package
+            .units
             .iter()
-            .enumerate()
-            .any(|(index, node)| {
-                unit.configured.active[index]
-                    && matches!(node.kind, rustgm::syntax::ast::Kind::InlineAssembly(_))
+            .map(|unit| {
+                unit.configured
+                    .ast
+                    .nodes
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, node)| {
+                        unit.configured.active[*index]
+                            && matches!(node.kind, rustgm::syntax::ast::Kind::InlineAssembly(_))
+                    })
+                    .count()
             })
-    }));
+            .sum::<usize>()
+    };
+    assert_eq!(assembly_count(&actual), 1);
     let global = format!(
         "#![feature(asm_experimental_arch)]{HEADER}#[rustc_builtin_macro]macro_rules!global_asm{{()=>{{}}}}global_asm!(\"nop\");"
     );
-    let error = package(&global, &mut Files::default(), true)
-        .err()
-        .ok_or("source feature request enabled unavailable global assembly")?;
-    assert!(
-        error
-            .to_string()
-            .contains("builtin bang macro execution is not implemented"),
-        "{error}"
-    );
+    let global = package(&global, &mut Files::default(), true)?;
+    assert_eq!(assembly_count(&global), 1);
     let unbound = format!("#![feature(asm_experimental_arch)]{HEADER}fn f(){{asm!(\"nop\");}}");
     let error = package(&unbound, &mut Files::default(), true)
         .err()
@@ -278,17 +279,7 @@ fn requests_follow_root_configuration_and_preserve_assembly_roles_and_contexts()
         "#![feature(asm_experimental_arch)]{HEADER}macro_rules!asm{{()=>{{1u8}}}}const N:u8=asm!();"
     );
     let ordinary = package(&ordinary, &mut Files::default(), true)?;
-    assert!(ordinary.units.iter().all(|unit| {
-        unit.configured
-            .ast
-            .nodes
-            .iter()
-            .enumerate()
-            .all(|(index, node)| {
-                !unit.configured.active[index]
-                    || !matches!(node.kind, rustgm::syntax::ast::Kind::InlineAssembly(_))
-            })
-    }));
+    assert_eq!(assembly_count(&ordinary), 0);
     Ok(())
 }
 

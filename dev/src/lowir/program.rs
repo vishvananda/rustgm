@@ -216,8 +216,6 @@ pub struct Block {
 }
 #[derive(Default)]
 pub struct Function {
-    /// A function that executes its assembly directly at the ABI entry.
-    pub naked: bool,
     pub objects: Option<Box<ObjectFunction>>,
     pub slots: Vec<Storage>,
     pub spans: Vec<MemorySpan>,
@@ -261,6 +259,8 @@ pub struct Symbol {
     pub signature: SignatureId,
     pub entry: bool,
     pub binding: Binding,
+    /// The definition executes assembly directly at the ABI entry.
+    pub(super) naked: bool,
     pub body: Option<Function>,
 }
 impl Symbol {
@@ -340,7 +340,6 @@ impl Function {
     /// An exact-size copy that leaves this function empty for reuse.
     fn take_exact(&mut self) -> Self {
         Self {
-            naked: std::mem::take(&mut self.naked),
             objects: self.objects.take(),
             slots: exact(&mut self.slots),
             spans: exact(&mut self.spans),
@@ -402,7 +401,15 @@ impl Program {
     ///
     /// # Errors
     /// Rejects invalid or noncanonical identities and repeated installation.
-    pub fn define(&mut self, symbol: SymbolId, mut body: Function) -> Result<(), &'static str> {
+    pub fn define(&mut self, symbol: SymbolId, body: Function) -> Result<(), &'static str> {
+        self.define_body(symbol, body, false)
+    }
+    pub(crate) fn define_body(
+        &mut self,
+        symbol: SymbolId,
+        mut body: Function,
+        naked: bool,
+    ) -> Result<(), &'static str> {
         let target = self
             .symbols
             .get(symbol.0 as usize)
@@ -415,6 +422,7 @@ impl Program {
         }
         let target = &mut self.symbols[symbol.0 as usize];
         target.binding = Binding::Strong;
+        target.naked = naked;
         target.body = Some(body.take_exact());
         self.spare = Some(body);
         Ok(())
@@ -565,6 +573,7 @@ impl Program {
             signature,
             entry,
             binding,
+            naked: false,
             body: None,
         });
         Ok(id)
