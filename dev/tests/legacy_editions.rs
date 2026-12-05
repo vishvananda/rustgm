@@ -60,7 +60,7 @@ const CASES: &[(&str, &str, Expected)] = &[
     ("bare-trait-object", "2018", Fenced),
     ("dot-dot-dot-pattern", "2015", Accepted),
     ("dot-dot-dot-pattern", "2018", Accepted),
-    ("anonymous-parameter", "2015", Fenced),
+    ("anonymous-parameter", "2015", Accepted),
     ("anonymous-parameter", "2018", Rejected),
     ("absolute-root", "2015", Accepted),
     ("absolute-root", "2018", Rejected),

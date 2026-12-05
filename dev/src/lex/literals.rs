@@ -95,7 +95,10 @@ impl Lexer<'_> {
     pub(super) fn character_or_lifetime(&mut self) -> Result<Kind, LexError> {
         let start = self.at;
         self.at += 1;
-        if self.starts_with(b"r#") && self.char_at(2).is_some_and(is_identifier_start) {
+        if !self.legacy_prefixes
+            && self.starts_with(b"r#")
+            && self.char_at(2).is_some_and(is_identifier_start)
+        {
             self.at += 2;
             self.eat_identifier_continue();
             return Ok(Kind::RawLifetime);

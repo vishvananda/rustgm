@@ -521,7 +521,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "anonymous-parameter",

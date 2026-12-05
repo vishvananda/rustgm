@@ -41,8 +41,6 @@ impl Edition {
 /// A pre-2021 rule `RustGM` rejects explicitly instead of applying a newer rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LegacyRule {
-    /// Rust 2015 trait methods may omit parameter patterns.
-    AnonymousParameters,
     /// A path type naming a trait is a trait object before 2021.
     BareTraitObjects,
     /// Older `panic!` and `assert!` accept a non-format literal or payload.
@@ -71,7 +69,6 @@ impl LegacyRule {
             };
         }
         messages! {
-            AnonymousParameters => "anonymous trait method parameters",
             BareTraitObjects => "trait objects without dyn",
             PanicMacros => "the pre-2021 panic macro form",
             ArrayIntoIterator => "array method dispatch that skips by-value into_iter",

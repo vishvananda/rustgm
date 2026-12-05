@@ -441,31 +441,27 @@ impl Parser<'_, '_> {
         if self.eat(P::Bang)? {
             return self.node(start, Kind::NeverType);
         }
-        let mark = self.scratch.len();
-        let flavor = if self.cursor.at(P::And)? || self.cursor.at(P::AndAnd)? {
+        if self.cursor.at(P::And)? || self.cursor.at(P::AndAnd)? {
             if self.cursor.at(P::AndAnd)? {
                 self.cursor.split(P::And, P::And)?;
             } else {
                 self.required()?;
             }
-            if self
+            let lifetime = if self
                 .cursor
                 .peek(0)?
                 .is_some_and(|t| matches!(t.kind, TokenKind::Lifetime | TokenKind::RawLifetime))
             {
                 let lifetime = self.required()?;
-                let node = self.name_node(lifetime)?;
-                self.scratch.push(node);
-            }
-            let mutable = self.eat_word(Word::Mut)?;
-            let ty = self.ty()?;
-            self.scratch.push(ty);
-            if mutable {
-                TypeFlavor::RefMut
+                Some(self.name_node(lifetime)?)
             } else {
-                TypeFlavor::Ref
-            }
-        } else if self.eat(P::Star)? {
+                None
+            };
+            let mutable = self.eat_word(Word::Mut)?;
+            return self.reference_type(start, lifetime, mutable);
+        }
+        let mark = self.scratch.len();
+        let flavor = if self.eat(P::Star)? {
             let flavor = if self.eat_word(Word::Const)? {
                 TypeFlavor::PointerConst
             } else if self.eat_word(Word::Mut)? {
@@ -510,6 +506,25 @@ impl Parser<'_, '_> {
             return self.path();
         };
         let elements = self.list(mark)?;
+        self.node(start, Kind::Type { flavor, elements })
+    }
+
+    pub(super) fn reference_type(
+        &mut self,
+        start: u32,
+        lifetime: Option<NodeId>,
+        mutable: bool,
+    ) -> Result<NodeId, LexError> {
+        let mark = self.scratch.len();
+        self.scratch.extend(lifetime);
+        let ty = self.ty()?;
+        self.scratch.push(ty);
+        let elements = self.list(mark)?;
+        let flavor = if mutable {
+            TypeFlavor::RefMut
+        } else {
+            TypeFlavor::Ref
+        };
         self.node(start, Kind::Type { flavor, elements })
     }
 }

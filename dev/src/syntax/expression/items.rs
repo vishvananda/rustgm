@@ -764,22 +764,101 @@ impl Parser<'_, '_> {
         }
     }
 
-    /// Rust 2015 trait methods may omit parameter patterns; that form is fenced.
-    fn untyped_parameter(
-        &mut self,
+    fn legacy_trait_parameters(
+        &self,
         first: Option<crate::lex::token::Token>,
-    ) -> Result<LexError, LexError> {
-        if let Some(token) = first
-            && let Some(legacy @ crate::support::edition::Legacy::Rust2015) =
-                self.inputs.edition(token)?.legacy()
-        {
-            return Ok(error(
-                token.start,
-                crate::support::edition::LegacyRule::AnonymousParameters.unsupported(legacy),
-            ));
-        }
-        self.error("function parameter requires a type")
+    ) -> Result<bool, LexError> {
+        Ok(self.item_scope == Scope::Trait
+            && match first {
+                Some(token) => matches!(
+                    self.inputs.edition(token)?,
+                    crate::support::edition::Edition::Rust2015
+                ),
+                None => false,
+            })
     }
+
+    fn anonymous_trait_parameter(&mut self, start: u32, ty: NodeId) -> Result<NodeId, LexError> {
+        let pattern = self.node(start, Kind::Wildcard)?;
+        self.node(
+            start,
+            Kind::Parameter {
+                pattern,
+                ty: Some(ty),
+            },
+        )
+    }
+
+    fn named_trait_parameter(&mut self) -> Result<bool, LexError> {
+        let borrowed = self.cursor.at(P::And)? || self.cursor.at(P::AndAnd)?;
+        let offset = usize::from(borrowed || self.cursor.at_word(Word::Mut)?);
+        let name = self.cursor.peek_word(offset)?;
+        let after = self.cursor.peek(offset + 1)?;
+        Ok(name == Word::SelfValue
+            || after.is_some_and(|token| token.kind == TokenKind::Punctuation(P::Colon))
+            || (borrowed && name == Word::Mut && self.cursor.peek_word(2)? == Word::SelfValue))
+    }
+
+    fn named_or_anonymous_parameter(
+        &mut self,
+        start: u32,
+        legacy: bool,
+    ) -> Result<NodeId, LexError> {
+        let pattern = if self.cursor.at(P::And)?
+            && self
+                .cursor
+                .peek(1)?
+                .is_some_and(|t| matches!(t.kind, TokenKind::Lifetime | TokenKind::RawLifetime))
+        {
+            self.required()?;
+            let lifetime = self.required()?;
+            let mutable = self.eat_word(Word::Mut)?;
+            let Some(name) = self.cursor.peek(0)? else {
+                return Err(error(self.cursor.end(), "expected receiver"));
+            };
+            if !self.eat_word(Word::SelfValue)? {
+                if !legacy {
+                    return Err(self.error("reference lifetime in a parameter requires self")?);
+                }
+                let node = self.name_node(lifetime)?;
+                self.ast.nodes[node.get() as usize].span.end = lifetime.end;
+                let ty = self.reference_type(start, Some(node), mutable)?;
+                return self.anonymous_trait_parameter(start, ty);
+            }
+            self.node(
+                start,
+                Kind::Receiver {
+                    name: Span {
+                        start: name.start,
+                        end: name.end,
+                    },
+                    lifetime: Span {
+                        start: lifetime.start,
+                        end: lifetime.end,
+                    },
+                    mutable,
+                },
+            )?
+        } else if legacy && !self.named_trait_parameter()? {
+            let ty = self.ty()?;
+            return self.anonymous_trait_parameter(start, ty);
+        } else {
+            self.pattern(false)?
+        };
+        let ty = if self.eat(P::Colon)? {
+            Some(if self.eat(P::DotDotDot)? {
+                self.node(start, Kind::Variadic)?
+            } else {
+                self.ty()?
+            })
+        } else if self.self_pattern(pattern) {
+            None
+        } else {
+            return Err(self.error("function parameter requires a type")?);
+        };
+        self.node(start, Kind::Parameter { pattern, ty })
+    }
+
     pub(super) fn function_parameters(&mut self, pointer: bool) -> Result<List, LexError> {
         self.expect(P::OpenParen)?;
         let mark = self.scratch.len();
@@ -811,49 +890,7 @@ impl Parser<'_, '_> {
                     },
                 )?
             } else {
-                let pattern = if self.cursor.at(P::And)?
-                    && self.cursor.peek(1)?.is_some_and(|t| {
-                        matches!(t.kind, TokenKind::Lifetime | TokenKind::RawLifetime)
-                    }) {
-                    self.required()?;
-                    let lifetime = self.required()?;
-                    let mutable = self.eat_word(Word::Mut)?;
-                    let name = self
-                        .cursor
-                        .peek(0)?
-                        .ok_or_else(|| error(self.cursor.end(), "expected receiver"))?;
-                    if !self.eat_word(Word::SelfValue)? {
-                        return Err(self.error("reference lifetime in a parameter requires self")?);
-                    }
-                    self.node(
-                        start,
-                        Kind::Receiver {
-                            name: Span {
-                                start: name.start,
-                                end: name.end,
-                            },
-                            lifetime: Span {
-                                start: lifetime.start,
-                                end: lifetime.end,
-                            },
-                            mutable,
-                        },
-                    )?
-                } else {
-                    self.pattern(false)?
-                };
-                let ty = if self.eat(P::Colon)? {
-                    Some(if self.eat(P::DotDotDot)? {
-                        self.node(start, Kind::Variadic)?
-                    } else {
-                        self.ty()?
-                    })
-                } else if self.self_pattern(pattern) {
-                    None
-                } else {
-                    return Err(self.untyped_parameter(first)?);
-                };
-                self.node(start, Kind::Parameter { pattern, ty })?
+                self.named_or_anonymous_parameter(start, self.legacy_trait_parameters(first)?)?
             };
             let variadic = match self.ast.node(parameter).kind {
                 Kind::Variadic => true,

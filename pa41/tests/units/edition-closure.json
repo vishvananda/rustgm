@@ -138,6 +138,78 @@
         "kind": "library",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/edition-tokens/anonymous-parameters-2015.rs",
+      "source_sha256": "c2a8b4c82ee398f25d43e738b71ddebd7546f9a25970fcaff7563fc89c4cf192",
+      "edition": "2015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/anonymous-parameter-2018.rs",
+      "source_sha256": "f67feb20f3a44525720f62295d6d20f5db79898d34f5fc9ebf701937d9ca239e",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/raw-lifetime-2018.rs",
+      "source_sha256": "44e6f411bbd2875d85d64f95b688200779f7bf0d4d1427a2b3fa5d9b4db6a5ce",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/raw-lifetime-2021.rs",
+      "source_sha256": "d4721d9165a1032f2876f1654c64febdb91ad12291d65e3dbc99e96978d3147f",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      }
     }
   ],
   "additional_modes": [

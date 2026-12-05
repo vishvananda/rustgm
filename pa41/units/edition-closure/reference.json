@@ -486,7 +486,7 @@
     "dev/src/expand/stringify.rs": "8cb5fa095b701b81213b4c5c172e1341a13a8b7a1c103c32ed9292906c00c09d",
     "dev/src/expand/textual.rs": "8b556c480483b56d041cc2eaef2428b044fa92804f67d2a02dc4823942197981",
     "dev/src/lex/keyword.rs": "587eea2d2e2fe4e778ed9991dcede70fdd5899dcd97dde14e99099d2df063ba3",
-    "dev/src/lex/literals.rs": "8605c8dd8fcf0b29760e87598d60820aeca69f4fb4842d9c443fe46cd28a0815",
+    "dev/src/lex/literals.rs": "da54b0fbfe9b25890a0f5dafc32f23675064542fcec61ff965cbee7b3439b439",
     "dev/src/lex/mod.rs": "bd7bb44d59a58dfaa438532262ce3df28983891e914721f9981ff60a591c46a7",
     "dev/src/lex/punctuation.rs": "3af59b3f1dac9949f674945441cc7d45b8f4d8fa80cfdd18ae8488262b5b4177",
     "dev/src/lex/render.rs": "10ade0ffee31a2d11b52a3018709aec6d0731076da3f51905065bc2ee97a67b4",
@@ -2218,7 +2218,7 @@
     "dev/src/support/decorations.rs": "1103d0607f01b4f2e6e0c16856200be81f4fb84d8aff854b24a782fc5bcb8b40",
     "dev/src/support/diagnostics.rs": "063fe4dd648488625bddbf09625ba08d3cc519933e2c67c7e1373a294bb47913",
     "dev/src/support/digest.rs": "337c30b68e0cbb95e39683aac95bf20063ea9286433b44c4018f56b238748892",
-    "dev/src/support/edition.rs": "86a9db4e22c622644bdeeaba8b1fd04422c9ba33c7762b8baaff9f9e8741730e",
+    "dev/src/support/edition.rs": "1340875fed4173be3133129231ef2c43f0ffc57b5588d30230622860b5feaeae",
     "dev/src/support/hash.rs": "c7fe39f43951beae4409781f5ef1abb16312a899edb578c4ae5fb0587af2735c",
     "dev/src/support/helper_collisions.rs": "9e119f88d4b62787805e78ff2279baf8dc63fbe20c52bdc31f9191f81af5e53d",
     "dev/src/support/ieee_rounding/unsigned.rs": "d52dd2bfddcdd17105354e5d3f5ee812c7bca1274d004d0101a73919a9fa742a",
@@ -2260,8 +2260,8 @@
     "dev/src/syntax/expression/fragment.rs": "57163637556bb25e3eb0ff1cd19d2644c74a9dc7846d6a5160a4de003686b4ba",
     "dev/src/syntax/expression/interpolate.rs": "4eca27f2f856a9ecb6c13b5bf12695213079307b84575810a731510ab02ca2f2",
     "dev/src/syntax/expression/items/declarative_forms.rs": "440594d0c02fe5f8dfcad5e7d14ac50adaf2628c3ba3bcedabf7afc22035c1f1",
-    "dev/src/syntax/expression/items.rs": "34014f9656f07116e81c4fa2c94b6c1dbcd4d8919c1462104489765458bb1129",
-    "dev/src/syntax/expression/pattern.rs": "86623e8eba1d9d6187bd8e7e81a3f610e74eda774888bbe7eed84fa32e56203b",
+    "dev/src/syntax/expression/items.rs": "f9f9d3a688738d650ee434b96c82030ba377c80dfd58ee6359a48a3dbff2e398",
+    "dev/src/syntax/expression/pattern.rs": "56c7569da603c2942a378d5bcb0f2672482830e7d22cf77b9f1075060660b8cb",
     "dev/src/syntax/expression/pretty/arena.rs": "b00f96cccc9b307be0147bb326dfc295f8779acc20057d7dc89a3607edb39188",
     "dev/src/syntax/expression/pretty/embedded_items.rs": "0927feaa1b27253c35d0e2b1f8b003e908109e7d2ee7ea6fd4dacdc931d6ce3f",
     "dev/src/syntax/expression/pretty/flow.rs": "654e593c192f7d1e998288b652eb1c1ec1a3539323e4ed9042ff8d49ec3e79af",
@@ -3897,7 +3897,7 @@
     "dev/tests/language_operators/shared_iterators.rs": "ad3d654eaa2cf07724703811eb9e0d1251615204e8040c03bdfd9a411e951f33",
     "dev/tests/language_operators.rs": "ca6eea716d615b3f7cb2ede25e5a37640b25cd46ff99ed4dd72b10eddf32e36c",
     "dev/tests/layouts_cli.rs": "5890bf61a5f242c154de1d46234253132a12baa699770ad139a1143231e7ee4c",
-    "dev/tests/legacy_editions.rs": "09bed0ab9c9f310a288d95a71ea56114a30e9cc62739e7bd62bd274965c9ec20",
+    "dev/tests/legacy_editions.rs": "f02611e6dd8759b6f2d66646d765b8e85101e7ed6087431996f9cbb969030a59",
     "dev/tests/lending_calls.rs": "6a21924d7f0d11a32a78e7b54d72e87a5d1e341bd787326a4b83665ee51e4575",
     "dev/tests/lexer.rs": "9c7d9342efeef5aee1bf69d5da989c591afce4daad36dd64c2519d9f3bf26ad8",
     "dev/tests/library_nominals.rs": "e271e774f31a27bc1aaa9a33e9a7284c5cdeb0b25dbff12e424dad8b516ce978",
@@ -4295,7 +4295,7 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "9b3756bb3957142bcad79f7bdcbaa3fe41f33bfaf8d0ddc8df7c23cc5a793ad1",
+  "manifest_sha256": "0fb2316dd252d3d2170e29a577a69c781b690595a5f034ac85037d3ccfdbe840",
   "case_contracts": {
     "tests/spec/edition-tokens/keywords-2015.rs": "8ee31f4e166d760c7c7e9c802838cf9daf15d5beff999b468cdc15b9b6c2646b",
     "tests/spec/edition-tokens/keyword-reserved-2018.rs": "900c5a3c32d7efa017d5aa690bb90eec0dd48a774dc35edb47755327755c4a5d",
@@ -4303,7 +4303,11 @@
     "tests/spec/edition-tokens/prefix-reserved-2021.rs": "d9a43c3386c2e253f18ef6e57a7f7ca254894cb6f403897f884ca44746d94393",
     "tests/spec/edition-tokens/c-prefixes-2021.rs": "5b76b7cd31ce6c3986cbefa45c7a597fab0b2272a7003680f0ded69a15a90509",
     "tests/spec/edition-tokens/inclusive-pattern-2018.rs": "a39a5aa1d79c76b51fcdc9d988f77645d5500d47fe4f97bef9c3b1e621087465",
-    "tests/spec/edition-tokens/inclusive-pattern-2021.rs": "8925acb25252a9ac32e37e01220b3c3c38cca4e2679f03e6f117fe3c294d08bb"
+    "tests/spec/edition-tokens/inclusive-pattern-2021.rs": "8925acb25252a9ac32e37e01220b3c3c38cca4e2679f03e6f117fe3c294d08bb",
+    "tests/spec/edition-tokens/anonymous-parameters-2015.rs": "d1a45beb9f64a77eca72c56a7d2a9278445e54a1660a2d5d2831a86ad4ac2eba",
+    "tests/spec/edition-tokens/anonymous-parameter-2018.rs": "6d6ecf385b766e12e02bb4d9a049e7ed871c76c86dc9387e56637019c1296721",
+    "tests/spec/edition-tokens/raw-lifetime-2018.rs": "3a1de3c27b9170d9a22cd3ca4b845f51704ec4c281a0a0a35d569783a5258a72",
+    "tests/spec/edition-tokens/raw-lifetime-2021.rs": "74d8387b7ab9077362442df83643bda101c7879eeaa992d15673f1a9abeb2535"
   },
   "fixtures": {
     "tests/spec/edition-tokens/keywords-2015.rs": "266fa1e2718ef890fb1d8e6e282afc76de84ba41bea1b33dee024620bf2205df",
@@ -4312,7 +4316,11 @@
     "tests/spec/edition-tokens/prefix-reserved-2021.rs": "de1032762ae0efdb80e371701da09f134b2edd3f7c38b5f30e3392517e646c7f",
     "tests/spec/edition-tokens/c-prefixes-2021.rs": "0b0f75dca6ab33f3f9119ffc48e0640a87d902ba276b698327c434d3615115e3",
     "tests/spec/edition-tokens/inclusive-pattern-2018.rs": "229a273cdda0bc41064ef1f4982795e37aef87576e9594be7453deb961008bbc",
-    "tests/spec/edition-tokens/inclusive-pattern-2021.rs": "7449067982719711a31747743f0f21a2318e1d6863f80f8727ae9621f8c83e1a"
+    "tests/spec/edition-tokens/inclusive-pattern-2021.rs": "7449067982719711a31747743f0f21a2318e1d6863f80f8727ae9621f8c83e1a",
+    "tests/spec/edition-tokens/anonymous-parameters-2015.rs": "c2a8b4c82ee398f25d43e738b71ddebd7546f9a25970fcaff7563fc89c4cf192",
+    "tests/spec/edition-tokens/anonymous-parameter-2018.rs": "f67feb20f3a44525720f62295d6d20f5db79898d34f5fc9ebf701937d9ca239e",
+    "tests/spec/edition-tokens/raw-lifetime-2018.rs": "44e6f411bbd2875d85d64f95b688200779f7bf0d4d1427a2b3fa5d9b4db6a5ce",
+    "tests/spec/edition-tokens/raw-lifetime-2021.rs": "d4721d9165a1032f2876f1654c64febdb91ad12291d65e3dbc99e96978d3147f"
   },
   "outputs": {
     "tests/spec/edition-tokens/keywords-2015.rs": {
@@ -4349,6 +4357,26 @@
       ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.stderr": "b292ec7217d43a17e83f3ad33c9e9caf44d3eedb27a54551438faf3685f9f6f2",
       ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "tests/spec/edition-tokens/anonymous-parameters-2015.rs": {
+      ".ref": "0d6a35569751ab95a3eda42ea17ae0cb16cc856bbee5240edf388f32943e29bc",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/edition-tokens/anonymous-parameter-2018.rs": {
+      ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.stderr": "856271b90b8285602f61a766627011767a9742b17d3d72b764bed2c52f036b0e",
+      ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "tests/spec/edition-tokens/raw-lifetime-2018.rs": {
+      ".ref": "65e633c538df875a90411a0705475aecaf150847bbdaac9dd1a4092d5626cba1",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/edition-tokens/raw-lifetime-2021.rs": {
+      ".ref": "5d07bad7d5bbfaa95bae8720dd34de2aea38ee2c1ce6aff189271c5c9a20852f",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     }
   }
 }
