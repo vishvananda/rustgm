@@ -1,267 +1,214 @@
-# RustGM handoff
+# RustGM handoff · 2026-12-05
 
-## Current self-hosting checkpoint · 2026-11-23
+## Where things stand
 
-The strict source graph builds and links a working RustGM from original core,
-alloc, std, the pinned registry dependencies and RustGM's own source. The
-`-O1` stage 1 passed every committed PA1–PA24 oracle with zero bring-up records.
-Stage 2 reproduced the LowIR, native link manifest and executable byte for
-byte under the same strict profile. This checkpoint used CPPGM v0.9.3 as
-locked at `2460f2dde`. Use the [PA45 procedure](pa45/MAINTAINER.md#tool-surface)
-and its ordered configuration to replay that revision. The PA45 grading
-release requires independent review.
+`main` is pushed to `origin`. Its commit `2c618082f` completes PA39, and this
+handoff follows it. The previous handoff, with the November lane history, is
+`git show 899260d90:handoff.md`.
 
-## Historical stop boundary · 2026-11-21
+- **PA1–PA39 are implemented.** PA1–PA13 and PA15–PA20 are recorded as
+  `implemented-draft`; every other assignment through PA39 is `implemented`.
+  PA25–PA30 were closed at finite contracts, and PA45 carries what they
+  deferred.
+- **Self-hosting (PA37).** RustGM builds itself from original core, alloc, std
+  and its registry dependencies as one strict whole-graph session per stage.
+  Stage 1 passes PA1–PA24, and stage 2 is byte-identical to stage 1.
+- **Host tools (PA38).** RustGM compiles and runs build scripts, and it builds
+  procedural-macro hosts over the original `proc_macro`. Each host is one
+  whole-graph session over the std graph, cached by identity.
+- **Derive and attribute macros (PA39).** RustGM compiles the original
+  serde_derive graph: syn, quote, proc-macro2 and unicode-ident. It applies
+  derive and attribute macros, and native serde round trips match rustc. The
+  release record is [docs/pa39-derive-macros-release.md](docs/pa39-derive-macros-release.md).
+- **PA40–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
+  governs them, and `AGENTS.md` states its rules.
+- **Backend.** CPPGM v0.12.0 is pinned in `backend.lock.json`. The pin moves
+  only when the user asks.
 
-All work was stopped on 2026-11-21 at about 14:55 UTC at the user's request.
-No build, test, census or measurement is running and the resource controller
-has no active or queued job. The last compiler change on local `main` is
-`affa1c42e`, and this handoff is the only commit after it. Local `main` is
-more than 330 commits ahead of `origin/main`. Nothing has been pushed, and
-nothing is to be pushed without the user asking.
+## Do first
 
-The [acceleration plan](docs/acceleration-plan.md) is still the order of
-work. This file says how far each part got, what each worktree holds and how
-to resume. The previous handoff, with the parked strict alias checkpoint, is
-`git show 320400216:handoff.md`.
+### 1. Two PA20 gaps: an open integer element under projected adapters
 
-| Goal of the plan | State |
-| --- | --- |
-| Faster validation loop | Done. Every planned step except the batch runner, which was deferred with numbers. |
-| Frontend performance | Core graph 66.59 → 54.14 billion instructions (−18.7%), joint 97.97 → 83.08 billion (−15.2%), byte-identical output. rustc's front end needs 34.34 billion on the same core sources. |
-| Self-hosting | The compiler's own source type-checks in the joint graph except for 82 stubbed functions (425 at the first census). No LowIR has been produced for it yet. Stage 1, stage 2 and the strict ratchet are not started. |
+Both programs below are valid Rust that rustc 1.98.0 accepts. RustGM had both
+gaps before PA39's changes. They are earlier-assignment gaps, so the fix goes
+in PA20 with fixtures, its suite is rerun and its README row is updated
+(`AGENTS.md`, 2026-12-03 rules). The full sources are kept at
+`obj/p39-msg/pa20-gaps/fl2.rs` and `fl4.rs`. They define course traits `Iter`
+and `IntoIter`, a `Slice` iterator, `Flatten<I, U>` and `Copied<I>`, then:
 
-`main` is green: `make integration-check` passes all 48 parts on `affa1c42e`.
-[Receipt](/mnt/vizier/rustgm-scratch/rustgm-backend-work/obj/qualification/integration/1795269580117000327/receipt.json)
+- **fl2.** `let mut flat = Slice { items: &lists }.flatten().copied();`, with
+  `lists = [List { items: [1, 2] }, List { items: [3, 4] }]` (integer
+  literals, so the element is an open integer), and then `flat.next()`.
+  RustGM reports "associated type projection requires normalization" at
+  `flat.next()`. rustc infers the element through `Copied`'s impl header
+  `I: Iter<Item = &'a T>`.
+- **fl4.** The same chain is passed to `fn total<I: Iter<Item = u8>>(it: I)`.
+  RustGM reports "incompatible types". rustc lets the bound fix the open
+  integer to `u8`.
 
-## Worktrees and unintegrated work
+PA39's `projected-subject` case fixes its element type before either use, so
+it does not cover these. Declare each fixture's outcome before generating its
+references, and confirm it with rustc. Then run PA20's suite and the harness
+modules that own projection inference.
 
-Every tree is clean. Uncommitted work was committed as it stood on `wip/`
-branches, and those commits have not passed any check.
+### 2. The CPPGM `-O1` defect
 
-| Worktree | Checked out | Holds |
+CPPGM v0.12.0 at `-O1` miscompiles an `f32` constant passed to a function
+that stores it to a 4-byte slot and reloads it as an integer. The reload reads
+the low 32 bits of the constant's `f64` encoding, so `1.0_f32.to_bits()` is 0
+in a stage-1 compiler. A stage-1 compiler therefore emits 0.0 for its
+`powi::<f32>` shim's 1.0, and PA36's `float-math` differs when stage 1
+compiles it.
+
+- The standalone reproduction for the CPPGM maintainers is
+  `~/floatbug.md`, with the LowIR in `obj/p39-msg/cppgm-f32-bits-O1.lowir`.
+- Do not work around it in the frontend.
+- It blocks F4. Fixing it means a CPPGM release and a pin move, which is the
+  user's decision.
+
+## Remaining work through PA45
+
+The plan's order applies: the F-gates first, then PA40–PA44 as demanded,
+then PA45. Each line says where the work stands and the next step.
+
+### PA45's self-hosting gate (unit `complete-self-hosting`, missing)
+
+| Gate | State | Next |
 | --- | --- | --- |
-| `/home/vishvananda/rustgm` | `main` | Git-only integration checkout. Never build here. |
-| `/mnt/vizier/rustgm-scratch/rustgm-pa26-work` (self-hosting A) | `wip/selfhost-5-20261121` `004ba3141` | One WIP commit on `affa1c42e`, **never compiled**: the dispatch fix that unblocks the census, and an `Option::len` discriminant fix. `lane/selfhost-5-20261121` equals `main`. |
-| `/mnt/vizier/rustgm-scratch/rustgm-backend-work` (self-hosting B) | `wip/selfhost-b-2-20261121` `bfb2dfb3d` | One WIP commit on `affa1c42e`, tried only on an observe build: the last 4 closure identity rows, six PA24 fixtures without references. `lane/selfhost-b-2-20261121` equals `main`. |
-| `/mnt/vizier/rustgm-scratch/rustgm-async-work` (runtime) | `lane/runtime-2-20261121` `bbc5105fc` | Seven commits on `affa1c42e`, no integration check yet. The three standard-library consumers pass on this branch. |
-| `/mnt/vizier/rustgm-scratch/rustgm-pa29-work` (performance) | `lane/perf-3-20261121` `2c98f57b3` | Two commits on `affa1c42e`, measured before the rebase and not compiled since; no integration check yet. Also `wip/perf-3-formation` `61c38722e` (based on `7ea299f5d`), written but never compiled. |
+| F1 real configuration | Done for the PA32–PA36 consumers, PA37 and the PA38/PA39 host graphs (3d4fee78c). The seed and both stages use the declared `panic = "abort"` profile | `scripts/host_graph.py` still records the sysroot's own build-script outputs with the pinned toolchain. That is allowed as recorded configuration, but confirm that no hand-written sysroot cfg remains (`pa37/configuration.json`) |
+| F2 host tools | PA38 and PA39 compile every build script and macro crate in their own suites with RustGM | PA34's host-graph executor is still qualified with the pinned toolchain (`docs/pa38-host-tools-release.md`, Carried). Run every Cargo-planned graph's tools through RustGM so that no rustc compiles anything after stage 0 |
+| F3 every RustGM package | Not started | Stage 1 builds `dev/backend-bridge`: its build script, the C FFI and the pinned CPPGM library through `cc`. The self-built in-process compiler must pass PA1–PA24. Run `make test-backend` first; it was reported broken at `--test-bridge` on 2026-11-21 and has not been rechecked |
+| F4 complete toolchain | PA37's ladder stops at PA24 | Run every active suite through the PA37 stage 1: text, consumers, build-driver, host tools, native and self-hosting. Stage 1 must also build the PA35, PA36 and PA39 graphs. The CPPGM defect above fails `float-math`. The default `make inception` ladder then becomes every active suite |
 
-Each lane's handover note says what proves each commit, what is owed, which
-pinned directories to keep or prune, and the exact next command:
-`/mnt/vizier/rustgm-scratch/integrator-20261120/handover/{selfhost,selfhost-b,runtime,perf}.md`.
+### Separate compilation (decision 4)
 
-## Resuming
+The export census has sized only core. Extend it to alloc and std
+(`dev/bin/crates.rs` refuses them today). One run sizes the strict transport
+they need; decide on separate compilation from those numbers. Until then each
+host tool and stage stays one whole-graph session. Consumer instance names
+(`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
+provider's own instances, and no test checks that.
 
-In this order, because each step unblocks the next:
+### PA40 Panic and unwinding (unit `unwind`, missing)
 
-1. **Runtime branch.** Run `make integration-check
-   INTEGRATION_ARGS='--max-output-gib 40'` on `bbc5105fc`, then
-   `make test-upstream` (a PA24 fixture was added), then fast-forward `main`.
-   This puts on `main` the caller-transport fix behind `fs`, the backend
-   command limit scaled by input size, the remaining whole-graph guards and
-   the stage-1 driver `scripts/stage1_run.py`. Lane A can then drop its five
-   "nested output transport" rows.
-2. **Performance branch.** Take a baseline for the new `main`, confirm the
-   two commits' deltas and byte-identical output against it, run the
-   integration check on `2c98f57b3`, then fast-forward. Both commits are
-   small.
-3. **Lane B's WIP.** Build it, record rustc's verdict for the six fixtures
-   before generating references, fastcheck with `--pa pa24`, reword the commit,
-   integrate.
-4. **Lane A's WIP.** Build it, split it into its two families, generate the
-   PA20 fixture's references only on a compiler that passes it, fastcheck each,
-   then run one census pair from
-   `obj/parallel/stage1-census/selfhost5/bringup-16/skip.tsv`. That pair
-   should reach the instance stage again and shows whether lowering starts.
-5. Then relaunch the lanes from their briefs (`briefs/selfhost-5.md`,
-   `selfhost-b-2.md`, `runtime-2.md`, `perf-3.md` in the kit below) and
-   handover notes. Start fresh agents: every lane agent's context was large at
-   the stop.
+This is off the self-hosting path because every profile aborts. It needs
+unwind cleanup on exceptional paths, double panics, a personality and
+`C-unwind` interoperability, with the `ffi_unwind_calls` check extended. Check
+CPPGM's unwind capabilities first. Afterwards, switch the macro hosts to
+unwinding for exact panic messages (PA38 carried item).
 
-The session that ran this work used four background lane agents on the Opus
-model and one integrator. `briefs/common.md` holds the rules given to every
-lane.
+### PA41 Editions and attributes (unit `edition-closure`, missing)
 
-## Integration procedure
+This covers the edition-dependent rules for all four editions, and attribute
+placement, form and permission checks. Only what the F-graphs demand is on
+the self-hosting path; the rest is closure work. PA39 already fixed
+`#[deprecated = "note"]` here.
 
-1. Rebase the lane onto `main` in its own worktree.
-2. `make integration-check INTEGRATION_ARGS='--max-output-gib 40'` must exit
-   zero after the lane's last change: gates, build, the private unit binary,
-   13 harness suites and the PA1–PA30 course text, 48 parts. It takes 18–30
-   minutes on the shared host. A lane's own receipt is accepted when it is on
-   exactly the rebased tip (`state: passed`, 48 parts, `failing: []`, written
-   after the last commit, clean tree).
-3. Read every changed reference. A moved rejection site is accepted only where
-   rustc reports it; nothing is blessed to hide a difference.
-4. `git merge --ff-only` from `/home/vishvananda/rustgm`, then tell the other
-   lanes what landed.
+### PA42 Target features and assembly
 
-Standing rules beyond `AGENTS.md`: commits carry no trailers; `rm` never takes
-a variable or command substitution, only literal inspected paths (give this to
-every agent: one broke it once on its own scratch file); a controller slot is
-held only while a job runs, about 15 minutes per lease; the controller stays at
-two heavy jobs; the backend pin moves only when the user asks.
+- `simd-abi` is implemented, but unpublished.
+- `target-features` and `assembly` are partial. The plan records a qualified
+  isolated handoff for `target-features` that awaits integration; find it
+  before redoing the work.
+- `target-closure` is partial.
 
-## Validation loop · complete
+The core prerequisite is `_mm_stream_ps`'s assembly path end to end.
 
-- A fastcheck with nothing to do takes about 9 s (was 47–92 s). A one-module
-  library edit reaches its tests in about 63 s (was about 87 s). Gates are
-  skipped by fingerprint and run beside the compile; Clippy runs beside the
-  rustc build.
-- `make integration-check` is the one command before `main` moves. The
-  harness suites inside it went from 534 s to 172 s, and the 11,452 course
-  text cases take 47–90 s.
-- Decided with measurements, recorded in the plan: no crate split (a mean
-  saving of 10–12 s against 10,545 path rewrites), the 12 GiB job cap is
-  unchanged, and the fixture batch runner is deferred because course text is
-  about 5% of a run.
+### PA43 Async lowering and PA44 Async ownership (missing)
 
-## Performance
+These cover coroutine state machines, suspension liveness, pinning,
+cancellation and `AsyncDrop`. Nothing on the self-hosting path needs them.
 
-**On `main`.** Sealed tables are read without revalidation, and closed trait
-goals are answered from one crate-wide answer table
-(`dev/src/sema/traits/selection/search/answers.rs`) after their first search.
-The table answers 87.5% of core lookups and 81.0% of joint lookups. It holds
-its own reference to every promise set a key names, records nothing from an
-unsealed, provisional, cyclic or deferred state, and `--self-check` re-runs
-the search on every hit. Both self-hosting lanes ran the whole-source census
-on top of it and saw no difference other than time.
+### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 
-**Measured, not on `main`.** `lane/perf-3-20261121`: reason counters for goals
-the table passes over (−0.04%), and a generation counter in place of the
-per-lookup catalog comparison (−0.13%). `wip/perf-3-formation` would lift the
-restriction behind 99% of the `uncaptured` fallbacks (73,483 core lookups); it
-is unbuilt.
+Beyond the F-gates, PA45 owes:
 
-**Where the time goes now** (core graph, cycles, at `65bbbe7f4`): trait
-selection and normalization 35%, body typing outside selection 22%, loading
-and expansion 10%, declarations 9%, borrow and region proofs 8%. Hash tables
-are 15.8% of cycles and the allocator 14.4%. The inference context's `known`
-map is regrown from empty for every trial. The full table is in
-`handover/perf.md`, section A3.3.
+- **Units carried from PA25–PA30** (`pa45/MAINTAINER.md#carried-requirements`):
+  `const-memory`, `const-callables`, `source-runtime`, `hook-closure`,
+  `format-derive`, `generic-transport`, `raw-validity`, `intrinsic-closure`,
+  `value-metadata`, `provided-profile` and `ffi-closure`. Their requirement rows
+  are 25.3–25.9, 26.1, 26.3, 26.6–26.10, 27.4–27.7, 28.1, 28.4–28.6,
+  29.2–29.6, 30.5 and 30.6.
+- **Other open units:**
+  - PA34 `host-graph-closure` (partial): Cargo workspace and feature-resolver
+    edge cases beyond the finite contract.
+  - PA35 `core-crates` (missing): original itoa and no-default-features
+    serde_core.
+  - PA35 `alloc-crates` (missing): serde_json over alloc.
+- **The final requirements:** the complete feature census, debug locations,
+  deterministic outputs and scaling.
+- **The course derive gap:** a course crate derives only `Copy`, `Clone`,
+  `PartialEq` and `Eq`. Other derives need the original library `derive`
+  over the std graph (PA39 carried item).
 
-**Against rustc.** On the same frozen core sources, rustc 1.98.0 with
-`--emit=metadata -Zthreads=1` retires 34.34 billion instructions; RustGM
-retires 54.14 billion, 1.58 times as many. RustGM's count includes instance
-demand and LowIR emission (about 9% of its cycles), which rustc does not do
-there. The wall-time comparison in the previous handoff has not been repeated.
+## Speed
 
-**The largest known cost is outside the benchmark set.** One whole-source
-census iteration takes 490–540 s and 4.4 GB when it reaches the instance
-stage. That stage is about 60% of the time and carries nearly all of 163–175 s
-of system time. RustGM still proves regions, loans and ownership again for
-every instance (`dev/src/lower/instances/proof.rs`), which contradicts the
-plan's decision that proofs run once per template. A profile of that stage
-was running when work stopped and has to be rerun
-(`BENCH/selfhost_run.py … perf`, `handover/perf.md` A3.2).
+- **Test time.** The user asked for a CPPGM-like suite of a few minutes. The
+  first pass on 2026-12-04 did three things:
+  - removed the core-dump pipe (1.2 s per abort);
+  - recorded rustc verdicts for the independent suites (1245 s → 127 s);
+  - sized whole-graph jobs by memory (consumers 632 s → 246 s).
 
-**Next, in order.**
-1. Per-template proofs. The design is written in `handover/perf.md` A3.7 and
-   **has not been reviewed**. Its first step is a counting probe that changes
-   no behaviour: every instance whose proof fails where its template passed,
-   and the time each instance analysis takes, on core, joint, the whole-source
-   graph and every course suite. Build that probe, then decide the rest from
-   its result. Self-hosting lane A stays out of `lower/instances/proof*`
-   meanwhile.
-2. Table coverage: finish the formation change; for the 74,320 `unsealed`
-   lookups either validate impl headers before `validate_signatures` or seal
-   per impl.
-3. Pre-reject and one-way matcher for lookups that still search, and a pooled
-   frame context.
+  What is left is mostly compiler and build time:
+  - a touch rebuild of the 620K-line crate takes 30 s;
+  - the private Clippy harness takes 66–270 s per edit;
+  - a std-graph session takes 22–30 s, and its profile is flat;
+  - PA37 takes 35 minutes;
+  - the harness spawns rustc about 13K times a pass.
 
-Decided with numbers and not to be reopened without new data: no caller-keyed
-cache (under 1% of core), and no undo-log inference yet (context copying is
-3.2% of cycles).
+  Measure before proposing.
+- **Compiler time.** The [acceleration plan](docs/acceleration-plan.md) lists
+  the levers. Its state table predates PA37. Two levers matter most for
+  whole-graph builds:
+  - C1: type and prove only the demanded bodies of dependency crates.
+  - C2: prove borrows and regions once per template.
 
-## Self-hosting
+  The November handoff found instances proved again per instance; check
+  `dev/src/lower/instances/proof.rs` before starting C2.
 
-**What the census is.** One bring-up session compiles core, alloc, std, the
-vendored crates, a frozen copy of RustGM's own source (taken at `320400216`,
-with the edits listed in its `step-overs.tsv`) and the CLI as one joint graph.
-Functions that fail are stubbed through a skip list and the loop repeats. The
-command, guests and flags are in `handover/selfhost.md`.
+## Procedures
 
-**Skip list.** 425 rows at the first census, 82 now
-(`selfhost5/bringup-16`, on `main` `affa1c42e`): typing 43, instances 17,
-cfg 5, destruction 4, ordinary 4, lifetimes 3, stopped 3, copies 1,
-constants 1, opaques 1. The 17 instance rows were not re-verified, because
-that iteration stopped earlier. Lane B's WIP removes 4 more typing rows.
+- **One wrapped job at a time.** Every build, test or probe runs through
+  `python3 scripts/storage.py run [--no-prune] [--max-output-gib N] -- …` or a
+  Makefile target. `make fastcheck` and `make observe` wrap themselves.
+  `--max-output-gib` is capped at 50. About 128 GiB is free.
+- **Edits.** Run `make fastcheck FAST_ARGS='--max-output-gib 32 SUITE …
+  --lib-case path --pa paN'`. `--pa` runs that assignment's course text
+  with the dev-fast CLI.
+- **Before `main` moves.** `make integration-check
+  INTEGRATION_ARGS='--max-output-gib 36'` must pass every part (50) on the
+  final tree, then `git merge --ff-only` from `/home/vishvananda/rustgm`.
+- **Release qualification**, against `obj/rust/release/rustgm` built by
+  `make all`:
+  - `scripts/grade_host_tools.py [--stage pa39] --app REL --jobs 2`
+  - `scripts/grade_consumers.py pa32|pa33|pa35|pa36 --app REL`
+  - `scripts/check_native.py`, `check_syntax.py`, `check_literals.py`,
+    `check_layouts.py pa12` and `check_rustc.py`
+  - `scripts/upstream.py --verify`
+  - `make -C pa37 test RUSTGM_STAGE0=REL` (about 35 minutes)
 
-**Why there is no LowIR yet.** The census reached the whole instance demand
-at `7ea299f5d`, then lane B's typing fixes removed 88 rows and all 63 stub
-cascade rows at `cfg`. It now stops at the opaques stage on
-`sema/declaration_inputs.rs` `own`, whose `impl Trait` result comes from
-`Inputs::iter`. That function fails with "invalid lifetime constraint
-identity": a trait method passed as a value (`.map(Input::from)`) is copied at
-fresh lifetimes inside a generic callee, and those copies are never resolved
-to the selected implementation. The fix is lane A's WIP commit
-(`dev/src/body/dispatch/region_copies.rs`). Lane B's error of the same name is
-a different cause, in `sema/closures/matching.rs`.
+  `obj/p39-msg/qualify.sh` and `release-qualify.sh` run that sequence with
+  one summary line per check.
+- **Standing rules beyond `AGENTS.md`:**
+  - Commits carry no trailers.
+  - `rm` takes only literal, inspected paths.
+  - The backend pin moves only on request.
+  - Never hand-edit or bless references; rustc confirms a declared outcome
+    first.
+  - A gap found in an earlier assignment is fixed in its owner, never waived.
 
-**After that**, by lane:
-- **A** (`briefs/selfhost-5.md`): the instance stage's own defects (callable
-  condition without a source slot 3, aggregate fields needing normalization
-  2 + 1, instance premise 2, promoted call 1, conversion adapter 1), the
-  residue after typing, then the 32 proofs rustc makes and RustGM lacks.
-- **B** (`briefs/selfhost-b-2.md`): access plan 8, field access 3,
-  incompatible types 2, the `clause` row, two lifetime defects, then array
-  lengths read before implementation validation (step-overs SO-5 with 22
-  sites, SO-7 and SO-2). The `accepts_charged` row at `cfg` is a function that
-  now types and joins lane A's "generic aggregate requires instantiated
-  fields" family; it is not a regression.
-- **Runtime** (`briefs/runtime-2.md`): a reached stub calls `abort()` and
-  dies with empty standard error. It must name the function before stage 1 is
-  debugged. Then the census on its tip, and stage 1 when LowIR exists.
+## Other worktrees
 
-**Unproven obligations and waivers.** 106 and 19 at the last iteration that
-reached instances. Of 99 classified, 32 are proofs RustGM lacks and 67 are
-artifacts of proving instances and nested closures per instance; about 58 of
-those should go with per-template proofs. The classification is
-`rustgm-pa26-work/obj/parallel/stage1-census/selfhost4/bringup-13/unproven-classes.md`.
+None of these was touched in the PA38–PA39 work. Three branches hold commits
+that are not on `main`. Whether later work superseded them is unchecked:
+inspect them before reusing or deleting anything, and ask before deleting.
 
-**Output path.** A synthetic 398 MB LowIR file with 349K functions is emitted
-in 21 s and compiled by the backend at `-O0` in 21 s; every executable ran.
-Lowering guards on `main` have whole-graph headroom. On the runtime branch,
-`fs`, `env-args`, `io-stdin` and nine other consumers pass all three native
-runs with no skip rows; `float-math` and `threads` do not, and the compiler
-needs neither.
+| Worktree | Branch | Not on `main` |
+| --- | --- | --- |
+| `/mnt/vizier/rustgm-scratch/rustgm-backend-work` | `lane/selfhost-declaration-checkpoint-20261122` | 2 commits (str comparison trait calls, contextual callable receivers) plus 11 uncommitted lowering files |
+| `/mnt/vizier/rustgm-scratch/rustgm-pa26-work` | `lane/selfhost-index-runtime-20261122` | 2 commits (pointer offsets and distances in strict builds) plus 11 uncommitted lowering files |
+| `/mnt/vizier/rustgm-scratch/rustgm-core-alias-work` | `lane/core-iterator-reductions-20261124` | 22 commits, the last on 2026-11-25 |
 
-**Not started.** Stage 1 link and run (M5), stage 2 (M6), the strict ratchet
-(M7), the strict-export census (`briefs/export-census.md`), a fresh snapshot
-of the compiler source for the census, and the close-out of PA31 and
-PA37–PA45. PA25–PA30 were closed at finite contracts on 2026-11-20.
-
-## Known defects and debts
-
-- **Wrong code found by the census, fixed in `7ea299f5d`:** a hidden type
-  naming an overridden default method ran the default. Expect more of this
-  kind as the census reaches further; report any at once.
-- **`make test-backend` fails at `--test-bridge` on `main`** since
-  `3ef6b79e9`: `dev/backend-bridge/bin/inprocess.rs` `mod emission` takes 3
-  arguments and `dev/bin/modules.rs` passes 4. Reported by the runtime lane and
-  not otherwise verified. The bridge is optional and the text path is the
-  default.
-- **No fixture for `f8624a6cb`** (a cleanup's field coordinate read from
-  normalized storage). It reproduces only with the real `Cow`, `ToOwned` and
-  `String` across crates of the joint graph.
-- **Layout.** 25 of 26 probed sizes differ from rustc's. The size pins are
-  `cfg(test)` and enforced by the audit.
-- **Parked.** The strict alias patch and all strict metadata-transport fixes,
-  until the export census sizes them.
-- **Housekeeping.** About 40 `lane/*` branches are fully contained in `main`,
-  and `wip/perf-*-pre-*` are safety copies of rebased work; none has been
-  deleted. Each handover lists pins to prune. 226 GiB is free.
-
-## Where things are
-
-- Kit: `/mnt/vizier/rustgm-scratch/integrator-20261120/` with `briefs/` (every
-  assignment given), `handover/` (each lane's note), `research/` (the five
-  audits behind the plan) and `scripts/`.
-- Performance harness, baselines and profiles:
-  `/mnt/vizier/rustgm-scratch/rustgm-pa29-work/obj/parallel/instruction-bench/`.
-  There is no baseline for `affa1c42e` yet; build one before measuring.
-- Census directories: `rustgm-pa26-work/obj/parallel/stage1-census/` (lane A)
-  and `rustgm-backend-work/obj/parallel/stage1-census-b/` (lane B's copy).
-- Runtime reductions, consumers and the stage-1 proofs:
-  `rustgm-async-work/obj/parallel/runtime/`.
+The remaining worktrees (`rustgm-async-work`, `rustgm-pa29-work` and
+`/mnt/vizier/rustgm-pa13-errata.2rwkNX/reference`) are clean and contained in
+`main`.
