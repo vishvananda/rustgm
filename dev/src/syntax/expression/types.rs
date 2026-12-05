@@ -161,7 +161,7 @@ impl Parser<'_, '_> {
             }
             let arguments = self.list(mark)?;
             let output = if self.eat(P::Arrow)? {
-                Some(self.ty()?)
+                Some(self.type_with_bounds(false)?)
             } else {
                 None
             };

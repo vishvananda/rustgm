@@ -8,6 +8,17 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/types/call-trait-return-plus.rs",
+      "exit_status": 0,
+      "features": [
+        "pa5.types"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      }
+    },
+    {
       "path": "tests/spec/types/cast-followed-by-addition.rs",
       "exit_status": 0,
       "features": [
