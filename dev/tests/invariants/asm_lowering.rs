@@ -26,7 +26,7 @@ pub(super) fn root(
         .definition)
 }
 /// Lower `name` as the only export and return the written `LowIR`.
-fn lowered(text: &str, tag: &str, name: &str) -> Result<(String, Option<usize>)> {
+pub(super) fn lowered(text: &str, tag: &str, name: &str) -> Result<(String, Option<usize>)> {
     let report = crate::test_source::source_provider(text, tag)?;
     let mut analysis = pipeline::analyze_source(&report)?;
     let export = root(&report, &analysis.facts, name)?;

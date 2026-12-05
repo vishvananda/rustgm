@@ -2,7 +2,7 @@
 
 ## Where things stand
 
-`main` is pushed to `origin`. Commit `cae305f68` completes PA40. The previous
+`origin/main` is at `47f680334`, which completes PA41. The previous
 handoff, with the November lane history, is
 `git show 899260d90:handoff.md`.
 
@@ -67,12 +67,18 @@ provider's own instances, and no test checks that.
 ### PA42 Target features and assembly
 
 - `simd-abi` is implemented, but unpublished.
-- `target-features` and `assembly` are partial. The plan records a qualified
-  isolated handoff for `target-features` that awaits integration; find it
-  before redoing the work.
-- `target-closure` is partial.
-
-The core prerequisite is `_mm_stream_ps`'s assembly path end to end.
+- `target-features` is implemented for the Linux x86-64 profile and awaits
+  publication. The typed declaration and call checks and their source artifact
+  controls are in the current history.
+- `assembly` passes the original `_mm_stream_ps` native prerequisite. Its C
+  observer checks all 128 bits and both sentinels, and the object contains
+  `movntps`. On CPPGM v0.13.1 the v14 artifact cases also execute the original
+  flags, SSE2 and SSE4.1 stream, and AVX2 stream templates against pinned Rust.
+  The AVX-512 cases qualify through object generation on this host.
+  Discarded inouts lower locally as register writes without an output snapshot.
+- `target-closure` is partial. The remaining work includes constants and
+  symbols, further operand and register forms, ABI clobbers, labels, and
+  global, naked and unwind assembly. PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)
 

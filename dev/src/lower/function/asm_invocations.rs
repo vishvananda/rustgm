@@ -6,7 +6,7 @@ use crate::{
     body::assembly::{self, Piece, Template},
     lower::context::Representation,
     lowir::{
-        asm::{self as lowir, Draft, Gpr, Kind, Memory, Wide},
+        asm::{self as lowir, Draft, Gpr, Kind, Memory, Output, Wide},
         vocabulary::{Convert, Type},
     },
     syntax::assembly::{self as syntax, Register},
@@ -37,13 +37,14 @@ impl Lower<'_, '_, '_> {
             let ordinal =
                 u32::try_from(bindings.len()).map_err(|_| "too many assembly operands")?;
             let (kind, fixed) = self.assembly_operand(id, ordinal, operand)?;
-            bindings.push((
-                kind,
-                fixed,
-                operand.input.is_some(),
-                operand.output.is_some(),
-                operand.late,
-            ));
+            let output = if operand.discarded_output {
+                Output::Discard
+            } else if operand.output.is_some() {
+                Output::Snapshot
+            } else {
+                Output::None
+            };
+            bindings.push((kind, fixed, operand.input.is_some(), output, operand.late));
             Ok(())
         })?;
         let templates = data
@@ -56,7 +57,7 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly operand range is invalid")?;
         let mut draft = self.context.output.assembly()?;
         for (kind, fixed, input, output, late) in bindings {
-            draft.binding(kind, fixed, input, output, late)?;
+            draft.register_binding(kind, fixed, input, output, late)?;
         }
         for (index, template) in templates.iter().enumerate() {
             if index != 0 {

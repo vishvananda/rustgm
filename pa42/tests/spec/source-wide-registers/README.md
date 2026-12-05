@@ -14,11 +14,11 @@ The AVX-512 client is independently object-qualified and lowered to an actual
 backend object, including 128/256-bit payloads in ZMM views. This host lacks
 AVX-512, so its expected-success runtime remains pending with a C observer.
 
-Original non-temporal `vmovntdqa` load runtime acceptance remains expected
-success, separately blocked by the pinned backend's missing opcode. The authored
-ordinary loads are distinct controls; no original instruction is replaced.
-Version 13 retains the YMM-class fence. A wrong-type client must reject for its
-argument type. No generated reference oracle is changed.
+The original 256-bit non-temporal load runs on AVX2 and requires a YMM
+`vmovntdqa` in the emitted object. The 512-bit load qualifies through object
+generation with a ZMM `vmovntdqa`. Its runtime observer requires AVX-512F.
+Version 13 retains the YMM-class fence. A wrong-type client must reject for
+its argument type.
 
 `forged_client.rs` is an honest compile-only control under a stronger caller.
 The in-process forgery changes the defining body's YMM operands to ZMM while

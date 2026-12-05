@@ -10,9 +10,9 @@ A scalar readonly load observes two memory values; ordinary code returns 99.
 The complete original SSE4.1 `_mm_stream_load_si128` function is inserted verbatim
 from pinned Rust 1.98.0 source, including its target feature and original template.
 See `../../upstream/rust/sse41.rs`, `third_party/sources.json` and
-`shared/RUST-NOTICE`. Pinned CPPGM rejects `movntdqa`; `runtime_client.rs` retains
-expected-success original execution. The qualified `load` is an authored ordinary
-`movdqa` control. No original opcode or source byte is replaced.
+`shared/RUST-NOTICE`. `runtime_client.rs` checks the original native load
+and requires an XMM `movntdqa` instruction. The authored ordinary `movdqa`
+load provides a separate control.
 
 Version 13 retains the pure-option fence. A wrong-type client must reject for its
 argument type. Raw-row opponents additionally require a real output and a valid

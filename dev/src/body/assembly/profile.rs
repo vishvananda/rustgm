@@ -50,7 +50,7 @@ pub(crate) fn flags(
 ) -> Result<(), &'static str> {
     let mut operand = operand;
     checked(data, instruction, true, |value| {
-        if value.discarded_output || value.input.is_none() && value.output.is_none() {
+        if value.input.is_none() && value.output.is_none() {
             return Err(OUTPUT);
         }
         operand(value)

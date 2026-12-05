@@ -178,6 +178,14 @@ pub struct Binding {
     pub input: Option<u32>,
     pub output: Option<u32>,
     pub late: bool,
+    writes: bool,
+}
+/// Whether the register is written and where its result goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Output {
+    None,
+    Snapshot,
+    Discard,
 }
 impl Binding {
     /// Whether the input argument addresses storage. Output-only operands
@@ -201,7 +209,12 @@ impl Binding {
     /// Backend operand read/write bits.
     #[must_use]
     pub const fn flags(self) -> u8 {
-        (self.input.is_some() as u8) | ((self.output.is_some() as u8) << 1)
+        (self.input.is_some() as u8) | ((self.writes as u8) << 1)
+    }
+    /// An early write reserves the register against live input operands.
+    #[must_use]
+    pub const fn early_write(self) -> bool {
+        self.writes && !self.late
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -352,7 +365,23 @@ impl<'a> Draft<'a> {
         output: bool,
         late: bool,
     ) -> Result<(), &'static str> {
-        if index(self.assemblies.pieces.len())? != self.pieces || (!input && !output) {
+        let output = if output {
+            Output::Snapshot
+        } else {
+            Output::None
+        };
+        self.register_binding(kind, fixed, input, output, late)
+    }
+    pub(crate) fn register_binding(
+        &mut self,
+        kind: Kind,
+        fixed: Option<Gpr>,
+        input: bool,
+        output: Output,
+        late: bool,
+    ) -> Result<(), &'static str> {
+        let writes = output != Output::None;
+        if index(self.assemblies.pieces.len())? != self.pieces || (!input && !writes) {
             return Err("invalid LowIR assembly operand or order");
         }
         if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I32 | Type::U32 | Type::I64))
@@ -370,13 +399,14 @@ impl<'a> Draft<'a> {
             Ok(id)
         };
         let input = input.then(&mut next).transpose()?;
-        let output = output.then(&mut next).transpose()?;
+        let output = (output == Output::Snapshot).then(&mut next).transpose()?;
         self.assemblies.operands.push(Binding {
             kind,
             fixed,
             input,
             output,
             late,
+            writes,
         });
         Ok(())
     }

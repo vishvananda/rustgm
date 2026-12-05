@@ -30,6 +30,9 @@ pub(super) fn preflight(
     for instruction in &data.instructions {
         if stage.declaration_policies() {
             assembly::profile::flags(data, instruction, |operand| {
+                if operand.discarded_output {
+                    return Err(OUTPUT);
+                }
                 let ty = operand.ty.ok_or("source assembly operand lost its type")?;
                 let integer = match facts.types.kind(ty) {
                     Some(Kind::Primitive(primitive)) => {

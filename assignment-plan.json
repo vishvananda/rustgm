@@ -368,14 +368,18 @@
       "id": "target-features",
       "owner": "pa42",
       "title": "Typed target features and call permissions",
-      "implementation": "partial",
+      "implementation": "implemented",
       "publication": "unpublished",
       "depends_on": [
         "source-declarations"
       ],
-      "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features. Qualified isolated handoff awaits integration.",
+      "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
-      "exit": "Integrate a96b9b005, preserve absence/input/header opponents and measure enclosing row/map costs."
+      "exit": "Publish the independent attribute and call-permission controls.",
+      "implementation_evidence": [
+        "docs/source-target-feature-checkpoint.md",
+        "docs/parallel/target-feature-rows.md"
+      ]
     },
     {
       "id": "assembly",
@@ -393,7 +397,7 @@
       ],
       "scope": "Genuine source asm, typed SIMD operands/const/symbol facts, effects, body transport and selected-target backend emission.",
       "requirements": [],
-      "exit": "Original _mm_stream_ps must retain MOVNTPS non-temporal semantics and all128 bits in real native execution; no ordinary-store replacement."
+      "exit": "The original _mm_stream_ps passes native MOVNTPS and 128-bit storage checks. Complete the typed constant and symbol contracts, qualified output forms and fixture publication."
     },
     {
       "id": "ffi-closure",

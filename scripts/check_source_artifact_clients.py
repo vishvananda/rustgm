@@ -2,6 +2,7 @@
 """Run fresh native clients of separately published source artifacts."""
 import argparse
 import json
+import re
 from hashlib import sha256
 from pathlib import Path
 
@@ -38,6 +39,67 @@ def assemble_provider(check, fixture, contract):
         tail = tail.replace(marker, text)
     source.write_bytes(b"".join(parts) + tail)
     return source
+
+
+def check_instructions(check, obj, required):
+    if not required:
+        return
+    disassembly = check.run(f"{obj.stem}-disassembly", ["objdump", "-d", "-M", "intel", obj],
+                            timeout=15).stdout.decode()
+    for instruction in required:
+        if re.search(instruction, disassembly) is None:
+            raise ValueError(f"{obj.name}: expected instruction {instruction!r}")
+
+
+def check_runtime_client(check, rustc, fixture, source, provider, artifact, importer, case):
+    runtime = Check(check.app, check.folder / Path(case["client"]).stem)
+    client = fixture / case["client"]
+    expected = case["stdout"].encode()
+    observer = runtime.folder / "observer.o"
+    runtime.run("observer", ["cc", "-c", fixture / case["observer"], "-o", observer], timeout=15)
+    pinned(runtime, rustc, source, client, observer, expected)
+    if (runtime.folder / "rustc-observe.stderr").read_bytes():
+        raise ValueError("pinned runtime observer wrote to stderr")
+    consumer = runtime.folder / "client.lowir"
+    runtime.run("client", [*importer, "--extern", f"base={artifact}", "-o", consumer, client], timeout=30)
+    program = runtime.folder / "observe"
+    backend.build_many([provider, consumer], program, native_objects=[observer])
+    check_instructions(runtime, program.with_suffix(".unit-1.o"), case["required_instructions"])
+    observed = runtime.run("execute", [program], timeout=15)
+    if observed.stdout != expected or observed.stderr:
+        raise ValueError(f"{client.name}: unexpected runtime output {observed.stdout!r}, {observed.stderr!r}")
+    print(f"PASS {fixture.name}/{client.name}: {expected.decode().strip()}")
+
+
+def check_local_runtime(check, rustc, fixture, prefix, fragments, case):
+    source = fixture / case["root"]
+    local = Check(check.app, check.folder / source.stem)
+    joined = local.folder / source.name
+    inputs = [*fragments, case["root"]]
+    joined.write_bytes(prefix + b"\n".join((fixture / name).read_bytes() for name in inputs))
+    observer = local.folder / "observer.o"
+    observer_source = fixture / case["observer"]
+    local.run("observer", ["cc", "-c", observer_source, "-o", observer], timeout=15)
+    expected = case["stdout"].encode()
+    pinned_object = local.folder / "pinned.o"
+    local.run("rustc", [rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
+                       "--crate-name=base", "-Cpanic=abort", "--emit=obj",
+                       "-o", pinned_object, joined], timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+    pinned_program = local.folder / "pinned"
+    local.run("rustc-link", ["cc", "-DORACLE_MAIN", "-o", pinned_program,
+                            observer_source, pinned_object], timeout=30)
+    lowir = local.folder / "local.lowir"
+    local.run("rustgm", [local.app, *RUSTGM, "--source-core", "base@assembly_local",
+                         "--crate-name", "base", "--crate-disambiguator", "assembly_local",
+                         "-o", lowir, joined], timeout=30)
+    program = local.folder / "observe"
+    backend.build_many([lowir], program, native_objects=[observer])
+    check_instructions(local, program.with_suffix(".unit-0.o"), case["required_instructions"])
+    for name, executable in [("rustc-execute", pinned_program), ("rustgm-execute", program)]:
+        result = local.run(name, [executable], timeout=15)
+        if result.stdout != expected or result.stderr:
+            raise ValueError(f"{name}: unexpected runtime output {result.stdout!r}, {result.stderr!r}")
+    print(f"PASS {fixture.name}/{source.name}: {expected.decode().strip()}")
 
 
 def main():
@@ -149,6 +211,8 @@ def main():
     backend.build_many([provider, consumer], native, native_objects=[observer])
     if check.run("execute", [native], timeout=15).stdout != expected:
         raise ValueError("the fresh native client differed from the declared stdout")
+    for runtime in contract.get("runtime_clients", ()):
+        check_runtime_client(check, args.rustc, fixture, source, provider, artifact, importer, runtime)
     for compiled in contract.get("compile_only_clients", ()):
         path = fixture / compiled["path"]
         label = path.stem.replace("-", "_")
@@ -165,6 +229,7 @@ def main():
             raise ValueError(f"{label}: required original/vector body was not emitted")
         output = check.folder / f"{label}.o"
         backend.emit_object(lowir, output, backend.load_tools(("cppgm",)))
+        check_instructions(check, output, compiled.get("required_instructions", ()))
         (check.folder / f"{label}.object.sha256").write_text(sha256(output.read_bytes()).hexdigest() + "\n")
     if refusal := contract.get("older_profile"):
         old = check.folder / "old.rgcrate"
@@ -193,6 +258,8 @@ def main():
                           fenced], fences["rustgm_status"], [fences["rustgm"]], timeout=30)
                 if rejected.exists():
                     raise ValueError("rejected assembly control published metadata")
+        if local := contract.get("local_runtime"):
+            check_local_runtime(check, args.rustc, fixture, prefix, fences["cases"], local)
     if error := contract.get("unmarked_error"):
         marker = b"#[rustc_promotable]\n"
         text = source.read_bytes()

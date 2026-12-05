@@ -58,9 +58,8 @@ snapshots, AT&T templates and `nomem`. Fresh native clients check inout, lateout
 aliased output ordering and output through a reference; v13 and unsafe controls
 retain their declared refusals. Run `scripts/check_source_artifact_clients.py`
 with `--case source-integer-assembly`.
-Original flags execution remains an unqualified expected-success case because
-the pinned encoder does not implement `pushfq`/`popfq`; the outcome manifest
-keeps that acceptance separate from the five qualified integer observers.
+The separate flags observer executes the original `pushfq` and `popfq`
+templates with the pinned CPPGM encoder and checks the actual instructions.
 
 `spec/source-fixed-registers/outcomes.json` declares v14 CPUID transport and
 native execution: 32-bit general outputs, exact fixed GPR aliases and the `r`
@@ -70,18 +69,19 @@ Run `check_source_artifact_clients.py --case source-fixed-registers`.
 
 The fixed-register fixture also retains the original `_mm_stream_si32` and its
 32-bit `e` register view. Five native integer inouts check zero extension after a 32-bit register write.
-Original `movnti` runtime acceptance and sentinel checks remain pending on
-pinned CPPGM opcode support.
+The original `movnti` runtime checks all four writes, their adjacent sentinels,
+and the emitted instruction.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.
-Run `check_source_artifact_clients.py --case source-memory-assembly`. Original
-SSE4.1 `movntdqa` runtime acceptance remains pending on pinned backend support.
+Run `check_source_artifact_clients.py --case source-memory-assembly` to check
+the original SSE4.1 `movntdqa` instruction and its 128-bit runtime result.
 
 `spec/source-wide-registers/outcomes.json` declares actual 128/256/512-bit
 payloads independently of YMM/ZMM views. Original AVX stores and narrow YMM
-controls execute on AVX2; AVX-512 clients are object-only on this host. Original
-non-temporal load execution remains expected success pending backend support.
+controls execute on AVX2. The original 256-bit `vmovntdqa` load also executes
+on AVX2. The 512-bit store and load qualify through object generation on this
+host, including the ZMM form of `vmovntdqa`.
 The same suite checks the original `_mm_mask_load_ss` through a fresh client
 and an AVX-512F object. Its `u8` mask retains its source type and uses a
 16-bit backend transfer.

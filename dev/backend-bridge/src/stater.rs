@@ -11,15 +11,14 @@ use crate::{
     literals::{self, Context},
     records::{
         ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_VECTOR, ASM_LOCATION_REGISTER,
-        ASM_MEMORY_NONE, ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_OPERAND_READ,
-        ASM_OPERAND_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT, AsmAlternative, AsmGroup, AsmOperand,
-        AsmPiece, AsmRegister, BINDING_INTERNAL, BINDING_WEAK, Boundary, CLASS_MEMORY,
-        CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO, DataItem, EIGHTBYTE_INTEGER,
-        EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING, KEY_LINKAGE, KEY_ROLE,
-        LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN, ROLE_EH_PERSONALITY,
-        ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64,
-        TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16,
-        TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
+        ASM_MEMORY_NONE, ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT,
+        AsmAlternative, AsmGroup, AsmOperand, AsmPiece, AsmRegister, BINDING_INTERNAL,
+        BINDING_WEAK, Boundary, CLASS_MEMORY, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO,
+        DataItem, EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING,
+        KEY_LINKAGE, KEY_ROLE, LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN,
+        ROLE_EH_PERSONALITY, ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL,
+        TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR,
+        TYPE_U8, TYPE_U16, TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
     },
 };
 use rustgm::lowir::{
@@ -348,17 +347,15 @@ impl<'p> Stater<'p> {
                     });
                     registers.push(register);
                 }
-                // `alternative 1 0 -1`: in a register, no early write, no match.
                 alternatives.push(AsmAlternative {
                     first_group,
                     matching: NO_ID,
                     group_count: u16::try_from(groups.len() - first_group as usize)
                         .map_err(|_| Failure::from("too many LowIR assembly registers"))?,
                     locations: ASM_LOCATION_REGISTER,
-                    early_write: u8::from(binding.output.is_some() && !binding.late),
+                    early_write: u8::from(binding.early_write()),
                     ..AsmAlternative::default()
                 });
-                // `operand T input -1 1 stored 0`: read only, one alternative.
                 operands.push(AsmOperand {
                     ty: match kind {
                         Kind::Pointer => TYPE_PTR,
@@ -371,7 +368,7 @@ impl<'p> Stater<'p> {
                     output: binding.output.unwrap_or(NO_ID),
                     first_alternative: count(index)?,
                     alternative_count: 1,
-                    flags: operand_flags(binding),
+                    flags: binding.flags(),
                     input_storage: binding.input_storage(),
                     ..AsmOperand::default()
                 });
@@ -472,10 +469,4 @@ impl<'p> Stater<'p> {
             Err(Failure::Unsupported(self.forms))
         }
     }
-}
-
-/// Map the model's direction to the pinned library's operand vocabulary.
-fn operand_flags(binding: rustgm::lowir::asm::Binding) -> u8 {
-    (u8::from(binding.input.is_some()) * ASM_OPERAND_READ)
-        | (u8::from(binding.output.is_some()) * ASM_OPERAND_WRITE)
 }

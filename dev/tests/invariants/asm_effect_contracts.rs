@@ -451,14 +451,19 @@ fn discarded_inout_writes_stay_distinct_from_read_only_inputs() -> Result {
         let operand = data.operands[0];
         assert!(operand.discarded_output && operand.input.is_some() && operand.output.is_none());
         let instruction = &data.instructions[0];
-        let text = crate::support::initial_assembly::OUTPUT;
+        let refusal = crate::support::initial_assembly::OUTPUT;
         assert_eq!(
             super::profile::admit(data, instruction, |_, _| Ok(())).err(),
-            Some(text)
+            Some(refusal)
         );
-        assert_eq!(
-            super::profile::flags(data, instruction, |_| Ok(())).err(),
-            Some(text)
+        let function = name.replace('-', "_");
+        let (lowir, count) = lowering::lowered(&text, "discarded_asm", &function)?;
+        assert_eq!(count, Some(1));
+        assert!(
+            lowir
+                .lines()
+                .any(|line| line.starts_with("  operand ") && line.ends_with(" 0 -1 3 0 0 {")),
+            "{lowir}"
         );
     }
     Ok(())

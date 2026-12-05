@@ -213,7 +213,7 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
                 kind.type_name(),
                 binding.flags(),
                 binding.input_storage(),
-                u8::from(binding.output.is_some() && !binding.late)
+                u8::from(binding.early_write())
             )?;
             for register in binding.registers() {
                 writeln!(out, "      group ({register}:0)")?;

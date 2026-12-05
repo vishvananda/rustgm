@@ -15,17 +15,17 @@ the caller register despite its 32-bit output type. A signed inlateout and an
 ordinary scalar control have separately declared values. Wrong argument types
 and v13 export retain semantic/profile rejections. No backend opcode is replaced.
 
-Discarded-inout controls are accepted by pinned Rust and rejected by both source
-profiles. Their typed write flag remains present; neither the producer nor the
-native lowerer may silently turn an unsupported discarded result into an input.
+The local discarded-inout controls write a fixed integer register and an
+allocated pointer register. The C observer checks that both original values
+survive and the object contains both writes. The two source artifact profiles
+still reject these bodies.
 A split fixed input/late output pair shares EAX legally, in both operand orders;
 its two native controls return 32 and 42. This tests the allowed alias branch
 alongside forged overlapping-input rejection.
 
 The original SSE2 `_mm_stream_si32` function, including its target feature,
 macro template and `:e` view, is inserted verbatim from pinned `sse2.rs`. The full
-stream runtime case retains expected success and four exact store/sentinel
-checks in `runtime_client.rs` and `runtime_observe.c`. Pinned CPPGM does not
-implement `movnti`, so that execution remains unqualified; no opcode is changed.
+stream runtime case checks four writes and their adjacent sentinels in
+`runtime_client.rs` and `runtime_observe.c`. Its object must contain `movnti`.
 The qualified native controls use `mov` with the 32-bit view on five u64
 inouts, checking each low-half pattern and requiring a zero upper half.

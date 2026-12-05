@@ -32,12 +32,15 @@
     "rustc": "requires unsafe block",
     "rustgm": "call to unsafe function requires an unsafe context"
   },
-  "pending_runtime": {
-    "client": "runtime_client.rs",
-    "observer": "runtime_observe.c",
-    "expected_status": 0,
-    "stdout": "1 11 77 22 99 7\n",
-    "status": "unqualified acceptance",
-    "blocker": "Pinned CPPGM v0.10.3 assembly encoder does not implement pushfq or popfq; the original templates must remain intact."
-  }
+  "runtime_clients": [
+    {
+      "client": "runtime_client.rs",
+      "observer": "runtime_observe.c",
+      "stdout": "1 11 77 22 99 7\n",
+      "required_instructions": [
+        "\\bpushf[q]?\\b",
+        "\\bpopf[q]?\\b"
+      ]
+    }
+  ]
 }
