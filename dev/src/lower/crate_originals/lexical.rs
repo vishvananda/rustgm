@@ -24,7 +24,7 @@ pub(super) fn emit(
         export.reserve(4 * size_of::<g::Exit>())?;
         raw.exits.push(g::Exit {
             location: location(exit.location),
-            end: end(exit.end),
+            end: end(exit.end)?,
         });
     }
     for temp in &body.temporaries {
@@ -60,14 +60,17 @@ pub(in crate::lower) fn location(location: storage::Location) -> g::Location {
         },
     }
 }
-pub(in crate::lower) fn end(end: storage::End) -> g::End {
-    match end {
+pub(in crate::lower) fn end(end: storage::End) -> Result<g::End, &'static str> {
+    Ok(match end {
         storage::End::Scopes(storage::Range { inner, outer }) => g::End::Scopes {
             inner: inner.0,
             outer: outer.map(|outer| outer.0),
         },
         storage::End::Temporaries { start, end } => g::End::Temporaries(g::Range { start, end }),
-    }
+        storage::End::InterruptedResult(_) => {
+            return Err("an interrupted result requires whole-graph lowering");
+        }
+    })
 }
 pub(in crate::lower) fn temporary(temp: &crate::body::ir::Temporary, site: u32) -> g::Temporary {
     g::Temporary {

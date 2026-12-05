@@ -341,6 +341,11 @@ fn successors(terminator: Terminator) -> [Option<BlockId>; 2] {
         | Terminator::Unwind {
             normal: yes,
             cleanup: no,
+        }
+        | Terminator::UnwindCleanup {
+            normal: yes,
+            cleanup: no,
+            ..
         } => [Some(yes), Some(no)],
         _ => [None, None],
     }

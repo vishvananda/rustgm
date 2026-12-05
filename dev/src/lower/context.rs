@@ -67,6 +67,7 @@ pub(super) struct Context<'a> {
     pub(super) opaque_value_barrier: Option<crate::lowir::asm::AssemblyId>,
     pub(super) source_fences: [Option<crate::lowir::asm::AssemblyId>; 2],
     abort: Option<SymbolId>,
+    unwind_resume: Option<SymbolId>,
     remainders: [Option<SymbolId>; 2],
     /// The ledger whose demand scopes route demanded bodies' charges.
     pub(super) ledger: &'a Declarations,
@@ -379,18 +380,9 @@ impl<'a> Context<'a> {
         let size = bodies
             .as_slice()
             .iter()
-            .map(|body| match body.owner {
-                Owner::AnonymousConstant
-                | Owner::AsyncBody { .. }
-                | Owner::AsyncApplication { .. }
-                | Owner::FutureEntry { .. }
-                | Owner::AnonymousInstance(_)
-                | Owner::InitializerInstance { .. }
-                | Owner::Closure { .. }
-                | Owner::ClosureAdapter { .. } => 0,
-                Owner::Function { definition, .. } | Owner::Initializer { definition, .. } => {
-                    definition.0 as usize + 1
-                }
+            .filter_map(|body| match body.owner.key(body.source) {
+                ir::BodyKey::Declaration(definition) => Some(definition.0 as usize + 1),
+                _ => None,
             })
             .max()
             .unwrap_or(0);
@@ -434,6 +426,7 @@ impl<'a> Context<'a> {
             opaque_value_barrier: None,
             source_fences: [None; 2],
             abort: None,
+            unwind_resume: None,
             remainders: [None; 2],
             ledger: facts,
             demand: [facts.carried_demand().map_or(0, |[_, bytes]| bytes), 0],
@@ -1149,6 +1142,17 @@ impl<'a> Context<'a> {
         let signature = self.output.signature(&[], Type::Void, true)?;
         let symbol = self.output.declare("abort".into(), signature, false)?;
         self.abort = Some(symbol);
+        Ok(symbol)
+    }
+    pub(super) fn unwind_resume(&mut self) -> Result<SymbolId, &'static str> {
+        if let Some(symbol) = self.unwind_resume {
+            return Ok(symbol);
+        }
+        let signature = self.output.signature(&[Type::Ptr], Type::Void, true)?;
+        let symbol = self
+            .output
+            .declare("_Unwind_Resume".into(), signature, false)?;
+        self.unwind_resume = Some(symbol);
         Ok(symbol)
     }
     pub fn remainder(&mut self, ty: Type) -> Result<SymbolId, &'static str> {

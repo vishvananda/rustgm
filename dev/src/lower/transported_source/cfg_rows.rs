@@ -266,7 +266,9 @@ fn terminator(
         ir::Terminator::FalseEdge { .. } => {
             return Err("source imaginary CFG edges require a wider transport profile");
         }
-        ir::Terminator::Unwind { .. } | ir::Terminator::Resume => {
+        ir::Terminator::Unwind { .. }
+        | ir::Terminator::UnwindCleanup { .. }
+        | ir::Terminator::Resume => {
             return Err("source exceptional cleanup requires whole-graph lowering");
         }
     })

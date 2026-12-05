@@ -386,6 +386,12 @@ pub enum Terminator {
         normal: BlockId,
         cleanup: BlockId,
     },
+    /// Finish a normal cleanup group at this point, then continue or unwind.
+    UnwindCleanup {
+        normal: BlockId,
+        cleanup: BlockId,
+        before: u32,
+    },
     /// Leave the current body with the exception that entered its cleanup.
     Resume,
     Return(ValueId),

@@ -25,6 +25,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / 'pa34/tests/spec/stdlib-unit-graphs/course-profile/std.json'
 RECORDED = ROOT / 'pa38/hosted/configuration.json'
+UNWIND_GRAPH = ROOT / 'pa40/hosted/std.json'
+UNWIND_RECORDED = ROOT / 'pa40/hosted/configuration.json'
 BUILTINS = ROOT / 'pa38/hosted/compiler_builtins.rs'
 BUILTINS_PATH = 'hosted/compiler_builtins.rs'
 CORE_DISAMBIGUATOR = 'core_1_98_88d9'
@@ -121,18 +123,27 @@ def order(units):
     return result
 
 
-def guests(graph=GRAPH, recorded=RECORDED):
+def guests(graph=GRAPH, recorded=RECORDED, *, panic_strategy="abort"):
     """The core root, the std-graph guests and the session environment.
 
     A recorded script's `rustc-env` values are its own crate's environment,
     as Cargo gives them to that compile alone. The session environment
     gathers them too, for drivers that set one environment for every crate.
     """
+    if panic_strategy == 'unwind':
+        graph, recorded = UNWIND_GRAPH, UNWIND_RECORDED
+    elif panic_strategy != 'abort':
+        raise ValueError('unknown hosted panic strategy')
     plan, scripts = load(graph, recorded)
     units = plan['units']
     core, result, environment = None, [], {}
     for index in order(units):
         unit = units[index]
+        if panic_strategy == 'unwind':
+            if not unit.get('is_std'):
+                continue
+            if unit['profile']['panic'] != 'unwind':
+                raise ValueError('unwind sysroot graph contains a different panic profile')
         name = unit['target']['name']
         cfg = [f'feature="{feature}"' for feature in unit['features']]
         package = package_name(unit['pkg_id'])
@@ -153,7 +164,11 @@ def guests(graph=GRAPH, recorded=RECORDED):
         if variables:
             guest['env'] = dict(variables)
         result.append(guest)
-    if core is None or result[-1]['name'] != 'std':
+    if panic_strategy == 'unwind':
+        names = {guest['name'] for guest in result}
+        if core is None or not {'std', 'panic_unwind', 'unwind', 'proc_macro'} <= names:
+            raise ValueError('unwind unit graph lacks its original std runtime or proc_macro')
+    elif core is None or result[-1]['name'] != 'std':
         raise ValueError('std unit graph must contain core and end with std')
     return core, result, environment
 

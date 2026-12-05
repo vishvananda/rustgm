@@ -99,7 +99,11 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
     target, target_sha256 = stage_receipt(folder)
     source_graph = target.get('format') == whole.FORMAT
     verified = stage_inputs(folder, target, selected)
-    libraries = native_links.load(verified[0]['artifacts']['native_links']['path'])
+    plan = native_links.read_plan(verified[0]['artifacts']['native_links']['path'])
+    libraries = plan['libraries']
+    objcopy = whole.unwind_objcopy() if plan.get('personality') is not None else None
+    if plan['schema'] != 1 and (not source_graph or len(verified) != 1 or objcopy is None):
+        raise ValueError('Rust unwind linking requires a strict whole-graph build and its personality')
     tools = backend.load_tools(('cppgm',))
     cppgm = Path(tools['cppgm']).resolve(strict=True)
     cppgm_sha256 = digest(cppgm)
@@ -114,7 +118,11 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
     tools = {'cppgm': {'path': str(cppgm), 'sha256': cppgm_sha256},
              'linker': {'path': str(linker), 'sha256': linker_sha256},
              'backend_lock_sha256': lock_sha256, 'object_optimization': optimization}
-    if source_graph and whole.link_pins(tools) != target['graph']['tools']:
+    pins = whole.link_pins(tools)
+    if objcopy is not None:
+        pins['objcopy'] = digest(objcopy)
+        tools['objcopy'] = {'path': str(objcopy), 'sha256': pins['objcopy']}
+    if source_graph and pins != target['graph']['tools']:
         raise ValueError('stage link tools differ from the frozen source graph')
     if type(timeout) is not int or timeout <= 0:
         raise ValueError('native stage link requires a positive whole-number timeout')
@@ -160,6 +168,10 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
             object_path = output / f'unit-{unit}.o'
             backend.emit_object(source, object_path, {'cppgm': cppgm},
                                 run=lambda command: run(f'unit-{unit}-object', command))
+            if objcopy is not None:
+                backend.bind_rust_personality(
+                    object_path, objcopy=objcopy,
+                    run=lambda command: run(f'unit-{unit}-personality', command))
             objects.append(object_path)
             receipt['objects'].append({'unit': unit, 'path': str(object_path),
                                        'sha256': digest(object_path)})
@@ -167,6 +179,7 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
         run('link', [linker, *objects, *native_links.arguments(libraries, ()), '-lm', '-o', pending])
         if (digest(target_receipt) != target_sha256 or digest(linker) != linker_sha256
                 or digest(cppgm) != cppgm_sha256 or digest(lock) != lock_sha256
+                or (objcopy is not None and digest(objcopy) != pins['objcopy'])
                 or any(digest(path) != implementation[name] for name, path in sources.items())
                 or stage_inputs(folder, target, selected) != verified):
             raise ValueError('stage link inputs changed during execution')

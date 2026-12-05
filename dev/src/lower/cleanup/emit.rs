@@ -48,6 +48,7 @@ pub(super) struct Emitter<'a, 'b> {
     pub builder: &'a mut Builder,
     pub state: &'a mut State,
     pub plan: Option<&'a Plan>,
+    pub unwind: Option<&'a mut super::unwind::Unwind>,
 }
 impl Emitter<'_, '_> {
     fn recipes(&self) -> Result<&glue::Recipes, &'static str> {
@@ -138,8 +139,7 @@ impl Emitter<'_, '_> {
             };
             let signature = self.context.output.symbols[symbol.0 as usize].signature;
             let pointer = base.pointer(self.builder)?;
-            self.builder
-                .call(signature, Type::Void, Operand::Symbol(symbol), &[pointer])?;
+            self.drop_call(signature, Operand::Symbol(symbol), &[pointer])?;
         }
         match recipe.kind {
             glue::Shape::Fields(range) | glue::Shape::Boxed { fields: range, .. } => {
@@ -204,14 +204,24 @@ impl Emitter<'_, '_> {
         let signature = self.context.output.symbols[symbol.0 as usize].signature;
         let arguments = [data, metadata.unwrap_or(data)];
         let count = if metadata.is_some() { 2 } else { 1 };
-        self.builder.call(
-            signature,
-            Type::Void,
-            Operand::Symbol(symbol),
-            &arguments[..count],
-        )?;
-        Ok(())
+        self.drop_call(signature, Operand::Symbol(symbol), &arguments[..count])
     }
+
+    fn drop_call(
+        &mut self,
+        signature: crate::lowir::program::SignatureId,
+        target: Operand,
+        arguments: &[Value],
+    ) -> Result<(), &'static str> {
+        if let Some(unwind) = &mut self.unwind {
+            unwind.call(self.builder, signature, target, arguments)
+        } else {
+            self.builder
+                .call(signature, Type::Void, target, arguments)?;
+            Ok(())
+        }
+    }
+
     /// A partly moved box: the content's selected cleanup, then the box's
     /// destructor and fields.
     fn boxed(

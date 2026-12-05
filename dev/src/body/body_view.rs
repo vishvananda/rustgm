@@ -323,6 +323,17 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
             Terminator::Unwind { normal, cleanup } => {
                 write!(out, "unwind b{} b{}", normal.0, cleanup.0)?;
             }
+            Terminator::UnwindCleanup {
+                normal,
+                cleanup,
+                before,
+            } => {
+                write!(
+                    out,
+                    "unwind-cleanup b{} b{} before={before}",
+                    normal.0, cleanup.0
+                )?;
+            }
             Terminator::Resume => write!(out, "resume")?,
             Terminator::Return(value) => write!(out, "return v{}", value.0)?,
             Terminator::Unreachable => write!(out, "unreachable")?,

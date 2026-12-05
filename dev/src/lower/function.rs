@@ -161,6 +161,7 @@ struct Lower<'a, 'b, 'c> {
     values: Vec<Option<Selected>>,
     blocks: Vec<BlockId>,
     panic: Option<BlockId>,
+    exception: Option<crate::lowir::program::SlotId>,
     unwind_landings: Vec<(BlockId, BlockId)>,
     source: ir::BodySite,
     arguments: Vec<Value>,
@@ -235,6 +236,7 @@ pub(super) fn lower<'b>(
         values: scratch.values,
         blocks: scratch.blocks,
         panic: None,
+        exception: None,
         unwind_landings: Vec::new(),
         source: body.root_site(),
         arguments: scratch.arguments,
@@ -284,9 +286,14 @@ impl Lower<'_, '_, '_> {
                 }
             }
             let block = &self.body.blocks[id];
+            let mut unwind = None;
             let terminated = if let Some(cleanup) = &self.cleanup {
                 let range = cleanup.timeline.blocks[id].clone();
-                self.cleanup_events(range)?
+                let start = match block.terminator {
+                    ir::Terminator::UnwindCleanup { before, .. } => Some(before),
+                    _ => None,
+                };
+                self.cleanup_events(range, start, &mut unwind)?
             } else {
                 self.statements(id)?
             };
@@ -305,6 +312,20 @@ impl Lower<'_, '_, '_> {
                 },
                 ir::Terminator::Unwind { normal, .. } => {
                     self.builder.end_exception_region()?;
+                    Terminator::Jump(self.target(id, normal)?)
+                }
+                ir::Terminator::UnwindCleanup {
+                    normal, cleanup, ..
+                } => {
+                    if let Some(unwind) = unwind {
+                        let exceptional = self.target(id, cleanup)?;
+                        let exception = self.exception_slot()?;
+                        unwind.finish(
+                            self.context,
+                            &mut self.builder,
+                            Some((exceptional, exception)),
+                        )?;
+                    }
                     Terminator::Jump(self.target(id, normal)?)
                 }
                 ir::Terminator::Resume => self.resume_unwind()?,
@@ -1085,7 +1106,10 @@ impl BlockOrder {
                     stack.push((no.0 as usize, false));
                     stack.push((yes.0 as usize, false));
                 }
-                ir::Terminator::Unwind { normal, cleanup } => {
+                ir::Terminator::Unwind { normal, cleanup }
+                | ir::Terminator::UnwindCleanup {
+                    normal, cleanup, ..
+                } => {
                     checked_edges = true;
                     stack.push((cleanup.0 as usize, false));
                     stack.push((normal.0 as usize, false));

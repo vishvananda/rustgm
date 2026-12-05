@@ -457,16 +457,14 @@ impl<'a, 'b> Machine<'a, 'b> {
                 .get(frame.block.0 as usize)
                 .ok_or((index, Failure::Invalid("invalid constant execution block")))?;
             let has_cleanup = body.cleanup().is_some();
-            if has_cleanup {
-                let step = self.cleanup_block(&mut frame).map_err(|e| (index, e))?;
-                if !matches!(step, ctglue::Step::Ready) {
-                    if let Some(progress) =
-                        self.suspend_cleanup(frame, step).map_err(|e| (index, e))?
-                    {
-                        return Ok(progress);
-                    }
-                    continue;
+            if has_cleanup
+                && let step = self.cleanup_block(&mut frame).map_err(|e| (index, e))?
+                && !matches!(step, ctglue::Step::Ready)
+            {
+                if let Some(progress) = self.suspend_cleanup(frame, step).map_err(|e| (index, e))? {
+                    return Ok(progress);
                 }
+                continue;
             }
             if frame.next < block.end {
                 let statement = body.statements.get(frame.next as usize).ok_or((
@@ -483,7 +481,9 @@ impl<'a, 'b> Machine<'a, 'b> {
             }
             let successor = match block.terminator {
                 Terminator::Jump(target) | Terminator::FalseEdge { real: target, .. } => target,
-                Terminator::Unwind { normal, .. } => normal,
+                Terminator::Unwind { normal, .. } | Terminator::UnwindCleanup { normal, .. } => {
+                    normal
+                }
                 Terminator::Branch { condition, yes, no } => {
                     if values::boolean(Self::value(&frame, condition).map_err(|e| (index, e))?)
                         .map_err(|e| (index, e))?
@@ -511,18 +511,16 @@ impl<'a, 'b> Machine<'a, 'b> {
                     ));
                 }
             };
-            if has_cleanup {
-                let step = self
+            if has_cleanup
+                && let step = self
                     .cleanup_edge(&mut frame, successor)
-                    .map_err(|e| (index, e))?;
-                if !matches!(step, ctglue::Step::Ready) {
-                    if let Some(progress) =
-                        self.suspend_cleanup(frame, step).map_err(|e| (index, e))?
-                    {
-                        return Ok(progress);
-                    }
-                    continue;
+                    .map_err(|e| (index, e))?
+                && !matches!(step, ctglue::Step::Ready)
+            {
+                if let Some(progress) = self.suspend_cleanup(frame, step).map_err(|e| (index, e))? {
+                    return Ok(progress);
                 }
+                continue;
             }
             self.enter_successor(frame, &body, successor)
                 .map_err(|e| (index, e))?;

@@ -287,6 +287,22 @@ impl Flow<'_> {
                     )?;
                 }
             }
+            End::InterruptedResult(place) => {
+                let path = match place {
+                    Place::Local(id) => Some(PathId(id.0)),
+                    Place::Temporary(value) => paths.temporary_path(value),
+                    _ => return Err("interrupted result must be an owned value or join local"),
+                };
+                if let Some(path) = path {
+                    state::change(
+                        state,
+                        location,
+                        &paths.entries[path.0 as usize],
+                        false,
+                        &mut visitor,
+                    )?;
+                }
+            }
             End::Temporaries { start, end } => {
                 for index in (start..end).rev() {
                     let temporary = &self.body.temporaries[index as usize];

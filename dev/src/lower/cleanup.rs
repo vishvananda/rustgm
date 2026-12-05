@@ -1,5 +1,6 @@
 //! Demand shared glue and emit selected cleanup with bounded iterative work.
 mod emit;
+pub(super) mod unwind;
 use super::{address::Address, context::Context};
 use crate::{
     borrow::destruction::{Condition, Plan, glue},
@@ -121,15 +122,15 @@ pub(super) fn cleanup(
     builder: &mut Builder,
     state: &mut State,
     plan: &Plan,
-    node: crate::borrow::destruction::NodeId,
-    ty: TypeId,
-    base: Address,
+    (node, ty, base): (crate::borrow::destruction::NodeId, TypeId, Address),
+    unwind: Option<&mut unwind::Unwind>,
 ) -> Result<(), &'static str> {
     let mut emitter = emit::Emitter {
         context,
         builder,
         state,
         plan: Some(plan),
+        unwind,
     };
     emitter.selected(node, ty, base)
 }
@@ -138,13 +139,29 @@ pub(super) fn glue(context: &mut Context<'_>, id: glue::Id) -> Result<Function, 
     let entry = builder.block()?;
     builder.enter(entry)?;
     let mut state = State::default();
-    emit::Emitter {
+    let mut unwind =
+        if context.ledger.panic_strategy == crate::support::runtime_checks::PanicStrategy::Unwind {
+            let recipe = context
+                .destruction
+                .and_then(|proof| proof.recipes().get(id))
+                .ok_or("missing proved unwind cleanup recipe")?;
+            unwind::Unwind::needed(recipe)
+                .then(|| unwind::Unwind::new(&mut builder, true))
+                .transpose()?
+        } else {
+            None
+        };
+    let mut emitter = emit::Emitter {
         context,
         builder: &mut builder,
         state: &mut state,
         plan: None,
+        unwind: unwind.as_mut(),
+    };
+    emitter.recipe(id)?;
+    if let Some(unwind) = unwind {
+        unwind.finish(context, &mut builder, None)?;
     }
-    .recipe(id)?;
     builder.terminate(crate::lowir::program::Terminator::Return(None))?;
     builder.finish()
 }

@@ -405,6 +405,19 @@ fn validate(body: &Body, state: &mut State) -> Result<(), &'static str> {
                     }
                 }
             }
+            End::InterruptedResult(place) => {
+                let Location::Edge { block, target } = exit.location else {
+                    return Err("interrupted result requires an exceptional cleanup edge");
+                };
+                if !matches!(
+                    body.blocks.get(block.0 as usize).map(|block| block.terminator),
+                    Some(crate::body::ir::Terminator::UnwindCleanup { cleanup, .. }) if cleanup == target
+                ) || !matches!(place, Place::Local(_) | Place::Temporary(_))
+                    || body.place_type(place).is_none()
+                {
+                    return Err("invalid interrupted scope result");
+                }
+            }
             End::Temporaries { start, end } => {
                 if start > end || end as usize > body.temporaries.len() {
                     return Err("invalid temporary exit range");

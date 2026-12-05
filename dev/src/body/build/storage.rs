@@ -1,5 +1,5 @@
 //! Explicit expression, branch and transfer endpoints retain exact evaluation order.
-use super::{BlockId, Builder, Error, NodeId};
+use super::{BlockId, Builder, Error, NodeId, Place};
 use crate::body::{
     scopes,
     storage::{End, Exit, Location, Range},
@@ -59,9 +59,20 @@ impl Builder<'_> {
         })
     }
     pub(super) fn exit_scopes(&mut self, node: NodeId, scopes: Range) -> Result<(), Error> {
+        self.exit_scopes_with_result(node, scopes, None)
+    }
+    pub(super) fn exit_scopes_with_result(
+        &mut self,
+        node: NodeId,
+        scopes: Range,
+        result: Option<Place>,
+    ) -> Result<(), Error> {
         if let Some(block) = self.current {
             let before = self.index(node, self.body.statements.len())?;
             self.record_exit(node, Location::At { block, before }, scopes)?;
+            if self.exiting_drops(scopes) {
+                self.unwind_after_cleanup(node, before, scopes.outer, result)?;
+            }
         }
         Ok(())
     }
@@ -74,6 +85,22 @@ impl Builder<'_> {
         if let Some(block) = self.current {
             self.record_exit(node, Location::Edge { block, target }, scopes)?;
         }
+        Ok(())
+    }
+    pub(super) fn interrupt_result(
+        &mut self,
+        node: NodeId,
+        target: BlockId,
+        place: Place,
+    ) -> Result<(), Error> {
+        let block = self
+            .current
+            .ok_or_else(|| self.error(node, "result lacks its cleanup block"))?;
+        self.index(node, self.scope_exits.len())?;
+        self.scope_exits.push(Exit {
+            location: Location::Edge { block, target },
+            end: End::InterruptedResult(place),
+        });
         Ok(())
     }
     fn record_exit(
@@ -101,6 +128,16 @@ impl Builder<'_> {
                 location: Location::At { block, before },
                 end: End::Temporaries { start, end },
             });
+            if self.unwinds() {
+                for index in start..end {
+                    let value = self.body.temporaries[index as usize].value;
+                    if self.needs_drop(node, self.body.values[value.0 as usize].ty)? {
+                        let outer = Some(self.node_scope(node)?);
+                        self.unwind_after_cleanup(node, before, outer, None)?;
+                        break;
+                    }
+                }
+            }
         }
         Ok(())
     }

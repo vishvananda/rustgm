@@ -71,14 +71,7 @@ pub(super) fn origin(
 
 impl Builder<'_> {
     pub(super) fn create_owned(&mut self, node: NodeId, value: ValueId) -> Result<(), Error> {
-        let Some(query) = self.drop_query.as_deref_mut() else {
-            return Ok(());
-        };
-        let ty = self.body.values[value.0 as usize].ty;
-        if !query
-            .demand(&self.facts.types, &self.facts.aggregates, ty)
-            .map_err(|message| self.error(node, message))?
-        {
+        if !self.needs_drop(node, self.body.values[value.0 as usize].ty)? {
             return Ok(());
         }
         let block = self
@@ -92,6 +85,11 @@ impl Builder<'_> {
             before: self.index(node, self.body.statements.len())?,
             exits_before: self.index(node, self.scope_exits.len())?,
         };
+        if self.unwinds()
+            && let Lifetime::Scope(scope) = temporary.lifetime
+        {
+            self.mark_drop_scope(scope);
+        }
         self.body
             .owned
             .get_or_insert_with(Box::default)
@@ -117,9 +115,21 @@ impl Builder<'_> {
     pub(super) fn forward_owned(&mut self, node: NodeId, value: ValueId) {
         if let Some(owned) = &mut self.body.owned
             && let Some(scope) = self.scope_plan.node(node)
+            && owned.forward(value, scope.temporary)
+            && let Lifetime::Scope(scope) = scope.temporary
+            && self.unwinds()
         {
-            owned.forward(value, scope.temporary);
+            self.mark_drop_scope(scope);
         }
+    }
+
+    pub(super) fn needs_drop(&mut self, node: NodeId, ty: super::TypeId) -> Result<bool, Error> {
+        let Some(query) = self.drop_query.as_deref_mut() else {
+            return Ok(false);
+        };
+        query
+            .demand(&self.facts.types, &self.facts.aggregates, ty)
+            .map_err(|message| self.error(node, message))
     }
     pub(super) fn release_return(&mut self, node: NodeId, value: ValueId) -> Result<(), Error> {
         if self

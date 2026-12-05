@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "path": "workloads/unwinding.rs",
+  "source_sha256": "b1f75637e191fbad707a649ddf75f58cabb07e40f398d135e80b56cff30e59fd",
+  "cases": [
+    {
+      "case": "payload-and-guards",
+      "status": 0,
+      "stdout": "payload 43, cleanup 2134\n",
+      "stderr": ""
+    },
+    {
+      "case": "normal",
+      "status": 0,
+      "stdout": "parent 1\nfield\nouter\nstopped true\n",
+      "stderr": ""
+    },
+    {
+      "case": "return",
+      "status": 0,
+      "stdout": "parent 1\nfield\nstopped true\n",
+      "stderr": ""
+    },
+    {
+      "case": "assign",
+      "status": 0,
+      "stdout": "parent 1\nfield\nstopped true current 2\nparent 2\nfield\n",
+      "stderr": ""
+    },
+    {
+      "case": "double",
+      "signal": "SIGABRT",
+      "stdout": "parent 1\nfield\n",
+      "stderr": "thread caused non-unwinding panic. aborting.\n"
+    },
+    {
+      "case": "binding",
+      "status": 0,
+      "stdout": "parent 1\nfield\nstopped true\n",
+      "stderr": ""
+    },
+    {
+      "case": "break",
+      "status": 0,
+      "stdout": "parent 1\nfield\nstopped true\n",
+      "stderr": ""
+    },
+    {
+      "case": "array",
+      "status": 0,
+      "stdout": "parent 1\nfield\nparent 2\nfield\nstopped true\n",
+      "stderr": ""
+    }
+  ],
+  "macro": {
+    "source": "workloads/caught_panic.rs",
+    "consumer": "workloads/macro-consumer.rs",
+    "hashes": {
+      "source": "599ba4721739d2affdca4e6358e52792993bd9481f760352226f3bf82726db08",
+      "consumer": "f2b9ac14b2e3a711964e7d350cfc3ecb6ac4c9970b4c85bcb077447baacf9a52"
+    },
+    "output": "caught 17"
+  }
+}

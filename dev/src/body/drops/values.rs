@@ -53,9 +53,11 @@ impl Facts {
         self.created.push(temporary);
         Ok(())
     }
-    pub(crate) fn forward(&mut self, value: ValueId, lifetime: Lifetime) {
-        if let Some(&index) = self.index.get(&value) {
-            self.created[index].lifetime = lifetime;
-        }
+    pub(crate) fn forward(&mut self, value: ValueId, lifetime: Lifetime) -> bool {
+        let Some(&index) = self.index.get(&value) else {
+            return false;
+        };
+        self.created[index].lifetime = lifetime;
+        true
     }
 }

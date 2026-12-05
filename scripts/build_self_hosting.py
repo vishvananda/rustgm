@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path, PurePosixPath
+import shutil
 import sys
 
 import backend
@@ -64,6 +65,11 @@ def source_arguments(configuration, application=True):
     roots = [source_path(core['path'])]
     arguments = [*PROFILE, '--crate-disambiguator', disambiguator,
                  '--source-core', f'core@{disambiguator}']
+    panic = configuration.get('panic_strategy', 'abort')
+    if panic == 'unwind':
+        arguments.append('--panic=unwind')
+    elif panic != 'abort':
+        raise ValueError('invalid strict source graph panic strategy')
     cfg(arguments, '--cfg', None, core['cfg'])
     guests = configuration['guests']
     if not isinstance(guests, list) or not guests or (application and guests[-1]['name'] != 'app'):
@@ -100,6 +106,13 @@ def source_arguments(configuration, application=True):
     return arguments, roots
 
 
+def unwind_objcopy():
+    tool = shutil.which('objcopy', path=ENVIRONMENT['PATH'])
+    if tool is None:
+        raise ValueError('the Rust unwind personality requires the host objcopy')
+    return Path(tool).resolve(strict=True)
+
+
 def tool_pins(linker):
     """Identify the actual reviewed object backend, its lock and the host linker."""
     cppgm = Path(backend.load_tools(('cppgm',))['cppgm']).resolve(strict=True)
@@ -129,6 +142,8 @@ def freeze(configuration, sources, stage0, linker, plan):
               'source_sha256': fingerprint(inventory(sources)),
               'stage0_sha256': digest(Path(stage0).resolve(strict=True)),
               'tools': tool_pins(Path(linker).resolve(strict=True))}
+    if configuration.get('panic_strategy') == 'unwind':
+        result['tools']['objcopy'] = digest(unwind_objcopy())
     plan.parent.mkdir(parents=True, exist_ok=True)
     with plan.open('x') as out:
         out.write(json.dumps(result, indent=2, sort_keys=True) + '\n')
@@ -212,7 +227,12 @@ def build(plan, sources, compiler, compiler_sha256, folder, timeout):
         strict_diagnostics(folder)
         if receipt['command']['status'] != 0 or receipt['command']['timed_out']:
             raise ValueError('strict compiler failed; see compile.stderr and the command receipt')
-        native_links.load(folder / OUTPUTS['native_links'])
+        links = native_links.read_plan(folder / OUTPUTS['native_links'])
+        if graph['configuration'].get('panic_strategy') == 'unwind':
+            if links.get('personality') != 'rust_eh_personality':
+                raise ValueError('unwind stage lacks its original Rust personality')
+        elif links['schema'] != 1:
+            raise ValueError('abort stage emitted an unwind link plan')
         receipt['outputs'] = {name: artifact(folder / filename)
                               for name, filename in OUTPUTS.items()}
         stage_artifacts(folder, receipt)

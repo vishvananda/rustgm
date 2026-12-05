@@ -28,7 +28,7 @@ import pa37_self_host as pa37  # noqa: E402
 FORMAT = 'rustgm-host-tool/1'
 CACHE = ROOT / 'obj/host-tools'
 # The library a host tool may read: the std graph, and what a macro host adds.
-LIBRARY_SUBTREES = ('proc_macro',)
+LIBRARY_SUBTREES = ('panic_unwind', 'proc_macro')
 LIBRARY_VENDOR = ('rustc-literal-escaper-0.0.8',)
 _LIBRARIES = {}
 
@@ -54,13 +54,13 @@ def library(cache=CACHE):
     cache = Path(cache).resolve()
     if cache in _LIBRARIES:
         return _LIBRARIES[cache]
-    folder = cache / 'library'
-    with locked(cache / 'library.lock'):
+    folder = cache / 'library-unwind'
+    with locked(cache / 'library-unwind.lock'):
         stamp = folder / '.rustgm-library.json'
         if not stamp.is_file():
             if folder.exists():
                 shutil.rmtree(folder)
-            staging = cache / 'library.partial'
+            staging = cache / 'library-unwind.partial'
             if staging.exists():
                 shutil.rmtree(staging)
             staging.mkdir(parents=True)
@@ -97,9 +97,12 @@ def inputs_digest(inputs):
 
 def identity(configuration, inputs, compiler, cache=CACHE):
     _, fingerprint = library(cache)
-    return digest_text({'format': FORMAT, 'compiler': whole.artifact(compiler)['sha256'],
-                        'configuration': configuration, 'library': fingerprint,
-                        'inputs': inputs_digest(inputs)})[:40]
+    identity = {'format': FORMAT, 'compiler': whole.artifact(compiler)['sha256'],
+                'configuration': configuration, 'library': fingerprint,
+                'inputs': inputs_digest(inputs)}
+    if configuration.get('panic_strategy') == 'unwind':
+        identity['objcopy'] = whole.digest(whole.unwind_objcopy())
+    return digest_text(identity)[:40]
 
 
 def tree(inputs, folder, cache=CACHE):
@@ -128,10 +131,13 @@ def tree(inputs, folder, cache=CACHE):
     return folder
 
 
-def session(guests, arguments=()):
+def session(guests, arguments=(), *, panic_strategy='abort'):
     """A session over the hosted std graph and `guests`, whose last is `app`."""
-    core, std_guests, _ = hosted_configuration.guests()
-    return {'core': core, 'guests': [*std_guests, *guests], 'arguments': list(arguments)}
+    core, std_guests, _ = hosted_configuration.guests(panic_strategy=panic_strategy)
+    configuration = {'core': core, 'guests': [*std_guests, *guests], 'arguments': list(arguments)}
+    if panic_strategy == 'unwind':
+        configuration['panic_strategy'] = panic_strategy
+    return configuration
 
 
 def compile_program(configuration, sources, folder, compiler, timeout, optimization):
@@ -163,7 +169,7 @@ def cached(folder):
 
 
 def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=3600,
-          optimization=1, prepare=None):
+          optimization=1, prepare=None, panic_strategy='abort'):
     """Build the tool once per identity and return its record.
 
     `prepare(sources, folder, key)` runs in the fresh tree before the
@@ -171,7 +177,7 @@ def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=
     the record. Its work must follow from the configuration and inputs.
     """
     compiler = Path(compiler).resolve(strict=True)
-    configuration = session(guests, arguments)
+    configuration = session(guests, arguments, panic_strategy=panic_strategy)
     key = f"{name}-{identity(configuration, inputs, compiler, cache)}"
     folder = Path(cache).resolve() / key
     with locked(Path(cache).resolve() / f'{key}.lock'):

@@ -317,12 +317,12 @@ def emit_object(source, output, tools, *, run=None):
     verify_object(output)
 
 
-def bind_rust_personality(output, *, run=None):
+def bind_rust_personality(output, *, objcopy='objcopy', run=None):
     # CPPGM v0.13.1 emits GCC-compatible tables but fixes the host personality
     # to its C++ symbol. Bind both the target and its COMDAT cell per Rust
     # object so separately compiled C++ code retains its own personality.
     (invoke if run is None else run)([
-        "objcopy", "--redefine-sym", "__gxx_personality_v0=rust_eh_personality",
+        objcopy, "--redefine-sym", "__gxx_personality_v0=rust_eh_personality",
         "--redefine-sym", "DW.ref.__gxx_personality_v0=DW.ref.rust_eh_personality", str(output),
     ])
     verify_object(output)

@@ -104,6 +104,7 @@ fn write_exit(end: End, out: &mut impl Write) -> io::Result<()> {
             }
         }
         End::Temporaries { start, end } => write!(out, "temporaries={start}:{end}")?,
+        End::InterruptedResult(place) => write!(out, "interrupted-result={place:?}")?,
     }
     Ok(())
 }

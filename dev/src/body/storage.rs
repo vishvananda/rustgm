@@ -1,6 +1,6 @@
 //! Storage endpoints are explicit CFG facts, independent of promotion and loans.
 use super::{
-    ir::{BlockId, Body, Terminator},
+    ir::{BlockId, Body, Place, Terminator},
     scopes,
 };
 
@@ -19,7 +19,8 @@ impl Location {
         };
         matches!(
             body.blocks[block.0 as usize].terminator,
-            Terminator::Unwind { cleanup, .. } if cleanup == target
+            Terminator::Unwind { cleanup, .. } | Terminator::UnwindCleanup { cleanup, .. }
+                if cleanup == target
         )
     }
 }
@@ -39,6 +40,8 @@ pub enum End {
         start: u32,
         end: u32,
     },
+    /// Cleanup unwound before the result of this scope reached its destination.
+    InterruptedResult(Place),
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Exit {

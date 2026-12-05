@@ -544,6 +544,7 @@ struct Builder<'a> {
     source: NodeKey,
     current: Option<BlockId>,
     resume: Option<BlockId>,
+    drop_scopes: Vec<bool>,
     scope_plan: scopes::Facts,
     scope_exits: Vec<super::storage::Exit>,
     capture_places: Option<Box<environments::Places>>,
@@ -617,6 +618,7 @@ impl<'a> Builder<'a> {
             source,
             current: None,
             resume: None,
+            drop_scopes: Vec::new(),
             scope_plan,
             scope_exits,
             capture_places: None,
@@ -749,6 +751,20 @@ impl<'a> Builder<'a> {
         self.statement(node, Action::Evaluate(value))?;
         if self.evaluation_can_unwind(node, kind)? {
             self.unwind_after(node)?;
+        } else if self.unwinds()
+            && let Rvalue::Repeat {
+                value: element,
+                mode: super::ir::RepeatMode::Once,
+            } = kind
+            && matches!(
+                self.facts.types.kind(ty),
+                Some(Type::Array { length: 0, .. })
+            )
+            && self.needs_drop(node, self.body.values[element.0 as usize].ty)?
+        {
+            let before = self.index(node, self.body.statements.len() - 1)?;
+            let outer = Some(self.node_scope(node)?);
+            self.unwind_after_cleanup(node, before, outer, None)?;
         }
         self.create_owned(node, value)?;
         Ok(value)
@@ -790,6 +806,11 @@ impl<'a> Builder<'a> {
                     normal: yes,
                     cleanup: no,
                 }
+                | Terminator::UnwindCleanup {
+                    normal: yes,
+                    cleanup: no,
+                    ..
+                }
                 | Terminator::FalseEdge {
                     real: yes,
                     imaginary: no,
@@ -816,11 +837,15 @@ impl<'a> Builder<'a> {
         mutable: bool,
     ) -> Result<LocalId, Error> {
         let local = LocalId(self.index(node, self.body.locals.len())?);
+        let scope = binding
+            .and_then(|id| self.scope_plan.binding(id))
+            .or_else(|| self.scope_plan.node(node).map(|n| n.scope))
+            .unwrap_or(scopes::Id(0));
+        if self.unwinds() && !matches!(kind, LocalKind::Guard(_)) && self.needs_drop(node, ty)? {
+            self.mark_drop_scope(scope);
+        }
         self.body.locals.push(Local {
-            scope: binding
-                .and_then(|id| self.scope_plan.binding(id))
-                .or_else(|| self.scope_plan.node(node).map(|n| n.scope))
-                .unwrap_or(scopes::Id(0)),
+            scope,
             storage_parent: self.scratch.live.last().copied(),
             ty,
             kind,
@@ -848,6 +873,15 @@ impl<'a> Builder<'a> {
             let first = self.scratch.live[base];
             let last = self.scratch.live[self.scratch.live.len() - 1];
             self.statement(node, Action::end_storage(first, last))?;
+            if !self.drop_scopes.is_empty()
+                && self.scratch.live[base..]
+                    .iter()
+                    .any(|id| self.drop_scopes[self.body.locals[id.0 as usize].scope.0 as usize])
+            {
+                let before = self.index(node, self.body.statements.len() - 1)?;
+                let outer = Some(self.node_scope(node)?);
+                self.unwind_after_cleanup(node, before, outer, None)?;
+            }
         }
         Ok(())
     }
@@ -1229,17 +1263,7 @@ impl<'a> Builder<'a> {
             } => {
                 if self.current.is_some() {
                     self.cleanup(node, base)?;
-                    if let Some(scopes) = failure_exit {
-                        self.exit_on_edge(node, no, scopes)?;
-                    }
-                    self.terminate(
-                        node,
-                        Terminator::Branch {
-                            condition: self.value(condition)?,
-                            yes,
-                            no,
-                        },
-                    );
+                    self.branch_after_cleanup(node, self.value(condition)?, yes, no, failure_exit)?;
                 }
                 self.scratch.live.truncate(base);
             }
@@ -1261,7 +1285,7 @@ impl<'a> Builder<'a> {
                         self.store(source, Place::Local(local), value)?;
                     }
                     if let Some(scopes) = scope_exit {
-                        self.exit_scopes(source, scopes)?;
+                        self.exit_scopes_with_result(source, scopes, merge.map(Place::Local))?;
                     }
                     self.cleanup(source, base)?;
                     self.terminate(source, Terminator::Jump(target));
@@ -1322,7 +1346,11 @@ impl<'a> Builder<'a> {
             };
             self.save(node, value)?;
             if let Some(base) = base {
-                self.exit_scopes(node, self.boundary_range(node, scopes::Kind::Block)?)?;
+                self.exit_scopes_with_result(
+                    node,
+                    self.boundary_range(node, scopes::Kind::Block)?,
+                    Some(Place::Temporary(self.value(node)?)),
+                )?;
                 self.cleanup(node, base)?;
             }
         }
@@ -1983,7 +2011,7 @@ impl<'a> Builder<'a> {
                 } else {
                     right
                 };
-                self.store(node, place, value)?;
+                self.assign_with_cleanup(node, place, value)?;
                 self.unit(node)
             }
             Some(Operation::Binary { operator, .. }) => self.evaluate(
@@ -2025,7 +2053,7 @@ impl<'a> Builder<'a> {
                 } else {
                     right
                 };
-                self.store(node, place, value)?;
+                self.assign_with_cleanup(node, place, value)?;
                 self.unit(node)
             }
             _ => Err(self.error(node, "missing binary selection")),
@@ -2096,12 +2124,13 @@ impl<'a> Builder<'a> {
             }
             control.exit
         };
-        self.exit_scopes(
+        self.exit_scopes_with_result(
             node,
             ScopeRange {
                 inner: self.node_scope(node)?,
                 outer: Some(control.scope),
             },
+            control.merge.filter(|_| !continuing).map(Place::Local),
         )?;
         self.cleanup(node, control.live_base)?;
         self.terminate(node, Terminator::Jump(target));

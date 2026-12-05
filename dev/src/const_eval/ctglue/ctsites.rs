@@ -44,7 +44,8 @@ pub(super) fn location(code: &Code, frame: &Frame, event: Location) -> Result<()
             let actual = match source.terminator {
                 Terminator::Jump(target)
                 | Terminator::FalseEdge { real: target, .. }
-                | Terminator::Unwind { normal: target, .. } => target,
+                | Terminator::Unwind { normal: target, .. }
+                | Terminator::UnwindCleanup { normal: target, .. } => target,
                 Terminator::Branch { condition, yes, no } => {
                     if crate::const_eval::values::boolean(
                         Machine::value(frame, condition)

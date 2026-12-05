@@ -66,6 +66,11 @@ pub(super) fn successors(terminator: Terminator) -> [Option<crate::body::ir::Blo
         | Terminator::Unwind {
             normal: yes,
             cleanup: no,
+        }
+        | Terminator::UnwindCleanup {
+            normal: yes,
+            cleanup: no,
+            ..
         } => [Some(yes), Some(no)],
         Terminator::Return(_)
         | Terminator::Unreachable

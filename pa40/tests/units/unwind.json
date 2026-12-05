@@ -172,7 +172,11 @@
       ],
       "auxiliary": [
         "tests/spec/native-unwind/foreign-unwind.rs",
-        "tests/spec/native-unwind/observe.cc"
+        "tests/spec/native-unwind/observe.cc",
+        "tests/spec/native-unwind/stdlib-unwind.json",
+        "tests/spec/native-unwind/workloads/unwinding.rs",
+        "tests/spec/native-unwind/workloads/caught_panic.rs",
+        "tests/spec/native-unwind/workloads/macro-consumer.rs"
       ],
       "rustc": {
         "kind": "library",

@@ -250,6 +250,8 @@ fn end_storage(
                 next = scopes[id.0 as usize].parent;
             }
         }
+        // The enclosing scopes account for the place's physical storage.
+        End::InterruptedResult(_) => {}
         End::Temporaries { start, end } => {
             let mut bit = start;
             while bit < end {

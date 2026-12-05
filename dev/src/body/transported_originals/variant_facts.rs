@@ -637,6 +637,11 @@ fn real_successors(terminator: Terminator) -> impl Iterator<Item = crate::body::
         | Terminator::Unwind {
             normal: yes,
             cleanup: no,
+        }
+        | Terminator::UnwindCleanup {
+            normal: yes,
+            cleanup: no,
+            ..
         } => (Some(yes), Some(no)),
         Terminator::Return(_)
         | Terminator::Unreachable

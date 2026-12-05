@@ -1,4 +1,5 @@
 //! Execute proved cleanup events in body order, splitting only real cleanup edges.
+use super::super::cleanup::unwind::Unwind;
 use super::{Lower, ir};
 use crate::support::hash::HashMap;
 use crate::{
@@ -68,7 +69,10 @@ fn real_edge(terminator: ir::Terminator, target: ir::BlockId) -> bool {
     match terminator {
         ir::Terminator::Jump(next) | ir::Terminator::FalseEdge { real: next, .. } => next == target,
         ir::Terminator::Branch { yes, no, .. } => yes == target || no == target,
-        ir::Terminator::Unwind { normal, cleanup } => normal == target || cleanup == target,
+        ir::Terminator::Unwind { normal, cleanup }
+        | ir::Terminator::UnwindCleanup {
+            normal, cleanup, ..
+        } => normal == target || cleanup == target,
         _ => false,
     }
 }
@@ -90,6 +94,8 @@ impl Lower<'_, '_, '_> {
     pub(super) fn cleanup_events(
         &mut self,
         range: std::ops::Range<usize>,
+        start_unwind: Option<u32>,
+        unwind: &mut Option<Unwind>,
     ) -> Result<bool, &'static str> {
         let plan = self
             .cleanup
@@ -123,6 +129,12 @@ impl Lower<'_, '_, '_> {
                         let address = self
                             .place(cleanup.candidate.place)?
                             .ok_or("destructor place lacks stable storage")?;
+                        let protected = matches!(event.location, Location::At { before, .. }
+                            if Some(before) == start_unwind);
+                        if protected && unwind.is_none() {
+                            let propagate = self.may_propagate_unwind();
+                            *unwind = Some(Unwind::new(&mut self.builder, propagate)?);
+                        }
                         let state =
                             &mut self.cleanup.as_mut().ok_or("missing cleanup state")?.state;
                         super::super::cleanup::cleanup(
@@ -130,9 +142,8 @@ impl Lower<'_, '_, '_> {
                             &mut self.builder,
                             state,
                             plan,
-                            node,
-                            ty,
-                            address,
+                            (node, ty, address),
+                            if protected { unwind.as_mut() } else { None },
                         )?;
                     }
                 }
@@ -163,7 +174,7 @@ impl Lower<'_, '_, '_> {
             } else {
                 None
             };
-            if !self.cleanup_events(range)? {
+            if !self.cleanup_events(range, None, &mut None)? {
                 if second_panic.is_some() {
                     self.builder.end_exception_region()?;
                 }

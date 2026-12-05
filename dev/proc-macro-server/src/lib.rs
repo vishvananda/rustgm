@@ -91,12 +91,12 @@ fn expand(table: &[Client], connection: &UnixStream, request: &mut Reader) -> io
         .get(entry)
         .ok_or_else(|| invalid("entry index is outside the table"))?;
     let mut host = host::Host::new(connection, globals);
-    // `force_show_panics` makes the client's hook always defer to ours, which
-    // under the abort profile is the only way a panic message leaves.
+    // An abort reports through the hook. An unwind returns the client's payload.
+    let show_panics = cfg!(panic = "abort");
     let output = match attribute {
-        Some(attribute) => client.run2(&SAME_THREAD, &mut host, attribute, input, true),
+        Some(attribute) => client.run2(&SAME_THREAD, &mut host, attribute, input, show_panics),
         None if kind == kind::BANG || kind == kind::DERIVE => {
-            client.run1(&SAME_THREAD, &mut host, input, true)
+            client.run1(&SAME_THREAD, &mut host, input, show_panics)
         }
         None => return Err(invalid("unknown entry kind")),
     };
@@ -110,8 +110,6 @@ fn expand(table: &[Client], connection: &UnixStream, request: &mut Reader) -> io
             frame.stream(&stream)?;
         }
         Err(message) => {
-            // Reached only once panics unwind (PA40); under abort the hook
-            // reports the panic and the process ends inside the entry.
             frame.flag(true);
             frame.optional_text(message.as_str())?;
         }

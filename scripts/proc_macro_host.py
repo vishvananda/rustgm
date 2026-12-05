@@ -36,13 +36,20 @@ SERVER_INPUTS = {
     # The server includes the protocol's constants by path from the frontend.
     'rustgm/src/expand/procedural/protocol.rs': ROOT / 'dev/src/expand/procedural/protocol.rs',
 }
-LIBRARY_GUESTS = [
+
+
+# PA38 and PA39 course bundles may precede the PA40 configuration.
+ABORT_LIBRARY_GUESTS = [
     {'name': 'rustc_literal_escaper', 'edition': '2021',
      'path': 'library/vendor/rustc-literal-escaper-0.0.8/src/lib.rs',
      'cfg': ['feature="rustc-dep-of-std"']},
     {'name': 'proc_macro', 'edition': '2024', 'path': 'library/proc_macro/src/lib.rs',
      'cfg': ['feature="default"', 'feature="rustc-dep-of-std"']},
 ]
+
+
+def default_panic_strategy():
+    return ('unwind' if host_tools.hosted_configuration.UNWIND_GRAPH.is_file() else 'abort')
 
 
 def load(graph_path):
@@ -56,26 +63,31 @@ def load(graph_path):
     return graph, inputs
 
 
-def build(graph_path, compiler, *, cache=host_tools.CACHE, timeout=3600, optimization=1):
+def build(graph_path, compiler, *, cache=host_tools.CACHE, timeout=3600, optimization=1,
+          panic_strategy=None):
     graph, inputs = load(graph_path)
     return build_graph(graph, inputs, compiler, cache=cache, timeout=timeout,
-                       optimization=optimization)
+                       optimization=optimization, panic_strategy=panic_strategy)
 
 
-def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600, optimization=1):
+def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600,
+                optimization=1, panic_strategy=None):
     """Build one macro crate's host from its guests and resolved inputs."""
     if set(inputs) & set(SERVER_INPUTS):
         raise ValueError('a macro crate input overlaps the server crate')
     inputs = {**inputs, **SERVER_INPUTS}
     name = graph['crate']
-    core, std_guests, _ = host_tools.hosted_configuration.guests()
-    macro_guests = [*std_guests, *LIBRARY_GUESTS, *graph['guests']]
+    if panic_strategy is None:
+        panic_strategy = default_panic_strategy()
+    macro_guests = graph['guests']
+    if panic_strategy == 'abort':
+        macro_guests = [*ABORT_LIBRARY_GUESTS, *macro_guests]
     harness_relative = f'rustgm/harness/{name}.rs'
     compiler = Path(compiler).resolve(strict=True)
 
     def interface(sources, folder, key):
-        expansion = {'core': core, 'guests': macro_guests,
-                     'arguments': ['--proc-macro-crate', name]}
+        expansion = host_tools.session(
+            macro_guests, ['--proc-macro-crate', name], panic_strategy=panic_strategy)
         arguments, roots = whole.source_arguments(expansion, application=False)
         # The strict profile selects LowIR; this session only expands.
         arguments = [argument for argument in arguments if argument != '--emit-lowir']
@@ -94,13 +106,14 @@ def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600
         return {'crate': name, 'interface': whole.artifact(path),
                 'interface_seconds': result['seconds']}
 
-    guests = [*LIBRARY_GUESTS, *graph['guests'],
+    guests = [*macro_guests,
               {'name': SERVER, 'edition': '2024',
                'path': 'rustgm/proc-macro-server/src/lib.rs', 'cfg': []},
               {'name': 'app', 'edition': '2024', 'path': harness_relative, 'cfg': []}]
     return host_tools.build(name, guests, inputs, compiler,
                             arguments=['--proc-macro-crate', name], cache=cache,
-                            timeout=timeout, optimization=optimization, prepare=interface)
+                            timeout=timeout, optimization=optimization, prepare=interface,
+                            panic_strategy=panic_strategy)
 
 
 def main():
@@ -110,10 +123,11 @@ def main():
     parser.add_argument('--cache', type=Path, default=host_tools.CACHE)
     parser.add_argument('--timeout', type=int, default=3600)
     parser.add_argument('--optimization', type=int, default=1)
+    parser.add_argument('--panic', choices=('abort', 'unwind'))
     args = parser.parse_args()
     try:
         record = build(args.graph, args.compiler, cache=args.cache, timeout=args.timeout,
-                       optimization=args.optimization)
+                       optimization=args.optimization, panic_strategy=args.panic)
     except (OSError, ValueError, KeyError) as error:
         print(f'proc-macro host: {error}', file=sys.stderr)
         return 1
