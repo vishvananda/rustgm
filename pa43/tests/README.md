@@ -5,6 +5,8 @@ checks scalar results from empty-capture async functions. The authored bodies
 are shared by both compilers. Pinned Rust uses the original standard library
 poll contract, and RustGM checks the fixture's source role declarations. The
 same C observer reads `u8`, `u32`, `bool`, `f64` and `u128` results.
+The integer cases exercise narrowing conversions. The floating-point case
+combines a widening conversion with addition inside the generated poll.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

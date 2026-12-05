@@ -3,6 +3,7 @@ mod creation;
 mod disposal;
 mod framing;
 mod permit;
+mod poll_segment;
 mod resumption;
 #[cfg(test)]
 #[path = "../../tests/invariants/statepermit.rs"]

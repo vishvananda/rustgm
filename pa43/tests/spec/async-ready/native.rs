@@ -60,6 +60,17 @@ mod provider {
         }
     }
     impl Copy for u8 {}
+    #[lang = "add"]
+    pub trait Add<Rhs = Self> {
+        type Output;
+        fn add(self, rhs: Rhs) -> Self::Output;
+    }
+    impl Add for f64 {
+        type Output = f64;
+        fn add(self, rhs: f64) -> f64 {
+            self + rhs
+        }
+    }
     #[lang = "Poll"]
     pub enum Poll<T> {
         #[lang = "Ready"]
@@ -98,7 +109,7 @@ fn context() -> Context<'static> {
 }
 
 async fn byte() -> u8 {
-    3
+    259u16 as u8
 }
 
 #[unsafe(no_mangle)]
@@ -112,7 +123,7 @@ pub extern "C" fn rg_poll_byte() -> u8 {
 }
 
 async fn word() -> u32 {
-    4_000_000_019
+    8_294_967_315u64 as u32
 }
 
 #[unsafe(no_mangle)]
@@ -140,7 +151,7 @@ pub extern "C" fn rg_poll_flag() -> bool {
 }
 
 async fn float() -> f64 {
-    2.5
+    1.25f32 as f64 + 1.25f64
 }
 
 #[unsafe(no_mangle)]
