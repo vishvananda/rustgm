@@ -212,7 +212,7 @@ assignment-plan.json.
 | 33 | PA39 | Original derives and attribute macros (`proc-derive`) | missing | unpublished |
 | 34 | PA45 | Full self-hosting (`complete-self-hosting`) | missing | unpublished |
 | 35 | PA40 | Unwinding and C-unwind (`unwind`) | implemented | released |
-| 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | missing | unpublished |
+| 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | implemented | released |
 | 37 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
 | 38 | PA43 | Async lowering (`async`) | missing | unpublished |
 | 39 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |

@@ -755,16 +755,23 @@
       "id": "edition-closure",
       "owner": "pa41",
       "title": "Remaining edition and attribute closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "build-editions",
         "source-declarations"
       ],
-      "scope": "Full remaining2015/2018/2021/2024 and attribute cases; required earlier library behavior cannot wait for this unit.",
+      "scope": "Remaining Rust 2015, 2018, 2021 and 2024 edition rules and retained attribute contracts.",
       "requirements": [],
       "manifest": "pa41/tests/units/edition-closure.json",
-      "exit": "Close full pinned edition/attribute census with mixed-origin controls."
+      "exit": "Close full pinned edition/attribute census with mixed-origin controls.",
+      "implementation_evidence": [
+        "dev/src/resolve/unit/editions.rs",
+        "dev/src/resolve/rewording.rs",
+        "pa41/tests/units/edition-closure.json",
+        "pa41/tests/hosted-editions.json"
+      ],
+      "release_evidence": "pa41/README.md"
     },
     {
       "id": "target-closure",

@@ -1,19 +1,19 @@
 # PA41 fixture ownership
 
-The [draft edition-closure unit](units/edition-closure.json) compares legacy
+The [edition-closure unit](units/edition-closure.json) compares legacy
 syntax, scoped lints and retained attributes with pinned rustc. Its native
 controls exercise trait dispatch, pattern matching, and the effect of
-documentation and diagnostic attributes on executable code. The whole
-assignment remains planned.
+documentation and diagnostic attributes on executable code. The
+[hosted graph](hosted-editions.json) checks mixed-edition execution against
+original std, with pinned source hashes and an exact output prediction.
 
 Required families: 2015/2018/2021/2024 differences; capture; drop scope; fragment editions.
 
 Follow the [owning brief](../README.md) and
 [library bootstrap plan](../../docs/library-bootstrap-roadmap.md).
 Declare independent outcomes before creating text references. Register every
-input in a nonempty `manifest.json` when the stage is ready for activation;
-no undiscovered fixtures or empty-suite success. Preserve upstream checksums,
-configuration/build provenance and linked native output evidence.
+input in `manifest.json` and preserve upstream checksums, configuration and
+build provenance, and linked native output evidence.
 
 The prediction packets in `spec/` preserve the prior independent contracts.
 The two original diagnostic-directive removal cases use names outside their

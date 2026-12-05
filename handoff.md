@@ -29,7 +29,12 @@ handoff, with the November lane history, is
   follows the checked exceptional paths for scopes, calls and compiler guards.
   Procedural-macro hosts use the recorded unwind graph. The
   [PA40 contract](docs/pa40-unwind.md) links the fixtures and hosted configuration.
-- **PA41–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
+- **Editions and attributes (PA41).** The grade suite covers legacy syntax,
+  retained attributes, scoped lints and custom diagnostics. A hosted graph
+  compiles guests from all four editions over original std and checks array
+  dispatch, macro origins, capture and destruction behavior. See the
+  [PA41 handout](pa41/README.md).
+- **PA42–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
 - **Backend.** CPPGM v0.13.1 is pinned in `backend.lock.json` (2026-12-05).
   It fixes v0.12.0's `-O1` miscompile of an `f32` constant reloaded as an
@@ -58,17 +63,6 @@ they need; decide on separate compilation from those numbers. Until then each
 host tool and stage stays one whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
-
-### PA41 Editions and attributes (unit `edition-closure`, partial)
-
-This covers the edition-dependent rules for all four editions, and attribute
-placement, form and permission checks. The draft unit covers Rust 2015
-keywords and anonymous trait parameters, pre-2021 literal prefixes, bare
-trait objects and older inclusive range syntax. Its attribute cases cover
-retained documentation, deprecation, import diagnostics and lint scopes.
-The hosted mixed-edition program uses original std to check array dispatch,
-macro token origins, captures and destructor order. The remaining work is
-qualifying typed const and move diagnostics and activating the grade suite.
 
 ### PA42 Target features and assembly
 

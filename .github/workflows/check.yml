@@ -79,6 +79,8 @@ jobs:
           exit "$status"
       - name: PA40 panic and unwind execution
         run: make test-native-pa40
+      - name: PA41 mixed-edition execution over original std
+        run: make test-hosted-pa41
       - name: Debug invariants
         run: make test-debug-invariants
       - name: Retire completed debug build cache

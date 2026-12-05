@@ -98,8 +98,9 @@ lists what each record lacks. PA25–PA31, PA34, and PA35 are closed at their
 finite contracts, with deferred units and requirement rows carried by
 [PA45](pa45/MAINTAINER.md#carried-requirements). PA32, PA33, and PA36–PA39 are
 **implemented** with active consumer, self-hosting and host-tool grading
-suites. PA40 is implemented with text and native grading for both panic profiles.
-PA41–PA45 remain planned. Planned and empty suites fail.
+suites. PA40 grades both panic profiles in text and native runs. PA41 grades
+edition and attribute rules and runs a mixed-edition graph over original std.
+PA42–PA45 remain planned. Planned and empty suites fail.
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
 qualifies98 new exact/classified results, real source Mul const calls and native
@@ -511,7 +512,7 @@ release record):
 | [38](pa38/README.md) | Host tools and procedural macros | implemented |
 | [39](pa39/README.md) | Derive and attribute macros | implemented |
 | [40](pa40/README.md) | Panic and unwinding | implemented |
-| [41](pa41/README.md) | Edition and attribute closure | planned |
+| [41](pa41/README.md) | Edition and attribute closure | implemented |
 | [42](pa42/README.md) | Target-specific closure | planned |
 | [43](pa43/README.md) | Async lowering | planned |
 | [44](pa44/README.md) | Async ownership | planned |

@@ -4,7 +4,7 @@ GUARDED = $(PYTHON) scripts/storage.py run --
 export CARGO_INCREMENTAL := 0
 ROOT := $(CURDIR)
 export CARGO_TARGET_DIR := $(ROOT)/obj/rust
-ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40
+ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41
 WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39
 RUSTGM_TEST_APP ?= $(ROOT)/dev/rustgm
 REF_TEST_APP ?= $(ROOT)/dev/rustgm-ref
@@ -58,7 +58,7 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA25-PA31, PA34, PA35: closed at their finite contracts; PA32, PA33, PA36-PA40: implemented; PA41-PA45: planned'
+	@echo 'PA25-PA31, PA34, PA35: closed at their finite contracts; PA32, PA33, PA36-PA41: implemented; PA42-PA45: planned'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 test-pa34-driver: all
@@ -82,11 +82,14 @@ test-pa40: all
 	$(GUARDED) $(PYTHON) scripts/course.py pa40 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)
 .PHONY: test-pa41 test-hosted-pa41
-test-pa41: all test-hosted-pa41
+PA41_HOSTED = $(PYTHON) scripts/storage.py run --prune-under obj/pa41-hosted-editions -- \
+	$(PYTHON) scripts/check_pa41_editions.py --app "$(RUSTGM_TEST_APP)"
+test-pa41: all
 	$(GUARDED) $(PYTHON) scripts/course.py pa41 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_native.py pa41 --app "$(RUSTGM_TEST_APP)"
+	$(PA41_HOSTED)
 test-hosted-pa41: all
-	$(PYTHON) scripts/storage.py run --prune-under obj/pa41-hosted-editions -- \
-		$(PYTHON) scripts/check_pa41_editions.py --app "$(RUSTGM_TEST_APP)"
+	$(PA41_HOSTED)
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all
@@ -153,6 +156,7 @@ test-native: test-maintainer-native
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa34 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)
+	$(PA41_HOSTED)
 test-native-pa40: all
 	$(PA40_NATIVE)
 test-native-pa%: all

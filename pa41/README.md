@@ -1,7 +1,5 @@
 # RustGM Programming Assignment 41 — Editions and attributes
 
-The graded suite for this assignment is pending.
-
 Complete Rust 2015, 2018, 2021, and 2024 behavior beyond the subset used
 by [PA34](../pa34/README.md)'s selected crate graph. Extend the typed
 attribute checks and diagnostic policies from [PA31](../pa31/README.md).
@@ -45,3 +43,11 @@ Cover capture, drop scope, macro fragments, inherited lint levels,
 and expected diagnostics. Check cases with disabled syntax, imported
 bindings, and actual macro allowances. Run executable examples when the
 edition changes evaluation or destruction behavior.
+
+Run `make test` in the assignment directory or `make test-pa41` from the
+maintainer repository root. The suite checks typed output, diagnostics and
+native execution. The [hosted edition graph](tests/hosted-editions.json)
+compiles guests from all four editions over original std and compares their
+exit status and output with pinned rustc. The program observes array method
+dispatch, macro fragment and token origins, closure captures and `if let`
+temporary destruction.

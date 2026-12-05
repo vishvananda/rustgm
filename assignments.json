@@ -841,14 +841,25 @@
       "number": 41,
       "path": "pa41",
       "title": "Edition and attribute closure",
-      "mode": "--emit-lowir",
-      "status": "planned",
+      "mode": "--emit-types",
+      "status": "implemented",
       "scope": "Pinned edition differences and remaining mandatory attribute semantics",
       "test_families": [
         "2015/2018/2021/2024 differences",
         "capture",
         "drop scope",
-        "fragment editions"
+        "fragment editions",
+        "attribute placement and scoped diagnostics"
+      ],
+      "additional_modes": [
+        "--emit-lowir",
+        "--emit-loans",
+        "--emit-crate-ast"
+      ],
+      "release_evidence": [
+        "pa41/README.md",
+        "pa41/reference.json",
+        "pa41/tests/hosted-editions.json"
       ]
     },
     {
