@@ -59,7 +59,11 @@ pub(crate) fn flags(
         if value.input.is_none()
             && value.output.is_none()
             && !(profile == Profile::Native
-                && (value.discarded_output || matches!(value.class, OperandClass::StaticSymbol(_))))
+                && (value.discarded_output
+                    || matches!(
+                        value.class,
+                        OperandClass::StaticSymbol(_) | OperandClass::Label
+                    )))
         {
             return Err(OUTPUT);
         }

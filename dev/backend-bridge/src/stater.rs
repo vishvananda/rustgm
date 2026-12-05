@@ -331,7 +331,7 @@ impl<'p> Stater<'p> {
             let mut operands = Vec::with_capacity(kinds.len());
             let mut alternatives = Vec::with_capacity(kinds.len());
             let (mut groups, mut registers) = (Vec::new(), Vec::new());
-            for (index, &binding) in kinds.iter().enumerate() {
+            for &binding in kinds {
                 let kind = binding.kind;
                 let first_group = count(groups.len())?;
                 for name in binding.registers() {
@@ -347,15 +347,18 @@ impl<'p> Stater<'p> {
                     });
                     registers.push(register);
                 }
-                alternatives.push(AsmAlternative {
-                    first_group,
-                    matching: NO_ID,
-                    group_count: u16::try_from(groups.len() - first_group as usize)
-                        .map_err(|_| Failure::from("too many LowIR assembly registers"))?,
-                    locations: kind.locations(),
-                    early_write: u8::from(binding.early_write()),
-                    ..AsmAlternative::default()
-                });
+                let first_alternative = count(alternatives.len())?;
+                if kind.locations() != 0 {
+                    alternatives.push(AsmAlternative {
+                        first_group,
+                        matching: NO_ID,
+                        group_count: u16::try_from(groups.len() - first_group as usize)
+                            .map_err(|_| Failure::from("too many LowIR assembly registers"))?,
+                        locations: kind.locations(),
+                        early_write: u8::from(binding.early_write()),
+                        ..AsmAlternative::default()
+                    });
+                }
                 operands.push(AsmOperand {
                     ty: match kind {
                         Kind::Pointer | Kind::Symbol => TYPE_PTR,
@@ -367,11 +370,12 @@ impl<'p> Stater<'p> {
                         | Kind::Mask(ty)
                         | Kind::VectorScalar(ty) => scalar(ty),
                         Kind::Immediate => TYPE_I128,
+                        Kind::Label | Kind::ExitTag => scalar(Scalar::I32),
                     },
                     input: binding.input.unwrap_or(NO_ID),
                     output: binding.output.unwrap_or(NO_ID),
-                    first_alternative: count(index)?,
-                    alternative_count: 1,
+                    first_alternative,
+                    alternative_count: u16::from(kind.locations() != 0),
                     flags: binding.flags(),
                     input_storage: binding.input_storage(),
                     ..AsmOperand::default()

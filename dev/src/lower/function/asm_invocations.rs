@@ -50,7 +50,10 @@ impl Lower<'_, '_, '_> {
                     Output::None
                 };
                 let input = operand.input.is_some()
-                    || matches!(operand.class, OperandClass::StaticSymbol(_));
+                    || matches!(
+                        operand.class,
+                        OperandClass::StaticSymbol(_) | OperandClass::Label
+                    );
                 bindings.push((kind, fixed, input, output, operand.late));
                 Ok(())
             },
@@ -67,7 +70,22 @@ impl Lower<'_, '_, '_> {
         for (kind, fixed, input, output, late) in bindings {
             draft.bind(kind, fixed.map(FixedRegister::General), input, output, late)?;
         }
-        abi_clobbers(&mut draft, instruction.options, operands)?;
+        let mut options = instruction.options;
+        let selector = if operands
+            .iter()
+            .any(|operand| operand.class == OperandClass::Label)
+        {
+            // The body CFG owns the unreachable fallthrough when Rust says noreturn.
+            options &= !syntax::NORETURN;
+            let slot = self.builder.slot(Type::U32)?;
+            let pointer = self.builder.address(Operand::Slot(slot))?;
+            self.arguments.push(pointer);
+            draft.bind(Kind::ExitTag, None, false, Output::Snapshot, true)?;
+            Some(pointer)
+        } else {
+            None
+        };
+        abi_clobbers(&mut draft, options, operands)?;
         for (index, template) in templates.iter().enumerate() {
             if index != 0 {
                 draft.text("\n")?;
@@ -84,38 +102,15 @@ impl Lower<'_, '_, '_> {
                 draft.text(&template.text)?;
             }
         }
-        let mut properties = if instruction.options & syntax::PURE == 0 {
-            lowir::SIDE_EFFECT
-        } else {
-            lowir::DUPLICABLE
-        };
-        if instruction.options & syntax::NOSTACK == 0 {
-            properties |= lowir::STACK | lowir::RED_ZONE;
-        }
-        if instruction.options & syntax::NORETURN != 0 {
-            properties |= lowir::NORETURN;
-        }
-        let writes = if instruction.options & syntax::PRESERVES_FLAGS == 0 {
-            STATUS
-        } else {
-            0
-        };
-        let memory = if instruction.options & syntax::NOMEM != 0 {
-            Memory::None
-        } else if instruction.options & syntax::READONLY != 0 {
-            Memory::ReadOnly
-        } else {
-            Memory::ReadWrite
-        };
-        let template = draft.finish_memory(
-            properties,
-            READS,
-            writes,
-            instruction.options & syntax::ATT_SYNTAX != 0,
-            memory,
-        )?;
+        let template = finish_template(draft, options)?;
         self.builder.asm(template, &self.arguments)?;
-        Ok(Selected::Unit)
+        if let Some(pointer) = selector {
+            self.builder
+                .load(Type::U32, pointer.operand)
+                .map(Selected::Runtime)
+        } else {
+            Ok(Selected::Unit)
+        }
     }
     fn assembly_operand(
         &mut self,
@@ -150,6 +145,14 @@ impl Lower<'_, '_, '_> {
                 });
                 return Ok((Kind::Symbol, None));
             }
+            OperandClass::Label => {
+                let tag = ordinal
+                    .checked_add(1)
+                    .ok_or("assembly label tag exhausted")?;
+                self.arguments
+                    .push(self.builder.integer(Type::I32, u128::from(tag))?);
+                return Ok((Kind::Label, None));
+            }
             OperandClass::Register(register) => register,
         };
         let fixed = match register {
@@ -181,7 +184,9 @@ impl Lower<'_, '_, '_> {
                     };
                     self.pointer(snapshot)?
                 }
-                Kind::Immediate | Kind::Symbol => return Err("expected an assembly register"),
+                Kind::Immediate | Kind::Symbol | Kind::Label | Kind::ExitTag => {
+                    return Err("expected an assembly register");
+                }
             };
             self.arguments.push(value);
         }
@@ -310,6 +315,38 @@ impl Lower<'_, '_, '_> {
             Representation::ScalarObject(_) => Err(OUTPUT),
         }
     }
+}
+fn finish_template(draft: Draft<'_>, options: u16) -> Result<lowir::AssemblyId, &'static str> {
+    let mut properties = if options & syntax::PURE == 0 {
+        lowir::SIDE_EFFECT
+    } else {
+        lowir::DUPLICABLE
+    };
+    if options & syntax::NOSTACK == 0 {
+        properties |= lowir::STACK | lowir::RED_ZONE;
+    }
+    if options & syntax::NORETURN != 0 {
+        properties |= lowir::NORETURN;
+    }
+    let writes = if options & syntax::PRESERVES_FLAGS == 0 {
+        STATUS
+    } else {
+        0
+    };
+    let memory = if options & syntax::NOMEM != 0 {
+        Memory::None
+    } else if options & syntax::READONLY != 0 {
+        Memory::ReadOnly
+    } else {
+        Memory::ReadWrite
+    };
+    draft.finish_memory(
+        properties,
+        READS,
+        writes,
+        options & syntax::ATT_SYNTAX != 0,
+        memory,
+    )
 }
 /// Rust ABI clobbers are late outputs. An explicit output owns its register
 /// instead, and an input can share one of the implicit late outputs.

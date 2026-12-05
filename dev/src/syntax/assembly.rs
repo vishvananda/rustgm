@@ -8,6 +8,7 @@ pub enum Direction {
     InLateOut,
     Const,
     Sym,
+    Label,
 }
 pub(crate) use crate::support::initial_assembly::{
     ATT_SYNTAX, NOMEM, NORETURN, NOSTACK, PRESERVES_FLAGS, PURE, RAW, READONLY,

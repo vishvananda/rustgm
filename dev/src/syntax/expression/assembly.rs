@@ -141,18 +141,16 @@ impl Parser<'_, '_> {
             "inlateout" => Some(Direction::InLateOut),
             "const" => Some(Direction::Const),
             "sym" => Some(Direction::Sym),
-            "label" => {
-                return Err(crate::syntax::token_tree::error(
-                    next.start,
-                    "assembly labels require their complete control contract",
-                ));
-            }
+            "label" => Some(Direction::Label),
             _ => None,
         };
         let argument = if let Some(direction) = direction {
             *templates = false;
             self.required()?;
-            let register = if matches!(direction, Direction::Const | Direction::Sym) {
+            let register = if matches!(
+                direction,
+                Direction::Const | Direction::Sym | Direction::Label
+            ) {
                 None
             } else {
                 Some(self.assembly_register()?)
@@ -202,6 +200,9 @@ impl Parser<'_, '_> {
     }
 
     fn assembly_input(&mut self, direction: Direction, start: u32) -> Result<NodeId, LexError> {
+        if direction == Direction::Label {
+            return self.block(super::BlockFlavor::Plain);
+        }
         let value = self.expr(0, NORMAL)?;
         if direction != Direction::Const {
             return Ok(value);

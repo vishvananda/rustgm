@@ -62,6 +62,10 @@ pub enum Kind {
     Immediate,
     /// A native symbol carried by a pointer argument.
     Symbol,
+    /// A constant tag for a branch to one of the invocation's Rust blocks.
+    Label,
+    /// A stored tag that selects the successor after assembly.
+    ExitTag,
 }
 /// The backend stores wider vectors as aligned objects, not scalar types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +94,7 @@ impl Kind {
             Self::WideVector(Wide::Ymm) => "obj<32x32>",
             Self::WideVector(Wide::Zmm) => "obj<64x64>",
             Self::Immediate => "i128",
+            Self::Label | Self::ExitTag => "i32",
         }
     }
     /// The input-storage flag: whether the argument is a pointer to the value.
@@ -102,7 +107,9 @@ impl Kind {
             | Self::Mask(_)
             | Self::VectorScalar(_)
             | Self::Immediate
-            | Self::Symbol => 0,
+            | Self::Symbol
+            | Self::Label
+            | Self::ExitTag => 0,
             Self::Vector | Self::WideVector(_) => 1,
         }
     }
@@ -121,7 +128,7 @@ impl Kind {
                 VECTOR_REGISTERS.split_at(16).0
             }
             Self::Mask(_) => MASK_REGISTERS.split_at(1).1,
-            Self::Immediate | Self::Symbol => &[],
+            Self::Immediate | Self::Symbol | Self::Label | Self::ExitTag => &[],
         }
     }
     /// The alternative's permitted operand location in the backend vocabulary.
@@ -130,6 +137,8 @@ impl Kind {
         match self {
             Self::Immediate => 4,
             Self::Symbol => 8,
+            Self::Label => 16,
+            Self::ExitTag => 0,
             _ => 1,
         }
     }
@@ -277,7 +286,9 @@ impl Binding {
     /// Backend operand read/write bits.
     #[must_use]
     pub const fn flags(self) -> u8 {
-        (self.input.is_some() as u8) | ((self.writes as u8) << 1)
+        (self.input.is_some() as u8)
+            | ((self.writes as u8) << 1)
+            | ((matches!(self.kind, Kind::ExitTag) as u8) << 6)
     }
     /// An early write reserves the register against live input operands.
     #[must_use]
@@ -472,8 +483,11 @@ impl<'a> Draft<'a> {
         if index(self.assemblies.pieces.len())? != self.pieces || (!input && !writes) {
             return Err("invalid LowIR assembly operand or order");
         }
-        if matches!(kind, Kind::Immediate | Kind::Symbol) && writes {
-            return Err("LowIR assembly constants and symbols require read-only inputs");
+        if matches!(kind, Kind::Immediate | Kind::Symbol | Kind::Label) && writes {
+            return Err("LowIR assembly constants, symbols and labels require read-only inputs");
+        }
+        if kind == Kind::ExitTag && (input || output != Output::Snapshot) {
+            return Err("LowIR assembly exit tags require output storage");
         }
         if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
             || matches!(kind, Kind::Abcd(ty) if !matches!(ty, Type::Ptr | Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
@@ -558,7 +572,11 @@ impl<'a> Draft<'a> {
         let kind = self.assemblies.operands[(self.operands + operand) as usize].kind;
         let admitted = match (kind, offset) {
             (
-                Kind::Mask(_) | Kind::Integer(Type::I8 | Type::U8) | Kind::Immediate | Kind::Symbol,
+                Kind::Mask(_)
+                | Kind::Integer(Type::I8 | Type::U8)
+                | Kind::Immediate
+                | Kind::Symbol
+                | Kind::Label,
                 0,
             ) => bits == 0,
             (Kind::Vector | Kind::WideVector(_) | Kind::VectorScalar(_), 0) => {
@@ -574,7 +592,11 @@ impl<'a> Draft<'a> {
             return Err("unsupported LowIR assembly operand view");
         }
         // Rust templates supply any AT&T immediate prefix themselves.
-        let format = u8::from(matches!(kind, Kind::Immediate | Kind::Symbol));
+        let format = match kind {
+            Kind::Immediate | Kind::Symbol => 1,
+            Kind::Label => 3,
+            _ => 0,
+        };
         self.assemblies.pieces.push(Piece::Use {
             operand,
             bits,

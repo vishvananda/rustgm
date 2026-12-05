@@ -1891,7 +1891,7 @@ impl<'a> Builder<'a> {
             Kind::Tuple(elements) if elements.start != elements.end => {
                 self.aggregate_elements(node, elements)?
             }
-            Kind::InlineAssembly(args) => self.assembly_value(node, args)?,
+            Kind::InlineAssembly(args) => return self.finish_assembly(node, args),
             Kind::OffsetOf { .. } => self.offset_value(node)?,
             Kind::LibraryValue { value, .. } => self.library_value(node, value)?,
             Kind::Array(elements) => self.aggregate_elements(node, elements)?,

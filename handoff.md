@@ -88,9 +88,12 @@ The development checkpoints are on `origin/pa42-target-closure`.
   output, and a caller value that must survive the call.
   The local register control covers default and explicit general-register
   views, including the high byte, and scalar operands in the SSE bank.
+  Local `label` operands branch into checked Rust blocks. The native control
+  exercises fallthrough, jumps with `noreturn`, and an initialized output on
+  a jump edge under `asm_goto_with_outputs`.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms, further operand and register forms,
-  labels, and global, naked and unwind assembly. PA42 grading is
+  and global, naked and unwind assembly. PA42 grading is
   still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)

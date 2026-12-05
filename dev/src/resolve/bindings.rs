@@ -329,6 +329,12 @@ impl super::package::Package {
             "offset-of-enum client identity changed",
         )
     }
+    pub(crate) fn requested_asm_goto_with_outputs(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::AsmGotoWithOutputs,
+            "assembly goto client identity changed",
+        )
+    }
     pub(crate) fn requested_metavariable_concat(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::MetavariableConcat,

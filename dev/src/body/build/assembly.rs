@@ -5,7 +5,7 @@ use super::{
 use crate::{
     body::assembly::{Instruction, Operand, OperandClass, Payload, Piece, Template},
     syntax::assembly::{self, Direction},
-    types::TypeId,
+    types::{Primitive, TypeId},
 };
 impl Builder<'_> {
     pub(super) fn assembly_read_place(&mut self, node: NodeId) -> Result<(), Error> {
@@ -30,6 +30,9 @@ impl Builder<'_> {
                 ..
             } = unit.configured.ast.node(arg).kind
             {
+                if direction == Direction::Label {
+                    continue;
+                }
                 if input.is_some() && input == output {
                     if let Some(place) = input {
                         self.scratch.work.push(Work::AssemblyReadPlace(place));
@@ -59,7 +62,7 @@ impl Builder<'_> {
             _ => None,
         })
     }
-    pub(super) fn assembly_value(&mut self, node: NodeId, args: List) -> Result<ValueId, Error> {
+    pub(super) fn finish_assembly(&mut self, node: NodeId, args: List) -> Result<(), Error> {
         if self.body.const_context {
             return Err(self.error(
                 node,
@@ -68,6 +71,9 @@ impl Builder<'_> {
         }
         let operands = self.assembly_preflight(node, args)?;
         let collected = self.assembly_operands(node, args, operands)?;
+        let labels = collected
+            .iter()
+            .any(|operand| operand.class == OperandClass::Label);
         let start = self.index(node, self.body.arguments.len())?;
         self.body
             .arguments
@@ -102,15 +108,19 @@ impl Builder<'_> {
         self.body.assembly = Some(data);
         let effect = self.evaluate(
             node,
-            TypeId::UNIT,
+            if labels {
+                TypeId::primitive(Primitive::U32)
+            } else {
+                TypeId::UNIT
+            },
             Rvalue::Assembly {
                 instruction,
                 arguments,
             },
         )?;
-        if options & assembly::NORETURN != 0 {
+        if !labels && options & assembly::NORETURN != 0 {
             self.terminate(node, super::Terminator::Unreachable);
-            return Ok(effect);
+            return self.save(node, effect);
         }
         for (operand, output) in collected.iter().enumerate() {
             if let Some(place) = output.output {
@@ -128,7 +138,73 @@ impl Builder<'_> {
                 self.store(node, place, value)?;
             }
         }
-        Ok(effect)
+        if labels {
+            self.assembly_branches(node, args, effect, options)
+        } else {
+            self.save(node, effect)
+        }
+    }
+    fn assembly_branches(
+        &mut self,
+        node: NodeId,
+        args: List,
+        selector: ValueId,
+        options: u16,
+    ) -> Result<(), Error> {
+        let join = self.new_block(node)?;
+        self.scratch.work.push(Work::Join {
+            node,
+            target: join,
+            merge: None,
+            control: false,
+        });
+        let ast = &self.report.package.unit(self.source.file).configured.ast;
+        let operands = ast
+            .list(args)
+            .iter()
+            .filter_map(|&arg| match ast.node(arg).kind {
+                Kind::AssemblyOperand {
+                    direction, input, ..
+                } => Some((direction, input)),
+                _ => None,
+            });
+        for (ordinal, (direction, input)) in operands.enumerate() {
+            if direction != Direction::Label {
+                continue;
+            }
+            let block = input.ok_or_else(|| self.error(node, "assembly label lacks its block"))?;
+            let yes = self.new_block(block)?;
+            let no = self.new_block(node)?;
+            let tag = self.choice_value(node, self.index(node, ordinal + 1)?)?;
+            let condition = self.evaluate(
+                node,
+                TypeId::primitive(Primitive::Bool),
+                Rvalue::Binary {
+                    operands: crate::body::ir::BinaryOperands::Neither,
+                    operator: crate::lex::token::Punctuation::EqualEqual,
+                    left: selector,
+                    right: tag,
+                },
+            )?;
+            self.terminate(node, super::Terminator::Branch { condition, yes, no });
+            self.switch(node, no)?;
+            self.scratch.work.push(Work::Arm {
+                node: Some(block),
+                source: node,
+                merge: None,
+                target: join,
+                base: self.scratch.live.len(),
+                scope_exit: None,
+            });
+            self.scratch.work.push(Work::Enter(block));
+            self.scratch.work.push(Work::Switch(yes));
+        }
+        if options & assembly::NORETURN == 0 {
+            self.terminate(node, super::Terminator::Jump(join));
+        } else {
+            self.terminate(node, super::Terminator::Unreachable);
+        }
+        Ok(())
     }
     fn assembly_preflight(&self, node: NodeId, args: List) -> Result<usize, Error> {
         let unit = self.report.package.unit(self.source.file);
@@ -194,6 +270,17 @@ impl Builder<'_> {
             else {
                 continue;
             };
+            if direction == Direction::Label {
+                collected.push(Operand {
+                    class: OperandClass::Label,
+                    input: None,
+                    output: None,
+                    discarded_output: false,
+                    ty: None,
+                    late: false,
+                });
+                continue;
+            }
             let out = if let Some(output) = output {
                 Some(self.pop_place(output)?.ok_or_else(|| {
                     self.error(output, "assembly output place was not constructed")

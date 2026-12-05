@@ -34,6 +34,7 @@ pub(crate) enum OperandClass {
     Immediate,
     FunctionSymbol,
     StaticSymbol(DefId),
+    Label,
 }
 impl Operand {
     pub(crate) fn register(self) -> Result<Register, &'static str> {
@@ -43,6 +44,7 @@ impl Operand {
             OperandClass::FunctionSymbol | OperandClass::StaticSymbol(_) => {
                 Err("assembly sym operand is outside this source profile")
             }
+            OperandClass::Label => Err("assembly label operand is outside this source profile"),
         }
     }
 }

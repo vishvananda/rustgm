@@ -113,6 +113,7 @@ pub(in crate::resolve) enum Feature {
     Linkage = 89,
     CfgSanitizerCfi = 90,
     DocMasked = 91,
+    AsmGotoWithOutputs = 92,
 }
 
 #[cfg(test)]
@@ -220,6 +221,7 @@ impl Request {
             "cfg_target_has_reliable_f16_f128" => Self::Capability(Feature::CfgFloatReliability),
             "builtin_syntax" => Self::Capability(Feature::BuiltinSyntax),
             "offset_of_enum" => Self::Capability(Feature::OffsetOfEnum),
+            "asm_goto_with_outputs" => Self::Capability(Feature::AsmGotoWithOutputs),
             "deprecated_suggestion" => Self::Capability(Feature::DeprecatedSuggestion),
             "f16" => Self::Capability(Feature::F16),
             "f128" => Self::Capability(Feature::F128),
@@ -301,6 +303,7 @@ impl Features {
             || self.has(Feature::DiagnosticMove)
             || self.has(Feature::BuiltinSyntax)
             || self.has(Feature::OffsetOfEnum)
+            || self.has(Feature::AsmGotoWithOutputs)
             || self.has(Feature::DeprecatedSuggestion)
             || self.has(Feature::ImplRestriction)
             || self.has(Feature::MinSpecialization)

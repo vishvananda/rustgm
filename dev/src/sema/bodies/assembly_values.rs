@@ -1,5 +1,5 @@
 //! Assembly operands share ordinary inference, place checks and the current unsafe context.
-use super::{Checker, DefKind, Error, Kind, NodeId, Target, TermId, Type, TypeId};
+use super::{Checker, DefKind, Error, Kind, NodeId, Target, TermId, Type, TypeId, Work};
 use crate::{
     sema::target_features::FeatureSet,
     syntax::assembly::{self, Direction, Register},
@@ -24,8 +24,16 @@ impl Checker<'_> {
         }
         let unit = self.report.package.unit(self.state.file);
         for &arg in unit.configured.ast.list(args) {
-            if let Kind::AssemblyOperand { input, output, .. } = unit.configured.ast.node(arg).kind
+            if let Kind::AssemblyOperand {
+                input,
+                output,
+                direction,
+                ..
+            } = unit.configured.ast.node(arg).kind
             {
+                if direction == Direction::Label {
+                    continue;
+                }
                 if let Some(out) = output {
                     self.mark_union_write(out)?;
                     self.mark_mutable_language_place(out)?;
@@ -38,6 +46,50 @@ impl Checker<'_> {
                 }
             }
         }
+        let unit = self.report.package.unit(self.state.file);
+        self.assembly_labels(node, unit.configured.ast.list(args))?;
+        Ok(())
+    }
+    fn assembly_labels(&mut self, node: NodeId, args: &[NodeId]) -> Result<(), Error> {
+        let mut has_output = false;
+        let mut has_label = false;
+        for &arg in args.iter().rev() {
+            if let Kind::AssemblyOperand {
+                direction,
+                input,
+                output,
+                ..
+            } = self.kind(arg)
+            {
+                has_output |= output.is_some();
+                if direction == Direction::Label {
+                    let block =
+                        input.ok_or_else(|| self.error(arg, "assembly label lacks its block"))?;
+                    has_label = true;
+                    self.state.work.push(Work::AssemblyLabel(block));
+                }
+            }
+        }
+        if has_label
+            && has_output
+            && !self
+                .report
+                .package
+                .requested_asm_goto_with_outputs()
+                .map_err(|message| self.error(node, message))?
+        {
+            return Err(self.error(
+                node,
+                "assembly labels with outputs require asm_goto_with_outputs",
+            ));
+        }
+        Ok(())
+    }
+    pub(super) fn enter_assembly_label(&mut self, block: NodeId) -> Result<(), Error> {
+        let unit = self.known(block, TypeId::UNIT)?;
+        let enclosing = std::mem::take(&mut self.state.safety);
+        self.state.work.push(Work::LeaveAssemblyLabel(enclosing));
+        self.state.work.push(Work::Enter(block, Some(unit)));
         Ok(())
     }
     pub(super) fn assembly_result(
@@ -47,10 +99,18 @@ impl Checker<'_> {
     ) -> Result<TermId, Error> {
         self.state.checks.push(node);
         let ast = &self.report.package.unit(self.state.file).configured.ast;
-        let diverges=ast.list(args).iter().any(|&arg|matches!(ast.node(arg).kind,Kind::AssemblyOptions(bits)if bits&assembly::NORETURN!=0));
+        let rows = ast.list(args);
+        let noreturn = rows.iter().any(|&arg| {
+            matches!(ast.node(arg).kind, Kind::AssemblyOptions(bits) if bits & assembly::NORETURN != 0)
+        });
+        let rejoins = rows.iter().any(|&arg| {
+            matches!(ast.node(arg).kind,
+                Kind::AssemblyOperand { direction: Direction::Label, input: Some(block), .. }
+                    if !self.state.diverges[block.get() as usize])
+        });
         self.known(
             node,
-            if diverges {
+            if noreturn && !rejoins {
                 TypeId::NEVER
             } else {
                 TypeId::UNIT
@@ -91,6 +151,10 @@ impl Checker<'_> {
                     arg,
                     "assembly tied input and output must have the same type",
                 ));
+            }
+            if direction == Direction::Label {
+                classes.push(None);
+                continue;
             }
             if matches!(direction, Direction::Const | Direction::Sym) {
                 let operand = input.ok_or_else(|| self.error(arg, "missing assembly operand"))?;

@@ -209,17 +209,24 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
             let output = binding.output.map_or(-1, i64::from);
             writeln!(
                 out,
-                "  operand {} {input} {output} {} {} 0 {{\n    alternative {} {} -1 {{",
+                "  operand {} {input} {output} {} {} 0 {{",
                 kind.type_name(),
                 binding.flags(),
-                binding.input_storage(),
-                kind.locations(),
-                u8::from(binding.early_write())
+                binding.input_storage()
             )?;
-            for register in binding.registers() {
-                writeln!(out, "      group ({register}:0)")?;
+            if kind.locations() != 0 {
+                writeln!(
+                    out,
+                    "    alternative {} {} -1 {{",
+                    kind.locations(),
+                    u8::from(binding.early_write())
+                )?;
+                for register in binding.registers() {
+                    writeln!(out, "      group ({register}:0)")?;
+                }
+                writeln!(out, "    }}")?;
             }
-            writeln!(out, "    }}\n  }}")?;
+            writeln!(out, "  }}")?;
         }
         for piece in assemblies.pieces(template).map_err(io::Error::other)? {
             match *piece {

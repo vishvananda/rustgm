@@ -146,3 +146,12 @@ representative implicit writes, including vector and mask registers.
 through its default 64-bit view. It also checks a scalar `f32` tied input
 in the SSE bank. The C observer checks the register results and the object
 checks the selected aliases and the scalar SSE instruction.
+
+## Local assembly labels
+
+`label-control.json` declares two jump destinations and ordinary fallthrough,
+two destinations with `noreturn`, and a late output read inside a label
+block. The last case uses `asm_goto_with_outputs`. LowIR retains a label
+argument per destination and a single exit-tag result. The Rust control
+flow consumes that result to enter each checked block, where ordinary
+initialization and return rules apply.

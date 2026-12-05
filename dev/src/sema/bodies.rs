@@ -339,6 +339,8 @@ enum Work {
     ForPattern(NodeId, TermId),
     CollectClosure(Option<pointer_casts::QueuedCasts>),
     CollectInline,
+    AssemblyLabel(NodeId),
+    LeaveAssemblyLabel(safety::Context),
 }
 #[cfg(test)]
 const _: [(); 24] = [(); size_of::<Work>()];
@@ -1037,6 +1039,8 @@ impl Checker<'_> {
                 }
                 Work::CollectClosure(casts) => self.collect_closure(casts)?,
                 Work::CollectInline => self.collect_inline()?,
+                Work::AssemblyLabel(block) => self.enter_assembly_label(block)?,
+                Work::LeaveAssemblyLabel(context) => self.state.safety = context,
                 Work::Conditional {
                     node,
                     pattern,

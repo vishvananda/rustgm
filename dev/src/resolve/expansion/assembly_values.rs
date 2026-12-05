@@ -98,6 +98,7 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
     let mut options = 0;
     let mut outputs = 0;
     let mut real_outputs = 0;
+    let mut labels = 0;
     let mut generic_output = None;
     let mut positional_closed = false;
     for &row in rows {
@@ -162,12 +163,13 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
                         generic_output.get_or_insert(node.span.start);
                     }
                 }
+                labels += usize::from(direction == Direction::Label);
                 registers.push(explicit);
             }
             _ => {}
         }
     }
-    check_effect_options(options, outputs, real_outputs, generic_output)?;
+    check_effect_options(options, outputs, real_outputs, labels, generic_output)?;
     Ok(Operands {
         names,
         registers,
@@ -179,6 +181,7 @@ fn check_effect_options(
     options: u16,
     outputs: usize,
     real_outputs: usize,
+    labels: usize,
     generic_output: Option<u32>,
 ) -> Result<(), LexError> {
     if options & assembly::CLOBBER_ABIS != 0
@@ -205,7 +208,7 @@ fn check_effect_options(
             "pure assembly requires real outputs and nomem or readonly, without noreturn",
         ));
     }
-    if options & assembly::NORETURN != 0 && outputs != 0 {
+    if options & assembly::NORETURN != 0 && outputs != 0 && labels == 0 {
         return Err(error(0, "noreturn assembly cannot have outputs"));
     }
     Ok(())

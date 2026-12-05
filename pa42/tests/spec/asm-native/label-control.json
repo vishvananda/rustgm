@@ -1,0 +1,11 @@
+{
+  "inputs": ["native.rs", "label-control.rs", "label-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "features": ["asm_goto_with_outputs"],
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "71 91 11 17 19 29 31\n",
+  "observer": true,
+  "required_lowir": ["alternative 16 0 -1", " 66 0 0 {"],
+  "required_instructions": ["\\btest\\s+", "\\bje\\s+", "\\bjmp\\s+"]
+}

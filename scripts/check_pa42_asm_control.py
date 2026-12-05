@@ -19,14 +19,16 @@ def main():
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
-                                           "register-control"),
+                                           "register-control", "label-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
     contract = json.loads((SPEC / (args.case + ".json")).read_text())
     prefix, body, entry = contract["inputs"]
     source = check.folder / "control.rs"
-    source.write_bytes(source_prefix(SPEC / prefix, contract["source_prefix_marker"])
+    features = contract.get("features", [])
+    feature_header = f'#![feature({", ".join(features)})]\n'.encode() if features else b""
+    source.write_bytes(feature_header + source_prefix(SPEC / prefix, contract["source_prefix_marker"])
                        + (SPEC / body).read_bytes())
     oracle = check.folder / "rustc.o"
     check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
