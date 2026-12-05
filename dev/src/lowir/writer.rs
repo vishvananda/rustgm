@@ -231,8 +231,9 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
                 Piece::Use {
                     operand,
                     bits,
+                    offset,
                     format,
-                } => writeln!(out, "  use {operand} {format} {bits} 0")?,
+                } => writeln!(out, "  use {operand} {format} {bits} {offset}")?,
             }
         }
         writeln!(out, "}}")?;

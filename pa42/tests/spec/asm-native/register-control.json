@@ -1,0 +1,14 @@
+{
+  "inputs": ["native.rs", "register-control.rs", "register-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "1 1 1234ff01 0123456789ab01ff 28963 3.50\n",
+  "observer": true,
+  "required_lowir": ["operand u16", "use 0 0 8 8", "use 0 0 16 0", "use 0 0 64 0"],
+  "required_instructions": [
+    "\\badd\\s+r8w,0x5\\b",
+    "\\badd\\s+[abcd]h,0x3\\b",
+    "\\baddss\\b"
+  ]
+}

@@ -138,3 +138,11 @@ writes. The input shares RDI with an implicit write, and the explicit RAX
 output supplies the return value. The C observer checks the result with a
 Rust input live across the call. The control checks the PLT relocation and
 representative implicit writes, including vector and mask registers.
+
+## Local register views
+
+`register-control.json` declares a 16-bit tied input, an explicit
+`r8w` operand, low- and high-byte updates and a 16-bit input displayed
+through its default 64-bit view. It also checks a scalar `f32` tied input
+in the SSE bank. The C observer checks the register results and the object
+checks the selected aliases and the scalar SSE instruction.

@@ -529,9 +529,11 @@ impl Builder {
                     | Type::U32
                     | Type::I64
                     | Type::I128
+                    | Type::F32
+                    | Type::F64
             )
         }) {
-            return Err("LowIR assembly arguments require pointers or supported integers");
+            return Err("LowIR assembly arguments require supported scalar types");
         }
         let arguments = self.arguments(arguments)?;
         self.emit(

@@ -11,7 +11,7 @@ use crate::{
         vocabulary::{Convert, Type},
     },
     syntax::assembly::{self as syntax, Register},
-    types::Kind as TypeKind,
+    types::{Kind as TypeKind, Primitive, Store},
 };
 
 use crate::support::initial_assembly::OUTPUT;
@@ -78,6 +78,7 @@ impl Lower<'_, '_, '_> {
                     template,
                     pieces(&data.pieces, template)?,
                     operands,
+                    self.context.types,
                 )?;
             } else {
                 draft.text(&template.text)?;
@@ -163,7 +164,9 @@ impl Lower<'_, '_, '_> {
         let kind = self.assembly_kind(register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
             let value = match kind {
-                Kind::Integer(_) => self.value(input)?.runtime()?,
+                Kind::Pointer | Kind::Integer(_) | Kind::Abcd(_) | Kind::VectorScalar(_) => {
+                    self.value(input)?.runtime()?
+                }
                 Kind::Mask(native) => {
                     let value = self.value(input)?.runtime()?;
                     if value.ty == native {
@@ -172,7 +175,13 @@ impl Lower<'_, '_, '_> {
                         self.builder.convert(Convert::Zext, native, value)?
                     }
                 }
-                _ => self.assembly_input(register, input)?,
+                Kind::Vector | Kind::WideVector(_) => {
+                    let Selected::Object(snapshot) = self.value(input)? else {
+                        return Err("assembly vector input lacks its snapshot storage");
+                    };
+                    self.pointer(snapshot)?
+                }
+                Kind::Immediate | Kind::Symbol => return Err("expected an assembly register"),
             };
             self.arguments.push(value);
         }
@@ -238,37 +247,39 @@ impl Lower<'_, '_, '_> {
         }
         if let Some(maximum) = assembly::profile::vector_bytes(register) {
             let error = assembly::profile::class(register).unwrap_or(XMM);
-            if !matches!(self.context.types.kind(ty), Some(TypeKind::Adt(..))) {
-                return Err(error);
-            }
-            let Representation::Object(span) = self.context.representation(ty)? else {
-                return Err(error);
-            };
-            if span.bytes > u64::from(maximum) {
-                return Err(error);
-            }
-            return match span.bytes {
-                16 => Ok(Kind::Vector),
-                32 => Ok(Kind::WideVector(Wide::Ymm)),
-                64 => Ok(Kind::WideVector(Wide::Zmm)),
+            return match self.context.representation(ty)? {
+                Representation::Scalar(
+                    native @ (Type::I32 | Type::U32 | Type::I64 | Type::F32 | Type::F64),
+                ) => Ok(Kind::VectorScalar(native)),
+                Representation::Object(span) if span.bytes <= u64::from(maximum) => {
+                    match span.bytes {
+                        16 => Ok(Kind::Vector),
+                        32 => Ok(Kind::WideVector(Wide::Ymm)),
+                        64 => Ok(Kind::WideVector(Wide::Zmm)),
+                        _ => Err(error),
+                    }
+                }
                 _ => Err(error),
             };
         }
-        if let Some(TypeKind::Primitive(primitive)) = self.context.types.kind(ty)
-            && let Some(bytes) = assembly::profile::register_integer_bytes(register, primitive)
-        {
-            if matches!(register, Register::Explicit { bytes: declared, .. } if declared != bytes) {
-                return Err("assembly fixed register width differs from its integer operand");
-            }
-            let Representation::Scalar(native) = self.context.representation(ty)? else {
-                return Err(GENERAL);
-            };
-            return Ok(Kind::Integer(native));
+        match self.context.representation(ty)? {
+            Representation::Scalar(
+                native @ (Type::I8
+                | Type::U8
+                | Type::I16
+                | Type::U16
+                | Type::I32
+                | Type::U32
+                | Type::I64
+                | Type::Ptr),
+            ) => Ok(match register {
+                Register::Abcd => Kind::Abcd(native),
+                _ if native == Type::Ptr => Kind::Pointer,
+                _ => Kind::Integer(native),
+            }),
+            _ if output => Err(OUTPUT),
+            _ => Err(GENERAL),
         }
-        if output {
-            return Err(OUTPUT);
-        }
-        Ok(Kind::Pointer)
     }
     pub(super) fn assembly_output(
         &mut self,
@@ -297,50 +308,6 @@ impl Lower<'_, '_, '_> {
                 align: span.align,
             })),
             Representation::ScalarObject(_) => Err(OUTPUT),
-        }
-    }
-    /// A raw pointer is captured by value; a vector passes its snapshot's address.
-    fn assembly_input(
-        &mut self,
-        register: Register,
-        input: crate::body::ir::ValueId,
-    ) -> Result<crate::lowir::program::Value, &'static str> {
-        let ty = self
-            .body
-            .values
-            .get(input.0 as usize)
-            .ok_or("assembly input lost its value")?
-            .ty;
-        let representation = self.context.representation(ty)?;
-        match register {
-            Register::General => {
-                if !matches!(self.context.types.kind(ty), Some(TypeKind::Pointer { .. }))
-                    || !matches!(representation, Representation::Scalar(Type::Ptr))
-                {
-                    return Err(GENERAL);
-                }
-                let value = self.value(input)?.runtime()?;
-                if value.ty == Type::Ptr {
-                    Ok(value)
-                } else {
-                    Err("assembly pointer input lost its scalar representation")
-                }
-            }
-            Register::Xmm | Register::Ymm | Register::Zmm => {
-                let maximum = assembly::profile::vector_bytes(register).ok_or(XMM)?;
-                if !matches!(self.context.types.kind(ty), Some(TypeKind::Adt(..)))
-                    || !matches!(representation, Representation::Object(span) if span.bytes <= u64::from(maximum) && matches!(span.bytes, 16 | 32 | 64))
-                {
-                    return Err(assembly::profile::class(register).unwrap_or(XMM));
-                }
-                let Selected::Object(snapshot) = self.value(input)? else {
-                    return Err("assembly vector input lacks its snapshot storage");
-                };
-                self.pointer(snapshot)
-            }
-            Register::Abcd | Register::Byte | Register::Kreg | Register::Explicit { .. } => {
-                Err(assembly::profile::class(register).unwrap_or(GENERAL))
-            }
         }
     }
 }
@@ -412,6 +379,11 @@ fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
             ..
         } => Kind::Integer(Type::U8),
         Register::Explicit {
+            bytes: 2,
+            xmm: false,
+            ..
+        } => Kind::Integer(Type::U16),
+        Register::Explicit {
             bytes: 4,
             xmm: false,
             ..
@@ -422,11 +394,14 @@ fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
             xmm: false,
             ..
         } => Kind::Integer(Type::I64),
+        Register::Abcd => Kind::Abcd(Type::I64),
         Register::Xmm => Kind::Vector,
         Register::Ymm => Kind::WideVector(Wide::Ymm),
         Register::Zmm => Kind::WideVector(Wide::Zmm),
         Register::Kreg => Kind::Mask(Type::U16),
-        _ => return Err(assembly::profile::class(register).unwrap_or(OUTPUT)),
+        Register::Explicit { .. } => {
+            return Err(crate::support::initial_assembly::EXPLICIT);
+        }
     })
 }
 fn pieces<'a>(all: &'a [Piece], template: &Template) -> Result<&'a [Piece], &'static str> {
@@ -439,6 +414,7 @@ fn text(
     template: &Template,
     pieces: &[Piece],
     operands: &[assembly::Operand],
+    types: &Store,
 ) -> Result<(), &'static str> {
     let mut cursor = 0;
     for piece in pieces {
@@ -447,23 +423,52 @@ fn text(
             return Err("assembly placeholders lost their checked order");
         }
         literal(draft, template.text.get(cursor..start))?;
-        let bits = match piece.modifier {
-            b'e' => 32,
-            b'r' => 64,
-            _ => match operands
-                .get(piece.operand as usize)
-                .map(|operand| operand.class)
-            {
-                Some(OperandClass::Register(Register::Ymm)) => 256,
-                Some(OperandClass::Register(Register::Zmm)) => 512,
-                Some(_) => 0,
-                None => return Err("assembly placeholder names a stale operand"),
-            },
-        };
-        draft.operand_use_view(piece.operand, bits)?;
+        let operand = operands
+            .get(piece.operand as usize)
+            .ok_or("assembly placeholder names a stale operand")?;
+        let (bits, offset) = view(operand, piece.modifier, types)?;
+        draft.operand_use_at(piece.operand, bits, offset)?;
         cursor = piece.end as usize;
     }
     literal(draft, template.text.get(cursor..))
+}
+fn view(
+    operand: &assembly::Operand,
+    modifier: u8,
+    types: &Store,
+) -> Result<(u16, u8), &'static str> {
+    let OperandClass::Register(register) = operand.class else {
+        return Ok((0, 0));
+    };
+    Ok(match modifier {
+        0 => (default_view(register, operand.ty, types), 0),
+        b'l' => (8, 0),
+        b'h' => (8, 8),
+        b'x' if assembly::profile::vector_bytes(register).is_some() => (128, 0),
+        b'x' => (16, 0),
+        b'e' => (32, 0),
+        b'r' => (64, 0),
+        b'y' => (256, 0),
+        b'z' => (512, 0),
+        _ => return Err("assembly placeholder lost its checked register view"),
+    })
+}
+fn default_view(register: Register, ty: Option<crate::types::TypeId>, types: &Store) -> u16 {
+    match register {
+        Register::Ymm => 256,
+        Register::Zmm => 512,
+        Register::General | Register::Abcd
+            if matches!(
+                ty.and_then(|ty| types.kind(ty)),
+                Some(TypeKind::Primitive(
+                    Primitive::I16 | Primitive::U16 | Primitive::I32 | Primitive::U32
+                ))
+            ) =>
+        {
+            64
+        }
+        _ => 0,
+    }
 }
 fn literal(draft: &mut Draft<'_>, text: Option<&str>) -> Result<(), &'static str> {
     let mut rest = text.ok_or("assembly placeholder lies outside its template")?;

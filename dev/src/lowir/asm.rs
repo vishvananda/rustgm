@@ -44,14 +44,18 @@ const MASK_REGISTERS: [&str; 8] = ["k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7
 pub enum Kind {
     /// A captured `ptr` bound to a general register other than rbx, rbp and rsp.
     Pointer,
-    /// An 8-bit, 32-bit or 64-bit integer in a general register.
+    /// An integer in a general register.
     Integer(Type),
+    /// A scalar in a general register that has a high-byte view.
+    Abcd(Type),
     /// A scalar passed in the AVX-512 mask bank. Narrow values use a
     /// 16-bit transfer, as supported by the AVX-512F baseline.
     Mask(Type),
     /// A `v128` whose `ptr` arguments address its input/output snapshots,
     /// bound to one of xmm0 to xmm15.
     Vector,
+    /// A scalar value in the XMM bank.
+    VectorScalar(Type),
     /// A wider vector whose `ptr` arguments address its actual payload bytes.
     WideVector(Wide),
     /// The exact sign-extended or zero-extended bits of an integer constant.
@@ -71,12 +75,17 @@ impl Kind {
     /// Whether the value occupies the shared physical vector-register bank.
     #[must_use]
     pub const fn is_vector(self) -> bool {
-        matches!(self, Self::Vector | Self::WideVector(_))
+        matches!(
+            self,
+            Self::Vector | Self::WideVector(_) | Self::VectorScalar(_)
+        )
     }
     pub(super) const fn type_name(self) -> &'static str {
         match self {
             Self::Pointer | Self::Symbol => "ptr",
-            Self::Integer(ty) | Self::Mask(ty) => ty.name(),
+            Self::Integer(ty) | Self::Abcd(ty) | Self::Mask(ty) | Self::VectorScalar(ty) => {
+                ty.name()
+            }
             Self::Vector => "v128",
             Self::WideVector(Wide::Ymm) => "obj<32x32>",
             Self::WideVector(Wide::Zmm) => "obj<64x64>",
@@ -87,7 +96,13 @@ impl Kind {
     #[must_use]
     pub const fn stored(self) -> u8 {
         match self {
-            Self::Pointer | Self::Integer(_) | Self::Mask(_) | Self::Immediate | Self::Symbol => 0,
+            Self::Pointer
+            | Self::Integer(_)
+            | Self::Abcd(_)
+            | Self::Mask(_)
+            | Self::VectorScalar(_)
+            | Self::Immediate
+            | Self::Symbol => 0,
             Self::Vector | Self::WideVector(_) => 1,
         }
     }
@@ -99,9 +114,12 @@ impl Kind {
                 "rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13", "r14",
                 "r15",
             ],
+            Self::Abcd(_) => &["rax", "rcx", "rdx"],
             // Every group has width zero: these names identify whole physical
             // vector registers. Payload types and template uses supply views.
-            Self::Vector | Self::WideVector(_) => VECTOR_REGISTERS.split_at(16).0,
+            Self::Vector | Self::WideVector(_) | Self::VectorScalar(_) => {
+                VECTOR_REGISTERS.split_at(16).0
+            }
             Self::Mask(_) => MASK_REGISTERS.split_at(1).1,
             Self::Immediate | Self::Symbol => &[],
         }
@@ -272,7 +290,12 @@ pub(super) enum Piece {
     /// Literal assembly bytes in the shared text.
     Text(Range),
     /// The register bound to one operand, in its type's view.
-    Use { operand: u32, bits: u16, format: u8 },
+    Use {
+        operand: u32,
+        bits: u16,
+        offset: u8,
+        format: u8,
+    },
 }
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Template {
@@ -298,8 +321,13 @@ pub struct Assemblies {
 pub enum Part<'a> {
     /// Literal assembly text.
     Text(&'a str),
-    /// A bound operand and its width and formatting in the template.
-    Use { operand: u32, bits: u16, format: u8 },
+    /// A bound operand and its width, bit offset and formatting.
+    Use {
+        operand: u32,
+        bits: u16,
+        offset: u8,
+        format: u8,
+    },
 }
 /// One defined template, read in definition order by a serializer.
 #[derive(Clone, Copy)]
@@ -351,10 +379,12 @@ impl<'a> Reading<'a> {
                 Piece::Use {
                     operand,
                     bits,
+                    offset,
                     format,
                 } => Ok(Part::Use {
                     operand,
                     bits,
+                    offset,
                     format,
                 }),
             })
@@ -445,7 +475,9 @@ impl<'a> Draft<'a> {
         if matches!(kind, Kind::Immediate | Kind::Symbol) && writes {
             return Err("LowIR assembly constants and symbols require read-only inputs");
         }
-        if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I32 | Type::U32 | Type::I64))
+        if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
+            || matches!(kind, Kind::Abcd(ty) if !matches!(ty, Type::Ptr | Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
+            || matches!(kind, Kind::VectorScalar(ty) if !matches!(ty, Type::I32 | Type::U32 | Type::I64 | Type::F32 | Type::F64))
             || matches!(kind, Kind::Mask(ty) if !matches!(ty, Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
             || fixed.is_some_and(|register| !register.accepts(kind))
         {
@@ -505,23 +537,38 @@ impl<'a> Draft<'a> {
     pub fn operand_use(&mut self, operand: u32) -> Result<(), &'static str> {
         self.operand_use_view(operand, 0)
     }
-    /// Use the default view, a 32-/64-bit general view, or a vector bank view.
+    /// Use the default view or select the width of a register view.
     /// # Errors
     /// Refuses stale operands and views from another register bank. A wider
     /// vector view never widens the operand's captured storage type.
     pub fn operand_use_view(&mut self, operand: u32, bits: u16) -> Result<(), &'static str> {
+        self.operand_use_at(operand, bits, 0)
+    }
+    pub(crate) fn operand_use_at(
+        &mut self,
+        operand: u32,
+        bits: u16,
+        offset: u8,
+    ) -> Result<(), &'static str> {
         let declared = index(self.assemblies.operands.len())? - self.operands;
         if operand >= declared {
             return Err("LowIR assembly use names an undeclared operand");
         }
         index(self.assemblies.pieces.len() + 1)?;
         let kind = self.assemblies.operands[(self.operands + operand) as usize].kind;
-        let admitted = match kind {
-            Kind::Mask(_) | Kind::Integer(Type::I8 | Type::U8) | Kind::Immediate | Kind::Symbol => {
-                bits == 0
+        let admitted = match (kind, offset) {
+            (
+                Kind::Mask(_) | Kind::Integer(Type::I8 | Type::U8) | Kind::Immediate | Kind::Symbol,
+                0,
+            ) => bits == 0,
+            (Kind::Vector | Kind::WideVector(_) | Kind::VectorScalar(_), 0) => {
+                matches!(bits, 0 | 128 | 256 | 512)
             }
-            Kind::Vector | Kind::WideVector(_) => matches!(bits, 0 | 128 | 256 | 512),
-            Kind::Pointer | Kind::Integer(_) => matches!(bits, 0 | 32 | 64),
+            (Kind::Pointer | Kind::Integer(_) | Kind::Abcd(_), 0) => {
+                matches!(bits, 0 | 8 | 16 | 32 | 64)
+            }
+            (Kind::Abcd(_), 8) => bits == 8,
+            _ => false,
         };
         if !admitted {
             return Err("unsupported LowIR assembly operand view");
@@ -531,6 +578,7 @@ impl<'a> Draft<'a> {
         self.assemblies.pieces.push(Piece::Use {
             operand,
             bits,
+            offset,
             format,
         });
         Ok(())

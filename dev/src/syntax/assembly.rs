@@ -99,16 +99,22 @@ pub(crate) fn register(name: &str, explicit: bool) -> Result<Register, &'static 
             xmm: true,
         });
     }
-    if let Some(n) = name
-        .strip_prefix('r')
-        .and_then(|s| s.parse::<u8>().ok())
-        .filter(|&n| (8..16).contains(&n))
-    {
-        return Ok(Register::Explicit {
-            base: n,
-            bytes: 8,
-            xmm: false,
-        });
+    if let Some(number) = name.strip_prefix('r') {
+        let (number, bytes) = match number.as_bytes().last() {
+            Some(b'd') => (&number[..number.len() - 1], 4),
+            Some(b'w') => (&number[..number.len() - 1], 2),
+            Some(b'b') => (&number[..number.len() - 1], 1),
+            _ => (number, 8),
+        };
+        if matches!(number, "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15")
+            && let Ok(base) = number.parse()
+        {
+            return Ok(Register::Explicit {
+                base,
+                bytes,
+                xmm: false,
+            });
+        }
     }
     Err("assembly explicit register is reserved or not implemented")
 }

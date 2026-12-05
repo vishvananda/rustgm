@@ -102,6 +102,9 @@ fn checked(
             continue;
         }
         let register = operand.register()?;
+        if profile == Some(Profile::Native) && register == Register::Abcd {
+            continue;
+        }
         if !(profile.is_some()
             && matches!(
                 register,
@@ -126,14 +129,16 @@ fn checked(
             .ok_or("assembly piece range is invalid")
     };
     for template in templates {
-        if pieces(template)?.iter().any(|piece| {
-            piece.modifier != 0
-                && !(profile.is_some()
-                    && matches!(piece.modifier, b'e' | b'r')
-                    && operands.get(piece.operand as usize).is_some_and(|operand| {
-                        operand.class == OperandClass::Register(Register::General)
-                    }))
-        }) {
+        if profile != Some(Profile::Native)
+            && pieces(template)?.iter().any(|piece| {
+                piece.modifier != 0
+                    && !(profile == Some(Profile::Transport)
+                        && matches!(piece.modifier, b'e' | b'r')
+                        && operands.get(piece.operand as usize).is_some_and(|operand| {
+                            operand.class == OperandClass::Register(Register::General)
+                        }))
+            })
+        {
             return Err(MODIFIER);
         }
     }

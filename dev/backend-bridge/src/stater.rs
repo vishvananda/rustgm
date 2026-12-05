@@ -362,7 +362,10 @@ impl<'p> Stater<'p> {
                         Kind::Vector => TYPE_V128,
                         Kind::WideVector(Wide::Ymm) => object(32, 5),
                         Kind::WideVector(Wide::Zmm) => object(64, 6),
-                        Kind::Integer(ty) | Kind::Mask(ty) => scalar(ty),
+                        Kind::Integer(ty)
+                        | Kind::Abcd(ty)
+                        | Kind::Mask(ty)
+                        | Kind::VectorScalar(ty) => scalar(ty),
                         Kind::Immediate => TYPE_I128,
                     },
                     input: binding.input.unwrap_or(NO_ID),
@@ -394,12 +397,14 @@ impl<'p> Stater<'p> {
                     Part::Use {
                         operand,
                         bits,
+                        offset,
                         format,
                     } => AsmPiece {
                         kind: ASM_PIECE_OPERAND,
                         format,
                         operand,
                         bits,
+                        offset,
                         ..AsmPiece::default()
                     },
                 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify PA42 assembly effects, constants and relocations."""
+"""Qualify PA42 native assembly effects and operands."""
 import argparse
 import json
 from pathlib import Path
@@ -18,7 +18,8 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--case", choices=("control", "operand-control", "abi-control"),
+    parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
+                                           "register-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)

@@ -86,6 +86,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Local ABI clobbers add late register writes for the selected calling
   convention. The C-call control checks a symbol relocation, an explicit
   output, and a caller value that must survive the call.
+  The local register control covers default and explicit general-register
+  views, including the high byte, and scalar operands in the SSE bank.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms, further operand and register forms,
   labels, and global, naked and unwind assembly. PA42 grading is

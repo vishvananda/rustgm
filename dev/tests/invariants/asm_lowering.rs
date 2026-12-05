@@ -85,7 +85,11 @@ fn every_form_outside_the_profile_keeps_its_declared_fence() -> Result {
             path,
             "opponents/nomem.rs"
                 | "opponents/reg-integer.rs"
+                | "opponents/reg-function.rs"
+                | "opponents/reg-abcd.rs"
                 | "opponents/reg-byte.rs"
+                | "opponents/explicit.rs"
+                | "opponents/xmm-scalar.rs"
                 | "opponents/modifier.rs"
         ) {
             crate::support::initial_assembly::COMMENT
