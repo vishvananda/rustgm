@@ -122,18 +122,23 @@ pub extern "C" fn rg_poll_byte() -> u8 {
     }
 }
 
-async fn word() -> u32 {
-    8_294_967_315u64 as u32
+async fn word(value: u64) -> u32 {
+    value as u32
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn rg_poll_word() -> u32 {
-    let mut future = word();
+pub extern "C" fn rg_poll_word(value: u64) -> u32 {
+    let mut future = word(value);
     let mut cx = context();
     match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
         Poll::Ready(value) => value,
         Poll::Pending => loop {},
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_drop_word(value: u64) {
+    let _unpolled = word(value);
 }
 
 async fn flag() -> bool {
@@ -150,13 +155,13 @@ pub extern "C" fn rg_poll_flag() -> bool {
     }
 }
 
-async fn float() -> f64 {
-    1.25f32 as f64 + 1.25f64
+async fn float(left: f32, right: f64) -> f64 {
+    left as f64 + right
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn rg_poll_float() -> f64 {
-    let mut future = float();
+pub extern "C" fn rg_poll_float(left: f32, right: f64) -> f64 {
+    let mut future = float(left, right);
     let mut cx = context();
     match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
         Poll::Ready(value) => value,

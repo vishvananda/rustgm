@@ -20,7 +20,7 @@ use crate::{
 };
 
 pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
-    let (_, _, source) = super::creation::empty_family(facts, future)?;
+    let (_, _, source) = super::creation::scalar_family(facts, future)?;
     facts.charge_caller_inputs(
         512,
         size_of::<Constructed>()
@@ -247,14 +247,7 @@ fn statement(body: &mut Body, action: Action) {
 }
 
 pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<(), &'static str> {
-    let Some(Kind::Future {
-        identity,
-        arguments,
-    }) = types.kind(permit.future)
-    else {
-        return Err("future Drop lost its actual frame");
-    };
-    let storage = types.future_application(identity, arguments)?.storage;
+    super::framing::scalar_captures(types, permit.future)?;
     let Some(Kind::Function {
         parameters,
         result: TypeId::UNIT,
@@ -269,8 +262,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     let [local] = body.locals.as_slice() else {
         return Err("future Drop requires its actual one frame parameter");
     };
-    if types.list(storage) != Some([byte()].as_slice())
-        || permit.public != permit.execution
+    if permit.public != permit.execution
         || types.list(parameters) != Some([local.ty].as_slice())
         || !matches!(types.kind(local.ty), Some(Kind::Reference { region: actual, mutable: true, referent }) if actual==region && referent==permit.future)
         || local.kind != LocalKind::Parameter(0)
@@ -287,7 +279,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         || !body.guard_places.is_empty()
         || body.scalars != [Scalar::Integer(0), Scalar::Integer(2)]
     {
-        return Err("future Drop differs from its exact empty-capture frame contract");
+        return Err("future Drop differs from its exact scalar frame contract");
     }
     let [frame, state] = body.projections.as_slice() else {
         return Err("future Drop lost its frame/state coordinates");

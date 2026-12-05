@@ -4,16 +4,20 @@
 #include <stdio.h>
 
 extern uint8_t rg_poll_byte(void);
-extern uint32_t rg_poll_word(void);
+extern uint32_t rg_poll_word(uint64_t);
+extern void rg_drop_word(uint64_t);
 extern bool rg_poll_flag(void);
-extern double rg_poll_float(void);
+extern double rg_poll_float(float, double);
 extern unsigned __int128 rg_poll_wide(void);
 
 void rg_observe_ready(void) {
     const unsigned __int128 wide = rg_poll_wide();
     printf("%u %" PRIu32 " %d %.2f %" PRIu64 " %" PRIu64 "\n",
-           (unsigned)rg_poll_byte(), rg_poll_word(), rg_poll_flag(),
-           rg_poll_float(), (uint64_t)(wide >> 64), (uint64_t)wide);
+           (unsigned)rg_poll_byte(), rg_poll_word(UINT64_C(8294967315)), rg_poll_flag(),
+           rg_poll_float(1.25f, 1.25), (uint64_t)(wide >> 64), (uint64_t)wide);
+    rg_drop_word(UINT64_MAX);
+    printf("%" PRIu32 " %.2f\n",
+           rg_poll_word(UINT64_C(4294967305)), rg_poll_float(-0.5f, 3.75));
 }
 
 __attribute__((weak)) int main(void) {

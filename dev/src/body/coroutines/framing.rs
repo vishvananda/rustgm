@@ -1,8 +1,37 @@
 //! Actual physical frame coordinates supply data, never a generated-family permit.
 use crate::{
     body::ir::{Body, LocalId, LocalKind, Owner, Projection, ProjectionId, ProjectionKind},
-    types::{Kind, Store},
+    types::{GenericArgs, Kind, Primitive, Store, TypeId},
 };
+
+pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
+    matches!(types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
+        || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
+}
+
+pub(super) fn scalar_captures(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
+    let Some(Kind::Future {
+        identity,
+        arguments: GenericArgs::EMPTY,
+    }) = types.kind(future)
+    else {
+        return Err("scalar future requires its actual nongeneric capture family");
+    };
+    let application = types.future_application(identity, GenericArgs::EMPTY)?;
+    let captures = types
+        .list(application.captures)
+        .ok_or("future lost its checked inputs")?;
+    let Some((state, fields)) = types.list(application.storage).and_then(<[_]>::split_first) else {
+        return Err("future lost its actual state and capture storage");
+    };
+    if *state != TypeId::primitive(Primitive::U8)
+        || fields != captures
+        || captures.iter().any(|&ty| !native_scalar(types, ty))
+    {
+        return Err("future frame requires cleanup-free scalar captures");
+    }
+    Ok(captures)
+}
 
 pub(crate) fn field(
     types: &Store,

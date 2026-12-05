@@ -137,9 +137,12 @@ The development checkpoints are on `origin/pa42-target-closure`.
 
 ### PA43 Async lowering and PA44 Async ownership
 
-The draft [PA43 async component](pa43/tests/units/async.json) checks empty-capture
+The draft [PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
-signature. A C observer reads integer, Boolean and floating-point results,
+signature. Scalar parameters are stored during construction and transferred
+to their authored bindings after the first poll marks the frame running.
+A C observer polls different captures and drops a separate unpolled future.
+It reads integer, Boolean and floating-point results,
 including both words of a `u128`. The generated poll evaluates checked
 integer conversions and floating-point addition in the authored order.
 Suspension, saved locals, generated

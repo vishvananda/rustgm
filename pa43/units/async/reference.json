@@ -123,12 +123,12 @@
     "dev/src/body/copy_requirements/materialized.rs": "aa63dabaab7a471709b572a0e96bf4dcfa1ca781e1e48a692cb67ca480b258f1",
     "dev/src/body/copy_requirements/reproof.rs": "dff2aef41b3da051fffb06ed81c4c0118cf5126cc3e31e710b2fd3e7ce7914c9",
     "dev/src/body/copy_requirements.rs": "b77a1ffd46e82dd668e8dfcbd51d2c4f3eb7d804742955c729f8fe76dade8509",
-    "dev/src/body/coroutines/creation.rs": "6969489c9f2e0d92b23d5179bd120c161a76068c51f47ce2536e5f733d7d67f4",
-    "dev/src/body/coroutines/disposal.rs": "d7ced494c88d3082dda82936dd39b06883fa804803fc58ccaae9b48192f2e8a4",
-    "dev/src/body/coroutines/framing.rs": "56ee8e3d1a2ee306c8ff015b3f0afcaf91f596eb6189d2a4a340f29fe05a405f",
-    "dev/src/body/coroutines/permit.rs": "288ae334085f5e6d7250a231d9e19c98a4b57f6ebcfeed61a41ca7d30ba48197",
-    "dev/src/body/coroutines/poll_segment.rs": "b776eaa8c4d6468e49b27dca2cb38f119fd95ab74e4b7192deae7acd43d8bfae",
-    "dev/src/body/coroutines/resumption.rs": "e3080dccfbad445d3635907ce3dcc1aec505e9bfa793d022c4f2a9c5cfe9c04f",
+    "dev/src/body/coroutines/creation.rs": "306fc9cb7b89f7f611f895fd684563d25d4816b43eb7a8041bab01f7f0f81373",
+    "dev/src/body/coroutines/disposal.rs": "0eb1b3825c15bf64047eaf026bb75827f137168d41122ad343d4cc6f5beaefa8",
+    "dev/src/body/coroutines/framing.rs": "17f5c263151307f3fbe4fc8b4392bf9dd51467cf31632177097d808aabc3f783",
+    "dev/src/body/coroutines/permit.rs": "4d0460c2b6ac8a185641b9c4f10a7ef99874b441f8c9143f63b339fda1f1ca0a",
+    "dev/src/body/coroutines/poll_segment.rs": "0b0a9912e05bad65f7a4598aad89b34e9d9e35b6ca94f99f1da039f38af75885",
+    "dev/src/body/coroutines/resumption.rs": "1360cc17793563dc257f1ddda043370118881ccdc7ac8fb58eb8f916a6f4e0e6",
     "dev/src/body/coroutines.rs": "3689e4a6705e8d47b4779a796a066dc2a011315c1789717485e42403dec021a3",
     "dev/src/body/defining_cleanups/claims.rs": "a6bde55c14eef297c4520f2c38cf8d790d0acdf078820462b8314b007da26d3d",
     "dev/src/body/defining_cleanups/mod.rs": "b446c1dc3c3e087ab2f9f425950bb13719f4b2fb952014a6669332fdaebe9022",
@@ -4305,19 +4305,19 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "1e8ec22de2cbec6824a0b9592d9d69549262c733ee604939e523f4b9cd927237",
+  "manifest_sha256": "4929c279114bd43253c57421658820a2c7b461e37f56fc77aa96b822389eb019",
   "case_contracts": {
-    "tests/spec/async-ready/native.rs": "a016903099be687492bc5cad1c370f6c8d00e813abe247c40d57dd1dc53b5772"
+    "tests/spec/async-ready/native.rs": "3ec12cc1c2616192bf4b1de121aadabb3d44062893169b8ed3e902302083143b"
   },
   "fixtures": {
-    "tests/spec/async-ready/native.rs": "894831c6f00bb2e2bdfb58dd5bc709a969c4e0ae040673f1b0a07c4c339a91a1"
+    "tests/spec/async-ready/native.rs": "9d31abf50993971fbab7e33cd124e912de8c0c5bec9239f79ccd423178c5183b"
   },
   "auxiliary": {
-    "tests/spec/async-ready/observe.c": "1248ae45fbc488d2329253d26451284effc6a1377a12143b731184289f607254"
+    "tests/spec/async-ready/observe.c": "d35f710c1cbf7f86e67445eaadbe0a3b40eaeafaddea8e1e7a356ba9a5fe2e5e"
   },
   "outputs": {
     "tests/spec/async-ready/native.rs": {
-      ".ref": "fa70ae0cf2fa2968ccde4959c1940d6149921bfdef810aa00cc8dfc1257e1649",
+      ".ref": "ae31315e308bf9a0c58cc2711ea5e9d5f3d2662c307218184974a3d1683c19ec",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     }
