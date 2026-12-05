@@ -295,6 +295,7 @@ impl Engine<'_, '_> {
                 callee, arguments, ..
             } => self.call(callee, arguments)?,
             Rvalue::Invoke { .. }
+            | Rvalue::Await { .. }
             | Rvalue::Assembly { .. }
             | Rvalue::AssemblyOutput { .. }
             | Rvalue::Intrinsic { .. }

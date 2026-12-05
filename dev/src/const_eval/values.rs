@@ -75,6 +75,7 @@ impl Machine<'_, '_> {
                     .ok_or("missing constant scalar")?,
             ),
             Rvalue::Unit => self.evaluator.fields(&[], None)?,
+            Rvalue::Await { .. } => return Err("await cannot run in constant evaluation".into()),
             Rvalue::Union { field, value } => {
                 self.make_union(ty, field, Self::value(frame, value)?)?
             }

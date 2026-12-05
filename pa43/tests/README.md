@@ -10,6 +10,11 @@ combines a widening conversion with addition inside the generated poll.
 The observer passes different integer and floating-point captures and drops
 a separate unpolled future.
 
+The await fixture keeps a local for use after the awaited value is ready.
+The deferred-body test checks the selected `IntoFuture` call, the typed
+suspension operand and the result binding through ordinary ownership and
+loan verification.
+
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.
 

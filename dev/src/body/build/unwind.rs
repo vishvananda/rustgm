@@ -37,6 +37,7 @@ impl Builder<'_> {
                     }
                 })
             }
+            Rvalue::Await { .. } => Ok(self.unwinds()),
             Rvalue::Binary { operator, left, .. } if self.unwinds() => Ok(self
                 .primitive(left)
                 .and_then(|primitive| ArithmeticCheck::binary(operator, primitive))

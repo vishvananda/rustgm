@@ -208,6 +208,7 @@ fn eligibility_counted(
             operators += 1;
         }
         let message = match value.kind {
+            Rvalue::Await { .. } => Some("await is not permitted during constant evaluation"),
             Rvalue::Assembly { .. } | Rvalue::AssemblyOutput { .. } => {
                 Some("inline assembly is not permitted during constant evaluation")
             }

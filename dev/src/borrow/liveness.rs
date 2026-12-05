@@ -250,6 +250,7 @@ impl<'a> Flow<'a> {
                 }
             }
             Rvalue::AssemblyOutput { effect: value, .. }
+            | Rvalue::Await { future: value, .. }
             | Rvalue::Reify(value)
             | Rvalue::Union { value, .. }
             | Rvalue::Constrain(value)

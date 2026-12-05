@@ -1,0 +1,76 @@
+//! The actual await operand and result reach the deferred ownership proof.
+use super::{Result, checks, source};
+use rustgm::{
+    body::ir::{Action, Owner, Rvalue, ValueId},
+    expand::config::Config,
+    resolve::load::{InputFile, Sources},
+    support::source::SourceFile,
+    types::{Primitive, TypeId},
+};
+use std::path::Path;
+
+struct AwaitFixture;
+
+impl Sources for AwaitFixture {
+    fn read(&mut self, path: &Path) -> std::result::Result<Option<InputFile>, String> {
+        if path.file_name().is_none_or(|name| name != "fixture.rs") {
+            return Ok(None);
+        }
+        let module = source::fixture("pa43/tests/spec/await-typing/fixture.rs")
+            .map_err(|error| error.to_string())?;
+        Ok(Some(InputFile {
+            identity: path.into(),
+            path: path.into(),
+            source: SourceFile::new(module.into_bytes())?,
+        }))
+    }
+}
+
+#[test]
+fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result {
+    let text = source::fixture("pa43/tests/spec/await-typing/body.rs")?;
+    let report = source::source_provider_with_sources(
+        &text,
+        "await_body",
+        &Config::default(),
+        &mut AwaitFixture,
+    )?;
+    let mut facts = rustgm::pipeline::analyze_source(&report)?.facts;
+    let (templates, inputs) = checks::prepare(&report, &mut facts)?;
+    let body = &templates
+        .bodies
+        .iter()
+        .find(|template| matches!(template.body.owner, Owner::AsyncBody { .. }))
+        .ok_or("missing deferred async body")?
+        .body;
+    let (index, future, ty) = body
+        .values
+        .iter()
+        .enumerate()
+        .find_map(|(index, value)| match value.kind {
+            Rvalue::Await { future, .. } => Some((index, future, value.ty)),
+            _ => None,
+        })
+        .ok_or("missing actual suspension value")?;
+    assert_eq!(ty, TypeId::primitive(Primitive::U16));
+    assert!((future.0 as usize) < index);
+    let Rvalue::Call { callee, .. } = body.values[future.0 as usize].kind else {
+        return Err("await lost the selected conversion call".into());
+    };
+    let Rvalue::Function(item) = body.values[callee.0 as usize].kind else {
+        return Err("await conversion is not a selected method".into());
+    };
+    assert_eq!(
+        report
+            .package
+            .names
+            .get(report.resolution.definitions[item.0 as usize].name),
+        "into_future"
+    );
+    let awaited = ValueId(u32::try_from(index)?);
+    assert!(body.statements.iter().any(|statement| {
+        matches!(statement.action, Action::Store { value, .. } if value == awaited)
+    }));
+    checks::verify(&facts, &templates, inputs)?;
+    Ok(())
+}

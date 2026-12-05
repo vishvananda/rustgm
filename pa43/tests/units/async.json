@@ -72,6 +72,35 @@
       }
     },
     {
+      "path": "tests/spec/await-typing/body.rs",
+      "source_sha256": "7dd697c82632ae8ebe941d2b4dc9643f1eb5468442fe213c6d0e0e9a7a244c22",
+      "mode": "--emit-types",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_body"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
       "path": "tests/spec/await-typing/outside.rs",
       "source_sha256": "63cd2f443c18e0139d222d1b199f46f893efb8bc0203320e07c08f57708968c6",
       "mode": "--emit-types",

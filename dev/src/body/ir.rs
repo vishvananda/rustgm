@@ -280,6 +280,11 @@ pub enum Rvalue {
         callee: ValueId,
         arguments: ValueList,
     },
+    /// Consume a converted future and produce the selected Ready output on resumption.
+    Await {
+        future: ValueId,
+        plan: crate::sema::bodies::ProtocolPlanId,
+    },
     /// A canonical language operation, with independent unsafe and const permissions.
     Intrinsic {
         intrinsic: crate::support::intrinsics::Intrinsic,

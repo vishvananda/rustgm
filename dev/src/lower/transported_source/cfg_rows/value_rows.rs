@@ -198,6 +198,7 @@ fn item(
 ) -> Result<s::ValueKind, &'static str> {
     match value.kind {
         ir::Rvalue::Unit => Ok(s::ValueKind::Unit),
+        ir::Rvalue::Await { .. } => Err("await requires generated future body transport"),
         ir::Rvalue::Aggregate {
             variant: Some(variant),
             fields,

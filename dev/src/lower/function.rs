@@ -745,6 +745,7 @@ impl Lower<'_, '_, '_> {
                 return self.union(value.ty, field, operand);
             }
             Rvalue::Repeat { value: operand, .. } => return self.repeat(value.ty, operand),
+            Rvalue::Await { .. } => return Err("await requires a generated suspension entry"),
             Rvalue::Function(definition) => {
                 if !matches!(self.context.types.kind(value.ty), Some(Kind::FunctionItem { item, .. }) if item.0 == definition.0)
                 {

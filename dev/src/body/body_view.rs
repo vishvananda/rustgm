@@ -370,6 +370,7 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             value_list(body, fields, out)
         }
         Rvalue::Repeat { value, .. } => write!(out, "repeat v{}", value.0),
+        Rvalue::Await { future, plan } => write!(out, "await v{} plan={}", future.0, plan.index()),
         Rvalue::AssemblyOutput { effect, operand } => {
             write!(out, "assembly-output v{} operand={operand}", effect.0)
         }
