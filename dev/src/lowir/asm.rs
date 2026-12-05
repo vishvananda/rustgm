@@ -260,11 +260,27 @@ impl FixedRegister {
         }
     }
 }
+/// The physical register groups available to a checked operand.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Registers {
+    Default,
+    Fixed(FixedRegister),
+    Zmm,
+}
+impl Registers {
+    fn accepts(self, kind: Kind) -> bool {
+        match self {
+            Self::Default => true,
+            Self::Fixed(register) => register.accepts(kind),
+            Self::Zmm => kind.is_vector(),
+        }
+    }
+}
 /// One register operand and its positions in the invocation argument list.
 #[derive(Clone, Copy, Debug)]
 pub struct Binding {
     pub kind: Kind,
-    fixed: Option<FixedRegister>,
+    registers: Registers,
     pub input: Option<u32>,
     pub output: Option<u32>,
     pub late: bool,
@@ -291,9 +307,10 @@ impl Binding {
     /// The singleton fixed register or the kind's selectable register groups.
     #[must_use]
     pub fn registers(self) -> &'static [&'static str] {
-        match self.fixed {
-            Some(register) => register.registers(),
-            None => self.kind.registers(),
+        match self.registers {
+            Registers::Default => self.kind.registers(),
+            Registers::Fixed(register) => register.registers(),
+            Registers::Zmm => &VECTOR_REGISTERS,
         }
     }
     /// Backend operand read/write bits.
@@ -488,12 +505,15 @@ impl<'a> Draft<'a> {
         } else {
             Output::None
         };
-        self.bind(kind, fixed.map(FixedRegister::General), input, output, late)
+        let registers = fixed.map_or(Registers::Default, |register| {
+            Registers::Fixed(FixedRegister::General(register))
+        });
+        self.bind(kind, registers, input, output, late)
     }
     pub(crate) fn bind(
         &mut self,
         kind: Kind,
-        fixed: Option<FixedRegister>,
+        registers: Registers,
         input: bool,
         output: Output,
         late: bool,
@@ -512,7 +532,7 @@ impl<'a> Draft<'a> {
             || matches!(kind, Kind::Abcd(ty) if !matches!(ty, Type::Ptr | Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
             || matches!(kind, Kind::VectorScalar(ty) if !matches!(ty, Type::I32 | Type::U32 | Type::I64 | Type::F32 | Type::F64))
             || matches!(kind, Kind::Mask(ty) if !matches!(ty, Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
-            || fixed.is_some_and(|register| !register.accepts(kind))
+            || !registers.accepts(kind)
         {
             return Err("unsupported LowIR assembly register type");
         }
@@ -528,7 +548,7 @@ impl<'a> Draft<'a> {
         let output = (output == Output::Snapshot).then(&mut next).transpose()?;
         self.assemblies.operands.push(Binding {
             kind,
-            fixed,
+            registers,
             input,
             output,
             late,

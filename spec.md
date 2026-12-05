@@ -6794,6 +6794,7 @@ pointer. It takes no modifier. Vector lane widths count `f16` lanes, as rustc's
 `VecF16` types do. `xmm16` and `ymm16` through `xmm31` and `ymm31` select
 the same physical registers and class as `zmm16` through `zmm31`. `k0` is
 clobber-only. Fixed vector and mask operands are part of the native profile.
+The generic `zmm_reg` register class can allocate all 32 vector registers.
 Version fourteen carries the supported generic AVX-512 vector and mask
 operands. See the [PA42 controls](pa42/tests/spec/asm-native/README.md).
 

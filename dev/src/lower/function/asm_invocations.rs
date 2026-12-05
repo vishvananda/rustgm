@@ -7,7 +7,7 @@ use crate::{
     body::assembly::{self, OperandClass, Piece, Template},
     lower::context::Representation,
     lowir::{
-        asm::{self as lowir, Draft, FixedRegister, Gpr, Kind, Memory, Output, Wide},
+        asm::{self as lowir, Draft, FixedRegister, Gpr, Kind, Memory, Output, Registers, Wide},
         program::{MemorySpan, Operand, Value},
         vocabulary::{Convert, Type},
     },
@@ -45,7 +45,7 @@ impl Lower<'_, '_, '_> {
             |operand| {
                 let ordinal =
                     u32::try_from(bindings.len()).map_err(|_| "too many assembly operands")?;
-                let (kind, fixed) = self.assembly_operand(id, ordinal, operand)?;
+                let (kind, registers) = self.assembly_operand(id, ordinal, operand)?;
                 let output = if operand.discarded_output {
                     Output::Discard
                 } else if operand.output.is_some() {
@@ -58,7 +58,7 @@ impl Lower<'_, '_, '_> {
                         operand.class,
                         OperandClass::StaticSymbol(_) | OperandClass::Label
                     );
-                bindings.push((kind, fixed, input, output, operand.late));
+                bindings.push((kind, registers, input, output, operand.late));
                 Ok(())
             },
         )?;
@@ -71,8 +71,8 @@ impl Lower<'_, '_, '_> {
             .get(instruction.operands.start as usize..instruction.operands.end as usize)
             .ok_or("assembly operand range is invalid")?;
         let mut draft = self.context.output.assembly()?;
-        for (kind, fixed, input, output, late) in bindings {
-            draft.bind(kind, fixed, input, output, late)?;
+        for (kind, registers, input, output, late) in bindings {
+            draft.bind(kind, registers, input, output, late)?;
         }
         let mut options = instruction.options;
         let selector = if operands
@@ -84,7 +84,13 @@ impl Lower<'_, '_, '_> {
             let slot = self.builder.slot(Type::U32)?;
             let pointer = self.builder.address(Operand::Slot(slot))?;
             self.arguments.push(pointer);
-            draft.bind(Kind::ExitTag, None, false, Output::Snapshot, true)?;
+            draft.bind(
+                Kind::ExitTag,
+                Registers::Default,
+                false,
+                Output::Snapshot,
+                true,
+            )?;
             Some(pointer)
         } else {
             None
@@ -121,11 +127,11 @@ impl Lower<'_, '_, '_> {
         id: u32,
         ordinal: u32,
         operand: &assembly::Operand,
-    ) -> Result<(Kind, Option<FixedRegister>), &'static str> {
+    ) -> Result<(Kind, Registers), &'static str> {
         let register = match operand.class {
             OperandClass::Immediate => {
                 self.assembly_immediate(operand)?;
-                return Ok((Kind::Immediate, None));
+                return Ok((Kind::Immediate, Registers::Default));
             }
             OperandClass::FunctionSymbol => {
                 let id = operand
@@ -139,7 +145,7 @@ impl Lower<'_, '_, '_> {
                     ty: Type::Ptr,
                     operand: Operand::Symbol(symbol),
                 });
-                return Ok((Kind::Symbol, None));
+                return Ok((Kind::Symbol, Registers::Default));
             }
             OperandClass::StaticSymbol(id) => {
                 let global = self.context.static_data(id)?;
@@ -147,7 +153,7 @@ impl Lower<'_, '_, '_> {
                     ty: Type::Ptr,
                     operand: Operand::Global(global),
                 });
-                return Ok((Kind::Symbol, None));
+                return Ok((Kind::Symbol, Registers::Default));
             }
             OperandClass::Label => {
                 let tag = ordinal
@@ -155,20 +161,21 @@ impl Lower<'_, '_, '_> {
                     .ok_or("assembly label tag exhausted")?;
                 self.arguments
                     .push(self.builder.integer(Type::I32, u128::from(tag))?);
-                return Ok((Kind::Label, None));
+                return Ok((Kind::Label, Registers::Default));
             }
             OperandClass::Register(register) => register,
         };
-        let fixed = match register.physical() {
+        let registers = match register.physical() {
             Some(PhysicalRegister::General(base)) => {
-                Some(FixedRegister::General(Gpr::from_base(base)?))
+                Registers::Fixed(FixedRegister::General(Gpr::from_base(base)?))
             }
-            Some(PhysicalRegister::Vector(base)) => Some(FixedRegister::Vector(base)),
-            Some(PhysicalRegister::Mask(number)) => Some(FixedRegister::Mask(number)),
-            None => None,
+            Some(PhysicalRegister::Vector(base)) => Registers::Fixed(FixedRegister::Vector(base)),
+            Some(PhysicalRegister::Mask(number)) => Registers::Fixed(FixedRegister::Mask(number)),
+            None if register == Register::Zmm => Registers::Zmm,
+            None => Registers::Default,
         };
         let Some(ty) = operand.ty else {
-            return Ok((discarded_kind(register)?, fixed));
+            return Ok((discarded_kind(register)?, registers));
         };
         let kind = self.assembly_kind(register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
@@ -194,7 +201,7 @@ impl Lower<'_, '_, '_> {
                 .get_or_insert_with(Default::default)
                 .insert((id, ordinal), pointer);
         }
-        Ok((kind, fixed))
+        Ok((kind, registers))
     }
     fn assembly_input(
         &mut self,
@@ -418,7 +425,7 @@ fn abi_clobbers(
             let register = FixedRegister::General(Gpr::from_base(base)?);
             draft.bind(
                 Kind::Integer(Type::I64),
-                Some(register),
+                Registers::Fixed(register),
                 false,
                 Output::Discard,
                 true,
@@ -431,7 +438,7 @@ fn abi_clobbers(
         if vector & (1 << number) == 0 {
             draft.bind(
                 Kind::Vector,
-                Some(FixedRegister::Vector(number)),
+                Registers::Fixed(FixedRegister::Vector(number)),
                 false,
                 Output::Discard,
                 true,
@@ -442,7 +449,7 @@ fn abi_clobbers(
         if masks & (1 << number) == 0 {
             draft.bind(
                 Kind::Mask(Type::U16),
-                Some(FixedRegister::Mask(number)),
+                Registers::Fixed(FixedRegister::Mask(number)),
                 false,
                 Output::Discard,
                 true,

@@ -20,7 +20,7 @@ ASSEMBLY_CASES = (
 )
 
 
-def assemble_provider(check, fixture, contract):
+def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
     features = ", ".join(contract.get("features", ()))
     attributes = "".join(f"#![{attribute}]\n" for attribute in contract.get("attributes", ()))
     source = check.folder / "provider.rs"
@@ -28,7 +28,7 @@ def assemble_provider(check, fixture, contract):
     features = f"#![feature({features})]\n" if features else ""
     parts = [f"{features}{attributes}".encode(),
              source_prefix(contract.get("foundation", FOUNDATION), boundary)]
-    tail = (fixture / "provider.rs").read_bytes()
+    tail = (fixture / input_name).read_bytes()
     for fragment in contract.get("originals", ()):
         text = (ROOT / fragment["path"]).read_bytes()[fragment["start"]:fragment["end"]]
         if sha256(text).hexdigest() != fragment["sha256"]:

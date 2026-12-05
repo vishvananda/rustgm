@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 import backend
-from check_source_artifact_clients import check_instructions
+from check_source_artifact_clients import assemble_provider, check_instructions
 from check_source_nominal_transport import ROOT, RUSTGM, source_prefix
 from crate_qualification import Check
 
@@ -38,6 +38,33 @@ def diagnostics(check, args, contract):
         ], 1, (case["rustgm_diagnostic"],), timeout=30)
 
 
+def rustc_object(check, args, contract, source, cfg):
+    oracle = check.folder / "rustc.o"
+    check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib", *cfg,
+                        "--target", contract["target"], "--cap-lints=allow", "-Cpanic=abort",
+                        "--emit=obj", "-o", oracle, source],
+              timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+    return oracle
+
+
+def rustgm_lowir(check, source, cfg):
+    lowir = check.folder / "control.lowir"
+    check.run("rustgm", [check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
+                         "--crate-name", "control", "--crate-disambiguator", "asm_native",
+                         "-o", lowir, source], timeout=30)
+    return lowir
+
+
+def object_control(check, args, contract):
+    source = assemble_provider(check, SPEC, contract, input_name=contract["input"])
+    oracle = rustc_object(check, args, contract, source, ())
+    lowir = rustgm_lowir(check, source, ())
+    candidate = check.folder / "rustgm.o"
+    backend.emit_object(lowir, candidate, backend.load_tools(("cppgm",)))
+    for obj in (oracle, candidate):
+        check_instructions(check, obj, contract["required_instructions"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
@@ -47,7 +74,7 @@ def main():
                                            "register-control", "label-control", "unwind-control",
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
-                                           "custom-abi-errors"),
+                                           "custom-abi-errors", "fp16-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
@@ -55,6 +82,10 @@ def main():
     if "diagnostics" in contract:
         diagnostics(check, args, contract)
         print(f"PASS: {args.case} distinguishes Rust errors from backend limits")
+        return
+    if contract.get("object_only"):
+        object_control(check, args, contract)
+        print(f"PASS: {args.case} emits the required instructions with both compilers")
         return
     _, body, entry, *modules = contract["inputs"]
     for module in modules:
@@ -64,17 +95,10 @@ def main():
     source.write_bytes(source_bytes(contract, body, contract.get("features", [])))
     cfg = [part for option in contract.get("cfg", []) for part in ("--cfg", option)]
     observer_flags = contract.get("observer_flags", [])
-    oracle = check.folder / "rustc.o"
-    check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib", *cfg,
-                        "--target", contract["target"], "--cap-lints=allow", "-Cpanic=abort",
-                        "--emit=obj", "-o", oracle, source],
-              timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+    oracle = rustc_object(check, args, contract, source, cfg)
     independent = check.folder / "pinned"
     check.run("rustc-link", ["cc", "-DORACLE_MAIN", *observer_flags, "-o", independent, SPEC / entry, oracle], timeout=15)
-    lowir = check.folder / "control.lowir"
-    check.run("rustgm", [check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
-                         "--crate-name", "control", "--crate-disambiguator", "asm_native",
-                         "-o", lowir, source], timeout=30)
+    lowir = rustgm_lowir(check, source, cfg)
     text = lowir.read_text()
     if any(part not in text for part in contract["required_lowir"]):
         raise ValueError("the native assembly control lost a retained LowIR effect")

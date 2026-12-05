@@ -1,0 +1,59 @@
+{
+  "inputs": [
+    "native.rs",
+    "fp16-control.rs",
+    "../../upstream/rust/x86_macros.rs",
+    "../../upstream/rust/avx512fp16.rs"
+  ],
+  "foundation": "pa42/tests/spec/asm-native/native.rs",
+  "input": "fp16-control.rs",
+  "prefix_marker": "#[repr(simd)]",
+  "target": "x86_64-unknown-linux-gnu",
+  "object_only": true,
+  "features": [
+    "f16",
+    "auto_traits"
+  ],
+  "originals": [
+    {
+      "path": "pa42/tests/upstream/rust/x86_macros.rs",
+      "start": 2674,
+      "end": 2793,
+      "sha256": "1bcc8b8f2a79392d4b87a7f0d6135cd397bbc47451e620c3f800250f70f295a0",
+      "marker": "// ORIGINAL_vpl"
+    },
+    {
+      "path": "pa42/tests/upstream/rust/x86_macros.rs",
+      "start": 2939,
+      "end": 3080,
+      "sha256": "8f45a17ef55179f0c03ecc8173fea11ebe582be41f5fd10baa5ea1fc81623e89",
+      "marker": "// ORIGINAL_vps"
+    },
+    {
+      "path": "pa42/tests/upstream/rust/avx512fp16.rs",
+      "start": 46122,
+      "end": 46564,
+      "sha256": "54750d378f233b68e01b91359f87aecd3ff79b20e021c429596dde4d3c1216e1",
+      "marker": "// ORIGINAL__mm_mask_load_sh"
+    },
+    {
+      "path": "pa42/tests/upstream/rust/avx512fp16.rs",
+      "start": 46899,
+      "end": 47334,
+      "sha256": "0441a6447c2eb13d907d9ee642b285c4c02545de8b85fd290f935e83135e1a57",
+      "marker": "// ORIGINAL__mm_maskz_load_sh"
+    },
+    {
+      "path": "pa42/tests/upstream/rust/avx512fp16.rs",
+      "start": 54038,
+      "end": 54422,
+      "sha256": "325bbc0194865244b72ec59ac23d058e2d20b84772c44ff2b1e8c754202fd08e",
+      "marker": "// ORIGINAL__mm_mask_store_sh"
+    }
+  ],
+  "required_instructions": [
+    "\\bvmovsh\\s+xmm\\d+\\{k\\d+\\}",
+    "\\bvmovsh\\s+xmm\\d+\\{k\\d+\\}\\{z\\}",
+    "\\bvmovdqu16\\b"
+  ]
+}

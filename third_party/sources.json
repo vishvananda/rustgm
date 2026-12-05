@@ -1317,6 +1317,24 @@
       "adaptation": "none; complete original module used by asm-native/custom-stack-control.json",
       "oracle": "source-fragment",
       "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/stdarch/crates/core_arch/src/x86/avx512fp16.rs",
+      "destination": "pa42/tests/upstream/rust/avx512fp16.rs",
+      "sha256": "52c4ac09a450232c95add80327ecd8747448eb3d5e245adcab02501feebc9f51",
+      "adaptation": "none; selected functions or macros inserted byte for byte by asm-native/fp16-control.json",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/stdarch/crates/core_arch/src/x86/macros.rs",
+      "destination": "pa42/tests/upstream/rust/x86_macros.rs",
+      "sha256": "6dcbb17e71adbd31fce60f1838aa0f3cef392c359c2601d96b1986075bf89d8e",
+      "adaptation": "none; selected functions or macros inserted byte for byte by asm-native/fp16-control.json",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
     }
   ]
 }

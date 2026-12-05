@@ -150,9 +150,16 @@ checks the selected aliases and the scalar SSE instruction.
 `vector-alias-control.json` additionally binds scalar inputs and outputs
 to `xmm3` and `ymm5` and observes exact floating-point bits in a general
 register. It inspects the object code for an upper vector register and a
-pair of fixed mask registers. The observer calls only the SSE and AVX
-functions. `vector-alias-errors.json` checks conflicting upper vector
+pair of fixed mask registers. A separate `zmm_reg` result reserves the 16
+lower aliases and checks that allocation can use the upper registers.
+The observer calls only the SSE and AVX functions.
+`vector-alias-errors.json` checks conflicting upper vector
 aliases and the clobber-only rule for `k0` against pinned Rust.
+
+`fp16-control.json` uses three byte-exact stdarch functions and their
+selected x86 template macros. Both objects must contain the masked and
+zero-masked `vmovsh` loads and the `vmovdqu16` store. The fixture qualifies
+instruction selection through object inspection.
 
 ## Local assembly labels
 

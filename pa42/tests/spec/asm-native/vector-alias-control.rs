@@ -1,5 +1,8 @@
 use crate::arch::asm;
 
+#[lang = "freeze"]
+pub unsafe auto trait Freeze {}
+
 #[lang = "drop_glue"]
 pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
 where
@@ -48,6 +51,40 @@ pub unsafe extern "C" fn rg_ymm_alias(mut value: f32) -> f32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rg_high_alias() {
     unsafe { asm!("vpxord zmm16, zmm16, zmm16", out("xmm16") _, options(nomem, nostack)); }
+}
+
+#[repr(simd)]
+pub struct Wide([f32; 16]);
+
+impl<T: Copy, const N: usize> Clone for [T; N] {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T: Copy, const N: usize> Copy for [T; N] {}
+impl Clone for Wide {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl Copy for Wide {}
+
+#[target_feature(enable = "avx512f")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_upper_vector_class(destination: *mut Wide) {
+    let output: Wide;
+    unsafe {
+        asm!(
+            "vpxorq {value}, {value}, {value}",
+            value = out(zmm_reg) output,
+            out("xmm0") _, out("xmm1") _, out("xmm2") _, out("xmm3") _,
+            out("xmm4") _, out("xmm5") _, out("xmm6") _, out("xmm7") _,
+            out("xmm8") _, out("xmm9") _, out("xmm10") _, out("xmm11") _,
+            out("xmm12") _, out("xmm13") _, out("xmm14") _, out("xmm15") _,
+            options(nomem, nostack, preserves_flags),
+        );
+        *destination = output;
+    }
 }
 
 #[target_feature(enable = "avx512f")]
