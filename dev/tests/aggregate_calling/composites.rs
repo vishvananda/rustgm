@@ -16,7 +16,6 @@ const ACCEPTED: &[&str] = &[
     "zero-array-field",
 ];
 const REJECTED: &[&str] = &[
-    "packed-inner",
     "rust-layout-inner",
     "union-inner",
     "wrong-nominal",
@@ -33,6 +32,7 @@ fn composite_source_contracts_and_unsupported_profiles_are_distinct()
 -> Result<(), Box<dyn std::error::Error>> {
     for (&name, accepted) in ACCEPTED
         .iter()
+        .chain(&["packed-inner"])
         .map(|name| (name, true))
         .chain(REJECTED.iter().map(|name| (name, false)))
     {

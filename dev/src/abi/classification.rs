@@ -237,10 +237,12 @@ impl Plans {
         }
         if definition.kind != types::aggregate::Kind::Struct
             || definition.repr.representation != Representation::C
-            || definition.repr.packed.is_some()
             || layout.size == 0
         {
             return Err("C aggregate ABI profile requires a nonempty aligned repr(C) struct");
+        }
+        if definition.repr.packed.is_some() {
+            return self.composite(types, definitions, layouts, head, layout);
         }
         self.repr_c_struct(types, definitions, layouts, head, layout)
     }

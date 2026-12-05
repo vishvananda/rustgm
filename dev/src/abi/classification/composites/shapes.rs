@@ -81,7 +81,6 @@ impl Query<'_> {
             } else {
                 if definition.kind != crate::types::aggregate::Kind::Struct
                     || definition.repr.representation != Representation::C
-                    || definition.repr.packed.is_some()
                     || layout.size == 0
                 {
                     return Err("C aggregate ABI profile requires nonempty aligned repr(C) fields");
@@ -93,6 +92,7 @@ impl Query<'_> {
         };
         Ok(Node {
             bytes: layout.size,
+            align: layout.align,
             kind,
         })
     }
@@ -198,12 +198,6 @@ impl Query<'_> {
             .layouts
             .get(ty)
             .ok_or("missing nested C field layout")?;
-        if !child.align.is_power_of_two()
-            || !parent.align.is_multiple_of(child.align)
-            || !offset.is_multiple_of(u64::from(child.align))
-        {
-            return Err("C aggregate ABI field is not naturally aligned");
-        }
         if offset
             .checked_add(child.size)
             .is_none_or(|end| end > parent.size)

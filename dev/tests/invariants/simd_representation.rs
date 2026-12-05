@@ -209,7 +209,7 @@ fn c_vectors_use_sseup_and_large_nested_vectors_cannot_hide_in_memory() -> TestR
     };
     assert!(
         crate::lowir::boundary::Object { span, classes }
-            .validate(false)
+            .validate()
             .is_err()
     );
     Ok(())

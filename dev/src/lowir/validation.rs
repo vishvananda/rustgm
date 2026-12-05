@@ -257,7 +257,7 @@ fn variadic_argument_type(
                 .get(span.0 as usize)
                 .ok_or("missing variadic object span")?;
             let object = boundary::Object { span, classes };
-            object.validate(false)?;
+            object.validate()?;
             Ok(boundary::Type::Object(object))
         }
         BoundaryArgument::Object { .. } => {

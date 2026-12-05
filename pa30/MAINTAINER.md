@@ -31,6 +31,12 @@ when it coincides with a generated arithmetic helper or initializer storage.
 The generated name stays distinct even when the source reserves its first
 fallback spelling.
 
+Three additional draft cases cover packed C records. Fields at naturally
+aligned offsets retain their register classes. Unaligned fields put the record
+in the SysV MEMORY class for arguments and results, including small records.
+The C observer calls in both directions and places the same packed field at
+aligned and unaligned offsets.
+
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa30` rewrites it when a

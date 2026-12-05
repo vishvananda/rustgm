@@ -9,7 +9,10 @@
     "tests/spec/linkage/export-first.rs",
     "tests/spec/statics/generated-collision.rs",
     "tests/spec/statics/generated-import-collision.rs",
-    "tests/spec/linkage/generated-fallback.rs"
+    "tests/spec/linkage/generated-fallback.rs",
+    "tests/spec/aggregate-abi/packed.rs",
+    "tests/spec/aggregate-abi/composites/packed-inner.rs",
+    "tests/spec/aggregate-abi/packed-observe.rs"
   ],
   "cases": [
     {
@@ -123,6 +126,44 @@
         "providers": [
           "tests/spec/linkage/fallback-observe.c"
         ]
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/packed.rs",
+      "source_sha256": "187fd6e626b2f83333b54531a7b717b7fa7f3bb512d4a1576105fdc5abf9c5c6",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": ["pa30.c-aggregate-abi"],
+      "work_units": ["ffi-closure"],
+      "rustc": {"kind": "program", "status": 0},
+      "native": {"kind": "execute", "outcome": "pass"}
+    },
+    {
+      "path": "tests/spec/aggregate-abi/composites/packed-inner.rs",
+      "source_sha256": "bfae2f397864cda610114b6946fe5f51bd64c00c371c707c21f6de14fca51c6e",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": ["pa30.c-aggregate-abi"],
+      "work_units": ["ffi-closure"],
+      "rustc": {"kind": "program", "status": 0},
+      "native": {"kind": "execute", "outcome": "pass"}
+    },
+    {
+      "path": "tests/spec/aggregate-abi/packed-observe.rs",
+      "source_sha256": "5e0806f09633c16e7d8f2b2f0b34282734ac2337576018c8ecb43f9492bc12c9",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": ["pa30.c-aggregate-abi"],
+      "work_units": ["ffi-closure"],
+      "rustc": {"kind": "program", "status": 0},
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "14 3 25 4 4294967306 201 37 301 401 51\n114 13 125 14 8589934602 1201 137 1301 1401 151\n",
+        "providers": ["tests/spec/aggregate-abi/packed-observe.c"]
       }
     }
   ]
