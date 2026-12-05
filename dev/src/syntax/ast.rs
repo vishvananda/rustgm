@@ -164,7 +164,7 @@ pub enum Kind {
         modifier: u8,
     },
     AssemblyOptions(u16),
-    AssemblyOrigin(u32),
+    AssemblyOrigin(u32, u16),
     AssemblyRegister {
         explicit: bool,
         value: NodeId,

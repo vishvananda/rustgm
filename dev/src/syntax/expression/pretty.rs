@@ -403,7 +403,7 @@ impl<'a> Writer<'a> {
             | Kind::AssemblyTemplate { .. }
             | Kind::AssemblyOperand { .. }
             | Kind::AssemblyRegister { .. }
-            | Kind::AssemblyOrigin(_)
+            | Kind::AssemblyOrigin(..)
             | Kind::AssemblyOptions(_)
             | Kind::AssemblyPlaceholder { .. }
             | Kind::LibraryValue { .. } => self.declaration_syntax(view, node),

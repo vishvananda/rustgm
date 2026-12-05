@@ -156,10 +156,6 @@ fn pinned_roles_keep_exact_kind_owner_and_closed_execution_availability() -> Tes
 fn unavailable_alias_and_kind_opponents_stop_before_execution_work() -> TestResult {
     for (name, message) in [
         (
-            "unavailable-naked-asm-alias.rs",
-            "builtin bang macro execution is not implemented",
-        ),
-        (
             "unavailable-attribute-alias.rs",
             "builtin attribute execution is not implemented",
         ),
@@ -229,6 +225,25 @@ fn unknown_claims_forms_and_provider_opponents_do_not_change_ordinary_derives() 
     crate::pipeline::analyze_source(&report)?;
     real_frames_cannot_borrow_unavailable_role_headers()?;
     Ok(())
+}
+
+#[test]
+fn naked_alias_expands_as_its_declared_builtin() -> TestResult {
+    with_engine(
+        &fixture("unavailable-naked-asm-alias.rs")?,
+        true,
+        |engine| {
+            engine.run()?;
+            let [invocation] = engine.invocations.as_slice() else {
+                return Err("expected one naked assembly invocation".into());
+            };
+            assert!(matches!(
+                engine.definitions[invocation.definition].body,
+                Body::Builtin(Builtin::NakedAsm)
+            ));
+            Ok(())
+        },
+    )
 }
 
 #[test]

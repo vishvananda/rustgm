@@ -163,3 +163,12 @@ between `may_unwind` and label operands. The valid source retains an
 exceptional successor for scope cleanup. Native lowering reports the
 pinned CPPGM backend's lack of support for unwinding inline assembly
 separately from either Rust validity error.
+
+## Naked function entries
+
+`naked-control.json` selects the naked functions from the module fixture.
+One entry uses a constant in a SysV argument calculation and returns from
+its assembly body. A second entry tail-jumps to a Rust function named by
+`sym`. The C observer calls both raw entries and a Rust wrapper. The
+in-process driver uses its existing CPPGM text fallback for
+assembly-defined entries.

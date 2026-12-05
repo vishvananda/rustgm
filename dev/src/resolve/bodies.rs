@@ -114,7 +114,7 @@ impl Resolver<'_> {
             }
             Kind::AssemblyTemplate { .. }
             | Kind::AssemblyRegister { .. }
-            | Kind::AssemblyOrigin(_)
+            | Kind::AssemblyOrigin(..)
             | Kind::AssemblyOptions(_)
             | Kind::AssemblyPlaceholder { .. }
             | Kind::Macro { .. }

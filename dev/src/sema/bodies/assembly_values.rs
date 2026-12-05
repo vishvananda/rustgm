@@ -6,14 +6,28 @@ use crate::{
     types::{Primitive, aggregate::SimdShape},
 };
 const INCOMPATIBLE: &str = "assembly operand type is incompatible with register class";
+#[derive(Default)]
+pub(crate) struct Facts {
+    pub(crate) contexts: crate::support::hash::HashMap<
+        crate::resolve::unit::NodeKey,
+        crate::support::crates::generics::source::CallSafety,
+    >,
+    pub(super) naked: crate::support::hash::HashSet<crate::resolve::unit::NodeKey>,
+}
+
 impl Checker<'_> {
     pub(super) fn enter_assembly(
         &mut self,
         node: NodeId,
         args: crate::syntax::ast::List,
     ) -> Result<(), Error> {
-        self.require_unsafe(node, "inline assembly requires an unsafe context")?;
-        self.retain_assembly_context(node)?;
+        let ast = &self.report.package.unit(self.state.file).configured.ast;
+        if assembly::origin_options(ast, args) == assembly::NAKED {
+            self.require_naked_owner(node)?;
+        } else {
+            self.require_unsafe(node, "inline assembly requires an unsafe context")?;
+            self.retain_assembly_context(node)?;
+        }
         if !self.state.in_function
             || self
                 .state
@@ -108,7 +122,7 @@ impl Checker<'_> {
         self.state.checks.push(node);
         let ast = &self.report.package.unit(self.state.file).configured.ast;
         let rows = ast.list(args);
-        let noreturn = rows.iter().any(|&arg| {
+        let noreturn = assembly::origin_options(ast, args) == assembly::NAKED || rows.iter().any(|&arg| {
             matches!(ast.node(arg).kind, Kind::AssemblyOptions(bits) if bits & assembly::NORETURN != 0)
         });
         let rejoins = rows.iter().any(|&arg| {

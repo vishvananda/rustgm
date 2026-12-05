@@ -55,7 +55,8 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
     globals(program, out)?;
     templates(program, out)?;
     for (index, symbol) in program.symbols.iter().enumerate() {
-        if symbol.body.is_none() {
+        let naked = symbol.body.as_ref().is_some_and(|body| body.naked);
+        if symbol.body.is_none() || naked {
             write!(out, "declare ")?;
         }
         write!(out, "function @{}(", symbol.name)?;
@@ -82,7 +83,11 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
             write!(out, " [return=noreturn]")?;
         }
         if let Some(function) = &symbol.body {
-            writeln!(out, " {{")?;
+            if naked {
+                writeln!(out, "\nassembly_function @{} {{", symbol.name)?;
+            } else {
+                writeln!(out, " {{")?;
+            }
             function_body(program, symbol.signature, function, out)?;
             writeln!(out, "}}")?;
         } else {

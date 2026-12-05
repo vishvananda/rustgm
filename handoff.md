@@ -94,9 +94,12 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `may_unwind` requires the `asm_unwind` feature and excludes label operands.
   The checked body keeps its exceptional edge. CPPGM v0.13.1 refuses this
   operation, so native lowering reports a backend capability error.
+  Local naked functions select the backend's assembly-defined entry form.
+  The native C observer checks direct and ordinary Rust calls, a constant
+  operand, and a symbol tail jump.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms, further operand and register forms,
-  and global and naked assembly. PA42 grading is
+  and module-scope assembly. PA42 grading is
   still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)

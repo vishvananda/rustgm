@@ -43,7 +43,8 @@ def main():
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
-                                           "register-control", "label-control", "unwind-control"),
+                                           "register-control", "label-control", "unwind-control",
+                                           "naked-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
@@ -55,15 +56,17 @@ def main():
     _, body, entry = contract["inputs"]
     source = check.folder / "control.rs"
     source.write_bytes(source_bytes(contract, body, contract.get("features", [])))
+    cfg = [part for option in contract.get("cfg", []) for part in ("--cfg", option)]
+    observer_flags = contract.get("observer_flags", [])
     oracle = check.folder / "rustc.o"
-    check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
+    check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib", *cfg,
                         "--target", contract["target"], "--cap-lints=allow", "-Cpanic=abort",
                         "--emit=obj", "-o", oracle, source],
               timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
     independent = check.folder / "pinned"
-    check.run("rustc-link", ["cc", "-DORACLE_MAIN", "-o", independent, SPEC / entry, oracle], timeout=15)
+    check.run("rustc-link", ["cc", "-DORACLE_MAIN", *observer_flags, "-o", independent, SPEC / entry, oracle], timeout=15)
     lowir = check.folder / "control.lowir"
-    check.run("rustgm", [check.app, *RUSTGM, "--source-core", "control@asm_native",
+    check.run("rustgm", [check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
                          "--crate-name", "control", "--crate-disambiguator", "asm_native",
                          "-o", lowir, source], timeout=30)
     text = lowir.read_text()
@@ -80,7 +83,7 @@ def main():
     objects = []
     if contract.get("observer"):
         observer = check.folder / "observer.o"
-        check.run("observer", ["cc", "-c", SPEC / entry, "-o", observer], timeout=15)
+        check.run("observer", ["cc", "-c", *observer_flags, SPEC / entry, "-o", observer], timeout=15)
         objects.append(observer)
     backend.build_objects([lowir], candidate, native_objects=objects)
     obj = candidate.with_suffix(".unit-0.o")

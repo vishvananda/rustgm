@@ -420,7 +420,7 @@ impl Bases {
             | Kind::RestPattern
             | Kind::InferType
             | Kind::NeverType
-            | Kind::AssemblyOrigin(_)
+            | Kind::AssemblyOrigin(..)
             | Kind::AssemblyOptions(_)
             | Kind::AssemblyPlaceholder { .. } => {}
             Kind::Item(index) => *index += self.items,

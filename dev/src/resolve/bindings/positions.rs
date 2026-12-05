@@ -158,7 +158,7 @@ pub(super) fn child<L>(
         | Kind::AssemblyTemplate { .. }
         | Kind::AssemblyOperand { .. }
         | Kind::AssemblyRegister { .. }
-        | Kind::AssemblyOrigin(_)
+        | Kind::AssemblyOrigin(..)
         | Kind::AssemblyOptions(_)
         | Kind::AssemblyPlaceholder { .. }
         | Kind::LibraryValue { .. }

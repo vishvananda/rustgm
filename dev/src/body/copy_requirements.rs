@@ -348,7 +348,11 @@ fn read_types(
             .canonical_steps
             .checked_add(assembly.operands.len())
             .ok_or("source Copy assembly discovery work exhausted")?;
-        for ty in assembly.operands.iter().filter_map(|operand| operand.ty) {
+        for ty in assembly
+            .operands
+            .iter()
+            .filter_map(super::assembly::Operand::register_type)
+        {
             types.insert(ty);
             if types.len() > 1_000_000 {
                 return Err("source Copy requirement budget exceeded".into());

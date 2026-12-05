@@ -10,7 +10,7 @@ use crate::{
     },
 };
 /// Build template pieces in the existing arena; all operands remain actual parsed nodes.
-pub(crate) fn complete(unit: &mut Unit, root: NodeId) -> Result<(), LexError> {
+pub(crate) fn complete(unit: &mut Unit, root: NodeId, naked: bool) -> Result<(), LexError> {
     let Kind::InlineAssembly(args) = unit.configured.ast.node(root).kind else {
         return Err(error(0, "missing parsed assembly"));
     };
@@ -19,7 +19,7 @@ pub(crate) fn complete(unit: &mut Unit, root: NodeId) -> Result<(), LexError> {
         names,
         registers,
         options,
-    } = argument_layout(unit, &rows)?;
+    } = argument_layout(unit, &rows, naked)?;
     let mut used = vec![false; registers.len()];
     let mut implicit = 0;
     for row in rows {
@@ -92,7 +92,7 @@ struct Operands {
     registers: Vec<bool>,
     options: u16,
 }
-fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
+fn argument_layout(unit: &Unit, rows: &[NodeId], naked: bool) -> Result<Operands, LexError> {
     let mut names = HashMap::default();
     let mut registers = Vec::new();
     let mut options = 0;
@@ -120,6 +120,12 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
                 direction,
                 ..
             } => {
+                if naked && !matches!(direction, Direction::Const | Direction::Sym) {
+                    return Err(error(
+                        node.span.start,
+                        "naked assembly operands must be const or sym",
+                    ));
+                }
                 let explicit = register.is_some_and(|r| {
                     matches!(
                         unit.configured.ast.node(r).kind,
@@ -168,6 +174,12 @@ fn argument_layout(unit: &Unit, rows: &[NodeId]) -> Result<Operands, LexError> {
             }
             _ => {}
         }
+    }
+    if naked && options & !(assembly::ATT_SYNTAX | assembly::RAW) != 0 {
+        return Err(error(
+            0,
+            "naked assembly only permits att_syntax and raw options",
+        ));
     }
     check_effect_options(options, outputs, real_outputs, labels, generic_output)?;
     Ok(Operands {
@@ -316,7 +328,12 @@ impl super::Report {
         payer
             .charge(1, 0)
             .map_err(|message| Error::at(key.file, 0, message))?;
-        let (context, span) = self.assembly_context(key)?;
+        let (context, span, options) = self.assembly_context(key)?;
+        let role = if options & assembly::NAKED != 0 {
+            Builtin::NakedAsm
+        } else {
+            Builtin::Asm
+        };
         let fail = |message| Error::at(key.file, span.start, message);
         let invocation = context
             .checked_sub(1)
@@ -335,7 +352,7 @@ impl super::Report {
         let frame = view.frame(ExpansionId(context))?;
         let definition = view.definition(frame.definition)?;
         if frame.definition != invocation.definition
-            || !matches!(definition.body, Body::Builtin(Builtin::Asm))
+            || !matches!(definition.body, Body::Builtin(actual) if actual == role)
         {
             return Err(fail("assembly invocation changed its actual source role"));
         }
@@ -343,7 +360,7 @@ impl super::Report {
             &self.package,
             &self.resolution,
             frame.definition,
-            Builtin::Asm,
+            role,
         )
         .is_some()
         {
@@ -360,7 +377,7 @@ impl super::Report {
             definition.header.as_ref(),
             1,
         )?;
-        if published.builtin != Some(Builtin::Asm) {
+        if published.builtin != Some(role) {
             return Err(fail("assembly declaration has another published role"));
         }
         payer.charge(steps, bytes).map_err(fail)
@@ -368,7 +385,7 @@ impl super::Report {
     fn assembly_context(
         &self,
         key: crate::resolve::unit::NodeKey,
-    ) -> Result<(u32, crate::syntax::token_tree::Span), crate::resolve::package::Error> {
+    ) -> Result<(u32, crate::syntax::token_tree::Span, u16), crate::resolve::package::Error> {
         use crate::resolve::package::Error;
         let unit = self
             .package
@@ -395,10 +412,10 @@ impl super::Report {
             .last()
             .and_then(|n| unit.configured.ast.nodes.get(n.get() as usize))
             .ok_or_else(|| fail("assembly has no actual invocation origin"))?;
-        let Kind::AssemblyOrigin(context) = origin.kind else {
+        let Kind::AssemblyOrigin(context, options) = origin.kind else {
             return Err(fail("assembly has no actual invocation origin"));
         };
-        Ok((context, node.span))
+        Ok((context, node.span, options))
     }
 }
 

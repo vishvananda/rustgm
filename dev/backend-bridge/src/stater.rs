@@ -441,12 +441,17 @@ impl<'p> Stater<'p> {
         let program = self.program;
         let mut scratch = instructions::Scratch::default();
         for (index, symbol) in program.symbols.iter().enumerate() {
+            let naked = symbol.body.as_ref().is_some_and(|body| body.naked);
+            if naked {
+                self.forms.note("an assembly-defined function");
+            }
             let symbol_id = SymbolId(count(index)?);
             let id = self.function_symbol(symbol_id)?;
             let signature = self.boundary(symbol.signature)?;
             let declared = signature != NO_ID;
             if declared {
-                self.module.function(id, signature, symbol.body.is_some())?;
+                self.module
+                    .function(id, signature, symbol.body.is_some() && !naked)?;
                 self.module.symbol_fact(id, KEY_LINKAGE, LINKAGE_DEFAULT)?;
                 self.binding(id, symbol.native_binding())?;
                 if symbol.entry {
@@ -456,7 +461,9 @@ impl<'p> Stater<'p> {
                     self.module.symbol_fact(id, KEY_ROLE, ROLE_EH_PERSONALITY)?;
                 }
             }
-            if let Some(function) = &symbol.body {
+            if let Some(function) = &symbol.body
+                && !naked
+            {
                 let body = instructions::Owner {
                     symbol: id,
                     signature: symbol.signature,

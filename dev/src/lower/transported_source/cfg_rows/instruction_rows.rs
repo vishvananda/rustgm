@@ -163,9 +163,9 @@ pub(super) fn emit(
     for instruction in &data.instructions {
         let node = body.syntax_site(instruction.site)?;
         let safety = facts
-            .assembly_contexts
+            .assembly_facts
             .as_deref()
-            .and_then(|contexts| contexts.get(&node))
+            .and_then(|assembly| assembly.contexts.get(&node))
             .copied()
             .ok_or("source inline assembly lost its lexical unsafe context")?;
         rows.instructions.push(s::AssemblyInstruction {

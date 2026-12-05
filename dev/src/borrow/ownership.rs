@@ -180,7 +180,11 @@ pub(crate) fn analyze_body_ordered<S: BuildHasher>(
             message,
         };
         crate::body::assembly::validate(body).map_err(error)?;
-        for ty in assembly.operands.iter().filter_map(|operand| operand.ty) {
+        for ty in assembly
+            .operands
+            .iter()
+            .filter_map(crate::body::assembly::Operand::register_type)
+        {
             if !copies
                 .demand(types, definitions, derives, ty)
                 .map_err(error)?

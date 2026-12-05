@@ -45,6 +45,7 @@ mod language_hooks;
 mod lifetimes;
 mod matches;
 mod methods;
+pub(super) mod naked_assembly;
 mod nested;
 mod nominals;
 mod notifications;
@@ -867,6 +868,7 @@ impl Checker<'_> {
                 "function body is required",
             ));
         };
+        self.validate_naked_function(function, body)?;
         self.prepare_file(body.file);
         self.state.body = body;
         self.facts.body_regions.activate(body);

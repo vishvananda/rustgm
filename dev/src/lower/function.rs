@@ -174,6 +174,11 @@ pub(super) fn lower<'b>(
     plan: Option<&'b crate::borrow::destruction::Plan>,
     native: crate::lowir::program::SignatureId,
 ) -> Result<Function, Error> {
+    let naked = body.assembly.as_deref().is_some_and(|data| {
+        data.instructions
+            .iter()
+            .any(|row| row.options & crate::syntax::assembly::NAKED != 0)
+    });
     let vararg = crate::body::vararg::Start::prepare(context.constants, context.types, body)
         .map_err(|message| Error {
             node: Some(body.source.into()),
@@ -189,6 +194,7 @@ pub(super) fn lower<'b>(
             })?;
     }
     let cleanup = plan
+        .filter(|_| !naked)
         .map(|p| cleanup::Pending::new(body, p).map(Box::new))
         .transpose()
         .map_err(|message| Error {
@@ -242,7 +248,7 @@ pub(super) fn lower<'b>(
         arguments: scratch.arguments,
         order: scratch.order,
     };
-    lower.run().map_err(|message| Error {
+    lower.run(naked).map_err(|message| Error {
         node: Some(body.diagnostic_site(lower.source)),
         message,
     })?;
@@ -261,16 +267,20 @@ pub(super) fn lower<'b>(
         arguments: lower.arguments,
         order: lower.order,
     };
-    lower.builder.finish().map_err(|message| Error {
+    let mut function = lower.builder.finish().map_err(|message| Error {
         node: Some(body.source.into()),
         message,
-    })
+    })?;
+    function.naked = naked;
+    Ok(function)
 }
 impl Lower<'_, '_, '_> {
-    fn run(&mut self) -> Result<(), &'static str> {
+    fn run(&mut self, naked: bool) -> Result<(), &'static str> {
         let mut order = std::mem::take(&mut self.order);
         let checked_edges = order.compute(self.body)?;
-        self.initialize_storage(&order.blocks, checked_edges)?;
+        if !naked {
+            self.initialize_storage(&order.blocks, checked_edges)?;
+        }
         for _ in &self.body.blocks {
             self.blocks.push(self.builder.block()?);
         }
@@ -279,7 +289,7 @@ impl Lower<'_, '_, '_> {
         }
         for (position, &id) in order.blocks.iter().enumerate() {
             self.builder.enter(self.blocks[id])?;
-            if position == 0 {
+            if position == 0 && !naked {
                 self.parameters()?;
                 if let Some(cleanup) = &mut self.cleanup {
                     cleanup.state.initialize(&mut self.builder)?;

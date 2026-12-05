@@ -69,7 +69,7 @@ impl<L> Syntax<L> {
             | Kind::InferType
             | Kind::NeverType
             | Kind::Variadic
-            | Kind::AssemblyOrigin(_)
+            | Kind::AssemblyOrigin(..)
             | Kind::AssemblyOptions(_)
             | Kind::AssemblyPlaceholder { .. } => {}
             Kind::Item(index) => self.visit_item_children(index, visit)?,

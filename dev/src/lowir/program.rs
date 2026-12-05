@@ -216,6 +216,8 @@ pub struct Block {
 }
 #[derive(Default)]
 pub struct Function {
+    /// A function that executes its assembly directly at the ABI entry.
+    pub naked: bool,
     pub objects: Option<Box<ObjectFunction>>,
     pub slots: Vec<Storage>,
     pub spans: Vec<MemorySpan>,
@@ -338,6 +340,7 @@ impl Function {
     /// An exact-size copy that leaves this function empty for reuse.
     fn take_exact(&mut self) -> Self {
         Self {
+            naked: std::mem::take(&mut self.naked),
             objects: self.objects.take(),
             slots: exact(&mut self.slots),
             spans: exact(&mut self.spans),

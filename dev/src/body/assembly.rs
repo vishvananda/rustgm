@@ -37,6 +37,14 @@ pub(crate) enum OperandClass {
     Label,
 }
 impl Operand {
+    pub(crate) fn register_type(&self) -> Option<TypeId> {
+        if matches!(self.class, OperandClass::Register(_)) {
+            self.ty
+        } else {
+            None
+        }
+    }
+
     pub(crate) fn register(self) -> Result<Register, &'static str> {
         match self.class {
             OperandClass::Register(register) => Ok(register),

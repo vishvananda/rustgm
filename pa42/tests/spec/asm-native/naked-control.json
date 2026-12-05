@@ -1,0 +1,12 @@
+{
+  "inputs": ["native.rs", "module-control.rs", "module-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "cfg": ["naked_only"],
+  "observer_flags": ["-DNAKED_ONLY"],
+  "status": 0,
+  "stdout": "20 53 29\n",
+  "observer": true,
+  "required_lowir": ["assembly_function @rg_naked", "assembly_function @rg_naked_tail"],
+  "required_instructions": ["\\blea\\s+rax,\\[rdi", "\\bret\\b", "\\bjmp\\s+"]
+}

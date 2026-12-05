@@ -118,8 +118,12 @@ fn record<L>(source: &str, ast: &Syntax<L>, kind: Kind, output: &mut impl Write)
             output,
             "assembly-placeholder {start}..{end} operand={operand} modifier={modifier}"
         ),
-        Kind::AssemblyOrigin(invocation) => {
-            write!(output, "assembly-origin invocation={invocation}")
+        Kind::AssemblyOrigin(invocation, options) => {
+            write!(output, "assembly-origin invocation={invocation}")?;
+            if options != 0 {
+                write!(output, " options={options}")?;
+            }
+            Ok(())
         }
         Kind::AssemblyOptions(options) => write!(output, "assembly-options {options}"),
         Kind::AssemblyRegister { explicit, value } => write!(

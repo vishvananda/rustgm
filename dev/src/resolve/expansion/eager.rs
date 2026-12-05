@@ -35,7 +35,7 @@ impl Parent {
 
 impl<S: Sources> Engine<'_, S> {
     pub(super) fn imported_source_eager(&self, definition: usize, role: Builtin) -> bool {
-        (role.formatting() || role == Builtin::Asm)
+        (role.formatting() || role.inline_assembly())
             && super::transported_macros::source_builtin(
                 &self.loader.package,
                 &self.paths.state.facts,
@@ -103,7 +103,7 @@ impl<S: Sources> Engine<'_, S> {
         // opaque payload copies are separately paid through their registry view.
         if matches!(
             self.definitions[definition].body,
-            Body::Builtin(Builtin::Asm)
+            Body::Builtin(role) if role.inline_assembly()
         ) {
             payer
                 .charge(
@@ -191,7 +191,7 @@ impl<S: Sources> Engine<'_, S> {
         let (file, capture, visit, scope) = (call.file, call.capture, call.visit, call.scope);
         if matches!(
             self.definitions[definition].body,
-            Body::Builtin(Builtin::Asm)
+            Body::Builtin(role) if role.inline_assembly()
         ) && !matches!(
             call.grammar.bang().map_err(|e| call.diagnostic(e))?,
             crate::syntax::ast::MacroContext::Expression
@@ -224,7 +224,7 @@ impl<S: Sources> Engine<'_, S> {
                 },
                 config,
                 match self.definitions[definition].body {
-                    Body::Builtin(Builtin::Asm) => {
+                    Body::Builtin(role) if role.inline_assembly() => {
                         crate::syntax::expression::fragment::ArgumentsGrammar::Assembly
                     }
                     Body::Builtin(role) if role.formatting() => {
@@ -364,7 +364,7 @@ impl<S: Sources> Engine<'_, S> {
         let original = unit.configured.ast.node(visit.node).span;
         let assembly = matches!(
             self.definitions[definition].body,
-            Body::Builtin(Builtin::Asm)
+            Body::Builtin(role) if role.inline_assembly()
         );
         let formatting_inputs = matches!(self.definitions[definition].body,
             Body::Builtin(role) if role.formatting())
@@ -443,9 +443,10 @@ impl<S: Sources> Engine<'_, S> {
             .ast
             .node(node)
             .span;
-        if self.source_eager_definition(definition)? != Builtin::Asm
+        let role = self.source_eager_definition(definition)?;
+        if !role.inline_assembly()
             || (self.loader.package.source_core().is_none()
-                && !self.imported_source_eager(definition, Builtin::Asm))
+                && !self.imported_source_eager(definition, role))
         {
             return Err(Error::at(
                 file,
@@ -493,10 +494,15 @@ impl<S: Sources> Engine<'_, S> {
                     .saturating_add((args.end as usize - args.start as usize).saturating_mul(512)),
             )
             .map_err(|message| Error::at(file, original.start, message))?;
-        super::assembly_values::complete(&mut self.loader.package.units[file.0 as usize], root)
-            .map_err(|e| Error::at(file, e.offset, e.message))?;
+        let naked = role == Builtin::NakedAsm;
+        super::assembly_values::complete(
+            &mut self.loader.package.units[file.0 as usize],
+            root,
+            naked,
+        )
+        .map_err(|e| Error::at(file, e.offset, e.message))?;
         let generated = self.loader.package.units[file.0 as usize]
-            .install_assembly(node, root, context.0)
+            .install_assembly(node, root, context.0, naked)
             .map_err(|e| Error::at(file, e.offset, e.message))?;
         Ok(generated)
     }

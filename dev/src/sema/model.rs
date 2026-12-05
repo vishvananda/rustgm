@@ -466,16 +466,8 @@ pub struct Declarations {
     pub(super) anonymous_constants: crate::support::hash::HashMap<NodeKey, TypeId>,
     /// Retained anonymous proof bodies whose evaluated values travel in crate metadata.
     pub(crate) folded_anonymous_constants: Option<Box<crate::support::hash::HashSet<NodeKey>>>,
-    /// Version thirteen: each inline assembly's lexical unsafe context in a
-    /// source provider, allocated on first use. Export reads it by node.
-    pub(crate) assembly_contexts: Option<
-        Box<
-            crate::support::hash::HashMap<
-                NodeKey,
-                crate::support::crates::generics::source::CallSafety,
-            >,
-        >,
-    >,
+    /// Checked source assembly sites and naked function declarations.
+    pub(crate) assembly_facts: Option<Box<super::bodies::assembly_values::Facts>>,
     pub(super) constant_annotation_bodies: crate::support::hash::HashSet<NodeKey>,
     pub generics: super::generics::Generics,
     /// Repeat operands selected as constant paths before runtime coercion wrappers.
@@ -826,7 +818,7 @@ impl Declarations {
             nested_outputs: None,
             anonymous_constants: crate::support::hash::HashMap::default(),
             folded_anonymous_constants: None,
-            assembly_contexts: None,
+            assembly_facts: None,
             constant_annotation_bodies: crate::support::hash::HashSet::default(),
             generics: super::generics::Generics::default(),
             constant_repeats: crate::support::hash::HashSet::default(),

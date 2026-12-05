@@ -17,6 +17,16 @@ pub(crate) const CLOBBER_SYSV: u16 = 1 << 8;
 pub(crate) const CLOBBER_WIN64: u16 = 1 << 9;
 pub(crate) const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
 pub(crate) const MAY_UNWIND: u16 = 1 << 10;
+pub(crate) const NAKED: u16 = 1 << 11;
+
+pub(crate) fn origin_options<L>(ast: &super::ast::Syntax<L>, args: super::ast::List) -> u16 {
+    ast.list(args)
+        .last()
+        .map_or(0, |&node| match ast.node(node).kind {
+            super::ast::Kind::AssemblyOrigin(_, options) => options,
+            _ => 0,
+        })
+}
 
 /// The ABI names recognized by inline assembly on the configured Linux x86-64 target.
 pub(crate) fn clobber_abi(name: &[u8]) -> Option<u16> {

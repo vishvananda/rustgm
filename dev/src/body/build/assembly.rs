@@ -349,7 +349,12 @@ impl Builder<'_> {
         let unit = self.report.package.unit(self.source.file);
         let rows = unit.configured.ast.list(args);
         let template_start = self.index(node, data.templates.len())?;
-        let mut options = 0;
+        let mut options = if assembly::origin_options(&unit.configured.ast, args) == assembly::NAKED
+        {
+            assembly::NAKED | assembly::NORETURN
+        } else {
+            0
+        };
         for &arg in rows {
             match unit.configured.ast.node(arg).kind {
                 Kind::AssemblyOptions(bits) => options |= bits,

@@ -140,7 +140,7 @@ impl Checker<'_> {
             .account_work(1)
             .map_err(|e| self.error(node, e))?;
         let key = self.key(node);
-        let contexts = self.facts.assembly_contexts.get_or_insert_default();
+        let contexts = &mut self.facts.assembly_facts.get_or_insert_default().contexts;
         if *contexts.entry(key).or_insert(kind) != kind {
             return Err(self.error(
                 node,

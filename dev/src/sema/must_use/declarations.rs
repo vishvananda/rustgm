@@ -238,6 +238,9 @@ fn consume_annotation<'unit>(
         .name(forest, report.package.unit(declaration.file).source.text())
         .and_then(Consumer::named);
     match consumer {
+        Some(Consumer::NakedAssembly) => {
+            crate::sema::bodies::naked_assembly::retain(report, facts, declaration, attribute)?;
+        }
         Some(Consumer::ColdAdvisory) => {
             crate::sema::inlining::consume_cold(
                 report,
