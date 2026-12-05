@@ -20,6 +20,10 @@ handoff follows it. The previous handoff, with the November lane history, is
   serde_derive graph: syn, quote, proc-macro2 and unicode-ident. It applies
   derive and attribute macros, and native serde round trips match rustc. The
   release record is [docs/pa39-derive-macros-release.md](docs/pa39-derive-macros-release.md).
+  After the release, PA20 fixed the two inference gaps that record carried:
+  an integer element still open under `Copied`/`Flatten` adapters is now
+  inferred through `Copied`'s premise
+  (`pa20/tests/spec/projections/member-inference/`).
 - **PA40–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
 - **Backend.** CPPGM v0.12.0 is pinned in `backend.lock.json`. The pin moves
@@ -27,31 +31,7 @@ handoff follows it. The previous handoff, with the November lane history, is
 
 ## Do first
 
-### 1. Two PA20 gaps: an open integer element under projected adapters
-
-Both programs below are valid Rust that rustc 1.98.0 accepts. RustGM had both
-gaps before PA39's changes. They are earlier-assignment gaps, so the fix goes
-in PA20 with fixtures, its suite is rerun and its README row is updated
-(`AGENTS.md`, 2026-12-03 rules). The full sources are kept at
-`obj/p39-msg/pa20-gaps/fl2.rs` and `fl4.rs`. They define course traits `Iter`
-and `IntoIter`, a `Slice` iterator, `Flatten<I, U>` and `Copied<I>`, then:
-
-- **fl2.** `let mut flat = Slice { items: &lists }.flatten().copied();`, with
-  `lists = [List { items: [1, 2] }, List { items: [3, 4] }]` (integer
-  literals, so the element is an open integer), and then `flat.next()`.
-  RustGM reports "associated type projection requires normalization" at
-  `flat.next()`. rustc infers the element through `Copied`'s impl header
-  `I: Iter<Item = &'a T>`.
-- **fl4.** The same chain is passed to `fn total<I: Iter<Item = u8>>(it: I)`.
-  RustGM reports "incompatible types". rustc lets the bound fix the open
-  integer to `u8`.
-
-PA39's `projected-subject` case fixes its element type before either use, so
-it does not cover these. Declare each fixture's outcome before generating its
-references, and confirm it with rustc. Then run PA20's suite and the harness
-modules that own projection inference.
-
-### 2. The CPPGM `-O1` defect
+### The CPPGM `-O1` defect
 
 CPPGM v0.12.0 at `-O1` miscompiles an `f32` constant passed to a function
 that stores it to a 4-byte slot and reloads it as an integer. The reload reads

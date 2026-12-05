@@ -144,7 +144,7 @@ pub(in crate::sema) fn symbolic_result(
         return Ok(None);
     };
     let before = selected.probe.context().steps;
-    let result = selected.export(facts, source, application.result);
+    let result = selected.export(facts, source, caller, application.result);
     source
         .account_work(selected.probe.context().steps.saturating_sub(before))
         .map_err(inference)?;
@@ -354,10 +354,84 @@ impl Candidate {
         Ok(true)
     }
 
+    /// A header variable that only a projection premise's result determines
+    /// takes that projection's own symbolic result, as rustc's projection of
+    /// the premise does once the implementation is selected. With
+    /// `impl<'a, T: 'a + Copy, I: Iter<Item = &'a T>> Iter for Copied<I>`
+    /// and `I = Slice<'_, ?int>`, `Item` is the slice's own `?int` through
+    /// `Slice`'s header, before anything fixes the integer. A premise whose
+    /// result projects again is followed until it names a type. The premise
+    /// stays with the ordinary selector. Returns false when the premise's
+    /// result cannot have that shape.
+    fn determine_projected_results(
+        &mut self,
+        facts: &mut Declarations,
+        caller: &Caller<'_>,
+    ) -> Result<bool, String> {
+        let callable = facts.associated.callable_output();
+        for index in 0..self.instance.goals.len() {
+            let goal = &self.instance.goals[index];
+            let (subject, Some(result)) = (goal.subject(), goal.projection_result()) else {
+                continue;
+            };
+            if self
+                .probe
+                .names_inputs(&facts.types, result)
+                .map_err(inference)?
+            {
+                continue;
+            }
+            let mut projection = subject;
+            let mut nesting = caller.nesting;
+            let actual = loop {
+                let item = self
+                    .probe
+                    .context()
+                    .projection_item(&facts.types, projection)
+                    .map_err(inference)?;
+                let Some(item) = item else {
+                    break Some(projection);
+                };
+                if callable == Some(DefId(item.0)) {
+                    break None;
+                }
+                // Past the proof depth limit the premise stays undetermined,
+                // as it was before this inference, for the ordinary selector.
+                let Ok(level) = nesting.nested().checked() else {
+                    break None;
+                };
+                nesting = level;
+                let nested = Caller {
+                    first_region: self.proof.regions.end,
+                    nesting,
+                    ..*caller
+                };
+                let Some((next, proof)) =
+                    symbolic_result(facts, self.probe.context(), projection, &nested)?
+                else {
+                    break None;
+                };
+                self.proof.extend(proof)?;
+                projection = next;
+            };
+            let Some(actual) = actual else {
+                continue;
+            };
+            match self.probe.context().equate(&facts.types, result, actual) {
+                // A result that still projects waits for normalization.
+                Ok(()) | Err(Error::Normalization) => {}
+                Err(Error::Mismatch | Error::Occurs) => return Ok(false),
+                Err(error) => return Err(inference(error)),
+            }
+        }
+        Ok(true)
+    }
+
     fn export(
         &mut self,
         facts: &mut Declarations,
         source: &mut Context,
+        caller: &Caller<'_>,
         item: ResultId,
     ) -> Result<Option<TermId>, String> {
         if !self.probe.preserves_inputs(source).map_err(inference)? {
@@ -378,7 +452,9 @@ impl Candidate {
             self.probe
                 .alias_fresh_results(&facts.types, aliases)
                 .map_err(inference)?;
-            if !self.determine_callable_results(facts)? {
+            if !self.determine_callable_results(facts)?
+                || !self.determine_projected_results(facts, caller)?
+            {
                 return Ok(None);
             }
         }

@@ -1,0 +1,103 @@
+trait Iter {
+    type Item;
+    fn next(&mut self) -> Option<Self::Item>;
+    fn flatten(self) -> Flatten<Self, <Self::Item as IntoIter>::Iter>
+    where
+        Self: Sized,
+        Self::Item: IntoIter,
+    {
+        Flatten { outer: self, inner: None }
+    }
+    fn copied<'a, T: 'a + Copy>(self) -> Copied<Self>
+    where
+        Self: Sized + Iter<Item = &'a T>,
+    {
+        Copied { it: self }
+    }
+}
+trait IntoIter {
+    type Item;
+    type Iter: Iter<Item = Self::Item>;
+    fn into_iter(self) -> Self::Iter;
+}
+struct Slice<'a, T> {
+    items: &'a [T],
+}
+impl<'a, T> Iter for Slice<'a, T> {
+    type Item = &'a T;
+    fn next(&mut self) -> Option<&'a T> {
+        match self.items {
+            [first, rest @ ..] => {
+                self.items = rest;
+                Some(first)
+            }
+            [] => None,
+        }
+    }
+}
+struct List<T> {
+    items: [T; 2],
+}
+impl<'a, T> IntoIter for &'a List<T> {
+    type Item = &'a T;
+    type Iter = Slice<'a, T>;
+    fn into_iter(self) -> Slice<'a, T> {
+        Slice { items: &self.items }
+    }
+}
+struct Flatten<I, U> {
+    outer: I,
+    inner: Option<U>,
+}
+impl<I, U> Iter for Flatten<I, U>
+where
+    I: Iter,
+    I::Item: IntoIter<Iter = U, Item = U::Item>,
+    U: Iter,
+{
+    type Item = U::Item;
+    fn next(&mut self) -> Option<U::Item> {
+        loop {
+            if let Some(inner) = &mut self.inner {
+                if let Some(item) = inner.next() {
+                    return Some(item);
+                }
+            }
+            match self.outer.next() {
+                Some(next) => self.inner = Some(next.into_iter()),
+                None => return None,
+            }
+        }
+    }
+}
+struct Copied<I> {
+    it: I,
+}
+impl<'a, T: 'a + Copy, I: Iter<Item = &'a T>> Iter for Copied<I> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> {
+        match self.it.next() {
+            Some(item) => Some(*item),
+            None => None,
+        }
+    }
+}
+fn check(ok: bool) {
+    if !ok {
+        let _ = fail(0);
+    }
+}
+fn fail(x: u8) -> u8 {
+    1 / x
+}
+fn main() {
+    // The element stays an open integer through `Flatten` and `Copied`;
+    // only `+=` on a `u8` fixes it, after `next` yields it.
+    let lists = [List { items: [1, 2] }, List { items: [3, 4] }];
+    let mut flat = Slice { items: &lists }.flatten().copied();
+    let mut total = 0u8;
+    while let Some(x) = flat.next() {
+        total += x;
+    }
+    check(total == 10);
+}

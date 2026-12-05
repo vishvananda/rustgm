@@ -93,8 +93,8 @@ rustc never reported.
   `Iter<Item = u8>` bound fails with "incompatible types", where rustc infers
   the element. RustGM had both gaps before PA39's changes, and neither the
   serde graph nor the consumer suites reach them. The new PA20
-  `projected-subject` case fixes its element before either use. They are the
-  next PA20 work.
+  `projected-subject` case fixes its element before either use. PA20 fixed
+  both after this release; its `member-inference` fixtures cover them.
 - Pinned CPPGM v0.12.0 at `-O1`, which links PA37's stages, miscompiles an
   `f32` constant passed to a function that stores it to a 4-byte slot and
   reloads it as an integer. The reload reads the low 32 bits of the

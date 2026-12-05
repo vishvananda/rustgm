@@ -50,8 +50,12 @@ of the only implementation header that can match that subject; ambiguous headers
 and a differing member still reject. A subject whose trait input is itself a
 projection, such as a flattened iterator's
 `<<I as Iter>::Item as IntoIter>::Item` while its element is an open integer,
-leaves the member to ordinary normalization
-(`tests/spec/projections/member-inference/`).
+leaves the member to ordinary normalization. A selected implementation's member
+that names a header variable only a projection premise determines, as `T` in
+`impl<'a, T: 'a + Copy, I: Iter<Item = &'a T>> Iter for Copied<I>`, takes that
+premise's own normal form, so `next` on a `Copied` chain over open integers
+yields the slice's own integer before `+=` or an `Iter<Item = u8>` bound fixes
+it (`tests/spec/projections/member-inference/`).
 
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same
