@@ -8,6 +8,9 @@ typedef float Floats __attribute__((vector_size(16)));
 typedef int32_t Words __attribute__((vector_size(16)));
 typedef double Doubles __attribute__((vector_size(16)));
 typedef int64_t DoubleWords __attribute__((vector_size(16)));
+typedef union { Floats vector; uint64_t integer; } VectorUnion;
+
+_Static_assert(sizeof(VectorUnion) == 16 && _Alignof(VectorUnion) == 16, "vector union layout");
 
 extern Floats rg_float_arithmetic(Floats, Floats, Floats);
 extern Words rg_wrapped_arithmetic(Words, Words, Words);
@@ -22,6 +25,12 @@ extern Words rg_const_mask(void);
 extern Floats rg_float_shuffle(Floats, Floats);
 extern Doubles rg_double_shuffle(Doubles, Doubles);
 extern Floats rg_const_shuffle(void);
+extern VectorUnion rg_rotate_vector_union(VectorUnion);
+
+VectorUnion host_rotate_vector_union(VectorUnion value) {
+    Floats lanes = value.vector;
+    return (VectorUnion){.vector = {lanes[3], lanes[2], lanes[1], lanes[0]}};
+}
 
 static void floats(Floats lanes) {
     printf("%.2f %.2f %.2f %.2f\n", (double)lanes[0], (double)lanes[1],
@@ -90,6 +99,7 @@ void rg_observe_arithmetic(void) {
            out[0], out[1], out[2], out[3]);
     masks(a, b);
     shuffles();
+    floats(rg_rotate_vector_union((VectorUnion){.vector = {1.0f, 2.0f, 3.0f, 4.0f}}).vector);
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

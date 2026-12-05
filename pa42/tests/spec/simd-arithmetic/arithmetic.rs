@@ -83,6 +83,12 @@ where
 #[repr(simd)]
 pub struct __m128([f32; 4]);
 
+#[repr(C)]
+pub union VectorUnion {
+    vector: __m128,
+    integer: u64,
+}
+
 #[repr(simd)]
 pub struct Words([i32; 4]);
 
@@ -298,6 +304,12 @@ impl Copy for Wide {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();
+    safe fn host_rotate_vector_union(value: VectorUnion) -> VectorUnion;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_rotate_vector_union(value: VectorUnion) -> VectorUnion {
+    host_rotate_vector_union(value)
 }
 
 fn main() {

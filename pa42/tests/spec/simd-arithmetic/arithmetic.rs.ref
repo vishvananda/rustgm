@@ -31,7 +31,7 @@ global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg
   u32 3
   u32 7
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.97() -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.100() -> void {
   block ^b0:
     call void @rg_observe_arithmetic()
     return void
@@ -56,7 +56,7 @@ function @rg_float_shuffle(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.66(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.67(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_double_shuffle(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -125,21 +125,21 @@ function @rg_float_arithmetic(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16
     %t7 = addr $s5
     %t8 = addr $s3
     %t9 = addr $s4
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.55(%t7, %t8, %t9)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.56(%t7, %t8, %t9)
     %t10 = addr $s2
     %t11 = addr $s6
     copyobj 16x16 %t10, %t11
     %t12 = addr $s7
     %t13 = addr $s5
     %t14 = addr $s6
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.56(%t12, %t13, %t14)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.57(%t12, %t13, %t14)
     %t15 = addr $s1
     %t16 = addr $s8
     copyobj 16x16 %t15, %t16
     %t17 = addr $s9
     %t18 = addr $s7
     %t19 = addr $s8
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.57(%t17, %t18, %t19)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.58(%t17, %t18, %t19)
     return obj<16x16> $s9
 }
 function @rg_wrapped_arithmetic(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup], %p2 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -857,8 +857,23 @@ function @rg_const_mask() -> obj<16x16> [result_classes=sse_sseup] {
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
 }
+function @rg_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    %o0 = call obj<16x16> @host_rotate_vector_union($s1)
+    %t3 = addr $s2
+    copyobj 16x16 %o0, %t3
+    return obj<16x16> $s2
+}
 declare function @rg_observe_arithmetic() -> void
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.66(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.67(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -905,7 +920,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t26, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.55(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.56(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -960,7 +975,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.56(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.57(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -1015,7 +1030,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.57(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.58(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -1070,8 +1085,9 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
+declare function @host_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse]
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.97()
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.100()
     return i64 0
 }

@@ -37,6 +37,11 @@ in the SysV MEMORY class for arguments and results, including small records.
 The C observer calls in both directions and places the same packed field at
 aligned and unaligned offsets.
 
+The union controls cover mixed integer and floating fields, a floating-only
+union, a nested union with a separate SSE field, and a memory-class union.
+Their C observer calls in both directions. The PA42 SIMD fixture also checks
+a vector union whose lower eightbyte overlaps an integer field.
+
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa30` rewrites it when a

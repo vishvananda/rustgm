@@ -12,7 +12,10 @@
     "tests/spec/linkage/generated-fallback.rs",
     "tests/spec/aggregate-abi/packed.rs",
     "tests/spec/aggregate-abi/composites/packed-inner.rs",
-    "tests/spec/aggregate-abi/packed-observe.rs"
+    "tests/spec/aggregate-abi/packed-observe.rs",
+    "tests/spec/aggregate-abi/union.rs",
+    "tests/spec/aggregate-abi/composites/union-inner.rs",
+    "tests/spec/aggregate-abi/union-observe.rs"
   ],
   "cases": [
     {
@@ -164,6 +167,73 @@
         "outcome": "pass",
         "stdout": "14 3 25 4 4294967306 201 37 301 401 51\n114 13 125 14 8589934602 1201 137 1301 1401 151\n",
         "providers": ["tests/spec/aggregate-abi/packed-observe.c"]
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/union.rs",
+      "source_sha256": "6fa46f1f909d0913e66c8f9b6ee9fc4916e08c81a3e405d03096ca1ab8caed8b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/composites/union-inner.rs",
+      "source_sha256": "6c2e89e7ea1b782c5b443d879b89b30687b8620d8f5a7ad6325dc72f90b38269",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.composite-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/union-observe.rs",
+      "source_sha256": "16a0563981f2ebb862025d0dc8fceaff6b13da5847dec559cbfca27529dd290d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "108 4.50 205 7.50 301\n410 1.25 -2.50 506 9.25 603\n",
+        "providers": [
+          "tests/spec/aggregate-abi/union-observe.c"
+        ]
       }
     }
   ]

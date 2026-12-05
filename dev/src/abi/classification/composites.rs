@@ -17,7 +17,7 @@ enum Kind {
         stride: u64,
         length: u64,
     },
-    Struct(Box<[Field]>),
+    Fields(Box<[Field]>),
 }
 struct Node {
     bytes: u64,
@@ -80,9 +80,18 @@ impl Cache {
         }
         Ok(query
             .placed(Key { ty, phase: 0 })?
-            .map_or(Classes::Memory, |classes| Classes::Eightbytes {
-                first: classes[0],
-                second: (bytes > 8).then_some(classes[1]),
+            .map_or(Classes::Memory, |[first, second]| {
+                // A union member can replace the lower half of a vector with
+                // an INTEGER class. Its upper half then takes a separate SSE register.
+                let second = if second == Class::SseUp && first != Class::Sse {
+                    Class::Sse
+                } else {
+                    second
+                };
+                Classes::Eightbytes {
+                    first,
+                    second: (bytes > 8).then_some(second),
+                }
             }))
     }
 }

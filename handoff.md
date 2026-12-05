@@ -158,7 +158,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   arithmetic, constant evaluation and a 256-bit result passed by address.
   It checks all six lane comparisons, NaN and signed-zero behavior, signed
   and unsigned integer ordering, and constant masks. The shuffle observer
-  checks native float bits and constant lane order. The locked backend's C ABI object
+  checks native float bits and constant lane order. The PA30 `ffi-closure`
+  draft checks `repr(C)` union classification in both call directions, and
+  the SIMD observer checks a 128-bit vector union with an integer member
+  overlapping its first eightbyte. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.

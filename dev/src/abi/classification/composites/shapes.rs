@@ -28,7 +28,7 @@ impl Query<'_> {
                     let children = match &node.kind {
                         Kind::Scalar(_) | Kind::Vector => Vec::new(),
                         Kind::Array { element, .. } => vec![*element],
-                        Kind::Struct(fields) => fields.iter().map(|field| field.ty).collect(),
+                        Kind::Fields(fields) => fields.iter().map(|field| field.ty).collect(),
                     };
                     work.push(Work::Finish(ty, node));
                     work.extend(children.into_iter().rev().map(Work::Enter));
@@ -79,8 +79,10 @@ impl Query<'_> {
                 }
                 Kind::Vector
             } else {
-                if definition.kind != crate::types::aggregate::Kind::Struct
-                    || definition.repr.representation != Representation::C
+                if !matches!(
+                    definition.kind,
+                    crate::types::aggregate::Kind::Struct | crate::types::aggregate::Kind::Union
+                ) || definition.repr.representation != Representation::C
                     || layout.size == 0
                 {
                     return Err("C aggregate ABI profile requires nonempty aligned repr(C) fields");
@@ -191,7 +193,7 @@ impl Query<'_> {
                 children.push(Field { ty, offset });
             }
         }
-        Ok(Kind::Struct(children.into_boxed_slice()))
+        Ok(Kind::Fields(children.into_boxed_slice()))
     }
     fn field(&self, parent: Layout, ty: TypeId, offset: u64) -> Result<Layout, &'static str> {
         let child = self

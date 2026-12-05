@@ -28,11 +28,11 @@
     "dev/proc-macro-server/src/host.rs": "82994cfd133621132146d99d2358e4a9c1e647296c09ffedb81180ee782676b1",
     "dev/proc-macro-server/src/lib.rs": "5b85551e1bd2864931787506041f0f69c6ea86e8d90d2adb481d3891eb6e3749",
     "dev/proc-macro-server/src/wire.rs": "a20cdfe3bdddcee696f236cc90f3353856e7733a7856847ac043f7c64a89ee0c",
-    "dev/src/abi/classification/composites/classes.rs": "77fb49b894321b2d52ef9c123b2319d6b6d31c718a5e8c14ee71680fe13458ff",
+    "dev/src/abi/classification/composites/classes.rs": "0721d76e652e528bffdbe4956eff761f6e31d6df2acdacaec803c6cacf4079cf",
     "dev/src/abi/classification/composites/indirect.rs": "63031c55f60435682bdd8613dfcc905c53b738441d5ab5d5fe0fdc3a5be43451",
-    "dev/src/abi/classification/composites/shapes.rs": "563ef87a713d44042dd724319a00446d7d12cf3e7b7a0e7731dc6b06944af9de",
-    "dev/src/abi/classification/composites.rs": "5d86e4a310a830301b78eaf81fe3b0c4acf5f919db81ada9756ec57a8b195f0b",
-    "dev/src/abi/classification.rs": "1ab5c76fd6671293c371a36b60067bfe5b44e5c292337e5afca87277a05829ee",
+    "dev/src/abi/classification/composites/shapes.rs": "3eea24e00f52a74a7edf09fbfe3b754b6b8a6e283a054a71aee1461017703c23",
+    "dev/src/abi/classification/composites.rs": "f34dc5b6319c23e2c98cf8857e1ce26b32b27a6374e44d758a95cc0b7b0c23c7",
+    "dev/src/abi/classification.rs": "f732c1e4e03068fc14430bed172ecbaf706e27a6103b71a77b4e2167f84533e4",
     "dev/src/abi/layout/e_tags.rs": "cfa7d3f1c1e0e94b194fa0df6baef7d58ffb8f94e138a04be75f4643ff7af799",
     "dev/src/abi/layout/niches.rs": "8b52d8d224a35d32c9b28a1cd78de35dcaa772a69b11a893f03bd42db1b71eb0",
     "dev/src/abi/layout/physical_ready.rs": "a0544e42ffa72789b74a9352d7331043bd3187998ba90c86120c05444b50457d",
@@ -2520,8 +2520,8 @@
     "dev/tests/access_sources/dereferenced_indexes.rs": "868a380dc15368fddd9953d6224d621a8d63b1816a51c0c9cd2f266452d21a20",
     "dev/tests/access_sources.rs": "2853f8d735403a589fe859e7ae6da64e253ec3cd36a5bc280b8de92214a6bb0a",
     "dev/tests/aggregate_bounds.rs": "79a101472816c43cdce98b50e6c42bbfbfaae44d1045aca8510e5e53437e1ce5",
-    "dev/tests/aggregate_calling/composites.rs": "4109a37d39fa9d5b1528897f413db8b1a37d1536a55eca6bdfe3cb17c28429d0",
-    "dev/tests/aggregate_calling.rs": "f9cc53d54cb2d266e01853dec28f08bd3bd964f4beeb408ccacbbb4a4647071c",
+    "dev/tests/aggregate_calling/composites.rs": "2ea34760b05925d7fc5164795a1a5aff53f037bf22d6ed00d9386bc5fd11c571",
+    "dev/tests/aggregate_calling.rs": "e27b61ed3c1fbfbe22640bb4557fb26fecca5a648f4afc426af47eb7131a69ca",
     "dev/tests/aggregate_layouts.rs": "b9033a250d541195712f09621ff030e1c3293fc1d95216a3d488e45bb227f4b3",
     "dev/tests/aggregate_lowering.rs": "a872253a5aa3b1e1dd0a1ccb62feeaa33b3d833655a07fd162c9918615a6c209",
     "dev/tests/alias_obligations.rs": "67c1a6ace3f21d60e6691340eae5c380927ea399abdc3385735c190027dc78f1",
@@ -3138,7 +3138,7 @@
     "dev/tests/invariants/completed_transport.rs": "de7175463e80cb15eb18b2a58f51b5c80775ce427fc8ed1946aa20f432f67b76",
     "dev/tests/invariants/component_sets.rs": "50a50afea7097e6a588d55be9b5bf7c59cf6a0e14aa488c6b3a42385a7dc6adb",
     "dev/tests/invariants/compose_operands.rs": "f75d3ba9ae041683cd3a475e9685028f59af21242080c3fc8e923b9463a7bbb4",
-    "dev/tests/invariants/composite_classes.rs": "0396ac09f7bdc96582011aa53b57fe613cf37c5e923125f079a691b827292e89",
+    "dev/tests/invariants/composite_classes.rs": "8c0af3004112dac173284a78c1432fbd37d1df47a0115524a14d674487c1fe00",
     "dev/tests/invariants/compound_contracts.rs": "9df26338f52171163c025e4f40c93e580e30f8ba4ae27212e04564bfac7829ba",
     "dev/tests/invariants/computed_witnesses.rs": "df9e786546a07a7d3808112fb222c9eda229e8b47ee6aec8be9ac0fd89bde898",
     "dev/tests/invariants/concatenated_bytes.rs": "b59d8bcda80f5d73fe4012bca8673423117ad917b81a55f2844855016334d5ae",
@@ -4304,19 +4304,19 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "a8cb3073988a1c74e0d1d0f00cfc86ca431c76ce4cf9a839206d2641809c2d04",
+  "manifest_sha256": "5e9c71d20f902a68197583fc9205e2eb8137da5e4b6e59591199dd07d2cb95bf",
   "case_contracts": {
-    "tests/spec/simd-arithmetic/arithmetic.rs": "3fef59fcda9657eb68d336defd91e8a0aa1b7423f2f1e9e73825a305c22ca4e9"
+    "tests/spec/simd-arithmetic/arithmetic.rs": "c4fb875aa809698c0f229fd99c4169a13067c9a21831c316f0698aae364f4e51"
   },
   "fixtures": {
-    "tests/spec/simd-arithmetic/arithmetic.rs": "c1a1f5fabef46ee096e24e6a537273b08b7e64da0b7449dfa1f6855e3b86656a"
+    "tests/spec/simd-arithmetic/arithmetic.rs": "92bdaca54d1650bd7640b5652e321f2fe7e5bc5729b657835c4969ce8b1157ce"
   },
   "auxiliary": {
-    "tests/spec/simd-arithmetic/observe.c": "c6739dc97a0bdb1f8937662ece6757f4f4ce85193b1d49d62d6df661aed8ffa9"
+    "tests/spec/simd-arithmetic/observe.c": "79d29812852f36e04678e82e764c48ae0357d175c5804821ba908acf20352d97"
   },
   "outputs": {
     "tests/spec/simd-arithmetic/arithmetic.rs": {
-      ".ref": "94e1a5b69c2ac86d14ea1b4a702ea17f4d3837ddea69bcba7914379919852f4d",
+      ".ref": "db9605fbd1c3c4076bdfd618425f3ea973c93b6bb97976c5c95ca19bce80f712",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     }

@@ -122,7 +122,7 @@ fn children(node: &Node, phase: u8) -> Result<Vec<Child>, &'static str> {
     };
     match &node.kind {
         Kind::Scalar(_) | Kind::Vector => return Err("scalar C field has no children"),
-        Kind::Struct(fields) => {
+        Kind::Fields(fields) => {
             for field in fields {
                 push(field.ty, field.offset)?;
             }
