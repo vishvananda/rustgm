@@ -1,0 +1,141 @@
+function @rg.17() -> void {
+  block ^b0:
+    call void @rg_observe_spelling()
+    return void
+}
+function @rg.rem.f32(%p0 : f32, %p1 : f32) -> f32 {
+  slot $s0 : f32
+  slot $s1 : f32
+  block ^b0:
+    store f32 %p0, $s0
+    store f32 %p1, $s1
+    return f32 4.10000000000000000e1
+}
+function @rg.internal.0.rg.rem.f32(%p0 : f32, %p1 : f32) -> f32 {
+  slot $s0 : f32
+  slot $s1 : f32
+  block ^b0:
+    store f32 %p0, $s0
+    store f32 %p1, $s1
+    return f32 4.30000000000000000e1
+}
+function @rg_observed_remainder(%p0 : f32, %p1 : f32) -> f32 {
+  slot $s0 : f32
+  slot $s1 : f32
+  block ^b0:
+    store f32 %p0, $s0
+    store f32 %p1, $s1
+    %t0 = load f32 $s0
+    %t1 = load f32 $s1
+    %t2 = call f32 @rg.internal.1.rg.rem.f32(%t0, %t1)
+    return f32 %t2
+}
+declare function @rg_observe_spelling() -> void
+function @rg.internal.1.rg.rem.f32(%p0 : f32, %p1 : f32) -> f32 {
+  slot $s0 : i64
+  slot $s1 : i64
+  slot $s2 : f32
+  slot $s3 : f32
+  slot $s4 : f32
+  block ^b0:
+    %t0 = copy u32 %p0
+    %t1 = convert zext i64 u32 %t0
+    %t2 = copy u32 %p1
+    %t3 = convert zext i64 u32 %t2
+    %t4 = binary and i64 %t1, 2147483648
+    %t5 = binary and i64 %t1, 2147483647
+    %t6 = binary and i64 %t3, 2147483647
+    %t7 = cmp uge i64 %t5, 2139095040
+    %t8 = cmp ugt i64 %t6, 2139095040
+    %t9 = cmp eq i64 %t6, 0
+    %t10 = binary or i64 %t7, %t8
+    %t11 = binary or i64 %t10, %t9
+    branch %t11, ^b1, ^b2
+  block ^b1:
+    return f32 nan
+  block ^b2:
+    %t12 = cmp ult i64 %t5, %t6
+    branch %t12, ^b3, ^b4
+  block ^b3:
+    return f32 %p0
+  block ^b4:
+    %t13 = binary ushr i64 %t5, 23
+    %t14 = cmp ne i64 %t13, 0
+    %t15 = cmp eq i64 %t13, 0
+    %t16 = binary shl i64 %t14, 23
+    %t17 = binary and i64 %t5, 8388607
+    %t18 = binary or i64 %t17, %t16
+    %t19 = binary add i64 %t13, %t15
+    %t20 = unary clz i64 %t18
+    %t21 = binary sub i64 %t20, 40
+    %t22 = binary shl i64 %t18, %t21
+    %t23 = binary sub i64 %t19, %t21
+    %t24 = binary ushr i64 %t6, 23
+    %t25 = cmp ne i64 %t24, 0
+    %t26 = cmp eq i64 %t24, 0
+    %t27 = binary shl i64 %t25, 23
+    %t28 = binary and i64 %t6, 8388607
+    %t29 = binary or i64 %t28, %t27
+    %t30 = binary add i64 %t24, %t26
+    %t31 = unary clz i64 %t29
+    %t32 = binary sub i64 %t31, 40
+    %t33 = binary shl i64 %t29, %t32
+    %t34 = binary sub i64 %t30, %t32
+    store i64 %t22, $s0
+    store i64 %t23, $s1
+    jump ^b5
+  block ^b5:
+    %t35 = load i64 $s0
+    %t36 = load i64 $s1
+    %t37 = cmp gt i64 %t36, %t34
+    branch %t37, ^b6, ^b7
+  block ^b6:
+    %t38 = cmp uge i64 %t35, %t33
+    %t39 = binary mul i64 %t33, %t38
+    %t40 = binary sub i64 %t35, %t39
+    %t41 = binary shl i64 %t40, 1
+    %t42 = binary sub i64 %t36, 1
+    store i64 %t41, $s0
+    store i64 %t42, $s1
+    jump ^b5
+  block ^b7:
+    %t43 = cmp uge i64 %t35, %t33
+    %t44 = binary mul i64 %t33, %t43
+    %t45 = binary sub i64 %t35, %t44
+    %t46 = cmp eq i64 %t45, 0
+    branch %t46, ^b8, ^b9
+  block ^b8:
+    %t47 = convert trunc u32 i64 %t4
+    store u32 %t47, $s2
+    %t48 = load f32 $s2
+    return f32 %t48
+  block ^b9:
+    %t49 = unary clz i64 %t45
+    %t50 = binary sub i64 %t49, 40
+    %t51 = binary shl i64 %t45, %t50
+    %t52 = binary sub i64 %t36, %t50
+    %t53 = cmp gt i64 %t52, 0
+    branch %t53, ^b10, ^b11
+  block ^b10:
+    %t54 = binary and i64 %t51, 8388607
+    %t55 = binary shl i64 %t52, 23
+    %t56 = binary or i64 %t54, %t55
+    %t57 = binary or i64 %t56, %t4
+    %t58 = convert trunc u32 i64 %t57
+    store u32 %t58, $s3
+    %t59 = load f32 $s3
+    return f32 %t59
+  block ^b11:
+    %t60 = binary sub i64 1, %t52
+    %t61 = binary ushr i64 %t51, %t60
+    %t62 = binary or i64 %t61, %t4
+    %t63 = convert trunc u32 i64 %t62
+    store u32 %t63, $s4
+    %t64 = load f32 $s4
+    return f32 %t64
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.17()
+    return i64 0
+}

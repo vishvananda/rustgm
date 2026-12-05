@@ -422,6 +422,7 @@
         "simd-abi"
       ],
       "scope": "Remaining valid representations, opaque foreign identity/sizedness, ABI/variadic/storage and selected-target cases, including retained unsupported positives.",
+      "manifest": "pa30/tests/units/ffi-closure.json",
       "requirements": [
         "30.6"
       ],

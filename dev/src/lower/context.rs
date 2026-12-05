@@ -998,9 +998,9 @@ impl<'a> Context<'a> {
             self.entry_abi(binding.signature, signature)?;
             binding.symbol.clone()
         } else if self.body(index).instance.is_some() {
-            self.internal_name(format!("rg.closure.{}.i{index}", identity.0))
+            self.internal_name(format!("rg.closure.{}.i{index}", identity.0))?
         } else {
-            self.internal_name(format!("rg.closure.{}", identity.0))
+            self.internal_name(format!("rg.closure.{}", identity.0))?
         };
         let signature = self.signature(signature)?;
         let symbol = self.output.declare(name, signature, false)?;
@@ -1167,7 +1167,7 @@ impl<'a> Context<'a> {
         }
         let signature = self.output.signature(&[ty, ty], ty, false)?;
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.rem.{}", ty.name())),
+            self.internal_name(format!("rg.rem.{}", ty.name()))?,
             signature,
             false,
         )?;

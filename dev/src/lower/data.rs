@@ -212,7 +212,7 @@ impl Context<'_> {
                 |identity| self.rust_name(identity, None),
             );
         }
-        Ok(self.internal_name(format!("rg.data.{}", self.output.globals.len())))
+        self.internal_name(format!("rg.data.{}", self.output.globals.len()))
     }
     /// A thread-local static's own storage; otherwise read-only placement as
     /// [`Self::storage_readonly`] decides it.

@@ -215,7 +215,7 @@ impl Lower<'_, '_, '_> {
         let body = build_powi(scalar)?;
         let symbol = self.context.output.declare(
             self.context
-                .internal_name(format!("rg.source.powi.{}", scalar.name())),
+                .internal_name(format!("rg.source.powi.{}", scalar.name()))?,
             native,
             false,
         )?;

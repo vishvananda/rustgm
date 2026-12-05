@@ -32,7 +32,7 @@ impl Context<'_> {
         let name = self.internal_name(format!(
             "rg.closure.adapter.{}.i{index}",
             adapter.requested().name()
-        ));
+        ))?;
         let symbol = self.output.declare(name, signature, false)?;
         self.symbols[index] = Some(symbol);
         self.queue.push(index);

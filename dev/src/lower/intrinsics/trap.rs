@@ -30,7 +30,7 @@ impl Context<'_> {
         builder.call(aborting, Type::Void, Operand::Symbol(abort), &[])?;
         builder.terminate(Terminator::Unreachable)?;
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.trap.{name}.t{}", instance.ty().0)),
+            self.internal_name(format!("rg.trap.{name}.t{}", instance.ty().0))?,
             signature,
             false,
         )?;

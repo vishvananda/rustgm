@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/linkage/helper-first.rs",
+    "tests/spec/linkage/export-first.rs",
+    "tests/spec/statics/generated-collision.rs",
+    "tests/spec/statics/generated-import-collision.rs",
+    "tests/spec/linkage/generated-fallback.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/linkage/helper-first.rs",
+      "source_sha256": "d188cdbe22ae85415793dad0cd583ef6212554aa6f5c9e93e37a3eab9ecf8b86",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/linkage/export-first.rs",
+      "source_sha256": "390890587fa141de114f710c3f3b67582b78a4a6618afd2621100121bc0d74f9",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/statics/generated-collision.rs",
+      "source_sha256": "4edf47089d8a04257d98242c7facac29adca3dfa4d446ba3664ceb82fe792936",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.foreign-statics"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/statics/generated-import-collision.rs",
+      "source_sha256": "7dd6d9c912f81cf45198f16c11dc5ffba8fc4ff28f9875e33c4bba1927c60492",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.foreign-statics"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "called the exact import\n",
+        "providers": [
+          "tests/spec/statics/generated-import-observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/linkage/generated-fallback.rs",
+      "source_sha256": "7e63d5cf21867d4d1d2aa58a2fad6afeb5bcc2dd6c72046c9bace841e8ae47e4",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "2.0 41.0 43.0\n",
+        "providers": [
+          "tests/spec/linkage/fallback-observe.c"
+        ]
+      }
+    }
+  ]
+}

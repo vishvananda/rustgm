@@ -58,6 +58,9 @@ impl SymbolNames {
             .find_exact_paid(spelling, pay)
             .map(|name| name.map(SymbolNameId))
     }
+    pub(crate) fn contains_exact(&self, spelling: &str) -> bool {
+        matches!(self.find_exact_paid(spelling, &mut |_| Ok(())), Ok(Some(_)))
+    }
     /// Exact cold interning prepays work and growth without another arena.
     pub(crate) fn intern_paid(
         &mut self,

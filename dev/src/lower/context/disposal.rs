@@ -29,7 +29,7 @@ impl Context<'_> {
             return Ok(symbol);
         }
         let signature = self.signature(signature)?;
-        let name = self.internal_name(format!("rg.future.drop.i{index}"));
+        let name = self.internal_name(format!("rg.future.drop.i{index}"))?;
         let symbol = self.output.declare(name, signature, false)?;
         self.symbols[index] = Some(symbol);
         self.queue.push(index);

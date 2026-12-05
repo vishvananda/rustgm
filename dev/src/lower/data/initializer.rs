@@ -319,7 +319,7 @@ impl Context<'_> {
         self.data.charge(bytes.len().saturating_add(1))?;
         let span = super::definition_span(bytes.len() as u64, 1, false);
         let global = self.output.global(
-            self.internal_name(format!("rg.data.{}", self.output.globals.len())),
+            self.internal_name(format!("rg.data.{}", self.output.globals.len()))?,
             span,
             GlobalStorage::Readonly,
         )?;

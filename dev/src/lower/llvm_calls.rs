@@ -64,7 +64,7 @@ impl Context<'_> {
         let signature = self.signature(function.signature)?;
         let body = bit_kernels::build(intrinsic.operation, input, result, intrinsic.bits)?;
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.llvm.unary.t{}", instance.ty().0)),
+            self.internal_name(format!("rg.llvm.unary.t{}", instance.ty().0))?,
             signature,
             false,
         )?;
@@ -104,7 +104,7 @@ impl Context<'_> {
         builder.terminate(Terminator::Return(None))?;
         let signature = self.signature(function.signature)?;
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.llvm.pause.t{}", instance.ty().0)),
+            self.internal_name(format!("rg.llvm.pause.t{}", instance.ty().0))?,
             signature,
             false,
         )?;

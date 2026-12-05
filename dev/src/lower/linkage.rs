@@ -73,12 +73,32 @@ impl super::context::Context<'_> {
             && !self.constants.caller_tracking(owner)?;
         Ok(compatible.then_some(owner))
     }
-    pub(super) fn internal_name(&self, legacy: String) -> String {
-        if let Some(prefix) = self.crates.and_then(crate::sema::crates::Linkage::prefix) {
+    pub(super) fn internal_name(&self, legacy: String) -> Result<String, &'static str> {
+        let name = if let Some(prefix) = self.crates.and_then(crate::sema::crates::Linkage::prefix)
+        {
             format!("{prefix}internal${legacy}")
         } else {
             legacy
+        };
+        let Some(names) = self
+            .foreign
+            .map(crate::sema::foreign::Registry::names)
+            .filter(|names| !names.is_empty())
+        else {
+            return Ok(name);
+        };
+        if !names.contains_exact(&name) {
+            return Ok(name);
         }
+        // This prefix is outside the ordinary generated spellings. Including
+        // the full name also keeps fallback names for different owners distinct.
+        for ordinal in 0..=names.len() {
+            let renamed = format!("rg.internal.{ordinal}.{name}");
+            if !names.contains_exact(&renamed) {
+                return Ok(renamed);
+            }
+        }
+        Err("internal LowIR symbol name space exhausted")
     }
     pub(super) fn rust_name(
         &self,
@@ -118,7 +138,7 @@ impl super::context::Context<'_> {
             || format!("rg.{}", definition.0),
             |index| format!("rg.{}.i{index}", definition.0),
         );
-        Ok(self.internal_name(legacy))
+        self.internal_name(legacy)
     }
 }
 

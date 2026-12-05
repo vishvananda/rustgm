@@ -34,7 +34,7 @@ impl Context<'_> {
             .as_ref()
             .map_or(0, |s| s.members.len());
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.callable.member.{index}")),
+            self.internal_name(format!("rg.callable.member.{index}"))?,
             signature,
             false,
         )?;
