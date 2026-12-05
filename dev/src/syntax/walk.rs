@@ -217,7 +217,7 @@ impl<L> Syntax<L> {
                 visit_all(result, visit)?;
                 visit(body)?;
             }
-            Kind::Parameter { pattern, ty } => {
+            Kind::Parameter { pattern, ty, .. } => {
                 visit(pattern)?;
                 visit_all(ty, visit)?;
             }

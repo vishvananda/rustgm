@@ -1,5 +1,4 @@
-//! Rust 2015/2018 rules either follow the frozen pinned-rustc outcome or fail
-//! with the typed "not implemented for edition" diagnostic, never a newer rule.
+//! Rust 2015/2018 rules and the declarations available in the standalone driver.
 use std::{path::Path, process::Command};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -12,12 +11,10 @@ enum Expected {
     Accepted,
     /// The compiler implements the rule and rejects without a fence.
     Rejected,
-    /// The compiler fails with the typed edition fence.
-    Fenced,
     /// The rule is shared before 2024: the Rust 2021 outcome is reproduced.
     Same,
 }
-use Expected::{Accepted, Fenced, Rejected, Same};
+use Expected::{Accepted, Rejected, Same};
 
 /// Declared before any candidate run; mirrors the frozen outcome file.
 const CASES: &[(&str, &str, Expected)] = &[
@@ -82,8 +79,8 @@ const CASES: &[(&str, &str, Expected)] = &[
     ("closure-unique", "2015", Accepted),
     ("closure-unique", "2018", Accepted),
     ("closure-unique", "2021", Accepted),
-    ("array-into-iter", "2015", Fenced),
-    ("array-into-iter", "2018", Fenced),
+    ("array-into-iter", "2015", Rejected),
+    ("array-into-iter", "2018", Rejected),
     ("mixed-matches", "2015", Same),
     ("mixed-matches", "2018", Same),
     ("driver-edition/keyword", "2015", Accepted),
@@ -142,11 +139,9 @@ fn run(path: &Path, edition: &str) -> Result<Outcome> {
 fn matches(name: &str, edition: &str, expected: Expected) -> Result<Option<String>> {
     let path = fixture(name)?;
     let actual = run(&path, edition)?;
-    let fenced = actual.first.contains(&format!("{FENCE} {edition}"));
     let matched = match expected {
         Accepted => actual.status == Some(0),
         Rejected => actual.status == Some(1) && !actual.first.contains(FENCE),
-        Fenced => actual.status == Some(1) && fenced,
         Same => {
             let newer = run(&path, "2021")?;
             actual.status == newer.status && actual.first == newer.first
@@ -161,7 +156,7 @@ fn matches(name: &str, edition: &str, expected: Expected) -> Result<Option<Strin
 }
 
 #[test]
-fn legacy_rules_follow_frozen_outcomes_or_fail_with_the_typed_fence() -> Result {
+fn legacy_rules_follow_frozen_outcomes() -> Result {
     let mut failures = Vec::new();
     for &(name, edition, expected) in CASES {
         failures.extend(matches(name, edition, expected)?);
@@ -199,7 +194,6 @@ fn declared_table_mirrors_the_frozen_outcome_file() -> Result {
             let kind = match expected {
                 Accepted => "accepted",
                 Rejected => "rejected",
-                Fenced => "fenced",
                 Same => "same-as-2021",
             };
             (name.to_owned(), edition.to_owned(), kind.to_owned())

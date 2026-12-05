@@ -1,9 +1,10 @@
 # PA41 fixture ownership
 
 The [draft edition-closure unit](units/edition-closure.json) compares legacy
-keywords, token prefixes and inclusive patterns with pinned rustc. Its three
-native controls check the selected values at runtime. The whole assignment
-remains planned.
+syntax, scoped lints and retained attributes with pinned rustc. Its native
+controls exercise trait dispatch, pattern matching, and the effect of
+documentation and diagnostic attributes on executable code. The whole
+assignment remains planned.
 
 Required families: 2015/2018/2021/2024 differences; capture; drop scope; fragment editions.
 
@@ -14,6 +15,10 @@ input in a nonempty `manifest.json` when the stage is ready for activation;
 no undiscovered fixtures or empty-suite success. Preserve upstream checksums,
 configuration/build provenance and linked native output evidence.
 
-Unpublished source predictions for the finite hidden-glob slice are enumerated
-in [its contract](spec/hidden-glob-reexports/contract.json). They do not activate
-this assignment or provide a released reference suite.
+The prediction packets in `spec/` preserve the prior independent contracts.
+The two original diagnostic-directive removal cases use names outside their
+removed scopes and are rejected. Their revised counterparts put those uses
+inside the removed scopes. The Rust-call ABI case checks syntax in the
+ordinary driver and the source-profile case checks typed admission. The
+future-deprecation C observer qualifies local code generation through the
+maintainer suite.

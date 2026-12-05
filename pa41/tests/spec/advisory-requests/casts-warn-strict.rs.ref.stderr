@@ -1,0 +1,2 @@
+warning[implicit_provenance_casts]: file 0: 206: pointer-to-integer cast uses exposed provenance
+warning[implicit_provenance_casts]: file 0: 217: integer-to-pointer cast uses exposed provenance

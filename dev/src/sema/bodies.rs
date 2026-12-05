@@ -918,6 +918,7 @@ impl Checker<'_> {
         let Kind::Parameter {
             pattern,
             ty: Some(ty),
+            ..
         } = self.kind(node)
         else {
             return Err(self.error(node, "unsupported parameter pattern"));

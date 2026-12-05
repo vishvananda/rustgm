@@ -82,16 +82,15 @@ pub fn configure_with_inputs<'s>(
     // An ancestor's range starts no later than a descendant's and ends after it.
     order.sort_unstable_by_key(|&(start, owner)| (start, std::cmp::Reverse(owner.get())));
     // Usually every deferred literal is enabled: size its value arena once.
-    ast.literals.reserve(pending.literals.len());
-    let mut literals = pending.literals.iter().copied().peekable();
+    ast.literals.reserve(pending.checks.len());
+    let mut checks = pending.checks.iter().copied().peekable();
     let mut owners = Vec::with_capacity(order.len());
     let mut attributes = Attributes::default();
     let mut effects = Vec::new();
     let mut cfg_uses = None;
     for (start, node) in order {
-        // A literal before the owner's range precedes the owner in preorder.
-        while let Some(literal) = literals.next_if(|literal| literal.get() < start) {
-            interpret(source, &mut ast, &active, literal)?;
+        while let Some(check) = checks.next_if(|check| check.get() < start) {
+            validate_node(source, &mut ast, &active, check)?;
         }
         if !active[node.get() as usize] {
             continue;
@@ -132,8 +131,8 @@ pub fn configure_with_inputs<'s>(
             }
         }
     }
-    for literal in literals {
-        interpret(source, &mut ast, &active, literal)?;
+    for check in checks {
+        validate_node(source, &mut ast, &active, check)?;
     }
     promote_tails(&mut ast, &active, &pending.tails)?;
     Ok(ConfiguredCrate {
@@ -248,22 +247,38 @@ fn subtree_start<L>(ast: &Syntax<L>, mut node: NodeId, scratch: &mut Vec<NodeId>
     }
 }
 
-/// Decode an enabled deferred literal into the next literal identity.
-fn interpret<'s>(
+/// Check edition-sensitive syntax and decode literals once their owner is enabled.
+fn validate_node<'s>(
     source: &'s str,
     ast: &mut crate::syntax::ast::Ast<'s>,
     active: &[bool],
     node: NodeId,
 ) -> Result<(), LexError> {
+    use crate::syntax::{ast::PatternEnd, token_tree::error};
+
     let index = node.get() as usize;
     if !active[index] {
         return Ok(());
     }
-    let Kind::DeferredLiteral(token) = ast.nodes[index].kind else {
-        return Err(crate::syntax::token_tree::error(
-            ast.nodes[index].span.start,
-            "deferred literal is not literal syntax",
-        ));
+    let token = match ast.nodes[index].kind {
+        Kind::DeferredLiteral(token) => token,
+        Kind::PatternRange {
+            upper: PatternEnd::Ellipsis { operator, edition },
+            ..
+        } => {
+            let message = if edition.before_2024() {
+                "obsolete range pattern is unavailable in edition 2021"
+            } else {
+                "obsolete range pattern is unavailable in edition 2024"
+            };
+            return Err(error(operator.start, message));
+        }
+        _ => {
+            return Err(error(
+                ast.nodes[index].span.start,
+                "deferred check lost its syntax",
+            ));
+        }
     };
     let value = crate::literal::interpret(source, token)?.ok_or(
         crate::syntax::token_tree::error(token.start, "expected literal token"),

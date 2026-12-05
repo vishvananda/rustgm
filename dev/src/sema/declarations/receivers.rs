@@ -12,7 +12,29 @@ impl Checker<'_> {
     ) -> Result<(), Error> {
         let key = self.unattributed(key);
         self.work.push(Work::Parameter(binder, true));
-        let receiver = if let Kind::Parameter { pattern, .. } = self.kind(key) {
+        let receiver = if let Kind::Parameter {
+            pattern, anonymous, ..
+        } = self.kind(key)
+        {
+            if anonymous {
+                let span = self
+                    .report
+                    .package
+                    .unit(key.file)
+                    .configured
+                    .ast
+                    .node(key.node)
+                    .span;
+                self.facts.must_use_diagnostic(
+                    self.report,
+                    key,
+                    span.start,
+                    0,
+                    crate::support::diagnostics::WarningCode::AnonymousParameters,
+                    "anonymous trait parameters are deprecated, use an explicit `_:` pattern"
+                        .into(),
+                )?;
+            }
             self.receiver_binding(NodeKey {
                 node: pattern,
                 ..key
@@ -73,7 +95,7 @@ impl Checker<'_> {
         owner: DefId,
         binder: BinderId,
     ) -> Result<(), Error> {
-        let Kind::Parameter { pattern, ty } = self.kind(key) else {
+        let Kind::Parameter { pattern, ty, .. } = self.kind(key) else {
             return Err(self.error(key, "missing receiver syntax"));
         };
         let binding = self
@@ -195,6 +217,7 @@ impl Checker<'_> {
         let Kind::Parameter {
             pattern,
             ty: annotation,
+            ..
         } = self.kind(key)
         else {
             return Err(self.error(key, "invalid receiver syntax"));

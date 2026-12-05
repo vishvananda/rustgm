@@ -37,7 +37,7 @@ struct Principal {
 }
 
 impl Checker<'_> {
-    pub(super) fn require_legacy_object(&self, key: NodeKey) -> Result<(), Error> {
+    pub(super) fn require_legacy_object(&mut self, key: NodeKey) -> Result<(), Error> {
         let unit = self.report.package.unit(key.file);
         let span = unit.configured.ast.node(key.node).span;
         let edition = crate::resolve::unit::editions::leading(key.file, span, |file| {
@@ -47,7 +47,14 @@ impl Checker<'_> {
         if edition.legacy().is_none() {
             return Err(self.error(key, "trait object types require `dyn` in this edition"));
         }
-        Ok(())
+        self.facts.must_use_diagnostic(
+            self.report,
+            key,
+            span.start,
+            0,
+            crate::support::diagnostics::WarningCode::BareTraitObjects,
+            "trait objects without an explicit `dyn` are deprecated".into(),
+        )
     }
 
     pub(super) fn object_trait_kind(kind: DefKind) -> bool {

@@ -1,0 +1,19 @@
+global @rgc$5_70726f6265$4_70613431$internal$rg.data.0 : obj<1x1> [storage=readonly] = {
+  u8 7
+}
+function @observed_trait() -> u8 {
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$4_70613431$internal$rg.data.0
+    %t1 = call u8 @rgc$5_70726f6265$4_70613431$internal$rg.17(%t0)
+    return u8 %t1
+}
+function @observed_macro() -> u8 {
+  block ^b0:
+    return u8 9
+}
+function @rgc$5_70726f6265$4_70613431$internal$rg.17(%p0 : ptr) -> u8 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    return u8 7
+}

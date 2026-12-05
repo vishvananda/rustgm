@@ -186,7 +186,7 @@ impl Resolver<'_> {
                 self.optional(c, result, Namespace::Type)?;
                 self.visit(c, body, Namespace::Value)
             }
-            Kind::Parameter { pattern, ty } => {
+            Kind::Parameter { pattern, ty, .. } => {
                 self.optional(c, ty, Namespace::Type)?;
                 self.bind_pattern(c, pattern, DefKind::Parameter)
             }

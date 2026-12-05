@@ -184,14 +184,14 @@ pub fn append<L, M>(
         destination.lookahead_high_water = destination
             .lookahead_high_water
             .max(source.lookahead_high_water);
-        // Appended IDs follow every existing one, so both lists stay ascending.
+        // Appended IDs follow every existing one, so the lists stay ascending.
         let pending = &mut destination.pending;
         pending
             .owners
             .extend(source.pending.owners.iter().map(|n| bases.rebased(*n)));
         pending
-            .literals
-            .extend(source.pending.literals.iter().map(|n| bases.rebased(*n)));
+            .checks
+            .extend(source.pending.checks.iter().map(|n| bases.rebased(*n)));
         pending
             .tails
             .extend(source.pending.tails.iter().map(|n| bases.rebased(*n)));
@@ -500,7 +500,14 @@ impl Bases {
                 *name = span(*name)?;
                 self.node(pattern);
             }
-            Kind::PatternRange { start, end, .. } | Kind::Range { start, end, .. } => {
+            Kind::PatternRange { start, end, upper } => {
+                self.optional(start);
+                self.optional(end);
+                if let crate::syntax::ast::PatternEnd::Ellipsis { operator, .. } = upper {
+                    *operator = span(*operator)?;
+                }
+            }
+            Kind::Range { start, end, .. } => {
                 self.optional(start);
                 self.optional(end);
             }
@@ -632,7 +639,7 @@ impl Bases {
                 self.optional(result);
                 self.node(body);
             }
-            Kind::Parameter { pattern, ty } => {
+            Kind::Parameter { pattern, ty, .. } => {
                 self.node(pattern);
                 self.optional(ty);
             }

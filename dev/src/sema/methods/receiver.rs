@@ -130,7 +130,7 @@ fn choose_at(
         .map_err(inference)
         .map_err(error)?;
     let dispatch =
-        dispatch_policy(report, facts, source, key, site, (base, depth, head)).map_err(error)?;
+        dispatch_policy(report, facts, source, key, site, (base, head)).map_err(error)?;
     let mut inherent =
         inherent_candidates(report, facts, source, (term, base), head, site, identifier)
             .map_err(error)?;
@@ -724,7 +724,7 @@ fn dispatch_policy(
     source: &mut Context,
     key: NodeKey,
     site: MethodCall,
-    (base, depth, head): (TermId, u32, Option<Constructor>),
+    (base, head): (TermId, Option<Constructor>),
 ) -> Result<u16, &'static str> {
     let array = array(head);
     let boxed = matches!(
@@ -732,47 +732,16 @@ fn dispatch_policy(
         Some(Constructor::Adt(item, _) | Constructor::AdtArgs(item, _))
             if facts.aggregates.owned_box() == Some(item)
     );
-    if !array && !boxed {
-        return Ok(0);
-    }
-    let legacy_name = array && depth == 0 && report.package.names.get(site.name) == "into_iter";
-    let has_headers = facts.has_method_dispatch_headers();
-    if !has_headers && !legacy_name {
+    if (!array && !boxed) || !facts.has_method_dispatch_headers() {
         return Ok(0);
     }
     let span = super::names::receiver_span(report, key, site)?;
-    let edition = crate::resolve::unit::editions::introducer(key.file, span, |file| {
+    let edition = crate::resolve::unit::editions::leading(key.file, span, |file| {
         report.package.units.get(file.0 as usize)
     })
     .map_err(|error| error.message)?;
-    if array && let Some(legacy) = edition.legacy() {
-        let mask = TraitFlags::SKIP_ARRAY_DISPATCH;
-        let canonical = report
-            .resolution
-            .builtin_traits
-            .iteration()
-            .map(|iteration| {
-                iteration
-                    .get(crate::support::iteration::Trait::IntoIterator)
-                    .definition
-            });
-        if legacy_name
-            && (!has_headers
-                || canonical.is_some_and(|owner| {
-                    report.resolution.definitions[owner.0 as usize]
-                        .node
-                        .is_none()
-                }))
-            && canonical
-                .map(|owner| facts.method_dispatch_bits(owner))
-                .transpose()?
-                .unwrap_or(0)
-                & mask
-                == 0
-        {
-            return Err(crate::support::edition::LegacyRule::ArrayIntoIterator.unsupported(legacy));
-        }
-        return Ok(mask);
+    if array && edition.legacy().is_some() {
+        return Ok(TraitFlags::SKIP_ARRAY_DISPATCH);
     }
     if boxed && edition.before_2024() {
         let content = source.child(&facts.types, base, 0).map_err(inference)?;
@@ -785,7 +754,7 @@ fn dispatch_policy(
     }
     Ok(0)
 }
-fn array(head: Option<Constructor>) -> bool {
+pub(in crate::sema) fn array(head: Option<Constructor>) -> bool {
     matches!(
         head,
         Some(Constructor::Array(_) | Constructor::ArrayTerm(_) | Constructor::ArrayInfer(_))

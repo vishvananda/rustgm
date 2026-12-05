@@ -201,25 +201,21 @@ impl Parser<'_, '_> {
             .ok_or_else(|| error(self.cursor.end(), "expected pattern"))?;
         let start = if matches!(
             token.kind,
-            TokenKind::Punctuation(P::DotDot | P::DotDotEqual)
+            TokenKind::Punctuation(P::DotDot | P::DotDotEqual | P::DotDotDot)
         ) {
             None
         } else {
             Some(self.pattern_atom()?)
         };
-        let ellipsis = self.cursor.at(P::DotDotDot)?;
-        if ellipsis
-            && let Some(token) = self.cursor.peek(0)?
-            && self.inputs.edition(token)?.legacy().is_none()
-        {
-            return Err(error(
-                token.start,
-                "obsolete range pattern is unavailable in edition 2024",
-            ));
-        }
-        let inclusive = ellipsis || self.cursor.at(P::DotDotEqual)?;
-        if inclusive || self.cursor.at(P::DotDot)? {
-            self.required()?;
+        if let Some(upper) = self.pattern_end()? {
+            if start.is_none()
+                && let crate::syntax::ast::PatternEnd::Ellipsis { operator, .. } = upper
+            {
+                return Err(error(
+                    operator.start,
+                    "range-to patterns with `...` are unavailable, use `..=`",
+                ));
+            }
             let end = if self.cursor.peek(0)?.is_some_and(|t| {
                 matches!(
                     t.kind,
@@ -239,7 +235,7 @@ impl Parser<'_, '_> {
             } else {
                 None
             };
-            if inclusive && end.is_none() {
+            if upper.inclusive() && end.is_none() {
                 return Err(error(
                     token.start,
                     "inclusive pattern range requires an end",
@@ -273,16 +269,35 @@ impl Parser<'_, '_> {
             if start.is_none() && end.is_none() {
                 return self.node(token.start, Kind::RestPattern);
             }
-            return self.node(
-                token.start,
-                Kind::PatternRange {
-                    start,
-                    end,
-                    inclusive,
-                },
-            );
+            let node = self.node(token.start, Kind::PatternRange { start, end, upper })?;
+            if matches!(upper, crate::syntax::ast::PatternEnd::Ellipsis { edition, .. } if edition.legacy().is_none())
+            {
+                self.ast.pending.checks.push(node);
+            }
+            return Ok(node);
         }
         start.ok_or_else(|| error(token.start, "expected pattern"))
+    }
+
+    fn pattern_end(&mut self) -> Result<Option<crate::syntax::ast::PatternEnd>, LexError> {
+        use crate::syntax::ast::PatternEnd;
+        let Some(token) = self.cursor.peek(0)? else {
+            return Ok(None);
+        };
+        let upper = match token.kind {
+            TokenKind::Punctuation(P::DotDot) => PatternEnd::Exclusive,
+            TokenKind::Punctuation(P::DotDotEqual) => PatternEnd::Inclusive,
+            TokenKind::Punctuation(P::DotDotDot) => PatternEnd::Ellipsis {
+                operator: Span {
+                    start: token.start,
+                    end: token.end,
+                },
+                edition: self.inputs.edition(token)?,
+            },
+            _ => return Ok(None),
+        };
+        self.required()?;
+        Ok(Some(upper))
     }
 
     fn struct_pattern(&mut self, path: NodeId) -> Result<NodeId, LexError> {

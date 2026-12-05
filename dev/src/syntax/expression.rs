@@ -203,7 +203,7 @@ impl<'source> Parser<'source, '_> {
     /// A literal token whose value configuration interprets only if active.
     fn deferred_literal(&mut self, token: Token) -> Result<NodeId, LexError> {
         let id = self.node(token.start, Kind::DeferredLiteral(token))?;
-        self.ast.pending.literals.push(id);
+        self.ast.pending.checks.push(id);
         Ok(id)
     }
     /// A name node for a consumed identifier or lifetime token.

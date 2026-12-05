@@ -1,0 +1,1 @@
+ERROR: file 0: 249: unstable annotation has no effect on an impl of stable types and a stable trait

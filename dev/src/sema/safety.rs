@@ -403,6 +403,18 @@ impl Policies {
     pub(super) fn rust_2021_incompatible_or_patterns(&self, key: NodeKey) -> Level {
         self.at(key).rust_2021_incompatible_or_patterns
     }
+    pub(super) fn anonymous_parameters(&self, key: NodeKey) -> Level {
+        self.at(key).anonymous_parameters
+    }
+    pub(super) fn bare_trait_objects(&self, key: NodeKey) -> Level {
+        self.at(key).bare_trait_objects
+    }
+    pub(super) fn ellipsis_inclusive_range_patterns(&self, key: NodeKey) -> Level {
+        self.at(key).ellipsis_inclusive_range_patterns
+    }
+    pub(super) fn array_into_iter(&self, key: NodeKey) -> Level {
+        self.at(key).array_into_iter
+    }
     pub(super) fn unreachable_pub(&self, key: NodeKey) -> Level {
         self.at(key).unreachable_pub
     }

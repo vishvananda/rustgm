@@ -719,7 +719,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "rejected"
   },
   {
    "name": "array-into-iter",
@@ -728,7 +728,7 @@
    "crate_type": "lib",
    "edition": "2018",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "rejected"
   },
   {
    "name": "array-into-iter",

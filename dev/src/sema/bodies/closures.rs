@@ -187,7 +187,7 @@ impl Checker<'_> {
             while let Kind::Attributed { value, .. } = self.kind(parameter) {
                 parameter = value;
             }
-            let Kind::Parameter { pattern, ty } = self.kind(parameter) else {
+            let Kind::Parameter { pattern, ty, .. } = self.kind(parameter) else {
                 return Err(self.error(parameter, "missing closure parameter"));
             };
             let term = self.child(parameter, signature, index)?;

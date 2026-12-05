@@ -14,7 +14,7 @@ use crate::{
     types::ItemId,
 };
 
-pub(super) fn receiver_span(
+pub(in crate::sema) fn receiver_span(
     report: &Report,
     key: NodeKey,
     site: MethodCall,

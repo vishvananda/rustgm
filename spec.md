@@ -196,7 +196,12 @@ In types, `dyn` introduces an object when followed by the legacy contextual
 bound syntax. Physical source before 2021 splits adjacent identifier prefixes,
 including the C string prefixes, before token-tree matching. An ellipsis joins
 both inclusive pattern endpoints before 2021. Its token origin chooses the rule
-when the surrounding pattern comes from a macro.
+when the surrounding pattern comes from a macro. Configuration removes disabled
+patterns before the edition rejection. Rust 2015 trait methods can omit a
+parameter name, and trait paths before 2021 use the ordinary dynamic-object
+representation with its usual lifetime rules. Scoped lint levels and
+expectations govern the older syntax. Array method dispatch reads the selected
+trait's source header using the method name's originating edition.
 The [legacy edition checkpoint](docs/parallel/legacy-editions.md) records the
 initial fenced rules.
 

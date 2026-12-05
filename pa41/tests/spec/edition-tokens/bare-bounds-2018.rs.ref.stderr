@@ -1,0 +1,2 @@
+warning[bare_trait_objects]: file 0: 46: trait objects without an explicit `dyn` are deprecated
+warning[bare_trait_objects]: file 0: 90: trait objects without an explicit `dyn` are deprecated

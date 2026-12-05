@@ -323,6 +323,12 @@ impl super::safety::Policies {
             WarningCode::Rust2021IncompatibleOrPatterns => {
                 self.rust_2021_incompatible_or_patterns(scope)
             }
+            WarningCode::AnonymousParameters => self.anonymous_parameters(scope),
+            WarningCode::BareTraitObjects => self.bare_trait_objects(scope),
+            WarningCode::EllipsisInclusiveRangePatterns => {
+                self.ellipsis_inclusive_range_patterns(scope)
+            }
+            WarningCode::ArrayIntoIter => self.array_into_iter(scope),
             WarningCode::UnusedVisibilities => self.unused_visibilities(scope),
             WarningCode::UnstableSyntaxPreExpansion => Level::Warn,
             WarningCode::DuplicateMacroAttributes => self.duplicate_macro_attributes(scope),

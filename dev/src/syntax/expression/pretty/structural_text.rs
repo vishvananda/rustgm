@@ -2,9 +2,26 @@
 use super::{Action, Kind, LexError, Node, View, Writer, error};
 use crate::{
     support::constness::Constness,
-    syntax::ast::{PatternFlavor, TypeFlavor},
+    syntax::ast::{NodeId, PatternEnd, PatternFlavor, TypeFlavor},
 };
 impl<'a> Writer<'a> {
+    fn range(
+        &mut self,
+        view: View<'a>,
+        start: Option<NodeId>,
+        end: Option<NodeId>,
+        separator: &'static str,
+    ) -> Result<(), LexError> {
+        if let Some(end) = end {
+            self.enqueue(&[view.child(end, 21)])?;
+        }
+        self.enqueue(&[Action::Word(separator)])?;
+        if let Some(start) = start {
+            self.enqueue(&[view.child(start, 21)])?;
+        }
+        Ok(())
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "exhaustive pattern and type spelling dispatch"
@@ -56,25 +73,21 @@ impl<'a> Writer<'a> {
                 }
                 Ok(())
             }
-            Kind::PatternRange {
+            Kind::PatternRange { start, end, upper } => self.range(
+                view,
+                start,
+                end,
+                match upper {
+                    PatternEnd::Exclusive => "..",
+                    PatternEnd::Inclusive => "..=",
+                    PatternEnd::Ellipsis { .. } => "...",
+                },
+            ),
+            Kind::Range {
                 start,
                 end,
                 inclusive,
-            }
-            | Kind::Range {
-                start,
-                end,
-                inclusive,
-            } => {
-                if let Some(end) = end {
-                    self.enqueue(&[view.child(end, 21)])?;
-                }
-                self.enqueue(&[W(if inclusive { "..=" } else { ".." })])?;
-                if let Some(start) = start {
-                    self.enqueue(&[view.child(start, 21)])?;
-                }
-                Ok(())
-            }
+            } => self.range(view, start, end, if inclusive { "..=" } else { ".." }),
             Kind::StructPattern { path, fields, rest } => self.enqueue(&[
                 view.n(path),
                 W(" { "),

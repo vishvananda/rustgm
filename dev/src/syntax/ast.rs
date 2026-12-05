@@ -93,6 +93,23 @@ pub enum PatternFlavor {
     Or,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatternEnd {
+    Exclusive,
+    Inclusive,
+    Ellipsis {
+        operator: Span,
+        edition: crate::support::edition::Edition,
+    },
+}
+
+impl PatternEnd {
+    #[must_use]
+    pub const fn inclusive(self) -> bool {
+        !matches!(self, Self::Exclusive)
+    }
+}
+
 /// Compound type shapes. A path type is stored as its path node alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TypeFlavor {
@@ -240,7 +257,7 @@ pub enum Kind {
     PatternRange {
         start: Option<NodeId>,
         end: Option<NodeId>,
-        inclusive: bool,
+        upper: PatternEnd,
     },
     Literal(u32),
     /// An identifier or lifetime spelling. The parser interns it when it
@@ -380,6 +397,7 @@ pub enum Kind {
     Parameter {
         pattern: NodeId,
         ty: Option<NodeId>,
+        anonymous: bool,
     },
     Macro {
         path: NodeId,
@@ -438,8 +456,8 @@ pub struct Node {
 pub struct Pending {
     /// Every `Attributed` attribute owner.
     pub owners: Vec<NodeId>,
-    /// Every `DeferredLiteral` token node.
-    pub literals: Vec<NodeId>,
+    /// Deferred literals and obsolete patterns that require a check when enabled.
+    pub checks: Vec<NodeId>,
     /// Every block or statement expansion whose written tail is an attribute
     /// owner, so configuration can replace a tail it removes.
     pub tails: Vec<NodeId>,

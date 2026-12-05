@@ -18,7 +18,7 @@ from case_inputs import source_bytes
 from crate_graph import candidate_graph, rustc_graph
 from course import ROOT, case_edition, case_environment, case_panic, default_jobs, library_arguments, load_cases, run_case
 from course_suites import run_released, suite_paths
-from check_syntax import rustc_arguments
+from check_syntax import rustc_arguments, rustc_lint_arguments
 import rustc_oracle
 
 
@@ -33,6 +33,8 @@ REVIEWED_WARNING_CODES = (
     # Reviewed 2026-11-28 for PA31 source-declarations: deprecated-macro-transport/client.rs
     # intentionally observes three deprecation warnings across a separate crate boundary.
     "deprecated",
+    # PA41 exercises legacy syntax through native trait dispatch and match lowering.
+    "anonymous_parameters", "bare_trait_objects", "ellipsis_inclusive_range_patterns",
 )
 # ELF symbol types that name generated code or data: object, function, common, TLS, indirect function.
 CODE_OR_DATA_SYMBOLS = (1, 2, 5, 6, 10)
@@ -100,6 +102,8 @@ def classification(case):
         if metadata["status"] != 0:
             raise ValueError("accepted native fixtures require successful rustc code generation")
         kind = native.get("kind", "execute")
+        if "stdout" in native and (kind != "execute" or not isinstance(native["stdout"], str)):
+            raise ValueError("declared stdout requires a native execution and UTF-8 text")
         has_driver = "driver" in native
         if has_driver and (not library or kind != "execute" or "providers" in native):
             raise ValueError("host drivers execute library crates only and cannot combine with providers")
@@ -130,11 +134,11 @@ def classification(case):
         raise ValueError("rejected sources cannot declare native execution")
 
 
-def execution(result, outcome, compiler):
+def execution(result, outcome, compiler, expected_stdout=b""):
     if outcome not in ("pass", "panic"):
         raise ValueError("unknown runtime outcome")
-    if result.stdout:
-        raise ValueError(f"{compiler}: unexpected runtime stdout")
+    if result.stdout != expected_stdout:
+        raise ValueError(f"{compiler}: runtime stdout differs from the declared output")
     if outcome == "pass":
         if result.returncode or result.stderr:
             raise ValueError(f"{compiler}: expected clean exit 0, got {result.returncode}: {result.stderr!r}")
@@ -157,7 +161,8 @@ def executes(metadata):
 
 def run_native(metadata, native, run, linked=False):
     if executes(metadata):
-        execution(run([str(native)], "native-run", 10), metadata["outcome"], "cppgm-linked" if linked else "cppgm")
+        execution(run([str(native)], "native-run", 10), metadata["outcome"],
+                  "cppgm-linked" if linked else "cppgm", metadata.get("stdout", "").encode())
 
 
 def rustc_outputs(case, folder):
@@ -180,8 +185,7 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
                *rustc_arguments(case, "native_check"), *profile,
                str(source), "-o", str(rustobj if library else rustexe)]
-    if not case["rustc"].get("default_lints", False):
-        command += ["--cap-lints", "allow"]
+    command += rustc_lint_arguments(case)
     if library:
         command += ["--crate-type=lib", "--emit=obj"]
     if "crates" in case:
@@ -207,7 +211,8 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
             raise ValueError(f"rustc host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
     metadata = case["native"]
     if executes(metadata):
-        execution(run([str(rustexe)], "rustc-run", 10), metadata.get("rustc_outcome", metadata["outcome"]), "rustc")
+        execution(run([str(rustexe)], "rustc-run", 10), metadata.get("rustc_outcome", metadata["outcome"]),
+                  "rustc", metadata.get("stdout", "").encode())
     return verdict
 
 

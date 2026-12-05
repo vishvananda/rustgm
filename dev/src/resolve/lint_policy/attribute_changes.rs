@@ -429,7 +429,7 @@ fn register(
         lint: selected[0],
         members: selected
             .iter()
-            .try_fold(0_u32, |mask, lint| lint.mask().map(|member| mask | member))
+            .try_fold(0_u64, |mask, lint| lint.mask().map(|member| mask | member))
             .ok_or_else(|| invalid(key, attribute, "invalid lint expectation member"))?,
         reason: None,
         early: std::cell::Cell::new(false),
@@ -589,6 +589,16 @@ fn lints(forest: &Forest, source: &str, index: u32) -> &'static [Lint] {
         Some("multiple_supertrait_upcastable") => &[Lint::MultipleSupertraitUpcastable],
         Some("missing_docs") => &[Lint::MissingDocs],
         Some("rust_2021_incompatible_or_patterns") => &[Lint::Rust2021IncompatibleOrPatterns],
+        Some("anonymous_parameters" | "rust_2018_compatibility") => &[Lint::AnonymousParameters],
+        Some("bare_trait_objects") => &[Lint::BareTraitObjects],
+        Some("ellipsis_inclusive_range_patterns") => &[Lint::EllipsisInclusiveRangePatterns],
+        Some("array_into_iter") => &[Lint::ArrayIntoIter],
+        Some("rust_2021_compatibility") => &[
+            Lint::ArrayIntoIter,
+            Lint::BareTraitObjects,
+            Lint::EllipsisInclusiveRangePatterns,
+            Lint::Rust2021IncompatibleOrPatterns,
+        ],
         Some("ffi_unwind_calls") => &[Lint::FfiUnwindCalls],
         Some("hidden_glob_reexports") => &[Lint::HiddenGlobReexports],
         Some("ineffective_unstable_trait_impl") => &[Lint::IneffectiveUnstableTraitImpl],

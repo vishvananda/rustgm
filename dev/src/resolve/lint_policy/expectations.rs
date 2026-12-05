@@ -23,7 +23,7 @@ pub(super) struct Expectation {
     pub ordinal: u32,
     pub span: Span,
     pub lint: Lint,
-    pub members: u32,
+    pub members: u64,
     pub reason: Option<Box<str>>,
     pub early: Cell<bool>,
 }
@@ -640,4 +640,4 @@ impl Producer {
 }
 
 #[cfg(test)]
-const _: [(); 40] = [(); size_of::<Expectation>()];
+const _: [(); 48] = [(); size_of::<Expectation>()];

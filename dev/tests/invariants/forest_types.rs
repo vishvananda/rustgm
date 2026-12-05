@@ -177,7 +177,7 @@ fn original_opaque_pattern_macro_keeps_capture_identity_through_fresh_grafts() -
             Kind::PatternRange {
                 start: Some(_),
                 end: Some(_),
-                inclusive: true
+                upper: crate::syntax::ast::PatternEnd::Inclusive
             }
         ));
         assert!(actual.registry.view(|_| None).get(token).is_err());

@@ -149,7 +149,9 @@ impl Checker<'_> {
         let Kind::PatternRange {
             start: Some(start),
             end: Some(end),
-            inclusive: true,
+            upper:
+                crate::syntax::ast::PatternEnd::Inclusive
+                | crate::syntax::ast::PatternEnd::Ellipsis { .. },
         } = self.kind(key)
         else {
             return Err(self.error(

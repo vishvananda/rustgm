@@ -18,7 +18,15 @@ fn object_field_copies_bound_rows_and_callable_children_with_original_spans() ->
             .find(|node| kind(node.kind))
             .ok_or("original node")?)
     };
-    let trait_type = |kind| matches!(kind, Kind::TraitType { opaque: false, .. });
+    let trait_type = |kind| {
+        matches!(
+            kind,
+            Kind::TraitType {
+                flavor: crate::syntax::ast::TraitTypeFlavor::Dynamic,
+                ..
+            }
+        )
+    };
     let copied_type = copied
         .ast
         .nodes

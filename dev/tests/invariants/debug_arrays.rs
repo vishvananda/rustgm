@@ -81,7 +81,13 @@ fn original_function_pointer_and_five_six_seven_field_recipes_keep_real_arrays()
                     ast.nodes
                         .iter()
                         .any(|n| n.span.start as usize >= input.len()
-                            && matches!(n.kind, Kind::TraitType { opaque: false, .. }))
+                            && matches!(
+                                n.kind,
+                                Kind::TraitType {
+                                    flavor: crate::syntax::ast::TraitTypeFlavor::Dynamic,
+                                    ..
+                                }
+                            ))
                 );
             }
         }

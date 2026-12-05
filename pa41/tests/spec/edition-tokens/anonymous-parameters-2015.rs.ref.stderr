@@ -1,0 +1,4 @@
+warning[anonymous_parameters]: file 0: 34: anonymous trait parameters are deprecated, use an explicit `_:` pattern
+warning[anonymous_parameters]: file 0: 81: anonymous trait parameters are deprecated, use an explicit `_:` pattern
+warning[anonymous_parameters]: file 0: 73: anonymous trait parameters are deprecated, use an explicit `_:` pattern
+warning[anonymous_parameters]: file 0: 115: anonymous trait parameters are deprecated, use an explicit `_:` pattern

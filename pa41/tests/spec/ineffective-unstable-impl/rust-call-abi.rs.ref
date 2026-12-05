@@ -1,0 +1,40 @@
+configured 12 true
+attribute-effect 12 0 0 root keep
+attribute-effect 12 1 1 root keep
+attribute-effect 12 2 2 root keep
+attribute-effect 12 3 3 root keep
+configured 1 true
+attribute-effect 1 4 4 root keep
+configured 3 true
+attribute-effect 3 5 5 root keep
+configured 10 true
+attribute-effect 10 6 6 root keep
+attribute-effect 10 7 7 root keep
+active [0,1,2,3,4,5,6,7,8,9,10,11,12]
+node 0 185 196 item 0
+item 0 "Tr" private [] [] trait false [] []
+node 1 145 196 attributed 4 5 0
+node 2 237 246 item 1
+item 1 "S" private [] [] struct Unit []
+node 3 197 246 attributed 5 6 2
+node 4 338 340 name "Tr"
+node 5 352 363 literal 0
+value 0 string 352 363 9 "rust-call"
+node 6 367 369 type Tuple []
+node 7 367 369 field-definition - private 6
+node 8 345 370 function-type false 5 [] [7] -
+node 9 333 373 item 2
+item 2 - private [] [] impl false false 4 8 []
+node 10 247 373 attributed 6 8 9
+node 11 0 373 crate [1,3,10]
+node 12 0 373 attributed 0 4 11
+attribute-capture 0 inner 0 23 "#![feature(staged_api)]"
+attribute-capture 1 inner 24 64 "#![stable(feature=\"base\",since=\"1.0.0\")]"
+attribute-capture 2 inner 65 103 "#![allow(internal_features,dead_code)]"
+attribute-capture 3 inner 104 144 "#![feature(never_type,unboxed_closures)]"
+attribute-capture 4 outer 145 184 "#[stable(feature=\"base\",since=\"1.0.0\")]"
+attribute-capture 5 outer 197 236 "#[stable(feature=\"base\",since=\"1.0.0\")]"
+attribute-capture 6 outer 247 289 "#[expect(ineffective_unstable_trait_impl)]"
+attribute-capture 7 outer 290 332 "#[unstable(feature=\"sample\",issue=\"none\")]"
+root 12
+eof 374

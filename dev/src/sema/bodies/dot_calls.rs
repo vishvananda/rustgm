@@ -144,6 +144,12 @@ impl Checker<'_> {
         } else {
             self.receiver_adjustment(node, site.receiver, term, selected)?
         };
+        if selected.borrow.is_some()
+            && let Some(borrow) = borrow
+            && !selected.unsize
+        {
+            self.check_array_into_iter(node, site, selected.method, borrow)?;
+        }
         if borrow.is_some() && self.report.package.uses_source_bindings() {
             self.check_raw_implicit_receiver(node, site.receiver, selected.method)?;
         }
@@ -185,6 +191,42 @@ impl Checker<'_> {
         self.expect_call_result(node, signature, expectation, false)?;
         self.schedule_call_arguments(node, signature, site.arguments, 1)?;
         Ok(None)
+    }
+
+    fn check_array_into_iter(
+        &mut self,
+        node: NodeId,
+        site: crate::resolve::model::MethodCall,
+        method: DefId,
+        borrow: TermId,
+    ) -> Result<(), Error> {
+        use crate::{support::diagnostics::WarningCode, support::iteration::Trait};
+        let key = self.key(node);
+        if self.facts.safety_policies.array_into_iter(key)
+            == crate::resolve::lint_policy::Level::Allow
+            || self
+                .report
+                .resolution
+                .builtin_traits
+                .iteration()
+                .is_none_or(|iteration| iteration.get(Trait::IntoIterator).method != method)
+        {
+            return Ok(());
+        }
+        let referent = self.child(node, borrow, 0)?;
+        if !receiver::array(self.head(node, referent)?) {
+            return Ok(());
+        }
+        let span = crate::sema::methods::names::receiver_span(self.report, key, site)
+            .map_err(|message| self.error(node, message))?;
+        self.facts.must_use_diagnostic(
+            self.report,
+            key,
+            span.start,
+            0,
+            WarningCode::ArrayIntoIter,
+            "this call iterates by reference in older editions and by value in Rust 2021".into(),
+        )
     }
 
     /// Retain the exact candidate allocation across waits rather than probing

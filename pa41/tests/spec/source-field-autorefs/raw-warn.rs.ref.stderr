@@ -1,0 +1,1 @@
+warning[dangerous_implicit_autorefs]: file 0: 3533: implicit autoref creates a reference to the dereference of a raw pointer

@@ -10,7 +10,7 @@ pub enum Edition {
     Rust2024,
 }
 
-/// An edition before 2021, whose differing rules are each selected or fenced.
+/// An edition before 2021.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Legacy {
     Rust2015,
@@ -34,41 +34,6 @@ impl Edition {
         match self {
             Self::Rust2015 | Self::Rust2018 | Self::Rust2021 => true,
             Self::Rust2024 => false,
-        }
-    }
-}
-
-/// A pre-2021 rule `RustGM` rejects explicitly instead of applying a newer rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum LegacyRule {
-    /// Older `panic!` and `assert!` accept a non-format literal or payload.
-    /// Older `unreachable!` is implemented: it delegates to `unreachable_2015`.
-    PanicMacros,
-    /// Older array method probes skip by-value `IntoIterator`.
-    ArrayIntoIterator,
-}
-
-impl LegacyRule {
-    /// The typed diagnostic for an unimplemented legacy rule.
-    #[must_use]
-    pub const fn unsupported(self, edition: Legacy) -> &'static str {
-        macro_rules! messages {
-            ($($rule:ident => $text:literal,)*) => {
-                match (self, edition) {
-                    $(
-                        (Self::$rule, Legacy::Rust2015) => {
-                            concat!($text, " is not implemented for edition 2015")
-                        }
-                        (Self::$rule, Legacy::Rust2018) => {
-                            concat!($text, " is not implemented for edition 2018")
-                        }
-                    )*
-                }
-            };
-        }
-        messages! {
-            PanicMacros => "the pre-2021 panic macro form",
-            ArrayIntoIterator => "array method dispatch that skips by-value into_iter",
         }
     }
 }

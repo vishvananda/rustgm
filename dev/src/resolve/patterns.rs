@@ -122,7 +122,7 @@ impl Resolver<'_> {
             while let Kind::Attributed { value, .. } = self.kind(c, node) {
                 node = value;
             }
-            if let Kind::Parameter { pattern, ty } = self.kind(c, node) {
+            if let Kind::Parameter { pattern, ty, .. } = self.kind(c, node) {
                 if let Some(ty) = ty {
                     self.visit(c, ty, Namespace::Type)?;
                 }

@@ -55,7 +55,11 @@ pub(crate) struct Policy {
     pub(crate) multiple_supertrait_upcastable: Level,
     pub(crate) missing_docs: Level,
     pub(crate) rust_2021_incompatible_or_patterns: Level,
-    expectations: [Option<ExpectationId>; 29],
+    pub(crate) anonymous_parameters: Level,
+    pub(crate) bare_trait_objects: Level,
+    pub(crate) ellipsis_inclusive_range_patterns: Level,
+    pub(crate) array_into_iter: Level,
+    expectations: [Option<ExpectationId>; 33],
     pub(crate) deprecated_origin: Option<producer::Tail>,
     pub(crate) deprecation_explicit: bool,
 }
@@ -87,6 +91,10 @@ impl Policy {
             multiple_supertrait_upcastable: Level::Allow,
             missing_docs: Level::Allow,
             rust_2021_incompatible_or_patterns: Level::Allow,
+            anonymous_parameters: Level::Allow,
+            bare_trait_objects: Level::Allow,
+            ellipsis_inclusive_range_patterns: Level::Allow,
+            array_into_iter: Level::Allow,
             unfulfilled: Level::Allow,
             hidden_glob_reexports: Level::Allow,
             ineffective_unstable_trait_impl: Level::Allow,
@@ -126,7 +134,11 @@ impl Policy {
         multiple_supertrait_upcastable: Level::Allow,
         missing_docs: Level::Allow,
         rust_2021_incompatible_or_patterns: Level::Allow,
-        expectations: [None; 29],
+        anonymous_parameters: Level::Warn,
+        bare_trait_objects: Level::Warn,
+        ellipsis_inclusive_range_patterns: Level::Warn,
+        array_into_iter: Level::Warn,
+        expectations: [None; 33],
         deprecated_origin: None,
         deprecation_explicit: false,
     };
@@ -155,6 +167,10 @@ pub(crate) enum Lint {
     MultipleSupertraitUpcastable,
     MissingDocs,
     Rust2021IncompatibleOrPatterns,
+    AnonymousParameters,
+    BareTraitObjects,
+    EllipsisInclusiveRangePatterns,
+    ArrayIntoIter,
     UnfulfilledExpectations,
     HiddenGlobReexports,
     IneffectiveUnstableTraitImpl,
@@ -221,6 +237,10 @@ impl Policy {
             Lint::MultipleSupertraitUpcastable => &mut self.multiple_supertrait_upcastable,
             Lint::MissingDocs => &mut self.missing_docs,
             Lint::Rust2021IncompatibleOrPatterns => &mut self.rust_2021_incompatible_or_patterns,
+            Lint::AnonymousParameters => &mut self.anonymous_parameters,
+            Lint::BareTraitObjects => &mut self.bare_trait_objects,
+            Lint::EllipsisInclusiveRangePatterns => &mut self.ellipsis_inclusive_range_patterns,
+            Lint::ArrayIntoIter => &mut self.array_into_iter,
             Lint::UnusedVisibilities => &mut self.unused_visibilities,
             Lint::DuplicateMacroAttributes => &mut self.duplicate_macro_attributes,
             Lint::AmbiguousDeriveHelpers => &mut self.ambiguous_derive_helpers,
@@ -289,6 +309,12 @@ impl Lint {
             Self::Rust2021IncompatibleOrPatterns => {
                 "forbidden rust_2021_incompatible_or_patterns lint cannot be weakened"
             }
+            Self::AnonymousParameters => "forbidden anonymous_parameters lint cannot be weakened",
+            Self::BareTraitObjects => "forbidden bare_trait_objects lint cannot be weakened",
+            Self::EllipsisInclusiveRangePatterns => {
+                "forbidden ellipsis_inclusive_range_patterns lint cannot be weakened"
+            }
+            Self::ArrayIntoIter => "forbidden array_into_iter lint cannot be weakened",
             Self::UnusedVisibilities => "forbidden unused_visibilities lint cannot be weakened",
             Self::DuplicateMacroAttributes => {
                 "forbidden duplicate_macro_attributes lint cannot be weakened"
@@ -332,6 +358,10 @@ impl Lint {
             Self::MultipleSupertraitUpcastable => 26,
             Self::MissingDocs => 27,
             Self::Rust2021IncompatibleOrPatterns => 28,
+            Self::AnonymousParameters => 29,
+            Self::BareTraitObjects => 30,
+            Self::EllipsisInclusiveRangePatterns => 31,
+            Self::ArrayIntoIter => 32,
         }
     }
 }
@@ -377,16 +407,20 @@ impl Lint {
             W::MultipleSupertraitUpcastable => Self::MultipleSupertraitUpcastable,
             W::MissingDocs => Self::MissingDocs,
             W::Rust2021IncompatibleOrPatterns => Self::Rust2021IncompatibleOrPatterns,
+            W::AnonymousParameters => Self::AnonymousParameters,
+            W::BareTraitObjects => Self::BareTraitObjects,
+            W::EllipsisInclusiveRangePatterns => Self::EllipsisInclusiveRangePatterns,
+            W::ArrayIntoIter => Self::ArrayIntoIter,
             W::UnstableSyntaxPreExpansion => return None,
         })
     }
 }
 
 impl Lint {
-    pub(super) fn mask(self) -> Option<u32> {
-        1_u32.checked_shl(u32::try_from(self.index()).ok()?)
+    pub(super) fn mask(self) -> Option<u64> {
+        1_u64.checked_shl(u32::try_from(self.index()).ok()?)
     }
 }
 
 #[cfg(test)]
-const _: [(); 268] = [(); size_of::<Policy>()];
+const _: [(); 304] = [(); size_of::<Policy>()];

@@ -201,7 +201,7 @@ fn deferred_field_counts_materialize_only_at_the_actual_graft() -> TestResult {
         })
         .ok_or("array")?;
     let copied = field(&unconfigured.ast, root, &|_, _| Ok(())).map_err(|e| e.message)?;
-    assert_eq!(copied.ast.pending.literals.len(), 1);
+    assert_eq!(copied.ast.pending.checks.len(), 1);
     assert!(copied.ast.literals.is_empty());
     let span = copied.ast.node(copied.ast.root).span;
     let mut ast = crate::syntax::ast::Ast::default();
@@ -238,16 +238,16 @@ fn pending_payload_is_paid_once_for_the_actual_selected_splice() -> TestResult {
     let ast = expression::parse_crate(source).map_err(|e| e.message)?;
     let mut parsed = ParsedSyntax::own(source, ast).map_err(|e| e.message)?;
     assert!(!parsed.ast.pending.owners.is_empty());
-    assert_eq!(parsed.ast.pending.literals.len(), 1);
+    assert_eq!(parsed.ast.pending.checks.len(), 1);
     let before = syntax_payload(&parsed.ast);
     let owners = std::mem::take(&mut parsed.ast.pending.owners);
-    let literals = std::mem::take(&mut parsed.ast.pending.literals);
+    let literals = std::mem::take(&mut parsed.ast.pending.checks);
     assert_eq!(
         before - syntax_payload(&parsed.ast),
         size_of_val(owners.as_slice()) + size_of_val(literals.as_slice())
     );
     parsed.ast.pending.owners = owners;
-    parsed.ast.pending.literals = literals;
+    parsed.ast.pending.checks = literals;
     assert_eq!(syntax_payload(&parsed.ast), before);
     Ok(())
 }

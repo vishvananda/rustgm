@@ -1,0 +1,1 @@
+ERROR: file 0: 3572: implicit autoref creates a reference to the dereference of a raw pointer

@@ -1,0 +1,1 @@
+ERROR: file 0: 129: trait objects without an explicit `dyn` are deprecated

@@ -1,7 +1,7 @@
 //! Desugared endpoints are actual expression nodes, never invented source text.
 use super::{Kind, LexError, List, NodeId, Parser, error};
 use crate::syntax::{
-    ast::PatternFlavor,
+    ast::{PatternEnd, PatternFlavor},
     gate_sites::{Endpoint, Helper},
 };
 
@@ -35,7 +35,7 @@ impl Parser<'_, '_> {
         let Kind::PatternRange {
             mut start,
             mut end,
-            inclusive,
+            upper,
         } = self.ast.node(range).kind
         else {
             return Err(error(
@@ -55,23 +55,28 @@ impl Parser<'_, '_> {
                 self.ast.nodes[bound.get() as usize].kind = Kind::Name(name, symbol);
             }
         }
+        let normalized = if upper.inclusive() {
+            upper
+        } else {
+            PatternEnd::Inclusive
+        };
         self.ast.nodes[range.get() as usize].kind = Kind::PatternRange {
             start,
             end,
-            inclusive: true,
+            upper: normalized,
         };
         if start.is_none() {
             start = Some(self.generated_endpoint(root, range, Helper::Minimum, None)?);
         }
         if end.is_none() {
             end = Some(self.generated_endpoint(root, range, Helper::Maximum, None)?);
-        } else if !inclusive {
+        } else if !upper.inclusive() {
             end = Some(self.generated_endpoint(root, range, Helper::Predecessor, end)?);
         }
         self.ast.nodes[range.get() as usize].kind = Kind::PatternRange {
             start,
             end,
-            inclusive: true,
+            upper: normalized,
         };
         Ok(())
     }
@@ -106,7 +111,9 @@ impl Parser<'_, '_> {
             node
         };
         let Kind::PatternRange {
-            mut start, mut end, ..
+            mut start,
+            mut end,
+            upper,
         } = self.ast.node(range).kind
         else {
             return Err(error(span.start, "endpoint range changed"));
@@ -115,11 +122,7 @@ impl Parser<'_, '_> {
             Helper::Minimum => start = Some(expression),
             Helper::Maximum | Helper::Predecessor => end = Some(expression),
         }
-        self.ast.nodes[range.get() as usize].kind = Kind::PatternRange {
-            start,
-            end,
-            inclusive: true,
-        };
+        self.ast.nodes[range.get() as usize].kind = Kind::PatternRange { start, end, upper };
         let Kind::TypePattern { base, .. } = self.ast.node(root).kind else {
             return Err(error(span.start, "pattern endpoint base owner changed"));
         };

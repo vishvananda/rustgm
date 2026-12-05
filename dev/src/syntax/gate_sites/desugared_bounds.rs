@@ -56,7 +56,9 @@ impl Endpoint {
         let Some(NodeKind::PatternRange {
             start,
             end,
-            inclusive: true,
+            upper:
+                crate::syntax::ast::PatternEnd::Inclusive
+                | crate::syntax::ast::PatternEnd::Ellipsis { .. },
         }) = ast.nodes.get(self.range.get() as usize).map(|n| n.kind)
         else {
             return Err(invalid());

@@ -58,18 +58,18 @@ pub(super) fn pending(
         return Ok(());
     }
     let growth = crate::support::retained::Growth::vector::<NodeId>(
-        target.pending.literals.len(),
-        target.pending.literals.capacity(),
+        target.pending.checks.len(),
+        target.pending.checks.capacity(),
         1,
     );
     charge(growth.work.saturating_add(1), growth.bytes)?;
-    target.pending.literals.try_reserve(1).map_err(|_| {
+    target.pending.checks.try_reserve(1).map_err(|_| {
         error(
             actual.span.start,
             "derived deferred literal allocation failed",
         )
     })?;
-    target.pending.literals.push(id);
+    target.pending.checks.push(id);
     Ok(())
 }
 pub(super) fn children(

@@ -452,7 +452,7 @@ fn configuration_matches_a_preorder_walk_without_walking_enabled_syntax() -> Res
                 assert!(!report.active[index], "{source}");
             }
         }
-        assert!(report.ast.pending.owners.is_empty() && report.ast.pending.literals.is_empty());
+        assert!(report.ast.pending.owners.is_empty() && report.ast.pending.checks.is_empty());
     }
     Ok(())
 }

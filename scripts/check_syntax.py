@@ -10,7 +10,7 @@ import sys
 
 from case_inputs import source_bytes
 from crate_graph import rustc_graph
-from course import ROOT, case_edition, case_environment, case_panic, default_jobs, load_cases, run_case
+from course import ROOT, case_edition, case_environment, case_lint_arguments, case_panic, default_jobs, load_cases, run_case
 from course_suites import run_released, suite_paths
 import rustc_oracle
 
@@ -53,6 +53,12 @@ def rustc_arguments(case, default_name):
     return ["--crate-name", name, *extra]
 
 
+def rustc_lint_arguments(case):
+    if case["rustc"].get("default_lints", False):
+        return case_lint_arguments(case)
+    return ["--cap-lints", "allow"]
+
+
 def check_configured_owners(metadata, output):
     if "configured" in metadata:
         actual = [value == b"true" for value in re.findall(rb"^configured \d+ (true|false)$", output, re.M)]
@@ -89,8 +95,7 @@ def independent_rustc(stage, mode, case, case_directory):
     command = ["rustc", f"--edition={case_edition(case, stage)}", "--target", "x86_64-unknown-linux-gnu",
                *profile,
                *rustc_arguments(case, "syntax_check"), str(source), "-o", str(binary)]
-    if not metadata.get("default_lints", False):
-        command += ["--cap-lints", "allow"]
+    command += rustc_lint_arguments(case)
     if kind != "predicate":
         mode = case.get("mode", mode)
         command += ["--crate-type=bin" if mode == "--emit-lowir" and kind != "library" else "--crate-type=lib",

@@ -24,16 +24,22 @@ pub(super) struct RangeWork {
 }
 impl Checker<'_> {
     pub(super) fn scalar_pattern(&mut self, node: NodeId, term: TermId) -> Result<Pattern, Error> {
-        let (start, end, inclusive, range) = if let Kind::PatternRange {
-            start,
-            end,
-            inclusive,
-        } = self.kind(node)
-        {
-            (start, end, inclusive, true)
-        } else {
-            (Some(node), Some(node), true, false)
-        };
+        let (start, end, inclusive, range) =
+            if let Kind::PatternRange { start, end, upper } = self.kind(node) {
+                if let crate::syntax::ast::PatternEnd::Ellipsis { operator, .. } = upper {
+                    self.facts.must_use_diagnostic(
+                        self.report,
+                        self.key(node),
+                        operator.start,
+                        0,
+                        crate::support::diagnostics::WarningCode::EllipsisInclusiveRangePatterns,
+                        "`...` range patterns are deprecated, use `..=`".into(),
+                    )?;
+                }
+                (start, end, upper.inclusive(), true)
+            } else {
+                (Some(node), Some(node), true, false)
+            };
         let start = start.map(|n| self.pattern_bound(n, term)).transpose()?;
         let end = if range {
             end.map(|n| self.pattern_bound(n, term)).transpose()?

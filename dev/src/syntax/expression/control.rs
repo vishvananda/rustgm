@@ -516,7 +516,11 @@ impl Parser<'_, '_> {
                 };
                 let parameter = self.node(
                     self.ast.node(pattern).span.start,
-                    Kind::Parameter { pattern, ty },
+                    Kind::Parameter {
+                        pattern,
+                        ty,
+                        anonymous: false,
+                    },
                 )?;
                 let parameter = self.attach(attributes, parameter)?;
                 self.scratch.push(parameter);

@@ -164,7 +164,14 @@ impl<'a> Writer<'a> {
                     W("|"),
                 ])
             }
-            Kind::Parameter { pattern, ty } => {
+            Kind::Parameter {
+                pattern,
+                ty,
+                anonymous,
+            } => {
+                if anonymous && let Some(ty) = ty {
+                    return self.enqueue(&[view.ty().n(ty)]);
+                }
                 if let Some(ty) = ty {
                     self.enqueue(&[W(": "), view.ty().n(ty)])?;
                 }

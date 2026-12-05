@@ -1,0 +1,9 @@
+function @native_observed() -> i64 {
+  block ^b0:
+    %t0 = call i64 @rgc$5_70726f6265$4_70613431$internal$rg.14()
+    return i64 %t0
+}
+function @rgc$5_70726f6265$4_70613431$internal$rg.14() -> i64 {
+  block ^b0:
+    return i64 7
+}

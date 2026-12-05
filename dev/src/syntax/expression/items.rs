@@ -785,6 +785,7 @@ impl Parser<'_, '_> {
             Kind::Parameter {
                 pattern,
                 ty: Some(ty),
+                anonymous: true,
             },
         )
     }
@@ -856,7 +857,14 @@ impl Parser<'_, '_> {
         } else {
             return Err(self.error("function parameter requires a type")?);
         };
-        self.node(start, Kind::Parameter { pattern, ty })
+        self.node(
+            start,
+            Kind::Parameter {
+                pattern,
+                ty,
+                anonymous: false,
+            },
+        )
     }
 
     pub(super) fn function_parameters(&mut self, pointer: bool) -> Result<List, LexError> {

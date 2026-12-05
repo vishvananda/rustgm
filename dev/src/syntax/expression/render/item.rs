@@ -208,15 +208,12 @@ pub(super) fn node<L>(
             spelling(source, name, output)?;
             write!(output, " {}", pattern.get())
         }
-        Kind::PatternRange {
-            start,
-            end,
-            inclusive,
-        } => write!(
+        Kind::PatternRange { start, end, upper } => write!(
             output,
-            "pattern-range {} {} {inclusive}",
+            "pattern-range {} {} {}",
             Optional(start),
-            Optional(end)
+            Optional(end),
+            upper.inclusive()
         ),
         _ => Err(io::Error::other("expected item/type/pattern node")),
     }

@@ -347,7 +347,7 @@ fn record<L>(source: &str, ast: &Syntax<L>, kind: Kind, output: &mut impl Write)
             Optional(result),
             body.get()
         ),
-        Kind::Parameter { pattern, ty } => {
+        Kind::Parameter { pattern, ty, .. } => {
             write!(output, "parameter {} {}", pattern.get(), Optional(ty))
         }
         Kind::Macro { path, capture, .. } => write!(output, "macro {} {capture}", path.get()),
