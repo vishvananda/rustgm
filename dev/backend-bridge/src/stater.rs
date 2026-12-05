@@ -324,6 +324,9 @@ impl<'p> Stater<'p> {
         let Some(assemblies) = self.program.assemblies() else {
             return Ok(());
         };
+        if assemblies.has_module_invocations() {
+            self.forms.note("module assembly invocations");
+        }
         for reading in assemblies.readings() {
             let noted = self.forms.total();
             let (properties, reads, writes) = reading.header();

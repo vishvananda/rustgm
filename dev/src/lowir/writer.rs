@@ -94,6 +94,40 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
             writeln!(out)?;
         }
     }
+    module_assembly(program, out)?;
+    Ok(())
+}
+fn module_assembly(program: &Program, out: &mut impl Write) -> io::Result<()> {
+    use super::asm::ModuleArgument;
+    let Some(assemblies) = program.assemblies.as_deref() else {
+        return Ok(());
+    };
+    for invocation in &assemblies.module_invocations {
+        write!(out, "assembly_global @asm{}(", invocation.template.0)?;
+        for (index, argument) in invocation.arguments.iter().enumerate() {
+            if index != 0 {
+                write!(out, ", ")?;
+            }
+            match *argument {
+                ModuleArgument::Integer(bits) => write!(out, "{bits}")?,
+                ModuleArgument::Function(id) => write!(
+                    out,
+                    "@{}",
+                    program
+                        .data_target(super::data::Target::Function(id))
+                        .map_err(io::Error::other)?
+                )?,
+                ModuleArgument::Static(id) => write!(
+                    out,
+                    "@{}",
+                    program
+                        .data_target(super::data::Target::Global(id))
+                        .map_err(io::Error::other)?
+                )?,
+            }
+        }
+        writeln!(out, ")")?;
+    }
     Ok(())
 }
 fn global_metadata(

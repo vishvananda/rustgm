@@ -443,6 +443,7 @@ impl<'a> Context<'a> {
         for &definition in roots.globals {
             context.static_data(definition).map_err(error)?;
         }
+        context.emit_module_assemblies()?;
         if let Some(linkage) = facts.crates.as_deref() {
             for &location in linkage.exported_promotions() {
                 context.constant_pointer(location).map_err(error)?;

@@ -29,6 +29,37 @@ global_asm!(
     delta = const 47,
 );
 
+#[cfg(not(naked_only))]
+extern "C" fn module_target(_value: u64) -> u64 {
+    61
+}
+
+#[cfg(not(naked_only))]
+static mut MODULE_DATA: u64 = 71;
+
+#[cfg(not(naked_only))]
+global_asm!(
+    ".text",
+    ".globl rg_global_tail",
+    ".type rg_global_tail, @function",
+    "rg_global_tail:",
+    "jmp {target}",
+    ".size rg_global_tail, . - rg_global_tail",
+    target = sym module_target,
+);
+
+#[cfg(not(naked_only))]
+global_asm!(
+    ".text",
+    ".globl rg_global_load",
+    ".type rg_global_load, @function",
+    "rg_global_load:",
+    "mov rax, [rip + {data}]",
+    "ret",
+    ".size rg_global_load, . - rg_global_load",
+    data = sym MODULE_DATA,
+);
+
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_naked(_value: u64) -> u64 {

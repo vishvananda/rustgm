@@ -10,7 +10,7 @@ use crate::{
     },
 };
 /// Build template pieces in the existing arena; all operands remain actual parsed nodes.
-pub(crate) fn complete(unit: &mut Unit, root: NodeId, naked: bool) -> Result<(), LexError> {
+pub(crate) fn complete(unit: &mut Unit, root: NodeId, restricted: bool) -> Result<(), LexError> {
     let Kind::InlineAssembly(args) = unit.configured.ast.node(root).kind else {
         return Err(error(0, "missing parsed assembly"));
     };
@@ -19,7 +19,7 @@ pub(crate) fn complete(unit: &mut Unit, root: NodeId, naked: bool) -> Result<(),
         names,
         registers,
         options,
-    } = argument_layout(unit, &rows, naked)?;
+    } = argument_layout(unit, &rows, restricted)?;
     let mut used = vec![false; registers.len()];
     let mut implicit = 0;
     for row in rows {
@@ -92,7 +92,7 @@ struct Operands {
     registers: Vec<bool>,
     options: u16,
 }
-fn argument_layout(unit: &Unit, rows: &[NodeId], naked: bool) -> Result<Operands, LexError> {
+fn argument_layout(unit: &Unit, rows: &[NodeId], restricted: bool) -> Result<Operands, LexError> {
     let mut names = HashMap::default();
     let mut registers = Vec::new();
     let mut options = 0;
@@ -120,10 +120,10 @@ fn argument_layout(unit: &Unit, rows: &[NodeId], naked: bool) -> Result<Operands
                 direction,
                 ..
             } => {
-                if naked && !matches!(direction, Direction::Const | Direction::Sym) {
+                if restricted && !matches!(direction, Direction::Const | Direction::Sym) {
                     return Err(error(
                         node.span.start,
-                        "naked assembly operands must be const or sym",
+                        "global and naked assembly operands must be const or sym",
                     ));
                 }
                 let explicit = register.is_some_and(|r| {
@@ -175,10 +175,10 @@ fn argument_layout(unit: &Unit, rows: &[NodeId], naked: bool) -> Result<Operands
             _ => {}
         }
     }
-    if naked && options & !(assembly::ATT_SYNTAX | assembly::RAW) != 0 {
+    if restricted && options & !(assembly::ATT_SYNTAX | assembly::RAW) != 0 {
         return Err(error(
             0,
-            "naked assembly only permits att_syntax and raw options",
+            "global and naked assembly only permit att_syntax and raw options",
         ));
     }
     check_effect_options(options, outputs, real_outputs, labels, generic_output)?;
@@ -329,10 +329,10 @@ impl super::Report {
             .charge(1, 0)
             .map_err(|message| Error::at(key.file, 0, message))?;
         let (context, span, options) = self.assembly_context(key)?;
-        let role = if options & assembly::NAKED != 0 {
-            Builtin::NakedAsm
-        } else {
-            Builtin::Asm
+        let role = match options {
+            assembly::NAKED => Builtin::NakedAsm,
+            assembly::GLOBAL => Builtin::GlobalAsm,
+            _ => Builtin::Asm,
         };
         let fail = |message| Error::at(key.file, span.start, message);
         let invocation = context

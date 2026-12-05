@@ -10,9 +10,10 @@ and rustc's `global_allocator` and `alloc_error_handler` expansions
 (`dev/tests/global_allocators.rs`). It also admits authorized `define_opaque`
 attributes, independently checked by the 27 named opaque alias cases under PA34. Their
 actual source feature, ownership and input checks still apply.
-PA42 enables the `naked_asm` role. The historical alias fixture exercises
-expansion through its authenticated declaration. PA42 checks the enclosing
-naked function separately.
+PA42 enables the `naked_asm` and `global_asm` roles. The historical naked
+alias fixture exercises expansion through its authenticated declaration.
+PA42 checks naked function entries and module-scope assembly with native
+callers.
 
 `roles.tsv` binds the 61 exact names, kinds and existing execution availability;
 `all-known-roles.rs` retains a genuine declaration for each. Other inputs oppose

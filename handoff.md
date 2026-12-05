@@ -97,10 +97,12 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Local naked functions select the backend's assembly-defined entry form.
   The native C observer checks direct and ordinary Rust calls, a constant
   operand, and a symbol tail jump.
+  Module-scope assembly emits checked constants and function and static
+  references. The native control calls assembly-defined symbols from C and
+  reaches a private Rust function through the module assembly's `sym` operand.
 - `target-closure` is partial. The remaining work includes source artifact
-  transport for the new assembly forms, further operand and register forms,
-  and module-scope assembly. PA42 grading is
-  still planned.
+  transport for the new assembly forms and further operand and register forms.
+  PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)
 

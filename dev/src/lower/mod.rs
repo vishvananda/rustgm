@@ -12,6 +12,7 @@ mod context;
 mod crate_originals;
 mod data;
 mod function;
+mod global_assembly;
 pub mod instances;
 mod intrinsics;
 pub mod linkage;

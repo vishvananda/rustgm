@@ -36,6 +36,7 @@ mod for_protocol;
 mod formatting_values;
 mod generated_bounds;
 mod generics;
+pub(crate) mod global_assembly;
 mod hidden_results;
 mod inline;
 mod invocations;
@@ -194,6 +195,13 @@ pub(crate) fn analyze_defining(
                         .retain_error_warnings(report.diagnostic(error))
                 })?;
         }
+    }
+    for &(site, module) in report.resolution.introductions.module_assemblies() {
+        checker.module_assembly(site, module).map_err(|error| {
+            checker
+                .facts
+                .retain_error_warnings(report.diagnostic(error))
+        })?;
     }
     if census
         .as_deref()

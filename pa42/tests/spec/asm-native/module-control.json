@@ -1,0 +1,19 @@
+{
+  "inputs": ["native.rs", "module-control.rs", "module-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "48 61 71 20 53 29\n",
+  "observer": true,
+  "required_lowir": [
+    "assembly_global @asm",
+    "assembly_function @rg_naked",
+    "assembly_function @rg_naked_tail"
+  ],
+  "required_instructions": [
+    "\\blea\\s+rax,\\[rdi\\+0x2f\\]",
+    "\\bmov\\s+rax,QWORD PTR \\[rip",
+    "\\bret\\b",
+    "\\bjmp\\s+"
+  ]
+}

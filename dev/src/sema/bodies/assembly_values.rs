@@ -13,6 +13,7 @@ pub(crate) struct Facts {
         crate::support::crates::generics::source::CallSafety,
     >,
     pub(super) naked: crate::support::hash::HashSet<crate::resolve::unit::NodeKey>,
+    pub(crate) globals: Vec<super::global_assembly::Assembly>,
 }
 
 impl Checker<'_> {
@@ -22,13 +23,14 @@ impl Checker<'_> {
         args: crate::syntax::ast::List,
     ) -> Result<(), Error> {
         let ast = &self.report.package.unit(self.state.file).configured.ast;
-        if assembly::origin_options(ast, args) == assembly::NAKED {
+        let origin = assembly::origin_options(ast, args);
+        if origin == assembly::NAKED {
             self.require_naked_owner(node)?;
-        } else {
+        } else if origin != assembly::GLOBAL {
             self.require_unsafe(node, "inline assembly requires an unsafe context")?;
             self.retain_assembly_context(node)?;
         }
-        if !self.state.in_function
+        if (!self.state.in_function && origin != assembly::GLOBAL)
             || self
                 .state
                 .environment_owner
@@ -53,6 +55,9 @@ impl Checker<'_> {
                     self.mark_mutable_language_place(out)?;
                 }
                 if let Some(input) = input {
+                    if direction == Direction::Sym {
+                        self.state.raw_address_places.insert(input);
+                    }
                     self.state.children.push(input);
                 }
                 if output != input {
@@ -71,6 +76,18 @@ impl Checker<'_> {
             return Err(self.error(node, "assembly may_unwind requires asm_unwind"));
         }
         Ok(())
+    }
+    pub(super) fn module_assembly(
+        &mut self,
+        site: crate::resolve::unit::NodeKey,
+        module: crate::resolve::package::ModuleId,
+    ) -> Result<(), Error> {
+        self.begin_constant(site, TypeId::UNIT, module, super::TypePrivacy::Checked);
+        self.state.completion = super::readiness::Completion::Ordinary;
+        self.start_body(site.node)?;
+        let dependency = self.advance_body()?;
+        self.require_complete_body(dependency)?;
+        self.retain_module_assembly(site)
     }
     fn assembly_labels(&mut self, node: NodeId, args: &[NodeId]) -> Result<(), Error> {
         let mut has_output = false;

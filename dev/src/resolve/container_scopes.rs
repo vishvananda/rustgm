@@ -17,6 +17,7 @@ pub(crate) struct ItemScopes {
     /// Original item/statement-macro blocks remain lookup boundaries even when
     /// expansion removes all their declarations. Value-only scopes are not.
     blocks: HashSet<ScopeId>,
+    module_assemblies: Vec<(NodeKey, super::package::ModuleId)>,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +70,29 @@ pub(super) fn block_has_items(
 }
 
 impl Introductions {
+    pub(super) fn clear_module_assemblies(&mut self) {
+        if let Some(scopes) = self.item_scopes.as_deref_mut() {
+            scopes.module_assemblies.clear();
+        }
+    }
+
+    pub(super) fn retain_module_assembly(
+        &mut self,
+        site: NodeKey,
+        module: super::package::ModuleId,
+    ) {
+        self.item_scopes
+            .get_or_insert_default()
+            .module_assemblies
+            .push((site, module));
+    }
+
+    pub(crate) fn module_assemblies(&self) -> &[(NodeKey, super::package::ModuleId)] {
+        self.item_scopes
+            .as_deref()
+            .map_or(&[], |scopes| scopes.module_assemblies.as_slice())
+    }
+
     pub(crate) fn introduce_block(&mut self, scope: ScopeId) {
         self.item_scopes
             .get_or_insert_with(Box::default)

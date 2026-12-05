@@ -8,6 +8,19 @@ use super::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AssemblyId(pub u32);
 
+/// A module assembler argument has no runtime register or stack location.
+#[derive(Clone, Copy)]
+pub(crate) enum ModuleArgument {
+    Integer(u128),
+    Function(super::program::SymbolId),
+    Static(super::data::GlobalId),
+}
+
+pub(super) struct ModuleInvocation {
+    pub(super) template: AssemblyId,
+    pub(super) arguments: Vec<ModuleArgument>,
+}
+
 /// Property bit: the invocation has an observable side effect.
 pub const SIDE_EFFECT: u8 = 1;
 /// Property bit: the invocation may be duplicated; memory dependencies remain explicit.
@@ -326,6 +339,7 @@ pub struct Assemblies {
     pub(super) operands: Vec<Binding>,
     pub(super) pieces: Vec<Piece>,
     pub(super) text: String,
+    pub(super) module_invocations: Vec<ModuleInvocation>,
 }
 /// One piece of a template as a serializer reads it.
 #[derive(Clone, Copy, Debug)]
@@ -403,6 +417,11 @@ impl<'a> Reading<'a> {
     }
 }
 impl Assemblies {
+    /// Whether the module contains invocations outside every function.
+    #[must_use]
+    pub fn has_module_invocations(&self) -> bool {
+        !self.module_invocations.is_empty()
+    }
     /// Every template in definition order.
     pub fn readings(&self) -> impl Iterator<Item = Reading<'_>> {
         self.templates.iter().map(|template| Reading {

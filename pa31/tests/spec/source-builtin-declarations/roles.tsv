@@ -12,7 +12,7 @@ role_10	env	Bang	1
 role_11	file	Bang	1
 role_12	format_args	Bang	1
 role_13	format_args_nl	Bang	1
-role_14	global_asm	Bang	0
+role_14	global_asm	Bang	1
 role_15	include	Bang	1
 role_16	include_bytes	Bang	1
 role_17	include_str	Bang	1

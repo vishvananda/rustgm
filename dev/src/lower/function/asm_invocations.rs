@@ -1,6 +1,7 @@
 //! Checked pointer inputs, scalar register operands and vector inputs/outputs.
 //! Output snapshots precede the CFG's ordered destination writes; dialect and
 //! memory effects remain explicit in each backend template.
+use super::super::global_assembly::{immediate, literal};
 use super::{Address, Lower, Selected};
 use crate::{
     body::assembly::{self, OperandClass, Piece, Template},
@@ -216,18 +217,12 @@ impl Lower<'_, '_, '_> {
             .input
             .ok_or("assembly const operand lost its input")?;
         let ty = operand.ty.ok_or("assembly const operand lost its type")?;
-        let (signed, width) = self
-            .primitive(ty)?
-            .integer()
-            .ok_or("noninteger assembly constant")?;
         let value = self.value(input)?.runtime()?;
-        let mut bits = self
+        let bits = self
             .builder
             .integer_bits(value)
             .ok_or("assembly const was not evaluated")?;
-        if signed && width < 128 && bits & (1_u128 << (width - 1)) != 0 {
-            bits |= u128::MAX << width;
-        }
+        let bits = immediate(self.primitive(ty)?, bits)?;
         self.arguments.push(self.builder.integer(Type::I128, bits)?);
         Ok(())
     }
@@ -509,16 +504,4 @@ fn default_view(register: Register, ty: Option<crate::types::TypeId>, types: &St
         }
         _ => 0,
     }
-}
-fn literal(draft: &mut Draft<'_>, text: Option<&str>) -> Result<(), &'static str> {
-    let mut rest = text.ok_or("assembly placeholder lies outside its template")?;
-    while let Some(at) = rest.find(['{', '}']) {
-        let brace = &rest[at..=at];
-        if rest.get(at + 1..at + 2) != Some(brace) {
-            return Err("assembly template brace lost its checked escape");
-        }
-        draft.text(&rest[..=at])?;
-        rest = &rest[at + 2..];
-    }
-    draft.text(rest)
 }

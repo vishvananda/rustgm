@@ -212,6 +212,22 @@ fn complete_constants(
     context
         .check_inline_bodies(report, facts)
         .map_err(|error| facts.retain_error_warnings(error))?;
+    if let Some(assembly) = facts.assembly_facts.as_deref() {
+        use sema::bodies::global_assembly::Operand;
+        let constants: Vec<_> = assembly
+            .globals
+            .iter()
+            .flat_map(|assembly| &assembly.operands)
+            .filter_map(|operand| match *operand {
+                Operand::Immediate { body, .. } => Some(body),
+                _ => None,
+            })
+            .collect();
+        let mut evaluator = sema::values::Evaluator::new(report, facts);
+        for body in constants {
+            evaluator.inline(body.into())?;
+        }
+    }
     if !facts.initializers.is_empty() {
         let validated =
             sema::values::Evaluator::new(report, facts).validate_ordinary_initializers();

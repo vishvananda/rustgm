@@ -18,6 +18,7 @@ use crate::syntax::{
 mod tests;
 impl Resolver<'_> {
     pub fn bodies(&mut self) -> Result<(), Error> {
+        self.facts.introductions.clear_module_assemblies();
         for index in 0..self.package.modules.len() {
             let module = ModuleId(
                 u32::try_from(index)
@@ -104,7 +105,7 @@ impl Resolver<'_> {
         }
         match self.kind(c, node) {
             Kind::OffsetOf { container, .. } => self.visit(c, container, Namespace::Type),
-            Kind::InlineAssembly(arguments) => self.visit_list(c, arguments, Namespace::Value),
+            Kind::InlineAssembly(arguments) => self.visit_assembly(c, node, arguments),
             Kind::AssemblyOperand { input, output, .. } => {
                 self.optional(c, input, Namespace::Value)?;
                 if output != input {
@@ -421,6 +422,18 @@ impl Resolver<'_> {
     fn parameters(&mut self, c: Context, parameters: List) -> Result<(), Error> {
         self.bind_patterns(c, parameters)
     }
+    fn visit_assembly(&mut self, c: Context, node: NodeId, arguments: List) -> Result<(), Error> {
+        let ast = &self.package.unit(c.file).configured.ast;
+        if crate::syntax::assembly::origin_options(ast, arguments)
+            == crate::syntax::assembly::GLOBAL
+        {
+            self.facts
+                .introductions
+                .retain_module_assembly(NodeKey { file: c.file, node }, c.module);
+        }
+        self.visit_list(c, arguments, Namespace::Value)
+    }
+
     fn item_body(&mut self, c: Context, node: NodeId, index: u32) -> Result<(), Error> {
         let item = self.package.unit(c.file).configured.ast.items[index as usize];
         if let ItemKind::Trait {

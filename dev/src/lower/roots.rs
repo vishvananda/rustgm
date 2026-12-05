@@ -90,6 +90,21 @@ pub(super) fn exports(facts: &Declarations, explicit: &[DefId]) -> Result<Export
         || (Vec::new(), Vec::new()),
         crate::sema::foreign::Registry::all_exports,
     );
+    if let Some(assembly) = facts.assembly_facts.as_deref() {
+        use crate::sema::bodies::global_assembly::Operand;
+        globals.extend(
+            assembly
+                .globals
+                .iter()
+                .flat_map(|assembly| &assembly.operands)
+                .filter_map(|operand| match *operand {
+                    Operand::Static(id) if facts.initializer_index(id).is_some() => Some(id),
+                    _ => None,
+                }),
+        );
+        globals.sort_unstable_by_key(|id| id.0);
+        globals.dedup();
+    }
     if functions.len().saturating_add(explicit.len()) > LIMIT {
         return Err(EXCEEDED);
     }

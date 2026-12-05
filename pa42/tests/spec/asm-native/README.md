@@ -172,3 +172,12 @@ its assembly body. A second entry tail-jumps to a Rust function named by
 `sym`. The C observer calls both raw entries and a Rust wrapper. The
 in-process driver uses its existing CPPGM text fallback for
 assembly-defined entries.
+
+## Module-scope assembly
+
+`module-control.json` adds three assembly-defined symbols to the naked
+function fixture. The C observer calls a function built with a constant
+displacement, a function that jumps to a private Rust function reached
+through `sym`, and a function that loads a mutable Rust static through
+`sym`. The object check verifies the constant displacement and RIP-relative load.
+The in-process driver uses the CPPGM text fallback for module invocations.

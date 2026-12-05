@@ -361,6 +361,26 @@ impl Program {
     pub fn assembly(&mut self) -> Result<Draft<'_>, &'static str> {
         Draft::new(self.assemblies.get_or_insert_with(Box::default))
     }
+    pub(crate) fn invoke_module_assembly(
+        &mut self,
+        id: super::asm::AssemblyId,
+        arguments: Vec<super::asm::ModuleArgument>,
+    ) -> Result<(), &'static str> {
+        let assemblies = self
+            .assemblies
+            .as_deref_mut()
+            .ok_or("missing module assembly template")?;
+        if assemblies.template(id)?.arguments as usize != arguments.len() {
+            return Err("module assembly has the wrong argument count");
+        }
+        assemblies
+            .module_invocations
+            .push(super::asm::ModuleInvocation {
+                template: id,
+                arguments,
+            });
+        Ok(())
+    }
     /// The number of defined templates, or `None` when none was ever begun.
     #[must_use]
     pub fn assembly_templates(&self) -> Option<usize> {

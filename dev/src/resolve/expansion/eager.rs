@@ -35,7 +35,7 @@ impl Parent {
 
 impl<S: Sources> Engine<'_, S> {
     pub(super) fn imported_source_eager(&self, definition: usize, role: Builtin) -> bool {
-        (role.formatting() || role.inline_assembly())
+        (role.formatting() || role.assembly())
             && super::transported_macros::source_builtin(
                 &self.loader.package,
                 &self.paths.state.facts,
@@ -103,7 +103,7 @@ impl<S: Sources> Engine<'_, S> {
         // opaque payload copies are separately paid through their registry view.
         if matches!(
             self.definitions[definition].body,
-            Body::Builtin(role) if role.inline_assembly()
+            Body::Builtin(role) if role.assembly()
         ) {
             payer
                 .charge(
@@ -189,15 +189,18 @@ impl<S: Sources> Engine<'_, S> {
     pub(super) fn begin_eager(&mut self, index: usize, definition: usize) -> Result<(), Error> {
         let call = &self.calls[index];
         let (file, capture, visit, scope) = (call.file, call.capture, call.visit, call.scope);
-        if matches!(
-            self.definitions[definition].body,
-            Body::Builtin(role) if role.inline_assembly()
-        ) && !matches!(
-            call.grammar.bang().map_err(|e| call.diagnostic(e))?,
-            crate::syntax::ast::MacroContext::Expression
-                | crate::syntax::ast::MacroContext::Statements
-        ) {
-            return Err(call.diagnostic("inline assembly requires an expression context"));
+        if let Body::Builtin(role) = self.definitions[definition].body
+            && role.assembly()
+        {
+            use crate::syntax::{ast::MacroContext, item::ItemContext};
+            let grammar = call.grammar.bang().map_err(|e| call.diagnostic(e))?;
+            if role == Builtin::GlobalAsm {
+                if grammar != MacroContext::Items(ItemContext::Module) {
+                    return Err(call.diagnostic("global assembly requires a module item context"));
+                }
+            } else if !matches!(grammar, MacroContext::Expression | MacroContext::Statements) {
+                return Err(call.diagnostic("inline assembly requires an expression context"));
+            }
         }
         self.prepare_source_eager_input(file, capture, definition)?;
         let input = self
@@ -224,7 +227,7 @@ impl<S: Sources> Engine<'_, S> {
                 },
                 config,
                 match self.definitions[definition].body {
-                    Body::Builtin(role) if role.inline_assembly() => {
+                    Body::Builtin(role) if role.assembly() => {
                         crate::syntax::expression::fragment::ArgumentsGrammar::Assembly
                     }
                     Body::Builtin(role) if role.formatting() => {
@@ -364,7 +367,7 @@ impl<S: Sources> Engine<'_, S> {
         let original = unit.configured.ast.node(visit.node).span;
         let assembly = matches!(
             self.definitions[definition].body,
-            Body::Builtin(role) if role.inline_assembly()
+            Body::Builtin(role) if role.assembly()
         );
         let formatting_inputs = matches!(self.definitions[definition].body,
             Body::Builtin(role) if role.formatting())
@@ -444,7 +447,7 @@ impl<S: Sources> Engine<'_, S> {
             .node(node)
             .span;
         let role = self.source_eager_definition(definition)?;
-        if !role.inline_assembly()
+        if !role.assembly()
             || (self.loader.package.source_core().is_none()
                 && !self.imported_source_eager(definition, role))
         {
@@ -494,15 +497,19 @@ impl<S: Sources> Engine<'_, S> {
                     .saturating_add((args.end as usize - args.start as usize).saturating_mul(512)),
             )
             .map_err(|message| Error::at(file, original.start, message))?;
-        let naked = role == Builtin::NakedAsm;
+        let mode = match role {
+            Builtin::NakedAsm => crate::syntax::assembly::NAKED,
+            Builtin::GlobalAsm => crate::syntax::assembly::GLOBAL,
+            _ => 0,
+        };
         super::assembly_values::complete(
             &mut self.loader.package.units[file.0 as usize],
             root,
-            naked,
+            mode != 0,
         )
         .map_err(|e| Error::at(file, e.offset, e.message))?;
         let generated = self.loader.package.units[file.0 as usize]
-            .install_assembly(node, root, context.0, naked)
+            .install_assembly(node, root, context.0, mode)
             .map_err(|e| Error::at(file, e.offset, e.message))?;
         Ok(generated)
     }

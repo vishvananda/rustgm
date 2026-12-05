@@ -1150,6 +1150,7 @@ fn initial_work(
     }
     let mut dependencies =
         Dependencies::roots(report, facts, program, roots.globals, &mut work, budget)?;
+    dependencies.module_functions(report, facts, &mut work, budget)?;
     if let Some(startup) = roots.startup {
         dependencies
             .prepare_reified(report, facts, vec![startup.callback])
@@ -1183,6 +1184,58 @@ enum DependencyRoot {
     Global(DefId),
 }
 impl Dependencies {
+    fn module_functions(
+        &mut self,
+        report: &Report,
+        facts: &mut Declarations,
+        work: &mut Vec<Work>,
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
+        use crate::sema::bodies::global_assembly::Operand;
+        let Some(assembly) = facts.assembly_facts.as_deref() else {
+            return Ok(());
+        };
+        let targets: Vec<_> = assembly
+            .globals
+            .iter()
+            .flat_map(|assembly| {
+                assembly
+                    .operands
+                    .iter()
+                    .filter_map(|operand| match *operand {
+                        Operand::Function(ty) => Some((assembly.site, ty)),
+                        _ => None,
+                    })
+            })
+            .collect();
+        for (site, ty) in targets {
+            let error = |message: &str| diagnostic(report, Some(site.into()), message.into());
+            let instance = Instance::new(&facts.types, ty).map_err(error)?;
+            let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(ty) else {
+                return Err(error("module assembly lost its selected function"));
+            };
+            self.prepare_reified(report, facts, vec![instance])
+                .map_err(error)?;
+            if facts
+                .foreign
+                .as_deref()
+                .and_then(|registry| registry.function(DefId(item.0)))
+                .is_some_and(|function| {
+                    function.linkage == crate::support::linkage::Linkage::Import
+                })
+            {
+                continue;
+            }
+            budget
+                .push_work(
+                    facts,
+                    work,
+                    Work::Enter(instance, site.into(), Caller::ROOT),
+                )
+                .map_err(error)?;
+        }
+        Ok(())
+    }
     fn roots(
         report: &Report,
         facts: &mut Declarations,

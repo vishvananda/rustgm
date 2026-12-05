@@ -704,7 +704,7 @@ impl Unit {
         target: NodeId,
         root: NodeId,
         invocation: u32,
-        naked: bool,
+        mode: u16,
     ) -> Result<Span, LexError> {
         let original = *self
             .configured
@@ -743,14 +743,7 @@ impl Unit {
         let rows = self.configured.ast.list(args).to_vec();
         self.configured.ast.nodes.push(crate::syntax::ast::Node {
             span: original.span,
-            kind: Kind::AssemblyOrigin(
-                invocation,
-                if naked {
-                    crate::syntax::assembly::NAKED
-                } else {
-                    0
-                },
-            ),
+            kind: Kind::AssemblyOrigin(invocation, mode),
         });
         self.configured.active.push(true);
         self.owner_indices.push(None);

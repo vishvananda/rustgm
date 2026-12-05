@@ -487,8 +487,8 @@ and atomic aliases use `Atomic<T: AtomicPrimitive>`; test the real protocols.
 Authenticate builtin declarations separately from invocation availability. An
 unused known declaration retains its actual macro kind without granting an
 unimplemented expansion permission. Unknown claims and wrong-kind invocations
-still fail. The builtin-role inventory covers PA42's `naked_asm` admission
-through its actual source declaration and alias.
+still fail. The builtin-role inventory covers PA42's `naked_asm` and
+`global_asm` admissions through their actual source declarations and aliases.
 The [live original-library tracker](../docs/library-build-blockers.md)
 records current hard source boundaries and qualified checkpoint scope. Preserve
 real diagnostic policy while using explicit capped observations to prioritize

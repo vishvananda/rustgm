@@ -18,6 +18,7 @@ pub(crate) const CLOBBER_WIN64: u16 = 1 << 9;
 pub(crate) const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
 pub(crate) const MAY_UNWIND: u16 = 1 << 10;
 pub(crate) const NAKED: u16 = 1 << 11;
+pub(crate) const GLOBAL: u16 = 1 << 12;
 
 pub(crate) fn origin_options<L>(ast: &super::ast::Syntax<L>, args: super::ast::List) -> u16 {
     ast.list(args)

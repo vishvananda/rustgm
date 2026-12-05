@@ -226,6 +226,7 @@ impl Builtin {
             self,
             Self::Asm
                 | Self::NakedAsm
+                | Self::GlobalAsm
                 | Self::Assert
                 | Self::Cfg
                 | Self::CfgSelect
@@ -309,12 +310,12 @@ impl Builtin {
         )
     }
     #[must_use]
-    pub const fn inline_assembly(self) -> bool {
-        matches!(self, Self::Asm | Self::NakedAsm)
+    pub const fn assembly(self) -> bool {
+        matches!(self, Self::Asm | Self::NakedAsm | Self::GlobalAsm)
     }
     #[must_use]
     pub const fn source_eager(self) -> bool {
-        self.formatting() || self.inline_assembly() || matches!(self, Self::ConcatBytes)
+        self.formatting() || self.assembly() || matches!(self, Self::ConcatBytes)
     }
     #[must_use]
     pub const fn eager(self) -> bool {
@@ -322,6 +323,7 @@ impl Builtin {
             self,
             Self::Asm
                 | Self::NakedAsm
+                | Self::GlobalAsm
                 | Self::ConcatBytes
                 | Self::FormatArgs
                 | Self::ConstFormatArgs
