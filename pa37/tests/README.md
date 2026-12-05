@@ -7,7 +7,7 @@ and `pa37/Makefile` (modeled on CPPGM PA35 `inception`):
 - **Stage 0 (seed):** compiler binary built by pinned `rustc 1.98.0`.
 - **Stage 1 (`stage1` / `rustgm-self`):** strict zero-bringup whole-graph build
   of unmodified Rust 1.98.0 `core`/`alloc`/`std`, locked dependencies, and
-  compiler sources, linked through pinned CPPGM v0.12.0.
+  compiler sources, linked through pinned CPPGM v0.13.1.
 - **Verification ladder (`test-through-pa24`, targets up to `test-through-pa30`):**
   runs committed earlier assignment oracle suites with Stage 1 via
   `RUSTGM_TEST_APP` (no regenerated or relaxed oracles).

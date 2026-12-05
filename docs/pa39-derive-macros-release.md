@@ -103,7 +103,8 @@ rustc never reported.
   correct, and `-O0` is correct throughout. A stage-1 compiler therefore
   emits 0.0 for the `1.0` of its `powi::<f32>` shim, and PA36's `float-math`
   prints differently when stage 1 compiles it. PA37's own checks do not reach
-  it. The defect is the backend's and needs a CPPGM fix.
+  it. The defect is the backend's. CPPGM v0.13.1 fixes it and was pinned
+  after this release.
 - `host_graph.py` still records the sysroot's own scripts with the pinned
   toolchain (F1). Running every Cargo-planned graph's tools through RustGM is
   F2, PA45's gate.

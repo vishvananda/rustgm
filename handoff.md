@@ -26,25 +26,10 @@ handoff follows it. The previous handoff, with the November lane history, is
   (`pa20/tests/spec/projections/member-inference/`).
 - **PA40–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
-- **Backend.** CPPGM v0.12.0 is pinned in `backend.lock.json`. The pin moves
-  only when the user asks.
-
-## Do first
-
-### The CPPGM `-O1` defect
-
-CPPGM v0.12.0 at `-O1` miscompiles an `f32` constant passed to a function
-that stores it to a 4-byte slot and reloads it as an integer. The reload reads
-the low 32 bits of the constant's `f64` encoding, so `1.0_f32.to_bits()` is 0
-in a stage-1 compiler. A stage-1 compiler therefore emits 0.0 for its
-`powi::<f32>` shim's 1.0, and PA36's `float-math` differs when stage 1
-compiles it.
-
-- The standalone reproduction for the CPPGM maintainers is
-  `~/floatbug.md`, with the LowIR in `obj/p39-msg/cppgm-f32-bits-O1.lowir`.
-- Do not work around it in the frontend.
-- It blocks F4. Fixing it means a CPPGM release and a pin move, which is the
-  user's decision.
+- **Backend.** CPPGM v0.13.1 is pinned in `backend.lock.json` (2026-12-05).
+  It fixes v0.12.0's `-O1` miscompile of an `f32` constant reloaded as an
+  integer (`~/floatbug.md`), which had made a stage-1 compiler emit 0.0 for
+  its `powi::<f32>` shim's 1.0. The pin moves only when the user asks.
 
 ## Remaining work through PA45
 
@@ -57,8 +42,8 @@ then PA45. Each line says where the work stands and the next step.
 | --- | --- | --- |
 | F1 real configuration | Done for the PA32–PA36 consumers, PA37 and the PA38/PA39 host graphs (3d4fee78c). The seed and both stages use the declared `panic = "abort"` profile | `scripts/host_graph.py` still records the sysroot's own build-script outputs with the pinned toolchain. That is allowed as recorded configuration, but confirm that no hand-written sysroot cfg remains (`pa37/configuration.json`) |
 | F2 host tools | PA38 and PA39 compile every build script and macro crate in their own suites with RustGM | PA34's host-graph executor is still qualified with the pinned toolchain (`docs/pa38-host-tools-release.md`, Carried). Run every Cargo-planned graph's tools through RustGM so that no rustc compiles anything after stage 0 |
-| F3 every RustGM package | Not started | Stage 1 builds `dev/backend-bridge`: its build script, the C FFI and the pinned CPPGM library through `cc`. The self-built in-process compiler must pass PA1–PA24. Run `make test-backend` first; it was reported broken at `--test-bridge` on 2026-11-21 and has not been rechecked |
-| F4 complete toolchain | PA37's ladder stops at PA24 | Run every active suite through the PA37 stage 1: text, consumers, build-driver, host tools, native and self-hosting. Stage 1 must also build the PA35, PA36 and PA39 graphs. The CPPGM defect above fails `float-math`. The default `make inception` ladder then becomes every active suite |
+| F3 every RustGM package | Not started | Stage 1 builds `dev/backend-bridge`: its build script, the C FFI and the pinned CPPGM library through `cc`. The self-built in-process compiler must pass PA1–PA24. `make test-backend` passes on v0.13.1, the bridge included |
+| F4 complete toolchain | PA37's ladder stops at PA24. On v0.13.1 the stage-1 compiler also passes PA36's 14 consumers, `float-math` included | Run every active suite through the PA37 stage 1: text, consumers, build-driver, host tools, native and self-hosting. Stage 1 must also build the PA35 and PA39 graphs. The default `make inception` ladder then becomes every active suite |
 
 ### Separate compilation (decision 4)
 
@@ -133,7 +118,7 @@ Beyond the F-gates, PA45 owes:
   - a touch rebuild of the 620K-line crate takes 30 s;
   - the private Clippy harness takes 66–270 s per edit;
   - a std-graph session takes 22–30 s, and its profile is flat;
-  - PA37 takes 35 minutes;
+  - PA37 takes 35–38 minutes;
   - the harness spawns rustc about 13K times a pass.
 
   Measure before proposing.
@@ -165,7 +150,7 @@ Beyond the F-gates, PA45 owes:
   - `scripts/check_native.py`, `check_syntax.py`, `check_literals.py`,
     `check_layouts.py pa12` and `check_rustc.py`
   - `scripts/upstream.py --verify`
-  - `make -C pa37 test RUSTGM_STAGE0=REL` (about 35 minutes)
+  - `make -C pa37 test RUSTGM_STAGE0=REL` (about 35–38 minutes)
 
   `obj/p39-msg/qualify.sh` and `release-qualify.sh` run that sequence with
   one summary line per check.

@@ -28,6 +28,8 @@ mod export_census;
 mod link_manifest;
 #[path = "../../bin/modules.rs"]
 mod modules;
+#[path = "../../bin/procedural.rs"]
+mod procedural;
 
 /// Where a lowered program leaves this binary: an object, or the text.
 mod emission {
