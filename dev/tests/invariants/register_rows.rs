@@ -647,6 +647,64 @@ fn fixed_registers_keep_their_width_alias_and_view_in_fresh_rows() -> Result {
 }
 
 #[test]
+fn tied_scalar_assembly_keeps_separate_input_and_destination_types() -> Result {
+    let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
+    let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
+    let folder = "pa42/tests/spec/source-fixed-registers";
+    let aliases = crate::test_source::fixture(&format!("{folder}/alias-operands.rs"))?;
+    let payloads = crate::test_source::fixture(&format!("{folder}/scalar-payloads.rs"))?;
+    let interface = exported_profile(
+        &format!("{foundation}\nuse crate::arch::asm;\n{aliases}\n{payloads}"),
+        SourcePublication::ModuleBodyOperations,
+        "tied_scalar_assembly",
+    )?;
+    let bytes = crates::encode(&interface)?;
+    let decoded = crates::decode(&bytes)?;
+    assert_eq!(crates::encode(&decoded)?, bytes);
+    let (rows, _, _) = raw(&decoded)?;
+    let pointer = original(&rows, "mov {value:r}, {value:r}")?;
+    let float = original(&rows, "not {value:e}")?;
+    let [input] = rows.originals[pointer]
+        .assembly
+        .as_deref()
+        .ok_or("pointer operands")?
+        .operands
+        .as_slice()
+    else {
+        return Err("expected one tied pointer operand".into());
+    };
+    let s::AssemblyDestination::Place(s::Place::Local(destination)) = input.output else {
+        return Err("expected a local pointer destination".into());
+    };
+    let input_type = input.ty.ok_or("tied input type")?;
+    let float_type = rows.originals[float]
+        .assembly
+        .as_deref()
+        .and_then(|rows| rows.operands.first())
+        .and_then(|operand| operand.ty)
+        .ok_or("floating register type")?;
+    let output = rows.originals[pointer]
+        .values
+        .iter()
+        .position(|value| matches!(value.kind, s::ValueKind::AssemblyOutput { .. }))
+        .ok_or("tied output value")?;
+    let place_type = rows.originals[pointer].locals[destination as usize].ty;
+    assert_eq!(rows.originals[pointer].values[output].ty, place_type);
+    assert_ne!(input_type, place_type);
+    let mut forged = rows.clone();
+    forged.originals[pointer].values[output].ty = input_type;
+    assert_eq!(
+        v14_error(&decoded, forged)?,
+        Some("assembly output differs from its retained typed place")
+    );
+    let mut forged = rows;
+    forged.originals[pointer].values[output].ty = float_type;
+    forged.originals[pointer].locals[destination as usize].ty = float_type;
+    assert_eq!(v14_error(&decoded, forged)?, Some(profile::TIED_TYPE));
+    Ok(())
+}
+
+#[test]
 fn fixed_mask_registers_keep_their_bank_and_clobber_only_zero() -> Result {
     let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
     let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;

@@ -205,18 +205,6 @@ impl DomainIndex<'_, '_> {
             if operand.late && !operand.output.writes() {
                 return Err("source assembly input cannot be late");
             }
-            if let Some(place) = operand.output.place() {
-                self.place(original, place, None, work)?;
-                let ty = match place {
-                    s::Place::Local(id) => original.locals[id as usize].ty,
-                    s::Place::Projection(id) => original.projections[id as usize].ty,
-                    s::Place::Temporary(id) => original.values[id as usize].ty,
-                    s::Place::Static(id) => self.headers.static_header(id, work)?.ty,
-                };
-                if Some(ty) != operand.ty {
-                    return Err("assembly output type differs from retained place");
-                }
-            }
             if let Some(ty) = operand.ty {
                 self.class(operand, ty, work)?;
             }
@@ -268,16 +256,20 @@ impl DomainIndex<'_, '_> {
             let output = operands
                 .get(operand as usize)
                 .ok_or("assembly output operand is stale")?;
-            let place = output.output.place();
-            if place.is_none() || output.ty != Some(value.ty) || effect as usize >= index {
+            let place = output
+                .output
+                .place()
+                .ok_or("assembly output has no typed place")?;
+            if self.output_type(original, place, work)? != value.ty || effect as usize >= index {
                 return Err("assembly output differs from its retained typed place");
             }
+            self.check_tied_output(output, value.ty, work)?;
             let emitted = &mut outputs[range.start as usize + operand as usize];
             if *emitted
                 || stores
                     .get(&u32::try_from(index).map_err(|_| "source value overflow")?)
                     .copied()
-                    != place
+                    != Some(place)
             {
                 return Err("source assembly output differs from its ordered store");
             }
@@ -291,6 +283,50 @@ impl DomainIndex<'_, '_> {
             return Err("source assembly output column differs from its output values");
         }
         Ok(())
+    }
+
+    fn output_type(
+        &self,
+        original: &s::Original,
+        place: s::Place,
+        work: &mut Work,
+    ) -> Result<g::TypeRef, &'static str> {
+        work.charge(1)?;
+        match place {
+            s::Place::Local(id) => original.locals.get(id as usize).map(|row| row.ty),
+            s::Place::Projection(id) => original.projections.get(id as usize).map(|row| row.ty),
+            s::Place::Temporary(id) => original.values.get(id as usize).map(|row| row.ty),
+            s::Place::Static(id) => return Ok(self.headers.static_header(id, work)?.ty),
+        }
+        .ok_or("source assembly output place is unknown")
+    }
+
+    fn check_tied_output(
+        &self,
+        operand: &s::AssemblyOperand,
+        output: g::TypeRef,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        if operand.ty == Some(output) {
+            return Ok(());
+        }
+        if operand.input.is_none() {
+            return Err("assembly output type differs from retained place");
+        }
+        let types = &self.headers.rows().types;
+        let width = |reference: g::TypeRef| match types.get(reference.0 as usize) {
+            Some(s::Type::Scalar(scalar)) if scalar.is_integer() => Some(scalar.bit_width()),
+            ty if pointer_word(types, ty) => Some(64),
+            _ => None,
+        };
+        if operand
+            .ty
+            .and_then(width)
+            .is_none_or(|bits| width(output) != Some(bits))
+        {
+            return Err(profile::TIED_TYPE);
+        }
+        self.class(operand, output, work)
     }
     /// A `reg` input is a raw pointer to a sized pointee; an `xmm_reg` input
     /// is a nominal the consumer's lowering proves a 128-bit vector.
@@ -309,7 +345,7 @@ impl DomainIndex<'_, '_> {
                 self.nonregister_class(operand, ty(operand_type), work)
             }
             s::AssemblyClass::General => match ty(operand_type) {
-                ty if self.declaration_policies && gpr_payload(ty) => Ok(()),
+                ty if self.declaration_policies && gpr_payload(types, ty) => Ok(()),
                 Some(s::Type::RawPointer { pointee, .. })
                     if !matches!(ty(*pointee), Some(s::Type::Slice(_) | s::Type::Str) | None) =>
                 {
@@ -323,7 +359,7 @@ impl DomainIndex<'_, '_> {
             },
             s::AssemblyClass::Vector => {
                 let payload = ty(operand_type);
-                if self.declaration_policies && vector_payload(payload)
+                if self.declaration_policies && vector_payload(types, payload)
                     || !operand.output.writes() && matches!(payload, Some(s::Type::Nominal { .. }))
                 {
                     Ok(())
@@ -337,7 +373,7 @@ impl DomainIndex<'_, '_> {
                 } else {
                     profile::ZMM
                 };
-                if self.declaration_policies && vector_payload(ty(operand_type)) {
+                if self.declaration_policies && vector_payload(types, ty(operand_type)) {
                     Ok(())
                 } else {
                     Err(form)
@@ -367,7 +403,7 @@ impl DomainIndex<'_, '_> {
                 }
             }
             s::AssemblyClass::Abcd => {
-                if self.declaration_policies && gpr_payload(ty(operand_type)) {
+                if self.declaration_policies && gpr_payload(types, ty(operand_type)) {
                     Ok(())
                 } else {
                     Err(profile::ABCD)
@@ -389,7 +425,7 @@ impl DomainIndex<'_, '_> {
                 if !self.declaration_policies {
                     return Err(profile::EXPLICIT);
                 }
-                fixed_type(base, bytes, xmm, ty(operand_type))
+                fixed_type(types, base, bytes, xmm, ty(operand_type))
             }
             s::AssemblyClass::Label => Err("source assembly label operand carries a value"),
         }
@@ -429,59 +465,52 @@ impl DomainIndex<'_, '_> {
         }
     }
 }
-fn gpr_payload(ty: Option<&s::Type>) -> bool {
-    matches!(
-        ty,
-        Some(s::Type::Scalar(
-            Scalar::I16
-                | Scalar::U16
-                | Scalar::I32
-                | Scalar::U32
-                | Scalar::I64
-                | Scalar::U64
-                | Scalar::Isize
-                | Scalar::Usize
-        ))
-    )
+fn pointer_word(types: &[s::Type], ty: Option<&s::Type>) -> bool {
+    match ty {
+        Some(s::Type::RawPointer { pointee, .. }) => !matches!(
+            types.get(pointee.0 as usize),
+            Some(s::Type::Slice(_) | s::Type::Str | s::Type::Dynamic(_)) | None
+        ),
+        Some(s::Type::Function(_)) => true,
+        _ => false,
+    }
 }
-fn vector_payload(ty: Option<&s::Type>) -> bool {
-    matches!(
-        ty,
-        Some(
-            s::Type::Nominal { .. }
-                | s::Type::Scalar(
-                    Scalar::I32
-                        | Scalar::U32
-                        | Scalar::I64
-                        | Scalar::U64
-                        | Scalar::Isize
-                        | Scalar::Usize
-                        | Scalar::F32
-                        | Scalar::F64
-                )
-        )
-    )
+fn word_width(types: &[s::Type], ty: Option<&s::Type>) -> Option<u32> {
+    match ty {
+        Some(s::Type::Scalar(scalar))
+            if scalar.is_integer() || matches!(scalar, Scalar::F32 | Scalar::F64) =>
+        {
+            Some(scalar.bit_width() / 8)
+        }
+        _ if pointer_word(types, ty) => Some(8),
+        _ => None,
+    }
 }
-fn fixed_type(base: u8, bytes: u8, xmm: bool, ty: Option<&s::Type>) -> Result<(), &'static str> {
+fn gpr_payload(types: &[s::Type], ty: Option<&s::Type>) -> bool {
+    matches!(word_width(types, ty), Some(2 | 4 | 8))
+}
+fn vector_payload(types: &[s::Type], ty: Option<&s::Type>) -> bool {
+    matches!(word_width(types, ty), Some(4 | 8)) || matches!(ty, Some(s::Type::Nominal { .. }))
+}
+fn fixed_type(
+    types: &[s::Type],
+    base: u8,
+    bytes: u8,
+    xmm: bool,
+    ty: Option<&s::Type>,
+) -> Result<(), &'static str> {
     profile::fixed_register(base, bytes, xmm)?;
     if xmm {
-        return if vector_payload(ty) {
+        return if vector_payload(types, ty) {
             Ok(())
         } else {
             Err("source assembly fixed vector operand has an incompatible payload type")
         };
     }
-    let actual = match ty {
-        Some(s::Type::Scalar(Scalar::I8 | Scalar::U8)) => Some(1),
-        Some(s::Type::Scalar(Scalar::I16 | Scalar::U16)) => Some(2),
-        Some(s::Type::Scalar(Scalar::I32 | Scalar::U32)) => Some(4),
-        Some(s::Type::Scalar(Scalar::I64 | Scalar::U64 | Scalar::Isize | Scalar::Usize)) => Some(8),
-        _ => None,
-    };
-    if actual == Some(bytes) {
+    if word_width(types, ty) == Some(u32::from(bytes)) {
         Ok(())
     } else {
-        Err("assembly fixed register width differs from its integer operand")
+        Err(profile::FIXED_TYPE)
     }
 }
 fn has_labels(operands: &[s::AssemblyOperand]) -> bool {

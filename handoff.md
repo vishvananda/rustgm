@@ -62,7 +62,7 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks twenty-seven
+v14 admission checks to checked templates. Its PA42 control checks 35
 instructions and locates an unwind refusal. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
@@ -145,6 +145,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   original AVX-512 FP16 masked load and store bodies pass object inspection.
   Native tied operands preserve pointer and integer bits across same-width
   destinations, including when the shared register is an XMM register.
+  A fresh v14 client also checks raw pointer outputs, same-width tied
+  conversions and the exact f32 and f64 bits in allocated and fixed GPRs.
   Experimental 128-bit integer operands use the full vector storage path.
   Typed controls distinguish explicit x87, MMX and tile clobbers from
   unsupported native register constraints. The scalar half and quad float

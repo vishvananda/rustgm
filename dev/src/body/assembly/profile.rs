@@ -205,11 +205,19 @@ const fn integer_bytes(primitive: crate::types::Primitive) -> Option<u8> {
     }
 }
 
-pub(crate) const fn register_integer_bytes(
+pub(crate) fn register_word_bytes(
+    types: &crate::types::Store,
     register: Register,
-    primitive: crate::types::Primitive,
+    ty: crate::types::TypeId,
 ) -> Option<u8> {
-    use crate::types::Primitive;
+    use crate::types::{Kind, Primitive};
+    let Some(Kind::Primitive(primitive)) = types.kind(ty) else {
+        return (matches!(
+            register,
+            Register::General | Register::Abcd | Register::Explicit { xmm: false, .. }
+        ) && thin_pointer(types, ty))
+        .then_some(8);
+    };
     match register {
         Register::Byte
         | Register::Explicit {
@@ -227,18 +235,37 @@ pub(crate) const fn register_integer_bytes(
         {
             Some(2)
         }
-        Register::General | Register::Abcd | Register::Explicit { xmm: false, .. } => {
-            integer_bytes(primitive)
-        }
+        Register::General
+        | Register::Abcd
+        | Register::Explicit {
+            xmm: false,
+            bytes: 2 | 4 | 8,
+            ..
+        } => match primitive {
+            Primitive::F32 => Some(4),
+            Primitive::F64 => Some(8),
+            _ => integer_bytes(primitive),
+        },
         _ => None,
     }
 }
 
-pub(crate) const fn vector_scalar(primitive: crate::types::Primitive) -> bool {
-    matches!(
-        primitive,
-        crate::types::Primitive::F32 | crate::types::Primitive::F64
-    ) || integer_bytes(primitive).is_some()
+pub(crate) fn thin_pointer(types: &crate::types::Store, ty: crate::types::TypeId) -> bool {
+    use crate::types::Kind;
+    match types.kind(ty) {
+        Some(Kind::Pointer { pointee, .. }) => types.is_sized(pointee) == Some(true),
+        Some(Kind::Function { .. }) => true,
+        _ => false,
+    }
+}
+
+pub(crate) fn vector_scalar(types: &crate::types::Store, ty: crate::types::TypeId) -> bool {
+    use crate::types::{Kind, Primitive};
+    match types.kind(ty) {
+        Some(Kind::Primitive(Primitive::F32 | Primitive::F64)) => true,
+        Some(Kind::Primitive(primitive)) => integer_bytes(primitive).is_some(),
+        _ => thin_pointer(types, ty),
+    }
 }
 
 pub(crate) const fn mask_bytes(primitive: crate::types::Primitive) -> Option<u8> {

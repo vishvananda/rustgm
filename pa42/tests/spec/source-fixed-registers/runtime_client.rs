@@ -108,6 +108,46 @@ extern "C" fn obs_assembler_comments(value: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn obs_gpr_float(value: f32) -> f32 {
+    base::gpr_float::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_abcd_float(value: f64) -> f64 {
+    base::abcd_float::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_fixed_float(value: f32) -> f32 {
+    base::fixed_float::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_abcd_pointer(value: *mut u32) -> *mut u32 {
+    base::abcd_pointer::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_fixed_pointer(value: *mut u32) -> *mut u32 {
+    base::fixed_pointer::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_word_pointer(value: u64) -> *mut u32 {
+    base::word_pointer::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_xmm_pointer_word(value: *mut u32) -> u64 {
+    base::xmm_pointer_word::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_signed_word(value: u32) -> i32 {
+    base::signed_word::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

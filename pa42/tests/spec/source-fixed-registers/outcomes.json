@@ -16,6 +16,7 @@
     "clobber-abi.rs",
     "output-only.rs",
     "alias-operands.rs",
+    "scalar-payloads.rs",
     "register-views.rs",
     "labels.rs",
     "comments.rs",
@@ -25,10 +26,12 @@
     "runtime_client.rs",
     "runtime_observe.c"
   ],
-  "append_sources": ["discarded-pointer.rs", "discarded-fixed.rs", "raw-template.rs", "noreturn.rs", "const-operand.rs", "symbol-operands.rs", "clobber-abi.rs", "output-only.rs", "alias-operands.rs", "register-views.rs", "labels.rs", "comments.rs"],
+  "append_sources": ["discarded-pointer.rs", "discarded-fixed.rs", "raw-template.rs", "noreturn.rs", "const-operand.rs", "symbol-operands.rs", "clobber-abi.rs", "output-only.rs", "alias-operands.rs", "register-views.rs", "labels.rs", "comments.rs", "scalar-payloads.rs"],
   "census_refusal": {
     "source": "census-unwind.rs",
-    "diagnostic": "unwinding assembly is outside this source profile"
+    "diagnostic": "unwinding assembly is outside this source profile",
+    "bodies": 34,
+    "instructions": 35
   },
   "originals": [
     {
@@ -90,7 +93,7 @@
     {
       "client": "runtime_client.rs",
       "observer": "runtime_observe.c",
-      "stdout": "1 1 1 1 1 1 1 1 1 1 1 1 -1 123 1 32 42 1 1 1 1 1\nfedcba98 1 1\n42\n42\n1 42\nfedcba9876543210 123456789abcdef0\n87654321\n254 2 5.00 2.50 7.50\n123456789abc1534 4\n71 91 11 17 19 29 31\n42\n",
+      "stdout": "1 1 1 1 1 1 1 1 1 1 1 1 -1 123 1 32 42 1 1 1 1 1\nfedcba98 1 1\n42\n42\n1 42\nfedcba9876543210 123456789abcdef0\n87654321\n254 2 5.00 2.50 7.50\n123456789abc1534 4\n71 91 11 17 19 29 31\n42\n7fffffff 8007ffffffff5436 7fc01235\n1 1 1 1 -42\n",
       "required_instructions": [
         "\\bmovnti\\b",
         "\\bxor\\s+eax,eax\\b",
@@ -108,7 +111,12 @@
         "\\baddsd\\s+xmm[0-9]+,xmm[0-9]+\\b",
         "\\badd\\s+[a-d]h,0x3\\b",
         "\\bcmp\\s+(?:e[a-z0-9]+|r[0-9]+d),0x17\\b",
-        "\\bsyscall\\b"
+        "\\bsyscall\\b",
+        "\\bnot\\s+(?:e[a-z0-9]+|r[0-9]+d)\\b",
+        "\\bnot\\s+r[a-d]x\\b",
+        "\\bxor\\s+eax,0x1\\b",
+        "\\bmov\\s+rax,rdi\\b",
+        "\\bmovq\\s+xmm[0-9]+,xmm[0-9]+\\b"
       ]
     }
   ]

@@ -4,6 +4,7 @@
 use super::{Body, Context, Declarations, Stage, g, ir, s};
 use crate::{
     body::assembly::{self, OperandClass},
+    sema::bodies::assembly_values::compatible_tied_types,
     support::initial_assembly::{GENERAL, OUTPUT, XMM},
     syntax::{assembly::Register, ast::List},
     types::{Kind, Primitive, TypeId},
@@ -125,27 +126,38 @@ fn transport_operand(
         }
         OperandClass::Label => return operand.register().map(|_| ()),
     };
-    if let Some(place) = operand.output
-        && body.place_type(place) != Some(ty)
-    {
-        return Err("assembly tied conversions are outside this source profile");
-    }
-    let integer = match kind {
-        Some(Kind::Primitive(primitive)) => {
-            assembly::profile::register_integer_bytes(register, primitive)
+    check_register_type(facts, register, ty, operand.output.is_some())?;
+    if let Some(place) = operand.output {
+        let output = body
+            .place_type(place)
+            .ok_or("assembly output lost its place type")?;
+        if output != ty {
+            if operand.input.is_none() || !compatible_tied_types(&facts.types, ty, output) {
+                return Err(crate::support::initial_assembly::TIED_TYPE);
+            }
+            check_register_type(facts, register, output, true)?;
         }
-        _ => None,
-    };
+    }
+    Ok(())
+}
+
+fn check_register_type(
+    facts: &Declarations,
+    register: Register,
+    ty: TypeId,
+    output: bool,
+) -> Result<(), &'static str> {
+    let width = assembly::profile::register_word_bytes(&facts.types, register, ty);
     match register {
-        Register::General | Register::Byte | Register::Abcd if integer.is_some() => Ok(()),
+        Register::General | Register::Byte | Register::Abcd if width.is_some() => Ok(()),
         Register::Explicit { base, bytes, xmm } => {
             crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
             if xmm {
                 transport_vector(facts, register.class(), ty)
-            } else if integer == Some(bytes) {
+            } else if width == Some(bytes) {
                 Ok(())
             } else {
-                Err("assembly fixed register width differs from its integer operand")
+                Err(crate::support::initial_assembly::FIXED_TYPE)
             }
         }
         Register::Xmm | Register::Ymm | Register::Zmm => transport_vector(facts, register, ty),
@@ -154,7 +166,7 @@ fn transport_operand(
             input_type(facts, register, ty)
         }
         Register::Kreg => input_type(facts, register, ty),
-        _ if operand.output.is_some() => Err(OUTPUT),
+        _ if output => Err(OUTPUT),
         _ => input_type(facts, register, ty),
     }
 }
@@ -163,8 +175,7 @@ fn transport_vector(
     register: Register,
     ty: TypeId,
 ) -> Result<(), &'static str> {
-    if matches!(facts.types.kind(ty), Some(Kind::Primitive(p)) if assembly::profile::vector_scalar(p))
-    {
+    if assembly::profile::vector_scalar(&facts.types, ty) {
         Ok(())
     } else {
         input_type(facts, register, ty)

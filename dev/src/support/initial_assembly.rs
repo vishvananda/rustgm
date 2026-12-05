@@ -56,6 +56,10 @@ pub const XMM: &str = "inline assembly xmm_reg input other than a 128-bit vector
 pub const YMM: &str = "inline assembly ymm_reg operand is outside the initial assembly profile";
 pub const ZMM: &str = "inline assembly zmm_reg operand is outside the initial assembly profile";
 pub const KREG: &str = "inline assembly kreg operand is outside the initial assembly profile";
+pub(crate) const TIED_TYPE: &str =
+    "assembly tied input and output must have the same type or be same-size integers or pointers";
+pub(crate) const FIXED_TYPE: &str =
+    "assembly fixed register width differs from its integer operand";
 pub const CONST_OPERAND: &str = "assembly const operand is outside this source profile";
 pub const SYM_OPERAND: &str = "assembly sym operand is outside this source profile";
 pub const LABEL_OPERAND: &str = "assembly label operand is outside this source profile";

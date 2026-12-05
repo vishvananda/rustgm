@@ -253,9 +253,8 @@ pub(super) fn validate(
     *steps = steps.saturating_add(rows.instructions.len().saturating_add(rows.operands.len()));
     Ok(())
 }
-/// Each vector or mask operand is re-proved against the consumer's own type
-/// facts, under its target baseline plus the owning function's imported
-/// declared feature closure. The register class and payload width stay distinct.
+/// Re-prove layout-dependent register operands against the consumer's types
+/// and the defining function's feature closure.
 pub(super) fn check(
     facts: &Declarations,
     view: &SourceOriginal<'_>,
@@ -271,6 +270,7 @@ pub(super) fn check(
         let OperandClass::Register(register) = operand.class else {
             continue;
         };
+        check_pointer_width(facts, body, operand)?;
         if operand.ty.is_none() && operand.discarded_output && register != Register::Kreg {
             continue;
         }
@@ -306,7 +306,7 @@ pub(super) fn check(
             continue;
         }
         let ty = operand.ty.ok_or("source assembly operand lost its type")?;
-        if !primitive.is_some_and(crate::body::assembly::profile::vector_scalar) {
+        if !crate::body::assembly::profile::vector_scalar(&facts.types, ty) {
             match register {
                 Register::Xmm => simd_operand(facts, ty),
                 Register::Ymm => ymm_operand(facts, ty),
@@ -315,6 +315,23 @@ pub(super) fn check(
             }?;
         }
         baseline.admit_imported_vector(imported, register)?;
+    }
+    Ok(())
+}
+
+fn check_pointer_width(
+    facts: &Declarations,
+    body: &Body,
+    operand: &Operand,
+) -> Result<(), &'static str> {
+    for ty in operand.register_types(body) {
+        if matches!(
+            facts.types.kind(ty),
+            Some(crate::types::Kind::Pointer { .. })
+        ) && !crate::body::assembly::profile::thin_pointer(&facts.types, ty)
+        {
+            return Err("source assembly pointer operand requires a sized pointee");
+        }
     }
     Ok(())
 }
