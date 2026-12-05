@@ -68,7 +68,9 @@ provider's own instances, and no test checks that.
 
 The development checkpoints are on `origin/pa42-target-closure`.
 
-- `simd-abi` is implemented, but unpublished.
+- `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
+  The native observer checks three 128-bit lane families through C, with a
+  separate Rust-indirect call for four single-precision lanes.
 - `target-features` is released for Linux x86-64, with [40 course cases](pa42/tests/units/target-features.json).
   Its manifest checks declaration and call rules and includes a native SSE2
   call matched against pinned Rust.

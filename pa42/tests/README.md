@@ -1,6 +1,7 @@
 # PA42 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+The assignment is planned. The [released components](../MAINTAINER.md#released-components)
+have their own manifests and generated references.
 
 Required families: asm constraints; target features; unsupported capability rejection.
 
@@ -9,7 +10,8 @@ Follow the [owning brief](../README.md) and
 Declare independent outcomes before creating text references. Register every
 input in a nonempty `manifest.json` when the stage is ready for activation;
 no undiscovered fixtures or empty-suite success. Preserve upstream checksums,
-configuration/build provenance and linked native output evidence.
+configuration/build provenance and linked native output evidence. Record each
+component's inputs in its manifest under `units/`.
 
 The authored SIMD native copy inputs in `spec/source-simd/` include the complete
 provider `native-family-corrected.rs`, its byte-identical provider prefix plus

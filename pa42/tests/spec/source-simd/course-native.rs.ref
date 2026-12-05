@@ -1,0 +1,72 @@
+function @rg.25() -> void {
+  block ^b0:
+    call void @rg_observe_simd()
+    return void
+}
+function @rg_echo_floats(%p0 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    return obj<16x16> $s1
+}
+function @rg_echo_doubles(%p0 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    return obj<16x16> $s1
+}
+function @rg_echo_integers(%p0 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    return obj<16x16> $s1
+}
+function @rg_echo_via_rust(%p0 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    %t3 = addr $s2
+    %t4 = addr $s1
+    call void @rg.19(%t3, %t4)
+    return obj<16x16> $s2
+}
+declare function @rg_observe_simd() -> void
+function @rg.19(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x16 %t1, %t2
+    %t3 = addr $s1
+    copyobj 16x16 %t3, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.25()
+    return i64 0
+}

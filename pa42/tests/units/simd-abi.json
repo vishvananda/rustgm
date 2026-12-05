@@ -1,0 +1,446 @@
+{
+  "schema": 1,
+  "mode": "--emit-types",
+  "additional_modes": [
+    "--emit-lowir"
+  ],
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/source-simd/field-access.rs",
+    "tests/spec/source-simd/generic.rs",
+    "tests/spec/source-simd/empty.rs",
+    "tests/spec/source-simd/multiple.rs",
+    "tests/spec/source-simd/nonarray.rs",
+    "tests/spec/source-simd/bool.rs",
+    "tests/spec/source-simd/zero.rs",
+    "tests/spec/source-simd/missing-repr-gate.rs",
+    "tests/spec/source-simd/foreign-missing-ffi.rs",
+    "tests/spec/source-simd/foreign-ffi.rs",
+    "tests/spec/source-simd/definition-no-ffi.rs",
+    "tests/spec/source-simd/nested-foreign-no-ffi.rs",
+    "tests/spec/source-simd/native-family-corrected.rs",
+    "tests/spec/source-simd/cfg-disabled.rs",
+    "tests/spec/source-simd/cfg-attribute-disabled.rs",
+    "tests/spec/source-simd/gate-defined-literal.rs",
+    "tests/spec/source-simd/gate-captured-meta.rs",
+    "tests/spec/source-simd/gate-captured-hint.rs",
+    "tests/spec/source-simd/course-native.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/source-simd/field-access.rs",
+      "source_sha256": "4f8bda41e58b10cf598d960f95579e2d98afe170671c2190c052d6c34907232c",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/generic.rs",
+      "source_sha256": "9c20aa23e008639c26b77e60161536fecee69b38001dcf56699f1c55a3d70132",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/empty.rs",
+      "source_sha256": "1b2041c545e702118644950970fde5cf2e15b0b6d70cea26c2bc09adfe881d14",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/multiple.rs",
+      "source_sha256": "d7c8941f25095dcd851b3b52290eb4ee1d9f2b29498fb663ac07bf5080be8dcc",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/nonarray.rs",
+      "source_sha256": "e4b94a68a0b93ef52c59051c74737aec70d0f11466fe2f613fd46a4400addbb9",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/bool.rs",
+      "source_sha256": "07aa3a82325a48a87104683673474a88f73f2b4e7da74163e8553c825106d51f",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/zero.rs",
+      "source_sha256": "03cc46008cf8c659f24f5dfcb7f94b2fce0dcd7ec8024e0505a355350e351fe4",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/missing-repr-gate.rs",
+      "source_sha256": "a72e54ded833ef0c37a7f61435e846b107bac3fcf406e9d5a50145252fccf778",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/foreign-missing-ffi.rs",
+      "source_sha256": "36e122304b52d1487ca0765c4f360ef05e4620501889e9719221221f5881dee1",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/foreign-ffi.rs",
+      "source_sha256": "c90bd6a3c307d1fec61a00c9e5609c4f2bdaafd46a00c117b838b4cc7869f921",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/definition-no-ffi.rs",
+      "source_sha256": "57ed54325b1098139b683abc7b41678d8368d1c3168b2413fbb08b0a94906c44",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/nested-foreign-no-ffi.rs",
+      "source_sha256": "793644ffb233349cbf2e1abfa4e25ca3815dbc4bc08c6ce65354390af7a7fd13",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/native-family-corrected.rs",
+      "source_sha256": "64e02b164f226c50be17e973e7c975017f8778f678336ed2805e43d66a76850b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "source_provider": true,
+      "library": {
+        "crate_name": "simd_fixture",
+        "disambiguator": "pa42"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/cfg-disabled.rs",
+      "source_sha256": "a5c0824c2952032282cf8bc163e8058226b212c516f2f3d7799577f2d86d5bce",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/cfg-attribute-disabled.rs",
+      "source_sha256": "cbbcafa7a9dcce3b7231866b7b66fafed2b90c5349506fbbaf855e2637fba189",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/gate-defined-literal.rs",
+      "source_sha256": "46e856872ebd4d6db4819833fb65e7a1dbe934a76409f51935e24fb22d27265d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/gate-captured-meta.rs",
+      "source_sha256": "04eec990946e5fea20bb7f63fc4f8635904d1954135850985b491b66b781eb28",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/gate-captured-hint.rs",
+      "source_sha256": "ade2949ee911d23bd64592953dc13a7de60edf067c66b5e6d75dfb2495c665d8",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      }
+    },
+    {
+      "path": "tests/spec/source-simd/course-native.rs",
+      "source_sha256": "e15bb5f131b0bf1a06cd5f5f703b6cf03ae39f4ea728410181c417e56982e656",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "mode": "--emit-lowir",
+      "features": [
+        "pa42.simd-layout",
+        "pa42.simd-c-abi"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1.25 -2.00 3.50 4.00 5.50 -6.25 7 -8 3.50\n",
+        "providers": [
+          "tests/spec/source-simd/course-observe.c"
+        ]
+      }
+    }
+  ]
+}

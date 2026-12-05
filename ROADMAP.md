@@ -460,6 +460,7 @@ Assignments closed at a finite contract grade the union of their released units.
 | `iteration-kernel` | 26 | 196 | 8 | [record](docs/pa26-iteration-kernel-release.md) |
 | `declarations` | 29 | 30 | 0 | [record](docs/pa29-declarations-release.md) |
 | `source-declarations` | 31 | 41 | 0 | [record](docs/pa31-source-declarations-release.md) |
+| `simd-abi` | 42 | 19 | 7 archived layout controls | [record](docs/pa42-simd-abi-release.md) |
 | `target-features` | 42 | 40 | 1 compiler-wide feature control | [record](docs/pa42-target-features-release.md) |
 | `core-artifact` | 32 | 18 consumers + 2 lints | 0 | [record](docs/pa32-core-bootstrap-release.md) |
 | `alloc-artifact` | 33 | 12 consumers | 0 | [record](docs/pa33-alloc-bootstrap-release.md) |

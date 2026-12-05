@@ -4,9 +4,10 @@
 
 | Component | Course manifest | Cases | Release record |
 | --- | --- | --- | --- |
+| `simd-abi` | [simd-abi.json](tests/units/simd-abi.json) | 19 | [SIMD layout and C128 copy ABI](../docs/pa42-simd-abi-release.md) |
 | `target-features` | [target-features.json](tests/units/target-features.json) | 40 | [Declaration and call checks](../docs/pa42-target-features-release.md) |
 
-Run `python3 scripts/course.py pa42 --unit target-features --app BIN` with
+Run `python3 scripts/course.py pa42 --unit UNIT --app BIN` with
 the compiler binary. The independent metadata and executable checks use the
 same component selection in `scripts/check_syntax.py` and
 `scripts/check_native.py`.

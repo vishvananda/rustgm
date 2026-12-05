@@ -353,13 +353,15 @@
       "owner": "pa42",
       "title": "Nominal SIMD copy layout and C128 ABI",
       "implementation": "implemented",
-      "publication": "unpublished",
+      "publication": "released",
       "depends_on": [
         "c-abi"
       ],
       "scope": "Qualified one-array scalar/wrapper lane profile, Rust-indirect and C128 SSE/SSEUP copy ABI; excludes vector operations, wider C ABI and representation transport.",
       "requirements": [],
       "exit": "Publish source layout/text and the exact-source native C copy observers; keep broader lanes/widths in target-closure.",
+      "manifest": "pa42/tests/units/simd-abi.json",
+      "release_evidence": "docs/pa42-simd-abi-release.md",
       "implementation_evidence": [
         "docs/source-simd-layout-checkpoint.md"
       ]

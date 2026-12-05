@@ -192,7 +192,7 @@ assignment-plan.json.
 | 13 | PA26 | Source operators, iteration and library hook closure (`hook-closure`) | partial | unpublished |
 | 14 | PA26 | Built-in derives, formatting and panic consumers (`format-derive`) | partial | unpublished |
 | 15 | PA28 | Source intrinsic and atomic family closure (`intrinsic-closure`) | partial | unpublished |
-| 16 | PA42 | Nominal SIMD copy layout and C128 ABI (`simd-abi`) | implemented | unpublished |
+| 16 | PA42 | Nominal SIMD copy layout and C128 ABI (`simd-abi`) | implemented | released |
 | 17 | PA42 | Typed target features and call permissions (`target-features`) | implemented | released |
 | 18 | PA42 | Required core assembly path (`assembly`) | partial | unpublished |
 | 19 | PA30 | Foreign representation and callable closure (`ffi-closure`) | partial | unpublished |
