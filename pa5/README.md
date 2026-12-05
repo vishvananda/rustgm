@@ -35,6 +35,11 @@ owners, bodies, and specialization or override rules. Preserve these facts
 through syntax copying and fragment transfer. Keep ordinary expression
 nodes and unmodified item payloads compact.
 
+Use the single-bound type grammar after a cast, reference, raw pointer and
+function-pointer return arrow. Parentheses allow a type with multiple bounds
+at these positions. A binary operator after a cast remains part of the
+expression.
+
 Associated functions/types/constants, self parameters, explicit receiver
 lifetimes, ABI strings and variadic declarations have typed records. Functions
 inside blocks use the same parser as top-level functions.

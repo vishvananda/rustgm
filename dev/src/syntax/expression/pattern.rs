@@ -427,7 +427,7 @@ impl Parser<'_, '_> {
         self.type_with_bounds(true)
     }
 
-    fn type_with_bounds(&mut self, allow_bare_bounds: bool) -> Result<NodeId, LexError> {
+    pub(super) fn type_with_bounds(&mut self, allow_plus: bool) -> Result<NodeId, LexError> {
         if let Some(node) = self.interpolated(&[F::Type])? {
             return Ok(node);
         }
@@ -440,7 +440,7 @@ impl Parser<'_, '_> {
         }
         self.depth += 1;
         let result = if self.extended {
-            self.rich_type(allow_bare_bounds)
+            self.rich_type(allow_plus)
         } else {
             self.type_inner()
         };

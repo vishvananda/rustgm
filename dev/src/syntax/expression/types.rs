@@ -221,7 +221,7 @@ impl Parser<'_, '_> {
         Ok((self.list(mark)?, None, false))
     }
 
-    pub(super) fn rich_type(&mut self, allow_bare_bounds: bool) -> Result<NodeId, LexError> {
+    pub(super) fn rich_type(&mut self, allow_plus: bool) -> Result<NodeId, LexError> {
         let Some((token, word)) = self.cursor.current()? else {
             return Err(error(self.cursor.end(), "expected type"));
         };
@@ -234,7 +234,7 @@ impl Parser<'_, '_> {
                 } else {
                     TraitTypeFlavor::Dynamic
                 };
-                let bounds = self.bounds()?;
+                let bounds = self.bounds_from(self.scratch.len(), allow_plus)?;
                 if bounds.start == bounds.end {
                     return Err(error(start, "trait type requires a bound"));
                 }
@@ -249,7 +249,7 @@ impl Parser<'_, '_> {
                     return self.function_type(start, binders);
                 }
                 let path = self.rich_path(true)?;
-                return self.bare_trait_type(start, path, Some(binders), allow_bare_bounds);
+                return self.bare_trait_type(start, path, Some(binders), allow_plus);
             }
             Word::Unsafe | Word::Extern | Word::Fn => {
                 return self.function_type(start, Self::empty_list());
@@ -265,7 +265,7 @@ impl Parser<'_, '_> {
         ) {
             return self.type_inner();
         }
-        if matches!(token.kind, TokenKind::Lifetime | TokenKind::RawLifetime) {
+        if allow_plus && matches!(token.kind, TokenKind::Lifetime | TokenKind::RawLifetime) {
             let bounds = self.bounds()?;
             return self.node(
                 start,
@@ -279,7 +279,7 @@ impl Parser<'_, '_> {
         if self.eat(P::Bang)? {
             return self.macro_capture(path, crate::syntax::ast::MacroContext::Type);
         }
-        if allow_bare_bounds && self.cursor.at(P::Plus)? {
+        if allow_plus && self.cursor.at(P::Plus)? {
             return self.bare_trait_type(start, path, None, true);
         }
         // A path type is its path node; no wrapper records the type position.
@@ -291,7 +291,7 @@ impl Parser<'_, '_> {
         start: u32,
         path: NodeId,
         binders: Option<List>,
-        allow_bare_bounds: bool,
+        allow_plus: bool,
     ) -> Result<NodeId, LexError> {
         let mark = self.scratch.len();
         let first = self.node(
@@ -305,8 +305,8 @@ impl Parser<'_, '_> {
             },
         )?;
         self.scratch.push(first);
-        let bounds = if allow_bare_bounds && self.eat(P::Plus)? {
-            self.bounds_from(mark)?
+        let bounds = if allow_plus && self.eat(P::Plus)? {
+            self.bounds_from(mark, true)?
         } else {
             self.list(mark)?
         };
@@ -437,10 +437,10 @@ impl Parser<'_, '_> {
     }
 
     pub(super) fn bounds(&mut self) -> Result<List, LexError> {
-        self.bounds_from(self.scratch.len())
+        self.bounds_from(self.scratch.len(), true)
     }
 
-    fn bounds_from(&mut self, mark: usize) -> Result<List, LexError> {
+    fn bounds_from(&mut self, mark: usize, allow_plus: bool) -> Result<List, LexError> {
         while let Some(token) = self.cursor.peek(0)? {
             if matches!(
                 token.kind,
@@ -469,7 +469,7 @@ impl Parser<'_, '_> {
                 }
                 let captures = self.precise_captures(token.start)?;
                 self.scratch.push(captures);
-                if !self.eat(P::Plus)? {
+                if !allow_plus || !self.eat(P::Plus)? {
                     break;
                 }
                 continue;
@@ -532,7 +532,7 @@ impl Parser<'_, '_> {
                 },
             )?;
             self.scratch.push(bound);
-            if !self.eat(P::Plus)? {
+            if !allow_plus || !self.eat(P::Plus)? {
                 break;
             }
         }
@@ -615,7 +615,7 @@ impl Parser<'_, '_> {
         }
         let parameters = self.function_parameters(true)?;
         let result = if self.eat(P::Arrow)? {
-            Some(self.ty()?)
+            Some(self.type_with_bounds(false)?)
         } else {
             None
         };

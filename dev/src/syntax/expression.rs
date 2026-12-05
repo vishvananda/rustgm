@@ -394,7 +394,7 @@ impl<'source> Parser<'source, '_> {
     /// Consume the observed `as` and its target type.
     fn cast(&mut self, value: NodeId, start: u32) -> Result<NodeId, LexError> {
         self.required()?;
-        let ty = self.ty()?;
+        let ty = self.type_with_bounds(false)?;
         if matches!(
             self.cursor.last_kind(),
             Some(TokenKind::Identifier | TokenKind::RawIdentifier)
