@@ -166,10 +166,13 @@ The development checkpoints are on `origin/pa42-target-closure`.
   checks native float bits and constant lane order. Lane extraction and
   insertion preserve untouched lanes and floating-point payloads in native
   calls. The constant case replaces a named lane and reads it by dynamic
-  index. The PA30 `ffi-closure` draft checks `repr(C)` union classification
-  in both call directions. The SIMD observer checks a 128-bit vector union
-  with an integer member
-  overlapping its first eightbyte. The locked backend's C ABI object
+  index. SIMD mask selection preserves floating-point bits with both
+  same-width and byte masks. The original stdarch integer minimum and
+  maximum helpers run natively, and the minimum and byte-mask selection
+  also run in constant evaluation. The PA30 `ffi-closure` draft checks
+  `repr(C)` union classification in both call directions. The SIMD observer
+  checks a 128-bit vector union with an integer member overlapping its first
+  eightbyte. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.

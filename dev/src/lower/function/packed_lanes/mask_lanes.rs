@@ -18,6 +18,14 @@ impl ScalarLanes {
         Self::new(count, integer_lane(bits)?, integer_lane(result_bits)?).map(Plan::Scalar)
     }
 
+    pub(super) fn selection_plan(
+        count: u64,
+        mask_bits: u16,
+        result_bits: u16,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, integer_lane(mask_bits)?, integer_lane(result_bits)?).map(Plan::Select)
+    }
+
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
         let ty = numeric_lane(primitive)?;
         Self::new(count, ty, ty).map(Plan::Scalar)
@@ -162,6 +170,35 @@ impl Lower<'_, '_, '_> {
         self.builder
             .convert(Convert::Trunc, ty, all)
             .map(Selected::Runtime)
+    }
+
+    pub(super) fn scalar_lane_select(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let mask = self.scalar_vector(mask, lanes)?;
+        let yes = self.vector_address(yes)?;
+        let no = self.vector_address(no)?;
+        let destination = self.scalar_result(output, lanes)?;
+        for lane in 0..lanes.count {
+            let source = self.offset(mask, lane * lanes.stride())?;
+            let mask = self.builder.load(lanes.ty, source.operand)?;
+            // The unsafe caller supplies zero or all ones in each mask lane.
+            let mask = crate::lower::casts::integer(&mut self.builder, mask, lanes.result, true)?;
+            let offset = lane * lanes.result_stride();
+            let yes = self.offset(yes, offset)?;
+            let no = self.offset(no, offset)?;
+            let yes = self.builder.load(lanes.result, yes.operand)?;
+            let no = self.builder.load(lanes.result, no.operand)?;
+            let difference = self.builder.binary(Binary::Xor, yes, no)?;
+            let selected = self.builder.binary(Binary::And, difference, mask)?;
+            let result = self.builder.binary(Binary::Xor, no, selected)?;
+            let target = self.offset(destination, offset)?;
+            self.builder.store(result, target.operand)?;
+        }
+        Ok(Selected::Object(destination))
     }
 
     pub(super) fn scalar_lane_pairs(

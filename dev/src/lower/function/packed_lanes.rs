@@ -32,6 +32,7 @@ enum Plan {
     Mask(Mask),
     Scalar(ScalarLanes),
     Comparison(ScalarLanes, Predicate),
+    Select(ScalarLanes),
     /// One SSE2 sequence over the whole `v128`.
     Vector,
     Indexed {
@@ -76,6 +77,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::ReduceAll => {
             "simd_reduce_all scalar lowering covers up to 128 integer lanes"
         }
+        SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
@@ -216,6 +218,14 @@ impl Lower<'_, '_, '_> {
                 let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
                 ScalarLanes::with_byte_vector(lanes.count, bits, bits)
             }
+            SimdOperation::Select => {
+                let (lane, mask, count) = selected.selection_lanes(self.context.ledger)?;
+                let result = self.lane_bits(lane)?;
+                if result == mask && count.saturating_mul(u64::from(mask)) == 128 {
+                    return Ok(Plan::Vector);
+                }
+                ScalarLanes::selection_plan(count, mask, result)
+            }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
             SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
                 let (lane, count) = selected.accessed_lanes(self.context.ledger)?;
@@ -290,18 +300,22 @@ impl Lower<'_, '_, '_> {
     }
     fn shuffle_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
         let (element, inputs, outputs) = selected.shuffle_lanes(self.context.ledger)?;
-        let bits = match self.context.types.kind(element) {
+        let bits = self.lane_bits(element)?;
+        Ok(Plan::Copy {
+            bytes: u64::from(bits / 8),
+            inputs,
+            outputs,
+        })
+    }
+
+    fn lane_bits(&self, element: TypeId) -> Result<u16, Refusal> {
+        Ok(match self.context.types.kind(element) {
             Some(Kind::Primitive(Primitive::F16)) => 16,
             Some(Kind::Primitive(Primitive::F32)) => 32,
             Some(Kind::Primitive(Primitive::F64)) => 64,
             Some(Kind::Primitive(Primitive::F128)) => 128,
             Some(Kind::Primitive(primitive)) => primitive.integer().ok_or(Refusal::Fenced)?.1,
             _ => return Err(Refusal::Fenced),
-        };
-        Ok(Plan::Copy {
-            bytes: u64::from(bits / 8),
-            inputs,
-            outputs,
         })
     }
     fn lanes_operation(
@@ -320,6 +334,12 @@ impl Lower<'_, '_, '_> {
             }
             (_, Plan::Comparison(lanes, predicate)) => {
                 self.scalar_lane_pairs(Pair::Compare(predicate), output, &lanes, [first, second])
+            }
+            (_, Plan::Select(lanes)) => {
+                self.scalar_lane_select(output, &lanes, [first, second, third])
+            }
+            (SimdOperation::Select, Plan::Vector) => {
+                self.vector_select(output, [first, second, third])
             }
             (SimdOperation::Splat, _) => {
                 let lane = self.value(first)?.runtime()?;
@@ -458,6 +478,23 @@ impl Lower<'_, '_, '_> {
             .ok_or("source SIMD result has no vector object")?;
         self.builder.store(value, destination.operand)?;
         Ok(Selected::Object(destination))
+    }
+
+    fn vector_select(
+        &mut self,
+        output: TypeId,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let mask = self.vector_operand(mask)?;
+        let yes = self.vector_operand(yes)?;
+        let no = self.vector_operand(no)?;
+        let zero = self.builder.integer(Type::I32, 0)?;
+        let zero = self.builder.vector(Vector::FromI32, zero, None, 0)?;
+        let inverse = self.builder.vector(Vector::Pcmpeqb, mask, Some(zero), 0)?;
+        let yes = self.builder.vector(Vector::Pand, yes, Some(mask), 0)?;
+        let no = self.builder.vector(Vector::Pand, no, Some(inverse), 0)?;
+        let value = self.builder.vector(Vector::Por, yes, Some(no), 0)?;
+        self.vector_result(value, output)
     }
     /// Output lane `i` is lane `index[i]` of the two inputs placed end to
     /// end; the indices are the constant rustc requires.

@@ -21,6 +21,8 @@ pub(crate) const SHUFFLE_BOUND: &str =
     "invalid monomorphization of simd_shuffle: a shuffle index is out of bounds";
 pub(crate) const SHUFFLE_CONSTANT: &str =
     "3rd argument of `simd_shuffle` is required to be a `const` item";
+const SELECT_MASK: &str =
+    "invalid monomorphization of simd_select: expected an integer mask vector";
 pub(crate) fn checked_lane_index(bits: u128, count: u64) -> Result<u64, &'static str> {
     u64::try_from(bits)
         .ok()
@@ -44,6 +46,7 @@ pub(crate) enum SimdOperation {
     Or,
     Bitmask,
     ReduceAll,
+    Select,
     Shuffle,
     Splat,
     Extract { immediate: bool },
@@ -68,6 +71,7 @@ impl SimdOperation {
             "simd_or" => Self::Or,
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::ReduceAll,
+            "simd_select" => Self::Select,
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
             "simd_extract" => Self::Extract { immediate: true },
@@ -93,7 +97,7 @@ impl SimdOperation {
             | Self::And
             | Self::Or
             | Self::Extract { .. } => 2,
-            Self::Shuffle | Self::Insert { .. } => 3,
+            Self::Select | Self::Shuffle | Self::Insert { .. } => 3,
         }
     }
     pub(crate) const fn lane_index_constant(self) -> Option<&'static str> {
@@ -133,7 +137,7 @@ impl SimdOperation {
     pub(crate) const fn const_executable(self) -> bool {
         matches!(
             self,
-            Self::Splat | Self::Shuffle | Self::Extract { .. } | Self::Insert { .. }
+            Self::Splat | Self::Select | Self::Shuffle | Self::Extract { .. } | Self::Insert { .. }
         ) || self.arithmetic().is_some()
             || self.comparison().is_some()
     }
@@ -151,6 +155,39 @@ impl SimdSelection {
     /// The value types of the call, in source order.
     pub(crate) fn inputs(&self) -> &[TypeId] {
         &self.inputs[..self.operation.arity()]
+    }
+
+    pub(crate) fn selection_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, u16, u64), &'static str> {
+        let [mask, yes, no] = *self.inputs() else {
+            return Err("source simd_select lost its mask or inputs");
+        };
+        if yes != self.output || no != self.output {
+            return Err("source simd_select requires one vector type for its inputs and result");
+        }
+        let shape = |ty| facts.aggregates.simd_shape(&facts.types, ty);
+        let (
+            SimdShape::Ready { lane, count },
+            SimdShape::Ready {
+                lane: mask,
+                count: masks,
+            },
+        ) = (shape(yes)?, shape(mask)?)
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        if count != masks {
+            return Err(
+                "invalid monomorphization of simd_select: the mask and input vectors must have the same length",
+            );
+        }
+        let Some(Kind::Primitive(primitive)) = facts.types.kind(mask) else {
+            return Err(SELECT_MASK);
+        };
+        let (_, bits) = primitive.integer().ok_or(SELECT_MASK)?;
+        Ok((lane, bits, count))
     }
 
     pub(crate) fn shuffle_lanes(

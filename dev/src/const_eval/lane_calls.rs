@@ -78,16 +78,8 @@ impl Machine<'_, '_> {
             return Ok(Some(Answer::Ready(value)));
         }
         let lanes = match (inputs, selected.inputs()) {
-            (&[left, right, index], _) if operation == SimdOperation::Shuffle => {
-                if !is_immediate(body.values[index.0 as usize].kind) {
-                    return Err(SHUFFLE_CONSTANT.into());
-                }
-                let (_, inputs, outputs) = selected.shuffle_lanes(facts)?;
-                self.const_simd_shuffle(
-                    [Self::value(frame, left)?, Self::value(frame, right)?],
-                    Self::value(frame, index)?,
-                    (inputs, outputs),
-                )?
+            (&[first, second, third], _) => {
+                self.const_simd_ternary(body, frame, &selected, [first, second, third])?
             }
             (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
@@ -155,6 +147,71 @@ impl Machine<'_, '_> {
         }
         let lanes = self.evaluator.fields(&lanes, None)?;
         self.evaluator.fields(&[lanes], None)
+    }
+
+    fn const_simd_ternary(
+        &mut self,
+        body: &Code,
+        frame: &Frame,
+        selected: &SimdSelection,
+        [first, second, third]: [crate::body::ir::ValueId; 3],
+    ) -> Result<Constant, Failure> {
+        let facts = self.evaluator.facts();
+        match selected.operation {
+            SimdOperation::Select => {
+                let (_, bits, count) = selected.selection_lanes(facts)?;
+                self.const_simd_select(
+                    [
+                        Self::value(frame, first)?,
+                        Self::value(frame, second)?,
+                        Self::value(frame, third)?,
+                    ],
+                    bits,
+                    count,
+                )
+            }
+            SimdOperation::Shuffle => {
+                if !is_immediate(body.values[third.0 as usize].kind) {
+                    return Err(SHUFFLE_CONSTANT.into());
+                }
+                let (_, inputs, outputs) = selected.shuffle_lanes(facts)?;
+                self.const_simd_shuffle(
+                    [Self::value(frame, first)?, Self::value(frame, second)?],
+                    Self::value(frame, third)?,
+                    (inputs, outputs),
+                )
+            }
+            _ => Err("source SIMD call has a different ternary operation".into()),
+        }
+    }
+
+    fn const_simd_select(
+        &mut self,
+        [mask, yes, no]: [Constant; 3],
+        bits: u16,
+        count: u64,
+    ) -> Result<Constant, Failure> {
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let mask = self.evaluator.field(mask, 0)?;
+        let yes = self.evaluator.field(yes, 0)?;
+        let no = self.evaluator.field(no, 0)?;
+        let true_bits = u128::MAX >> (128 - bits);
+        let mut lanes = Vec::with_capacity(capacity);
+        for index in 0..count {
+            let Scalar::Integer(bits) = self.evaluator.field(mask, index)?.as_scalar()? else {
+                return Err("source simd_select mask lane is not an integer".into());
+            };
+            let source = if bits == 0 {
+                no
+            } else if bits & true_bits == true_bits {
+                yes
+            } else {
+                return Err("source simd_select mask lane must be zero or all ones".into());
+            };
+            lanes.push(self.evaluator.field(source, index)?);
+        }
+        self.evaluator.fields(&lanes, None)
     }
 
     fn const_simd_shuffle(

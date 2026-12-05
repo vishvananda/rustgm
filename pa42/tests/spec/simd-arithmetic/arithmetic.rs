@@ -109,6 +109,9 @@ pub type __m128d = Doubles;
 #[repr(simd)]
 pub struct DoubleWords([i64; 2]);
 
+#[repr(simd)]
+pub struct ByteMask([u8; 4]);
+
 impl Clone for u64 {
     fn clone(&self) -> Self { *self }
 }
@@ -150,6 +153,25 @@ pub const unsafe fn simd_gt<T, U>(x: T, y: T) -> U;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_ge<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_select<M, T>(mask: M, if_true: T, if_false: T) -> T;
+
+// Original stdarch internal helpers.
+#[inline(always)]
+#[rustc_const_unstable(feature = "stdarch_const_helpers", issue = "none")]
+pub(crate) const unsafe fn simd_imax<T: Copy>(a: T, b: T) -> T {
+    let mask: T = crate::intrinsics::simd::simd_gt(a, b);
+    crate::intrinsics::simd::simd_select(mask, a, b)
+}
+
+#[inline(always)]
+#[rustc_const_unstable(feature = "stdarch_const_helpers", issue = "none")]
+pub(crate) const unsafe fn simd_imin<T: Copy>(a: T, b: T) -> T {
+    let mask: T = crate::intrinsics::simd::simd_lt(a, b);
+    crate::intrinsics::simd::simd_select(mask, a, b)
+}
 
 // Original stdarch SSE arithmetic bodies.
 #[inline]
@@ -202,7 +224,7 @@ pub const unsafe fn simd_extract_dyn<T, U>(x: T, idx: u32) -> U;
 
 pub mod intrinsics {
     pub mod simd {
-        pub use crate::{simd_extract, simd_insert, simd_shuffle};
+        pub use crate::{simd_extract, simd_gt, simd_insert, simd_lt, simd_select, simd_shuffle};
     }
 }
 
@@ -363,6 +385,38 @@ const CONSTANT_MASK: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_mask() -> Words { CONSTANT_MASK }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_floats(mask: Words, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select(mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_with_byte_mask(mask: *const ByteMask, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select(*mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_max(a: Words, b: Words) -> Words {
+    unsafe { simd_imax(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_min(a: Words, b: Words) -> Words {
+    unsafe { simd_imin(a, b) }
+}
+
+const SELECTED_WORDS: Words = unsafe {
+    simd_select(ByteMask([255, 0, 0, 255]), Words([11, 22, 33, 44]), Words([55, 66, 77, 88]))
+};
+
+const MINIMUM_WORDS: Words = unsafe { simd_imin(Words([1, 22, 0, 8]), Words([4, 9, 1, 5])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select() -> Words { SELECTED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_min() -> Words { MINIMUM_WORDS }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
@@ -373,6 +427,10 @@ impl Clone for Words { fn clone(&self) -> Self { *self } }
 impl Copy for Words {}
 impl Clone for Wide { fn clone(&self) -> Self { *self } }
 impl Copy for Wide {}
+impl Clone for u8 { fn clone(&self) -> Self { *self } }
+impl Copy for u8 {}
+impl Clone for ByteMask { fn clone(&self) -> Self { *self } }
+impl Copy for ByteMask {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();

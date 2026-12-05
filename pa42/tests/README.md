@@ -34,6 +34,10 @@ The original [SSE2 extraction body](upstream/rust/sse2.rs#L2567) and
 extraction and insertion. A C caller checks exact floating-point bit patterns
 and all four positions of dynamic integer extraction and insertion. A constant
 call replaces a named lane and reads the resulting word using a dynamic index.
+The original [stdarch minimum and maximum helpers](upstream/rust/stdarch_simd.rs#L5)
+exercise `simd_select` with masks produced by signed comparisons. The C
+observer checks the selected bits of NaNs, signed zero and infinity with
+32-bit and byte masks. Constant evaluation also selects integer lanes.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

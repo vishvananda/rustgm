@@ -31,6 +31,12 @@ extern int32_t rg_fixed_lane(Words);
 extern Words rg_replace_word(Words, uint32_t, int32_t);
 extern int32_t rg_get_word(Words, uint32_t);
 extern int32_t rg_const_lane(void);
+extern Floats rg_select_floats(Words, Floats, Floats);
+extern Floats rg_select_with_byte_mask(const uint8_t *, Floats, Floats);
+extern Words rg_select_max(Words, Words);
+extern Words rg_select_min(Words, Words);
+extern Words rg_const_select(void);
+extern Words rg_const_min(void);
 
 VectorUnion host_rotate_vector_union(VectorUnion value) {
     Floats lanes = value.vector;
@@ -45,6 +51,13 @@ static void floats(Floats lanes) {
 static void words(Words lanes) {
     printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 "\n",
            lanes[0], lanes[1], lanes[2], lanes[3]);
+}
+
+static void float_bits(Floats lanes) {
+    uint32_t bits[4];
+    memcpy(bits, &lanes, sizeof bits);
+    printf("%08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n",
+           bits[0], bits[1], bits[2], bits[3]);
 }
 
 static void masks(const uint64_t *a, const uint64_t *b) {
@@ -71,10 +84,7 @@ static void shuffles(void) {
     memcpy(&a, left, sizeof a);
     memcpy(&b, right, sizeof b);
     shuffled = rg_float_shuffle(a, b);
-    uint32_t bits[4];
-    memcpy(bits, &shuffled, sizeof bits);
-    printf("%08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n",
-           bits[0], bits[1], bits[2], bits[3]);
+    float_bits(shuffled);
 
     const uint64_t double_left[2] = {UINT64_C(0x8000000000000000), 0};
     const uint64_t double_right[2] = {0, UINT64_C(0x7ff8000000000123)};
@@ -111,6 +121,23 @@ static void indexed_lanes(void) {
     printf("%" PRId32 " %" PRId32 "\n", rg_fixed_lane(words_in), rg_const_lane());
 }
 
+static void selected_lanes(void) {
+    const uint32_t first[4] = {0x7fc0abcd, 0x3f800000, 0x80000000, 0x40000000};
+    const uint32_t second[4] = {0, 0x7fc01234, 1, 0xff800000};
+    const _Alignas(4) uint8_t bytes[4] = {0, UINT8_MAX, 0, UINT8_MAX};
+    Floats yes, no;
+    memcpy(&yes, first, sizeof yes);
+    memcpy(&no, second, sizeof no);
+    float_bits(rg_select_floats((Words){-1, 0, -1, 0}, yes, no));
+    float_bits(rg_select_with_byte_mask(bytes, yes, no));
+    const Words a = {INT32_MIN, -1, 4, 0};
+    const Words b = {0, -2, 3, 0};
+    words(rg_select_max(a, b));
+    words(rg_select_min(a, b));
+    words(rg_const_select());
+    words(rg_const_min());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -129,6 +156,7 @@ void rg_observe_arithmetic(void) {
     shuffles();
     floats(rg_rotate_vector_union((VectorUnion){.vector = {1.0f, 2.0f, 3.0f, 4.0f}}).vector);
     indexed_lanes();
+    selected_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

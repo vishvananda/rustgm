@@ -132,6 +132,9 @@ pub mod intrinsics {
         pub const unsafe fn simd_reduce_all<T>(x: T) -> bool;
         #[rustc_intrinsic]
         #[rustc_nounwind]
+        pub const unsafe fn simd_select<M, T>(mask: M, if_true: T, if_false: T) -> T;
+        #[rustc_intrinsic]
+        #[rustc_nounwind]
         pub const unsafe fn simd_shuffle<T, U, V>(x: T, y: T, idx: U) -> V;
         #[rustc_nounwind]
         #[rustc_intrinsic]
@@ -476,6 +479,14 @@ fn shapes_rustc_rejects_are_rejected() {
         (
             "    pub fn bad(a: u8x16, i: Idx16) -> u8x16 {\n        unsafe { simd_shuffle(a, a, i) }\n    }\n",
             "3rd argument of `simd_shuffle` is required to be a `const` item",
+        ),
+        (
+            "    pub extern \"C\" fn bad(mask: i64x2, a: f32x4) -> f32x4 {\n        unsafe { simd_select(mask, a, a) }\n    }\n",
+            "the mask and input vectors must have the same length",
+        ),
+        (
+            "    pub extern \"C\" fn bad(mask: f32x4, a: i32x4, b: i32x4) -> i32x4 {\n        unsafe { simd_select(mask, a, b) }\n    }\n",
+            "expected an integer mask vector",
         ),
     ];
     for (body, expected) in cases {
