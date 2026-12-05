@@ -1,7 +1,7 @@
 //! The actual await operand and result reach the deferred ownership proof.
 use super::{Result, checks, source};
 use rustgm::{
-    body::ir::{Action, Owner, Rvalue, ValueId},
+    body::ir::{Action, Owner, Place, Rvalue, ValueId},
     expand::config::Config,
     resolve::load::{InputFile, Sources},
     support::source::SourceFile,
@@ -71,6 +71,27 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
     assert!(body.statements.iter().any(|statement| {
         matches!(statement.action, Action::Store { value, .. } if value == awaited)
     }));
-    checks::verify(&facts, &templates, inputs)?;
+    let Owner::AsyncBody { identity, .. } = body.owner else {
+        return Err("await lost its deferred owner".into());
+    };
+    let checked = checks::verify(&facts, &templates, inputs)?;
+    let Some([point]) = checked.await_points(identity) else {
+        return Err("expected one reachable suspension point".into());
+    };
+    assert_eq!(point.result, awaited);
+    assert_eq!(point.future, future);
+    let [Place::Local(saved)] = *point.live_after else {
+        return Err("await must save only the local read after resumption".into());
+    };
+    let name = body.locals[saved.0 as usize]
+        .definition
+        .ok_or("saved local has no definition")?;
+    assert_eq!(
+        report
+            .package
+            .names
+            .get(report.resolution.definitions[name.0 as usize].name),
+        "saved"
+    );
     Ok(())
 }

@@ -93,6 +93,15 @@ pub(crate) fn future_poll(
     >,
 ) -> Result<coroutines::Constructed, String> {
     method.validate(facts)?;
+    let Some(Kind::Future { identity, .. }) = facts.types.kind(method.key().future) else {
+        return Err("poll requires its actual future type".into());
+    };
+    let awaits = checked
+        .await_points(identity)
+        .ok_or("poll lost its checked suspension points")?;
+    if !awaits.is_empty() {
+        return Err("future poll requires a frame for its checked suspension points".into());
+    }
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(
         facts,

@@ -13,7 +13,8 @@ a separate unpolled future.
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
 suspension operand and the result binding through ordinary ownership and
-loan verification.
+loan verification. The checked await records the converted future and the
+local read after resumption.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

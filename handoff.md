@@ -149,11 +149,12 @@ The type checker retains the selected `IntoFuture` and `Future::poll` calls
 and their `Poll` variants for `.await`. A custom conversion produces a
 `u16` output, and the controls reject an await outside an async body and
 an incompatible return type. The deferred CFG records the selected
-`IntoFuture` call and the typed suspension operation. A fixture uses a local
-after the await and passes template ownership and loan verification. Native
-suspension, saved locals, generated
-coroutines and executable future artifact transport remain open. PA44 owns
-pinning, cancellation and `AsyncDrop`.
+`IntoFuture` call and the typed suspension operation. After template ownership
+and loan verification, a backward CFG walk records the converted future and
+storage used after each reachable await. The fixture checks that the saved
+local survives and the await result is produced on resume. Physical frame
+storage, native pending polls, generated coroutines and executable future
+artifact transport remain open. PA44 owns pinning, cancellation and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 
