@@ -156,10 +156,13 @@ fn forged_store_columns_reject_by_profile_text_at_decode() -> Result {
     // Row 7: an output flag; no output place is read.
     assert_eq!(
         forged(&rows, |rows| rows.operands[0].output =
-            Some(s::Place::Local(0)))?
+            s::AssemblyDestination::Place(s::Place::Local(0)))?
         .err(),
         Some(profile::OUTPUT)
     );
+    let mut discarded = honest.clone();
+    discarded[at + 1 + 5] = 2;
+    assert_eq!(read(&discarded).err(), Some(profile::OUTPUT));
     // Row 9 and the unallocated safety tags.
     assert_eq!(
         forged(&rows, |rows| rows.instructions[0].safety =

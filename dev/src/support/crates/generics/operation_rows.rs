@@ -657,10 +657,27 @@ pub enum AssemblyClass {
 pub struct AssemblyOperand {
     pub class: AssemblyClass,
     pub input: Option<u32>,
-    /// Version fourteen retains the actual destination of each ordered output.
-    pub output: Option<Place>,
+    pub output: AssemblyDestination,
     pub ty: TypeRef,
     pub late: bool,
+}
+/// Version fourteen preserves writes even when the invocation discards the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssemblyDestination {
+    None,
+    Place(Place),
+    Discard,
+}
+impl AssemblyDestination {
+    pub(crate) const fn place(self) -> Option<Place> {
+        match self {
+            Self::Place(place) => Some(place),
+            Self::None | Self::Discard => None,
+        }
+    }
+    pub(crate) const fn writes(self) -> bool {
+        !matches!(self, Self::None)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Statement {

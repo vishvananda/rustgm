@@ -80,6 +80,10 @@ The fixed-register fixture also retains the original `_mm_stream_si32` and its
 32-bit `e` register view. Five native integer inouts check zero extension after a 32-bit register write.
 The original `movnti` runtime checks all four writes, their adjacent sentinels,
 and the emitted instruction.
+The same native client checks discarded writes in a fixed register and in a
+general register carrying a pointer. Both original input values survive. The
+v14 artifact preserves the write effect, and the v13 producer rejects both
+fixtures.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.

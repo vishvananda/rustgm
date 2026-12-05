@@ -369,14 +369,18 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
     assert!(
         body.assembly.as_deref().ok_or("actual assembly")?.operands[0]
             .output
+            .place()
             .is_some()
     );
-    for forge in 0..5 {
+    for forge in 0..6 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
-            0 => columns(body).operands[0].output = None,
-            1 => columns(body).operands[0].output = Some(s::Place::Local(u32::MAX)),
+            0 => columns(body).operands[0].output = s::AssemblyDestination::None,
+            1 => {
+                columns(body).operands[0].output =
+                    s::AssemblyDestination::Place(s::Place::Local(u32::MAX));
+            }
             2 => {
                 body.values[output].kind = s::ValueKind::AssemblyOutput {
                     effect: 0,
@@ -384,7 +388,8 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
                 }
             }
             3 => body.values[output].ty = g::TypeRef(u32::MAX),
-            _ => body.values[output].kind = s::ValueKind::Unit,
+            4 => body.values[output].kind = s::ValueKind::Unit,
+            _ => columns(body).operands[0].output = s::AssemblyDestination::Discard,
         }
         let (_, attributes, modules) = raw(&decoded)?;
         let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
@@ -605,7 +610,7 @@ fn pure_vector_outputs_require_their_exact_memory_and_result_contract() -> Resul
         .as_deref()
         .ok_or("actual vector load")?;
     assert_eq!(actual.operands[0].class, s::AssemblyClass::Vector);
-    assert!(actual.operands[0].output.is_some());
+    assert!(actual.operands[0].output.place().is_some());
     assert_eq!(
         actual.instructions[0].options,
         profile::PURE | profile::READONLY | profile::NOSTACK | profile::PRESERVES_FLAGS
@@ -626,7 +631,7 @@ fn pure_vector_outputs_require_their_exact_memory_and_result_contract() -> Resul
         match forgery {
             0 => assembly.instructions[0].options &= !profile::READONLY,
             1 => assembly.instructions[0].options |= profile::NOMEM,
-            _ => assembly.operands[0].output = None,
+            _ => assembly.operands[0].output = s::AssemblyDestination::None,
         }
         let (_, attributes, modules) = raw(&decoded)?;
         let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
@@ -711,7 +716,7 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
                 _ => continue,
             };
             seen[class] += 1;
-            seen[2 + class] += usize::from(operand.output.is_some());
+            seen[2 + class] += usize::from(operand.output.place().is_some());
             let Some(s::Type::Nominal { declaration, .. }) = rows.types.get(operand.ty.0 as usize)
             else {
                 return Err("vector payload lost its nominal type".into());

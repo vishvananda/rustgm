@@ -145,11 +145,12 @@ fn operand(
         input: row.input.map(ValueId),
         output: row
             .output
+            .place()
             .map(|place| super::regional_records::place(view, place, steps))
             .transpose()?,
         ty: Some(view.ty(row.ty, steps)?),
         late: row.late,
-        discarded_output: false,
+        discarded_output: row.output == s::AssemblyDestination::Discard,
     })
 }
 const fn piece(row: &s::AssemblyPiece) -> Piece {

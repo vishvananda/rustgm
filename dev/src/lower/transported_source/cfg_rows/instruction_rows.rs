@@ -44,7 +44,7 @@ pub(in crate::lower) fn visit_assembly_admission(
         let result = if stage.declaration_policies() {
             use assembly::profile::{Profile, flags};
             flags(data, instruction, Profile::Transport, |operand| {
-                if operand.discarded_output {
+                if operand.discarded_output && operand.input.is_none() {
                     return Err(OUTPUT);
                 }
                 let register = operand.register()?;
@@ -239,10 +239,13 @@ fn operand_row(
     Ok(s::AssemblyOperand {
         class,
         input: operand.input.map(|value| value.0),
-        output: operand
-            .output
-            .map(|place| super::place(stage, place))
-            .transpose()?,
+        output: if let Some(place) = operand.output {
+            s::AssemblyDestination::Place(super::place(stage, place)?)
+        } else if operand.discarded_output {
+            s::AssemblyDestination::Discard
+        } else {
+            s::AssemblyDestination::None
+        },
         ty: stage.ty(facts, ty, context)?,
         late: operand.late,
     })

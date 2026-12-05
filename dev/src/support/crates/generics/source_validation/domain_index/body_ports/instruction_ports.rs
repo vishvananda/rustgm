@@ -58,7 +58,9 @@ impl DomainIndex<'_, '_> {
             if self.declaration_policies {
                 profile::effects(
                     instruction.options,
-                    operands.iter().any(|operand| operand.output.is_some()),
+                    operands
+                        .iter()
+                        .any(|operand| operand.output.place().is_some()),
                 )?;
             }
             for operand in operands {
@@ -106,10 +108,11 @@ impl DomainIndex<'_, '_> {
         let mut fixed = [0_u8; 16];
         for operand in operands {
             work.charge(1)?;
-            if operand.output.is_some() && !self.declaration_policies {
+            if operand.output.writes() && !self.declaration_policies {
                 return Err(profile::OUTPUT);
             }
-            if operand.input.is_none() && operand.output.is_none() {
+            let place = operand.output.place();
+            if operand.input.is_none() && place.is_none() {
                 return Err("source assembly operand has neither input nor output");
             }
             if let Some(input) = operand.input {
@@ -124,10 +127,10 @@ impl DomainIndex<'_, '_> {
                     return Err("assembly input type differs from retained operand");
                 }
             }
-            if operand.late && operand.output.is_none() {
+            if operand.late && !operand.output.writes() {
                 return Err("source assembly input cannot be late");
             }
-            if let Some(place) = operand.output {
+            if let Some(place) = place {
                 self.place(original, place, None, work)?;
                 let ty = match place {
                     s::Place::Local(id) => original.locals[id as usize].ty,
@@ -188,7 +191,8 @@ impl DomainIndex<'_, '_> {
             let output = operands
                 .get(operand as usize)
                 .ok_or("assembly output operand is stale")?;
-            if output.output.is_none() || output.ty != value.ty || effect as usize >= index {
+            let place = output.output.place();
+            if place.is_none() || output.ty != value.ty || effect as usize >= index {
                 return Err("assembly output differs from its retained typed place");
             }
             let emitted = &mut outputs[range.start as usize + operand as usize];
@@ -196,7 +200,7 @@ impl DomainIndex<'_, '_> {
                 || stores
                     .get(&u32::try_from(index).map_err(|_| "source value overflow")?)
                     .copied()
-                    != output.output
+                    != place
             {
                 return Err("source assembly output differs from its ordered store");
             }
@@ -205,7 +209,7 @@ impl DomainIndex<'_, '_> {
         if outputs
             .iter()
             .zip(&rows.operands)
-            .any(|(&emitted, operand)| emitted != operand.output.is_some())
+            .any(|(&emitted, operand)| emitted != operand.output.place().is_some())
         {
             return Err("source assembly output column differs from its output values");
         }
@@ -229,7 +233,7 @@ impl DomainIndex<'_, '_> {
                 Some(s::Type::RawPointer { pointee, .. })
                     if !matches!(ty(*pointee), Some(s::Type::Slice(_) | s::Type::Str) | None) =>
                 {
-                    if operand.output.is_some() {
+                    if operand.output.place().is_some() {
                         Err(profile::OUTPUT)
                     } else {
                         Ok(())
@@ -239,7 +243,7 @@ impl DomainIndex<'_, '_> {
             },
             s::AssemblyClass::Vector => match ty(operand.ty) {
                 Some(s::Type::Nominal { .. })
-                    if operand.output.is_none() || self.declaration_policies =>
+                    if !operand.output.writes() || self.declaration_policies =>
                 {
                     Ok(())
                 }
@@ -263,7 +267,7 @@ impl DomainIndex<'_, '_> {
                 if !self.declaration_policies {
                     return Err(profile::KREG);
                 }
-                if operand.output.is_some() {
+                if operand.output.place().is_some() {
                     return Err(profile::OUTPUT);
                 }
                 match ty(operand.ty) {
@@ -442,7 +446,7 @@ fn fixed_alias(operand: &s::AssemblyOperand, seen: &mut [u8; 16]) -> Result<(), 
     };
     let previous = &mut seen[base as usize]; // The class check admitted the base.
     let reads = operand.input.is_some();
-    let writes = operand.output.is_some();
+    let writes = operand.output.writes();
     if reads && *previous & (1 | 4) != 0
         || writes && (*previous & 2 != 0 || !operand.late && *previous & 1 != 0)
     {

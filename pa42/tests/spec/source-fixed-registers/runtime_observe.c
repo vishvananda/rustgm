@@ -1,3 +1,4 @@
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <cpuid.h>
@@ -28,4 +29,12 @@ static void streams(void) {
     }
     printf("%d\n",obs_narrow(UINT64_C(0xfedcba9887654321))==UINT64_C(0x87654321));
 }
-int main(void) { check(0,0);check(7,0);check(7,1);printf("%d %u %d %u %u ",obs_signed(-2),obs_ordinary(),preserved(),obs_overlap(),obs_reverse());streams();return 0; }
+uint32_t obs_discarded_fixed(uint32_t value);
+uint8_t *obs_discarded_pointer(uint8_t *value);
+static void discarded_writes(void) {
+    uint8_t byte = 77;
+    uint32_t value = obs_discarded_fixed(UINT32_C(0xfedcba98));
+    int same = obs_discarded_pointer(&byte) == &byte;
+    printf("%08" PRIx32 " %d %d\n", value, same, byte == 77);
+}
+int main(void) { check(0,0);check(7,0);check(7,1);printf("%d %u %d %u %u ",obs_signed(-2),obs_ordinary(),preserved(),obs_overlap(),obs_reverse());streams();discarded_writes();return 0; }

@@ -62,8 +62,8 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks seven
-instructions and locates two discarded-write refusals. Ordinary body and
+v14 admission checks to checked templates. Its PA42 control checks eight
+instructions and locates a constant-operand refusal. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
@@ -88,7 +88,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `movntps`. On CPPGM v0.13.1 the v14 artifact cases also execute the original
   flags, SSE2 and SSE4.1 stream, and AVX2 stream templates against pinned Rust.
   The AVX-512 cases qualify through object generation on this host.
-  Discarded inouts lower locally as register writes without an output snapshot.
+  Discarded inouts preserve their register writes in local code and v14 source
+  artifacts. A fresh native client checks fixed and general registers and the
+  original input values that survive both writes.
   Local raw templates, output-only register clobbers and nonreturning assembly
   also pass the native control in `pa42/tests/spec/asm-native/control.json`.
   Local `const` operands use the existing const evaluator, and `sym` operands

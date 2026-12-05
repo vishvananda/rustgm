@@ -11,3 +11,13 @@ extern crate base;
 #[unsafe(no_mangle)]pub extern "C" fn obs_reverse()->u32 {base::late_reverse::<u32>(41)}
 #[unsafe(no_mangle)]pub unsafe extern "C" fn obs_stream(address:usize,value:i32){unsafe{base::_mm_stream_si32(address as *mut i32,value);}}
 #[unsafe(no_mangle)]pub extern "C" fn obs_narrow(value:u64)->u64{base::narrow::<u32>(value)}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_discarded_fixed(value: u32) -> u32 {
+    base::discarded_fixed::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_discarded_pointer(value: *mut u8) -> *mut u8 {
+    base::discarded_pointer::<u8>(value)
+}

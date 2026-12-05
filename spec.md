@@ -8795,6 +8795,10 @@ retain the representation. The importer stages the limit with the actual
 struct and checks the mapped array field shape before publishing either fact.
 Concrete imports use the same substituted lane and packed layout checks as
 local structs.
+An inline assembly operand's destination tag is zero for a read-only input,
+one for a typed place output, or two for a discarded write with a retained
+input. The discarded write participates in fixed-register overlap checks.
+Typed place outputs carry the ordered output value and store.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

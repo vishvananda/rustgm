@@ -117,9 +117,14 @@ fn operand_write(
         out.u8(u8::from(xmm))?;
     }
     option(out, row.input)?;
-    out.u8(u8::from(row.output.is_some()))?;
-    if let Some(place) = row.output {
-        super::ir_nodes::place_write(out, place)?;
+    match row.output {
+        s::AssemblyDestination::None => out.u8(0)?,
+        s::AssemblyDestination::Place(place) => {
+            out.u8(1)?;
+            super::ir_nodes::place_write(out, place)?;
+        }
+        s::AssemblyDestination::Discard if policies => out.u8(2)?,
+        s::AssemblyDestination::Discard => return Err(profile::OUTPUT),
     }
     id(out, row.ty.0)?;
     out.u8(u8::from(row.late))
@@ -144,8 +149,11 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
     };
     let input = read.option()?;
     let output = match read.reader.u8()? {
-        0 => None,
-        1 if read.profile.declaration_policies() => Some(super::ir_nodes::place_read(read)?),
+        0 => s::AssemblyDestination::None,
+        1 if read.profile.declaration_policies() => {
+            s::AssemblyDestination::Place(super::ir_nodes::place_read(read)?)
+        }
+        2 if read.profile.declaration_policies() => s::AssemblyDestination::Discard,
         _ => return Err(profile::OUTPUT),
     };
     Ok(s::AssemblyOperand {
