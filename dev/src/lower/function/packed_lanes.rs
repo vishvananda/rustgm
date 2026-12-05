@@ -9,13 +9,13 @@ use crate::{
     },
     sema::{
         compiler_items::{
-            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation,
-            SimdSelection,
+            BitmaskCarrier, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR,
+            SimdOperation, SimdSelection, bitmask_carrier,
         },
         model::Scalar,
         values::View,
     },
-    types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance, length::Length},
+    types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod lane_access;
 mod mask_lanes;
@@ -33,6 +33,7 @@ enum Plan {
     Scalar(ScalarLanes),
     Comparison(ScalarLanes, Predicate),
     Select(ScalarLanes),
+    PackedSelect(ScalarLanes, BitmaskCarrier),
     /// One SSE2 sequence over the whole `v128`.
     Vector,
     Indexed {
@@ -55,6 +56,7 @@ struct Mask {
 
 const INTEGER_INPUT: &str = "invalid monomorphization of a SIMD intrinsic: unsupported operation on a vector of non-integer elements";
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
+const PACKED_SELECT: &str = "invalid monomorphization of simd_select_bitmask: expected a fixed-width integer mask or its byte array";
 const SPLAT: &str =
     "invalid monomorphization of simd_splat: the value's type is not the vector's element type";
 /// The named fence of each operation outside the 16-byte lowering.
@@ -78,6 +80,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
             "simd_reduce_all scalar lowering covers up to 128 integer lanes"
         }
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
+        SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
@@ -226,6 +229,12 @@ impl Lower<'_, '_, '_> {
                 }
                 ScalarLanes::selection_plan(count, mask, result)
             }
+            SimdOperation::SelectBitmask => {
+                let (mask, lane, count) = selected.selection_data(self.context.ledger)?;
+                let carrier =
+                    bitmask_carrier(self.context.types, mask, count, true)?.ok_or(PACKED_SELECT)?;
+                ScalarLanes::packed_selection_plan(count, self.lane_bits(lane)?, carrier)
+            }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
             SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
                 let (lane, count) = selected.accessed_lanes(self.context.ledger)?;
@@ -262,28 +271,8 @@ impl Lower<'_, '_, '_> {
     fn bitmask_plan(&self, input: TypeId, output: TypeId) -> Result<Plan, Refusal> {
         let lanes = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
         let (_, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-        let width = lanes
-            .count
-            .max(8)
-            .checked_next_power_of_two()
-            .ok_or(BITMASK)?;
-        let array = match self.context.types.kind(output) {
-            Some(Kind::Primitive(primitive))
-                if primitive
-                    .integer()
-                    .is_some_and(|(signed, bits)| !signed && u64::from(bits) == width) =>
-            {
-                false
-            }
-            Some(Kind::Array { element, .. } | Kind::ArrayTerm { element, .. })
-                if element == TypeId::primitive(Primitive::U8)
-                    && Length::of(self.context.types, output)?.known()
-                        == Some(lanes.count.div_ceil(8)) =>
-            {
-                true
-            }
-            _ => return Err(BITMASK.into()),
-        };
+        let carrier =
+            bitmask_carrier(self.context.types, output, lanes.count, false)?.ok_or(BITMASK)?;
         if lanes.count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
             return Ok(Plan::Vector);
         }
@@ -295,7 +284,7 @@ impl Lower<'_, '_, '_> {
         Ok(Plan::Mask(Mask {
             lanes: lanes.count,
             stride: u64::from(bits / 8),
-            array,
+            array: matches!(carrier, BitmaskCarrier::Bytes),
         }))
     }
     fn shuffle_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
@@ -337,6 +326,9 @@ impl Lower<'_, '_, '_> {
             }
             (_, Plan::Select(lanes)) => {
                 self.scalar_lane_select(output, &lanes, [first, second, third])
+            }
+            (_, Plan::PackedSelect(lanes, carrier)) => {
+                self.scalar_bit_select(output, &lanes, carrier, [first, second, third])
             }
             (SimdOperation::Select, Plan::Vector) => {
                 self.vector_select(output, [first, second, third])

@@ -37,6 +37,10 @@ extern Words rg_select_max(Words, Words);
 extern Words rg_select_min(Words, Words);
 extern Words rg_const_select(void);
 extern Words rg_const_min(void);
+extern Floats rg_select_packed_floats(int8_t, Floats, Floats);
+extern void rg_select_packed_array(int32_t *, const uint8_t *, const int32_t *, const int32_t *);
+extern Words rg_const_select_packed(void);
+extern Words rg_const_select_packed_array(void);
 
 VectorUnion host_rotate_vector_union(VectorUnion value) {
     Floats lanes = value.vector;
@@ -136,6 +140,17 @@ static void selected_lanes(void) {
     words(rg_select_min(a, b));
     words(rg_const_select());
     words(rg_const_min());
+    float_bits(rg_select_packed_floats(-11, yes, no));
+    words(rg_const_select_packed());
+    words(rg_const_select_packed_array());
+    const uint8_t packed[2] = {0xa5, 0xf2};
+    _Alignas(64) const int32_t left[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    _Alignas(64) const int32_t right[16] = {100, 101, 102, 103, 104, 105, 106, 107, 108, 109};
+    _Alignas(64) int32_t out[16];
+    rg_select_packed_array(out, packed, left, right);
+    for (unsigned i = 0; i < 10; ++i)
+        printf("%s%" PRId32, i == 0 ? "" : " ", out[i]);
+    puts("");
 }
 
 void rg_observe_arithmetic(void) {

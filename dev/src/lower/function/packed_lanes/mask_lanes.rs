@@ -1,5 +1,8 @@
 //! Emit fixed-width lanes with the established scalar `LowIR` operations.
-use super::{Address, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type, TypeId, ir};
+use super::{
+    Address, BitmaskCarrier, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type,
+    TypeId, Value, ir,
+};
 use crate::lowir::vocabulary::{Binary, Convert, Predicate, Unary};
 
 pub(super) struct ScalarLanes {
@@ -24,6 +27,15 @@ impl ScalarLanes {
         result_bits: u16,
     ) -> Result<Plan, Refusal> {
         Self::new(count, integer_lane(mask_bits)?, integer_lane(result_bits)?).map(Plan::Select)
+    }
+
+    pub(super) fn packed_selection_plan(
+        count: u64,
+        result_bits: u16,
+        carrier: BitmaskCarrier,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, Type::U8, integer_lane(result_bits)?)
+            .map(|lanes| Plan::PackedSelect(lanes, carrier))
     }
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
@@ -179,26 +191,83 @@ impl Lower<'_, '_, '_> {
         [mask, yes, no]: [ir::ValueId; 3],
     ) -> Result<Selected, &'static str> {
         let mask = self.scalar_vector(mask, lanes)?;
-        let yes = self.vector_address(yes)?;
-        let no = self.vector_address(no)?;
+        let inputs = [self.vector_address(yes)?, self.vector_address(no)?];
         let destination = self.scalar_result(output, lanes)?;
         for lane in 0..lanes.count {
             let source = self.offset(mask, lane * lanes.stride())?;
             let mask = self.builder.load(lanes.ty, source.operand)?;
             // The unsafe caller supplies zero or all ones in each mask lane.
             let mask = crate::lower::casts::integer(&mut self.builder, mask, lanes.result, true)?;
-            let offset = lane * lanes.result_stride();
-            let yes = self.offset(yes, offset)?;
-            let no = self.offset(no, offset)?;
-            let yes = self.builder.load(lanes.result, yes.operand)?;
-            let no = self.builder.load(lanes.result, no.operand)?;
-            let difference = self.builder.binary(Binary::Xor, yes, no)?;
-            let selected = self.builder.binary(Binary::And, difference, mask)?;
-            let result = self.builder.binary(Binary::Xor, no, selected)?;
-            let target = self.offset(destination, offset)?;
-            self.builder.store(result, target.operand)?;
+            self.select_lane(inputs, destination, lane, mask)?;
         }
         Ok(Selected::Object(destination))
+    }
+
+    pub(super) fn scalar_bit_select(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        carrier: BitmaskCarrier,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let inputs = [self.vector_address(yes)?, self.vector_address(no)?];
+        let destination = self.scalar_result(output, lanes)?;
+        match carrier {
+            BitmaskCarrier::Integer => {
+                let bits = self.value(mask)?.runtime()?;
+                for lane in 0..lanes.count {
+                    let mask = self.expand_mask_bit(bits, lane, lanes.result)?;
+                    self.select_lane(inputs, destination, lane, mask)?;
+                }
+            }
+            BitmaskCarrier::Bytes => {
+                let bytes = self.vector_address(mask)?;
+                // On x86-64 the first byte supplies lanes 0 through 7.
+                for byte in 0..lanes.count.div_ceil(8) {
+                    let address = self.offset(bytes, byte)?;
+                    let bits = self.builder.load(Type::U8, address.operand)?;
+                    let first = byte * 8;
+                    for lane in first..lanes.count.min(first + 8) {
+                        let mask = self.expand_mask_bit(bits, lane - first, lanes.result)?;
+                        self.select_lane(inputs, destination, lane, mask)?;
+                    }
+                }
+            }
+        }
+        Ok(Selected::Object(destination))
+    }
+
+    fn expand_mask_bit(
+        &mut self,
+        bits: Value,
+        index: u64,
+        lane: Type,
+    ) -> Result<Value, &'static str> {
+        let bit = self.builder.integer(bits.ty, 1u128 << index)?;
+        let masked = self.builder.binary(Binary::And, bits, bit)?;
+        let zero = self.builder.integer(bits.ty, 0)?;
+        let set = self.builder.compare(Predicate::Ne, masked, zero)?;
+        let set = crate::lower::casts::integer(&mut self.builder, set, lane, false)?;
+        self.builder.unary(Unary::Neg, set)
+    }
+
+    fn select_lane(
+        &mut self,
+        [yes, no]: [Address; 2],
+        destination: Address,
+        lane: u64,
+        mask: Value,
+    ) -> Result<(), &'static str> {
+        let offset = lane * u64::from(mask.ty.bits() / 8);
+        let yes = self.offset(yes, offset)?;
+        let no = self.offset(no, offset)?;
+        let yes = self.builder.load(mask.ty, yes.operand)?;
+        let no = self.builder.load(mask.ty, no.operand)?;
+        let difference = self.builder.binary(Binary::Xor, yes, no)?;
+        let selected = self.builder.binary(Binary::And, difference, mask)?;
+        let result = self.builder.binary(Binary::Xor, no, selected)?;
+        let target = self.offset(destination, offset)?;
+        self.builder.store(result, target.operand)
     }
 
     pub(super) fn scalar_lane_pairs(

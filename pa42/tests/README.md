@@ -38,6 +38,9 @@ The original [stdarch minimum and maximum helpers](upstream/rust/stdarch_simd.rs
 exercise `simd_select` with masks produced by signed comparisons. The C
 observer checks the selected bits of NaNs, signed zero and infinity with
 32-bit and byte masks. Constant evaluation also selects integer lanes.
+The packed-mask cases check a signed native mask, a two-byte mask over ten
+lanes, and constant selection with an integer mask and a byte array. The
+observer checks that the high padding bits leave the selected lanes unchanged.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

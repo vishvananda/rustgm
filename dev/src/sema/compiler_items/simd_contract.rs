@@ -9,6 +9,7 @@ use crate::{
     support::bindings::SourceIntrinsic,
     types::{
         Kind, Primitive, TypeId, aggregate::SimdShape, callable::Convention, instance::Instance,
+        length::Length,
     },
 };
 
@@ -23,6 +24,42 @@ pub(crate) const SHUFFLE_CONSTANT: &str =
     "3rd argument of `simd_shuffle` is required to be a `const` item";
 const SELECT_MASK: &str =
     "invalid monomorphization of simd_select: expected an integer mask vector";
+
+#[derive(Clone, Copy)]
+pub(crate) enum BitmaskCarrier {
+    Integer,
+    Bytes,
+}
+
+pub(crate) fn bitmask_carrier(
+    types: &crate::types::Store,
+    mask: TypeId,
+    lanes: u64,
+    allow_signed: bool,
+) -> Result<Option<BitmaskCarrier>, &'static str> {
+    let width = lanes.max(8).checked_next_power_of_two();
+    let carrier = match types.kind(mask) {
+        Some(Kind::Primitive(primitive))
+            if !matches!(primitive, Primitive::Usize | Primitive::Isize) =>
+        {
+            primitive
+                .integer()
+                .filter(|&(signed, bits)| {
+                    (!signed || allow_signed) && Some(u64::from(bits)) == width
+                })
+                .map(|_| BitmaskCarrier::Integer)
+        }
+        Some(Kind::Array { element, .. } | Kind::ArrayTerm { element, .. })
+            if element == TypeId::primitive(Primitive::U8)
+                && Length::of(types, mask)?.known() == Some(lanes.div_ceil(8)) =>
+        {
+            Some(BitmaskCarrier::Bytes)
+        }
+        _ => None,
+    };
+    Ok(carrier)
+}
+
 pub(crate) fn checked_lane_index(bits: u128, count: u64) -> Result<u64, &'static str> {
     u64::try_from(bits)
         .ok()
@@ -47,6 +84,7 @@ pub(crate) enum SimdOperation {
     Bitmask,
     ReduceAll,
     Select,
+    SelectBitmask,
     Shuffle,
     Splat,
     Extract { immediate: bool },
@@ -72,6 +110,7 @@ impl SimdOperation {
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::ReduceAll,
             "simd_select" => Self::Select,
+            "simd_select_bitmask" => Self::SelectBitmask,
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
             "simd_extract" => Self::Extract { immediate: true },
@@ -97,7 +136,7 @@ impl SimdOperation {
             | Self::And
             | Self::Or
             | Self::Extract { .. } => 2,
-            Self::Select | Self::Shuffle | Self::Insert { .. } => 3,
+            Self::Select | Self::SelectBitmask | Self::Shuffle | Self::Insert { .. } => 3,
         }
     }
     pub(crate) const fn lane_index_constant(self) -> Option<&'static str> {
@@ -137,7 +176,12 @@ impl SimdOperation {
     pub(crate) const fn const_executable(self) -> bool {
         matches!(
             self,
-            Self::Splat | Self::Select | Self::Shuffle | Self::Extract { .. } | Self::Insert { .. }
+            Self::Splat
+                | Self::Select
+                | Self::SelectBitmask
+                | Self::Shuffle
+                | Self::Extract { .. }
+                | Self::Insert { .. }
         ) || self.arithmetic().is_some()
             || self.comparison().is_some()
     }
@@ -161,20 +205,11 @@ impl SimdSelection {
         &self,
         facts: &Declarations,
     ) -> Result<(TypeId, u16, u64), &'static str> {
-        let [mask, yes, no] = *self.inputs() else {
-            return Err("source simd_select lost its mask or inputs");
-        };
-        if yes != self.output || no != self.output {
-            return Err("source simd_select requires one vector type for its inputs and result");
-        }
-        let shape = |ty| facts.aggregates.simd_shape(&facts.types, ty);
-        let (
-            SimdShape::Ready { lane, count },
-            SimdShape::Ready {
-                lane: mask,
-                count: masks,
-            },
-        ) = (shape(yes)?, shape(mask)?)
+        let (mask, lane, count) = self.selection_data(facts)?;
+        let SimdShape::Ready {
+            lane: mask,
+            count: masks,
+        } = facts.aggregates.simd_shape(&facts.types, mask)?
         else {
             return Err(SIMD_VECTOR_REQUIRED);
         };
@@ -188,6 +223,23 @@ impl SimdSelection {
         };
         let (_, bits) = primitive.integer().ok_or(SELECT_MASK)?;
         Ok((lane, bits, count))
+    }
+
+    pub(crate) fn selection_data(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, TypeId, u64), &'static str> {
+        let [mask, yes, no] = *self.inputs() else {
+            return Err("source SIMD selection lost its mask or inputs");
+        };
+        if yes != self.output || no != self.output {
+            return Err("source SIMD selection requires one vector type for its inputs and result");
+        }
+        let SimdShape::Ready { lane, count } = facts.aggregates.simd_shape(&facts.types, yes)?
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        Ok((mask, lane, count))
     }
 
     pub(crate) fn shuffle_lanes(

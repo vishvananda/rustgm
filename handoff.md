@@ -169,8 +169,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   index. SIMD mask selection preserves floating-point bits with both
   same-width and byte masks. The original stdarch integer minimum and
   maximum helpers run natively, and the minimum and byte-mask selection
-  also run in constant evaluation. The PA30 `ffi-closure` draft checks
-  `repr(C)` union classification in both call directions. The SIMD observer
+  also run in constant evaluation. Packed selection preserves low-bit-first
+  lane order across integer and byte-array masks in both modes. The PA30
+  `ffi-closure` draft checks `repr(C)` union classification in both call
+  directions. The SIMD observer
   checks a 128-bit vector union with an integer member overlapping its first
   eightbyte. The locked backend's C ABI object
   vocabulary has register classes through 128 bits. Wider C boundaries and

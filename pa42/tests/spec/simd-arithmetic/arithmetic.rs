@@ -112,6 +112,9 @@ pub struct DoubleWords([i64; 2]);
 #[repr(simd)]
 pub struct ByteMask([u8; 4]);
 
+#[repr(simd)]
+pub struct TenWords([i32; 10]);
+
 impl Clone for u64 {
     fn clone(&self) -> Self { *self }
 }
@@ -157,6 +160,10 @@ pub const unsafe fn simd_ge<T, U>(x: T, y: T) -> U;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_select<M, T>(mask: M, if_true: T, if_false: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_select_bitmask<M, T>(m: M, yes: T, no: T) -> T;
 
 // Original stdarch internal helpers.
 #[inline(always)]
@@ -417,6 +424,32 @@ pub extern "C" fn rg_const_select() -> Words { SELECTED_WORDS }
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_min() -> Words { MINIMUM_WORDS }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_packed_floats(mask: i8, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select_bitmask(mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_packed_array(
+    out: *mut TenWords, mask: *const [u8; 2], yes: *const TenWords, no: *const TenWords,
+) {
+    unsafe { *out = simd_select_bitmask(*mask, *yes, *no) }
+}
+
+const PACKED_WORDS: Words = unsafe {
+    simd_select_bitmask(0xfff5_u16, Words([1, 2, 3, 4]), Words([11, 12, 13, 14]))
+};
+
+const ARRAY_PACKED_WORDS: Words = unsafe {
+    simd_select_bitmask([0xfa_u8], Words([1, 2, 3, 4]), Words([11, 12, 13, 14]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select_packed() -> Words { PACKED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select_packed_array() -> Words { ARRAY_PACKED_WORDS }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
@@ -431,6 +464,8 @@ impl Clone for u8 { fn clone(&self) -> Self { *self } }
 impl Copy for u8 {}
 impl Clone for ByteMask { fn clone(&self) -> Self { *self } }
 impl Copy for ByteMask {}
+impl Clone for TenWords { fn clone(&self) -> Self { *self } }
+impl Copy for TenWords {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();

@@ -11,8 +11,15 @@ use crate::{
         model::Scalar,
         values::Overflow,
     },
-    types::{TypeId, aggregate::SimdShape, instance::Instance},
+    types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance, length::Length},
 };
+
+#[derive(Clone, Copy)]
+enum SelectMask {
+    Vector { lanes: Constant, true_bits: u128 },
+    Packed(u64),
+}
+
 impl Machine<'_, '_> {
     pub(super) fn source_simd_call(
         &mut self,
@@ -160,13 +167,22 @@ impl Machine<'_, '_> {
         match selected.operation {
             SimdOperation::Select => {
                 let (_, bits, count) = selected.selection_lanes(facts)?;
+                let mask = self.evaluator.field(Self::value(frame, first)?, 0)?;
                 self.const_simd_select(
-                    [
-                        Self::value(frame, first)?,
-                        Self::value(frame, second)?,
-                        Self::value(frame, third)?,
-                    ],
-                    bits,
+                    [Self::value(frame, second)?, Self::value(frame, third)?],
+                    SelectMask::Vector {
+                        lanes: mask,
+                        true_bits: u128::MAX >> (128 - bits),
+                    },
+                    count,
+                )
+            }
+            SimdOperation::SelectBitmask => {
+                let (mask, _, count) = selected.selection_data(facts)?;
+                let mask = self.const_selection_bits(mask, Self::value(frame, first)?, count)?;
+                self.const_simd_select(
+                    [Self::value(frame, second)?, Self::value(frame, third)?],
+                    SelectMask::Packed(mask),
                     count,
                 )
             }
@@ -187,31 +203,80 @@ impl Machine<'_, '_> {
 
     fn const_simd_select(
         &mut self,
-        [mask, yes, no]: [Constant; 3],
-        bits: u16,
+        [yes, no]: [Constant; 2],
+        mask: SelectMask,
         count: u64,
     ) -> Result<Constant, Failure> {
         let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
         self.charge(capacity)?;
-        let mask = self.evaluator.field(mask, 0)?;
         let yes = self.evaluator.field(yes, 0)?;
         let no = self.evaluator.field(no, 0)?;
-        let true_bits = u128::MAX >> (128 - bits);
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
-            let Scalar::Integer(bits) = self.evaluator.field(mask, index)?.as_scalar()? else {
-                return Err("source simd_select mask lane is not an integer".into());
+            let choose_true = match mask {
+                SelectMask::Packed(bits) => bits & (1u64 << index) != 0,
+                SelectMask::Vector { lanes, true_bits } => {
+                    let Scalar::Integer(bits) = self.evaluator.field(lanes, index)?.as_scalar()?
+                    else {
+                        return Err("source simd_select mask lane is not an integer".into());
+                    };
+                    let set = bits & true_bits == true_bits;
+                    if !set && bits != 0 {
+                        return Err("source simd_select mask lane must be zero or all ones".into());
+                    }
+                    set
+                }
             };
-            let source = if bits == 0 {
-                no
-            } else if bits & true_bits == true_bits {
-                yes
-            } else {
-                return Err("source simd_select mask lane must be zero or all ones".into());
-            };
+            let source = if choose_true { yes } else { no };
             lanes.push(self.evaluator.field(source, index)?);
         }
         self.evaluator.fields(&lanes, None)
+    }
+
+    fn const_selection_bits(
+        &mut self,
+        ty: TypeId,
+        value: Constant,
+        count: u64,
+    ) -> Result<u64, Failure> {
+        if count > 64 {
+            return Err("constant simd_select_bitmask supports up to 64 lanes".into());
+        }
+        let bytes = count.div_ceil(8);
+        let types = &self.evaluator.facts().types;
+        // The pinned evaluator accepts an unsigned carrier with enough bits for the lanes.
+        match types.kind(ty) {
+            Some(Kind::Primitive(primitive))
+                if primitive
+                    .integer()
+                    .is_some_and(|(signed, width)| !signed && u64::from(width) >= bytes * 8) =>
+            {
+                let Scalar::Integer(bits) = value.as_scalar()? else {
+                    return Err("constant simd_select_bitmask mask is not an integer".into());
+                };
+                u64::try_from(bits).map_err(|_| "constant SIMD bitmask exceeds 64 bits".into())
+            }
+            Some(Kind::Array { element, .. } | Kind::ArrayTerm { element, .. })
+                if element == TypeId::primitive(Primitive::U8)
+                    && Length::of(types, ty)?.known() == Some(bytes) =>
+            {
+                self.charge(usize::try_from(bytes).map_err(|_| "SIMD mask length overflow")?)?;
+                let mut mask = 0;
+                for index in 0..bytes {
+                    let Scalar::Integer(byte) = self.evaluator.field(value, index)?.as_scalar()?
+                    else {
+                        return Err(
+                            "constant simd_select_bitmask mask element is not a byte".into()
+                        );
+                    };
+                    let byte = u8::try_from(byte)
+                        .map_err(|_| "constant SIMD mask element exceeds a byte")?;
+                    mask |= u64::from(byte) << (index * 8);
+                }
+                Ok(mask)
+            }
+            _ => Err("invalid constant simd_select_bitmask mask type".into()),
+        }
     }
 
     fn const_simd_shuffle(
