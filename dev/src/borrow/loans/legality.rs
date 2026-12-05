@@ -20,7 +20,7 @@ pub(super) fn check(
     if let Some(schedule) = schedule {
         for (index, cleanup) in schedule.cleanups().enumerate() {
             work.charge(1)?;
-            if cleanup.access {
+            if cleanup.access && cleanup.const_reachable(body) {
                 let ty = cleanup
                     .live_type
                     .ok_or("active defining cleanup has no proved live subject")?;

@@ -67,11 +67,12 @@ impl Checker<'_> {
             .filter(|function| function.body == Some(self.state.body));
         // Closures have their own Rust ABI even in a non-unwinding parent.
         !function.is_some_and(|function| {
-            matches!(
-                self.facts.types.kind(function.signature),
-                Some(Kind::Function { convention, .. })
-                    if matches!(convention.abi, Abi::C | Abi::Unadjusted)
-            )
+            self.facts.stops_unwind(function.definition)
+                || matches!(
+                    self.facts.types.kind(function.signature),
+                    Some(Kind::Function { convention, .. })
+                        if matches!(convention.abi, Abi::C | Abi::Unadjusted)
+                )
         })
     }
 }

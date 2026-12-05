@@ -53,6 +53,10 @@ impl Selected {
         reserve(parts, &mut self.subjects, self.leaves.len())?;
         for row in &mut self.rows {
             let start = super::parts::compact(self.subjects.len())?;
+            if !row.cleanup.const_reachable(body) {
+                row.subjects = super::Range { start, end: start };
+                continue;
+            }
             for leaf in self
                 .leaves
                 .get(row.leaves.start as usize..row.leaves.end as usize)

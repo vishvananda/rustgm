@@ -1,12 +1,12 @@
 //! Demand source panic bodies and caller locations for compiler-generated guards.
 use super::{Body, Declarations, Dependencies, Instance, Kind, Rvalue};
 use crate::{
-    body::ir::{Action, Owner, ProjectionKind},
-    lower::arithmetic::{ArithmeticCheck, negation},
+    body::ir::{Action, Owner},
     resolve::expansion::Report,
     sema::compiler_items::arithmetic_guards,
     support::bindings::LangItem,
     syntax::ast::Unary,
+    types::numeric_guards::{ArithmeticCheck, negation},
 };
 
 impl Dependencies {
@@ -71,11 +71,13 @@ fn roles(
                 .projections
                 .get(id.0 as usize)
                 .ok_or("guard lost its typed projection")?;
-            let checks_bounds = matches!(
-                projection.kind,
-                ProjectionKind::Index { .. } | ProjectionKind::SliceIndex { .. }
-            );
-            Ok([checks_bounds.then_some(LangItem::PanicBoundsCheck), None])
+            Ok([
+                projection
+                    .kind
+                    .checks_bounds()
+                    .then_some(LangItem::PanicBoundsCheck),
+                None,
+            ])
         }
         _ => Ok([None; 2]),
     }

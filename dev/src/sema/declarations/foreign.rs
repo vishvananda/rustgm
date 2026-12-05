@@ -302,6 +302,17 @@ impl Checker<'_> {
         };
         let name = self.report.resolution.definitions[definition.0 as usize].name;
         let spelling = self.report.package.names.get(name);
+        if attributes.internal
+            && !imported
+            && matches!(spelling, "__rust_panic_cleanup" | "__rust_start_panic")
+            && self
+                .report
+                .package
+                .inactive_panic_runtime(key.file)
+                .map_err(|e| self.error(key, e))?
+        {
+            return Ok(None);
+        }
         let registry = self.facts.foreign.get_or_insert_default();
         let exact = if attributes.internal {
             // rustc mangles the item's own or explicit name as an internal

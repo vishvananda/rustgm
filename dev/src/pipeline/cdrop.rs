@@ -225,7 +225,7 @@ fn eligibility_with<P: borrow::loans::templates::Payload>(
 ) -> Result<bool> {
     plan.resolve_selected(&mut facts.types, &facts.aggregates)?;
     let precise = precise_live_drops(report, facts)?;
-    let active = plan.active().next().is_some();
+    let active = plan.has_const_cleanup();
     let eligible = plan.active_const()?;
     if eligible {
         body::defining_cleanups::select(
@@ -367,7 +367,7 @@ fn staged_row(
             contract,
             plan.eligibility(),
             precise,
-            plan.active().next().is_some(),
+            plan.has_const_cleanup(),
         )
         .map_err(error)?;
         contract
@@ -515,7 +515,8 @@ pub(crate) fn ordinary(
         plan.resolve_selected(&mut facts.types, &facts.aggregates)
             .map_err(error)?;
         let precise = precise_live_drops(report, facts).map_err(|message| error(&message))?;
-        if plan.eligibility().next().is_some() || plan.active() {
+        let active = plan.has_const_cleanup();
+        if active || plan.eligibility().next().is_some() {
             let mut contract = selected.take().unwrap_or_else(|| input.clone());
             body::defining_cleanups::select(
                 facts,
@@ -523,7 +524,7 @@ pub(crate) fn ordinary(
                 &mut contract,
                 plan.eligibility(),
                 precise,
-                plan.active(),
+                active,
             )
             .map_err(|e| error(&e))?;
             regions = recheck(facts, body, &contract).map_err(|e| error(&e))?;

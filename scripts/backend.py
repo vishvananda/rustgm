@@ -260,8 +260,10 @@ def build_many(sources, output, *, native_plan=None, native_search=(), native_ob
     if len(native_search) > 1024 or len(native_objects) > 1024:
         raise ValueError("native search/object count exceeds profile budget")
     if len(sources) > 1 or native_plan is not None or native_search or native_objects:
-        libraries = native_links.load(native_plan) if native_plan is not None else []
-        build_objects(sources, output, libraries=libraries, search=native_search, native_objects=native_objects)
+        plan = native_links.read_plan(native_plan) if native_plan is not None else {}
+        build_objects(sources, output, libraries=plan.get("libraries", []),
+                      rust_personality=plan.get("personality") is not None,
+                      search=native_search, native_objects=native_objects)
         return
     tools = load_tools()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -274,18 +276,22 @@ def build_many(sources, output, *, native_plan=None, native_search=(), native_ob
     invoke([tools["lowir2native"], "-O0", "-o", str(output), *units])
 
 
-def build_objects(sources, output, *, libraries=(), search=(), native_objects=(), run=None):
+def build_objects(sources, output, *, libraries=(), rust_personality=False, search=(), native_objects=(), run=None):
     # The executable reader concatenates symbols instead of merging declarations.
     # The object driver validates with the host ABI facts, including SSEUP.
     # The standalone reader deliberately has a narrower executable profile.
     if not sources or any(source.suffix != ".lowir" or not source.is_file() for source in sources):
         raise ValueError("object bridge accepts only existing serialized .lowir inputs")
+    if rust_personality and len(sources) != 1:
+        raise ValueError("the Rust personality requires one whole-graph LowIR input")
     tools = load_tools(("cppgm",))
     output.parent.mkdir(parents=True, exist_ok=True)
     objects = []
     for index, source in enumerate(sources):
         object_file = output.with_suffix(f".unit-{index}.o")
         emit_object(source, object_file, tools, run=run)
+        if rust_personality:
+            bind_rust_personality(object_file, run=run)
         objects.append(str(object_file))
     for path in native_objects:
         verify_object(path)
@@ -308,6 +314,17 @@ def emit_object(source, output, tools, *, run=None):
     # This mode validates serialized LowIR with the host-object ABI facts enabled.
     # The suffix gate prevents the multi-input driver from selecting a frontend.
     (invoke if run is None else run)([tools["cppgm"], "-O0", "-c", str(source), "-o", str(output)])
+    verify_object(output)
+
+
+def bind_rust_personality(output, *, run=None):
+    # CPPGM v0.13.1 emits GCC-compatible tables but fixes the host personality
+    # to its C++ symbol. Bind both the target and its COMDAT cell per Rust
+    # object so separately compiled C++ code retains its own personality.
+    (invoke if run is None else run)([
+        "objcopy", "--redefine-sym", "__gxx_personality_v0=rust_eh_personality",
+        "--redefine-sym", "DW.ref.__gxx_personality_v0=DW.ref.rust_eh_personality", str(output),
+    ])
     verify_object(output)
 
 
@@ -605,11 +622,16 @@ def main():
             sys.stdout.write(library_config())
         elif args.source and args.o:
             if args.emit_object:
-                if args.native_links or args.native_search or args.native_object:
+                if args.native_search or args.native_object:
                     raise ValueError("native dependencies require final executable linking")
                 if len(args.source) != 1:
                     raise ValueError("object bridge requires exactly one LowIR input")
+                plan = native_links.read_plan(args.native_links) if args.native_links else {}
+                if plan.get("schema") == 1:
+                    raise ValueError("native dependencies require final executable linking")
                 build_object(args.source[0].resolve(), args.o.resolve())
+                if plan.get("personality") is not None:
+                    bind_rust_personality(args.o.resolve())
             else:
                 build_many([source.resolve() for source in args.source], args.o.resolve(),
                            native_plan=args.native_links, native_search=args.native_search,

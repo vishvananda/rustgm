@@ -29,6 +29,43 @@ pub(super) struct Exports {
     globals: Vec<DefId>,
 }
 impl Exports {
+    pub(super) fn prepare_unwind_terminators(
+        &mut self,
+        report: &crate::resolve::expansion::Report,
+        facts: &mut Declarations,
+    ) -> Result<(), String> {
+        use crate::{
+            sema::compiler_items::arithmetic_guards,
+            support::{bindings::LangItem, runtime_checks::PanicStrategy},
+            types::Kind,
+        };
+        if facts.panic_strategy != PanicStrategy::Unwind {
+            return Ok(());
+        }
+        for role in [LangItem::PanicCannotUnwind, LangItem::PanicInCleanup] {
+            let Some(route) = arithmetic_guards::prepare(report, facts, role)? else {
+                continue;
+            };
+            let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(route.instance.ty())
+            else {
+                return Err("unwind terminator lost its checked function item".into());
+            };
+            let definition = DefId(item.0);
+            if route.tracked || !facts.stops_unwind(definition) {
+                return Err(
+                    "source unwind terminator requires an untracked nounwind function".into(),
+                );
+            }
+            if let Err(index) = self.functions.binary_search_by_key(&item.0, |id| id.0) {
+                if self.functions.len() >= LIMIT {
+                    return Err(EXCEEDED.into());
+                }
+                self.functions.insert(index, definition);
+            }
+        }
+        Ok(())
+    }
+
     pub fn selected(&self, entry: Option<DefId>) -> Selected<'_> {
         Selected {
             functions: Roots {

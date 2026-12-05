@@ -50,7 +50,7 @@ pub(super) fn one<'body>(
         .body_work
         .canonical_steps
         .saturating_add(execution.planning_steps());
-    if execution.active() {
+    if execution.has_const_cleanup() {
         facts.charge_caller_inputs(
             1,
             size_of::<(

@@ -18,6 +18,7 @@ pub mod instance;
 pub mod interior_mutability;
 pub mod length;
 pub mod lifetime_proof;
+pub(crate) mod numeric_guards;
 pub mod opaque;
 pub mod outlives;
 pub mod parameters;

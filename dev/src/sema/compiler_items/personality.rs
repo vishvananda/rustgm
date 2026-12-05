@@ -1,4 +1,4 @@
-//! Retain the authored personality as a native definition, with no unwind consumer.
+//! Retain the authored personality as the native unwind runtime's definition.
 use super::{Declaration, Error, LangItem, Report};
 use crate::{
     sema::{

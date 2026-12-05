@@ -747,7 +747,9 @@ impl<'a> Builder<'a> {
         self.body.values.push(Value { ty, kind });
         self.record_caller_site(node, value)?;
         self.statement(node, Action::Evaluate(value))?;
-        self.unwind_after_call(node, kind)?;
+        if self.evaluation_can_unwind(node, kind)? {
+            self.unwind_after(node)?;
+        }
         self.create_owned(node, value)?;
         Ok(value)
     }

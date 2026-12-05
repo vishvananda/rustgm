@@ -365,7 +365,7 @@ impl Lower<'_, '_, '_> {
         action: Action,
         location: crate::body::storage::Location,
     ) -> Result<bool, &'static str> {
-        self.begin_unwind(action, location)?;
+        let unwinds = self.begin_unwind(action, location)?;
         match action {
             Action::FutureTake { projection, target } => self.future_take(projection, target)?,
             Action::BindView { view, place } => self.bind_view(view, place)?,
@@ -384,7 +384,9 @@ impl Lower<'_, '_, '_> {
             | Action::StorageDead(_)
             | Action::StorageEnd { .. } => {}
             Action::Evaluate(value) => {
-                if self.layout_panic(value)? || self.source_termination(value, location)? {
+                if self.layout_panic(value, unwinds)?
+                    || self.source_termination(value, location, unwinds)?
+                {
                     return Ok(true);
                 }
                 let result = self.evaluate(value)?;

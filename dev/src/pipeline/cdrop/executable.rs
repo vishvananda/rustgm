@@ -83,7 +83,7 @@ pub(in crate::pipeline) fn view(
         }
         let mut active = vec![0u64; words];
         for (index, cleanup) in plan.cleanups.iter().enumerate() {
-            if cleanup.node.is_some() {
+            if cleanup.node.is_some() && !cleanup.candidate.location.is_unwind_edge(body) {
                 active[index / 64] |= 1 << (index % 64);
             }
         }

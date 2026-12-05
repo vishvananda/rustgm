@@ -20,6 +20,7 @@ impl Lower<'_, '_, '_> {
         &mut self,
         id: ir::ValueId,
         location: Location,
+        unwinds: bool,
     ) -> Result<bool, &'static str> {
         let value = self
             .body
@@ -101,13 +102,16 @@ impl Lower<'_, '_, '_> {
         {
             return Err(mismatch);
         }
-        self.consume_termination(Call {
-            body: self.body,
-            value: id,
-            instance,
-            signature,
-            location,
-        })?;
+        self.consume_termination(
+            Call {
+                body: self.body,
+                value: id,
+                instance,
+                signature,
+                location,
+            },
+            unwinds,
+        )?;
         Ok(true)
     }
 
@@ -115,7 +119,7 @@ impl Lower<'_, '_, '_> {
         clippy::needless_pass_by_value,
         reason = "consume the non-clonable exact body/call witness once"
     )]
-    fn consume_termination(&mut self, call: Call<'_>) -> Result<(), &'static str> {
+    fn consume_termination(&mut self, call: Call<'_>, unwinds: bool) -> Result<(), &'static str> {
         terminal(call.body, call.value, call.location)?;
         let actual = self
             .body
@@ -140,6 +144,9 @@ impl Lower<'_, '_, '_> {
         }
         // This terminates immediately, before post-call cleanup bookkeeping or
         // destructor emission. The ordinary false branch retains its timeline.
+        if unwinds {
+            self.builder.end_exception_region()?;
+        }
         self.builder.terminate(Terminator::Unreachable)
     }
 }
@@ -152,9 +159,18 @@ fn terminal(body: &ir::Body, value: ir::ValueId, location: Location) -> Result<(
         .blocks
         .get(block.0 as usize)
         .ok_or("source terminal operation lost its original block")?;
+    let unreachable = match block.terminator {
+        ir::Terminator::Unreachable => true,
+        ir::Terminator::Unwind { normal, .. } => {
+            body.blocks.get(normal.0 as usize).is_some_and(|block| {
+                block.start == block.end && matches!(block.terminator, ir::Terminator::Unreachable)
+            })
+        }
+        _ => false,
+    };
     if before < block.start
         || before.checked_add(1) != Some(block.end)
-        || !matches!(block.terminator, ir::Terminator::Unreachable)
+        || !unreachable
         || !body
             .statements
             .get(before as usize)

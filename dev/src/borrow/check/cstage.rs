@@ -89,11 +89,8 @@ impl Prepared<'_, '_> {
     ) -> Result<(), &'static str> {
         self.facts.resolve_selected(types, definitions)
     }
-    pub(crate) fn active(&self) -> bool {
-        self.plan
-            .cleanups
-            .iter()
-            .any(|cleanup| cleanup.node.is_some())
+    pub(crate) fn has_const_cleanup(&self) -> bool {
+        destruction::schedule::Schedule::concrete(&self.plan).has_const_cleanup(self.body())
     }
     pub(crate) fn eligibility(
         &self,
@@ -108,16 +105,14 @@ impl Prepared<'_, '_> {
             .copied()
             .map(Ok);
         let errors = subjects.and_then(Result::err).into_iter().map(Err);
-        let whole = self
-            .plan
-            .cleanups
-            .iter()
+        let whole = destruction::schedule::Schedule::concrete(&self.plan)
+            .const_cleanups(self.body())
             .filter(move |_| selected.is_none())
             .filter_map(|cleanup| {
                 cleanup.live_type.map(|ty| {
                     Ok(crate::body::defining_cleanups::Subject::root(
                         ty,
-                        cleanup.node.is_some(),
+                        cleanup.access,
                     ))
                 })
             });

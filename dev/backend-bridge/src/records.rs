@@ -139,6 +139,7 @@ pub const KEY_ROLE: u32 = 10;
 pub const KEY_LINKAGE: u32 = 11;
 pub const KEY_BINDING: u32 = 12;
 pub const ROLE_ENTRY: u32 = 1;
+pub const ROLE_EH_PERSONALITY: u32 = 9;
 pub const LINKAGE_DEFAULT: u32 = 0;
 pub const BINDING_DEFAULT: u32 = 0;
 pub const BINDING_INTERNAL: u32 = 1;

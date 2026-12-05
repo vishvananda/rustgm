@@ -2171,15 +2171,14 @@ invariant assumption or empty lifetime contract. Final whole-declaration checks
 remain required independently of these early producers.
 
 Ordinary `rustc_nounwind` functions consume the checked current target and their
-actual calling convention. C and unadjusted are non-unwinding; Rust and rust-call require the
-fixed target's abort policy. Read that immutable fact from the same configuration
-owner as cfg, never from a user-defined option or environment. Match supported
-ABIs exhaustively so a future unwind ABI needs an explicit boundary rule.
+actual calling convention. C and unadjusted already enforce an unwind boundary.
+In the unwind profile Rust and rust-call retain the marked declaration's
+boundary for lowering and the foreign unwind lint. Read the panic strategy from
+the same compiler configuration owner as cfg.
 Preserve the source function/word/internal-feature checks and execute the real
 ordinary body. The marker grants no intrinsic identity, const eligibility or
 unsafe permission, and does not change an ordinary function-pointer type. No
-extra body/node field or per-call scan is needed in the current abort profile.
-PA40 still requires actual unwind boundaries, cleanup and transport. The
+extra body or node field is needed in the abort profile. The
 [ordinary nounwind checkpoint](docs/pa31-ordinary-nounwind-checkpoint.md) retains
 the original unlikely source and the separate real ColdPath dependency.
 

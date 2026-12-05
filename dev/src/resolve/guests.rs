@@ -278,6 +278,26 @@ impl Package {
         }
         self.member(slot).map_or(ModuleId(0), |member| member.root)
     }
+    /// Cargo can build both sysroot panic runtimes. Only the runtime selected
+    /// by the program's strategy supplies the shared entry symbols.
+    pub(crate) fn inactive_panic_runtime(&self, file: FileId) -> Result<bool, &'static str> {
+        use crate::support::runtime_checks::PanicStrategy;
+        let slot = self.file_crate(file);
+        let Some(member) = slot.guest().and_then(|_| self.member(slot)) else {
+            return Ok(false);
+        };
+        let inactive = match self.panic_strategy() {
+            PanicStrategy::Abort => "panic_unwind",
+            PanicStrategy::Unwind => "panic_abort",
+        };
+        if self.names.get(member.name) != inactive {
+            return Ok(false);
+        }
+        let root = &self.modules[member.root.0 as usize];
+        self.unit(root.file)
+            .word_attribute(Some(root.root), "panic_runtime")
+            .map_err(|error| error.message)
+    }
     /// Whether `key` is the root node of some guest crate.
     pub(crate) fn guest_root(&self, key: NodeKey) -> bool {
         self.crate_members().iter().skip(1).any(|member| {

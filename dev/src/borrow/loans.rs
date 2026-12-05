@@ -675,7 +675,7 @@ pub(crate) fn require_no_const_cleanup(
     plan: super::destruction::schedule::Schedule<'_>,
 ) -> Result<(), Error> {
     if body.const_context
-        && plan.cleanups().any(|cleanup| cleanup.access)
+        && plan.has_const_cleanup(body)
         && !crate::body::bringup::unproven(
             crate::support::bringup::Stage::Borrows,
             body.source,
@@ -707,7 +707,7 @@ pub(crate) fn check_schedule(
         return Err(error("drop loan contract belongs to another body"));
     }
     if body.const_context
-        && plan.cleanups().any(|cleanup| cleanup.access)
+        && plan.has_const_cleanup(body)
         && (body.instance.is_some()
             || contract
                 .builtins

@@ -595,7 +595,7 @@ fn emit_lowir(
             .map_err(|message| failure_message(&facts, message.to_owned()))?;
         fs::write(path, bytes).map_err(|error| failure_message(&facts, error.to_string()))?;
     }
-    crate::link_manifest::write(&native_links, crates.native_links.as_deref())
+    crate::link_manifest::write_for_program(&native_links, crates.native_links.as_deref(), &lowir)
         .map_err(|message| failure_message(&facts, message))?;
     let executable = crates
         .executable_metadata(&report)

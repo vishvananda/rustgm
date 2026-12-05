@@ -10,52 +10,11 @@ use crate::{
     },
     support::bindings::LangItem,
     syntax::ast,
-    types::Primitive,
-};
-
-#[derive(Clone, Copy)]
-pub(in crate::lower) enum ArithmeticCheck {
-    Overflow(LangItem),
-    Division {
-        zero: LangItem,
-        overflow: Option<LangItem>,
+    types::{
+        Primitive,
+        numeric_guards::{ArithmeticCheck, negation},
     },
-    Shift(LangItem),
-}
-
-impl ArithmeticCheck {
-    pub(in crate::lower) fn binary(operator: Punctuation, primitive: Primitive) -> Option<Self> {
-        let (signed, _) = primitive.integer()?;
-        Some(match operator {
-            Punctuation::Plus => Self::Overflow(LangItem::PanicAddOverflow),
-            Punctuation::Minus => Self::Overflow(LangItem::PanicSubOverflow),
-            Punctuation::Star => Self::Overflow(LangItem::PanicMulOverflow),
-            Punctuation::Slash => Self::Division {
-                zero: LangItem::PanicDivZero,
-                overflow: signed.then_some(LangItem::PanicDivOverflow),
-            },
-            Punctuation::Percent => Self::Division {
-                zero: LangItem::PanicRemZero,
-                overflow: signed.then_some(LangItem::PanicRemOverflow),
-            },
-            Punctuation::ShiftLeft => Self::Shift(LangItem::PanicShlOverflow),
-            Punctuation::ShiftRight => Self::Shift(LangItem::PanicShrOverflow),
-            _ => return None,
-        })
-    }
-
-    pub(in crate::lower) const fn roles(self) -> [Option<LangItem>; 2] {
-        match self {
-            Self::Overflow(cause) | Self::Shift(cause) => [Some(cause), None],
-            Self::Division { zero, overflow } => [Some(zero), overflow],
-        }
-    }
-}
-
-pub(in crate::lower) fn negation(primitive: Primitive, literal: bool) -> Option<u16> {
-    let (signed, bits) = primitive.integer()?;
-    (signed && !literal).then_some(bits)
-}
+};
 
 pub(super) type GuardBranch<'a> =
     dyn FnMut(&mut Builder, Value, LangItem) -> Result<(), &'static str> + 'a;

@@ -59,10 +59,8 @@ pub(in crate::sema) fn consume_tracking(
         return Err(error("async caller tracking is not implemented"));
     }
     if policy == Consumer::IntrinsicNoUnwind
-        && !aborting_abi(
-            crate::sema::declarations::callable_convention(report, declaration, abi)?.abi,
-            report.package.panic_strategy(),
-        )
+        && crate::sema::declarations::callable_convention(report, declaration, abi)?.abi
+            == crate::types::callable::Abi::CUnwind
     {
         return Err(error(
             "source nounwind requires its checked abort or non-unwinding ABI",
@@ -77,6 +75,11 @@ pub(in crate::sema) fn consume_tracking(
         if !report.package.requested_internal_attributes() {
             return Err(error("intrinsic policy requires rustc_attrs"));
         }
+        if policy == Consumer::IntrinsicNoUnwind
+            && report.package.panic_strategy() == PanicStrategy::Unwind
+        {
+            retain_unwind_boundary(facts, declaration)?;
+        }
         // The source intrinsic producer checks the actual attributed declaration;
         // this marker alone cannot turn an ordinary function into an intrinsic.
         return Ok(());
@@ -90,14 +93,33 @@ pub(in crate::sema) fn consume_tracking(
     Ok(())
 }
 
-fn aborting_abi(abi: crate::types::callable::Abi, strategy: PanicStrategy) -> bool {
-    use crate::types::callable::Abi;
-    match abi {
-        Abi::C | Abi::Unadjusted => true,
-        // This proof has no owner-specific foreign-unwind effect information.
-        Abi::CUnwind => false,
-        Abi::Rust | Abi::RustCall => strategy == PanicStrategy::Abort,
-    }
+fn retain_unwind_boundary(facts: &mut Declarations, declaration: NodeKey) -> Result<(), Error> {
+    let bytes = usize::from(
+        unwind_headers(facts)
+            .and_then(|headers| headers.declarations.get(&declaration))
+            .is_some_and(|header| header.promises.is_none()),
+    ) * size_of::<super::Promises>();
+    let headers = &mut ledger(facts, bytes)?.local;
+    let header = headers.declarations.get_mut(&declaration).ok_or_else(|| {
+        Error::at(
+            declaration.file,
+            0,
+            "unwind policy lacks its actual source header",
+        )
+    })?;
+    header.promises.get_or_insert_default().stops_unwind = true;
+    Ok(())
+}
+
+fn unwind_headers(facts: &Declarations) -> Option<&super::Headers> {
+    Some(
+        &facts
+            .must_use_contracts
+            .as_deref()?
+            .headers
+            .as_deref()?
+            .local,
+    )
 }
 
 #[cfg(test)]
@@ -113,6 +135,17 @@ fn caller_payments<'a>(
 }
 
 impl Declarations {
+    pub(crate) fn stops_unwind(&self, definition: DefId) -> bool {
+        let Some(headers) = unwind_headers(self) else {
+            return false;
+        };
+        headers
+            .definitions
+            .get(&definition)
+            .and_then(|declaration| headers.declarations.get(declaration))
+            .and_then(|header| header.promises.as_deref())
+            .is_some_and(|promises| promises.stops_unwind)
+    }
     pub(crate) fn charge_caller_inputs(
         &self,
         work: usize,

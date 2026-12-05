@@ -1,5 +1,8 @@
 //! Storage endpoints are explicit CFG facts, independent of promotion and loans.
-use super::{ir::BlockId, scopes};
+use super::{
+    ir::{BlockId, Body, Terminator},
+    scopes,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Location {
@@ -7,6 +10,18 @@ pub enum Location {
     At { block: BlockId, before: u32 },
     /// After selecting this successor, before executing any of its statements.
     Edge { block: BlockId, target: BlockId },
+}
+impl Location {
+    /// Constant evaluation ends on panic. Only native execution takes this edge.
+    pub(crate) fn is_unwind_edge(self, body: &Body) -> bool {
+        let Self::Edge { block, target } = self else {
+            return false;
+        };
+        matches!(
+            body.blocks[block.0 as usize].terminator,
+            Terminator::Unwind { cleanup, .. } if cleanup == target
+        )
+    }
 }
 /// Close scopes from `inner` upward, excluding `outer`; None includes the body.
 /// This persistent ancestor range does not copy live locals or temporary lists.

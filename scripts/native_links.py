@@ -12,16 +12,22 @@ def unique_fields(pairs):
     return result
 
 
-def load(path):
+def read_plan(path):
     path = Path(path)
     with path.open("rb") as stream:
         data = stream.read(1_000_001)
     if len(data) > 1_000_000:
         raise ValueError("native link manifest exceeds byte budget")
     plan = json.loads(data, object_pairs_hook=unique_fields)
-    if (not isinstance(plan, dict) or set(plan) != {"schema", "target", "libraries"}
-            or type(plan["schema"]) is not int or plan["schema"] != 1
-            or plan["target"] != "x86_64-linux"):
+    if (not isinstance(plan, dict) or type(plan.get("schema")) is not int
+            or plan.get("target") != "x86_64-linux"):
+        raise ValueError("unsupported native link manifest")
+    fields = {"schema", "target", "libraries"}
+    abort = plan["schema"] == 1 and set(plan) == fields
+    unwind = (plan["schema"] == 2 and set(plan) == fields | {"panic", "personality"}
+              and plan["panic"] == "unwind"
+              and plan["personality"] in (None, "rust_eh_personality"))
+    if not (abort or unwind):
         raise ValueError("unsupported native link manifest")
     libraries = plan["libraries"]
     if not isinstance(libraries, list) or len(libraries) > 1024:
@@ -38,7 +44,14 @@ def load(path):
         total += len(name.encode("utf-8"))
         if total > 65_536:
             raise ValueError("native dependency names exceed budget")
-    return libraries
+    return plan
+
+
+def load(path):
+    plan = read_plan(path)
+    if plan["schema"] != 1:
+        raise ValueError("an unwind plan requires the host object backend")
+    return plan["libraries"]
 
 
 def arguments(libraries, search):

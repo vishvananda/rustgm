@@ -29,6 +29,8 @@ evaluating checked constant bodies, and inspecting the resulting values.
   an owned result to its caller. A value that needs runtime destruction
   cannot be discarded during constant evaluation. Check the source rule
   even for a zero-length repeat that evaluates an operand.
+  Constant evaluation stops at a panic. Native unwind edges in const
+  functions retain their runtime ownership and loan proofs.
 - Preserve exact scalar bits and the active fields of aggregate values,
   including the supported typed const parameters. Keep repeated elements
   as one value and a count. A pointer to an allocation retains its storage

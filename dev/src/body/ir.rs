@@ -103,6 +103,14 @@ impl ProjectionKind {
     pub const fn is_dereference(self) -> bool {
         matches!(self, Self::Dereference { .. } | Self::RawDereference { .. })
     }
+    /// Native indexing tests its run-time index before projecting the place.
+    #[must_use]
+    pub const fn checks_bounds(self) -> bool {
+        matches!(
+            self,
+            Self::Index { .. } | Self::IndexParameter { .. } | Self::SliceIndex { .. }
+        )
+    }
     /// Code generation reaches every one of these referents through a
     /// pointer it loads: a box's from the pointer its leading fields hold.
     #[must_use]

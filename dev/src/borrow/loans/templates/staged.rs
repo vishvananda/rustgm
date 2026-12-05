@@ -2,7 +2,7 @@
 use super::{Analysis, Error, Payload, Verifier, regions, symbolic};
 use crate::{
     body::{ir::Body, regions::BuiltinRequirements},
-    borrow::ownership::initialization,
+    borrow::{destruction::schedule::Schedule, ownership::initialization},
     types::{TypeId, parameters::environment::Environment},
 };
 use std::sync::Arc;
@@ -79,7 +79,7 @@ impl<P: Payload> Prepared<'_, P> {
     pub(crate) fn active_const(&self) -> Result<bool, &'static str> {
         let eligible = self.eligibility().next().is_some();
         if self.body().const_context {
-            return Ok(eligible || self.active().next().is_some());
+            return Ok(eligible || self.has_const_cleanup());
         }
         if !eligible {
             return Ok(false);
@@ -120,7 +120,7 @@ impl<P: Payload> Prepared<'_, P> {
         let whole = self
             .plan
             .iter()
-            .flat_map(|plan| plan.schedule().cleanups())
+            .flat_map(|plan| plan.schedule().const_cleanups(self.body()))
             .filter(move |_| selected.is_none())
             .filter_map(|cleanup| {
                 cleanup.live_type.map(|ty| {
@@ -132,16 +132,10 @@ impl<P: Payload> Prepared<'_, P> {
             });
         full.chain(errors).chain(whole)
     }
-    pub(crate) fn active(&self) -> impl Iterator<Item = Result<TypeId, &'static str>> + '_ {
+    pub(crate) fn has_const_cleanup(&self) -> bool {
         self.plan
             .iter()
-            .flat_map(|plan| plan.schedule().cleanups())
-            .filter(|cleanup| cleanup.access)
-            .map(|cleanup| {
-                cleanup
-                    .live_type
-                    .ok_or("active const cleanup has no initialized subject")
-            })
+            .any(|plan| plan.schedule().has_const_cleanup(self.body()))
     }
     fn validate<S: std::hash::BuildHasher>(
         &self,
@@ -162,10 +156,10 @@ pub(crate) struct Execution<'a> {
     seal: crate::borrow::loans::seal::Seal,
 }
 impl<'body> Execution<'body> {
-    pub(crate) fn active(&self) -> bool {
+    pub(crate) fn has_const_cleanup(&self) -> bool {
         self.plan
             .as_ref()
-            .is_some_and(|plan| plan.cleanups.iter().any(|cleanup| cleanup.node.is_some()))
+            .is_some_and(|plan| Schedule::concrete(plan).has_const_cleanup(self.body))
     }
     pub(crate) fn planning_steps(&self) -> usize {
         self.plan.as_ref().map_or(0, |plan| plan.steps)

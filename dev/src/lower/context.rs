@@ -443,6 +443,7 @@ impl<'a> Context<'a> {
             message,
         };
         context.index_bodies(facts).map_err(error)?;
+        context.select_panic_runtime().map_err(error)?;
         for definition in roots.functions.iter() {
             context.demand_definition(definition).map_err(error)?;
         }
@@ -471,6 +472,18 @@ impl<'a> Context<'a> {
             ));
         }
         Ok(context.finish())
+    }
+    fn select_panic_runtime(&mut self) -> Result<(), &'static str> {
+        use crate::support::{bindings::LangItem, runtime_checks::PanicStrategy};
+        self.output.panic_strategy = self.ledger.panic_strategy;
+        if self.ledger.panic_strategy == PanicStrategy::Unwind
+            && let Some(catalog) = self.ledger.source_bindings.as_deref()
+            && let Some(definition) = catalog.role_definition(LangItem::EhPersonality)?
+        {
+            let personality = self.demand_definition(definition)?;
+            self.output.bind_rust_personality(personality)?;
+        }
+        Ok(())
     }
     /// The emitted program and the work demanded bodies' emission paid.
     fn finish(self) -> (Program, usize) {

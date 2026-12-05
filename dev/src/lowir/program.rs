@@ -288,10 +288,44 @@ pub struct Program {
     /// Inline assembly templates, allocated only by a program that has one.
     pub(super) assemblies: Option<Box<Assemblies>>,
     pub symbols: Vec<Symbol>,
+    pub panic_strategy: crate::support::runtime_checks::PanicStrategy,
+    rust_personality: Option<SymbolId>,
     pub(super) names: crate::support::hash::HashMap<String, Name>,
     /// The last installed body's emptied construction vectors, lent to the
     /// next body so functions do not regrow their storage from empty.
     pub(super) spare: Option<Function>,
+}
+impl Program {
+    /// Install the selected Rust runtime's one exact personality symbol.
+    ///
+    /// # Errors
+    /// Rejects an unknown, repeated or incompatible host personality.
+    pub fn bind_rust_personality(&mut self, symbol: SymbolId) -> Result<(), &'static str> {
+        let function = self
+            .symbols
+            .get(symbol.0 as usize)
+            .ok_or("unknown LowIR Rust unwind personality")?;
+        let signature = self.scalar_signature(function.signature)?;
+        if self.rust_personality.is_some()
+            || function.entry
+            || function.name != "rust_eh_personality"
+            || self.panic_strategy != crate::support::runtime_checks::PanicStrategy::Unwind
+            || signature.noreturn
+            || signature.variadic
+            || !matches!(signature.result, Type::I32 | Type::U32)
+            || self.parameters(function.signature)?
+                != [Type::I32, Type::I32, Type::I64, Type::Ptr, Type::Ptr]
+        {
+            return Err("invalid LowIR Rust unwind personality");
+        }
+        self.rust_personality = Some(symbol);
+        Ok(())
+    }
+
+    #[must_use]
+    pub const fn rust_personality(&self) -> Option<SymbolId> {
+        self.rust_personality
+    }
 }
 /// Move a construction vector's elements into an exact-size vector, leaving
 /// the emptied construction capacity behind for reuse.

@@ -62,7 +62,7 @@ impl Lower<'_, '_, '_> {
             boxed_write::NAME => self.source_boxed_write(id, ty).map(Some),
             bytewise::NAME => self.source_raw_equality(id, ty).map(Some),
             swap_contract::NAME => self.source_typed_swap(id, ty).map(Some),
-            "catch_unwind" => self.abort_profile_catch_unwind(id, ty).map(Some),
+            "catch_unwind" => self.source_catch_unwind(id, ty).map(Some),
             "fabs"
             | "copysignf32"
             | "copysignf64"

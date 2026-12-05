@@ -60,6 +60,7 @@ struct Header {
 }
 #[derive(Default)]
 struct Promises {
+    stops_unwind: bool,
     promotable: Option<promotability::Marker>,
     comptime: Option<comptime::Marker>,
     member: Option<nonconst_members::Choice>,

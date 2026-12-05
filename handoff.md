@@ -63,15 +63,19 @@ that unwinds leaves its result uninitialized. A second exception during
 cleanup terminates. CPPGM v0.13.1's host ELF object driver supports these
 landings in both the text and in-process paths. It binds its host tables to
 `__gxx_personality_v0` even when LowIR declares another personality. A
-probe confirmed that retargeting both personality symbols in the Rust
-object lets the original Rust personality run cleanup and preserve the
-panic payload.
+host linker adapter retargets the personality symbol and its DWARF reference
+in the Rust object. A native probe verified cleanup and payload preservation
+with the original Rust personality supplied by its oracle. The intrinsic now
+passes the caught exception pointer to the checked source callback. Whole-graph
+export selection distinguishes the original abort and unwind panic runtimes.
+An observation build compiled and linked the original `panic_unwind` sources.
+It caught a typed Rust panic payload and matched rustc on arithmetic and bounds
+cleanup order and on double-panic termination. Const execution keeps its own
+cleanup paths, including when the same source function has native unwind edges.
 
-Remaining work includes the original `panic_unwind` graph, the selected
-Rust personality at link time, the original termination hooks and
-`catch_unwind` intrinsic. Panic edges from checks and normal destruction
-also need cleanup. Afterwards, switch the macro hosts to unwinding for
-exact panic messages (PA38 carried item).
+Remaining work includes qualifying the hosted unwind configuration and adding
+cleanup for panics from normal destruction. Switch the macro hosts to
+unwinding for exact panic messages (PA38 carried item).
 
 ### PA41 Editions and attributes (unit `edition-closure`, missing)
 

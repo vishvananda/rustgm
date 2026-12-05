@@ -55,7 +55,11 @@ impl Lower<'_, '_, '_> {
         }
         Ok(Some(plan))
     }
-    pub(super) fn layout_panic(&mut self, id: ir::ValueId) -> Result<bool, &'static str> {
+    pub(super) fn layout_panic(
+        &mut self,
+        id: ir::ValueId,
+        unwinds: bool,
+    ) -> Result<bool, &'static str> {
         let Some(plan) = self.layout_call(id)? else {
             return Ok(false);
         };
@@ -77,6 +81,9 @@ impl Lower<'_, '_, '_> {
             },
             crate::types::TypeId::NEVER,
         )?;
+        if unwinds {
+            self.builder.end_exception_region()?;
+        }
         self.builder.terminate(Terminator::Unreachable)?;
         Ok(true)
     }

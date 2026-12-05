@@ -79,9 +79,20 @@ impl Plan {
     /// # Errors
     /// Reports output errors without invoking an external tool.
     pub fn write(&self, output: &mut impl Write) -> io::Result<()> {
+        self.write_for_profile(output, None)
+    }
+    /// Write the host-object link profile used by an unwinding program.
+    ///
+    /// # Errors
+    /// Reports output errors without invoking an external tool.
+    pub fn write_unwind(&self, output: &mut impl Write, rust_personality: bool) -> io::Result<()> {
+        self.write_for_profile(output, Some(rust_personality))
+    }
+    fn write_for_profile(&self, output: &mut impl Write, unwind: Option<bool>) -> io::Result<()> {
+        let schema = if unwind.is_some() { 2 } else { 1 };
         write!(
             output,
-            "{{\"schema\":1,\"target\":\"x86_64-linux\",\"libraries\":["
+            "{{\"schema\":{schema},\"target\":\"x86_64-linux\",\"libraries\":["
         )?;
         for (index, library) in self.libraries.iter().enumerate() {
             if index != 0 {
@@ -99,6 +110,18 @@ impl Plan {
             }
             output.write_all(b"\"}")?;
         }
-        output.write_all(b"]}\n")
+        output.write_all(b"]")?;
+        if let Some(rust_personality) = unwind {
+            let personality = if rust_personality {
+                "\"rust_eh_personality\""
+            } else {
+                "null"
+            };
+            write!(
+                output,
+                ",\"panic\":\"unwind\",\"personality\":{personality}"
+            )?;
+        }
+        output.write_all(b"}\n")
     }
 }

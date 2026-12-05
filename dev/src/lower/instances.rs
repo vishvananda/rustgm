@@ -822,10 +822,13 @@ fn inspect_staged<S, R>(
     facts
         .prepare_opaque_storage_located()
         .map_err(|failure| opaque_storage_error(report, facts, failure))?;
-    let (entry, exports, mut stage) = match select(facts, &checked)? {
+    let (entry, mut exports, mut stage) = match select(facts, &checked)? {
         ControlFlow::Break(result) => return Ok(result),
         ControlFlow::Continue(selected) => selected,
     };
+    exports
+        .prepare_unwind_terminators(report, facts)
+        .map_err(|message| diagnostic(report, None, message))?;
     let mut roots = exports.selected(entry);
     if let Some(entry) = entry {
         roots.startup = crate::sema::entry::prepare_startup(report, facts, entry)

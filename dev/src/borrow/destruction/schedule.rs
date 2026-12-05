@@ -8,6 +8,11 @@ pub(crate) struct Cleanup {
     pub live_type: Option<TypeId>,
     pub access: bool,
 }
+impl Cleanup {
+    pub(crate) fn const_reachable(self, body: &crate::body::ir::Body) -> bool {
+        !self.candidate.location.is_unwind_edge(body)
+    }
+}
 #[derive(Clone, Copy)]
 pub(crate) struct Schedule<'a> {
     pub events: &'a [Event],
@@ -61,6 +66,16 @@ impl<'a> Schedule<'a> {
                 access: c.node.is_some(),
             })
             .chain(symbolic.iter().copied())
+    }
+    pub(crate) fn const_cleanups(
+        self,
+        body: &'a crate::body::ir::Body,
+    ) -> impl Iterator<Item = Cleanup> + 'a {
+        self.cleanups()
+            .filter(move |cleanup| cleanup.const_reachable(body))
+    }
+    pub(crate) fn has_const_cleanup(self, body: &'a crate::body::ir::Body) -> bool {
+        self.const_cleanups(body).any(|cleanup| cleanup.access)
     }
     pub(crate) fn cleanup(self, index: usize) -> Option<Cleanup> {
         match self.cleanups {

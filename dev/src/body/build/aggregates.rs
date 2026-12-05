@@ -258,6 +258,9 @@ impl Builder<'_> {
     ) -> Result<Place, Error> {
         let id = self.projection(node, ty, base, kind)?;
         self.statement(node, Action::Project(id))?;
+        if self.unwinds() && kind.checks_bounds() {
+            self.unwind_after(node)?;
+        }
         Ok(Place::Projection(id))
     }
     pub(super) fn projection(

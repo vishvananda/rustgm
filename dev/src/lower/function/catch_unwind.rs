@@ -1,7 +1,11 @@
-//! The abort target invokes the checked try callback and returns normally with false.
+//! The selected runtime receives the original exception pointer on the catch path.
 use super::{Lower, Selected, ir};
 use crate::{
-    lowir::vocabulary::Type,
+    lowir::{
+        program::{Operand, SignatureId, Terminator, Value},
+        vocabulary::Type,
+    },
+    support::runtime_checks::PanicStrategy,
     types::{Kind, Primitive, Store, TypeId, callable::Convention, instance::Instance},
 };
 
@@ -9,7 +13,9 @@ pub(in crate::lower) struct CatchUnwind {
     callee: ir::ValueId,
     callback: ir::ValueId,
     data: ir::ValueId,
+    catch: ir::ValueId,
     signature: TypeId,
+    catch_signature: TypeId,
     pointee: TypeId,
 }
 
@@ -20,7 +26,7 @@ pub(in crate::lower) fn checked_catch_unwind(
     target: TypeId,
 ) -> Result<CatchUnwind, &'static str> {
     if body.const_context {
-        return Err("source catch_unwind requires its actual abort-profile runtime call");
+        return Err("source catch_unwind requires its actual runtime call");
     }
     let ir::Rvalue::Call {
         signature,
@@ -90,7 +96,9 @@ pub(in crate::lower) fn checked_catch_unwind(
         callee,
         callback,
         data,
+        catch,
         signature: callback_ty,
+        catch_signature: catch_ty,
         pointee,
     })
 }
@@ -122,7 +130,7 @@ fn require_same_shape(types: &Store, a: TypeId, b: TypeId) -> Result<(), &'stati
 }
 
 impl Lower<'_, '_, '_> {
-    pub(super) fn abort_profile_catch_unwind(
+    pub(super) fn source_catch_unwind(
         &mut self,
         id: ir::ValueId,
         ty: TypeId,
@@ -149,8 +157,47 @@ impl Lower<'_, '_, '_> {
             return Err("source catch_unwind lost its callback or data pointer");
         }
         let signature = self.context.signature(call.signature)?;
+        let result = if self.context.ledger.panic_strategy == PanicStrategy::Unwind {
+            let catch = self.value(call.catch)?.runtime()?;
+            let catch_signature = self.context.signature(call.catch_signature)?;
+            self.catch_runtime_panic((signature, callback), (catch_signature, catch), data)?
+        } else {
+            self.builder
+                .call(signature, Type::Void, callback.operand, &[data])?;
+            self.builder.integer(Type::I1, 0)?
+        };
+        Ok(Selected::Runtime(result))
+    }
+
+    fn catch_runtime_panic(
+        &mut self,
+        (run_signature, run): (SignatureId, Value),
+        (catch_signature, catch): (SignatureId, Value),
+        data: Value,
+    ) -> Result<Value, &'static str> {
+        if catch.ty != Type::Ptr {
+            return Err("source catch_unwind lost its catch callback pointer");
+        }
+        let landing = self.builder.block()?;
+        let join = self.builder.block()?;
+        let outcome = Operand::Slot(self.builder.slot(Type::I1)?);
+        self.builder.begin_exception_region(landing, false)?;
         self.builder
-            .call(signature, Type::Void, callback.operand, &[data])?;
-        self.builder.integer(Type::I1, 0).map(Selected::Runtime)
+            .call(run_signature, Type::Void, run.operand, &[data])?;
+        self.builder.end_exception_region()?;
+        let returned = self.builder.integer(Type::I1, 0)?;
+        self.builder.store(returned, outcome)?;
+        self.builder.terminate(Terminator::Jump(join))?;
+
+        self.builder.enter(landing)?;
+        self.builder.catch_all()?;
+        let payload = self.builder.exception_pointer()?;
+        self.builder
+            .call(catch_signature, Type::Void, catch.operand, &[data, payload])?;
+        let caught = self.builder.integer(Type::I1, 1)?;
+        self.builder.store(caught, outcome)?;
+        self.builder.terminate(Terminator::Jump(join))?;
+        self.builder.enter(join)?;
+        self.builder.load(Type::I1, outcome)
     }
 }

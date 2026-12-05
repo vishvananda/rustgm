@@ -231,13 +231,14 @@ impl Flow<'_> {
             .checked_sub(1)
             .filter(|&at| at >= source.start)
             .and_then(|at| self.body.statements.get(at as usize))
-            .ok_or("exceptional edge has no call statement")?;
-        let Action::Evaluate(value) = statement.action else {
-            return Err("exceptional edge does not follow a call evaluation");
+            .ok_or("exceptional edge has no statement")?;
+        let value = match statement.action {
+            Action::Evaluate(value) => value,
+            Action::Project(_) => return Ok(()),
+            _ => return Err("exceptional edge does not follow a fallible operation"),
         };
-        // The common outgoing image includes the completed call result.
         // On the exceptional edge the result was never initialized. Flag
-        // writes following the call already execute only on the normal path.
+        // writes following the operation execute only on the normal path.
         if let Some(path) = paths.temporary_path(value) {
             state.fill(&paths.entries[path.0 as usize], false)?;
         }

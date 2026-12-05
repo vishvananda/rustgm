@@ -16,10 +16,10 @@ use crate::{
         AsmPiece, AsmRegister, BINDING_INTERNAL, BINDING_WEAK, Boundary, CLASS_MEMORY,
         CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO, DataItem, EIGHTBYTE_INTEGER,
         EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING, KEY_LINKAGE, KEY_ROLE,
-        LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN, ROLE_ENTRY, STORAGE_DEFAULT,
-        STORAGE_READONLY, STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16,
-        TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16, TYPE_U32, TYPE_V128, TYPE_VOID,
-        Type, object,
+        LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN, ROLE_EH_PERSONALITY,
+        ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64,
+        TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16,
+        TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
     },
 };
 use rustgm::lowir::{
@@ -429,7 +429,8 @@ impl<'p> Stater<'p> {
         let program = self.program;
         let mut scratch = instructions::Scratch::default();
         for (index, symbol) in program.symbols.iter().enumerate() {
-            let id = self.function_symbol(SymbolId(count(index)?))?;
+            let symbol_id = SymbolId(count(index)?);
+            let id = self.function_symbol(symbol_id)?;
             let signature = self.boundary(symbol.signature)?;
             let declared = signature != NO_ID;
             if declared {
@@ -438,6 +439,9 @@ impl<'p> Stater<'p> {
                 self.binding(id, symbol.native_binding())?;
                 if symbol.entry {
                     self.module.symbol_fact(id, KEY_ROLE, ROLE_ENTRY)?;
+                }
+                if program.rust_personality() == Some(symbol_id) {
+                    self.module.symbol_fact(id, KEY_ROLE, ROLE_EH_PERSONALITY)?;
                 }
             }
             if let Some(function) = &symbol.body {

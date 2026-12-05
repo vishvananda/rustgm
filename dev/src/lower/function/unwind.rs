@@ -6,13 +6,18 @@ use crate::{
         program::{BlockId, Operand, Terminator},
         vocabulary::Type,
     },
-    support::runtime_checks::PanicStrategy,
+    support::{bindings::LangItem, runtime_checks::PanicStrategy},
     types::{Kind, callable::Abi},
 };
 
 impl Lower<'_, '_, '_> {
     fn may_propagate_unwind(&self) -> bool {
         if self.context.ledger.panic_strategy == PanicStrategy::Abort {
+            return false;
+        }
+        if let ir::Owner::Function { definition, .. } = self.body.owner
+            && self.context.ledger.stops_unwind(definition)
+        {
             return false;
         }
         self.body.owner.signatures().is_none_or(|(signature, _)| {
@@ -28,20 +33,20 @@ impl Lower<'_, '_, '_> {
         &mut self,
         action: ir::Action,
         location: Location,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let Location::At { block, before } = location else {
-            return Ok(());
+            return Ok(false);
         };
         let index = block.0 as usize;
         let source = &self.body.blocks[index];
         let ir::Terminator::Unwind { cleanup, .. } = source.terminator else {
-            return Ok(());
+            return Ok(false);
         };
         if before.checked_add(1) != Some(source.end) {
-            return Ok(());
+            return Ok(false);
         }
-        if !matches!(action, ir::Action::Evaluate(_)) {
-            return Err("LowIR unwind edge does not follow its checked call");
+        if !matches!(action, ir::Action::Evaluate(_) | ir::Action::Project(_)) {
+            return Err("LowIR unwind edge does not follow its checked operation");
         }
         let target = self.target(index, cleanup)?;
         if self.may_propagate_unwind() {
@@ -50,7 +55,8 @@ impl Lower<'_, '_, '_> {
             let landing = self.builder.block()?;
             self.unwind_landings.push((landing, target));
             self.builder.begin_exception_region(landing, false)
-        }
+        }?;
+        Ok(true)
     }
 
     pub(super) fn finish_unwind_landings(&mut self) -> Result<(), &'static str> {
@@ -67,11 +73,26 @@ impl Lower<'_, '_, '_> {
         if self.may_propagate_unwind() {
             return Ok(Terminator::Resume);
         }
-        self.abort_unwind()
+        self.abort_unwind(LangItem::PanicCannotUnwind)
     }
 
-    pub(super) fn abort_unwind(&mut self) -> Result<Terminator, &'static str> {
-        let symbol = self.context.abort()?;
+    fn abort_unwind(&mut self, cause: LangItem) -> Result<Terminator, &'static str> {
+        let route = self.context.constants.arithmetic_guard(cause);
+        let symbol = if let Some(route) = route {
+            let current = matches!(self.body.owner, ir::Owner::Function { definition, .. }
+                if matches!(self.context.types.kind(route.instance.ty()),
+                    Some(Kind::FunctionItem { item, .. }) if item.0 == definition.0));
+            if current {
+                self.context.abort()?
+            } else {
+                self.context.demand(route.instance)?
+            }
+        } else {
+            if self.context.ledger.panic_strategy == PanicStrategy::Unwind {
+                self.context.constants.require_source_assertion(cause)?;
+            }
+            self.context.abort()?
+        };
         let signature = self.context.output.symbols[symbol.0 as usize].signature;
         self.builder
             .call(signature, Type::Void, Operand::Symbol(symbol), &[])?;
@@ -82,7 +103,7 @@ impl Lower<'_, '_, '_> {
         self.builder.enter(landing)?;
         self.builder.catch_all()?;
         self.builder.exception_pointer()?;
-        let terminator = self.abort_unwind()?;
+        let terminator = self.abort_unwind(LangItem::PanicInCleanup)?;
         self.builder.terminate(terminator)
     }
 }

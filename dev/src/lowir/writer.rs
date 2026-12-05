@@ -54,7 +54,7 @@ pub fn count(program: &Program, out: &mut impl Write) -> io::Result<()> {
 pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
     globals(program, out)?;
     templates(program, out)?;
-    for symbol in &program.symbols {
+    for (index, symbol) in program.symbols.iter().enumerate() {
         if symbol.body.is_none() {
             write!(out, "declare ")?;
         }
@@ -68,6 +68,12 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
         }
         if symbol.entry {
             write!(out, " [role=entry]")?;
+        }
+        if program
+            .rust_personality()
+            .is_some_and(|personality| personality.0 as usize == index)
+        {
+            write!(out, " [role=eh_personality]")?;
         }
         if program
             .noreturn(symbol.signature)

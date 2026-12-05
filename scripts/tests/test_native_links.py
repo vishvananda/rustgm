@@ -49,3 +49,16 @@ class NativeLinks(unittest.TestCase):
         self.assertIn("-l-Wl,arbitrary", arguments)
         self.assertIn("-l:lib$(touch unwanted).a", arguments)
         self.assertNotIn("-Wl,arbitrary", arguments)
+
+    def test_unwind_manifest_requires_the_host_object_linker(self):
+        plan = {"schema": 2, "target": "x86_64-linux", "libraries": [],
+                "panic": "unwind", "personality": "rust_eh_personality"}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "links.json"
+            path.write_text(json.dumps(plan))
+            self.assertEqual(native_links.read_plan(path), plan)
+            with self.assertRaisesRegex(ValueError, "host object backend"):
+                native_links.load(path)
+            path.write_text(json.dumps({**plan, "personality": "__gxx_personality_v0"}))
+            with self.assertRaises(ValueError):
+                native_links.read_plan(path)

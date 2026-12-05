@@ -46,17 +46,16 @@ pub(super) fn select(
         return Err("constant cleanup execution requires its finite local event profile");
     }
     charge.charge(plan.cleanups.len(), 0)?;
-    let count = plan
+    let candidates = plan
         .cleanups
         .iter()
-        .filter(|cleanup| cleanup.node.is_some())
-        .count();
+        .enumerate()
+        .filter(|(_, cleanup)| !cleanup.candidate.location.is_unwind_edge(body))
+        .filter_map(|(index, cleanup)| cleanup.node.map(|node| (index, cleanup, node)));
+    let count = candidates.clone().count();
     charge.charge(plan.cleanups.len(), count.saturating_mul(size_of::<Call>()))?;
     let mut selected = Vec::with_capacity(count);
-    for (index, cleanup) in plan.cleanups.iter().enumerate() {
-        let Some(id) = cleanup.node else {
-            continue;
-        };
+    for (index, cleanup, id) in candidates {
         let node = plan
             .nodes
             .get(id.0 as usize)
