@@ -7,12 +7,17 @@ use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId},
     sema::model::Declarations,
     support::bindings::SourceIntrinsic,
-    types::{Kind, Primitive, TypeId, callable::Convention, instance::Instance},
+    types::{
+        Kind, Primitive, TypeId, aggregate::SimdShape, callable::Convention, instance::Instance,
+    },
 };
 
-/// The SIMD intrinsics that the 16-byte lowering implements.
+/// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SimdOperation {
+    Add,
+    Sub,
+    Mul,
     Eq,
     Gt,
     Lt,
@@ -29,6 +34,9 @@ impl SimdOperation {
             return None;
         };
         Some(match identity.name() {
+            "simd_add" => Self::Add,
+            "simd_sub" => Self::Sub,
+            "simd_mul" => Self::Mul,
             "simd_eq" => Self::Eq,
             "simd_gt" => Self::Gt,
             "simd_lt" => Self::Lt,
@@ -45,9 +53,29 @@ impl SimdOperation {
     const fn arity(self) -> usize {
         match self {
             Self::Bitmask | Self::ReduceAll | Self::Splat => 1,
-            Self::Eq | Self::Gt | Self::Lt | Self::And | Self::Or => 2,
+            Self::Add
+            | Self::Sub
+            | Self::Mul
+            | Self::Eq
+            | Self::Gt
+            | Self::Lt
+            | Self::And
+            | Self::Or => 2,
             Self::Shuffle => 3,
         }
+    }
+    pub(crate) const fn arithmetic(self) -> Option<crate::lex::token::Punctuation> {
+        use crate::lex::token::Punctuation;
+        match self {
+            Self::Add => Some(Punctuation::Plus),
+            Self::Sub => Some(Punctuation::Minus),
+            Self::Mul => Some(Punctuation::Star),
+            _ => None,
+        }
+    }
+
+    pub(crate) const fn const_executable(self) -> bool {
+        matches!(self, Self::Splat) || self.arithmetic().is_some()
     }
 }
 
@@ -63,6 +91,32 @@ impl SimdSelection {
     /// The value types of the call, in source order.
     pub(crate) fn inputs(&self) -> &[TypeId] {
         &self.inputs[..self.operation.arity()]
+    }
+
+    pub(crate) fn arithmetic_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<(TypeId, Primitive, u64), &'static str> {
+        if self.inputs() != [self.output, self.output] {
+            return Err(
+                "source SIMD arithmetic requires one vector type for both operands and the result",
+            );
+        }
+        let SimdShape::Ready { lane, count } =
+            facts.aggregates.simd_shape(&facts.types, self.output)?
+        else {
+            return Err("invalid monomorphization of SIMD arithmetic: expected a SIMD vector type");
+        };
+        match facts.types.kind(lane) {
+            Some(Kind::Primitive(primitive))
+                if primitive.integer().is_some() || primitive.is_float() =>
+            {
+                Ok((lane, primitive, count))
+            }
+            _ => Err(
+                "invalid monomorphization of SIMD arithmetic: expected integer or floating-point elements",
+            ),
+        }
     }
     /// Whether a body call's opened signature is this instance's.
     pub(crate) fn opened_signature_matches(

@@ -63,7 +63,7 @@ impl Machine<'_, '_> {
             }
             Some(kind)
                 if crate::sema::compiler_items::SimdOperation::of(kind)
-                    == Some(crate::sema::compiler_items::SimdOperation::Splat) =>
+                    .is_some_and(crate::sema::compiler_items::SimdOperation::const_executable) =>
             {
                 return Ok(Selected::Unrelated);
             }
@@ -171,7 +171,7 @@ impl Machine<'_, '_> {
         if let Some(answer) = self.source_bit_count(body, frame, position, target)? {
             return Ok(answer);
         }
-        if let Some(answer) = self.source_splat(body, frame, position, target)? {
+        if let Some(answer) = self.source_simd_call(body, frame, position, target)? {
             return Ok(answer);
         }
         if let Some(answer) = self.source_type_identity(body, frame, position, target)? {

@@ -1,0 +1,189 @@
+#![feature(intrinsics,auto_traits,asm_native_fixture)]
+#![cfg_attr(rustc_oracle, no_main)]
+#![feature(repr_simd,simd_ffi)]
+#![feature(no_core,lang_items,rustc_attrs,fundamental,staged_api,const_trait_impl,const_destruct,decl_macro)]
+#![unstable(feature="asm_native_fixture",issue="none")]
+#![no_core]
+#![allow(internal_features,dead_code,unused_variables)]
+#[lang = "pointee_sized"]
+#[diagnostic::on_unimplemented(
+    message = "values of type `{Self}` may or may not have a size",
+    label = "may or may not have a known size"
+)]
+#[fundamental]
+#[rustc_specialization_trait]
+#[rustc_deny_explicit_impl]
+#[rustc_coinductive]
+pub trait PointeeSized {
+    // Empty
+}
+#[lang = "meta_sized"]
+#[diagnostic::on_unimplemented(
+    message = "the size for values of type `{Self}` cannot be known",
+    label = "doesn't have a known size"
+)]
+#[fundamental]
+#[rustc_specialization_trait]
+#[rustc_deny_explicit_impl]
+// `MetaSized` being coinductive, despite having supertraits, is okay for the same reasons as
+// `Sized` above.
+#[rustc_coinductive]
+pub trait MetaSized: PointeeSized {
+    // Empty
+}
+#[lang = "sized"]
+#[diagnostic::on_unimplemented(
+    message = "the size for values of type `{Self}` cannot be known at compilation time",
+    label = "doesn't have a size known at compile-time"
+)]
+#[fundamental] // for Default, for example, which requires that `[T]: !Default` be evaluatable
+#[rustc_specialization_trait]
+#[rustc_deny_explicit_impl]
+#[rustc_dyn_incompatible_trait]
+// `Sized` being coinductive, despite having supertraits, is okay as there are no user-written impls,
+// and we know that the supertraits are always implemented if the subtrait is just by looking at
+// the builtin impls.
+#[rustc_coinductive]
+pub trait Sized: MetaSized {
+    // Empty.
+}
+#[lang = "legacy_receiver"]
+pub trait LegacyReceiver: PointeeSized {}
+impl<T: PointeeSized> LegacyReceiver for &T {}
+impl<T: PointeeSized> LegacyReceiver for &mut T {}
+#[lang = "clone"]
+pub trait Clone: Sized { #[lang = "clone_fn"] fn clone(&self) -> Self; }
+#[lang = "copy"]
+pub trait Copy: Clone {}
+#[unstable(feature="const_destruct",issue="133214")]
+#[rustc_const_unstable(feature="const_destruct",issue="133214")]
+#[lang="destruct"]#[rustc_deny_explicit_impl]#[rustc_dyn_incompatible_trait]
+pub const trait Destruct:PointeeSized{}
+impl<T> Clone for *mut T{fn clone(&self)->Self{*self}}impl<T> Copy for *mut T{}
+impl Clone for f32{fn clone(&self)->Self{*self}}impl Copy for f32{}
+// The source-owned `core::arch::asm` declaration and the builtin `concat!`.
+pub mod arch {
+    #[stable(feature = "asm", since = "1.59.0")]
+    #[rustc_builtin_macro]
+    pub macro asm("assembly template", $(operands,)* $(options($(option),*))?) {}
+}
+#[rustc_builtin_macro(concat)]
+macro_rules! concat { ($($t:tt)*) => {}; }
+
+#[lang = "freeze"]
+pub unsafe auto trait Freeze {}
+
+#[lang = "drop_glue"]
+pub(crate) const unsafe fn drop_glue<T: PointeeSized>(_: &mut T)
+where
+    T: [const] Destruct,
+{
+}
+
+#[repr(simd)]
+pub struct __m128([f32; 4]);
+
+#[repr(simd)]
+pub struct Words([i32; 4]);
+
+impl Clone for i32 {
+    fn clone(&self) -> Self { *self }
+}
+impl Copy for i32 {}
+
+#[repr(simd)]
+pub struct Wide([u64; 4]);
+
+impl Clone for u64 {
+    fn clone(&self) -> Self { *self }
+}
+impl Copy for u64 {}
+
+// Original core::intrinsics::simd declarations.
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_add<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
+
+// Original stdarch SSE arithmetic bodies.
+#[inline]
+#[target_feature(enable = "sse")]
+#[cfg_attr(test, assert_instr(addps))]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_add_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe { simd_add(a, b) }
+}
+
+#[inline]
+#[target_feature(enable = "sse")]
+#[cfg_attr(test, assert_instr(subps))]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_sub_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe { simd_sub(a, b) }
+}
+
+#[inline]
+#[target_feature(enable = "sse")]
+#[cfg_attr(test, assert_instr(mulps))]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe { simd_mul(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_arithmetic(a: __m128, b: __m128, c: __m128) -> __m128 {
+    unsafe { _mm_mul_ps(_mm_sub_ps(_mm_add_ps(a, b), c), b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_wrapped_arithmetic(a: Words, b: Words, c: Words) -> Words {
+    unsafe { simd_mul(simd_sub(simd_add(a, b), c), b) }
+}
+
+const CONSTANT_WORDS: Words = unsafe {
+    simd_sub(simd_add(Words([2147483647, 0, 5, 12]), Words([1, 0, 3, 1])), Words([0, 1, 3, 10]))
+};
+
+const CONSTANT_FLOATS: __m128 = unsafe {
+    _mm_mul_ps(__m128([1.5, 2.0, 0.25, 8.0]), __m128([2.0, 0.5, 8.0, 0.25]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_words() -> Words { CONSTANT_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_floats() -> __m128 { CONSTANT_FLOATS }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_wide_sums(out: *mut Wide, a: *const Wide, b: *const Wide) {
+    unsafe { *out = simd_add(*a, *b) }
+}
+
+impl<T: Copy, const N: usize> Clone for [T; N] {
+    fn clone(&self) -> Self { *self }
+}
+impl<T: Copy, const N: usize> Copy for [T; N] {}
+impl Clone for __m128 { fn clone(&self) -> Self { *self } }
+impl Copy for __m128 {}
+impl Clone for Words { fn clone(&self) -> Self { *self } }
+impl Copy for Words {}
+impl Clone for Wide { fn clone(&self) -> Self { *self } }
+impl Copy for Wide {}
+
+unsafe extern "C" {
+    fn rg_observe_arithmetic();
+}
+
+fn main() {
+    unsafe { rg_observe_arithmetic() }
+}

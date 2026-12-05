@@ -1,5 +1,5 @@
-//! Emit fixed-width integer lanes with the established scalar `LowIR` operations.
-use super::{Address, Lower, Plan, Refusal, Selected, SimdOperation, Type, TypeId, ir};
+//! Emit fixed-width lanes with the established scalar `LowIR` operations.
+use super::{Address, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type, TypeId, ir};
 use crate::lowir::vocabulary::{Binary, Convert, Predicate, Unary};
 
 pub(super) struct ScalarLanes {
@@ -10,14 +10,23 @@ pub(super) struct ScalarLanes {
 
 impl ScalarLanes {
     pub(super) fn plan(count: u64, bits: u16, result_bits: u16) -> Result<Plan, Refusal> {
+        Self::representation(count, integer_lane(bits)?, integer_lane(result_bits)?)
+    }
+
+    pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
+        let ty = match primitive {
+            Primitive::F32 => Type::F32,
+            Primitive::F64 => Type::F64,
+            _ => integer_lane(primitive.integer().ok_or(Refusal::Fenced)?.1)?,
+        };
+        Self::representation(count, ty, ty)
+    }
+
+    fn representation(count: u64, ty: Type, result: Type) -> Result<Plan, Refusal> {
         if count > 128 {
             return Err(Refusal::Fenced);
         }
-        Ok(Plan::Scalar(Self {
-            count,
-            ty: integer_lane(bits)?,
-            result: integer_lane(result_bits)?,
-        }))
+        Ok(Plan::Scalar(Self { count, ty, result }))
     }
 
     pub(super) fn with_byte_vector(
@@ -63,7 +72,12 @@ impl Lower<'_, '_, '_> {
         match operation {
             SimdOperation::Splat => self.scalar_splat(output, lanes, first),
             SimdOperation::ReduceAll => self.scalar_reduce(output, lanes, first),
-            SimdOperation::Eq | SimdOperation::And | SimdOperation::Or => {
+            SimdOperation::Eq
+            | SimdOperation::And
+            | SimdOperation::Or
+            | SimdOperation::Add
+            | SimdOperation::Sub
+            | SimdOperation::Mul => {
                 self.scalar_lane_pairs(operation, output, lanes, [first, second])
             }
             _ => Err("source SIMD operation has no scalar lane lowering"),
@@ -162,6 +176,9 @@ impl Lower<'_, '_, '_> {
                 }
                 SimdOperation::And => self.builder.binary(Binary::And, left, right)?,
                 SimdOperation::Or => self.builder.binary(Binary::Or, left, right)?,
+                SimdOperation::Add => self.builder.binary(Binary::Add, left, right)?,
+                SimdOperation::Sub => self.builder.binary(Binary::Sub, left, right)?,
+                SimdOperation::Mul => self.builder.binary(Binary::Mul, left, right)?,
                 _ => return Err("source SIMD lane pair has no scalar operation"),
             };
             let location = self.offset(destination, lane * lanes.result_stride())?;

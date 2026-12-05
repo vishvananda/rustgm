@@ -49,6 +49,11 @@ needs stays required through PA32–PA37 and PA45.
 | Row 28.5 | CTFE byte transport and symbolic fragments |
 | Row 28.6 | Actual source transmute/layout/needs_drop and related calls |
 
+The authenticated source `simd_add`, `simd_sub` and `simd_mul` declarations
+now execute with wrapping integer lanes and native `f32`/`f64` lanes.
+The PA42 [SIMD arithmetic fixture](../pa42/tests/spec/simd-arithmetic/arithmetic.rs)
+checks reached runtime calls and constant evaluation.
+
 ## Required implementation
 
 Memory and numeric intrinsics, atomics and volatile operations.

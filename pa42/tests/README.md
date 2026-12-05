@@ -21,6 +21,13 @@ grading suite. Their predeclared output, independent Rust observation, exact
 entry adaptation and remaining library-mode rejection are recorded in
 [source-simd-layout-checkpoint.md](../../docs/source-simd-layout-checkpoint.md).
 
+The draft [target-closure manifest](units/target-closure.json) checks
+elementwise SIMD add, subtract and multiply. The arithmetic fixture retains
+the original [core declarations](upstream/rust/simd_intrinsics.rs#L67) and
+[stdarch SSE bodies](upstream/rust/sse.rs#L30). The C observer checks wrapping
+integer lanes, floating-point results, constant values and 256-bit storage
+passed by address.
+
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,
 byte for byte, two accepted clients and two opponents.

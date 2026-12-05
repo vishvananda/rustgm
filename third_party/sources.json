@@ -1335,6 +1335,24 @@
       "adaptation": "none; selected functions or macros inserted byte for byte by asm-native/fp16-control.json",
       "oracle": "source-fragment",
       "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/stdarch/crates/core_arch/src/x86/sse.rs",
+      "destination": "pa42/tests/upstream/rust/sse.rs",
+      "sha256": "1fb5cd529eca1b2f1afc7c809357bd7d5be62b60555984fa2c31f53ad47842a8",
+      "adaptation": "none; selected declarations or functions appear byte for byte in the SIMD arithmetic fixture",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/core/src/intrinsics/simd/mod.rs",
+      "destination": "pa42/tests/upstream/rust/simd_intrinsics.rs",
+      "sha256": "07df38c7ccb6ddccbdf7c905869adc2d2a3af77a70c69e2b2e7cfdd3efff838b",
+      "adaptation": "none; selected declarations or functions appear byte for byte in the SIMD arithmetic fixture",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
     }
   ]
 }

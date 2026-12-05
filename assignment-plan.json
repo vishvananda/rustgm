@@ -800,6 +800,7 @@
       ],
       "scope": "All remaining PA42 forms: broader lanes/widths/registers/labels/symbols/clobbers/global/naked assembly and target/unwind contracts.",
       "requirements": [],
+      "manifest": "pa42/tests/units/target-closure.json",
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },
     {

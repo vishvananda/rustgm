@@ -71,6 +71,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
 - `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
   The native observer checks three 128-bit lane families through C, with a
   separate Rust-indirect call for four single-precision lanes.
+  The original std graph also evaluates the archived ordinary, packed,
+  explicitly aligned and generic scalar SIMD layout queries. The executable
+  agrees with pinned Rust on all 12 size and alignment observations.
 - `target-features` is released for Linux x86-64, with [40 course cases](pa42/tests/units/target-features.json).
   Its manifest checks declaration and call rules and includes a native SSE2
   call matched against pinned Rust.
@@ -123,6 +126,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   types are rejected. The native assembler reads line and block comments.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms and further operand and register forms.
+  The draft manifest checks the original stdarch packed float add, subtract
+  and multiply bodies, wrapping integer arithmetic, constant evaluation and
+  a 256-bit result passed by address. The locked backend's C ABI object
+  vocabulary has register classes through 128 bits. Wider C boundaries and
+  the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)

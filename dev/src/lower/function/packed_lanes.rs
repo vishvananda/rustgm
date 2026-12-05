@@ -61,6 +61,9 @@ const SHUFFLE_CONSTANT: &str = "3rd argument of `simd_shuffle` is required to be
 /// The named fence of each operation outside the 16-byte lowering.
 const fn fence(operation: SimdOperation) -> &'static str {
     match operation {
+        SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul => {
+            "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
+        }
         SimdOperation::Eq => "simd_eq scalar lowering covers up to 128 integer lanes",
         SimdOperation::Gt => "simd_gt lowering covers sixteen signed 8-bit lanes",
         SimdOperation::Lt => "simd_lt lowering covers sixteen signed 8-bit lanes",
@@ -183,6 +186,10 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
+            SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul => {
+                let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
+                ScalarLanes::arithmetic_plan(count, primitive)
+            }
             SimdOperation::Eq | SimdOperation::Gt | SimdOperation::Lt => {
                 let source = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
                 let result = self.simd_lanes(output)?.ok_or(NOT_VECTOR)?;
