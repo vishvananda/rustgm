@@ -1,7 +1,7 @@
 //! The initial assembly profile and its memory/register extension share
 //! one check order over a body's payload. Its texts
 //! are `support::initial_assembly`'s, which every reader shares as well.
-use super::{Instruction, Operand, Payload, Template};
+use super::{Instruction, Operand, OperandClass, Payload, Template};
 use crate::{
     body::ir::ValueId,
     support::initial_assembly::{
@@ -44,7 +44,7 @@ pub(crate) fn admit(
         let (Some(value), None) = (operand.input, operand.output) else {
             return Err(OUTPUT);
         };
-        input(operand.register, value)
+        input(operand.register()?, value)
     })
 }
 /// The extension retains integer/vector register inputs and ordered outputs,
@@ -58,7 +58,8 @@ pub(crate) fn flags(
     checked(data, instruction, Some(profile), |value| {
         if value.input.is_none()
             && value.output.is_none()
-            && !(profile == Profile::Native && value.discarded_output)
+            && !(profile == Profile::Native
+                && (value.discarded_output || matches!(value.class, OperandClass::StaticSymbol(_))))
         {
             return Err(OUTPUT);
         }
@@ -94,16 +95,20 @@ fn checked(
     }
     for operand in operands {
         check(operand)?;
+        if !matches!(operand.class, OperandClass::Register(_)) && profile == Some(Profile::Native) {
+            continue;
+        }
+        let register = operand.register()?;
         if !(profile.is_some()
             && matches!(
-                operand.register,
+                register,
                 Register::Explicit { xmm: false, .. }
                     | Register::Byte
                     | Register::Ymm
                     | Register::Zmm
                     | Register::Kreg
             ))
-            && let Some(form) = class(operand.register)
+            && let Some(form) = class(register)
         {
             return Err(form);
         }
@@ -122,9 +127,9 @@ fn checked(
             piece.modifier != 0
                 && !(profile.is_some()
                     && matches!(piece.modifier, b'e' | b'r')
-                    && operands
-                        .get(piece.operand as usize)
-                        .is_some_and(|operand| operand.register == Register::General))
+                    && operands.get(piece.operand as usize).is_some_and(|operand| {
+                        operand.class == OperandClass::Register(Register::General)
+                    }))
         }) {
             return Err(MODIFIER);
         }

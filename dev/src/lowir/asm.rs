@@ -32,7 +32,7 @@ pub const MXCSR_CONTROL: u8 = 16;
 const PROPERTIES: u8 = 127;
 const STATE: u8 = 63;
 
-/// The backend value bound to one register operand.
+/// The backend value bound to an assembly operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// A captured `ptr` bound to a general register other than rbx, rbp and rsp.
@@ -47,6 +47,10 @@ pub enum Kind {
     Vector,
     /// A wider vector whose `ptr` arguments address its actual payload bytes.
     WideVector(Wide),
+    /// The exact sign-extended or zero-extended bits of an integer constant.
+    Immediate,
+    /// A native symbol carried by a pointer argument.
+    Symbol,
 }
 /// The backend stores wider vectors as aligned objects, not scalar types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,18 +68,19 @@ impl Kind {
     }
     pub(super) const fn type_name(self) -> &'static str {
         match self {
-            Self::Pointer => "ptr",
+            Self::Pointer | Self::Symbol => "ptr",
             Self::Integer(ty) | Self::Mask(ty) => ty.name(),
             Self::Vector => "v128",
             Self::WideVector(Wide::Ymm) => "obj<32x32>",
             Self::WideVector(Wide::Zmm) => "obj<64x64>",
+            Self::Immediate => "i128",
         }
     }
     /// The input-storage flag: whether the argument is a pointer to the value.
     #[must_use]
     pub const fn stored(self) -> u8 {
         match self {
-            Self::Pointer | Self::Integer(_) | Self::Mask(_) => 0,
+            Self::Pointer | Self::Integer(_) | Self::Mask(_) | Self::Immediate | Self::Symbol => 0,
             Self::Vector | Self::WideVector(_) => 1,
         }
     }
@@ -94,6 +99,16 @@ impl Kind {
                 "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
             ],
             Self::Mask(_) => &["k1", "k2", "k3", "k4", "k5", "k6", "k7"],
+            Self::Immediate | Self::Symbol => &[],
+        }
+    }
+    /// The alternative's permitted operand location in the backend vocabulary.
+    #[must_use]
+    pub const fn locations(self) -> u8 {
+        match self {
+            Self::Immediate => 4,
+            Self::Symbol => 8,
+            _ => 1,
         }
     }
 }
@@ -224,7 +239,7 @@ pub(super) enum Piece {
     /// Literal assembly bytes in the shared text.
     Text(Range),
     /// The register bound to one operand, in its type's view.
-    Use { operand: u32, bits: u16 },
+    Use { operand: u32, bits: u16, format: u8 },
 }
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Template {
@@ -250,8 +265,8 @@ pub struct Assemblies {
 pub enum Part<'a> {
     /// Literal assembly text.
     Text(&'a str),
-    /// The register bound to one operand of the template.
-    Use { operand: u32, bits: u16 },
+    /// A bound operand and its width and formatting in the template.
+    Use { operand: u32, bits: u16, format: u8 },
 }
 /// One defined template, read in definition order by a serializer.
 #[derive(Clone, Copy)]
@@ -300,7 +315,15 @@ impl<'a> Reading<'a> {
             .iter()
             .map(|piece| match *piece {
                 Piece::Text(range) => self.assemblies.text(range).map(Part::Text),
-                Piece::Use { operand, bits } => Ok(Part::Use { operand, bits }),
+                Piece::Use {
+                    operand,
+                    bits,
+                    format,
+                } => Ok(Part::Use {
+                    operand,
+                    bits,
+                    format,
+                }),
             })
             .collect()
     }
@@ -372,9 +395,9 @@ impl<'a> Draft<'a> {
         } else {
             Output::None
         };
-        self.register_binding(kind, fixed, input, output, late)
+        self.bind(kind, fixed, input, output, late)
     }
-    pub(crate) fn register_binding(
+    pub(crate) fn bind(
         &mut self,
         kind: Kind,
         fixed: Option<Gpr>,
@@ -385,6 +408,9 @@ impl<'a> Draft<'a> {
         let writes = output != Output::None;
         if index(self.assemblies.pieces.len())? != self.pieces || (!input && !writes) {
             return Err("invalid LowIR assembly operand or order");
+        }
+        if matches!(kind, Kind::Immediate | Kind::Symbol) && (writes || fixed.is_some()) {
+            return Err("LowIR assembly constants and symbols require read-only inputs");
         }
         if matches!(kind, Kind::Integer(ty) if !matches!(ty, Type::I8 | Type::U8 | Type::I32 | Type::U32 | Type::I64))
             || matches!(kind, Kind::Mask(ty) if !matches!(ty, Type::I16 | Type::U16 | Type::I32 | Type::U32 | Type::I64))
@@ -456,15 +482,24 @@ impl<'a> Draft<'a> {
             return Err("LowIR assembly use names an undeclared operand");
         }
         index(self.assemblies.pieces.len() + 1)?;
-        let admitted = match self.assemblies.operands[(self.operands + operand) as usize].kind {
-            Kind::Mask(_) | Kind::Integer(Type::I8 | Type::U8) => bits == 0,
+        let kind = self.assemblies.operands[(self.operands + operand) as usize].kind;
+        let admitted = match kind {
+            Kind::Mask(_) | Kind::Integer(Type::I8 | Type::U8) | Kind::Immediate | Kind::Symbol => {
+                bits == 0
+            }
             Kind::Vector | Kind::WideVector(_) => matches!(bits, 0 | 128 | 256 | 512),
             Kind::Pointer | Kind::Integer(_) => matches!(bits, 0 | 32 | 64),
         };
         if !admitted {
             return Err("unsupported LowIR assembly operand view");
         }
-        self.assemblies.pieces.push(Piece::Use { operand, bits });
+        // Rust templates supply any AT&T immediate prefix themselves.
+        let format = u8::from(matches!(kind, Kind::Immediate | Kind::Symbol));
+        self.assemblies.pieces.push(Piece::Use {
+            operand,
+            bits,
+            format,
+        });
         Ok(())
     }
     /// # Errors

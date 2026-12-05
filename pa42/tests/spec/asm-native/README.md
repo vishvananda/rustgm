@@ -118,3 +118,14 @@ clobber, a literal brace in a raw template, and a Linux exit syscall.
 `scripts/check_pa42_asm_control.py` checks the LowIR register write and
 unreachable terminator, inspects the object, and compares the exit status
 against the same source built with pinned Rust.
+
+## Local constant and symbol operands
+
+`operand-control.json` records a signed constant returned by a const call,
+a const parameter substituted at its call site, an Intel-syntax load from a
+static, and an AT&T-syntax reference to a C function. The C observer compares
+the returned function address with the address resolved by the C linker.
+Run `scripts/check_pa42_asm_control.py --case operand-control` with the compiler
+and pinned Rust driver. The checks cover the integer immediate and both
+relocations. The backend emits a GOT load for the external function address
+in the relocatable object, with the original `leaq` retained in LowIR.

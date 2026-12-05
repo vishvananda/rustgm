@@ -1,6 +1,7 @@
 //! Owned assembly data follows its actual Body through templates and instances.
 use super::ir::{BodyOrigin, BodySite, Place, ValueId};
 use crate::{
+    resolve::model::DefId,
     syntax::{assembly::Register, ast::List},
     types::TypeId,
 };
@@ -19,13 +20,31 @@ pub struct Piece {
 }
 #[derive(Clone, Copy)]
 pub struct Operand {
-    pub(crate) register: Register,
+    pub(crate) class: OperandClass,
     pub input: Option<ValueId>,
     pub output: Option<Place>,
     /// A write whose result is discarded, distinct from a read-only input.
     pub discarded_output: bool,
     pub ty: Option<TypeId>,
     pub late: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OperandClass {
+    Register(Register),
+    Immediate,
+    FunctionSymbol,
+    StaticSymbol(DefId),
+}
+impl Operand {
+    pub(crate) fn register(self) -> Result<Register, &'static str> {
+        match self.class {
+            OperandClass::Register(register) => Ok(register),
+            OperandClass::Immediate => Err("assembly const operand is outside this source profile"),
+            OperandClass::FunctionSymbol | OperandClass::StaticSymbol(_) => {
+                Err("assembly sym operand is outside this source profile")
+            }
+        }
+    }
 }
 /// One invocation. Its site is interpreted only together with the payload's
 /// body origin, so local and imported bodies share one representation.
@@ -172,6 +191,13 @@ pub(crate) fn validate(body: &super::ir::Body) -> Result<(), &'static str> {
                 for operand in operands {
                     if operand.discarded_output && operand.output.is_some() {
                         return Err("assembly output is both stored and discarded");
+                    }
+                    if let OperandClass::StaticSymbol(definition) = operand.class
+                        && (operand.input.is_some()
+                            || operand.ty.is_none()
+                            || body.place_type(Place::Static(definition)) != operand.ty)
+                    {
+                        return Err("assembly static symbol differs from its retained declaration");
                     }
                     if let Some(id) = operand.input
                         && body

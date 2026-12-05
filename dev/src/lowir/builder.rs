@@ -202,6 +202,14 @@ impl Builder {
             operand: Operand::Literal(id),
         })
     }
+    pub(crate) fn integer_bits(&self, value: Value) -> Option<u128> {
+        if let Operand::Literal(id) = value.operand
+            && let Some(&Literal::Integer(bits)) = self.function.literals.get(id.0 as usize)
+        {
+            return Some(bits);
+        }
+        None
+    }
     /// A float constant with its exact bits. The text spells one quiet NaN,
     /// the positive one without a payload; any other NaN is read back from its
     /// integer bits, so that its sign and payload reach run time unchanged.
@@ -520,6 +528,7 @@ impl Builder {
                     | Type::I32
                     | Type::U32
                     | Type::I64
+                    | Type::I128
             )
         }) {
             return Err("LowIR assembly arguments require pointers or supported integers");

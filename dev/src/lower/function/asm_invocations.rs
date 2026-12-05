@@ -3,10 +3,11 @@
 //! memory effects remain explicit in each backend template.
 use super::{Address, Lower, Selected};
 use crate::{
-    body::assembly::{self, Piece, Template},
+    body::assembly::{self, OperandClass, Piece, Template},
     lower::context::Representation,
     lowir::{
         asm::{self as lowir, Draft, Gpr, Kind, Memory, Output, Wide},
+        program::{Operand, Value},
         vocabulary::{Convert, Type},
     },
     syntax::assembly::{self as syntax, Register},
@@ -48,7 +49,9 @@ impl Lower<'_, '_, '_> {
                 } else {
                     Output::None
                 };
-                bindings.push((kind, fixed, operand.input.is_some(), output, operand.late));
+                let input = operand.input.is_some()
+                    || matches!(operand.class, OperandClass::StaticSymbol(_));
+                bindings.push((kind, fixed, input, output, operand.late));
                 Ok(())
             },
         )?;
@@ -62,7 +65,7 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly operand range is invalid")?;
         let mut draft = self.context.output.assembly()?;
         for (kind, fixed, input, output, late) in bindings {
-            draft.register_binding(kind, fixed, input, output, late)?;
+            draft.bind(kind, fixed, input, output, late)?;
         }
         for (index, template) in templates.iter().enumerate() {
             if index != 0 {
@@ -118,16 +121,45 @@ impl Lower<'_, '_, '_> {
         ordinal: u32,
         operand: &assembly::Operand,
     ) -> Result<(Kind, Option<Gpr>), &'static str> {
-        let fixed = match operand.register {
+        let register = match operand.class {
+            OperandClass::Immediate => {
+                self.assembly_immediate(operand)?;
+                return Ok((Kind::Immediate, None));
+            }
+            OperandClass::FunctionSymbol => {
+                let id = operand
+                    .input
+                    .ok_or("assembly function symbol lost its item")?;
+                let Selected::Item(instance) = self.value(id)? else {
+                    return Err("assembly function symbol lost its selected identity");
+                };
+                let symbol = self.context.demand_reified(instance)?;
+                self.arguments.push(Value {
+                    ty: Type::Ptr,
+                    operand: Operand::Symbol(symbol),
+                });
+                return Ok((Kind::Symbol, None));
+            }
+            OperandClass::StaticSymbol(id) => {
+                let global = self.context.static_data(id)?;
+                self.arguments.push(Value {
+                    ty: Type::Ptr,
+                    operand: Operand::Global(global),
+                });
+                return Ok((Kind::Symbol, None));
+            }
+            OperandClass::Register(register) => register,
+        };
+        let fixed = match register {
             Register::Explicit {
                 base, xmm: false, ..
             } => Some(Gpr::from_base(base)?),
             _ => None,
         };
         let Some(ty) = operand.ty else {
-            return Ok((discarded_kind(operand.register)?, fixed));
+            return Ok((discarded_kind(register)?, fixed));
         };
-        let kind = self.assembly_kind(operand.register, ty, operand.output.is_some())?;
+        let kind = self.assembly_kind(register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
             let value = match kind {
                 Kind::Integer(_) => self.value(input)?.runtime()?,
@@ -139,7 +171,7 @@ impl Lower<'_, '_, '_> {
                         self.builder.convert(Convert::Zext, native, value)?
                     }
                 }
-                _ => self.assembly_input(operand.register, input)?,
+                _ => self.assembly_input(register, input)?,
             };
             self.arguments.push(value);
         }
@@ -160,6 +192,26 @@ impl Lower<'_, '_, '_> {
                 .insert((id, ordinal), pointer);
         }
         Ok((kind, fixed))
+    }
+    fn assembly_immediate(&mut self, operand: &assembly::Operand) -> Result<(), &'static str> {
+        let input = operand
+            .input
+            .ok_or("assembly const operand lost its input")?;
+        let ty = operand.ty.ok_or("assembly const operand lost its type")?;
+        let (signed, width) = self
+            .primitive(ty)?
+            .integer()
+            .ok_or("noninteger assembly constant")?;
+        let value = self.value(input)?.runtime()?;
+        let mut bits = self
+            .builder
+            .integer_bits(value)
+            .ok_or("assembly const was not evaluated")?;
+        if signed && width < 128 && bits & (1_u128 << (width - 1)) != 0 {
+            bits |= u128::MAX << width;
+        }
+        self.arguments.push(self.builder.integer(Type::I128, bits)?);
+        Ok(())
     }
     fn assembly_kind(
         &mut self,
@@ -340,10 +392,10 @@ fn text(
             b'r' => 64,
             _ => match operands
                 .get(piece.operand as usize)
-                .map(|operand| operand.register)
+                .map(|operand| operand.class)
             {
-                Some(Register::Ymm) => 256,
-                Some(Register::Zmm) => 512,
+                Some(OperandClass::Register(Register::Ymm)) => 256,
+                Some(OperandClass::Register(Register::Zmm)) => 512,
                 Some(_) => 0,
                 None => return Err("assembly placeholder names a stale operand"),
             },

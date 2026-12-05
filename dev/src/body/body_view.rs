@@ -163,10 +163,17 @@ fn assembly_contents(body: &Body, out: &mut impl Write) -> io::Result<()> {
             )?;
         }
         for (id, operand) in data.operands.iter().enumerate() {
+            write!(out, "  asm-operand {id}")?;
+            match operand.class {
+                super::assembly::OperandClass::Register(register) => {
+                    write!(out, " register={register:?}")?;
+                }
+                class => write!(out, " class={class:?}")?,
+            }
             writeln!(
                 out,
-                "  asm-operand {id} register={:?} input={:?} output={:?} type={:?} late={}",
-                operand.register, operand.input, operand.output, operand.ty, operand.late
+                " input={:?} output={:?} type={:?} late={}",
+                operand.input, operand.output, operand.ty, operand.late
             )?;
         }
         for (id, template) in data.templates.iter().enumerate() {

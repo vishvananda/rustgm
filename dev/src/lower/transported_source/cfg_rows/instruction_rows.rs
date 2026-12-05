@@ -34,14 +34,15 @@ pub(super) fn preflight(
                 if operand.discarded_output {
                     return Err(OUTPUT);
                 }
+                let register = operand.register()?;
                 let ty = operand.ty.ok_or("source assembly operand lost its type")?;
                 let integer = match facts.types.kind(ty) {
                     Some(Kind::Primitive(primitive)) => {
-                        assembly::profile::register_integer_bytes(operand.register, primitive)
+                        assembly::profile::register_integer_bytes(register, primitive)
                     }
                     _ => None,
                 };
-                match operand.register {
+                match register {
                     Register::General | Register::Byte if integer.is_some() => Ok(()),
                     Register::Explicit { base, bytes, xmm } => {
                         crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
@@ -52,10 +53,10 @@ pub(super) fn preflight(
                         }
                     }
                     Register::Xmm | Register::Ymm | Register::Zmm => {
-                        input_type(facts, operand.register, ty)
+                        input_type(facts, register, ty)
                     }
                     _ if operand.output.is_some() => Err(OUTPUT),
-                    _ => input_type(facts, operand.register, ty),
+                    _ => input_type(facts, register, ty),
                 }
             })?;
         } else {
@@ -201,7 +202,7 @@ fn operand_row(
     context: Context,
     operand: &assembly::Operand,
 ) -> Result<s::AssemblyOperand, &'static str> {
-    let class = match operand.register {
+    let class = match operand.register()? {
         Register::General => s::AssemblyClass::General,
         Register::Byte => s::AssemblyClass::Byte,
         Register::Xmm => s::AssemblyClass::Vector,

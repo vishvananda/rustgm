@@ -1659,7 +1659,7 @@ impl<'a> Builder<'a> {
                             self.scratch.work.push(Work::Enter(start));
                         }
                     }
-                    Kind::InlineAssembly(args) => self.assembly_children(args),
+                    Kind::InlineAssembly(args) => self.assembly_children(args)?,
                     Kind::LibraryValue { value, .. } => {
                         self.scratch.work.extend(value.map(Work::Enter));
                     }

@@ -1,5 +1,5 @@
 //! Assembly operands share ordinary inference, place checks and the current unsafe context.
-use super::{Checker, Error, Kind, NodeId, TermId, Type, TypeId};
+use super::{Checker, DefKind, Error, Kind, NodeId, Target, TermId, Type, TypeId};
 use crate::{
     sema::target_features::FeatureSet,
     syntax::assembly::{self, Direction, Register},
@@ -93,7 +93,10 @@ impl Checker<'_> {
                 ));
             }
             if matches!(direction, Direction::Const | Direction::Sym) {
-                return Err(self.error(arg,"assembly const and sym operands require their retained constant and relocation contract"));
+                let operand = input.ok_or_else(|| self.error(arg, "missing assembly operand"))?;
+                self.assembly_nonregister(operand, direction)?;
+                classes.push(None);
+                continue;
             }
             let register =
                 register.ok_or_else(|| self.error(arg, "assembly operand has no register"))?;
@@ -148,9 +151,38 @@ impl Checker<'_> {
             for operand in [input, output].into_iter().flatten() {
                 self.assembly_type(operand, class, available)?;
             }
-            classes.push(class);
+            classes.push(Some(class));
         }
         self.assembly_modifiers(args, &classes)
+    }
+    fn assembly_nonregister(&self, operand: NodeId, direction: Direction) -> Result<(), Error> {
+        let ty = self.facts.types.kind(self.ty(operand)?);
+        if direction == Direction::Const {
+            if matches!(ty, Some(Type::Primitive(p)) if p.integer().is_some()) {
+                return Ok(());
+            }
+            return Err(self.error(operand, "assembly const operand must have an integer type"));
+        }
+        if matches!(
+            self.kind(operand),
+            Kind::Name(..) | Kind::Path { .. } | Kind::Qualified { .. }
+        ) {
+            if matches!(ty, Some(Type::FunctionItem { .. })) {
+                return Ok(());
+            }
+            if let Some(Target::Definition(id)) = self
+                .facts
+                .node(self.key(operand))
+                .and_then(|fact| fact.reference)
+                && self.report.resolution.definitions[id.0 as usize].kind == DefKind::Static
+            {
+                return Ok(());
+            }
+        }
+        Err(self.error(
+            operand,
+            "assembly sym operand must name a function or static",
+        ))
     }
     pub(super) fn assembly_features(&mut self, node: NodeId) -> Result<FeatureSet, Error> {
         let key = self.key(node);
@@ -163,7 +195,7 @@ impl Checker<'_> {
     fn assembly_modifiers(
         &self,
         args: crate::syntax::ast::List,
-        classes: &[Register],
+        classes: &[Option<Register>],
     ) -> Result<(), Error> {
         let unit = self.report.package.unit(self.state.file);
         for &template in unit.configured.ast.list(args) {
@@ -182,16 +214,18 @@ impl Checker<'_> {
                     .get(operand as usize)
                     .ok_or_else(|| self.error(template, "assembly placeholder lost its operand"))?;
                 if modifier != 0 {
-                    let valid = match class {
-                        Register::General | Register::Explicit { xmm: false, .. } => {
+                    let valid = match *class {
+                        Some(Register::General | Register::Explicit { xmm: false, .. }) => {
                             b"lxer".contains(&modifier)
                         }
-                        Register::Abcd => b"lhxer".contains(&modifier),
-                        Register::Byte | Register::Kreg => false,
-                        Register::Xmm
-                        | Register::Ymm
-                        | Register::Zmm
-                        | Register::Explicit { xmm: true, .. } => b"xyz".contains(&modifier),
+                        Some(Register::Abcd) => b"lhxer".contains(&modifier),
+                        Some(Register::Byte | Register::Kreg) | None => false,
+                        Some(
+                            Register::Xmm
+                            | Register::Ymm
+                            | Register::Zmm
+                            | Register::Explicit { xmm: true, .. },
+                        ) => b"xyz".contains(&modifier),
                     };
                     if !valid {
                         return Err(self.error(

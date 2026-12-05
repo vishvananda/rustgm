@@ -1,0 +1,21 @@
+{
+  "inputs": ["native.rs", "operand-control.rs", "operand-observe.c"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "status": 0,
+  "stdout": "39 40 1\n",
+  "observer": true,
+  "required_lowir": [
+    "operand i128",
+    "alternative 4 0 -1",
+    "alternative 8 0 -1",
+    "text \"leaq \"",
+    "@rg_asm_static",
+    "@rg_asm_target"
+  ],
+  "required_instructions": ["\\badd\\b[^\\n]*0xfffffffd", "\\bmov\\b[^\\n]*\\brip\\b"],
+  "required_relocations": {
+    "rg_asm_static": "R_X86_64_PC32",
+    "rg_asm_target": "R_X86_64_REX_GOTPCRELX"
+  }
+}

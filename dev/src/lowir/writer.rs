@@ -209,10 +209,11 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
             let output = binding.output.map_or(-1, i64::from);
             writeln!(
                 out,
-                "  operand {} {input} {output} {} {} 0 {{\n    alternative 1 {} -1 {{",
+                "  operand {} {input} {output} {} {} 0 {{\n    alternative {} {} -1 {{",
                 kind.type_name(),
                 binding.flags(),
                 binding.input_storage(),
+                kind.locations(),
                 u8::from(binding.early_write())
             )?;
             for register in binding.registers() {
@@ -227,7 +228,11 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
                     quoted(assemblies.text(range).map_err(io::Error::other)?, out)?;
                     writeln!(out)?;
                 }
-                Piece::Use { operand, bits } => writeln!(out, "  use {operand} 0 {bits} 0")?,
+                Piece::Use {
+                    operand,
+                    bits,
+                    format,
+                } => writeln!(out, "  use {operand} {format} {bits} 0")?,
             }
         }
         writeln!(out, "}}")?;

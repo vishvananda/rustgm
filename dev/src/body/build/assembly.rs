@@ -1,7 +1,9 @@
 //! A real asm effect retains inputs and ordered output stores without native substitution.
-use super::{Builder, Error, Kind, List, NodeId, Rvalue, ValueId, ValueList, Work};
+use super::{
+    Builder, DefId, DefKind, Error, Kind, List, NodeId, Rvalue, Target, ValueId, ValueList, Work,
+};
 use crate::{
-    body::assembly::{Instruction, Operand, Payload, Piece, Template},
+    body::assembly::{Instruction, Operand, OperandClass, Payload, Piece, Template},
     syntax::assembly::{self, Direction},
     types::TypeId,
 };
@@ -18,10 +20,15 @@ impl Builder<'_> {
         Ok(())
     }
 
-    pub(super) fn assembly_children(&mut self, args: List) {
+    pub(super) fn assembly_children(&mut self, args: List) -> Result<(), Error> {
         let unit = self.report.package.unit(self.source.file);
         for &arg in unit.configured.ast.list(args).iter().rev() {
-            if let Kind::AssemblyOperand { input, output, .. } = unit.configured.ast.node(arg).kind
+            if let Kind::AssemblyOperand {
+                input,
+                output,
+                direction,
+                ..
+            } = unit.configured.ast.node(arg).kind
             {
                 if input.is_some() && input == output {
                     if let Some(place) = input {
@@ -32,12 +39,25 @@ impl Builder<'_> {
                     if let Some(output) = output {
                         self.scratch.work.push(Work::Place(output));
                     }
-                    if let Some(input) = input {
+                    if let Some(input) = input
+                        && (direction != Direction::Sym || self.assembly_static(input)?.is_none())
+                    {
                         self.scratch.work.push(Work::Enter(input));
                     }
                 }
             }
         }
+        Ok(())
+    }
+    fn assembly_static(&self, node: NodeId) -> Result<Option<DefId>, Error> {
+        Ok(match self.fact(node)?.reference {
+            Some(Target::Definition(id))
+                if self.report.resolution.definitions[id.0 as usize].kind == DefKind::Static =>
+            {
+                Some(id)
+            }
+            _ => None,
+        })
     }
     pub(super) fn assembly_value(&mut self, node: NodeId, args: List) -> Result<ValueId, Error> {
         if self.body.const_context {
@@ -181,7 +201,6 @@ impl Builder<'_> {
             } else {
                 None
             };
-            let input_value = input.map(|input| self.value(input)).transpose()?;
             let ty = if let Some(input) = input {
                 Some(self.ty(input)?)
             } else if let Some(output) = output {
@@ -189,17 +208,31 @@ impl Builder<'_> {
             } else {
                 None
             };
-            let register = register.ok_or_else(|| {
-                self.error(
-                    node,
-                    "assembly constant and symbolic operands have no retained runtime contract",
-                )
-            })?;
-            let register = unit
-                .assembly_register(register)
-                .map_err(|e| self.error(node, e.message))?;
+            let class = match direction {
+                Direction::Const => OperandClass::Immediate,
+                Direction::Sym => {
+                    let input = input.ok_or_else(|| self.error(arg, "missing assembly symbol"))?;
+                    self.assembly_static(input)?
+                        .map_or(OperandClass::FunctionSymbol, OperandClass::StaticSymbol)
+                }
+                _ => {
+                    let register = register.ok_or_else(|| {
+                        self.error(node, "assembly operand has no retained register")
+                    })?;
+                    OperandClass::Register(
+                        unit.assembly_register(register)
+                            .map_err(|e| self.error(node, e.message))?,
+                    )
+                }
+            };
+            let input_value = if let OperandClass::StaticSymbol(id) = class {
+                self.static_place(arg, id)?;
+                None
+            } else {
+                input.map(|input| self.value(input)).transpose()?
+            };
             collected.push(Operand {
-                register,
+                class,
                 input: input_value,
                 output: out,
                 discarded_output: output.is_none()

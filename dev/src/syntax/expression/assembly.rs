@@ -121,7 +121,7 @@ impl Parser<'_, '_> {
                     output = Some(self.expr(0, NORMAL)?);
                 }
             } else {
-                input = Some(self.expr(0, NORMAL)?);
+                input = Some(self.assembly_input(direction, next.start)?);
                 if matches!(direction, Direction::InOut | Direction::InLateOut) {
                     if self.eat(P::FatArrow)? {
                         if !self.eat_word(super::Word::Underscore)? {
@@ -156,6 +156,22 @@ impl Parser<'_, '_> {
             )?
         };
         Ok(argument)
+    }
+
+    fn assembly_input(&mut self, direction: Direction, start: u32) -> Result<NodeId, LexError> {
+        let value = self.expr(0, NORMAL)?;
+        if direction != Direction::Const {
+            return Ok(value);
+        }
+        // An assembly const operand is evaluated as its own anonymous body.
+        self.node(
+            start,
+            Kind::Block {
+                flavor: super::BlockFlavor::Const,
+                statements: super::List { start: 0, end: 0 },
+                tail: Some(value),
+            },
+        )
     }
 
     fn assembly_register(&mut self) -> Result<NodeId, LexError> {

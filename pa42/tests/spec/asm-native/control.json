@@ -4,6 +4,7 @@
   "source_prefix_marker": "#[repr(simd)]",
   "status": 39,
   "stdout": "",
+  "noreturn": true,
   "required_lowir": [
     "operand i64 -1 -1 2 0 0 {",
     "text \"nop # {raw}\"",

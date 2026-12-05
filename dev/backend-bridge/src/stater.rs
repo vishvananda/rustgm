@@ -10,11 +10,11 @@ use crate::{
     Failure, Forms, ffi, instructions,
     literals::{self, Context},
     records::{
-        ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_VECTOR, ASM_LOCATION_REGISTER,
-        ASM_MEMORY_NONE, ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT,
-        AsmAlternative, AsmGroup, AsmOperand, AsmPiece, AsmRegister, BINDING_INTERNAL,
-        BINDING_WEAK, Boundary, CLASS_MEMORY, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO,
-        DataItem, EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING,
+        ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_VECTOR, ASM_MEMORY_NONE,
+        ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT, AsmAlternative,
+        AsmGroup, AsmOperand, AsmPiece, AsmRegister, BINDING_INTERNAL, BINDING_WEAK, Boundary,
+        CLASS_MEMORY, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO, DataItem,
+        EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING,
         KEY_LINKAGE, KEY_ROLE, LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN,
         ROLE_EH_PERSONALITY, ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL,
         TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR,
@@ -352,17 +352,18 @@ impl<'p> Stater<'p> {
                     matching: NO_ID,
                     group_count: u16::try_from(groups.len() - first_group as usize)
                         .map_err(|_| Failure::from("too many LowIR assembly registers"))?,
-                    locations: ASM_LOCATION_REGISTER,
+                    locations: kind.locations(),
                     early_write: u8::from(binding.early_write()),
                     ..AsmAlternative::default()
                 });
                 operands.push(AsmOperand {
                     ty: match kind {
-                        Kind::Pointer => TYPE_PTR,
+                        Kind::Pointer | Kind::Symbol => TYPE_PTR,
                         Kind::Vector => TYPE_V128,
                         Kind::WideVector(Wide::Ymm) => object(32, 5),
                         Kind::WideVector(Wide::Zmm) => object(64, 6),
                         Kind::Integer(ty) | Kind::Mask(ty) => scalar(ty),
+                        Kind::Immediate => TYPE_I128,
                     },
                     input: binding.input.unwrap_or(NO_ID),
                     output: binding.output.unwrap_or(NO_ID),
@@ -390,8 +391,13 @@ impl<'p> Stater<'p> {
                             ..AsmPiece::default()
                         }
                     }
-                    Part::Use { operand, bits } => AsmPiece {
+                    Part::Use {
+                        operand,
+                        bits,
+                        format,
+                    } => AsmPiece {
                         kind: ASM_PIECE_OPERAND,
+                        format,
                         operand,
                         bits,
                         ..AsmPiece::default()

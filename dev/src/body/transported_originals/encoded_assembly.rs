@@ -4,7 +4,7 @@
 use super::ImportedOriginals;
 use crate::{
     body::{
-        assembly::{Instruction, Operand, Payload, Piece, Template},
+        assembly::{Instruction, Operand, OperandClass, Payload, Piece, Template},
         ir::{Body, Rvalue, ValueId, ValueList},
     },
     sema::{
@@ -130,7 +130,7 @@ fn operand(
     steps: &mut usize,
 ) -> Result<Operand, &'static str> {
     Ok(Operand {
-        register: match row.class {
+        class: OperandClass::Register(match row.class {
             s::AssemblyClass::General => Register::General,
             s::AssemblyClass::Vector => Register::Xmm,
             s::AssemblyClass::Ymm => Register::Ymm,
@@ -141,7 +141,7 @@ fn operand(
             s::AssemblyClass::Explicit { base, bytes, xmm } => {
                 Register::Explicit { base, bytes, xmm }
             }
-        },
+        }),
         input: row.input.map(ValueId),
         output: row
             .output
@@ -232,7 +232,7 @@ pub(super) fn validate(
     }
     for (actual, row) in data.operands.iter().zip(&rows.operands) {
         let expected = operand(view, row, steps)?;
-        if actual.register != expected.register
+        if actual.class != expected.class
             || actual.input != expected.input
             || actual.output != expected.output
             || actual.discarded_output != expected.discarded_output
@@ -260,7 +260,7 @@ pub(super) fn check(
     work.charge(data.operands.len())?;
     let mut available = None;
     for operand in &data.operands {
-        let register = operand.register;
+        let register = operand.register()?;
         if !matches!(
             register,
             Register::Xmm | Register::Ymm | Register::Zmm | Register::Kreg

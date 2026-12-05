@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify raw templates, discarded writes and nonreturning PA42 effects."""
+"""Qualify PA42 assembly effects, constants and relocations."""
 import argparse
 import json
 from pathlib import Path
@@ -18,9 +18,10 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--case", choices=("control", "operand-control"), default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
-    contract = json.loads((SPEC / "control.json").read_text())
+    contract = json.loads((SPEC / (args.case + ".json")).read_text())
     prefix, body, entry = contract["inputs"]
     source = check.folder / "control.rs"
     source.write_bytes(source_prefix(SPEC / prefix, contract["source_prefix_marker"])
@@ -31,7 +32,7 @@ def main():
                         "--emit=obj", "-o", oracle, source],
               timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
     independent = check.folder / "pinned"
-    check.run("rustc-link", ["cc", "-o", independent, SPEC / entry, oracle], timeout=15)
+    check.run("rustc-link", ["cc", "-DORACLE_MAIN", "-o", independent, SPEC / entry, oracle], timeout=15)
     lowir = check.folder / "control.lowir"
     check.run("rustgm", [check.app, *RUSTGM, "--source-core", "control@asm_native",
                          "--crate-name", "control", "--crate-disambiguator", "asm_native",
@@ -39,20 +40,32 @@ def main():
     text = lowir.read_text()
     if any(part not in text for part in contract["required_lowir"]):
         raise ValueError("the native assembly control lost a retained LowIR effect")
-    syscall = re.search(r'^assembly (@asm\d+) intel readwrite 33[^\n]*\{\n'
-                        r'(?:(?!^assembly ).)*^  text "syscall"\n\}',
-                        text, re.MULTILINE | re.DOTALL)
-    if not syscall or not re.search(rf"^    asm {syscall[1]}\([^\n]*\)\n    unreachable$",
-                                   text, re.MULTILINE):
-        raise ValueError("the native syscall lost its unreachable terminator")
+    if contract.get("noreturn"):
+        syscall = re.search(r'^assembly (@asm\d+) intel readwrite 33[^\n]*\{\n'
+                            r'(?:(?!^assembly ).)*^  text "syscall"\n\}',
+                            text, re.MULTILINE | re.DOTALL)
+        if not syscall or not re.search(rf"^    asm {syscall[1]}\([^\n]*\)\n    unreachable$",
+                                       text, re.MULTILINE):
+            raise ValueError("the native syscall lost its unreachable terminator")
     candidate = check.folder / "observe"
-    backend.build_objects([lowir], candidate)
-    check_instructions(check, candidate.with_suffix(".unit-0.o"), contract["required_instructions"])
+    objects = []
+    if contract.get("observer"):
+        observer = check.folder / "observer.o"
+        check.run("observer", ["cc", "-c", SPEC / entry, "-o", observer], timeout=15)
+        objects.append(observer)
+    backend.build_objects([lowir], candidate, native_objects=objects)
+    obj = candidate.with_suffix(".unit-0.o")
+    check_instructions(check, obj, contract["required_instructions"])
+    if relocations := contract.get("required_relocations"):
+        table = check.run("relocations", ["objdump", "-r", obj], timeout=15).stdout.decode()
+        for name, kind in relocations.items():
+            if not re.search(rf"\b{re.escape(kind)}\s+{re.escape(name)}\b", table):
+                raise ValueError(f"object lost the {kind} relocation to {name}")
     for name, executable in [("rustc-execute", independent), ("rustgm-execute", candidate)]:
         run = check.run(name, [executable], contract["status"], timeout=15)
         if run.stdout != contract["stdout"].encode() or run.stderr:
             raise ValueError(f"{name} wrote {run.stdout!r} and {run.stderr!r}")
-    print(f"PASS: raw, discarded and nonreturning assembly match exit {contract['status']}")
+    print(f"PASS: {args.case} matches pinned Rust")
 
 
 if __name__ == "__main__":
