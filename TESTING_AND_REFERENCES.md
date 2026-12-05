@@ -638,6 +638,14 @@ explicitly allowed for this decoding stage; inference and contextual lints are
 later assignments. Stream fragments and upstream programs are classified in the
 manifest rather than silently treated as runnable value expressions.
 
+Cases that exercise capped compilation declare `cap_lints` as `allow`.
+Set `rustc.default_lints` to `true` when the independent check needs the live
+lint policy. A case can declare `diagnostic_contains` and `diagnostic_excludes`
+for RustGM, for rustc, or for both. The rustc check reads messages and labels
+from JSON diagnostics and ignores source excerpts. Executable cases can
+declare `native.stdout` as exact UTF-8 text, including any trailing newline.
+The default expected stdout is empty.
+
 rustc's half of an independent check depends only on the pinned host tools, the
 checker scripts that frame its command and the case's metadata and declared
 bytes. `check_syntax.py` and `check_native.py` record each verdict that passed

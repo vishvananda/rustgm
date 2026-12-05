@@ -4,6 +4,7 @@ use crate::lex::{
     keyword,
     token::{Kind, LexError, Punctuation},
 };
+pub(crate) mod diagnostic;
 
 /// Opaque paths already established identifier validity. Keep that evidence
 /// local to attribute construction, without assigning them a new edition.

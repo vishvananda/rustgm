@@ -81,6 +81,12 @@ PA40_NATIVE = $(PYTHON) scripts/storage.py run --prune-under obj/pa40-unwind -- 
 test-pa40: all
 	$(GUARDED) $(PYTHON) scripts/course.py pa40 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)
+.PHONY: test-pa41 test-hosted-pa41
+test-pa41: all test-hosted-pa41
+	$(GUARDED) $(PYTHON) scripts/course.py pa41 --app "$(RUSTGM_TEST_APP)"
+test-hosted-pa41: all
+	$(PYTHON) scripts/storage.py run --prune-under obj/pa41-hosted-editions -- \
+		$(PYTHON) scripts/check_pa41_editions.py --app "$(RUSTGM_TEST_APP)"
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all

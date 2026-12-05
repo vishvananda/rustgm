@@ -1,2 +1,3 @@
 ERROR: file 0: 230: no macro rule matches this invocation
+note: custom mismatch
   in macro m at file 0: 227; defined at file 0: 183

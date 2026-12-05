@@ -567,6 +567,17 @@ impl super::package::Package {
             "diagnostic directive client identity changed",
         )
     }
+    pub(in crate::resolve) fn requested_unmatched_diagnostic(
+        &self,
+        file: crate::support::source::FileId,
+    ) -> Result<bool, super::package::Error> {
+        if self.source_core().is_some() {
+            self.requested_own_root(file, policy::Feature::DiagnosticUnmatched)
+        } else {
+            self.requested_diagnostic_directive(true)
+                .map_err(|message| super::package::Error::at(file, 0, message))
+        }
+    }
     /// Whether the crate enables `#[diagnostic::on_move]` directives.
     pub(crate) fn requested_move_directive(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(

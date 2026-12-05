@@ -15,6 +15,7 @@ use crate::{
     },
 };
 pub const NO_TRACE: u32 = u32::MAX;
+pub(crate) const UNMATCHED_RULES: &str = "no macro rule matches this invocation";
 #[derive(Clone, Copy, Debug)]
 pub enum Event {
     Action(Action),
@@ -144,7 +145,7 @@ impl Compiled {
         }
         Err(error(
             input.tokens.first().map_or(0, |t| t.start),
-            "no macro rule matches this invocation",
+            UNMATCHED_RULES,
         ))
     }
 }

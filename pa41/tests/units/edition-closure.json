@@ -253,6 +253,12 @@
       },
       "warnings": [
         "bare_trait_objects"
+      ],
+      "auxiliary": [
+        "tests/spec/edition-tokens/hosted/app.rs",
+        "tests/spec/edition-tokens/hosted/legacy.rs",
+        "tests/spec/edition-tokens/hosted/modern.rs",
+        "tests/spec/edition-tokens/hosted/observers.rs"
       ]
     },
     {
@@ -8814,6 +8820,97 @@
         "crate_name": "probe",
         "disambiguator": "pa41"
       }
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/macro-custom-mismatch.rs",
+      "source_sha256": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_contains": [
+          "wrong input for read",
+          "required named input",
+          "use the {name} form",
+          "the second note"
+        ]
+      },
+      "diagnostic_contains": [
+        "wrong input for read",
+        "required named input",
+        "use the {name} form",
+        "the second note"
+      ]
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs",
+      "source_sha256": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_contains": [
+          "wrong input for read",
+          "required named input",
+          "use the {name} form",
+          "the second note"
+        ]
+      },
+      "diagnostic_contains": [
+        "wrong input for read",
+        "required named input",
+        "use the {name} form",
+        "the second note"
+      ],
+      "cap_lints": "allow"
+    },
+    {
+      "path": "tests/spec/diagnostic-directives/macro-custom-mismatch-inactive.rs",
+      "source_sha256": "390771b0061cff2973af4b168b74c1654c89646b414d4e3bf80c785f12586a73",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true,
+        "diagnostic_excludes": [
+          "inactive custom text"
+        ]
+      },
+      "diagnostic_excludes": [
+        "inactive custom text"
+      ]
     }
   ],
   "additional_modes": [

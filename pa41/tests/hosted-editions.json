@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "panic_strategy": "abort",
+  "sources": {
+    "spec/edition-tokens/hosted/app.rs": "9ec162fa665d78ffbd5e314f29f754f2dd907e299d930215b9ab4f0aab9268ef",
+    "spec/edition-tokens/hosted/legacy.rs": "9e3f84fddc5bb795efdb0838c7a3b0fe7aa401c492a20b85ab442e4a64c83b86",
+    "spec/edition-tokens/hosted/modern.rs": "83157af49c58612a7dadc290b45700ce8e74b93607bb97bf02383424e95efc86",
+    "spec/edition-tokens/hosted/observers.rs": "b2a0a799b7a452751414bb718fd11f440f3b4722066f8cc30123371afdb1170b"
+  },
+  "guests": [
+    {
+      "name": "legacy15",
+      "edition": "2015",
+      "source": "spec/edition-tokens/hosted/legacy.rs"
+    },
+    {
+      "name": "legacy18",
+      "edition": "2018",
+      "source": "spec/edition-tokens/hosted/legacy.rs"
+    },
+    {
+      "name": "modern21",
+      "edition": "2021",
+      "source": "spec/edition-tokens/hosted/modern.rs"
+    },
+    {
+      "name": "modern24",
+      "edition": "2024",
+      "source": "spec/edition-tokens/hosted/modern.rs"
+    },
+    {
+      "name": "app",
+      "edition": "2024",
+      "source": "spec/edition-tokens/hosted/app.rs"
+    }
+  ],
+  "stdout": "7 7 12 12 24 24 42 18 24\n12 12 1 1 / 21 12\n"
+}

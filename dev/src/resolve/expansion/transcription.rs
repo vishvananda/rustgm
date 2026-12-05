@@ -27,21 +27,6 @@ impl<S: Sources> Engine<'_, S> {
         context: ExpansionId,
         input: &Input,
     ) -> Result<Transcribed, Error> {
-        let offset = self
-            .loader
-            .package
-            .unit(file)
-            .configured
-            .ast
-            .node(call)
-            .span
-            .start;
-        self.require_invocable(
-            definition,
-            crate::expand::builtin::BuiltinKind::Bang,
-            file,
-            offset,
-        )?;
         let call_site =
             crate::resolve::unit::contexts::callee(&self.loader.package.units, file, call)?;
         let package = &mut self.loader.package;
@@ -70,16 +55,21 @@ impl<S: Sources> Engine<'_, S> {
         let inputs = WithEditions::new(&view, |token| {
             editions::token(file, token, |id| units.get(id.0 as usize))
         });
-        let mut matched = compiled
-            .invoke_with_inputs(
-                definition_source,
-                source,
-                input,
-                &mut package.names,
-                &mut self.workspace,
-                &inputs,
-            )
-            .map_err(|e| Error::at(file, e.offset, e.message))?;
+        let mut matched = match compiled.invoke_with_inputs(
+            definition_source,
+            source,
+            input,
+            &mut package.names,
+            &mut self.workspace,
+            &inputs,
+        ) {
+            Ok(matched) => matched,
+            Err(error) => {
+                return Err(super::unmatched_arguments::diagnostic(
+                    package, entry, file, error,
+                ));
+            }
+        };
         let transcription = transcribe::transcribe_with_inputs(
             &compiled.definition,
             &matched,

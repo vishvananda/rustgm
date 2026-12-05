@@ -7,7 +7,7 @@ use crate::{
     literal::{self, Value},
     syntax::{
         ast::Kind,
-        attribute::Input,
+        attribute::{Input, diagnostic},
         item::ItemKind,
         token_tree::{Delimiter, TreeKind, TreeRange},
     },
@@ -23,12 +23,7 @@ pub(super) struct Parser<'a, 'b> {
     pub parameters: Vec<(DefId, usize)>,
     issue: u32,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum OptionKind {
-    Message,
-    Label,
-    Note,
-}
+pub(super) use diagnostic::OptionKind;
 impl<'a, 'b> Parser<'a, 'b> {
     pub(super) fn new(
         report: &'a Report,
@@ -158,20 +153,10 @@ impl<'a, 'b> Parser<'a, 'b> {
         &mut self,
         range: TreeRange,
     ) -> Result<Option<(OptionKind, String)>, Error> {
-        let kind = match self.forest.name(self.source, range.start) {
-            Some("message") => OptionKind::Message,
-            Some("label") => OptionKind::Label,
-            Some("note") => OptionKind::Note,
-            _ => return Ok(None),
-        };
-        if range.end != range.start + 3
-            || !self
-                .forest
-                .punctuation(range.start + 1, crate::lex::token::Punctuation::Equal)
-        {
+        let Some((kind, value)) = diagnostic::option(self.forest, self.source, range) else {
             return Ok(None);
-        }
-        Ok(self.literal(range.start + 2)?.map(|value| (kind, value)))
+        };
+        Ok(self.literal(value)?.map(|value| (kind, value)))
     }
     fn condition(&mut self, range: TreeRange) -> Result<Condition, Error> {
         let Some(name) = self.forest.name(self.source, range.start) else {

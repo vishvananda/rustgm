@@ -50,6 +50,7 @@ mod eager;
 mod legacy_patterns;
 pub(crate) mod metavalues;
 pub(crate) mod removed_functions;
+mod unmatched_arguments;
 use application_kind::CallGrammar;
 #[path = "expansion/placeholder_bindings.rs"]
 mod argument_bindings;

@@ -459,7 +459,7 @@
     "dev/src/expand/macros/compile.rs": "96d7bd0645abbebf20079a7c2738afe9700b3919aa55320e947cc602528571b4",
     "dev/src/expand/macros/follow.rs": "995bbed1529e13b8160e6036f59d5c9724211ecdb571184f8ffe987ce1f97299",
     "dev/src/expand/macros/input.rs": "079f430d1cac0976f735691d895c4c8f718602e7d4092f6e311636194317d8a7",
-    "dev/src/expand/macros/matcher.rs": "40bed5a846f77ae813ea0913317297b781c060fcd810434f4c8cff9c2e126652",
+    "dev/src/expand/macros/matcher.rs": "d6867afa18a75753e335eb87eddaf20eb944cd9c5f77b1e96e90df4ff718d20a",
     "dev/src/expand/macros/mod.rs": "018a9a9a92bcacf90276a734ddf3ae5448c5b9bf30cd87dfab4a0393c6fc7f4b",
     "dev/src/expand/macros/model.rs": "863ab04a06722d228aefa49c4752d0c1715f2b19cb1873e855a044035804c4a2",
     "dev/src/expand/macros/nfa.rs": "eaaf5c314d8f66f47b4f72fca993ff4935a94098467fde7553eb332055526519",
@@ -732,7 +732,7 @@
     "dev/src/resolve/bindings/root_options.rs": "d1cac875644a16c14c3c7d6d9c401cdeea65009b8334d7ce128ae3f6a92ba492",
     "dev/src/resolve/bindings/try_claims.rs": "4d24f21fe8255f5553322056ccf03d99a3df49e911e7d5bee3e1e929b96bba59",
     "dev/src/resolve/bindings/wrapper_claims.rs": "44a39b3990f7c5594d652fc7fc654024875e4fb18afd9c43e4a9d3aafd547468",
-    "dev/src/resolve/bindings.rs": "350eee347c874e0532c93f854d8de2d946007221bf4f07ff5cbcc5c064564eee",
+    "dev/src/resolve/bindings.rs": "45506075db43e66248ad88cbb186285ab759330621b09f5d42a283fd10a5380a",
     "dev/src/resolve/bodies/positional_const_arguments.rs": "24e339e8ac76d4d1b3bba76158ea4aa0f8916822fe3b32003483f59fb02e0c08",
     "dev/src/resolve/bodies/qualification_segments.rs": "7912a0380b9b9b3e61bd0db900c3d771101dbb7bfe19051ac855b040eb4a5472",
     "dev/src/resolve/bodies.rs": "ce5473d0f29bb2bd759fe6bf10776c71cd809e71ed97c917ad6f727490864027",
@@ -829,15 +829,16 @@
     "dev/src/resolve/expansion/removed_functions/saved_uses.rs": "a5a5bd12173228f15a1cbb031a1102d1cc06ca7a889e6743cb0987d362f705e8",
     "dev/src/resolve/expansion/removed_functions.rs": "884e280d4cef47b6c2b8d7b9144b035c1d23f8725ed3e99a89247416f00052d2",
     "dev/src/resolve/expansion/resources.rs": "eaaa1e14bf7a196292f3cd1613c6bd2953ed80818e898a8d17f29e8fb136673b",
-    "dev/src/resolve/expansion/transcription.rs": "ca9392b69931ab76b25d479f4be9105991c0bf5100f60c734a07981a4787a814",
+    "dev/src/resolve/expansion/transcription.rs": "bc5258027fd63ddd34a8ff281f0fe8568194a5ac0f8b06c3a8935339568ddf3a",
     "dev/src/resolve/expansion/transported_macros.rs": "c2aabb2cc167e2a3c17e1634d59475421366e0e22ef632f55483ac6f196c326c",
     "dev/src/resolve/expansion/unavailable.rs": "50d0124b32b61893f41eb2f8145264b8f400547faaf60e78812a2c813dfec543",
+    "dev/src/resolve/expansion/unmatched_arguments.rs": "3651c44d86d124f50e58dc0de442ec77fa24e5f2d60d9c1df1cf3ca108f3b701",
     "dev/src/resolve/expansion/unnamed_visibility/recorded_owners.rs": "96930a40972c0477ff78c22e7a6a248ac11e3f9745cab0ce959bfac7afe4d52e",
     "dev/src/resolve/expansion/unnamed_visibility.rs": "26cba076b77998cdcb5dfa181ed4388c9986e51fbd0a62931f0ff78a5d5bf6e3",
     "dev/src/resolve/expansion/unstable_calls.rs": "81815dcfc0fb93ce648a2abd63716a7c5a6fbde9c6fa15546328f69a13872400",
     "dev/src/resolve/expansion/unvisited_syntax/sites.rs": "89f694a7b70b16f392910bb569485f9e2d8c75b7d23d35b787ef0c361258c968",
     "dev/src/resolve/expansion/unvisited_syntax.rs": "9055da29eb8287c8f433796fd7facf1507d71504f61226cd956ff115d9bddc52",
-    "dev/src/resolve/expansion.rs": "49092862a22063acf9ba249a69a07fa11a7a89045931330e27d54cce853a2240",
+    "dev/src/resolve/expansion.rs": "8998dfd4f83ce7b7ea9eac906851e530eaca307f01682139643bc2c57eb9682f",
     "dev/src/resolve/float_features.rs": "2b6051d05746321cd5711cd279a5641b37d39c61d7492681103fccf7bcff85fe",
     "dev/src/resolve/gate_provenance.rs": "74ab2a74e3cfc20cac5c66e3b6c98f7ea2a520824e9cd0fe19bc1350a0f942c3",
     "dev/src/resolve/gated_closures.rs": "2434584c96998183ebd64c22d095972c29b777c283fbe3a04072f6face0c7ebd",
@@ -858,7 +859,7 @@
     "dev/src/resolve/lint_policy/producer/snapshots.rs": "84696cca012907f8b99ca01838cf7d7c68026727128515efd9069e44fc38403b",
     "dev/src/resolve/lint_policy/producer.rs": "c791c920bbe7acda21e87dabc71ff64e682f0fe2839f892fbc91f35228dd1e39",
     "dev/src/resolve/lint_policy/suggestions.rs": "f234461392b44bf276701116209fd6f1d56edb3cbc8215ea70d691ecd7b6b637",
-    "dev/src/resolve/lint_policy.rs": "3119a84e0cb242df328024df3b73e7c7d492a40f37ba0c1b38df7bfa7ac66502",
+    "dev/src/resolve/lint_policy.rs": "54fcc4ec2f1e0c4bf97b3367bab64fdd4fe7bce1f2b1a93772ad236620c2fe7c",
     "dev/src/resolve/load.rs": "53c024c8e91b62dbaa00397f9da6f4e35a2182ce5861331e0afb27546434f48f",
     "dev/src/resolve/lookup.rs": "6cb139a2ff08389e99987d740b6780a27d663c783fe62e07e8bb76e3f053d315",
     "dev/src/resolve/mod.rs": "9e9f12385b30a612d5a4edb701cb27c9f3d62b5d296f6c720c72966b5f753acb",
@@ -1652,7 +1653,7 @@
     "dev/src/sema/deprecation.rs": "82047413399e67b3414abd9b4be215806231e52d6a00411d4baed00a45e1571e",
     "dev/src/sema/destructors/instances.rs": "9b3ff3b333e1cbe51f4ffc3c16449ce21e0e00bb4cab519159d9d57fddf22d78",
     "dev/src/sema/destructors.rs": "93ef144cc84bc178d47a8682e9406abe52c425543106ad65d9b4107b5597ca77",
-    "dev/src/sema/diagnostic_contracts/attribute_directives.rs": "2c89bc8af26baeb525bea3c5d525a0756fa2dba561b879bddf8c8d42bb19219e",
+    "dev/src/sema/diagnostic_contracts/attribute_directives.rs": "ab9dee7925d498d76a541398f96ac3e2917d000130587c103e367a7be08d5b9a",
     "dev/src/sema/diagnostic_contracts/directive_profiles.rs": "9cf239f85b4ec40a0f957601feae27c978f20a9f73ef2e3ad896751c5a44bbc4",
     "dev/src/sema/diagnostic_contracts/message_literals.rs": "e55f7f66e63a976c2ec026fa9581f635a4eb1bafaa86dc83f3e2bf2dd1e16fc2",
     "dev/src/sema/diagnostic_contracts/obligation_failure.rs": "77f050cd1a61621849e6f3acdb94588389149a3fde396cd31aba532526fb5b56",
@@ -2246,7 +2247,8 @@
     "dev/src/syntax/assembly.rs": "d23585d8442fd4aa6ab65d7026f202208f212f5f0ca480e1c038b4a3e550adb2",
     "dev/src/syntax/assignee.rs": "cf853a36b51de0ed20e3f50d6afef7f9f470d6bfa7d1ebf6318e3f9b222ed733",
     "dev/src/syntax/ast.rs": "c9b113354af38023bb946307f3bc72797458b5fb076145e36462a4d878aedae7",
-    "dev/src/syntax/attribute.rs": "34dda4f748e5c4b94b94c7f6a6bc0c77ffb8ea99fe2344773e64bc1b9ffa21e1",
+    "dev/src/syntax/attribute/diagnostic.rs": "246c36a4b6d5d44176fd3ee0654bd26474bd4c942fefceec5c6c185df38aa942",
+    "dev/src/syntax/attribute.rs": "e3647ef2f983d6b1e1f7b76de7c69641022740a18d2c258d2ba550194bcf91d5",
     "dev/src/syntax/compound.rs": "1c0ed4c5df3a4a13c8a3b109bead636d5bc6f1aade9c10fa19bb29211ea9c098",
     "dev/src/syntax/configuration.rs": "2656f68bf117600284572f7a1ca77de5abc05df959182adde7bcf82333a98254",
     "dev/src/syntax/cursor.rs": "cbb5a8c6ca031166108e2958c0ae1452b2bd9c347cf4515973756c1fc5a29ac5",
@@ -2261,7 +2263,7 @@
     "dev/src/syntax/expression/interpolate.rs": "4eca27f2f856a9ecb6c13b5bf12695213079307b84575810a731510ab02ca2f2",
     "dev/src/syntax/expression/items/declarative_forms.rs": "440594d0c02fe5f8dfcad5e7d14ac50adaf2628c3ba3bcedabf7afc22035c1f1",
     "dev/src/syntax/expression/items.rs": "1ede067bf7785c07096e994a304a7676cab24cfbf037505998aee5bc6938f5e9",
-    "dev/src/syntax/expression/pattern.rs": "49c83782c2bcbb2e31fcdc5a135aa6968107c06f6174518ef7e1bf5ec7571ea1",
+    "dev/src/syntax/expression/pattern.rs": "df69f7feae22ba3ec677a5d844b221a1a9de44433c7928c7838f411b27f4f084",
     "dev/src/syntax/expression/pretty/arena.rs": "b00f96cccc9b307be0147bb326dfc295f8779acc20057d7dc89a3607edb39188",
     "dev/src/syntax/expression/pretty/embedded_items.rs": "0927feaa1b27253c35d0e2b1f8b003e908109e7d2ee7ea6fd4dacdc931d6ce3f",
     "dev/src/syntax/expression/pretty/flow.rs": "1f9c8cdc8b003a4fdc4dd6c60f1198320328288798de32f048d260fcdb480e29",
@@ -2274,8 +2276,8 @@
     "dev/src/syntax/expression/render.rs": "e46422d7a31a2c18ddf2b87af5072f3103254d5b813131d51fd1b29c6b4ba0fc",
     "dev/src/syntax/expression/restriction_clause.rs": "6d0ef90f15e31194cc26682e40c40ef83b7646030ebcce60b65b85831bb442ca",
     "dev/src/syntax/expression/statement_modes.rs": "f7971169ad0e5a5c2e566d778c6ae24023be04eb147d41fc4c6a2a225203fb61",
-    "dev/src/syntax/expression/types.rs": "4858efe2e0401435f32196522b6b9809c0a8694462e86d9959a2266781e24432",
-    "dev/src/syntax/expression.rs": "50e87841f029add5a82245f20e74edf033345ba9b970d91f62810ff2783631a1",
+    "dev/src/syntax/expression/types.rs": "7fcda2d5598a2eb50e7f94d81057259b5d8c09cda986e84cfcb4372e0923bc67",
+    "dev/src/syntax/expression.rs": "a433be76c973eb6f0deef704ad4381139c9802a9dba365315c6fb52a7ab0f643",
     "dev/src/syntax/gate_sites/desugared_bounds.rs": "c1879efd538a1a65adc95ed6ea7ad6919650a9325b24c246c25cbd25287f8daa",
     "dev/src/syntax/gate_sites/expressions.rs": "8453d839a5b434cdbf79a9a68d527222f76f24013baf46fa256e37e2e59f3568",
     "dev/src/syntax/gate_sites/retention.rs": "e003f119fe6b388a9e19720369820a22ba03c493c2ab9f7dd276c3d5ef0741b2",
@@ -4295,7 +4297,7 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "de19892483ca01da30ff6a3850bda0e0d75595b71213c2a12b4b69a210e6f17b",
+  "manifest_sha256": "8931f4c903a95a38621c9cc38640d591d72d1520332a0e5d69843877841c9281",
   "case_contracts": {
     "tests/spec/edition-tokens/keywords-2015.rs": "8ee31f4e166d760c7c7e9c802838cf9daf15d5beff999b468cdc15b9b6c2646b",
     "tests/spec/edition-tokens/keyword-reserved-2018.rs": "900c5a3c32d7efa017d5aa690bb90eec0dd48a774dc35edb47755327755c4a5d",
@@ -4308,7 +4310,7 @@
     "tests/spec/edition-tokens/anonymous-parameter-2018.rs": "6d6ecf385b766e12e02bb4d9a049e7ed871c76c86dc9387e56637019c1296721",
     "tests/spec/edition-tokens/raw-lifetime-2018.rs": "3a1de3c27b9170d9a22cd3ca4b845f51704ec4c281a0a0a35d569783a5258a72",
     "tests/spec/edition-tokens/raw-lifetime-2021.rs": "74d8387b7ab9077362442df83643bda101c7879eeaa992d15673f1a9abeb2535",
-    "tests/spec/edition-tokens/bare-object-2015.rs": "4a47e4ddd49b5e7ed684ac9d7b04a2f42c8a06f0b259fb29e6b8a776c8c1b328",
+    "tests/spec/edition-tokens/bare-object-2015.rs": "328d4a6c2ad1171fe4b617a2e488ec569b5723124125c7e5799737d2ef1f31e5",
     "tests/spec/edition-tokens/bare-bounds-2018.rs": "636429d79d035ae3771974c421654c6434709b22ca8411a171e7eec45d22144f",
     "tests/spec/edition-tokens/bare-object-2021.rs": "6b1bddb7a62cc5c11d5ac3bac82f2b31b136e8c32c92afee2fd7cc581fc4dbcc",
     "tests/spec/edition-tokens/legacy-lint-expects-2015.rs": "cf994a793d3701234cf77d644c20d00fc97c8f1c067d3e60d75fb1a7714c5e1e",
@@ -4718,7 +4720,10 @@
     "tests/spec/source-field-autorefs/raw-expect-missing.rs": "65ee4a3534dcc1aad8d6af163b129a949dfdab431eec425e25e36f61073bc965",
     "tests/spec/source-field-autorefs/raw-expect.rs": "d6a9feebacb15b8cbb27e321379a7b303d11de9af0bd9cc82fb8f8e34418437d",
     "tests/spec/source-field-autorefs/raw-forbid-allow.rs": "96443d77679afe7a95a63c5d6d8a3897472ae0505b731e893b8bd1d7a474c1d7",
-    "tests/spec/source-field-autorefs/raw-warn.rs": "aece0c31d38927f58438124989888200429cc95b9d6ea21f3dc7ace64c0d3691"
+    "tests/spec/source-field-autorefs/raw-warn.rs": "aece0c31d38927f58438124989888200429cc95b9d6ea21f3dc7ace64c0d3691",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch.rs": "e6a8e90cbae6ed98ddd660992042390a3dd8ece11f2b50477b35ac3d9478ad9d",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs": "b9b1f9b2811bf93cbd9b6d8c182a40a717d54c0a41e28fc52f7858190ef28058",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-inactive.rs": "b0265d3044b3c36c6737a76e1b36fa0a22a0ad5e8c83a9ccfb89a63c588bbcab"
   },
   "fixtures": {
     "tests/spec/edition-tokens/keywords-2015.rs": "266fa1e2718ef890fb1d8e6e282afc76de84ba41bea1b33dee024620bf2205df",
@@ -5142,12 +5147,19 @@
     "tests/spec/source-field-autorefs/raw-expect-missing.rs": "811e83c528dae32ae259654346e27980eb658680ad99cbf52908d5fb0a8e66b6",
     "tests/spec/source-field-autorefs/raw-expect.rs": "e6329222f4edc741aa143630541d2fa3b795e269a3656660744e36720cd88b49",
     "tests/spec/source-field-autorefs/raw-forbid-allow.rs": "d511740fc0dcd6d7f500401c4f184ef455a16127ce97973a2b3d39c0d1b37cdb",
-    "tests/spec/source-field-autorefs/raw-warn.rs": "53825eace91a10aff2f395824aaa6632996b273dfec893045290496bb1231508"
+    "tests/spec/source-field-autorefs/raw-warn.rs": "53825eace91a10aff2f395824aaa6632996b273dfec893045290496bb1231508",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch.rs": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs": "aea95f2d2c189b31c2a17364bb16f29a2982a8da1e9e57ac8f3fa970ecd0a05d",
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-inactive.rs": "390771b0061cff2973af4b168b74c1654c89646b414d4e3bf80c785f12586a73"
   },
   "auxiliary": {
     "tests/spec/advisory-requests/observer.c": "06859963b1fbacd29ac13a107dc7783e12fa103941f191f2532356874eed1c51",
     "tests/spec/diagnostic-directives/observer.c": "73886fda3aab66dd1a71d0845b7e9561f4b7b24929631b1ce7aa256a3420d13e",
     "tests/spec/documentation-gates/observer.c": "5a121249750c23a4e84af081ef8f93edafbfc7cf81023ce0ca6e3928fa0dde34",
+    "tests/spec/edition-tokens/hosted/app.rs": "9ec162fa665d78ffbd5e314f29f754f2dd907e299d930215b9ab4f0aab9268ef",
+    "tests/spec/edition-tokens/hosted/legacy.rs": "9e3f84fddc5bb795efdb0838c7a3b0fe7aa401c492a20b85ab442e4a64c83b86",
+    "tests/spec/edition-tokens/hosted/modern.rs": "83157af49c58612a7dadc290b45700ce8e74b93607bb97bf02383424e95efc86",
+    "tests/spec/edition-tokens/hosted/observers.rs": "b2a0a799b7a452751414bb718fd11f440f3b4722066f8cc30123371afdb1170b",
     "tests/spec/future-deprecation/observer.c": "f86f321fe5a82d194b2078d310c62d704465f7a693740fdea9562fbfdd4ff60f",
     "tests/spec/future-deprecation/original-legacy-int-modules.rs": "b5e5541e59e1120035c4a371264c3c5e4c00f2ffb6b11935788a30c2e9701cd8",
     "tests/spec/primitive-documentation/external-child.rs": "7ab04014eaf4101a7458c6fd4b10c09c10f41422c314e18865956121727f9974",
@@ -5691,7 +5703,7 @@
     },
     "tests/spec/diagnostic-directives/macro-mismatch-is-hard.rs": {
       ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      ".ref.stderr": "6c0d7361960cc40a96425dbbd335b04fa71da6992c6d31ce9e1fd507b66b6a1e",
+      ".ref.stderr": "2b8cb0ec92ad58e2e7f43b96fd83db04f80c051d87b89c3933ee5e4cb0c7eeef",
       ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
     },
     "tests/spec/diagnostic-directives/macro-missing-feature.rs": {
@@ -7263,6 +7275,21 @@
       ".ref": "aec749846733fd0ff4f73b816fa2e222b3fe50b136138b0ce2ff5fa71879135c",
       ".ref.stderr": "bfec6a51a4d54e0b694c2b98bf1f85ebf9878d2a8715c787e92040bdf2230c8d",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/diagnostic-directives/macro-custom-mismatch.rs": {
+      ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.stderr": "8ed1414f3990a0fa718501f9db1466515894066d7e04641d90cd52a3d95794d8",
+      ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-capped.rs": {
+      ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.stderr": "8ed1414f3990a0fa718501f9db1466515894066d7e04641d90cd52a3d95794d8",
+      ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "tests/spec/diagnostic-directives/macro-custom-mismatch-inactive.rs": {
+      ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.stderr": "110d8019baf22a17f14a956c311d5479fff5532d6b6beb5a5e36a2b9e223db8e",
+      ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
     }
   }
 }

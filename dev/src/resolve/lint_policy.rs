@@ -60,6 +60,7 @@ pub(crate) struct Policy {
     pub(crate) ellipsis_inclusive_range_patterns: Level,
     pub(crate) array_into_iter: Level,
     expectations: [Option<ExpectationId>; 33],
+    expectation_end: u8,
     pub(crate) deprecated_origin: Option<producer::Tail>,
     pub(crate) deprecation_explicit: bool,
 }
@@ -139,6 +140,7 @@ impl Policy {
         ellipsis_inclusive_range_patterns: Level::Warn,
         array_into_iter: Level::Warn,
         expectations: [None; 33],
+        expectation_end: 0,
         deprecated_origin: None,
         deprecation_explicit: false,
     };
@@ -262,9 +264,24 @@ impl Policy {
         }
         if change.lint != Lint::UnfulfilledExpectations || change.level != Level::Expect {
             *level = change.level;
-            self.expectations[change.lint.index()] = change.expectation;
+            self.set_expectation(change.lint, change.expectation);
         }
         Ok(())
+    }
+
+    fn set_expectation(&mut self, lint: Lint, expectation: Option<ExpectationId>) {
+        let slot = lint.index();
+        self.expectations[slot] = expectation;
+        let mut end = usize::from(self.expectation_end);
+        if expectation.is_some() {
+            end = end.max(slot + 1);
+        } else if slot + 1 == end {
+            end = self.expectations[..slot]
+                .iter()
+                .rposition(Option::is_some)
+                .map_or(0, |last| last + 1);
+        }
+        self.expectation_end = u8::try_from(end).unwrap_or(u8::MAX);
     }
 }
 
@@ -366,8 +383,8 @@ impl Lint {
     }
 }
 impl Policy {
-    pub(crate) const fn expectation_ids(&self) -> &[Option<ExpectationId>] {
-        &self.expectations
+    pub(crate) fn expectation_ids(&self) -> &[Option<ExpectationId>] {
+        &self.expectations[..usize::from(self.expectation_end)]
     }
     pub(crate) fn expectation(&self, lint: Lint) -> Option<ExpectationId> {
         self.expectations[lint.index()]

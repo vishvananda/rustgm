@@ -1,0 +1,5 @@
+ERROR: file 0: 319: wrong input for read
+label: required named input
+note: use the {name} form
+note: the second note
+  in macro read at file 0: 313; defined at file 0: 249

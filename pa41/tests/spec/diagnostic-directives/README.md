@@ -21,16 +21,12 @@ The C observer calls actual trait and macro consumers and must print `7 9`.
 Its attribute-free control must have the same behavior. Do not replace these
 calls with a constant-output driver or use another Rust frontend to lower them.
 
-Custom const-failure and macro-mismatch text, strict optional diagnostics,
-feature/target-sensitive warnings and imported diagnostic metadata remain
-required. RustGM currently rejects feature-enabled uncapped directives explicitly
-rather than claim that rendering works. Without the actual crate feature it
-ignores the metadata in strict compilation too; a macro allowance does not enable
-either handler. The feature word records this diagnostic-only distinction without
-granting any operation or growing ordinary records. A lint cap does not suppress rustc's custom
-hard-error text: deferring that text is an explicitly unfinished compilation
-profile, separate from preserving the actual hard semantic failure. This packet
-is not PA41 completion or evidence of an original core/alloc/std artifact.
+The uncapped checks validate the active directive's owner and options. The
+macro mismatch cases check the selected macro's custom message, label and
+notes when the defining crate requests the feature. The same hard failure
+keeps its text under an Allow cap. An inactive feature request leaves the
+ordinary mismatch diagnostic in effect. Custom const-failure text and imported
+diagnostic metadata remain open.
 
 The first prediction packet is retained as failed investigation evidence. Its
 independent oracle disproved hard suffix errors and exposed two incorrectly

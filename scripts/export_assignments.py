@@ -256,6 +256,8 @@ def export(revision, through, destination, *, include_pending=False):
     if "pa40" in stages:
         hosted.extend(path.relative_to(ROOT).as_posix() for path in (
             hosted_configuration.UNWIND_GRAPH, hosted_configuration.UNWIND_RECORDED))
+    if "pa41" in stages:
+        hosted.extend(("pa41/tests/hosted-editions.json", "scripts/check_pa41_editions.py"))
     public.update(hosted)
     sources = git_json(commit, "third_party/sources.json")
     sources["files"] = [entry for entry in sources["files"] if entry["destination"] in public]
@@ -281,7 +283,11 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-driver:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/grade_pa34_driver.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
-                if stage == "pa40":
+                if stage in ("pa40", "pa41"):
+                    folder, runner = {
+                        "pa40": ("pa40-unwind", "check_pa40_unwind"),
+                        "pa41": ("pa41-hosted-editions", "check_pa41_editions"),
+                    }[stage]
                     makefile += (
                         "\ntest: test-native\n"
                         ".PHONY: test-native\n"
@@ -289,8 +295,8 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-native: all\n"
                         "endif\n"
                         "test-native:\n"
-                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa40-unwind -- '
-                        '$(PYTHON) "$(ROOT)/scripts/check_pa40_unwind.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
+                        f'\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/{folder} -- '
+                        f'$(PYTHON) "$(ROOT)/scripts/{runner}.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":
