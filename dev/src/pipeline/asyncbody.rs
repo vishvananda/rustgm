@@ -30,6 +30,15 @@ pub(crate) fn checked_future_storage(
         if regions.key != original.key || regions.source != template.body.source {
             return Err("future storage changed its actual checked source family".into());
         }
+        let crate::body::ir::Owner::AsyncBody { future, .. } = template.body.owner else {
+            return Err("future storage lost its actual deferred body".into());
+        };
+        if facts.types.pending_future_frame(future).is_some()
+            && checked.await_points(identity).is_some_and(<[_]>::is_empty)
+        {
+            facts.types.seal_capture_frame(identity, arena)?;
+            facts.wake_opaque_applications(identity)?;
+        }
         facts.infer_checked_async_future(owner, arena)?;
         facts.close_opaque_results(report, owner, &regions.hidden_regions)?;
         published = true;
@@ -152,6 +161,9 @@ pub(crate) fn future_constructor(
     {
         return Err("future construction changed its actual checked source family".into());
     }
+    if facts.types.pending_future_frame(actual.future).is_some() {
+        return Err(crate::types::future::PENDING_FRAME.into());
+    }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
     let mut fold = crate::types::substitute::Bound::new(Vec::new());
@@ -183,6 +195,9 @@ pub(crate) fn future_drop(
         || regions.source != template.body.source
     {
         return Err("future Drop changed its actual checked source family".into());
+    }
+    if facts.types.pending_future_frame(future).is_some() {
+        return Err(crate::types::future::PENDING_FRAME.into());
     }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;

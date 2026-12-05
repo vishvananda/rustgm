@@ -1,9 +1,26 @@
 //! Type an await using ordinary calls of the actual source roles.
 use super::super::Constructor;
 use super::{Checker, Error, NodeId, OpenKind, OpenPlan, TermId};
-use crate::{sema::coroutine_methods, syntax::ast::Unary};
+use crate::{
+    sema::{coroutine_methods, model::Function},
+    syntax::ast::Unary,
+};
 
 impl Checker<'_> {
+    pub(in crate::sema) fn publish_function_shape(
+        &mut self,
+        function: Function,
+    ) -> Result<(), Error> {
+        self.facts.typed_function_bodies.insert(function.definition);
+        let plans = &self.state.call_types.protocol_plans;
+        self.facts
+            .prepare_authored_future_shape(self.report, &function, || {
+                plans
+                    .iter()
+                    .any(|plan| matches!(plan.kind, OpenKind::Await { .. }))
+            })
+    }
+
     pub(in crate::sema::bodies) fn postfix_protocol(
         &mut self,
         node: NodeId,

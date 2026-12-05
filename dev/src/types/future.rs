@@ -3,6 +3,8 @@ use super::{GenericArgs, Kind, ListId, Properties, Property, Store, TypeId, opaq
 use crate::support::{hash::HashMap, retained::Growth};
 use std::{cell::Cell, rc::Rc};
 
+pub(crate) const PENDING_FRAME: &str = "future layout requires its checked suspension frame";
+
 /// Generated operations have no invented function declaration or closure identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Operation {
@@ -20,7 +22,7 @@ pub struct EntryKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Application {
     pub captures: ListId,
-    pub storage: ListId,
+    capture_storage: ListId,
     pub output: TypeId,
 }
 #[derive(Clone, Copy)]
@@ -56,6 +58,8 @@ pub(super) struct Shape {
     signature: TypeId,
     body_signature: TypeId,
     output: TypeId,
+    authored_await: bool,
+    capture_frame_ready: bool,
     applications: HashMap<GenericArgs, Cached>,
     budget: Rc<Budget>,
 }
@@ -117,6 +121,7 @@ impl Store {
         signature: TypeId,
         output: TypeId,
         body_output: TypeId,
+        authored_await: bool,
     ) -> Result<(), &'static str> {
         let budget = Budget::default();
         let arena = if self.existing_arena_identity().is_none() {
@@ -151,6 +156,8 @@ impl Store {
             signature,
             body_signature,
             output,
+            authored_await,
+            capture_frame_ready: !authored_await,
             applications: HashMap::default(),
             budget: Rc::new(budget),
         };
@@ -166,8 +173,14 @@ impl Store {
                 previous.signature,
                 previous.body_signature,
                 previous.output,
-            ) != (application, signature, body_signature, output)
-            {
+                previous.authored_await,
+            ) != (
+                application,
+                signature,
+                body_signature,
+                output,
+                authored_await,
+            ) {
                 return Err("future shape changed its actual defining contract");
             }
             return Ok(());
@@ -245,6 +258,55 @@ impl Store {
             Some(Cached::Active) => Err("recursive future application preparation"),
             None => Err("future application requires its prepared complete captures"),
         }
+    }
+    pub(crate) fn pending_future_frame(&self, future: TypeId) -> Option<OpaqueId> {
+        let Kind::Future { identity, .. } = self.kind(future)? else {
+            return None;
+        };
+        let shape = self
+            .opaques
+            .as_ref()?
+            .get(identity.0 as usize)?
+            .future
+            .as_deref()?;
+        (!shape.capture_frame_ready).then_some(identity)
+    }
+
+    pub(crate) fn future_storage(
+        &self,
+        identity: OpaqueId,
+        arguments: GenericArgs,
+    ) -> Result<ListId, &'static str> {
+        let shape = self
+            .opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .ok_or("future storage requires its genuine authored shape")?;
+        if !shape.capture_frame_ready {
+            return Err(PENDING_FRAME);
+        }
+        Ok(self
+            .future_application(identity, arguments)?
+            .capture_storage)
+    }
+
+    pub(crate) fn seal_capture_frame(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+    ) -> Result<(), &'static str> {
+        if !self.has_identity(arena) {
+            return Err("future frame belongs to another actual type store");
+        }
+        let shape = self
+            .opaques
+            .as_mut()
+            .and_then(|rows| rows.get_mut(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref_mut())
+            .ok_or("checked capture frame requires its genuine authored shape")?;
+        shape.capture_frame_ready = true;
+        Ok(())
     }
     pub(super) fn prepare_future<const CHARGED: bool>(
         &mut self,
@@ -340,7 +402,7 @@ impl Store {
         let storage = self.intern_list_observed::<true>(&storage, charge)?;
         Ok(Application {
             captures,
-            storage,
+            capture_storage: storage,
             output,
         })
     }

@@ -21,7 +21,8 @@ pub(super) fn scalar_captures(types: &Store, future: TypeId) -> Result<&[TypeId]
     let captures = types
         .list(application.captures)
         .ok_or("future lost its checked inputs")?;
-    let Some((state, fields)) = types.list(application.storage).and_then(<[_]>::split_first) else {
+    let storage = types.future_storage(identity, GenericArgs::EMPTY)?;
+    let Some((state, fields)) = types.list(storage).and_then(<[_]>::split_first) else {
         return Err("future lost its actual state and capture storage");
     };
     if *state != TypeId::primitive(Primitive::U8)
@@ -57,7 +58,7 @@ pub(crate) fn field(
     {
         return Err("future field changed its complete closed frame identity");
     }
-    let storage = types.future_application(identity, arguments)?.storage;
+    let storage = types.future_storage(identity, arguments)?;
     if types
         .list(storage)
         .and_then(|fields| fields.get(index as usize))

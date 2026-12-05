@@ -1,6 +1,7 @@
 //! The actual await operand and result reach the deferred ownership proof.
 use super::{Result, checks, source};
 use rustgm::{
+    abi::layout::Layouts,
     body::ir::{Action, Owner, Place, Rvalue, ValueId},
     expand::config::Config,
     resolve::load::{InputFile, Sources},
@@ -71,7 +72,12 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
     assert!(body.statements.iter().any(|statement| {
         matches!(statement.action, Action::Store { value, .. } if value == awaited)
     }));
-    let Owner::AsyncBody { identity, .. } = body.owner else {
+    let Owner::AsyncBody {
+        identity,
+        future: outer,
+        ..
+    } = body.owner
+    else {
         return Err("await lost its deferred owner".into());
     };
     let checked = checks::verify(&facts, &templates, inputs)?;
@@ -80,6 +86,14 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
     };
     assert_eq!(point.result, awaited);
     assert_eq!(point.future, future);
+    let mut layouts = Layouts::default();
+    let pending = layouts.demand(&facts.types, &facts.aggregates, outer);
+    assert!(
+        pending.is_err_and(
+            |error| error.message == "future layout requires its checked suspension frame"
+        )
+    );
+    assert!(layouts.get(outer).is_none());
     let [Place::Local(saved)] = *point.live_after else {
         return Err("await must save only the local read after resumption".into());
     };

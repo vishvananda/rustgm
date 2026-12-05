@@ -160,6 +160,16 @@ impl Checker<'_> {
         };
         if progress.is_none() {
             checker.complete_constant_patterns()?;
+            if initializer.is_none() {
+                let function = checker
+                    .facts
+                    .function_indices
+                    .get(&definition)
+                    .and_then(|&index| checker.facts.functions.get(index))
+                    .copied()
+                    .ok_or_else(|| Error::unlocated("completed body lost its actual function"))?;
+                checker.publish_function_shape(function)?;
+            }
         }
         let (scratch, state) = checker.into_storage();
         self.constant_scratch.retain_typing(scratch);
@@ -173,18 +183,6 @@ impl Checker<'_> {
                 .push(Work::body_dependency(dependency.requirement));
         } else {
             self.execution_bodies.active.remove(&definition);
-            if initializer.is_none() {
-                self.facts.typed_function_bodies.insert(definition);
-                let function = self
-                    .facts
-                    .function_indices
-                    .get(&definition)
-                    .and_then(|&index| self.facts.functions.get(index))
-                    .copied()
-                    .ok_or_else(|| Error::unlocated("completed body lost its actual function"))?;
-                self.facts
-                    .prepare_authored_future_shape(self.report, &function)?;
-            }
         }
         Ok(())
     }
