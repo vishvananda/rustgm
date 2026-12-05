@@ -1,8 +1,13 @@
 # PA43 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+The assignment is planned. The [draft component manifest](units/async.json)
+checks scalar results from empty-capture async functions. The authored bodies
+are shared by both compilers. Pinned Rust uses the original standard library
+poll contract, and RustGM checks the fixture's source role declarations. The
+same C observer reads `u8`, `u32`, `bool`, `f64` and `u128` results.
 
-Required families: poll transitions; stored locals; readiness; suspension state.
+The full contract includes poll transitions, stored locals, readiness and
+suspension state.
 
 Follow the [owning brief](../README.md) and
 [library bootstrap plan](../../docs/library-bootstrap-roadmap.md).

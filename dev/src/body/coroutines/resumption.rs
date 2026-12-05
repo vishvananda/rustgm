@@ -27,7 +27,11 @@ pub(crate) fn build(
     entry.method.validate(facts)?;
     let (_, _, source) = super::creation::empty_family(facts, entry.method.key().future)?;
     let (mut body, mut contract) = application.into_empty_async_parts()?;
+    let output = scalar_output(&facts.types, entry.method.key().future)?;
     require_source(&body)?;
+    if body.result != output {
+        return Err("poll body output differs from its actual future application");
+    }
     if body.promotions.is_some() {
         return Err("selected scalar poll must finish its actual promotion materialization");
     }
@@ -60,7 +64,7 @@ pub(crate) fn build(
         facts.aggregates.prepare(&mut facts.types, local.ty)?;
     }
     facts.aggregates.prepare(&mut facts.types, body.result)?;
-    cleanup_free_protocol(facts, &body)?;
+    cleanup_free_protocol(facts, &body, output)?;
     values(&mut body, entry);
     flow(facts, &mut body)?;
     contract.key = body.key();
@@ -87,8 +91,7 @@ pub(crate) fn build(
 }
 
 fn require_source(body: &Body) -> Result<(), &'static str> {
-    if body.result != byte()
-        || body.instance.is_some()
+    if body.instance.is_some()
         || body.const_context
         || !body.locals.is_empty()
         || !body.projections.is_empty()
@@ -107,7 +110,7 @@ fn require_source(body: &Body) -> Result<(), &'static str> {
         || body.closure_calls.is_some()
         || body.has_resolved_callables()
         || body.scalars.len() != 1
-        || !matches!(body.values.as_slice(), [value] if value.ty==byte() && matches!(value.kind,Rvalue::Scalar(ScalarId(0))))
+        || !matches!(body.values.as_slice(), [value] if value.ty==body.result && matches!(value.kind,Rvalue::Scalar(ScalarId(0))))
         || !matches!(body.statements.as_slice(), [statement] if matches!(statement.action,Action::Evaluate(ValueId(0))))
         || !matches!(body.blocks.as_slice(), [block] if block.start==0 && block.end==1 && matches!(block.terminator,Terminator::Return(ValueId(0))))
     {
@@ -125,7 +128,6 @@ fn require_source(body: &Body) -> Result<(), &'static str> {
 }
 
 fn frame(types: &Store, body: &mut Body, entry: &Entry) -> Result<(), &'static str> {
-    empty_storage(types, entry.method.key().future)?;
     let Some(Kind::Function {
         parameters,
         result,
@@ -465,7 +467,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     else {
         return Err("poll permit lost its actual execution signature");
     };
-    empty_storage(types, permit.future)?;
+    let output = scalar_output(types, permit.future)?;
     if signature != permit.public
         || types.contains_parameters(instance.ty()) != Some(false)
         || types.contains_projections(instance.ty()) != Some(false)
@@ -488,7 +490,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         return Err("poll changed its actual family, signature or scalar frame");
     }
     frame_contract(types, body, permit, parameters, pin_field)?;
-    graph(body, ready)?;
+    graph(body, ready, output)?;
     lexical_endpoints(
         body,
         storage::Location::At {
@@ -579,7 +581,7 @@ fn frame_contract(
     Ok(())
 }
 
-fn empty_storage(types: &Store, future: TypeId) -> Result<(), &'static str> {
+fn scalar_output(types: &Store, future: TypeId) -> Result<TypeId, &'static str> {
     let Some(Kind::Future {
         identity,
         arguments,
@@ -587,18 +589,33 @@ fn empty_storage(types: &Store, future: TypeId) -> Result<(), &'static str> {
     else {
         return Err("scalar poll requires its actual full future application");
     };
-    if arguments != crate::types::GenericArgs::EMPTY
-        || types.list(types.future_application(identity, arguments)?.storage)
-            != Some([byte()].as_slice())
-    {
+    if arguments != crate::types::GenericArgs::EMPTY {
         return Err("scalar poll requires its genuine empty-capture state storage");
     }
-    Ok(())
+    let family = types.future_application(identity, arguments)?;
+    if types.list(family.storage) != Some([byte()].as_slice()) {
+        return Err("scalar poll requires its genuine empty-capture state storage");
+    }
+    match types.kind(family.output) {
+        Some(Kind::Primitive(primitive))
+            if primitive.integer().is_some()
+                || matches!(
+                    primitive,
+                    Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64
+                ) =>
+        {
+            Ok(family.output)
+        }
+        _ => Err("poll requires a native scalar output in the empty-capture profile"),
+    }
 }
 
-/// Here only: Pin owns a reference, Poll owns u8, and Context remains borrowed.
-/// Present nominal cleanup therefore needs a wider, genuinely ordered transform.
-fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
+/// The ready payload is scalar. Pin owns a reference and Context remains borrowed.
+fn cleanup_free_protocol(
+    facts: &Declarations,
+    body: &Body,
+    output: TypeId,
+) -> Result<(), &'static str> {
     let catalog = facts
         .source_bindings
         .as_deref()
@@ -619,10 +636,10 @@ fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'stat
         .types
         .arguments(arguments)
         .ok_or("poll cleanup result arguments are invalid")?;
-    if arguments.next() != Some(crate::types::arguments::Argument::Type(byte()))
+    if arguments.next() != Some(crate::types::arguments::Argument::Type(output))
         || arguments.next().is_some()
     {
-        return Err("scalar poll requires its actual u8 output cleanup contract");
+        return Err("scalar poll requires its actual output cleanup contract");
     }
     facts.charge_caller_inputs(2, 0)?;
     for item in [pin, poll] {
@@ -633,13 +650,17 @@ fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'stat
     Ok(())
 }
 
-fn graph(body: &Body, ready: crate::sema::members::VariantId) -> Result<(), &'static str> {
+fn graph(
+    body: &Body,
+    ready: crate::sema::members::VariantId,
+    output: TypeId,
+) -> Result<(), &'static str> {
     if body.values.len() != 7 || body.statements.len() != 16 || body.blocks.len() != 3 {
         return Err("poll changed its actual state graph dimensions");
     }
     for (index, value) in body.values.iter().enumerate() {
         let valid = match index {
-            0 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
+            0 => value.ty == output && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
             1 => {
                 value.ty == byte()
                     && matches!(value.kind, Rvalue::Read(Place::Projection(ProjectionId(2))))

@@ -807,7 +807,7 @@
       "id": "async",
       "owner": "pa43",
       "title": "Async lowering",
-      "implementation": "missing",
+      "implementation": "partial",
       "publication": "unpublished",
       "depends_on": [
         "operator-kernel",
@@ -815,6 +815,7 @@
       ],
       "scope": "Future state machines, suspension/resume and async blocks/functions.",
       "requirements": [],
+      "manifest": "pa43/tests/units/async.json",
       "exit": "Execute actual future/state-machine source and native controls."
     },
     {

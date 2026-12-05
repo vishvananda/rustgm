@@ -1,0 +1,176 @@
+#![cfg_attr(rustc_oracle, no_main)]
+#![feature(const_trait_impl)]
+#![cfg_attr(not(rustc_oracle), feature(no_core, lang_items, rustc_attrs, auto_traits))]
+#![cfg_attr(not(rustc_oracle), no_core)]
+#![allow(internal_features, dead_code)]
+
+// Source role declarations for the RustGM fixture.
+#[cfg(not(rustc_oracle))]
+mod provider {
+    #[lang = "pointee_sized"]
+    pub trait PointeeSized {}
+    #[lang = "meta_sized"]
+    pub trait MetaSized: PointeeSized {}
+    #[lang = "sized"]
+    pub trait Sized: MetaSized {}
+    #[lang = "freeze"]
+    pub unsafe auto trait Freeze {}
+    #[lang = "destruct"]
+    #[rustc_deny_explicit_impl]
+    #[rustc_dyn_incompatible_trait]
+    pub const trait Destruct: PointeeSized {}
+    #[lang = "legacy_receiver"]
+    pub trait LegacyReceiver: PointeeSized {}
+    impl<T: PointeeSized> LegacyReceiver for &T {}
+    impl<T: PointeeSized> LegacyReceiver for &mut T {}
+    #[lang = "pin"]
+    #[repr(transparent)]
+    pub struct Pin<P> {
+        pointer: P,
+    }
+    impl<P> Pin<P> {
+        #[lang = "new_unchecked"]
+        pub const unsafe fn new_unchecked(pointer: P) -> Self {
+            Self { pointer }
+        }
+    }
+    #[lang = "deref"]
+    pub trait Deref: PointeeSized {
+        #[lang = "deref_target"]
+        type Target: PointeeSized;
+        fn deref(&self) -> &Self::Target;
+    }
+    impl<T: PointeeSized> Deref for Pin<&mut T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            &*self.pointer
+        }
+    }
+    impl<T: PointeeSized> LegacyReceiver for Pin<&mut T> {}
+    #[lang = "clone"]
+    pub trait Clone: Sized {
+        #[lang = "clone_fn"]
+        fn clone(&self) -> Self;
+    }
+    #[lang = "copy"]
+    pub trait Copy: Clone {}
+    impl Clone for u8 {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl Copy for u8 {}
+    #[lang = "Poll"]
+    pub enum Poll<T> {
+        #[lang = "Ready"]
+        Ready(T),
+        #[lang = "Pending"]
+        Pending,
+    }
+    #[lang = "Context"]
+    pub struct Context<'a> {
+        token: &'a (),
+    }
+    #[lang = "future_trait"]
+    pub trait Future {
+        #[lang = "future_output"]
+        type Output;
+        #[lang = "poll"]
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output>;
+    }
+    pub fn context() -> Context<'static> {
+        Context { token: &() }
+    }
+}
+#[cfg(not(rustc_oracle))]
+use provider::{Context, Future, Pin, Poll, context};
+
+#[cfg(rustc_oracle)]
+use std::{
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll},
+};
+
+#[cfg(rustc_oracle)]
+fn context() -> Context<'static> {
+    Context::from_waker(std::task::Waker::noop())
+}
+
+async fn byte() -> u8 {
+    3
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_byte() -> u8 {
+    let mut future = byte();
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => loop {},
+    }
+}
+
+async fn word() -> u32 {
+    4_000_000_019
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_word() -> u32 {
+    let mut future = word();
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => loop {},
+    }
+}
+
+async fn flag() -> bool {
+    true
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_flag() -> bool {
+    let mut future = flag();
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => loop {},
+    }
+}
+
+async fn float() -> f64 {
+    2.5
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_float() -> f64 {
+    let mut future = float();
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => loop {},
+    }
+}
+
+async fn wide() -> u128 {
+    18_446_744_073_709_551_621
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_wide() -> u128 {
+    let mut future = wide();
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(value) => value,
+        Poll::Pending => loop {},
+    }
+}
+
+unsafe extern "C" {
+    fn rg_observe_ready();
+}
+
+fn main() {
+    unsafe { rg_observe_ready() }
+}

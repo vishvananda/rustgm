@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/async-ready/native.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/async-ready/native.rs",
+      "source_sha256": "24ecf51974681f22ece3509d6a41eb95409110a7b22cc883989cb3bcff982914",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_async_ready"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "3 4000000019 1 2.50 1 5\n",
+        "providers": [
+          "tests/spec/async-ready/observe.c"
+        ]
+      }
+    }
+  ]
+}

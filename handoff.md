@@ -135,10 +135,14 @@ The development checkpoints are on `origin/pa42-target-closure`.
   the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
   PA42 grading is still planned.
 
-### PA43 Async lowering and PA44 Async ownership (missing)
+### PA43 Async lowering and PA44 Async ownership
 
-These cover coroutine state machines, suspension liveness, pinning,
-cancellation and `AsyncDrop`. Nothing on the self-hosting path needs them.
+The draft [PA43 async component](pa43/tests/units/async.json) checks empty-capture
+async functions returning a scalar through the authenticated `Future::poll`
+signature. A C observer reads integer, Boolean and floating-point results,
+including both words of a `u128`. Suspension, saved locals, generated
+coroutines and executable future artifact transport remain open. PA44 owns
+pinning, cancellation and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 
