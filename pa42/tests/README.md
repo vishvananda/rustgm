@@ -87,6 +87,8 @@ fixtures.
 Untyped output-only writes also take part in register allocation and overlap
 checks. The v14 client checks fixed GPR and generic writes and an explicit
 input sharing a register with a late discarded write.
+The alias controls check fixed byte and word updates, an XMM operand sharing
+its register number with a GPR, a fixed XMM discard, and a generic XMM scalar.
 The v14 client also executes a raw template with literal braces and exits
 through a `noreturn` system call after flushing the observer's output.
 A const-generic operand crosses the same artifact and becomes the observed

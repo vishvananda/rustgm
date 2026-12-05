@@ -147,6 +147,7 @@ impl DomainIndex<'_, '_> {
         let arguments = arguments.slice(&original.arguments)?;
         let mut inputs = arguments.iter();
         let mut fixed = [0_u8; 16];
+        let mut vectors = [0_u8; 32];
         for operand in operands {
             work.charge(1)?;
             if operand.output.writes() && !self.declaration_policies {
@@ -203,7 +204,7 @@ impl DomainIndex<'_, '_> {
             if let Some(ty) = operand.ty {
                 self.class(operand, ty, work)?;
             }
-            fixed_alias(operand, &mut fixed)?;
+            fixed_alias(operand, &mut fixed, &mut vectors)?;
         }
         if inputs.next().is_some() {
             return Err("assembly input order differs from retained operands");
@@ -311,23 +312,23 @@ impl DomainIndex<'_, '_> {
                 }
                 _ => Err(profile::GENERAL),
             },
-            s::AssemblyClass::Vector => match ty(operand_type) {
-                Some(s::Type::Nominal { .. })
-                    if !operand.output.writes() || self.declaration_policies =>
+            s::AssemblyClass::Vector => {
+                let payload = ty(operand_type);
+                if self.declaration_policies && vector_payload(payload)
+                    || !operand.output.writes() && matches!(payload, Some(s::Type::Nominal { .. }))
                 {
                     Ok(())
+                } else {
+                    Err(profile::XMM)
                 }
-                _ => Err(profile::XMM),
-            },
+            }
             s::AssemblyClass::Ymm | s::AssemblyClass::Zmm => {
                 let form = if operand.class == s::AssemblyClass::Ymm {
                     profile::YMM
                 } else {
                     profile::ZMM
                 };
-                if self.declaration_policies
-                    && matches!(ty(operand_type), Some(s::Type::Nominal { .. }))
-                {
+                if self.declaration_policies && vector_payload(ty(operand_type)) {
                     Ok(())
                 } else {
                     Err(form)
@@ -373,7 +374,7 @@ impl DomainIndex<'_, '_> {
                 if !self.declaration_policies {
                     return Err(profile::EXPLICIT);
                 }
-                fixed_integer(base, bytes, xmm, ty(operand_type))
+                fixed_type(base, bytes, xmm, ty(operand_type))
             }
         }
     }
@@ -412,9 +413,36 @@ impl DomainIndex<'_, '_> {
         }
     }
 }
-fn fixed_integer(base: u8, bytes: u8, xmm: bool, ty: Option<&s::Type>) -> Result<(), &'static str> {
+fn vector_payload(ty: Option<&s::Type>) -> bool {
+    matches!(
+        ty,
+        Some(
+            s::Type::Nominal { .. }
+                | s::Type::Scalar(
+                    Scalar::I32
+                        | Scalar::U32
+                        | Scalar::I64
+                        | Scalar::U64
+                        | Scalar::Isize
+                        | Scalar::Usize
+                        | Scalar::F32
+                        | Scalar::F64
+                )
+        )
+    )
+}
+fn fixed_type(base: u8, bytes: u8, xmm: bool, ty: Option<&s::Type>) -> Result<(), &'static str> {
     profile::fixed_register(base, bytes, xmm)?;
+    if xmm {
+        return if vector_payload(ty) {
+            Ok(())
+        } else {
+            Err("source assembly fixed vector operand has an incompatible payload type")
+        };
+    }
     let actual = match ty {
+        Some(s::Type::Scalar(Scalar::I8 | Scalar::U8)) => Some(1),
+        Some(s::Type::Scalar(Scalar::I16 | Scalar::U16)) => Some(2),
         Some(s::Type::Scalar(Scalar::I32 | Scalar::U32)) => Some(4),
         Some(s::Type::Scalar(Scalar::I64 | Scalar::U64 | Scalar::Isize | Scalar::Usize)) => Some(8),
         _ => None,
@@ -581,11 +609,20 @@ fn comments(
 }
 
 /// Check physical aliases once, including a late output's allowed input overlap.
-fn fixed_alias(operand: &s::AssemblyOperand, seen: &mut [u8; 16]) -> Result<(), &'static str> {
-    let s::AssemblyClass::Explicit { base, .. } = operand.class else {
+fn fixed_alias(
+    operand: &s::AssemblyOperand,
+    general: &mut [u8; 16],
+    vector: &mut [u8; 32],
+) -> Result<(), &'static str> {
+    let s::AssemblyClass::Explicit { base, xmm, .. } = operand.class else {
         return Ok(());
     };
-    let previous = &mut seen[base as usize]; // The class check admitted the base.
+    // The class check admitted the base in its own bank.
+    let previous = if xmm {
+        &mut vector[base as usize]
+    } else {
+        &mut general[base as usize]
+    };
     let reads = operand.input.is_some();
     let writes = operand.output.writes();
     if reads && *previous & (1 | 4) != 0

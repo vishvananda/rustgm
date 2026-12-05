@@ -270,6 +270,10 @@ pub(super) fn check(
         let OperandClass::Register(register) = operand.class else {
             continue;
         };
+        if operand.ty.is_none() && operand.discarded_output {
+            continue;
+        }
+        let register = register.class();
         if !matches!(
             register,
             Register::Xmm | Register::Ymm | Register::Zmm | Register::Kreg
@@ -285,21 +289,25 @@ pub(super) fn check(
                     .unwrap_or_default(),
             )),
         };
-        match register {
-            Register::Xmm => simd_operand(facts, ty),
-            Register::Ymm => ymm_operand(facts, ty),
-            Register::Zmm => zmm_operand(facts, ty),
-            Register::Kreg => {
-                let Some(crate::types::Kind::Primitive(primitive)) = facts.types.kind(ty) else {
-                    return Err(crate::support::initial_assembly::KREG);
-                };
-                let bytes = crate::body::assembly::profile::mask_bytes(primitive)
-                    .ok_or(crate::support::initial_assembly::KREG)?;
-                baseline.admit_imported_mask(imported, bytes)?;
-                continue;
-            }
-            _ => return Err("source assembly operand lost its checked register"),
-        }?;
+        let primitive = match facts.types.kind(ty) {
+            Some(crate::types::Kind::Primitive(primitive)) => Some(primitive),
+            _ => None,
+        };
+        if register == Register::Kreg {
+            let bytes = primitive
+                .and_then(crate::body::assembly::profile::mask_bytes)
+                .ok_or(crate::support::initial_assembly::KREG)?;
+            baseline.admit_imported_mask(imported, bytes)?;
+            continue;
+        }
+        if !primitive.is_some_and(crate::body::assembly::profile::vector_scalar) {
+            match register {
+                Register::Xmm => simd_operand(facts, ty),
+                Register::Ymm => ymm_operand(facts, ty),
+                Register::Zmm => zmm_operand(facts, ty),
+                _ => Err("source assembly operand lost its checked register"),
+            }?;
+        }
         baseline.admit_imported_vector(imported, register)?;
     }
     Ok(())

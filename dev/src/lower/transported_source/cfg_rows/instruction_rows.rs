@@ -125,15 +125,29 @@ fn transport_operand(
         Register::General | Register::Byte if integer.is_some() => Ok(()),
         Register::Explicit { base, bytes, xmm } => {
             crate::support::initial_assembly::fixed_register(base, bytes, xmm)?;
-            if integer == Some(bytes) {
+            if xmm {
+                transport_vector(facts, register.class(), ty)
+            } else if integer == Some(bytes) {
                 Ok(())
             } else {
                 Err("assembly fixed register width differs from its integer operand")
             }
         }
-        Register::Xmm | Register::Ymm | Register::Zmm => input_type(facts, register, ty),
+        Register::Xmm | Register::Ymm | Register::Zmm => transport_vector(facts, register, ty),
         _ if operand.output.is_some() => Err(OUTPUT),
         _ => input_type(facts, register, ty),
+    }
+}
+fn transport_vector(
+    facts: &Declarations,
+    register: Register,
+    ty: TypeId,
+) -> Result<(), &'static str> {
+    if matches!(facts.types.kind(ty), Some(Kind::Primitive(p)) if assembly::profile::vector_scalar(p))
+    {
+        Ok(())
+    } else {
+        input_type(facts, register, ty)
     }
 }
 fn text_bytes(data: &assembly::Payload) -> usize {

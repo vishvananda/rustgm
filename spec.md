@@ -8797,7 +8797,7 @@ Concrete imports use the same substituted lane and packed layout checks as
 local structs.
 An inline assembly operand's destination tag is zero for a read-only input,
 one for a typed place output, or two for a discarded write. A discarded
-general-register or supported fixed GPR output with no input uses the absent
+general-register or supported fixed register output with no input uses the absent
 type encoding. A discarded inout keeps the actual input type. Both participate
 in fixed-register overlap checks. Typed place outputs carry the ordered output
 value and store.
@@ -8814,6 +8814,10 @@ type. The consumer resolves both relocations against those original symbols.
 The SysV64 and Win64 clobber selections retain their ABI bits. Each declared
 output still names an explicit register. The consumer supplies the selected
 ABI's implicit late register writes during native lowering.
+Fixed general registers preserve their 8-, 16-, 32- or 64-bit aliases. Fixed
+vector registers preserve their bank, number and alias width. Supported vector
+scalars retain their own types and use the same target-feature requirements as
+the corresponding vectors.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

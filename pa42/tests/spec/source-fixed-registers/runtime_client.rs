@@ -58,6 +58,26 @@ extern "C" fn obs_output_only(value: u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn obs_narrow_fixed(lo: u8, hi: u16, result: *mut u16) -> u8 {
+    unsafe { base::narrow_fixed::<u8>(lo, hi, result) }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_fixed_vector(value: f32) -> f32 {
+    base::fixed_vector::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_discard_vector(value: f32) -> f32 {
+    base::discard_vector::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn obs_scalar_vector(value: f64) -> f64 {
+    base::scalar_vector::<u8>(value)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn obs_stop() -> ! {
     base::stop::<u8>()
 }

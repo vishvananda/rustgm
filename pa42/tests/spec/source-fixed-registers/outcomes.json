@@ -15,16 +15,17 @@
     "symbol-operands.rs",
     "clobber-abi.rs",
     "output-only.rs",
-    "census-vector-output.rs",
+    "alias-operands.rs",
+    "census-abcd.rs",
     "raw-template.rs",
     "noreturn.rs",
     "runtime_client.rs",
     "runtime_observe.c"
   ],
-  "append_sources": ["discarded-pointer.rs", "discarded-fixed.rs", "raw-template.rs", "noreturn.rs", "const-operand.rs", "symbol-operands.rs", "clobber-abi.rs", "output-only.rs"],
+  "append_sources": ["discarded-pointer.rs", "discarded-fixed.rs", "raw-template.rs", "noreturn.rs", "const-operand.rs", "symbol-operands.rs", "clobber-abi.rs", "output-only.rs", "alias-operands.rs"],
   "census_refusal": {
-    "source": "census-vector-output.rs",
-    "diagnostic": "source assembly fixed register is reserved or outside the profile"
+    "source": "census-abcd.rs",
+    "diagnostic": "inline assembly reg_abcd operand is outside the initial assembly profile"
   },
   "originals": [
     {
@@ -86,7 +87,7 @@
     {
       "client": "runtime_client.rs",
       "observer": "runtime_observe.c",
-      "stdout": "1 1 1 1 1 1 1 1 1 1 1 1 -1 123 1 32 42 1 1 1 1 1\nfedcba98 1 1\n42\n42\n1 42\nfedcba9876543210 123456789abcdef0\n87654321\n",
+      "stdout": "1 1 1 1 1 1 1 1 1 1 1 1 -1 123 1 32 42 1 1 1 1 1\nfedcba98 1 1\n42\n42\n1 42\nfedcba9876543210 123456789abcdef0\n87654321\n254 2 5.00 2.50 7.50\n",
       "required_instructions": [
         "\\bmovnti\\b",
         "\\bxor\\s+eax,eax\\b",
@@ -97,6 +98,11 @@
         "\\bxor\\s+ecx,ecx\\b",
         "\\bmov\\s+(?:e[a-z0-9]+|r[0-9]+d),0x31415926\\b",
         "\\brol\\s+eax,0x9\\b",
+        "\\badd\\s+al,0x2\\b",
+        "\\badd\\s+r8w,0x5\\b",
+        "\\baddss\\s+xmm0,xmm0\\b",
+        "\\bpxor\\s+xmm0,xmm0\\b",
+        "\\baddsd\\s+xmm[0-9]+,xmm[0-9]+\\b",
         "\\bsyscall\\b"
       ]
     }

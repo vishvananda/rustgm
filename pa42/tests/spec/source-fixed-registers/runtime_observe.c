@@ -45,6 +45,10 @@ void rg_source_asm_target(void);
 uint64_t obs_sysv_clobber(uint64_t);
 uint64_t obs_win64_clobber(uint64_t);
 uint32_t obs_output_only(uint32_t);
+uint8_t obs_narrow_fixed(uint8_t, uint16_t, uint16_t *);
+float obs_fixed_vector(float);
+float obs_discard_vector(float);
+double obs_scalar_vector(double);
 void obs_stop(void);
 int main(void) {
     check(0,0);
@@ -60,6 +64,10 @@ int main(void) {
            obs_sysv_clobber(UINT64_C(0xfedcba9876543210)),
            obs_win64_clobber(UINT64_C(0x123456789abcdef0)));
     printf("%08" PRIx32 "\n", obs_output_only(UINT32_C(0x87654321)));
+    uint16_t hi;
+    uint8_t lo = obs_narrow_fixed(UINT8_C(0xfc), UINT16_C(0xfffd), &hi);
+    printf("%u %u %.2f %.2f %.2f\n", (unsigned)lo, (unsigned)hi,
+           obs_fixed_vector(2.5f), obs_discard_vector(2.5f), obs_scalar_vector(3.75));
     fflush(stdout);
     obs_stop();
     return 99;

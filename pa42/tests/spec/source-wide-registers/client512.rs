@@ -7,7 +7,13 @@ extern crate base;
 #[unsafe(no_mangle)]pub unsafe extern "C" fn obs_store_d(s:usize,d:usize){unsafe{work_store_d(s,d);}}
 #[target_feature(enable="avx512f")]unsafe fn work_store_f(s:usize,d:usize){unsafe{base::_mm512_stream_ps(d as *mut f32,*(s as *const base::__m512));}}
 #[unsafe(no_mangle)]pub unsafe extern "C" fn obs_store_f(s:usize,d:usize){unsafe{work_store_f(s,d);}}
-#[target_feature(enable="avx512f")]unsafe fn work_pass(s:usize,d:usize){unsafe{*(d as *mut base::__m512i)=base::pass512::<u32>(*(s as *const base::__m512i));}}
+#[target_feature(enable="avx512f")]
+unsafe fn work_pass(s: usize, d: usize) {
+    unsafe {
+        let value = base::pass512::<u32>(*(s as *const base::__m512i));
+        *(d as *mut base::__m512i) = base::fixed512::<u32>(value);
+    }
+}
 #[unsafe(no_mangle)]pub unsafe extern "C" fn obs_pass(s:usize,d:usize){unsafe{work_pass(s,d);}}
 #[target_feature(enable="avx512f")]unsafe fn work_narrow128(s:usize,d:usize){unsafe{*(d as *mut base::Narrow128)=base::narrow128_zmm::<u32>(*(s as *const base::Narrow128));}}
 #[unsafe(no_mangle)]pub unsafe extern "C" fn obs_narrow128(s:usize,d:usize){unsafe{work_narrow128(s,d);}}

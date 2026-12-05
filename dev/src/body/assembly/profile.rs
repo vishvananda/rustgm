@@ -116,17 +116,14 @@ fn checked(
         }
         let register = operand.register()?;
         if profile == Some(Profile::Native)
-            && matches!(
-                register,
-                Register::Abcd | Register::Explicit { xmm: true, .. } | Register::ExplicitMask(_)
-            )
+            && matches!(register, Register::Abcd | Register::ExplicitMask(_))
         {
             continue;
         }
         if !(profile.is_some()
             && matches!(
                 register,
-                Register::Explicit { xmm: false, .. }
+                Register::Explicit { .. }
                     | Register::Byte
                     | Register::Ymm
                     | Register::Zmm
@@ -202,10 +199,27 @@ pub(crate) const fn register_integer_bytes(
 ) -> Option<u8> {
     use crate::types::Primitive;
     match register {
-        Register::Byte if matches!(primitive, Primitive::I8 | Primitive::U8) => Some(1),
+        Register::Byte
+        | Register::Explicit {
+            bytes: 1,
+            xmm: false,
+            ..
+        } if matches!(primitive, Primitive::I8 | Primitive::U8) => Some(1),
+        Register::Explicit {
+            bytes: 2,
+            xmm: false,
+            ..
+        } if matches!(primitive, Primitive::I16 | Primitive::U16) => Some(2),
         Register::General | Register::Explicit { xmm: false, .. } => integer_bytes(primitive),
         _ => None,
     }
+}
+
+pub(crate) const fn vector_scalar(primitive: crate::types::Primitive) -> bool {
+    matches!(
+        primitive,
+        crate::types::Primitive::F32 | crate::types::Primitive::F64
+    ) || integer_bytes(primitive).is_some()
 }
 
 pub(crate) const fn mask_bytes(primitive: crate::types::Primitive) -> Option<u8> {

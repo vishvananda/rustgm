@@ -122,11 +122,16 @@ pub fn effects(options: u16, output: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The finite fixed-GPR forms carried by the version-fourteen extension.
+/// The fixed register aliases carried by the version-fourteen extension.
 /// # Errors
-/// Refuses reserved registers, unsupported widths and vector aliases.
+/// Refuses reserved registers and invalid widths for the selected bank.
 pub fn fixed_register(base: u8, bytes: u8, xmm: bool) -> Result<(), &'static str> {
-    if !xmm && matches!(base, 0..=2 | 6..=15) && matches!(bytes, 4 | 8) {
+    let valid = if xmm {
+        base < 16 && matches!(bytes, 16 | 32 | 64) || base < 32 && bytes == 64
+    } else {
+        matches!(base, 0..=2 | 6..=15) && matches!(bytes, 1 | 2 | 4 | 8)
+    };
+    if valid {
         Ok(())
     } else {
         Err("source assembly fixed register is reserved or outside the profile")

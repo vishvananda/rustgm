@@ -62,8 +62,8 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks seventeen
-instructions and locates a fixed vector alias refusal. Ordinary body and
+v14 admission checks to checked templates. Its PA42 control checks twenty-one
+instructions and locates a `reg_abcd` refusal. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
@@ -94,6 +94,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Output-only GPR writes retain their destination and alias timing through
   v14, including a late discard that shares its register with an explicit
   input. The fresh client observes the original value after the writes.
+  The same client checks byte and word GPR aliases, fixed XMM operands and
+  discards, and a scalar in a generic XMM register. The reader tracks GPR
+  and vector aliases independently.
   Fresh v14 clients also preserve raw template text and terminate through a
   `noreturn` system call. The reader checks the effect's terminating CFG edge.
   Const operands retain their closed inline constant or integer literal. The
