@@ -36,6 +36,7 @@ PUBLIC_FILES = {
     "scripts/target_units.py", "scripts/original_core_manifest.json",
     "scripts/grade_host_tools.py", "scripts/host_tools.py", "scripts/proc_macro_host.py",
     "scripts/hosted_configuration.py", "scripts/script_probe.py",
+    "scripts/check_pa40_unwind.py",
 }
 # Criterion F1's inputs, which every std-graph suite reads through
 # hosted_configuration.py: the frozen std unit graph, the sysroot scripts'
@@ -43,6 +44,12 @@ PUBLIC_FILES = {
 # such suite, ahead of the assignments that own them.
 HOSTED_FILES = tuple(path.relative_to(ROOT).as_posix() for path in (
     hosted_configuration.GRAPH, hosted_configuration.RECORDED, hosted_configuration.BUILTINS))
+PROC_MACRO_SERVER = (
+    "dev/proc-macro-server/src/host.rs",
+    "dev/proc-macro-server/src/lib.rs",
+    "dev/proc-macro-server/src/wire.rs",
+    "dev/src/expand/procedural/protocol.rs",
+)
 STUDENT_FILES = {
     ".gitignore", "Cargo.toml", "Cargo.lock", "Makefile", "README.md", "src/main.rs",
     "assignment.mk", "assignment-consumers.mk", "examples/lowir-library/return42.c",
@@ -244,6 +251,11 @@ def export(revision, through, destination, *, include_pending=False):
             raise ValueError(f"{stage}: unknown suite_kind {kind}")
     hosted = [] if all(entry.get("suite_kind", "text") == "text" for entry in active_entries) \
         else list(HOSTED_FILES)
+    if any(entry.get("suite_kind") == "host-tools" for entry in active_entries):
+        hosted.extend(PROC_MACRO_SERVER)
+    if "pa40" in stages:
+        hosted.extend(path.relative_to(ROOT).as_posix() for path in (
+            hosted_configuration.UNWIND_GRAPH, hosted_configuration.UNWIND_RECORDED))
     public.update(hosted)
     sources = git_json(commit, "third_party/sources.json")
     sources["files"] = [entry for entry in sources["files"] if entry["destination"] in public]
@@ -268,6 +280,17 @@ def export(revision, through, destination, *, include_pending=False):
                         "endif\n"
                         "test-driver:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/grade_pa34_driver.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
+                    )
+                if stage == "pa40":
+                    makefile += (
+                        "\ntest: test-native\n"
+                        ".PHONY: test-native\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
+                        "test-native: all\n"
+                        "endif\n"
+                        "test-native:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa40-unwind -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_pa40_unwind.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":

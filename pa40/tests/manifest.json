@@ -1,0 +1,227 @@
+{
+  "schema": 1,
+  "mode": "--emit-types",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "cases": [
+    {
+      "path": "tests/spec/ffi-unwind/abort.rs",
+      "source_sha256": "1a0799b5105d18b9143473cfafc9ff9e2e9bf71d92b9deaa86a41a59567d5df9",
+      "exit_status": 0,
+      "panic_strategy": "abort",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/boundary.rs",
+      "source_sha256": "9824dd9b70d52e298d83a73142312ccf018cdd2ae6bc8b9db6bef66794338b03",
+      "exit_status": 0,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/direct.rs",
+      "source_sha256": "e4d2fa79fc2ef6e6aa4d32d14f117a1a442ceb4fe77472a11619acdbfe99b971",
+      "exit_status": 1,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/expect.rs",
+      "source_sha256": "949a862d37a5461bace2d06008c1eadb88f1676928ecc1bb8df55075bd1503bf",
+      "exit_status": 0,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ffi-unwind/pointer.rs",
+      "source_sha256": "b5878eafeabc927b0f7fa69cdaa25efaeb59c56353e08e49bdbb51f69d02aa66",
+      "exit_status": 1,
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/native-unwind/abort.rs",
+      "source_sha256": "18c8351f560c7bc07c978af0929afdff1a4bb154f1f5f7912b1472cc93762016",
+      "exit_status": 0,
+      "mode": "--emit-lowir",
+      "input": "file",
+      "panic_strategy": "abort",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "auxiliary": [
+        "tests/spec/native-unwind/foreign-unwind.rs",
+        "tests/spec/native-unwind/observe.cc"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "native": {
+        "kind": "object",
+        "reason": "The PA40 host observer checks execution and destructor order."
+      },
+      "unwind_execution": [
+        {
+          "case": "normal",
+          "status": 0,
+          "trace": "BA"
+        },
+        {
+          "case": "propagate",
+          "signal": "SIGABRT",
+          "trace": "BA"
+        },
+        {
+          "case": "boundary",
+          "signal": "SIGABRT",
+          "trace": "C"
+        },
+        {
+          "case": "double",
+          "signal": "SIGABRT",
+          "trace": "X"
+        },
+        {
+          "case": "result",
+          "status": 0,
+          "trace": "PA"
+        },
+        {
+          "case": "failed-result",
+          "signal": "SIGABRT",
+          "trace": "A"
+        }
+      ],
+      "object_unit": true,
+      "library": {
+        "crate_name": "pa40_unwind",
+        "disambiguator": "pa40_abort"
+      }
+    },
+    {
+      "path": "tests/spec/native-unwind/unwind.rs",
+      "source_sha256": "18c8351f560c7bc07c978af0929afdff1a4bb154f1f5f7912b1472cc93762016",
+      "exit_status": 0,
+      "mode": "--emit-lowir",
+      "input": "file",
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "auxiliary": [
+        "tests/spec/native-unwind/foreign-unwind.rs",
+        "tests/spec/native-unwind/observe.cc",
+        "tests/spec/native-unwind/stdlib-unwind.json",
+        "tests/spec/native-unwind/workloads/unwinding.rs",
+        "tests/spec/native-unwind/workloads/caught_panic.rs",
+        "tests/spec/native-unwind/workloads/macro-consumer.rs"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "native": {
+        "kind": "object",
+        "reason": "The PA40 host observer checks execution and destructor order."
+      },
+      "unwind_execution": [
+        {
+          "case": "normal",
+          "status": 0,
+          "trace": "BA"
+        },
+        {
+          "case": "propagate",
+          "status": 42,
+          "trace": "BA"
+        },
+        {
+          "case": "boundary",
+          "signal": "SIGABRT",
+          "trace": "C"
+        },
+        {
+          "case": "double",
+          "signal": "SIGABRT",
+          "trace": "X"
+        },
+        {
+          "case": "result",
+          "status": 0,
+          "trace": "PA"
+        },
+        {
+          "case": "failed-result",
+          "status": 42,
+          "trace": "A"
+        }
+      ],
+      "object_unit": true,
+      "library": {
+        "crate_name": "pa40_unwind",
+        "disambiguator": "pa40_unwind"
+      }
+    }
+  ],
+  "additional_modes": [
+    "--emit-lowir"
+  ]
+}

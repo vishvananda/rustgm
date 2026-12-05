@@ -816,14 +816,25 @@
       "number": 40,
       "path": "pa40",
       "title": "Panic and unwinding",
-      "mode": "--emit-lowir",
-      "status": "planned",
+      "mode": "--emit-types",
+      "additional_modes": [
+        "--emit-lowir"
+      ],
+      "status": "implemented",
       "scope": "Panic abort/unwind modes and cleanup/runtime boundaries",
       "test_families": [
         "cleanup after panic",
         "double panic",
         "C-unwind",
-        "abort boundaries"
+        "abort boundaries",
+        "panicking destruction",
+        "procedural macro unwinding"
+      ],
+      "release_evidence": [
+        "docs/pa40-unwind.md",
+        "pa40/hosted/std.json",
+        "pa40/hosted/configuration.json",
+        "pa40/tests/spec/native-unwind/stdlib-unwind.json"
       ]
     },
     {

@@ -79,5 +79,5 @@ again:
 - `host_graph.py` still records the sysroot's own scripts with the pinned
   toolchain (F1) and qualifies PA34's host-graph executor with it. Running
   every Cargo-planned graph's tools through RustGM is F2, PA45's gate.
-- Exact panic messages under unwinding wait for PA40; under the abort profile
-  the panic hook carries them.
+- [PA40](pa40-unwind.md) added unwind-profile hosts. The original bridge returns
+  the panic message after unwinding. The abort profile reports through the hook.

@@ -24,7 +24,12 @@ handoff follows it. The previous handoff, with the November lane history, is
   an integer element still open under `Copied`/`Flatten` adapters is now
   inferred through `Copied`'s premise
   (`pa20/tests/spec/projections/member-inference/`).
-- **PA40–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
+- **Panic and unwinding (PA40).** The unwind profile compiles original
+  `panic_unwind` and binds Rust's personality in the native object. Cleanup
+  follows the checked exceptional paths for scopes, calls and compiler guards.
+  Procedural-macro hosts use the recorded unwind graph. The
+  [PA40 contract](docs/pa40-unwind.md) links the fixtures and hosted configuration.
+- **PA41–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
 - **Backend.** CPPGM v0.13.1 is pinned in `backend.lock.json` (2026-12-05).
   It fixes v0.12.0's `-O1` miscompile of an `f32` constant reloaded as an
@@ -53,29 +58,6 @@ they need; decide on separate compilation from those numbers. Until then each
 host tool and stage stays one whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
-
-### PA40 Panic and unwinding (unit `unwind`, partial)
-
-PA40 selects the panic strategy for configuration and checking, including
-scoped `ffi_unwind_calls`. Native foreign calls use the checked cleanup
-edges for normal return, exceptions, and non-unwinding boundaries. A call
-that unwinds leaves its result uninitialized. A second exception during
-cleanup terminates. CPPGM v0.13.1's host ELF object driver supports these
-landings in both the text and in-process paths. It binds its host tables to
-`__gxx_personality_v0` even when LowIR declares another personality. A
-host linker adapter retargets the personality symbol and its DWARF reference
-in the Rust object. A native probe verified cleanup and payload preservation
-with the original Rust personality supplied by its oracle. The intrinsic now
-passes the caught exception pointer to the checked source callback. Whole-graph
-export selection distinguishes the original abort and unwind panic runtimes.
-An observation build compiled and linked the original `panic_unwind` sources.
-It caught a typed Rust panic payload and matched rustc on arithmetic and bounds
-cleanup order and on double-panic termination. Const execution keeps its own
-cleanup paths, including when the same source function has native unwind edges.
-
-Remaining work includes qualifying the hosted unwind configuration and adding
-cleanup for panics from normal destruction. Switch the macro hosts to
-unwinding for exact panic messages (PA38 carried item).
 
 ### PA41 Editions and attributes (unit `edition-closure`, missing)
 

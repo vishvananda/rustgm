@@ -736,8 +736,8 @@
       "id": "unwind",
       "owner": "pa40",
       "title": "Unwinding and C-unwind",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "std-artifact",
         "c-abi"
@@ -745,7 +745,11 @@
       "scope": "Full unwind cleanup, double panic, personalities and C-unwind interoperability; separate from earlier required abort runtime.",
       "requirements": [],
       "manifest": "pa40/tests/units/unwind.json",
-      "exit": "Qualify real runtime/backend unwind semantics and cleanup consumers."
+      "exit": "Qualify real runtime/backend unwind semantics and cleanup consumers.",
+      "implementation_evidence": [
+        "docs/pa40-unwind.md"
+      ],
+      "release_evidence": "docs/pa40-unwind.md"
     },
     {
       "id": "edition-closure",

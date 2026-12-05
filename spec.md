@@ -3136,10 +3136,12 @@ session adds little to the host build.
 The server crate is the bridge's server half. It plays the part
 `rustc_expand/src/proc_macro_server.rs` plays inside rustc. It is course
 infrastructure source (`dev/proc-macro-server`), compiled only by RustGM as a
-guest of each host, and it contains no unsafe code. It runs each entry with
-`force_show_panics` set and installs its own panic hook first. Under the abort
-profile, the hook is then the only path by which a panic message leaves the
-host.
+guest of each host, and it contains no unsafe code. The server installs its
+panic hook before running entries. The PA40 hosted profile compiles each macro
+host with unwinding and receives the original client's `PanicMessage`. A macro
+can catch its own panic and continue producing tokens. Hosts in the abort
+profile set `force_show_panics`, so their hook reports the message before the
+process ends.
 
 The interface artifact is text and starts with the magic
 `rustgm-proc-macro-interface-v1`. It records:
@@ -8220,6 +8222,16 @@ bounded iterative emission, with field cursors preserving declaration order.
 Give zero-sized destructor receivers stable aligned storage, and copy packed
 fields into aligned backing before invoking their glue. Ordinary expressions
 and cleanup share the same typed layout and address operations.
+
+In the unwind profile, a fallible operation has typed normal and exceptional
+successors. Failed calls leave their results uninitialized. Normal destruction
+that unwinds continues the remaining selected cleanup, in order. An interrupted
+scope result remains unavailable on the exceptional successor. An assignment
+still installs its evaluated replacement if destruction of the old value
+panics. A second exception during cleanup terminates through the declared
+runtime. The native paths retain the actual exception payload. The whole-graph
+ELF link plan binds the original Rust personality without changing other
+objects' bindings.
 
 Use the shared LowIR model contract; serialized text is an output view. The
 temporary backend adapter accepts LowIR only, validates it with CPPGM and then

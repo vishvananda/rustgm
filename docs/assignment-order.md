@@ -211,7 +211,7 @@ assignment-plan.json.
 | 32 | PA38 | Procedural macro host (`proc-host`) | missing | unpublished |
 | 33 | PA39 | Original derives and attribute macros (`proc-derive`) | missing | unpublished |
 | 34 | PA45 | Full self-hosting (`complete-self-hosting`) | missing | unpublished |
-| 35 | PA40 | Unwinding and C-unwind (`unwind`) | missing | unpublished |
+| 35 | PA40 | Unwinding and C-unwind (`unwind`) | implemented | released |
 | 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | missing | unpublished |
 | 37 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
 | 38 | PA43 | Async lowering (`async`) | missing | unpublished |

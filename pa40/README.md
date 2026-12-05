@@ -1,7 +1,5 @@
 # RustGM Programming Assignment 40 — Panic and unwinding
 
-The graded suite for this assignment is pending.
-
 Extend [PA36](../pa36/README.md)'s panic-abort profile with unwinding.
 Reuse [PA17](../pa17/README.md)'s cleanup plans and
 [PA30](../pa30/README.md)'s foreign-call rules.
@@ -32,7 +30,10 @@ lint policy. A closure uses its own Rust calling convention.
 
 Preserve the strategy in callable and link information. Link and run
 unwinding programs through the configured runtime and the host ELF object
-backend.
+backend. The whole-graph unwind profile compiles the original `std` and
+`panic_unwind` sources and links the host unwinder. Macro hosts use the same
+profile. Macros can catch their own panic payloads. Unhandled panics report
+through the original bridge.
 
 ## Check your implementation
 
@@ -40,3 +41,8 @@ Test a panic with ownership cleanup, a destructor that panics during
 unwinding, propagation across a permitted C-unwind boundary, and
 abort-mode execution. Observe the destructor sequence in the running
 program as well as its termination.
+
+Run `make test-pa40` from the repository root. With a prebuilt compiler,
+`scripts/check_pa40_unwind.py --app PATH` runs the native comparisons through
+the storage wrapper. The [fixture guide](tests/README.md) describes the
+declared outcomes.

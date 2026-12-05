@@ -77,6 +77,8 @@ jobs:
             python3 scripts/storage.py run -- python3 scripts/check_native.py "$stage" --app dev/rustgm || status=1
           done
           exit "$status"
+      - name: PA40 panic and unwind execution
+        run: make test-native-pa40
       - name: Debug invariants
         run: make test-debug-invariants
       - name: Retire completed debug build cache

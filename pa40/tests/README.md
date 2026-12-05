@@ -1,18 +1,21 @@
 # PA40 fixture ownership
 
-The draft [`unwind` unit](units/unwind.json) covers panic-profile selection,
-scoped `ffi_unwind_calls` diagnostics and native foreign unwinding.
-The host observer checks cleanup order, a non-unwinding boundary,
-termination on a second exception and a call that unwinds before returning
-a value. Run it against a prebuilt compiler with
-`scripts/check_pa40_unwind.py --app PATH` through the storage wrapper.
-The whole assignment is pending.
+The [assignment manifest](manifest.json) and [unwind unit](units/unwind.json)
+cover panic-profile selection, scoped `ffi_unwind_calls` diagnostics and native
+foreign unwinding.
 
-Required families: cleanup after panic; double panic; C-unwind; abort boundaries.
+- The C++ observer checks destructor order and termination across C-unwind and
+  non-unwinding boundaries, including a second exception and a call that
+  unwinds before producing its result. The cases exercise both panic profiles.
+- [The hosted workload manifest](spec/native-unwind/stdlib-unwind.json) declares status, output
+  and signals for the original Rust runtime. It checks typed panic payloads,
+  bounds and overflow guards, normal destruction, compound and array
+  cleanup, interrupted expression results, replacing an owned value and
+  double panic.
+- The macro fixture catches its own typed panic and then returns a token
+  stream through the original `proc_macro` bridge.
 
-Follow the [owning brief](../README.md) and
-[library bootstrap plan](../../docs/library-bootstrap-roadmap.md).
-Declare independent outcomes before creating text references. Register every
-input in a nonempty `manifest.json` when the stage is ready for activation;
-no undiscovered fixtures or empty-suite success. Preserve upstream checksums,
-configuration/build provenance and linked native output evidence.
+`scripts/check_pa40_unwind.py --app PATH` runs the native checks under the
+storage wrapper. The candidate compiles all Rust sources. The pinned rustc
+builds independent oracle programs. Keep outcomes declared before generating
+the text references and preserve the hosted graph and script-output hashes.
