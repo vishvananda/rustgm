@@ -1,0 +1,27 @@
+{
+  "inputs": ["native.rs", "unwind.rs", "unwind-label.rs"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "diagnostics": [
+    {
+      "name": "supported-rust",
+      "input": "unwind.rs",
+      "features": ["asm_unwind"],
+      "rustc_status": 0,
+      "rustgm_diagnostic": "the pinned backend does not support unwinding inline assembly"
+    },
+    {
+      "name": "missing-feature",
+      "input": "unwind.rs",
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly may_unwind requires asm_unwind"
+    },
+    {
+      "name": "incompatible-label",
+      "input": "unwind-label.rs",
+      "features": ["asm_unwind"],
+      "rustc_status": 1,
+      "rustgm_diagnostic": "assembly with label operands cannot use may_unwind"
+    }
+  ]
+}

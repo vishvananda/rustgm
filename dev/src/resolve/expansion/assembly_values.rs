@@ -184,6 +184,12 @@ fn check_effect_options(
     labels: usize,
     generic_output: Option<u32>,
 ) -> Result<(), LexError> {
+    if options & assembly::MAY_UNWIND != 0 && labels != 0 {
+        return Err(error(
+            0,
+            "assembly with label operands cannot use may_unwind",
+        ));
+    }
     if options & assembly::CLOBBER_ABIS != 0
         && let Some(span) = generic_output
     {

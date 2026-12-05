@@ -335,6 +335,12 @@ impl super::package::Package {
             "assembly goto client identity changed",
         )
     }
+    pub(crate) fn requested_asm_unwind(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::AsmUnwind,
+            "assembly unwind client identity changed",
+        )
+    }
     pub(crate) fn requested_metavariable_concat(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::MetavariableConcat,

@@ -155,3 +155,11 @@ block. The last case uses `asm_goto_with_outputs`. LowIR retains a label
 argument per destination and a single exit-tag result. The Rust control
 flow consumes that result to enter each checked block, where ordinary
 initialization and return rules apply.
+
+## Unwind restrictions
+
+`unwind-control.json` checks the feature gate and the incompatibility
+between `may_unwind` and label operands. The valid source retains an
+exceptional successor for scope cleanup. Native lowering reports the
+pinned CPPGM backend's lack of support for unwinding inline assembly
+separately from either Rust validity error.

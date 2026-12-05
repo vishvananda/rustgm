@@ -13,23 +13,48 @@ from crate_qualification import Check
 SPEC = ROOT / "pa42/tests/spec/asm-native"
 
 
+def source_bytes(contract, body, features):
+    feature_header = f'#![feature({", ".join(features)})]\n'.encode() if features else b""
+    prefix = SPEC / contract["inputs"][0]
+    return (feature_header + source_prefix(prefix, contract["source_prefix_marker"])
+            + (SPEC / body).read_bytes())
+
+
+def diagnostics(check, args, contract):
+    for case in contract["diagnostics"]:
+        name = case["name"]
+        source = check.folder / (name + ".rs")
+        source.write_bytes(source_bytes(contract, case["input"], case.get("features", [])))
+        check.run(name + "-rustc", [
+            args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
+            "--target", contract["target"], "--cap-lints=allow", "--emit=metadata",
+            "-o", check.folder / (name + ".rmeta"), source
+        ], case["rustc_status"], timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+        check.run(name + "-rustgm", [
+            check.app, *RUSTGM, "--source-core", "control@asm_native",
+            "--crate-name", "control", "--crate-disambiguator", "asm_native",
+            "-o", check.folder / (name + ".lowir"), source
+        ], 1, (case["rustgm_diagnostic"],), timeout=30)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
-                                           "register-control", "label-control"),
+                                           "register-control", "label-control", "unwind-control"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)
     contract = json.loads((SPEC / (args.case + ".json")).read_text())
-    prefix, body, entry = contract["inputs"]
+    if "diagnostics" in contract:
+        diagnostics(check, args, contract)
+        print(f"PASS: {args.case} distinguishes Rust errors from backend limits")
+        return
+    _, body, entry = contract["inputs"]
     source = check.folder / "control.rs"
-    features = contract.get("features", [])
-    feature_header = f'#![feature({", ".join(features)})]\n'.encode() if features else b""
-    source.write_bytes(feature_header + source_prefix(SPEC / prefix, contract["source_prefix_marker"])
-                       + (SPEC / body).read_bytes())
+    source.write_bytes(source_bytes(contract, body, contract.get("features", [])))
     oracle = check.folder / "rustc.o"
     check.run("rustc", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
                         "--target", contract["target"], "--cap-lints=allow", "-Cpanic=abort",

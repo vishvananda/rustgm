@@ -16,6 +16,7 @@ pub(crate) use crate::support::initial_assembly::{
 pub(crate) const CLOBBER_SYSV: u16 = 1 << 8;
 pub(crate) const CLOBBER_WIN64: u16 = 1 << 9;
 pub(crate) const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
+pub(crate) const MAY_UNWIND: u16 = 1 << 10;
 
 /// The ABI names recognized by inline assembly on the configured Linux x86-64 target.
 pub(crate) fn clobber_abi(name: &[u8]) -> Option<u16> {
@@ -36,6 +37,7 @@ pub(crate) fn option(name: &str) -> Option<u16> {
         "nostack" => NOSTACK,
         "att_syntax" => ATT_SYNTAX,
         "raw" => RAW,
+        "may_unwind" => MAY_UNWIND,
         _ => return None,
     })
 }

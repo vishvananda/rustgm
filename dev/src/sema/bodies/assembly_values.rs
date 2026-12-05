@@ -47,7 +47,15 @@ impl Checker<'_> {
             }
         }
         let unit = self.report.package.unit(self.state.file);
-        self.assembly_labels(node, unit.configured.ast.list(args))?;
+        let args = unit.configured.ast.list(args);
+        self.assembly_labels(node, args)?;
+        if args.iter().any(|&arg| {
+            matches!(self.kind(arg), Kind::AssemblyOptions(bits) if bits & assembly::MAY_UNWIND != 0)
+        }) && !self.report.package.requested_asm_unwind()
+            .map_err(|message| self.error(node, message))?
+        {
+            return Err(self.error(node, "assembly may_unwind requires asm_unwind"));
+        }
         Ok(())
     }
     fn assembly_labels(&mut self, node: NodeId, args: &[NodeId]) -> Result<(), Error> {

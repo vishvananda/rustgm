@@ -7,7 +7,7 @@ use crate::{
     support::initial_assembly::{
         ABCD, BYTE, Comments, EXPLICIT, KREG, MODIFIER, OUTPUT, YMM, ZMM, option,
     },
-    syntax::assembly::{CLOBBER_ABIS, NORETURN, RAW, Register},
+    syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NORETURN, RAW, Register},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -78,6 +78,9 @@ fn checked(
 ) -> Result<(), &'static str> {
     if profile != Some(Profile::Native) && instruction.options & CLOBBER_ABIS != 0 {
         return Err("assembly clobber ABI is outside this source profile");
+    }
+    if profile != Some(Profile::Native) && instruction.options & MAY_UNWIND != 0 {
+        return Err("unwinding assembly is outside this source profile");
     }
     match profile {
         Some(Profile::Native) => {

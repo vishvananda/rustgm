@@ -28,6 +28,9 @@ impl Lower<'_, '_, '_> {
     pub(super) fn assembly(&mut self, id: u32) -> Result<Selected, &'static str> {
         let body = self.body;
         let instruction = assembly::instruction(body, id)?;
+        if instruction.options & syntax::MAY_UNWIND != 0 {
+            return Err("the pinned backend does not support unwinding inline assembly");
+        }
         let data = body
             .assembly
             .as_deref()

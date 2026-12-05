@@ -118,6 +118,9 @@ impl Builder<'_> {
                 arguments,
             },
         )?;
+        if options & assembly::MAY_UNWIND != 0 {
+            self.unwind_after(node)?;
+        }
         if !labels && options & assembly::NORETURN != 0 {
             self.terminate(node, super::Terminator::Unreachable);
             return self.save(node, effect);
