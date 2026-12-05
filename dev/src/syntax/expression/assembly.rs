@@ -2,6 +2,7 @@
 use super::{Ast, Cursor, Kind, LexError, NORMAL, NodeId, P, Parser, Token, TokenKind};
 use crate::syntax::{
     assembly::{self, Direction},
+    ast::Syntax,
     interpolation::Inputs,
 };
 pub(crate) fn parse<'s>(
@@ -13,30 +14,32 @@ pub(crate) fn parse<'s>(
     parser.inputs = inputs;
     parser.has_opaque = !inputs.is_empty();
     let mut arguments = Vec::new();
-    let mut templates = true;
     while let Some(token) = parser.cursor.peek(0)? {
         let start = token.start;
+        let attributes = parser.attributes(false)?;
+        for capture in &parser.ast.attributes[attributes.start as usize..attributes.end as usize] {
+            if !matches!(
+                capture.attribute.name(&capture.forest, source),
+                Some("cfg" | "cfg_attr")
+            ) {
+                return Err(crate::syntax::token_tree::error(
+                    capture.attribute.span.start,
+                    "assembly arguments only support cfg and cfg_attr attributes",
+                ));
+            }
+        }
+        let token = parser.cursor.peek(0)?.ok_or_else(|| {
+            crate::syntax::token_tree::error(start, "missing attributed assembly argument")
+        })?;
         let arg = match parser.cursor.spelling(token) {
-            "options" => {
-                templates = false;
-                parser.assembly_options(start)?
-            }
-            "clobber_abi" => {
-                templates = false;
-                parser.assembly_abis(start)?
-            }
-            _ => parser.assembly_argument(start, &mut templates)?,
+            "options" => parser.assembly_options(start)?,
+            "clobber_abi" => parser.assembly_abis(start)?,
+            _ => parser.assembly_argument(start)?,
         };
-        arguments.push(arg);
+        arguments.push(parser.attach(attributes, arg)?);
         if !parser.eat(P::Comma)? && parser.cursor.peek(0)?.is_some() {
             return Err(parser.error("expected comma between assembly arguments")?);
         }
-    }
-    if !arguments
-        .first()
-        .is_some_and(|n| matches!(parser.ast.node(*n).kind, Kind::AssemblyTemplate { .. }))
-    {
-        return Err(parser.error("assembly requires a template")?);
     }
     let start = tokens.first().map_or(0, |t| t.start);
     let mark = parser.scratch.len();
@@ -44,6 +47,64 @@ pub(crate) fn parse<'s>(
     let args = parser.list(mark)?;
     parser.ast.root = parser.node(start, Kind::InlineAssembly(args))?;
     Ok(parser.ast)
+}
+
+pub(crate) fn configured_arguments<L>(
+    ast: &mut Syntax<L>,
+    active: &mut [bool],
+) -> Result<(), LexError> {
+    let Kind::InlineAssembly(list) = ast.node(ast.root).kind else {
+        return Err(crate::syntax::token_tree::error(
+            0,
+            "missing parsed assembly",
+        ));
+    };
+    let mut end = list.start;
+    let mut operands = false;
+    for slot in list.start..list.end {
+        let owner = ast.edges[slot as usize];
+        if !active[owner.get() as usize] {
+            continue;
+        }
+        let value = match ast.node(owner).kind {
+            Kind::Attributed { value, .. } => {
+                // The macro consumes this attribute owner. Keep its recorded
+                // configuration and publish only the selected argument.
+                active[owner.get() as usize] = false;
+                value
+            }
+            _ => owner,
+        };
+        let node = ast.node(value);
+        if matches!(node.kind, Kind::AssemblyTemplate { .. }) {
+            if operands {
+                return Err(crate::syntax::token_tree::error(
+                    node.span.start,
+                    "assembly templates must precede operands",
+                ));
+            }
+        } else {
+            operands = true;
+        }
+        ast.edges[end as usize] = value;
+        end += 1;
+    }
+    if end == list.start
+        || !matches!(
+            ast.node(ast.edges[list.start as usize]).kind,
+            Kind::AssemblyTemplate { .. }
+        )
+    {
+        return Err(crate::syntax::token_tree::error(
+            ast.node(ast.root).span.start,
+            "assembly requires a template",
+        ));
+    }
+    ast.nodes[ast.root.get() as usize].kind = Kind::InlineAssembly(super::List {
+        start: list.start,
+        end,
+    });
+    Ok(())
 }
 impl Parser<'_, '_> {
     fn assembly_options(&mut self, start: u32) -> Result<NodeId, LexError> {
@@ -107,7 +168,7 @@ impl Parser<'_, '_> {
         }
         self.node(start, Kind::AssemblyOptions(abis))
     }
-    fn assembly_argument(&mut self, start: u32, templates: &mut bool) -> Result<NodeId, LexError> {
+    fn assembly_argument(&mut self, start: u32) -> Result<NodeId, LexError> {
         let named = self
             .cursor
             .peek(1)?
@@ -145,7 +206,6 @@ impl Parser<'_, '_> {
             _ => None,
         };
         let argument = if let Some(direction) = direction {
-            *templates = false;
             self.required()?;
             let register = if matches!(
                 direction,
@@ -184,7 +244,7 @@ impl Parser<'_, '_> {
                 },
             )?
         } else {
-            if !*templates || name.is_some() {
+            if name.is_some() {
                 return Err(self.error("assembly templates must precede operands")?);
             }
             let expression = self.expr(0, NORMAL)?;

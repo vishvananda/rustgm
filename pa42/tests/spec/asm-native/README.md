@@ -188,3 +188,11 @@ displacement, a function that jumps to a private Rust function reached
 through `sym`, and a function that loads a mutable Rust static through
 `sym`. The object check verifies the constant displacement and RIP-relative load.
 The in-process driver uses the CPPGM text fallback for module invocations.
+
+## Configured assembly arguments
+
+The inline control applies `cfg` to an assembly option and operand and
+uses `cfg_attr` to remove a template. The naked function selects its Linux
+return template. The module-scope control removes a template macro written
+for another architecture before resolving that macro. Each observer retains
+its declared result.

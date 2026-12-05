@@ -103,6 +103,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Fixed vector and mask registers preserve physical aliases. The native
   control checks SSE and AVX scalar values and the exact bits of a floating
   input bound to a general register. AVX-512 bindings pass object inspection.
+  Assembly argument selection honors `cfg` and `cfg_attr` before expanding
+  templates and assigning operands. Native controls cover inline, naked, and
+  module-scope assembly.
 - `target-closure` is partial. The remaining work includes source artifact
   transport for the new assembly forms and further operand and register forms.
   PA42 grading is still planned.

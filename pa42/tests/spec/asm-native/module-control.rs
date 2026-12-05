@@ -19,6 +19,8 @@ use raw_entry::naked_asm;
 
 #[cfg(not(naked_only))]
 global_asm!(
+    #[cfg(not(target_arch = "x86_64"))]
+    target_specific_template!(),
     ".text",
     ".globl rg_global_asm",
     ".type rg_global_asm, @function",
@@ -63,7 +65,14 @@ global_asm!(
 #[unsafe(naked)]
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_naked(_value: u64) -> u64 {
-    naked_asm!("lea rax, [rdi + {delta}]", "ret", delta = const 9);
+    naked_asm!(
+        "lea rax, [rdi + {delta}]",
+        #[cfg(target_os = "linux")]
+        "ret",
+        #[cfg(not(target_os = "linux"))]
+        "ud2",
+        delta = const 9,
+    );
 }
 
 extern "C" fn target(_value: u64) -> u64 {

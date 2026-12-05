@@ -12,8 +12,13 @@ pub extern "C" fn rg_assembly_control() -> ! {
     let mut code = 38_u64;
     unsafe {
         asm!(
+            #[cfg(any())]
+            options(raw),
             "mov rax, 99",
+            #[cfg_attr(all(), cfg(any()))]
+            "ud2",
             "add {code}, 1",
+            #[cfg(not(any()))]
             code = inout(reg) code,
             out("rax") _,
             options(nomem, nostack),

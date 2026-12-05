@@ -449,9 +449,15 @@ impl Unit {
                 crate::syntax::expression::fragment::parse_arguments(source, tokens, &inputs)?
             }
         };
-        let (ast, mut configuration) = Configuration::take(
+        let (mut ast, mut configuration) = Configuration::take(
             crate::expand::crate_syntax::configure_with_inputs(source, ast, config, &inputs)?,
         );
+        if matches!(grammar, ArgumentsGrammar::Assembly) {
+            crate::syntax::expression::assembly::configured_arguments(
+                &mut ast,
+                &mut configuration.active,
+            )?;
+        }
         let root =
             NodeId::new(add(self.configured.ast.nodes.len(), ast.nodes.len())? + ast.root.get());
         let indices = self.expansion_metadata(root, &ast, &mut configuration, 0, source.len())?;
