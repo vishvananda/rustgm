@@ -1,6 +1,9 @@
 # PA41 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+The [draft edition-closure unit](units/edition-closure.json) compares legacy
+keywords, token prefixes and inclusive patterns with pinned rustc. Its three
+native controls check the selected values at runtime. The whole assignment
+remains planned.
 
 Required families: 2015/2018/2021/2024 differences; capture; drop scope; fragment editions.
 

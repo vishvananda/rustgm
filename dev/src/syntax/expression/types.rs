@@ -1,5 +1,5 @@
 //! Type paths, binders and generic argument syntax; no name/type resolution.
-use super::{Kind, LexError, List, NORMAL, NodeId, P, Parser, Span, TokenKind, Word, error};
+use super::{Kind, LexError, List, NORMAL, NodeId, P, Parser, Span, Token, TokenKind, Word, error};
 use crate::syntax::item::GenericFlavor;
 
 use super::fragment::FragmentKind as F;
@@ -227,7 +227,7 @@ impl Parser<'_, '_> {
         };
         let start = token.start;
         match word {
-            Word::Dyn | Word::Impl => {
+            Word::Dyn | Word::Impl if word == Word::Impl || self.explicit_dyn(token)? => {
                 self.required()?;
                 let opaque = word == Word::Impl;
                 let bounds = self.bounds()?;
@@ -254,6 +254,24 @@ impl Parser<'_, '_> {
         }
         // A path type is its path node; no wrapper records the type position.
         Ok(path)
+    }
+
+    fn explicit_dyn(&mut self, token: Token) -> Result<bool, LexError> {
+        if Word::Dyn.reserved_in(self.inputs.edition(token)?) {
+            return Ok(true);
+        }
+        let Some(bound) = self.cursor.peek(1)? else {
+            return Ok(false);
+        };
+        let word = self.cursor.peek_word(1)?;
+        Ok(matches!(
+            bound.kind,
+            TokenKind::Lifetime
+                | TokenKind::RawLifetime
+                | TokenKind::CrateRoot(_)
+                | TokenKind::Punctuation(P::OpenParen | P::Question)
+        ) || word == Word::For
+            || self.path_segment(bound, word)?)
     }
 
     pub(super) fn generics(&mut self) -> Result<List, LexError> {

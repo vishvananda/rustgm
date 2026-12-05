@@ -755,7 +755,7 @@
       "id": "edition-closure",
       "owner": "pa41",
       "title": "Remaining edition and attribute closure",
-      "implementation": "missing",
+      "implementation": "partial",
       "publication": "unpublished",
       "depends_on": [
         "build-editions",
@@ -763,6 +763,7 @@
       ],
       "scope": "Full remaining2015/2018/2021/2024 and attribute cases; required earlier library behavior cannot wait for this unit.",
       "requirements": [],
+      "manifest": "pa41/tests/units/edition-closure.json",
       "exit": "Close full pinned edition/attribute census with mixed-origin controls."
     },
     {

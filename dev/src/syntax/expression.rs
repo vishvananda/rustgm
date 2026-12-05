@@ -166,13 +166,15 @@ impl<'source> Parser<'source, '_> {
     fn eat_word(&mut self, word: Word) -> Result<bool, LexError> {
         self.cursor.eat_word(word)
     }
-    /// `async` and `await` are Rust 2015 identifiers; their keyword uses are fenced there.
+    /// Keyword forms of `async` and `await` begin with Rust 2018.
     fn eat_edition_keyword(&mut self, word: Word) -> Result<bool, LexError> {
         if self.cursor.peek_word(0)? != word {
             return Ok(false);
         }
-        if let Some(token) = self.cursor.peek(0)? {
-            legacy_keyword(self.inputs.edition(token)?, token)?;
+        if let Some(token) = self.cursor.peek(0)?
+            && !word.reserved_in(self.inputs.edition(token)?)
+        {
+            return Ok(false);
         }
         self.eat_word(word)
     }
@@ -480,8 +482,10 @@ impl<'source> Parser<'source, '_> {
                     self.cursor.take()?;
                     self.closure(true, false, token.start)
                 }
-                Word::Async => self.async_expression(),
-                Word::Try => self.try_block(),
+                Word::Async if word.reserved_in(self.inputs.edition(token)?) => {
+                    self.async_expression()
+                }
+                Word::Try if word.reserved_in(self.inputs.edition(token)?) => self.try_block(),
                 Word::Const => self.const_expression(),
                 Word::Unsafe => {
                     self.cursor.take()?;
@@ -838,14 +842,13 @@ impl<'source> Parser<'source, '_> {
     )]
     fn identifier(&self, token: Token, word: Word) -> Result<bool, LexError> {
         Ok(match token.kind {
-            TokenKind::Identifier if word == Word::Gen => {
-                !word.reserved_in(self.inputs.edition(token)?)
-            }
             TokenKind::Identifier
-                if matches!(word, Word::Async | Word::Await | Word::Dyn | Word::Try) =>
+                if matches!(
+                    word,
+                    Word::Gen | Word::Async | Word::Await | Word::Dyn | Word::Try
+                ) =>
             {
-                legacy_keyword(self.inputs.edition(token)?, token)?;
-                false
+                !word.reserved_in(self.inputs.edition(token)?)
             }
             TokenKind::Identifier => !word.reserved(),
             TokenKind::RawIdentifier => {
@@ -976,18 +979,4 @@ fn precedence(op: P) -> Option<(u8, u8)> {
         _ => return None,
     };
     Some((power, power + 1))
-}
-
-/// Rust 2015 `async`, `await`, `dyn` and `try` identifiers are fenced, not keywords.
-pub(super) fn legacy_keyword(
-    edition: crate::support::edition::Edition,
-    token: Token,
-) -> Result<(), LexError> {
-    match edition.legacy() {
-        Some(legacy @ crate::support::edition::Legacy::Rust2015) => Err(error(
-            token.start,
-            crate::support::edition::LegacyRule::LegacyKeywords.unsupported(legacy),
-        )),
-        _ => Ok(()),
-    }
 }

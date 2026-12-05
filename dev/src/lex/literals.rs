@@ -6,6 +6,9 @@ impl Lexer<'_> {
     /// Raw strings, raw identifiers and prefixed quoted literals. `first` is
     /// `b`, `c` or `r`; any other spelling continues as an identifier.
     pub(super) fn literal_prefix(&mut self, first: u8) -> Result<Option<Kind>, LexError> {
+        if first == b'c' && self.legacy_prefixes {
+            return Ok(None);
+        }
         let second = self.byte(1);
         let raw = match (first, second) {
             (b'b', Some(b'r')) => Some((2, Kind::RawByteString)),

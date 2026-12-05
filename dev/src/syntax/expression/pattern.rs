@@ -207,17 +207,17 @@ impl Parser<'_, '_> {
         } else {
             Some(self.pattern_atom()?)
         };
-        if self.cursor.at(P::DotDotDot)?
+        let ellipsis = self.cursor.at(P::DotDotDot)?;
+        if ellipsis
             && let Some(token) = self.cursor.peek(0)?
+            && self.inputs.edition(token)?.legacy().is_none()
         {
-            // The `...` token's own edition selects the older inclusive range.
-            let message = self.inputs.edition(token)?.legacy().map_or(
+            return Err(error(
+                token.start,
                 "obsolete range pattern is unavailable in edition 2024",
-                |legacy| crate::support::edition::LegacyRule::DotDotDotPatterns.unsupported(legacy),
-            );
-            return Err(error(token.start, message));
+            ));
         }
-        let inclusive = self.cursor.at(P::DotDotEqual)?;
+        let inclusive = ellipsis || self.cursor.at(P::DotDotEqual)?;
         if inclusive || self.cursor.at(P::DotDot)? {
             self.required()?;
             let end = if self.cursor.peek(0)?.is_some_and(|t| {

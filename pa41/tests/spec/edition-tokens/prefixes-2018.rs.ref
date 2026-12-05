@@ -1,0 +1,19 @@
+function @rg.15() -> void {
+  block ^b0:
+    %t0 = cmp ne u8 42, 42
+    %t1 = convert trunc i1 i64 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

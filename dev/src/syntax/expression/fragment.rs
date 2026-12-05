@@ -501,7 +501,7 @@ pub fn parse_include_in_edition<'s>(
         }
     };
     let mut cursor = Cursor::source(source, items)?;
-    cursor.fence_legacy_prefixes(edition);
+    cursor.set_source_edition(edition);
     let mut parser = Parser::with_cursor(cursor, true);
     parser.names = names;
     parser.inputs = &edition;

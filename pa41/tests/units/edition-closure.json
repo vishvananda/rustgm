@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "mode": "--emit-types",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/edition-tokens"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/edition-tokens/keywords-2015.rs",
+      "source_sha256": "266fa1e2718ef890fb1d8e6e282afc76de84ba41bea1b33dee024620bf2205df",
+      "edition": "2015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/keyword-reserved-2018.rs",
+      "source_sha256": "d44f499acb8270f478fb2d7b07c348f644dc0cffe982616787fc8c885c06ec80",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/prefixes-2018.rs",
+      "source_sha256": "5c893b0be1fb7d8b23c520c90e512a1f9adfd79d6b118491bad30ba6dd5397b4",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/prefix-reserved-2021.rs",
+      "source_sha256": "de1032762ae0efdb80e371701da09f134b2edd3f7c38b5f30e3392517e646c7f",
+      "edition": "2021",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/c-prefixes-2021.rs",
+      "source_sha256": "0b0f75dca6ab33f3f9119ffc48e0640a87d902ba276b698327c434d3615115e3",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/inclusive-pattern-2018.rs",
+      "source_sha256": "229a273cdda0bc41064ef1f4982795e37aef87576e9594be7453deb961008bbc",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-tokens/inclusive-pattern-2021.rs",
+      "source_sha256": "7449067982719711a31747743f0f21a2318e1d6863f80f8727ae9621f8c83e1a",
+      "edition": "2021",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      }
+    }
+  ],
+  "additional_modes": [
+    "--emit-lowir"
+  ]
+}

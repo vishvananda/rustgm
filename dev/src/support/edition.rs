@@ -41,16 +41,10 @@ impl Edition {
 /// A pre-2021 rule `RustGM` rejects explicitly instead of applying a newer rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LegacyRule {
-    /// `async`, `await`, `dyn` and `try` are identifiers in Rust 2015.
-    LegacyKeywords,
     /// Rust 2015 trait methods may omit parameter patterns.
     AnonymousParameters,
-    /// `ident#`, `ident"` and `ident'` are separate tokens before 2021.
-    UnreservedPrefixes,
     /// A path type naming a trait is a trait object before 2021.
     BareTraitObjects,
-    /// `a...b` is an inclusive range pattern before 2021.
-    DotDotDotPatterns,
     /// Older `panic!` and `assert!` accept a non-format literal or payload.
     /// Older `unreachable!` is implemented: it delegates to `unreachable_2015`.
     PanicMacros,
@@ -77,11 +71,8 @@ impl LegacyRule {
             };
         }
         messages! {
-            LegacyKeywords => "async, await, dyn or try as a Rust 2015 identifier",
             AnonymousParameters => "anonymous trait method parameters",
-            UnreservedPrefixes => "unreserved identifier prefixes",
             BareTraitObjects => "trait objects without dyn",
-            DotDotDotPatterns => "`...` range patterns",
             PanicMacros => "the pre-2021 panic macro form",
             ArrayIntoIterator => "array method dispatch that skips by-value into_iter",
         }

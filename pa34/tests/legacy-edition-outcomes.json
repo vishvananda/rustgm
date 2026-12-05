@@ -199,7 +199,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "keyword-async",
@@ -217,7 +217,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "keyword-dyn",
@@ -253,7 +253,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 1,
-   "rustgm": "fenced"
+   "rustgm": "rejected"
   },
   {
    "name": "async-fn",
@@ -271,7 +271,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "reserved-prefix",
@@ -280,7 +280,7 @@
    "crate_type": "lib",
    "edition": "2018",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "reserved-prefix",
@@ -495,7 +495,7 @@
    "crate_type": "lib",
    "edition": "2015",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "dot-dot-dot-pattern",
@@ -504,7 +504,7 @@
    "crate_type": "lib",
    "edition": "2018",
    "rustc": 0,
-   "rustgm": "fenced"
+   "rustgm": "accepted"
   },
   {
    "name": "dot-dot-dot-pattern",

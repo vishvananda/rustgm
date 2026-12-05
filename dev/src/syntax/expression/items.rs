@@ -50,7 +50,7 @@ pub fn parse_crate_in_edition<'s>(
     let mut parser = Parser::new(source, true)?;
     parser.names = names;
     parser.inputs = &edition;
-    parser.cursor.fence_legacy_prefixes(edition);
+    parser.cursor.set_source_edition(edition);
     let attrs = parser.attributes(true)?;
     parser.item_attributes(attrs);
     let items = parser.item_list(false, Scope::Module)?;

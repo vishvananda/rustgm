@@ -11,6 +11,7 @@ use token::{Kind, LexError, Token};
 pub struct Lexer<'source> {
     text: &'source str,
     at: u32,
+    legacy_prefixes: bool,
 }
 
 impl<'source> Lexer<'source> {
@@ -30,6 +31,7 @@ impl<'source> Lexer<'source> {
         let mut lexer = Self {
             text,
             at: u32::from(text.starts_with('\u{feff}')) * 3,
+            legacy_prefixes: false,
         };
         // Rust recognizes a shebang only if the next non-whitespace/comment
         // token after #! is not [. Probe with the same lexer, without copying.
@@ -43,6 +45,7 @@ impl<'source> Lexer<'source> {
         let mut probe = Self {
             text: self.text,
             at: self.at + 2,
+            legacy_prefixes: self.legacy_prefixes,
         };
         loop {
             match probe.next_token() {
@@ -62,6 +65,10 @@ impl<'source> Lexer<'source> {
     #[must_use]
     pub const fn offset(&self) -> u32 {
         self.at
+    }
+
+    pub(crate) const fn set_edition(&mut self, edition: crate::support::edition::Edition) {
+        self.legacy_prefixes = edition.legacy().is_some();
     }
 
     /// The byte `ahead` positions past the current offset.
@@ -255,7 +262,7 @@ impl<'source> Lexer<'source> {
         if bytes.get(index).is_some_and(|byte| !byte.is_ascii()) {
             self.eat_identifier_continue();
         }
-        if matches!(self.byte(0), Some(b'#' | b'"' | b'\'')) {
+        if matches!(self.byte(0), Some(b'#' | b'"' | b'\'')) && !self.legacy_prefixes {
             Kind::UnknownPrefix
         } else {
             Kind::Identifier

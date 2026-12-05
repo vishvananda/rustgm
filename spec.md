@@ -93,9 +93,8 @@ Target Rust 1.98.0, first edition 2024, on Linux x86-64. Freeze language release
 Unicode tables, edition, target, panic mode and overflow-check mode in each
 relevant test manifest. PA34 adds the Rust 2021 crate profile; PA41 closes the
 remaining editions. Original std's legacy-edition dependencies (cfg-if 2018,
-rustc-demangle 2015) bring forward exactly the edition rules they exercise,
-each with independent controls; every other 2015/2018 rule stays rejected by
-name until PA41. PA31–PA36 require original upstream core, alloc and std,
+rustc-demangle 2015) brought forward the edition rules they exercise,
+each with independent controls. PA41 adds the remaining legacy rules. PA31–PA36 require original upstream core, alloc and std,
 with real-crate acceptance beginning after core and expanding with alloc/std.
 Rustc-private binary/metadata compatibility
 and a drop-in Cargo/rustc interface remain separate objectives.
@@ -192,7 +191,14 @@ whole, with the strongest mode required below it, and a wildcard mention still
 captures. In Rust 2015, a `use` path with a plain first segment and a `::` path
 are crate-root relative, by that first token's edition. The compiling crate's
 edition decides whether its injected `core` or `std` is a nameable root item.
-The [legacy edition checkpoint](docs/parallel/legacy-editions.md) lists the fenced rules.
+In Rust 2015, `async`, `await`, `dyn` and `try` retain their identifier forms.
+In types, `dyn` introduces an object when followed by the legacy contextual
+bound syntax. Physical source before 2021 splits adjacent identifier prefixes,
+including the C string prefixes, before token-tree matching. An ellipsis joins
+both inclusive pattern endpoints before 2021. Its token origin chooses the rule
+when the surrounding pattern comes from a macro.
+The [legacy edition checkpoint](docs/parallel/legacy-editions.md) records the
+initial fenced rules.
 
 ```text
 source image -> Rust lexer -> token-tree/parser/expansion/resolution worklist

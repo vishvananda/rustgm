@@ -59,10 +59,13 @@ host tool and stage stays one whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
 
-### PA41 Editions and attributes (unit `edition-closure`, missing)
+### PA41 Editions and attributes (unit `edition-closure`, partial)
 
 This covers the edition-dependent rules for all four editions, and attribute
-placement, form and permission checks. Only what the F-graphs demand is on
+placement, form and permission checks. The draft unit covers the Rust 2015
+keywords, pre-2021 token prefixes and inclusive ranges. Anonymous trait
+parameters, bare trait objects, old array method lookup and the broader
+diagnostic suite still need closure. Only what the F-graphs demand is on
 the self-hosting path; the rest is closure work. PA39 already fixed
 `#[deprecated = "note"]` here.
 
