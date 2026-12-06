@@ -16,6 +16,9 @@ Two generated futures each poll a child that returns `Pending` twice. The
 observer checks one conversion per future, the ready value and a scalar local
 restored after suspension. A separate future is dropped after its first pending
 poll.
+A two-await future starts the second child in the same poll that completes
+the first. The observer checks both conversions, the pending and ready
+results, and a scalar local restored after both suspensions.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed

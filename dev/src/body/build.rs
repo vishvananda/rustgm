@@ -6,7 +6,7 @@ mod awaiting;
 mod closures;
 mod conditions;
 mod constructors;
-pub(super) use constructors::{finish_factory, finish_factory_block};
+pub(super) use constructors::{finish_factory, finish_factory_block, finish_factory_through};
 pub(crate) use constructors::{
     prepare_concrete as prepare_constructors, single_template as constructor_template,
 };

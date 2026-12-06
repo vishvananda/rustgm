@@ -13,6 +13,7 @@ extern void rg_drop_suspending_future(uint8_t, uint8_t);
 extern void rg_resume_suspending_future(uint8_t);
 extern void rg_cancel_suspending_future(uint8_t);
 extern void rg_resume_with_saved_local(uint8_t, uint8_t);
+extern void rg_poll_two_awaits(uint8_t, uint8_t);
 
 void rg_record_dormant_event(uint8_t event) {
     printf("dormant %" PRIu8 "\n", event);
@@ -34,6 +35,7 @@ void rg_observe_ready(void) {
     rg_resume_suspending_future(UINT8_C(47));
     rg_cancel_suspending_future(UINT8_C(83));
     rg_resume_with_saved_local(UINT8_C(83), UINT8_C(47));
+    rg_poll_two_awaits(UINT8_C(83), UINT8_C(47));
 }
 
 __attribute__((weak)) int main(void) {

@@ -348,6 +348,39 @@ fn record_saved_poll(poll: Poll<(u8, u8)>, pending: u8) {
     }
 }
 
+async fn suspended_twice(input: u8, result: u8) -> (u8, u8) {
+    let saved = input;
+    let first = StartPoll(result).await;
+    let second = StartPoll(first).await;
+    (saved, second)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_two_awaits(input: u8, result: u8) {
+    let mut future = suspended_twice(input, result);
+    let mut cx = context();
+    record_saved_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_saved_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_saved_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+    record_saved_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        33,
+    );
+    record_saved_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        34,
+    );
+}
+
 unsafe extern "C" {
     fn rg_observe_ready();
     safe fn rg_record_dormant_event(event: u8);

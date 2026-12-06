@@ -22,7 +22,7 @@ pub(super) enum Identity {
     },
     SuspendingPoll {
         instance: Instance,
-        suspension: super::suspending_poll::Suspension,
+        sites: Box<[super::suspending_poll::SiteEvidence]>,
     },
     Drop,
 }
@@ -96,8 +96,8 @@ impl Permit {
     ) -> Result<(), &'static str> {
         match self.identity {
             Identity::Poll { .. } => super::resumption::require_original(original, body)?,
-            Identity::SuspendingPoll { suspension, .. } => {
-                super::suspending_poll::require_original(suspension, original, body)?;
+            Identity::SuspendingPoll { ref sites, .. } => {
+                super::suspending_poll::require_original(sites, original, body)?;
             }
             _ => {}
         }
@@ -125,8 +125,8 @@ impl Permit {
         if matches!(self.identity, Identity::Poll { .. }) {
             return super::resumption::validate(types, body, self);
         }
-        if let Identity::SuspendingPoll { suspension, .. } = self.identity {
-            return super::suspending_poll::validate(types, body, self, suspension);
+        if let Identity::SuspendingPoll { ref sites, .. } = self.identity {
+            return super::suspending_poll::validate(types, body, self, sites);
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
@@ -162,4 +162,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 72] = [(); size_of::<Permit>()];
+const _: [(); 56] = [(); size_of::<Permit>()];
