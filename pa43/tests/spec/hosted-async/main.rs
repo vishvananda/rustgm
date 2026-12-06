@@ -100,6 +100,33 @@ fn check_const_suspension<const N: u8>(value: u8) {
     }
 }
 
+async fn type_suspension<T: Copy>(value: T, result: u8) -> (T, u8) {
+    let ready = Start(result).await;
+    (value, ready)
+}
+
+fn check_type_suspension() {
+    let mut small = type_suspension(17u8, 47);
+    let mut wide = type_suspension(258u32, 83);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut small = unsafe { Pin::new_unchecked(&mut small) };
+    let mut wide = unsafe { Pin::new_unchecked(&mut wide) };
+    let mut pending = 0;
+    while pending < 2 {
+        match (
+            small.as_mut().poll(&mut context),
+            wide.as_mut().poll(&mut context),
+        ) {
+            (Poll::Pending, Poll::Pending) => pending += 1,
+            _ => panic!("generic future completed early"),
+        }
+    }
+    match (small.poll(&mut context), wide.poll(&mut context)) {
+        (Poll::Ready((a, b)), Poll::Ready((c, d))) => println!("type resume {a} {b} {c} {d}"),
+        _ => panic!("generic future did not complete"),
+    }
+}
+
 struct Manual {
     seen: bool,
 }
@@ -154,4 +181,5 @@ fn main() {
     check_generic();
     check_const_suspension::<5>(47);
     check_const_suspension::<7>(47);
+    check_type_suspension();
 }
