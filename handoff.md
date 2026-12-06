@@ -61,8 +61,9 @@ through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
 rows, and a deprecation preflight failure. The assembly census applies the
-v14 admission checks to checked templates. Its PA42 control checks 35
-instructions and locates an unwind refusal. Ordinary body and
+v14 admission checks to checked templates. Its PA42 control admits all 35
+instructions, including the unwinding template. Version thirteen still
+refuses that template. Ordinary body and
 instance transport still need a census. Each host tool and stage uses one
 whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
@@ -158,6 +159,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `extern "custom"` entry. A C observer checks short and multi-page requests,
   and the object retains the authored frame rules. Rust calls to custom-ABI
   types are rejected. The native assembler reads line and block comments.
+  A v14 artifact carries the normal and cleanup edges of generic assembly.
+  A separate C++ observer catches the original exception from a fresh Rust
+  client, checks the memory effect and verifies that only normal return
+  writes the output. Transport for scope cleanup that can itself unwind
+  remains open.
 - `target-closure` is partial. The draft manifest checks original stdarch
   packed float add, subtract, multiply and shuffle bodies, wrapping integer
   arithmetic, constant evaluation and a 256-bit result passed by address.

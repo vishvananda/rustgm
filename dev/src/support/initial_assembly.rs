@@ -16,6 +16,7 @@ pub const KNOWN: u16 = 0xff;
 pub const CLOBBER_SYSV: u16 = 1 << 8;
 pub const CLOBBER_WIN64: u16 = 1 << 9;
 pub const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
+pub(crate) const MAY_UNWIND: u16 = 1 << 10;
 
 /// The defined options outside the profile, reported in bit order before any
 /// operand.
@@ -99,7 +100,7 @@ pub fn flags_option(options: u16) -> Result<(), &'static str> {
 /// Refuses unassigned bits and options outside the selected profile.
 pub fn source_options(options: u16, extended: bool) -> Result<(), &'static str> {
     let admitted = if extended {
-        KNOWN | CLOBBER_ABIS
+        KNOWN | CLOBBER_ABIS | MAY_UNWIND
     } else {
         KNOWN
     };

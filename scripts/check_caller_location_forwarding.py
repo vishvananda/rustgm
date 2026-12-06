@@ -14,8 +14,8 @@ OPTIONS = [*COMMON, "--emit-lowir", "--cap-lints=allow", "--crate-disambiguator"
            "caller_forwarding"]
 
 
-def pinned(check, rustc, source, client, observer, expected):
-    options = [rustc.resolve(strict=True), "--edition=2024", "-C", "panic=abort",
+def pinned(check, rustc, source, client, observer, expected, *, panic="abort", linker="cc"):
+    options = [rustc.resolve(strict=True), "--edition=2024", "-C", f"panic={panic}",
                "--cfg", "rustc_oracle"]
     environment = {"RUSTC_BOOTSTRAP": "1"}
     library = check.folder / "libbase.rlib"
@@ -26,7 +26,7 @@ def pinned(check, rustc, source, client, observer, expected):
               "--extern", f"base={library}", "--emit=obj", "-o", consumer, client],
               timeout=30, environment=environment)
     program = check.folder / "pinned"
-    check.run("rustc-link", ["cc", "-o", program, observer, consumer, library], timeout=30)
+    check.run("rustc-link", [linker, "-o", program, observer, consumer, library], timeout=30)
     if check.run("rustc-observe", [program], timeout=30).stdout != expected:
         raise ValueError("pinned rustc disagreed with the declared runtime or CTFE coordinates")
 

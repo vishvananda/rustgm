@@ -216,12 +216,13 @@ fn control(
             })
         })
         .collect::<Result<_, &'static str>>()?;
-    body.blocks = blocks(&record.blocks, false, &mut |index| site(index))?;
+    body.blocks = blocks(&record.blocks, false, false, &mut |index| site(index))?;
     Ok(())
 }
 pub(super) fn blocks(
     record: &[g::Block],
     branches: bool,
+    exceptional: bool,
     site: &mut impl FnMut(u32) -> Result<BodySite, &'static str>,
 ) -> Result<Vec<Block>, &'static str> {
     record
@@ -248,6 +249,18 @@ pub(super) fn blocks(
                             real: BlockId(real),
                             imaginary: BlockId(imaginary),
                         }
+                    }
+                    g::Terminator::Unwind { normal, cleanup } if exceptional => {
+                        Terminator::Unwind {
+                            normal: BlockId(normal),
+                            cleanup: BlockId(cleanup),
+                        }
+                    }
+                    g::Terminator::Resume if exceptional => Terminator::Resume,
+                    g::Terminator::Unwind { .. } | g::Terminator::Resume => {
+                        return Err(
+                            "imported exceptional CFG requires the version-fourteen profile",
+                        );
                     }
                     g::Terminator::Branch { .. }
                     | g::Terminator::Panic
