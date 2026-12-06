@@ -263,7 +263,7 @@ impl Graph {
                     "imported opaque owner lost its actual function header",
                 ));
             };
-            let application = self.ty(rows.functions[index as usize].original.result)?;
+            let application = self.ty(rows.functions[index as usize].opaque_future_result())?;
             if !matches!(facts.types.kind(application),Some(Kind::Opaque(actual,_)) if actual==id) {
                 return Err(error(
                     "imported opaque canonical application belongs to another actual owner",
@@ -585,9 +585,8 @@ impl Graph {
             );
         }
         let function = &rows.functions[index as usize];
-        let Some(s::Type::OpaqueFuture(reference)) =
-            rows.types.get(function.original.result.0 as usize)
-        else {
+        let result = function.opaque_future_result();
+        let Some(s::Type::OpaqueFuture(reference)) = rows.types.get(result.0 as usize) else {
             return Err("imported opaque lost its canonical result recipe");
         };
         let future = rows
@@ -608,7 +607,7 @@ impl Graph {
         if future.declaration != row
             || declaration.application
                 != self
-                    .ty(function.original.result)
+                    .ty(result)
                     .map_err(|_| "imported opaque canonical application is unavailable")?
             || facts
                 .opaques
@@ -750,6 +749,19 @@ fn require_opaque_body(
             })
         {
             return Err("imported trait opaque lost its actual required trait declaration");
+        }
+        return Ok(());
+    }
+    if let s::FunctionBody::GeneratedAsync(body) = function.body {
+        let owner = rows
+            .body_owners()
+            .get(body.0 as usize)
+            .ok_or("imported async opaque lost its authored body owner")?;
+        if owner.kind != crate::support::crates::owner_catalog::BodyKind::Async
+            || owner.declaration != row
+            || rows.original(body)?.declaration != row
+        {
+            return Err("imported async opaque changed its actual authored body");
         }
         return Ok(());
     }

@@ -47,7 +47,7 @@ pub(super) fn build(
             .saturating_add(1),
     )?;
     let mut body = Body::original(
-        owner(view),
+        owner(view)?,
         view.source()?,
         view.ty(record.result, &mut work.steps)?,
     );
@@ -105,19 +105,29 @@ pub(super) fn build(
     owned(view, &mut body, work)?;
     Ok(body)
 }
-pub(super) fn owner(view: &SourceOriginal<'_>) -> Owner {
+pub(super) fn owner(view: &SourceOriginal<'_>) -> Result<Owner, &'static str> {
     if view.is_anonymous() {
-        return Owner::AnonymousConstant;
+        return Ok(Owner::AnonymousConstant);
     }
     if let Some((identity, signature, execution)) = view.closure_owner() {
-        return Owner::Closure {
+        return Ok(Owner::Closure {
             identity,
             signature,
             execution,
-        };
+        });
     }
     let definition = view.definition();
-    match view.signature() {
+    if let Some((identity, future)) = view.async_owner()? {
+        let signature = view
+            .signature()
+            .ok_or("source async body lost its actual deferred signature")?;
+        return Ok(Owner::AsyncBody {
+            identity,
+            future,
+            signature,
+        });
+    }
+    Ok(match view.signature() {
         Some(signature) => Owner::Function {
             definition,
             signature,
@@ -127,7 +137,7 @@ pub(super) fn owner(view: &SourceOriginal<'_>) -> Owner {
             definition,
             kind: crate::sema::model::InitializerKind::Const,
         },
-    }
+    })
 }
 /// One value row's rebuilt operation; the row's types were re-proved by the
 /// consumer's own validation.
@@ -665,7 +675,7 @@ pub(super) fn validate(
     if body.source != view.source()?
         || body.const_context != view.const_context()
         || body.instance.is_some()
-        || body.owner != owner(view)
+        || body.owner != owner(view)?
         || body.result != view.ty(record.result, steps)?
         || body.locals.len() != record.locals.len()
         || body.values.len() != record.values.len()
