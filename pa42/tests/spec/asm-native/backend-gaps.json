@@ -10,6 +10,7 @@
     "function @rustgm_tagged(%p0 : obj<64x32>) -> obj<64x32>",
     "function @rustgm_wrapped_widest(%p0 : obj<64x64> [classes=sse512]) -> obj<64x64> [result_classes=sse512]",
     "function @rustgm_exhaust_vector_registers(",
+    "function @rustgm_variadic_wide(",
     "intel readwrite 29 ",
     "eh_cleanup ^"
   ],

@@ -148,8 +148,9 @@ register class. Adding an integer field sends the whole struct through memory.
 The C++ observer runs the AVX round trips on capable hosts. A scalar floating
 argument and nine 256-bit arguments share eight SysV vector registers, so the
 last two vectors travel through aligned stack slots. The observer verifies
-every returned lane through an indirect call from Rust back into C++. It also
-throws through a Rust assembly call with an adjusted stack and checks the
+every returned lane through an indirect call from Rust back into C++. A
+separate variadic call delivers its named wide argument, an unnamed double
+and a stack-passed unnamed wide argument. The observer also throws through a Rust assembly call with an adjusted stack and checks the
 original exception, one Rust destructor call per invocation, the assembly
 memory write, and the register output on normal return. Run the PA42 assembly
 checker with `--case backend-gaps`. Pass `--inprocess` with the bridge executable

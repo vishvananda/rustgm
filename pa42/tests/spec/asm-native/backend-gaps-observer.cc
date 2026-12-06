@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdarg>
 
 using Wide32 = float __attribute__((vector_size(32)));
 
@@ -84,12 +85,37 @@ extern "C" void assembly_cleanup() noexcept
     ++cleanups;
 }
 
+
+extern "C" int rustgm_variadic_wide(Wide32 fixed, Wide32 tail, double scale);
+
+extern "C" __attribute__((target("avx"))) int variadic_wide_peer(Wide32 fixed, int tag, ...)
+{
+    std::va_list values;
+    va_start(values, tag);
+    const auto scale = va_arg(values, double);
+    const auto tail = va_arg(values, Wide32);
+    va_end(values);
+    assert(tag == 43 && scale == 2.5);
+    for (int lane = 0; lane < 8; ++lane)
+    {
+        assert(fixed[lane] == lane + 1);
+        assert(tail[lane] == 18 - lane);
+    }
+    return 91;
+}
+
+static __attribute__((target("avx"))) void observe_variadic_wide()
+{
+    assert(rustgm_variadic_wide(Wide32{1,2,3,4,5,6,7,8}, Wide32{18,17,16,15,14,13,12,11}, 2.5) == 91);
+}
+
 extern "C" void rg_observe()
 {
     if (__builtin_cpu_supports("avx"))
     {
         observe_avx();
         observe_pressure();
+        observe_variadic_wide();
     }
 
     int result = -1;
