@@ -14,6 +14,10 @@ pub enum Operation {
     Pause,
     Avx2Gather(Gather),
     FloatingCompare(FloatingLanes),
+    FloatingApproximation {
+        lanes: FloatingLanes,
+        square_root: bool,
+    },
     FloatingExtremum {
         lanes: FloatingLanes,
         maximum: bool,
@@ -43,6 +47,30 @@ pub struct FloatingLanes {
 }
 
 impl FloatingLanes {
+    fn approximation(name: &str) -> Option<(Self, bool)> {
+        let (family, operation) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (action, shape) = operation.split_once('.')?;
+        let square_root = match action {
+            "rcp" => false,
+            "rsqrt" => true,
+            _ => return None,
+        };
+        let (scalar, wide) = match (family, shape) {
+            ("sse", "ss") => (true, false),
+            ("sse", "ps") => (false, false),
+            ("avx", "ps.256") => (false, true),
+            _ => return None,
+        };
+        Some((
+            Self {
+                doubles: false,
+                scalar,
+                wide,
+            },
+            square_root,
+        ))
+    }
+
     fn comparison(name: &str) -> Option<Self> {
         let (doubles, scalar, wide) = match name {
             "x86.sse.cmp.ps" => (false, false, false),
@@ -319,6 +347,11 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .map(Operation::Avx2Gather)
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| {
+                FloatingLanes::approximation(name).map(|(lanes, square_root)| {
+                    Operation::FloatingApproximation { lanes, square_root }
+                })
+            })
             .or_else(|| {
                 FloatingLanes::extremum(name)
                     .map(|(lanes, maximum)| Operation::FloatingExtremum { lanes, maximum })

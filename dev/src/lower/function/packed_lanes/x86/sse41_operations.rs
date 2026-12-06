@@ -1,7 +1,5 @@
 //! Instruction-width slices preserve SSE4.1 lane, immediate and flag semantics.
-use super::{
-    Address, FloatingLanes, Lower, Primitive, Selected, SimdShape, Type, TypeId, Value, ir,
-};
+use super::{FloatingLanes, Lower, Primitive, Selected, SimdShape, Type, TypeId, Value, ir};
 use crate::{
     lowir::vocabulary::{Binary, Vector},
     support::llvm_symbols::FloatingImmediate,
@@ -145,11 +143,6 @@ impl Lower<'_, '_, '_> {
         self.builder
             .binary(Binary::Xor, either, one)
             .map(Selected::Runtime)
-    }
-
-    fn packed_part(&mut self, address: Address, offset: u64) -> Result<Value, &'static str> {
-        let address = address.offset(&mut self.builder, offset)?;
-        self.builder.load(Type::V128, address.operand)
     }
 
     fn test_both_parts(

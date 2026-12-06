@@ -814,6 +814,7 @@
         "pa42/tests/hosted-float-comparisons.json",
         "pa42/tests/hosted-float-extrema.json",
         "pa42/tests/hosted-sse41.json",
+        "pa42/tests/hosted-reciprocal.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",
         "pa42/tests/hosted-packed-shifts.json",

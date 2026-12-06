@@ -59,6 +59,7 @@ impl Lower<'_, '_, '_> {
             intrinsic.operation,
             Operation::Avx2Gather(_)
                 | Operation::FloatingCompare(_)
+                | Operation::FloatingApproximation { .. }
                 | Operation::FloatingExtremum { .. }
                 | Operation::FloatingImmediate { .. }
                 | Operation::MinimumWordPosition
@@ -87,6 +88,9 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::FloatingCompare(compare) => self
                 .floating_compare_call(compare, parameters, inputs, result)
+                .map(Some),
+            Operation::FloatingApproximation { lanes, square_root } => self
+                .floating_approximation_call(lanes, square_root, parameters, inputs, result)
                 .map(Some),
             Operation::FloatingExtremum { lanes, maximum } => self
                 .floating_extremum_call(lanes, maximum, parameters, inputs, result)
@@ -131,6 +135,11 @@ impl Lower<'_, '_, '_> {
             count: if lanes.wide { count * 2 } else { count },
         };
         Ok(self.context.aggregates.simd_shape(self.context.types, ty)? == expected)
+    }
+
+    fn packed_part(&mut self, address: Address, offset: u64) -> Result<Value, &'static str> {
+        let address = address.offset(&mut self.builder, offset)?;
+        self.builder.load(Type::V128, address.operand)
     }
 
     fn avx2_gather_call(

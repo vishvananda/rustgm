@@ -35,6 +35,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::FloatingExtremum { .. }) {
             return Err("LLVM x86 minimum or maximum requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::FloatingApproximation { .. }) {
+            return Err("LLVM x86 reciprocal approximation requires its actual direct call");
+        }
         if matches!(
             intrinsic.operation,
             Operation::FloatingImmediate { .. }

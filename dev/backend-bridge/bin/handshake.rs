@@ -428,6 +428,10 @@ fn packed_vectors(program: &mut Program) -> Result<(), &'static str> {
         (Vector::Roundss, 3),
         (Vector::Roundsd, 8),
         (Vector::Phminposuw, 0),
+        (Vector::Rcpss, 0),
+        (Vector::Rsqrtss, 0),
+        (Vector::Rcpps, 0),
+        (Vector::Rsqrtps, 0),
     ] {
         let second = operation
             .shape()

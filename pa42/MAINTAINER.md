@@ -58,6 +58,11 @@ through original std. The AVX round and dot operations use the checked SSE4.1
 instruction on each 128-bit half. Packed tests combine both halves before
 reporting the result. Disassembly records the XMM instructions and immediates.
 
+The [hosted reciprocal fixture](tests/hosted-reciprocal.json) runs six original
+SSE and AVX reciprocal and reciprocal-square-root operations. It checks the
+approximation bounds, signed zero and infinities, and upper lanes preserved by
+the scalar forms. The two halves of the AVX operands use different inputs.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the
