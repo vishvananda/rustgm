@@ -7,6 +7,7 @@ mod shifts;
 mod shuffles;
 mod sliding_sad;
 mod sse41_operations;
+mod unaligned_load;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
@@ -59,6 +60,7 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
+                | Operation::AvxUnalignedLoad
                 | Operation::FloatingCompare(_)
                 | Operation::FloatingApproximation { .. }
                 | Operation::FloatingExtremum { .. }
@@ -87,6 +89,9 @@ impl Lower<'_, '_, '_> {
         match intrinsic.operation {
             Operation::Avx2Gather(gather) => self
                 .avx2_gather_call(gather, parameters, inputs, result)
+                .map(Some),
+            Operation::AvxUnalignedLoad => self
+                .avx_unaligned_load(parameters, inputs, result)
                 .map(Some),
             Operation::FloatingCompare(compare) => self
                 .floating_compare_call(compare, parameters, inputs, result)

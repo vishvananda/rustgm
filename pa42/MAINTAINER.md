@@ -79,6 +79,10 @@ all eight direct stdarch declarations. They check carry and zero polarity,
 sign bits across both halves, and payloads with no sign bits set. The object
 contains `vtestps` and `vtestpd` with XMM and YMM operands.
 
+The [hosted AVX unaligned load fixture](tests/hosted-avx-unaligned-load.json)
+checks every byte of two unaligned reads, including one that crosses a cache
+line. Disassembly checks the `vlddqu` load through the typed pointer operand.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

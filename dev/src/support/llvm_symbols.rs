@@ -12,6 +12,7 @@ pub enum Operation {
     SwapBytes,
     X86Control(X86Control),
     Avx2Gather(Gather),
+    AvxUnalignedLoad,
     FloatingCompare(FloatingLanes),
     FloatingApproximation {
         lanes: FloatingLanes,
@@ -444,6 +445,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
+        "avx.ldu.dq.256" => Some(Operation::AvxUnalignedLoad),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),
