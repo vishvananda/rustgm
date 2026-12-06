@@ -10,6 +10,7 @@ use crate::{
         package::Error,
         unit::NodeKey,
     },
+    support::hash::HashMap,
     syntax::ast::{Kind, List, NodeId, Unary},
     types::{RegionId, Store, TypeId},
 };
@@ -455,6 +456,7 @@ pub struct Declarations {
     pub(crate) pending_copy_selection: Option<super::traits::selection::Dependency>,
     pub(crate) function_indices: crate::support::hash::HashMap<DefId, usize>,
     pub(crate) typed_function_bodies: crate::support::hash::HashSet<DefId>,
+    pub(crate) async_block_roots: HashMap<NodeKey, super::inline_constants::RootFacts>,
     pub(crate) array_lengths: crate::support::hash::HashMap<NodeKey, u64>,
     /// Const permission belongs to a selected declaration, not its callable type.
     pub(crate) constant_functions: crate::support::hash::HashSet<DefId>,
@@ -814,6 +816,7 @@ impl Declarations {
             constant_work: super::values::execution::Work::default(),
             function_indices: crate::support::hash::HashMap::default(),
             typed_function_bodies: crate::support::hash::HashSet::default(),
+            async_block_roots: HashMap::default(),
             array_lengths: crate::support::hash::HashMap::default(),
             alias_requirements: super::alias_requirements::Requirements::default(),
             unreduced: super::unreduced::Types::default(),

@@ -74,6 +74,36 @@ const fn deferred(syntax: Syntax) -> bool {
 }
 
 impl Builder<'_> {
+    pub(super) fn async_block(&mut self, node: NodeId) -> Result<ValueId, Error> {
+        let source = NodeKey {
+            file: self.source.file,
+            node,
+        };
+        let definition = *self
+            .report
+            .resolution
+            .async_blocks
+            .get(&source)
+            .ok_or_else(|| self.error(node, "async expression lost its actual checked body"))?;
+        let constructor = self.facts.definitions[definition.0 as usize]
+            .ok_or_else(|| self.error(node, "async expression lost its checked constructor"))?;
+        let Some(Type::FunctionItem { signature, .. }) = self.facts.types.kind(constructor) else {
+            return Err(self.error(node, "async expression constructor has a different type"));
+        };
+        let result = self.ty(node)?;
+        let callee = self.evaluate(node, constructor, Rvalue::Function(definition))?;
+        let end = self.index(node, self.body.arguments.len())?;
+        self.evaluate(
+            node,
+            result,
+            Rvalue::Call {
+                signature,
+                callee,
+                arguments: super::ValueList { start: end, end },
+            },
+        )
+    }
+
     pub(super) fn binary_awaits(
         &mut self,
         node: NodeId,

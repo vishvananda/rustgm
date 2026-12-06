@@ -1,8 +1,43 @@
-//! Free unnamed constants keep declaration identity without a lookup binding.
+//! Unnamed source owners keep declaration identity without a lookup binding.
 use super::{DefId, DefKind, Definition, Error, FileId, Namespace, Resolver};
 use crate::syntax::{ast::Kind, item::ItemKind};
 
 impl Resolver<'_> {
+    pub(super) fn reserve_async_block(
+        &mut self,
+        context: super::Context,
+        node: crate::syntax::ast::NodeId,
+        scope: super::ScopeId,
+    ) -> Result<(), Error> {
+        let key = super::NodeKey {
+            file: context.file,
+            node,
+        };
+        if self.facts.async_blocks.contains_key(&key) {
+            return Ok(());
+        }
+        let definition = Definition {
+            name: self
+                .package
+                .names
+                .intern("_")
+                .map_err(|message| self.error(context, node, message))?,
+            namespace: Namespace::Value,
+            kind: DefKind::AsyncBlock,
+            scope,
+            node: Some(key),
+            access: super::Access::Within(context.module),
+            members: None,
+        };
+        let id = DefId(
+            u32::try_from(self.facts.definitions.len())
+                .map_err(|_| self.error(context, node, "too many definitions"))?,
+        );
+        self.facts.definitions.push(definition);
+        self.facts.async_blocks.insert(key, id);
+        Ok(())
+    }
+
     pub(in crate::resolve) fn unnamed_constant(
         &self,
         definition: &Definition,

@@ -7,11 +7,16 @@ impl Walker<'_> {
         self.record(node, context)?;
         match self.kind(node) {
             Syntax::Block {
-                flavor: BlockFlavor::Const,
+                flavor: BlockFlavor::Const | BlockFlavor::Async | BlockFlavor::AsyncMove,
                 ..
             } if node != self.source.node => {}
             Syntax::Block {
-                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
+                flavor:
+                    BlockFlavor::Plain
+                    | BlockFlavor::Unsafe
+                    | BlockFlavor::Const
+                    | BlockFlavor::Async
+                    | BlockFlavor::AsyncMove,
                 statements,
                 tail,
             } => {

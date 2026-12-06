@@ -66,6 +66,7 @@ pub enum DefKind {
     BuiltinTrait,
     Module,
     Function,
+    AsyncBlock,
     Struct,
     Constructor,
     Enum,
@@ -94,6 +95,7 @@ impl DefKind {
             Self::BuiltinTrait => "builtin-trait",
             Self::Module => "module",
             Self::Function => "function",
+            Self::AsyncBlock => "async-block",
             Self::Struct => "struct",
             Self::Constructor => "constructor",
             Self::Enum => "enum",
@@ -119,6 +121,7 @@ impl DefKind {
         matches!(
             self,
             Self::Local
+                | Self::AsyncBlock
                 | Self::Parameter
                 | Self::Generic
                 | Self::Lifetime
@@ -395,6 +398,8 @@ pub struct Resolution {
     pub foreign_blocks: crate::support::hash::HashSet<NodeKey>,
     /// Unnameable `impl Trait` input parameters, grouped by their owning function.
     pub anonymous_parameters: HashMap<NodeKey, Vec<NodeKey>>,
+    /// Async block bodies own a semantic identity without a name-lookup binding.
+    pub(crate) async_blocks: HashMap<NodeKey, DefId>,
     pub builtin_traits: BuiltinTraits,
     pub library_types: LibraryTypes,
     pub intrinsics: Intrinsics,

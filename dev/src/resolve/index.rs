@@ -279,8 +279,9 @@ impl Resolver<'_> {
     /// covers its condition and consequence.
     pub fn lexical_scope(&mut self, c: Context, node: NodeId) -> Result<ScopeId, Error> {
         let scope = self.new_scope(Some(c.scope), c.module, false)?;
+        let kind = self.kind(c, node);
         self.facts.scopes[scope.0 as usize].label_barrier = matches!(
-            self.kind(c, node),
+            kind,
             Kind::Closure { .. }
                 | Kind::Block {
                     flavor: BlockFlavor::Async
@@ -291,6 +292,15 @@ impl Resolver<'_> {
                 }
         );
         self.facts.node_scopes.insert(c.module, c.file, node, scope);
+        if matches!(
+            kind,
+            Kind::Block {
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            }
+        ) {
+            self.reserve_async_block(c, node, scope)?;
+        }
         Ok(scope)
     }
     /// Define what the expansion scan recorded, publishing generic parameters

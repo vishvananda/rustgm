@@ -1,23 +1,28 @@
-//! Anonymous roots retain their own typed view beside the parent's const expression.
+//! Deferred expression bodies retain typed facts beside the enclosing expression.
 use super::{Builder, NodeId, Owner, TypeId};
 use crate::{
     sema::{inline_constants::RootFacts, model::ReferenceAdjustment},
     types::unsizing::Conversion,
 };
 impl Builder<'_> {
-    pub(super) fn inline_root(&self, node: NodeId) -> Option<&RootFacts> {
-        if !matches!(self.body.owner, Owner::AnonymousConstant) || node != self.source.node {
+    pub(super) fn deferred_root(&self, node: NodeId) -> Option<&RootFacts> {
+        if node != self.source.node {
             return None;
         }
-        self.facts
-            .inline_constants
-            .as_deref()?
-            .get(self.source)?
-            .root
-            .as_deref()
+        match self.body.owner {
+            Owner::AnonymousConstant => self
+                .facts
+                .inline_constants
+                .as_deref()?
+                .get(self.source)?
+                .root
+                .as_deref(),
+            Owner::AsyncBody { .. } => self.facts.async_block_roots.get(&self.source),
+            _ => None,
+        }
     }
     pub(super) fn reference_adjustment(&self, node: NodeId) -> Option<ReferenceAdjustment> {
-        self.inline_root(node).map_or_else(
+        self.deferred_root(node).map_or_else(
             || {
                 self.facts
                     .reference_adjustments
@@ -31,7 +36,7 @@ impl Builder<'_> {
         )
     }
     pub(super) fn pointer_adjustment(&self, node: NodeId) -> Option<TypeId> {
-        self.inline_root(node).map_or_else(
+        self.deferred_root(node).map_or_else(
             || {
                 self.facts
                     .pointer_adjustments
@@ -45,7 +50,7 @@ impl Builder<'_> {
         )
     }
     pub(super) fn unsizing_adjustment(&self, node: NodeId) -> Option<Conversion<TypeId>> {
-        self.inline_root(node).map_or_else(
+        self.deferred_root(node).map_or_else(
             || {
                 self.facts
                     .unsizing_adjustments

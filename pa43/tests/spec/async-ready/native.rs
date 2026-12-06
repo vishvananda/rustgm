@@ -1007,3 +1007,35 @@ pub unsafe extern "C" fn rg_poll_saved_snapshot(source: *mut u8, suspend: bool) 
         );
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_async_blocks() {
+    let mut future = async {
+        rg_record_suspend_event(200);
+        StartPoll(47).await ^ 3
+    };
+    rg_record_suspend_event(199);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        201,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        202,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        203,
+    );
+
+    let mut immediate = async move {
+        rg_record_suspend_event(205);
+        33u8
+    };
+    rg_record_suspend_event(204);
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut immediate) }, &mut cx),
+        206,
+    );
+}

@@ -678,7 +678,7 @@ impl<'a> Builder<'a> {
         self.unit.configured.active[node.get() as usize]
     }
     fn fact(&self, node: NodeId) -> Result<&NodeFacts, Error> {
-        if let Some(root) = self.inline_root(node) {
+        if let Some(root) = self.deferred_root(node) {
             return Ok(&root.node);
         }
         self.node_facts
@@ -1472,7 +1472,19 @@ impl<'a> Builder<'a> {
                 self.scratch.work.push(work);
             }
             Kind::Block {
-                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            } if node != self.source.node => {
+                let value = self.async_block(node)?;
+                self.save(node, value)?;
+            }
+            Kind::Block {
+                flavor:
+                    BlockFlavor::Plain
+                    | BlockFlavor::Unsafe
+                    | BlockFlavor::Const
+                    | BlockFlavor::Async
+                    | BlockFlavor::AsyncMove,
                 statements,
                 tail,
             }

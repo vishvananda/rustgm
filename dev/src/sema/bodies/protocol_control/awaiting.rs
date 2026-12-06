@@ -55,20 +55,7 @@ impl Checker<'_> {
     }
 
     fn await_expression(&mut self, node: NodeId, operand: NodeId) -> Result<TermId, Error> {
-        let function = self
-            .state
-            .environment_owner
-            .and_then(|id| self.facts.function_indices.get(&id))
-            .and_then(|&index| self.facts.functions.get(index))
-            .filter(|function| function.body == Some(self.state.body))
-            .ok_or_else(|| self.error(node, "await is only allowed inside an async body"))?;
-        if self
-            .facts
-            .async_body_output(self.report, function)?
-            .is_none()
-        {
-            return Err(self.error(node, "await is only allowed inside an async body"));
-        }
+        self.require_async_body(node)?;
         let protocol = coroutine_methods::await_protocol(self.facts)
             .map_err(|message| self.error(node, message))?;
         let into_future = self.protocol_call(node, protocol.into_future)?;
@@ -102,5 +89,26 @@ impl Checker<'_> {
             },
         })?;
         Ok(output)
+    }
+
+    fn require_async_body(&self, node: NodeId) -> Result<(), Error> {
+        if self.checking_async_block() {
+            return Ok(());
+        }
+        let function = self
+            .state
+            .environment_owner
+            .and_then(|id| self.facts.function_indices.get(&id))
+            .and_then(|&index| self.facts.functions.get(index))
+            .filter(|function| function.body == Some(self.state.body))
+            .ok_or_else(|| self.error(node, "await is only allowed inside an async body"))?;
+        if self
+            .facts
+            .async_body_output(self.report, function)?
+            .is_none()
+        {
+            return Err(self.error(node, "await is only allowed inside an async body"));
+        }
+        Ok(())
     }
 }

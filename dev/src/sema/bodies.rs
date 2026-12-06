@@ -26,6 +26,7 @@ pub use effect_facts::{OffsetPlanId, ProtocolPlanId, SourceCallUse};
 mod access_paths;
 pub(crate) mod assembly_values;
 mod autoderef;
+mod block_bodies;
 mod deref_coercions;
 mod dereferenced_indexes;
 mod environment_values;
@@ -1541,15 +1542,8 @@ impl Checker<'_> {
         {
             frame.in_condition = false;
         }
-        if matches!(
-            self.kind(node),
-            Kind::Block {
-                flavor: BlockFlavor::Const,
-                ..
-            }
-        ) && self.key(node) != self.state.body
-        {
-            return self.enter_inline(node, expectation.hard());
+        if self.enter_deferred_block(node, expectation.hard())? {
+            return Ok(());
         }
         if matches!(self.kind(node), Kind::ConstClosure { .. }) {
             self.pay_closure_qualification(node, 1, 0)?;
@@ -1911,33 +1905,23 @@ impl Checker<'_> {
                 self.term(child.node)
             }
             Kind::Block {
-                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            } if self.key(node) != self.state.body => self.term(node),
+            Kind::Block {
+                flavor:
+                    BlockFlavor::Plain
+                    | BlockFlavor::Unsafe
+                    | BlockFlavor::Const
+                    | BlockFlavor::Async
+                    | BlockFlavor::AsyncMove,
                 statements,
                 tail,
             }
             | Kind::Expansion {
                 children: statements,
                 tail,
-            } => {
-                if let Some(tail) = tail {
-                    return self.term(tail);
-                }
-                let unit = self.report.package.unit(self.state.file);
-                let mut diverges = false;
-                for statement in unit.configured.ast.list(statements) {
-                    if self.active(*statement) {
-                        diverges |= self.state.diverges[statement.get() as usize];
-                    }
-                }
-                self.known(
-                    node,
-                    if diverges {
-                        TypeId::NEVER
-                    } else {
-                        TypeId::UNIT
-                    },
-                )
-            }
+            } => self.block_result(node, statements, tail),
             Kind::Tuple(elements) | Kind::Array(elements) => self.finish_elements(node, elements),
             Kind::Repeat { value, .. } => self.finish_repeat(node, value),
             Kind::Struct { base, .. } => self.finish_struct(node, base),

@@ -74,6 +74,13 @@ impl Checker<'_> {
             return Ok(false);
         };
         let source = scheduler.entries[index].source;
+        let async_owner = match &scheduler.entries[index].payload {
+            super::Payload::Async(block) => Some(block.owner),
+            _ => None,
+        };
+        if let Some(owner) = async_owner {
+            self.publish_async_block(owner)?;
+        }
         let (active, parent) = scheduler
             .stack
             .pop()
@@ -85,6 +92,9 @@ impl Checker<'_> {
         self.state = *parent;
         scheduler.active = active;
         self.state.closures = Some(scheduler);
+        if let Some(owner) = async_owner {
+            self.complete_async_block_expression(source, owner)?;
+        }
         self.defer_normalization(
             source,
             crate::types::lifetime_proof::ScopeId::ROOT,

@@ -40,6 +40,10 @@ and resumption after a yield. Test manual resume effects separately
 from generated transitions. Observe exact yielded and returned values,
 and check exhaustion on later iterator calls.
 
+The draft [native async cases](tests/units/async.json) check two capture-free
+blocks in one body. One suspends twice and the other completes on its first
+poll. Both defer their body effects through construction.
+
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.
 Run `scripts/check_hosted_fixture.py` with the optimized compiler and the

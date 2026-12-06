@@ -305,15 +305,10 @@ impl Paths {
         node: NodeId,
         introduction: ExpansionId,
     ) -> Result<ScopeId, Error> {
-        let scope = self
-            .state
-            .bind(package)
-            .new_scope(Some(parent), module, false)?;
         let file = package.modules[module.0 as usize].file;
-        self.state
-            .facts
-            .node_scopes
-            .insert(module, file, node, scope);
+        let mut resolver = self.state.bind(package);
+        let context = resolver.context(module, parent);
+        let scope = resolver.lexical_scope(context, node)?;
         self.state
             .facts
             .introductions

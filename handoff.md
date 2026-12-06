@@ -325,10 +325,13 @@ An authored async function can await a separate generated future whose frame
 needs no destruction. The native observer checks an immediate child and a
 child that remains pending across two outer polls before returning its value.
 The hosted fixture checks both child poll sequences through the original standard library.
+Two capture-free blocks also have separate native future bodies. The first
+defers its effects until polling, returns pending twice, and then returns its
+scalar output. The separate `async move` block returns on its first poll.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
-exceptions during conversion and after resumption. Async blocks, generated
-coroutines, executable future artifact transport and the `source-runtime`
+exceptions during conversion and after resumption. Async block captures,
+generated coroutines, executable future artifact transport and the `source-runtime`
 prerequisite remain open. The syntax cases retain `yield`, static coroutine
 closures, and both `gen` block forms. Pinned Rust executes the corresponding
 resume values and the fused iterator's exhaustion. PA44 owns

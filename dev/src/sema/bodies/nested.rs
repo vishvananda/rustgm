@@ -3,7 +3,7 @@ mod completion;
 mod incoming_fields;
 pub(super) mod output;
 mod ported_captures;
-use super::{Checker, Dependency, Error, NodeId, State, Work, closures, inline};
+use super::{Checker, Dependency, Error, NodeId, State, Work, block_bodies, closures, inline};
 use crate::support::hash::HashMap;
 use crate::{
     sema::traits::selection::Source,
@@ -42,12 +42,14 @@ impl InputRefresh {
 pub(super) enum Payload {
     Closure(closures::Metadata),
     Inline(inline::Metadata),
+    Async(block_bodies::Metadata),
 }
 
 #[derive(Clone, Copy)]
 enum Kind {
     Closure,
     Inline,
+    Async,
 }
 
 impl Payload {
@@ -55,42 +57,45 @@ impl Payload {
         match self {
             Self::Closure(value) => &mut value.lifetimes,
             Self::Inline(value) => &mut value.lifetimes,
+            Self::Async(value) => &mut value.lifetimes,
         }
     }
     fn lifetimes(&self) -> &closures::universes::Interface {
         match self {
             Self::Closure(value) => &value.lifetimes,
             Self::Inline(value) => &value.lifetimes,
+            Self::Async(value) => &value.lifetimes,
         }
     }
     const fn kind(&self) -> Kind {
         match self {
             Self::Closure(_) => Kind::Closure,
             Self::Inline(_) => Kind::Inline,
+            Self::Async(_) => Kind::Async,
         }
     }
     pub fn closure(&self) -> Result<&closures::Metadata, &'static str> {
         match self {
             Self::Closure(value) => Ok(value),
-            Self::Inline(_) => Err("inline body requested as a closure"),
+            Self::Inline(_) | Self::Async(_) => Err("nested body requested as a closure"),
         }
     }
     pub fn closure_mut(&mut self) -> Result<&mut closures::Metadata, &'static str> {
         match self {
             Self::Closure(value) => Ok(value),
-            Self::Inline(_) => Err("inline body requested as a closure"),
+            Self::Inline(_) | Self::Async(_) => Err("nested body requested as a closure"),
         }
     }
     pub fn inline(&self) -> Result<&inline::Metadata, &'static str> {
         match self {
             Self::Inline(value) => Ok(value),
-            Self::Closure(_) => Err("closure requested as an inline constant body"),
+            Self::Closure(_) | Self::Async(_) => Err("nested body requested as an inline constant"),
         }
     }
     pub fn inline_mut(&mut self) -> Result<&mut inline::Metadata, &'static str> {
         match self {
             Self::Inline(value) => Ok(value),
-            Self::Closure(_) => Err("closure requested as an inline constant body"),
+            Self::Closure(_) | Self::Async(_) => Err("nested body requested as an inline constant"),
         }
     }
 }
@@ -137,8 +142,10 @@ impl Checker<'_> {
             .nest(child.body, self.state.body)
             .map_err(|e| self.error(entry.source, e))?;
         let index = scheduler.entries.len();
+        if !matches!(entry.payload, Payload::Async(_)) {
+            self.state.closure_children.push(index);
+        }
         scheduler.entries.push(entry);
-        self.state.closure_children.push(index);
         self.state.retain_sparse();
         let parent = std::mem::replace(&mut self.state, child);
         scheduler.stack.push((scheduler.active, Box::new(parent)));
@@ -170,6 +177,7 @@ impl Checker<'_> {
         match kind {
             Kind::Closure => self.finish_closure_child(index, evidence),
             Kind::Inline => self.finish_inline_child(index, evidence),
+            Kind::Async => Err(self.error(self.state.body.node, "async block was already typed")),
         }
     }
 
@@ -203,7 +211,7 @@ impl Checker<'_> {
         let result = match kind {
             Some(Kind::Closure) => self.export_closure_inputs(&mut scheduler),
             Some(Kind::Inline) => self.export_inline_inputs(&mut scheduler),
-            None => Ok(()),
+            Some(Kind::Async) | None => Ok(()),
         };
         self.state.closures = Some(scheduler);
         result
@@ -213,6 +221,7 @@ impl Checker<'_> {
         match self.active_nested_kind() {
             Some(Kind::Closure) => self.publish_closure_body(solved),
             Some(Kind::Inline) => self.publish_inline_body(solved),
+            Some(Kind::Async) => self.infer_async_block_output(solved),
             None => Ok(()),
         }?;
         self.publish_active_output()
