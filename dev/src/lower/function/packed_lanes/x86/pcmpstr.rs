@@ -69,11 +69,11 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Inputs, &'static str> {
-        let integer = TypeId::primitive(Primitive::I32);
+        const LENGTH: TypeId = TypeId::primitive(Primitive::I32);
         let (left_ty, right_ty, immediate_ty, left, right, imm, lengths) =
             match (parameters, inputs) {
-                (&[a_ty, la_ty, b_ty, lb_ty, imm_ty], &[a, la, b, lb, imm])
-                    if compare.explicit_lengths && la_ty == integer && lb_ty == integer =>
+                (&[a_ty, LENGTH, b_ty, LENGTH, imm_ty], &[a, la, b, lb, imm])
+                    if compare.explicit_lengths =>
                 {
                     (a_ty, b_ty, imm_ty, a, b, imm, Some([la, lb]))
                 }
@@ -92,7 +92,7 @@ impl Lower<'_, '_, '_> {
             };
             shape(result)? == (SimdShape::Ready { lane, count: 16 })
         } else {
-            result == integer
+            result == LENGTH
         };
         if immediate_ty != byte
             || left_ty != right_ty
