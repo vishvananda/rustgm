@@ -8,7 +8,7 @@ use super::{
     unit::{FileId, NodeKey},
 };
 use crate::syntax::{
-    ast::{Kind, List, NodeId},
+    ast::{BlockFlavor, Kind, List, NodeId},
     item::{GenericFlavor, Item, ItemKind, Shape, Visibility},
 };
 #[path = "unavailable_macros.rs"]
@@ -54,7 +54,8 @@ pub(crate) fn is_inert<L>(ast: &crate::syntax::ast::Syntax<L>, node: NodeId) -> 
         Kind::Binding {
             subpattern: value, ..
         }
-        | Kind::Return(value) => value.is_none_or(|value| plain(ast, value)),
+        | Kind::Return(value)
+        | Kind::Yield(value) => value.is_none_or(|value| plain(ast, value)),
         Kind::Parameter { pattern, ty, .. } => {
             plain(ast, *pattern) && ty.is_none_or(|ty| plain_type(ast, ty))
         }
@@ -155,6 +156,7 @@ pub(crate) struct State {
     paths: Vec<super::paths::Buffer>,
     patterns: Vec<super::patterns::PatternFrame>,
     builtin_names: Vec<u8>,
+    coroutine_candidates: Option<Box<crate::support::hash::HashSet<(ModuleId, NodeId)>>>,
 }
 impl State {
     pub fn bind<'a>(&'a mut self, package: &'a mut Package) -> Resolver<'a> {
@@ -168,6 +170,7 @@ impl State {
             paths: &mut self.paths,
             patterns: &mut self.patterns,
             builtin_names: &mut self.builtin_names,
+            coroutine_candidates: &mut self.coroutine_candidates,
         }
     }
 }
@@ -184,6 +187,7 @@ pub(crate) struct Resolver<'a> {
     pub patterns: &'a mut Vec<super::patterns::PatternFrame>,
     /// Per-name cache: 0 unknown, 1 ordinary, 2 may select language metadata.
     pub builtin_names: &'a mut Vec<u8>,
+    coroutine_candidates: &'a mut Option<Box<crate::support::hash::HashSet<(ModuleId, NodeId)>>>,
 }
 impl Resolver<'_> {
     /// Declare scopes and forward-visible items of unexpanded modules. The
@@ -268,19 +272,67 @@ impl Resolver<'_> {
             barrier,
             associated: false,
             trait_access: None,
-            nominal_self: None,
+            declaration: super::model::ScopeDeclaration::None,
             label_barrier: barrier,
         });
         Ok(id)
     }
-    /// A lexical scope introduced by an expression, binder or type node; only
-    /// closures stop label lookup. An `if` scope covers its condition and
-    /// consequence but not its alternative.
+    /// A lexical scope introduced by an expression, binder or type node.
+    /// Closure and resumable bodies have independent labels. An `if` scope
+    /// covers its condition and consequence.
     pub fn lexical_scope(&mut self, c: Context, node: NodeId) -> Result<ScopeId, Error> {
+        let kind = self.kind(c, node);
+        let (definition, previous) = match kind {
+            Kind::Block {
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            } => (
+                Some(DefKind::AsyncBlock),
+                self.facts.async_block(c.module, node),
+            ),
+            Kind::Block {
+                flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
+                ..
+            } => (
+                Some(DefKind::GeneratorBlock),
+                self.facts.generator_block(c.module, node),
+            ),
+            Kind::Closure { .. }
+                if self
+                    .coroutine_candidates
+                    .as_deref()
+                    .is_some_and(|candidates| candidates.contains(&(c.module, node))) =>
+            {
+                (
+                    Some(DefKind::GeneratorBlock),
+                    self.facts.generator_block(c.module, node),
+                )
+            }
+            _ => (None, None),
+        };
+        if let Some(owner) = previous {
+            let scope = self.facts.definitions[owner.0 as usize].scope;
+            if self.facts.scopes[scope.0 as usize].parent != Some(c.scope) {
+                return Err(self.error(c, node, "resumable block changed its lexical parent"));
+            }
+            return Ok(scope);
+        }
         let scope = self.new_scope(Some(c.scope), c.module, false)?;
-        self.facts.scopes[scope.0 as usize].label_barrier =
-            matches!(self.kind(c, node), Kind::Closure { .. });
+        self.facts.scopes[scope.0 as usize].label_barrier = matches!(
+            kind,
+            Kind::Closure { .. }
+                | Kind::Block {
+                    flavor: BlockFlavor::Async
+                        | BlockFlavor::AsyncMove
+                        | BlockFlavor::Gen
+                        | BlockFlavor::GenMove,
+                    ..
+                }
+        );
         self.facts.node_scopes.insert(c.module, c.file, node, scope);
+        if let Some(kind) = definition {
+            self.reserve_resumable_block(c, node, scope, kind)?;
+        }
         Ok(scope)
     }
     /// Define what the expansion scan recorded, publishing generic parameters
@@ -455,6 +507,9 @@ impl Resolver<'_> {
             if !self.active(c, node) {
                 return Ok(());
             }
+        }
+        if let Some(owner) = owner {
+            self.note_coroutine_candidate((c.file, c.module), owner, node);
         }
         if let Kind::Item(index) = self.kind(c, node) {
             let item = self.package.unit(c.file).configured.ast.items[index as usize];
@@ -647,7 +702,8 @@ impl Resolver<'_> {
                 self.expose_external(c, node, definition)?;
             }
             if matches!(kind, DefKind::Struct | DefKind::Enum) {
-                self.facts.scopes[body.0 as usize].nominal_self = Some(definition);
+                self.facts.scopes[body.0 as usize].declaration =
+                    super::model::ScopeDeclaration::NominalSelf(definition);
             }
         }
         if let ItemKind::Struct {

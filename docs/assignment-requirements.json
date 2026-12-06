@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source-layout/needs_drop/selector/caller paths supported for qualified actual contexts",
-      "remaining": "Const drop glue, nonempty/open conditional callback payments, richer default/const/source contexts remain; the independently Rust-positive impro3.rs composite conditional Destruct definition remains rejected before export (PA25/31), separately from unconditional premises and imported precision policy",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved",
+      "remaining": "Const drop glue, nonempty and open conditional callback payments, and broader default and const contexts remain",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
@@ -218,7 +218,8 @@
       ],
       "tests": [
         "dev/tests/invariants/selector_guards.rs",
-        "dev/tests/constant_destruction.rs"
+        "dev/tests/constant_destruction.rs",
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
       ],
       "evidence": [
         "docs/pa31-const-select-ctfe-progress.md",
@@ -386,14 +387,15 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges and explicit selected clone families",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std",
       "remaining": "Owned arrays/collections, other ranges/helpers and all required Clone/iteration forms remain",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
         "pa26/tests/integer-range-outcomes.json",
-        "pa26/tests/shared-iteration-outcomes.json"
+        "pa26/tests/shared-iteration-outcomes.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "docs/pa26-integer-ranges.md"
@@ -409,7 +411,7 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof; native observers qualified",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop",
       "remaining": "Imported protocol transport, heterogeneous inference and broader adapters/const contexts remain",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
@@ -417,7 +419,8 @@
       ],
       "tests": [
         "dev/tests/invariants/residual_protocol.rs",
-        "pa31/tests/spec/source-try-blocks/contract.json"
+        "pa31/tests/spec/source-try-blocks/contract.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "spec.md",

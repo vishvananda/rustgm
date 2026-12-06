@@ -57,7 +57,10 @@ impl Declarations {
                     path.push(current);
                     current = hidden;
                 }
-                if let Some(blocker) = preparation.blocker(current) {
+                if let Some(blocker) = preparation
+                    .blocker(current)
+                    .or_else(|| self.types.pending_future_frame(current))
+                {
                     // Every forwarding application depends on the same
                     // unpublished definition, including those found in later batches.
                     for ty in path.drain(..) {

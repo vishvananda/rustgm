@@ -1,0 +1,20 @@
+function @rgc$9_67656e657261746f72$11_636f6e7374727563746f72$internal$rg.43() -> void {
+  slot $s0 : obj<2x1>
+  slot $s1 : obj<2x1>
+  block ^b0:
+    store u8 0, $s1
+    %t0 = addr $s1
+    %t1 = index u8 %t0, 1
+    store u8 0, %t1
+    %t2 = addr $s1
+    %t3 = addr $s0
+    copyobj 2x1 %t2, %t3
+    call void @rg_generator_observe(73)
+    return void
+}
+declare function @rg_generator_observe(%p0 : u8) -> void
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rgc$9_67656e657261746f72$11_636f6e7374727563746f72$internal$rg.43()
+    return i64 0
+}

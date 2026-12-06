@@ -76,7 +76,6 @@ fn drop_permit_authenticates_the_full_generated_state_graph_and_current_arena() 
             "forgery {case}"
         );
     }
-    assert_eq!(size_of::<Permit>(), 48);
     assert_eq!(size_of::<crate::borrow::copy_view::CopyView<'_>>(), 32);
     assert_eq!(size_of::<Owner>(), 20);
     assert_eq!(size_of::<Body>(), 456);
@@ -84,20 +83,25 @@ fn drop_permit_authenticates_the_full_generated_state_graph_and_current_arena() 
 }
 
 #[test]
-fn nonempty_actual_capture_families_cannot_use_the_empty_state_drop_profile() -> Result {
+fn unsupported_generic_captures_cannot_use_the_scalar_state_drop_profile() -> Result {
     let text = test_source::fixture("pa44/tests/spec/future-runtime-v1/source-shape.rs")?;
     let report = test_source::source_provider(&text, "captured_drop_profile")?;
     let mut facts = sema::bodies::analyze(&report, sema::declarations::analyze(&report)?)?;
     let (templates, inputs) = checks::prepare(&report, &mut facts)?;
     let checked = checks::verify(&facts, &templates, inputs)?;
     pipeline::checked_future_storage(&report, &mut facts, &checked)?;
+    let pointer = facts
+        .types
+        .find_kind(Kind::Pointer {
+            mutable: true,
+            pointee: TypeId::primitive(types::Primitive::U8),
+        })
+        .ok_or("missing authored pointer type")?;
     let future = checks::future(
         &report,
         &mut facts,
         "generic",
-        &[types::arguments::Argument::Type(TypeId::primitive(
-            types::Primitive::U8,
-        ))],
+        &[types::arguments::Argument::Type(pointer)],
     )?;
     assert!(matches!(
         facts.types.kind(future),

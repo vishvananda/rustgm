@@ -51,6 +51,15 @@ pub fn write_with_origins(
                 "async-application opaque={} future={} signature={}",
                 identity.0, future.0, signature.0
             )?,
+            Owner::GeneratorBody {
+                definition,
+                generator,
+                signature,
+            } => write!(
+                out,
+                "generator-body def={} generator={} signature={}",
+                definition.0, generator.0, signature.0
+            )?,
             Owner::FutureEntry {
                 key,
                 signature,
@@ -370,32 +379,39 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             value_list(body, fields, out)
         }
         Rvalue::Repeat { value, .. } => write!(out, "repeat v{}", value.0),
+        Rvalue::Await { future, plan, .. } => {
+            write!(out, "await v{} plan={}", future.0, plan.index())
+        }
+        Rvalue::Yield { value } => write!(out, "yield v{}", value.0),
+        Rvalue::Generator { source, inputs } => {
+            write!(
+                out,
+                "generator file={} node={}",
+                source.file.0,
+                source.node.get()
+            )?;
+            if inputs.start != inputs.end {
+                write!(out, " ")?;
+                value_list(body, inputs, out)?;
+            }
+            Ok(())
+        }
         Rvalue::AssemblyOutput { effect, operand } => {
             write!(out, "assembly-output v{} operand={operand}", effect.0)
         }
         Rvalue::Unit => write!(out, "unit"),
         Rvalue::Scalar(id) => type_view::scalar(body.scalars[id.0 as usize], out),
-        Rvalue::Length(value) => {
-            write!(out, "length ")?;
-            place(value, out)
-        }
+        Rvalue::Length(value) => write_place("length", value, out),
         Rvalue::TextEquals { place: value, text } => {
             write!(out, "text-equals t{} ", text.0)?;
             place(value, out)
         }
         Rvalue::Text(id) => write!(out, "text t{}", id.0),
-        Rvalue::Address(value) => {
-            write!(out, "address ")?;
-            place(value, out)
-        }
+        Rvalue::Address(value) => write_place("address", value, out),
         Rvalue::Borrow { place: value, .. } | Rvalue::Reborrow { place: value, .. } => {
-            write!(out, "{} ", borrow_name(value_kind))?;
-            place(value, out)
+            write_place(borrow_name(value_kind), value, out)
         }
-        Rvalue::Read(value) => {
-            write!(out, "read ")?;
-            place(value, out)
-        }
+        Rvalue::Read(value) => write_place("read", value, out),
         Rvalue::IsVariant {
             place: value,
             variant,
@@ -403,10 +419,7 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             write!(out, "is-variant {} ", variant.0)?;
             place(value, out)
         }
-        Rvalue::Validate(value) => {
-            write!(out, "validate ")?;
-            place(value, out)
-        }
+        Rvalue::Validate(value) => write_place("validate", value, out),
         Rvalue::Function(id) => write!(out, "function def={}", id.0),
         Rvalue::Constant(id) => write!(out, "constant def={}", id.0),
         Rvalue::InlineInstance(instance) => write!(out, "inline-instance {instance}"),
@@ -453,6 +466,10 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
         | Rvalue::Intrinsic { .. }
         | Rvalue::Call { .. } => call_value(body, value_kind, out),
     }
+}
+fn write_place(name: &str, value: Place, out: &mut impl Write) -> io::Result<()> {
+    write!(out, "{name} ")?;
+    place(value, out)
 }
 fn borrow_name(value: Rvalue) -> &'static str {
     match value {

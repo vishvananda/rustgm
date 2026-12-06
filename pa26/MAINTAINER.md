@@ -60,6 +60,10 @@ needs stays required through PA32–PA37 and PA45.
 
 Operators, indexing, iteration, question-mark, built-in derives and formatting.
 
+The hosted fixture compiles original std and checks shared slice iteration,
+`Option` propagation and `Result` error conversion through `From` inside a loop.
+Pinned Rust produces the same native results. [Hosted fixture](tests/hosted-try-iteration.json)
+
 The [source function-pointer checkpoint](../docs/pa31-function-pointer-checkpoint.md)
 also qualifies actual FnPtr evidence and the ordinary FnPtrAddr hook: read and
 cast the pointer once without calling it, through full ownership/lifetime proof.

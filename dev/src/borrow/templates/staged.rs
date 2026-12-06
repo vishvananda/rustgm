@@ -146,8 +146,8 @@ impl<'a> Batch<'a> {
         if self.cursor != self.state.regions.bodies.len() || self.state.loans.len() != self.cursor {
             return Err(error("staged cleanup proofs have incomplete body coverage"));
         }
-        self.state.future_arena =
-            super::future_arena(types, self.templates, &self.state.anonymous)?;
+        self.state.suspensions =
+            super::suspensions::collect(types, self.templates, &self.state.anonymous)?;
         self.state.regions.bodies.truncate(self.templates.len());
         self.state.loans.truncate(self.templates.len());
         if let Some(proof) = self.proof_contracts {
