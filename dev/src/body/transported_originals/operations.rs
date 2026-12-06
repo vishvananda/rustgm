@@ -257,7 +257,18 @@ pub(super) fn blocks(
                         }
                     }
                     g::Terminator::Resume if exceptional => Terminator::Resume,
-                    g::Terminator::Unwind { .. } | g::Terminator::Resume => {
+                    g::Terminator::UnwindCleanup {
+                        normal,
+                        cleanup,
+                        before,
+                    } if exceptional => Terminator::UnwindCleanup {
+                        normal: BlockId(normal),
+                        cleanup: BlockId(cleanup),
+                        before,
+                    },
+                    g::Terminator::Unwind { .. }
+                    | g::Terminator::UnwindCleanup { .. }
+                    | g::Terminator::Resume => {
                         return Err(
                             "imported exceptional CFG requires the version-fourteen profile",
                         );

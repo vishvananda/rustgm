@@ -30,6 +30,14 @@ impl DomainIndex<'_, '_> {
                 g::End::Temporaries(range) => {
                     range.slice(&original.temporaries)?;
                 }
+                g::End::InterruptedLocal(local) => {
+                    Self::interrupted_edge(original, exit.location)?;
+                    self.place(original, s::Place::Local(local), None, work)?;
+                }
+                g::End::InterruptedTemporary(value) => {
+                    Self::interrupted_edge(original, exit.location)?;
+                    self.place(original, s::Place::Temporary(value), None, work)?;
+                }
                 g::End::Scopes { .. } => {}
             }
         }
@@ -316,21 +324,78 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
+    fn interrupted_edge(original: &s::Original, location: g::Location) -> Result<(), &'static str> {
+        if matches!(
+            location, g::Location::Edge { block, target }
+                if matches!(original.blocks[block as usize].terminator,
+                    g::Terminator::UnwindCleanup { cleanup, .. } if cleanup == target)
+        ) {
+            Ok(())
+        } else {
+            Err("source interrupted result requires an exceptional cleanup edge")
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct ResumeExits {
+    scope: Option<u32>,
+    interrupted: bool,
+    protected: ProtectedExit,
+    predecessor: Predecessor,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ProtectedExit {
+    #[default]
+    Missing,
+    Scope(Option<u32>),
+}
+
+#[derive(Clone, Copy, Default)]
+enum Predecessor {
+    #[default]
+    Missing,
+    Single(usize),
+    Multiple,
+}
+
+const SCOPES: &str = "source assembly cleanup lacks its complete scope exit";
+
+impl ResumeExits {
+    fn edge(&mut self, end: g::End) -> Result<(), &'static str> {
+        match end {
+            g::End::Scopes { inner, outer: None } => {
+                if self.scope.replace(inner).is_some() {
+                    return Err(SCOPES);
+                }
+            }
+            g::End::InterruptedLocal(_) | g::End::InterruptedTemporary(_)
+                if self.scope.is_none() && !std::mem::replace(&mut self.interrupted, true) => {}
+            _ => return Err(SCOPES),
+        }
+        Ok(())
+    }
 }
 
 fn exceptional_edges(original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
     const ROUTE: &str = "source assembly cleanup does not exclusively reach its resume block";
-    const SCOPES: &str = "source assembly cleanup lacks its complete scope exit";
+    const PROTECTED: &str = "source protected cleanup requires its actual lexical scope exit";
     if original.assembly.is_none() || original.blocks[0].terminator == g::Terminator::Resume {
         return Err(ROUTE);
     }
     work.charge(original.blocks.len())?;
     let mut incoming = vec![false; original.blocks.len()];
-    let mut scope_exit = vec![false; original.blocks.len()];
-    for block in &original.blocks {
+    let mut exits = vec![ResumeExits::default(); original.blocks.len()];
+    for (index, block) in original.blocks.iter().enumerate() {
         let cleanup = match block.terminator {
-            g::Terminator::Unwind { normal, cleanup } if normal != cleanup => Some(cleanup),
-            g::Terminator::Unwind { .. } => return Err(ROUTE),
+            g::Terminator::Unwind { normal, cleanup }
+            | g::Terminator::UnwindCleanup {
+                normal, cleanup, ..
+            } if normal != cleanup => Some(cleanup),
+            g::Terminator::Unwind { .. } | g::Terminator::UnwindCleanup { .. } => {
+                return Err(ROUTE);
+            }
             _ => None,
         };
         for target in block.terminator.successors().into_iter().flatten() {
@@ -340,25 +405,40 @@ fn exceptional_edges(original: &s::Original, work: &mut Work) -> Result<(), &'st
                 return Err(ROUTE);
             }
             incoming[target as usize] |= resumes;
+            let predecessor = &mut exits[target as usize].predecessor;
+            *predecessor = match predecessor {
+                Predecessor::Missing => Predecessor::Single(index),
+                _ => Predecessor::Multiple,
+            };
         }
     }
     for exit in &original.exits {
         work.charge(1)?;
-        let g::Location::Edge { block, target } = exit.location else {
-            continue;
-        };
-        if !incoming[target as usize] {
-            continue;
-        }
-        if !matches!(exit.end, g::End::Scopes { outer: None, .. })
-            || std::mem::replace(&mut scope_exit[block as usize], true)
-        {
-            return Err(SCOPES);
+        match exit.location {
+            g::Location::Edge { block, target } if incoming[target as usize] => {
+                exits[block as usize].edge(exit.end)?;
+            }
+            g::Location::At { block, before }
+                if matches!(original.blocks[block as usize].terminator,
+                    g::Terminator::UnwindCleanup { before: at, .. } if before == at) =>
+            {
+                if let g::End::Scopes { outer, .. } = exit.end {
+                    // Multiple ordinary scope exits can share an instruction
+                    // boundary. The one that ends this block is the last one.
+                    exits[block as usize].protected = ProtectedExit::Scope(outer);
+                }
+            }
+            _ => {}
         }
     }
     for (index, block) in original.blocks.iter().enumerate() {
         match block.terminator {
-            g::Terminator::Unwind { .. } if !scope_exit[index] => return Err(SCOPES),
+            g::Terminator::Unwind { .. } if exits[index].scope.is_none() => return Err(SCOPES),
+            g::Terminator::UnwindCleanup { before, .. }
+                if !protected_exit(original, &exits, index, before) =>
+            {
+                return Err(PROTECTED);
+            }
             g::Terminator::Resume
                 if !incoming[index] || block.statements.start != block.statements.end =>
             {
@@ -368,4 +448,35 @@ fn exceptional_edges(original: &s::Original, work: &mut Work) -> Result<(), &'st
         }
     }
     Ok(())
+}
+
+fn protected_exit(
+    original: &s::Original,
+    exits: &[ResumeExits],
+    index: usize,
+    before: u32,
+) -> bool {
+    let block = &original.blocks[index];
+    let exit = exits[index];
+    let expected = ProtectedExit::Scope(exit.scope);
+    if before == block.statements.end {
+        return exit.protected == expected;
+    }
+    // The builder can end the local suffix after its lexical exit. The two
+    // cleanup blocks then share the same remaining scope on unwind.
+    let Predecessor::Single(previous) = exit.predecessor else {
+        return false;
+    };
+    let predecessor = &original.blocks[previous];
+    before == block.statements.start
+        && before.checked_add(1) == Some(block.statements.end)
+        && block.site == predecessor.site
+        && !exit.interrupted
+        && exits[previous].protected == expected
+        && matches!(predecessor.terminator, g::Terminator::UnwindCleanup { normal, before, .. }
+            if normal as usize == index && before == predecessor.statements.end)
+        && matches!(
+            original.statements[before as usize].action,
+            s::Action::StorageEnd { .. }
+        )
 }

@@ -1,0 +1,37 @@
+{
+  "foundation": "pa42/tests/spec/asm-native/native.rs",
+  "prefix_marker": "#[repr(simd)]",
+  "features": [
+    "auto_traits",
+    "asm_unwind"
+  ],
+  "inputs": [
+    "provider.rs",
+    "client.rs",
+    "observe.cc",
+    "bindings.rs",
+    "oracle.rs"
+  ],
+  "observer": "observe.cc",
+  "panic": "unwind",
+  "stdout": "91 77 1\n-1 77 42 2\n",
+  "required_lowir": [
+    "eh_cleanup ^",
+    "asm @asm0(@assembly_thrower,",
+    "call void @_Unwind_Resume(",
+    "call void @assembly_cleanup()"
+  ],
+  "append_sources": [
+    "bindings.rs"
+  ],
+  "pinned_std_prefix": "oracle.rs",
+  "originals": [
+    {
+      "path": "pa31/tests/spec/weak-symbols/source-v2.rs",
+      "start": 755,
+      "end": 1067,
+      "sha256": "38455811aac2f15bdd1d943eca0383ee3aed0aee1ac075760a448443e61e9437",
+      "marker": "// DROP_GLUE_SOURCE"
+    }
+  ]
+}

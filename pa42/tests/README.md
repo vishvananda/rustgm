@@ -143,6 +143,13 @@ function pointer on both paths. A separate consumer rejects its assignment to
 an `extern "C"` pointer. Pinned Rust checks the same provider and consumers.
 Run `check_source_artifact_clients.py --case source-unwinding-assembly`.
 
+`spec/source-protected-assembly/outcomes.json` adds a live Rust destructor
+to the generic assembly body. The C++ observer sees one cleanup on normal
+return and one during unwind. It also checks the memory write, unchanged
+exceptional output and original payload. Pinned Rust uses the same guarded
+function with the original standard library.
+Run `check_source_artifact_clients.py --case source-protected-assembly`.
+
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.
 Run `check_source_artifact_clients.py --case source-memory-assembly` to check

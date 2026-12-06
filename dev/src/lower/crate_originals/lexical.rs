@@ -1,6 +1,6 @@
 //! Lexical storage and materialization metadata remain exact structural inputs.
 use super::{Body, Export, g, ports};
-use crate::body::{scopes, storage};
+use crate::body::{ir::Place, scopes, storage};
 use ports::Sites;
 pub(super) fn emit(
     export: &mut Export<'_>,
@@ -24,7 +24,7 @@ pub(super) fn emit(
         export.reserve(4 * size_of::<g::Exit>())?;
         raw.exits.push(g::Exit {
             location: location(exit.location),
-            end: end(exit.end)?,
+            end: end(exit.end, false)?,
         });
     }
     for temp in &body.temporaries {
@@ -60,13 +60,19 @@ pub(in crate::lower) fn location(location: storage::Location) -> g::Location {
         },
     }
 }
-pub(in crate::lower) fn end(end: storage::End) -> Result<g::End, &'static str> {
+pub(in crate::lower) fn end(end: storage::End, exceptional: bool) -> Result<g::End, &'static str> {
     Ok(match end {
         storage::End::Scopes(storage::Range { inner, outer }) => g::End::Scopes {
             inner: inner.0,
             outer: outer.map(|outer| outer.0),
         },
         storage::End::Temporaries { start, end } => g::End::Temporaries(g::Range { start, end }),
+        storage::End::InterruptedResult(Place::Local(local)) if exceptional => {
+            g::End::InterruptedLocal(local.0)
+        }
+        storage::End::InterruptedResult(Place::Temporary(value)) if exceptional => {
+            g::End::InterruptedTemporary(value.0)
+        }
         storage::End::InterruptedResult(_) => {
             return Err("an interrupted result requires whole-graph lowering");
         }

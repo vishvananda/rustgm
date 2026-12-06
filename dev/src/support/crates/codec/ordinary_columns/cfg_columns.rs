@@ -101,7 +101,9 @@ pub(super) fn branch_block_write(out: &mut Writer, row: &g::Block) -> Result<(),
         g::Terminator::FalseEdge { .. } => {
             Err("source imaginary CFG edges require the version-thirteen encoder")
         }
-        g::Terminator::Unwind { .. } | g::Terminator::Resume => {
+        g::Terminator::Unwind { .. }
+        | g::Terminator::UnwindCleanup { .. }
+        | g::Terminator::Resume => {
             Err("source exceptional CFG edges require the version-fourteen encoder")
         }
     }
@@ -196,6 +198,14 @@ pub(super) fn exit_write(out: &mut Writer, row: &g::Exit) -> Result<(), &'static
             out.u8(1)?;
             range(out, values)
         }
+        g::End::InterruptedLocal(local) => {
+            out.u8(2)?;
+            id(out, local)
+        }
+        g::End::InterruptedTemporary(value) => {
+            out.u8(3)?;
+            id(out, value)
+        }
     }
 }
 pub(super) fn exit_read(read: &mut Input<'_, '_>) -> Result<g::Exit, &'static str> {
@@ -206,6 +216,8 @@ pub(super) fn exit_read(read: &mut Input<'_, '_>) -> Result<g::Exit, &'static st
             outer: read.option()?,
         },
         1 => g::End::Temporaries(read.range()?),
+        2 if read.profile.declaration_policies() => g::End::InterruptedLocal(read.id()?),
+        3 if read.profile.declaration_policies() => g::End::InterruptedTemporary(read.id()?),
         _ => return Err("unknown source original exit kind"),
     };
     Ok(g::Exit { location, end })

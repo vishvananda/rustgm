@@ -229,7 +229,7 @@ fn operations(
             Terminator::Branch { .. } | Terminator::Panic | Terminator::FalseEdge { .. } => {
                 return Err("legacy generic rows cannot contain Branch/Panic CFG exits");
             }
-            Terminator::Unwind { .. } | Terminator::Resume => {
+            Terminator::Unwind { .. } | Terminator::UnwindCleanup { .. } | Terminator::Resume => {
                 return Err("legacy generic rows cannot contain exceptional CFG exits");
             }
             _ => {}
@@ -269,6 +269,9 @@ fn storage(original: &Original, work: &mut Work) -> Result<(), &'static str> {
                 range.slice(&original.temporaries)?;
             }
             End::Scopes { .. } => {}
+            End::InterruptedLocal(_) | End::InterruptedTemporary(_) => {
+                return Err("legacy generic rows cannot encode exceptional storage exits");
+            }
         }
     }
     for temporary in &original.temporaries {

@@ -1,5 +1,5 @@
 //! Physical scope/end/temporary records preserve the source body's exact order.
-use super::{BlockId, Body, BodySite, Temporary, ValueId, g, scopes, storage};
+use super::{BlockId, Body, BodySite, LocalId, Place, Temporary, ValueId, g, scopes, storage};
 #[derive(Clone, Copy)]
 pub(in crate::body::transported_originals) struct Records<'a> {
     pub scopes: &'a [g::Scope],
@@ -42,16 +42,7 @@ pub(in crate::body::transported_originals) fn fill_records(
         .iter()
         .map(|exit| storage::Exit {
             location: location(exit.location),
-            end: match exit.end {
-                g::End::Scopes { inner, outer } => storage::End::Scopes(storage::Range {
-                    inner: scopes::Id(inner),
-                    outer: outer.map(scopes::Id),
-                }),
-                g::End::Temporaries(range) => storage::End::Temporaries {
-                    start: range.start,
-                    end: range.end,
-                },
-            },
+            end: end(exit.end),
         })
         .collect();
     body.storage = Some(storage::Facts {
@@ -65,6 +56,24 @@ pub(in crate::body::transported_originals) fn fill_records(
         .map(|temp| temporary(temp, site))
         .collect::<Result<_, &'static str>>()?;
     Ok(())
+}
+pub(in crate::body::transported_originals) fn end(record: g::End) -> storage::End {
+    match record {
+        g::End::Scopes { inner, outer } => storage::End::Scopes(storage::Range {
+            inner: scopes::Id(inner),
+            outer: outer.map(scopes::Id),
+        }),
+        g::End::Temporaries(range) => storage::End::Temporaries {
+            start: range.start,
+            end: range.end,
+        },
+        g::End::InterruptedLocal(local) => {
+            storage::End::InterruptedResult(Place::Local(LocalId(local)))
+        }
+        g::End::InterruptedTemporary(value) => {
+            storage::End::InterruptedResult(Place::Temporary(ValueId(value)))
+        }
+    }
 }
 pub(in crate::body::transported_originals) fn temporary(
     temp: &g::Temporary,

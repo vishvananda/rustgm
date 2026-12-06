@@ -22,6 +22,7 @@ enum Operand {
     Range(g::Range),
     Bits([u8; 16]),
     Place(s::Place),
+    Statement(u32),
 }
 
 /// Stable value-form codes, in typed body IR order.
@@ -74,7 +75,7 @@ const ACTIONS: [&str; 13] = [
     "encoded Action::Store is not reconstructable by this consumer",
     "encoded Action::FutureTake is not reconstructable by this consumer",
 ];
-const TERMINATORS: [&str; 8] = [
+const TERMINATORS: [&str; 9] = [
     "encoded Terminator::Jump is not reconstructable by this consumer",
     "encoded Terminator::FalseEdge is not reconstructable by this consumer",
     "encoded Terminator::Branch is not reconstructable by this consumer",
@@ -83,6 +84,7 @@ const TERMINATORS: [&str; 8] = [
     "encoded Terminator::Panic is not reconstructable by this consumer",
     "encoded Terminator::Unwind is not reconstructable by this consumer",
     "encoded Terminator::Resume is not reconstructable by this consumer",
+    "encoded Terminator::UnwindCleanup is not reconstructable by this consumer",
 ];
 const PROJECTIONS: [&str; 13] = [
     "encoded ProjectionKind::CaptureBoundary is not reconstructable by this consumer",
@@ -151,7 +153,7 @@ const SAFETIES: [s::CallSafety; 3] = [
 ];
 const ACTION_FORMS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 const TERMINATOR_FORMS: [u8; 6] = [0, 1, 2, 3, 4, 5];
-const V14_TERMINATOR_FORMS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+const V14_TERMINATOR_FORMS: [u8; 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const PROJECTION_FORMS: [u8; 2] = [1, 3];
 const V14_PROJECTION_FORMS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
@@ -214,6 +216,7 @@ fn operand_write(out: &mut Writer, operand: Operand) -> Result<(), &'static str>
         Operand::Place(s::Place::Temporary(value)) => (13, value),
         Operand::Place(s::Place::Static(value)) => (14, value.0),
         Operand::Slot(value) => (15, value.0),
+        Operand::Statement(value) => (16, value),
     };
     out.u8(kind)?;
     id(out, value)
@@ -255,6 +258,7 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<Operand, &'static str> {
         }
         14 => return Err("encoded static places are not reconstructable by this consumer"),
         15 if read.profile.declaration_policies() => Operand::Slot(s::SlotRef(read.id()?)),
+        16 if read.profile.declaration_policies() => Operand::Statement(read.id()?),
         _ => return Err("unknown body IR operand kind"),
     })
 }
@@ -862,6 +866,19 @@ pub(super) fn block_write(out: &mut Writer, row: &g::Block) -> Result<(), &'stat
             node_write(out, 6, &[Operand::Block(normal), Operand::Block(cleanup)])
         }
         g::Terminator::Resume => node_write(out, 7, &[]),
+        g::Terminator::UnwindCleanup {
+            normal,
+            cleanup,
+            before,
+        } => node_write(
+            out,
+            8,
+            &[
+                Operand::Block(normal),
+                Operand::Block(cleanup),
+                Operand::Statement(before),
+            ],
+        ),
     }
 }
 pub(super) fn block_read(read: &mut Input<'_, '_>) -> Result<g::Block, &'static str> {
@@ -891,6 +908,18 @@ pub(super) fn block_read(read: &mut Input<'_, '_>) -> Result<g::Block, &'static 
             g::Terminator::Unwind { normal, cleanup }
         }
         (7, []) if read.profile.declaration_policies() => g::Terminator::Resume,
+        (
+            8,
+            &[
+                Operand::Block(normal),
+                Operand::Block(cleanup),
+                Operand::Statement(before),
+            ],
+        ) if read.profile.declaration_policies() => g::Terminator::UnwindCleanup {
+            normal,
+            cleanup,
+            before,
+        },
         (code, _) => {
             let supported: &[u8] = if read.profile.declaration_policies() {
                 &V14_TERMINATOR_FORMS
