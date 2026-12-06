@@ -40,7 +40,7 @@ pub(super) fn insert(
             index.insert(ItemId(definition.0), ordinal).is_some()
         }
         Owner::Closure { identity, .. } => closures.insert(identity, ordinal).is_some(),
-        Owner::AnonymousConstant | Owner::AsyncBody { .. } => {
+        Owner::AnonymousConstant | Owner::AsyncBody { .. } | Owner::GeneratorBody { .. } => {
             anonymous.insert(body.key(), ordinal).is_some()
         }
         Owner::AsyncApplication { .. } | Owner::FutureEntry { .. } => {

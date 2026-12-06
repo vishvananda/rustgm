@@ -95,7 +95,7 @@ impl Checker<'_> {
             self.kind(node),
             crate::syntax::ast::Kind::TryBlock { .. }
                 | crate::syntax::ast::Kind::Unary {
-                    op: crate::syntax::ast::Unary::Try,
+                    op: crate::syntax::ast::Unary::Try | crate::syntax::ast::Unary::Await,
                     ..
                 }
                 | crate::syntax::ast::Kind::For { .. }
@@ -144,6 +144,7 @@ impl Checker<'_> {
             .or(match operation {
                 Some(
                     Operation::Try { plan }
+                    | Operation::Await { plan }
                     | Operation::MethodReceiver { plan }
                     | Operation::Iteration { plan }
                     | Operation::Field {
@@ -350,6 +351,7 @@ impl Checker<'_> {
                         .operation,
                     Some(
                         Operation::Try { .. }
+                            | Operation::Await { .. }
                             | Operation::MethodReceiver { .. }
                             | Operation::Iteration { .. }
                             | Operation::Field { plan: Some(_), .. }
@@ -406,6 +408,7 @@ impl Checker<'_> {
                         plan: Some(id),
                     },
                     Kind::Iteration { .. } => Operation::Iteration { plan: id },
+                    Kind::Await { .. } => Operation::Await { plan: id },
                     Kind::Receiver { .. } => Operation::MethodReceiver { plan: id },
                     _ => Operation::Try { plan: id },
                 });
@@ -417,23 +420,15 @@ impl Checker<'_> {
         plan: Plan,
         allowances: &mut crate::resolve::expansion::MacroAllowanceSession<'_>,
     ) -> Result<(), Error> {
-        if plan.kind.access().is_some() {
+        let checked = if plan.kind.access().is_some() {
             crate::sema::protocol_plans::access::check(
                 self.report,
                 self.facts,
                 self.state.body,
                 plan,
             )?;
-            let mut calls = plan.calls().map_err(|e| self.error(plan.node.node, e))?;
-            while let Some(call) = plan
-                .next_call(self.facts, self.state.body, &mut calls)
-                .map_err(|e| self.error(plan.node.node, e))?
-            {
-                self.check_const_library_callable(plan.node.node, call.callable, allowances)?;
-            }
-            return Ok(());
-        }
-        if let Kind::Iteration {
+            true
+        } else if let Kind::Iteration {
             plan: iteration, ..
         } = plan.kind
         {
@@ -443,6 +438,11 @@ impl Checker<'_> {
                 plan.node,
                 iteration,
             )?;
+            true
+        } else {
+            crate::sema::coroutine_methods::check_await_plan(self.report, self.facts, plan)?
+        };
+        if checked {
             let mut calls = plan.calls().map_err(|e| self.error(plan.node.node, e))?;
             while let Some(call) = plan
                 .next_call(self.facts, self.state.body, &mut calls)
@@ -482,6 +482,7 @@ impl Checker<'_> {
                 ]
             }
             Kind::Iteration { .. }
+            | Kind::Await { .. }
             | Kind::Field { .. }
             | Kind::Index { .. }
             | Kind::Invocation { .. }

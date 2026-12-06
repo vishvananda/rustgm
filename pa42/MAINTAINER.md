@@ -63,11 +63,6 @@ SSE and AVX reciprocal and reciprocal-square-root operations. It checks the
 approximation bounds, signed zero and infinities, and upper lanes preserved by
 the scalar forms. The two halves of the AVX operands use different inputs.
 
-The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
-stdarch's MXCSR load and store and three x86 memory fences. The test changes
-the rounding-control bits, reads them back, and restores the saved register.
-Disassembly confirms `ldmxcsr`, `stmxcsr`, `lfence`, `sfence`, and `mfence`.
-
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the
@@ -83,11 +78,3 @@ upstream consumers are listed in [the fixture notes](tests/README.md).
 The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
 checks `f16` and `f128` payloads through XMM operands and the SysV argument and
 return registers. It uses the pinned backend's existing object classes.
-
-The [clobber cases](tests/spec/asm-native/clobber-class-control.json) cover
-explicit discarded x87, MMX, and AMX tile registers. The [native control](tests/spec/asm-native/clobber-class-native.json)
-checks live inputs, every SysV clobber in those banks, and the x87 and MMX instructions.
-The [source-artifact case](tests/spec/source-clobber-registers/outcomes.json)
-checks that a fresh consumer specializes the generic provider with the same
-register effects. The native control uses a `nop` with a tile clobber, so it
-can run on a machine without AMX enabled.

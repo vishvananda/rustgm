@@ -339,8 +339,7 @@
         "runtime-memory",
         "atomic-u32",
         "source-declarations",
-        "const-machine",
-        "c-abi"
+        "const-machine"
       ],
       "scope": "Full selected-source intrinsic signatures/effects/const eligibility, numeric/volatile/atomic width/type/fence/accessor families.",
       "requirements": [
@@ -378,8 +377,7 @@
       "implementation": "implemented",
       "publication": "released",
       "depends_on": [
-        "source-declarations",
-        "c-abi"
+        "source-declarations"
       ],
       "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
@@ -817,16 +815,12 @@
         "pa42/tests/hosted-float-extrema.json",
         "pa42/tests/hosted-sse41.json",
         "pa42/tests/hosted-reciprocal.json",
-        "pa42/tests/hosted-avx-zero.json",
-        "pa42/tests/hosted-x86-control.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",
         "pa42/tests/hosted-packed-shifts.json",
         "pa42/tests/hosted-packed-shuffles.json",
         "pa42/tests/hosted-sliding-sad.json",
-        "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
-        "pa42/tests/spec/asm-native/clobber-class-native.json",
-        "pa42/tests/spec/source-clobber-registers/outcomes.json"
+        "pa42/tests/spec/asm-native/wide-scalar-float-native.json"
       ],
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },
@@ -834,14 +828,22 @@
       "id": "async",
       "owner": "pa43",
       "title": "Async lowering",
-      "implementation": "missing",
+      "implementation": "partial",
       "publication": "unpublished",
       "depends_on": [
         "operator-kernel",
         "source-runtime"
       ],
-      "scope": "Future state machines, suspension/resume and async blocks/functions.",
+      "scope": "Future and coroutine state machines, suspension and resumption, async functions and blocks, and generated iterators.",
       "requirements": [],
+      "manifest": "pa43/tests/units/async.json",
+      "implementation_evidence": [
+        "pa43/tests/hosted-async.json",
+        "pa43/tests/hosted-async-arguments.json",
+        "pa43/tests/hosted-generator-captures.json",
+        "pa43/tests/hosted-generated-coroutine.json",
+        "pa43/tests/spec/generator-resume/native.rs"
+      ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
     {

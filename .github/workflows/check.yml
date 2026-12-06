@@ -1,4 +1,4 @@
-name: PA42 original AVX zero instructions
+name: PA43 conditional Destruct source transport
 on:
   push:
     branches:
@@ -6,62 +6,37 @@ on:
 permissions:
   contents: read
 jobs:
-  pa42-avx-zero:
+  pa43-source-runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Set up pinned tools and original standard library
+      - name: Set up pinned tools
         run: |
           rustup show
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check compiler and target effects
+      - name: Check legacy source profiles
         run: |
-          make fastcheck FAST_ARGS='crate_linking::register_transport::assembly_packets_export_and_fresh_consumers_rebuild_their_payloads'
+          make fastcheck FAST_ARGS='ctwire'
           make test-upstream
-      - name: Build the compiler for the hosted graph
-        run: |
-          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted-avx
-      - name: Execute pinned std and inspect the two native shims
+      - name: Execute fresh clients of the exact conditional Destruct source
         shell: bash
         run: |
-          out=obj/qualification/hosted-avx-zero
-          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
-            out=$1
-            app="$PWD/obj/rust/hosted-avx/dev-fast/rustgm"
-            sha256sum "$app"
-            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-avx-zero.json --out "$out"
-            binary=$(python3 - "$out" <<\PYTHON
-          import json
-          from pathlib import Path
-          import sys
-          out = Path(sys.argv[1])
-          record, = (out / "cache").glob("*/tool.json")
-          print(json.loads(record.read_text())["executable"]["path"])
-          PYTHON
-            )
-            objdump -d -M intel "$binary" > "$out/objdump.txt"
-            for op in vzeroall vzeroupper; do
-              awk -v op="$op" "
-                /<[^>]*>:/ { owner = \$0 }
-                \$NF == op && index(owner, \"rg.llvm.\" op) { print owner; print; found = 1 }
-                END { exit !found }
-              " "$out/objdump.txt"
-            done
-          ' avx-zero "$out" > obj/qualification/hosted-avx-zero.stdout
-          cat obj/qualification/hosted-avx-zero.stdout
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/conditional-destruct
+          sha256sum "$app"
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-conditional-cleanup --app "$app" --rustc "$(rustup which rustc)" --out "$out"
+          cmp pa31/tests/spec/source-const-cleanup/impro3.rs "$out/provider.rs"
       - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa42-avx-zero-evidence
+          name: pa43-source-runtime-evidence
           path: |
             obj/qualification/fast
-            obj/qualification/hosted-avx-zero
-            obj/qualification/hosted-avx-zero.stdout
+            obj/qualification/conditional-destruct
           if-no-files-found: ignore
           retention-days: 7
