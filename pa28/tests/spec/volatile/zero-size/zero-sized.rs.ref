@@ -1,0 +1,124 @@
+function @rg.20() -> void {
+  slot $s0 : obj<64x64>
+  slot $s1 : ptr
+  slot $s2 : u32
+  slot $s3 : ptr
+  slot $s4 : ptr
+  slot $s5 : ptr
+  slot $s6 : ptr
+  slot $s7 : ptr
+  slot $s8 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    store ptr %t0, $s1
+    store u32 0, $s2
+    %t1 = addr $s2
+    store ptr %t1, $s3
+    %t2 = load ptr $s3
+    %t3 = load ptr $s1
+    %t4 = call ptr @rg.18(%t2, %t3, 1)
+    %t5 = addr $s2
+    store ptr %t5, $s4
+    %t6 = load ptr $s4
+    %t7 = load ptr $s1
+    %t8 = call ptr @rg.18(%t6, %t7, 2)
+    %t9 = addr $s2
+    store ptr %t9, $s5
+    %t10 = load ptr $s5
+    call void @rg.19(%t10, 3)
+    %t11 = addr @rg.intrinsic.read_volatile.t85
+    %t12 = addr $s2
+    store ptr %t12, $s6
+    %t13 = load ptr $s6
+    %t14 = load ptr $s1
+    %t15 = call ptr @rg.18(%t13, %t14, 4)
+    call void %t11(%t15) as (%p0 : ptr) -> void
+    %t16 = addr @rg.intrinsic.write_volatile.t88
+    %t17 = addr $s2
+    store ptr %t17, $s7
+    %t18 = load ptr $s7
+    %t19 = load ptr $s1
+    %t20 = call ptr @rg.18(%t18, %t19, 5)
+    %t21 = addr $s2
+    store ptr %t21, $s8
+    %t22 = load ptr $s8
+    call void @rg.19(%t22, 6)
+    call void %t16(%t20) as (%p0 : ptr) -> void
+    %t23 = load u32 $s2
+    call void @report_volatile_events(%t23)
+    return void
+}
+function @rg.18(%p0 : ptr, %p1 : ptr, %p2 : u32) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : u32
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    store u32 %p2, $s2
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    %t2 = convert zext i64 u32 %t1
+    %t3 = convert zext i64 u32 10
+    %t4 = binary mul i64 %t2, %t3
+    %t5 = convert trunc u32 i64 %t4
+    %t6 = convert zext i64 u32 %t5
+    %t7 = cmp ne i64 %t4, %t6
+    branch %t7, ^b1, ^b2
+  block ^b2:
+    %t8 = load u32 $s2
+    %t9 = binary add u32 %t5, %t8
+    %t10 = cmp ult u32 %t9, %t5
+    branch %t10, ^b1, ^b3
+  block ^b3:
+    %t11 = load ptr $s0
+    store u32 %t9, %t11
+    %t12 = load ptr $s1
+    return ptr %t12
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.19(%p0 : ptr, %p1 : u32) -> void {
+  slot $s0 : ptr
+  slot $s1 : u32
+  block ^b0:
+    store ptr %p0, $s0
+    store u32 %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    %t2 = convert zext i64 u32 %t1
+    %t3 = convert zext i64 u32 10
+    %t4 = binary mul i64 %t2, %t3
+    %t5 = convert trunc u32 i64 %t4
+    %t6 = convert zext i64 u32 %t5
+    %t7 = cmp ne i64 %t4, %t6
+    branch %t7, ^b1, ^b2
+  block ^b2:
+    %t8 = load u32 $s1
+    %t9 = binary add u32 %t5, %t8
+    %t10 = cmp ult u32 %t9, %t5
+    branch %t10, ^b1, ^b3
+  block ^b3:
+    %t11 = load ptr $s0
+    store u32 %t9, %t11
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.intrinsic.read_volatile.t85(%p0 : ptr) -> void {
+  block ^b0:
+    return void
+}
+function @rg.intrinsic.write_volatile.t88(%p0 : ptr) -> void {
+  block ^b0:
+    return void
+}
+declare function @report_volatile_events(%p0 : u32) -> void
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}

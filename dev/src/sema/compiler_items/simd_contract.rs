@@ -5,13 +5,16 @@
 use super::Catalog;
 use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId},
-    sema::model::Declarations,
+    sema::model::{Cast, Declarations},
     support::bindings::SourceIntrinsic,
     types::{
         Kind, Primitive, TypeId, aggregate::SimdShape, callable::Convention, instance::Instance,
         length::Length,
     },
 };
+
+mod reduction;
+pub(crate) use reduction::LaneReduction;
 
 pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
 pub(crate) const SIMD_RETURN_LENGTH: &str =
@@ -75,6 +78,7 @@ pub(crate) enum SimdOperation {
     Mul,
     Neg,
     Abs,
+    Cast { saturating: bool },
     Eq,
     Ne,
     Lt,
@@ -86,6 +90,7 @@ pub(crate) enum SimdOperation {
     Xor,
     Bitmask,
     Reduce { all: bool },
+    ReduceLanes(LaneReduction),
     Select,
     SelectBitmask,
     Shuffle,
@@ -104,6 +109,8 @@ impl SimdOperation {
             "simd_mul" => Self::Mul,
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
+            "simd_as" => Self::Cast { saturating: true },
+            "simd_cast" => Self::Cast { saturating: false },
             "simd_eq" => Self::Eq,
             "simd_ne" => Self::Ne,
             "simd_lt" => Self::Lt,
@@ -116,6 +123,15 @@ impl SimdOperation {
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::Reduce { all: true },
             "simd_reduce_any" => Self::Reduce { all: false },
+            "simd_reduce_add_ordered" => Self::ReduceLanes(LaneReduction::Add { ordered: true }),
+            "simd_reduce_add_unordered" => Self::ReduceLanes(LaneReduction::Add { ordered: false }),
+            "simd_reduce_mul_ordered" => Self::ReduceLanes(LaneReduction::Mul { ordered: true }),
+            "simd_reduce_mul_unordered" => Self::ReduceLanes(LaneReduction::Mul { ordered: false }),
+            "simd_reduce_min" => Self::ReduceLanes(LaneReduction::Min),
+            "simd_reduce_max" => Self::ReduceLanes(LaneReduction::Max),
+            "simd_reduce_and" => Self::ReduceLanes(LaneReduction::And),
+            "simd_reduce_or" => Self::ReduceLanes(LaneReduction::Or),
+            "simd_reduce_xor" => Self::ReduceLanes(LaneReduction::Xor),
             "simd_select" => Self::Select,
             "simd_select_bitmask" => Self::SelectBitmask,
             "simd_shuffle" => Self::Shuffle,
@@ -130,7 +146,13 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
-            Self::Bitmask | Self::Neg | Self::Abs | Self::Reduce { .. } | Self::Splat => 1,
+            Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
+            Self::Bitmask
+            | Self::Neg
+            | Self::Abs
+            | Self::Cast { .. }
+            | Self::Reduce { .. }
+            | Self::Splat => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -192,10 +214,14 @@ impl SimdOperation {
     }
 
     pub(crate) const fn const_executable(self) -> bool {
+        if let Self::ReduceLanes(reduction) = self {
+            return reduction.const_executable();
+        }
         matches!(
             self,
             Self::Neg
                 | Self::Abs
+                | Self::Cast { .. }
                 | Self::Splat
                 | Self::Bitmask
                 | Self::Select
@@ -536,9 +562,11 @@ impl Catalog {
                 || function.node != declaration.origin
                 || function.signature != original
                 || function.body.is_some()
-                || !facts.is_const_function(definition)
+                || facts.is_const_function(definition) != operation.const_executable()
             {
-                return Err("source SIMD intrinsic requires its own bodyless const declaration");
+                return Err(
+                    "source SIMD intrinsic requires its own bodyless declaration with matching constness",
+                );
             }
             return Ok(Some(operation));
         }
@@ -556,10 +584,66 @@ impl Catalog {
         if actual.declaration != imported.origin
             || actual.signature != imported.signature
             || actual.body.is_some()
-            || !facts.is_const_function(definition)
+            || facts.is_const_function(definition) != operation.const_executable()
         {
             return Err("imported SIMD intrinsic changed its canonical declaration");
         }
         Ok(Some(operation))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LaneConversion {
+    pub(crate) source: Primitive,
+    pub(crate) target: Primitive,
+    pub(crate) kind: Cast,
+    pub(crate) count: u64,
+}
+
+impl SimdSelection {
+    pub(crate) fn conversion_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<LaneConversion, &'static str> {
+        let shape = |ty| facts.aggregates.simd_shape(&facts.types, ty);
+        let (
+            SimdShape::Ready {
+                lane: source,
+                count,
+            },
+            SimdShape::Ready {
+                lane: target,
+                count: result_count,
+            },
+        ) = (shape(self.inputs[0])?, shape(self.output)?)
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        if count != result_count {
+            return Err(SIMD_RETURN_LENGTH);
+        }
+        let source = numeric_primitive(facts, source)?;
+        let target = numeric_primitive(facts, target)?;
+        let kind = crate::sema::scalar::cast(source, target)
+            .ok_or("SIMD lanes have no numeric conversion")?;
+        Ok(LaneConversion {
+            source,
+            target,
+            kind,
+            count,
+        })
+    }
+}
+
+fn numeric_primitive(facts: &Declarations, lane: TypeId) -> Result<Primitive, &'static str> {
+    match facts.types.kind(lane) {
+        Some(Kind::Primitive(primitive))
+            if primitive.integer().is_some() || primitive.is_float() =>
+        {
+            Ok(primitive)
+        }
+        _ => Err(
+            "invalid monomorphization of a SIMD cast: expected integer or floating-point elements",
+        ),
     }
 }

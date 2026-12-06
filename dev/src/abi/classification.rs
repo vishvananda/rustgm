@@ -221,13 +221,6 @@ impl Plans {
             .get(item)
             .ok_or("missing C aggregate declaration")?;
         if definition.repr.representation == Representation::Simd {
-            if let Some(classes) = wide_vector_classes(types, definitions, layouts, head, layout)? {
-                return Ok(Passing::Object(Object {
-                    bytes: layout.size,
-                    align: layout.align,
-                    classes,
-                }));
-            }
             return self.composite(types, definitions, layouts, head, layout);
         }
         if let Some(passing) = nullable_scalar(layouts, &layout, head)? {
@@ -246,13 +239,15 @@ impl Plans {
         }
         if !matches!(
             definition.kind,
-            types::aggregate::Kind::Struct | types::aggregate::Kind::Union
+            types::aggregate::Kind::Struct
+                | types::aggregate::Kind::Union
+                | types::aggregate::Kind::Enum
         ) || definition.repr.representation != Representation::C
             || layout.size == 0
         {
             return Err("C aggregate ABI profile requires a nonempty aligned repr(C) struct");
         }
-        if definition.kind == types::aggregate::Kind::Union || definition.repr.packed.is_some() {
+        if definition.kind != types::aggregate::Kind::Struct || definition.repr.packed.is_some() {
             return self.composite(types, definitions, layouts, head, layout);
         }
         self.repr_c_struct(types, definitions, layouts, head, layout)
@@ -346,29 +341,6 @@ impl Plans {
         }))
     }
 }
-fn wide_vector_classes(
-    types: &Store,
-    definitions: &Definitions,
-    layouts: &Layouts,
-    head: TypeId,
-    layout: super::layout::Layout,
-) -> Result<Option<Classes>, &'static str> {
-    let classes = match (layout.size, layout.align) {
-        (32, 32) => Classes::Sse256,
-        (64, 64) => Classes::Sse512,
-        _ => return Ok(None),
-    };
-    let types::aggregate::SimdShape::Ready { lane, count } = definitions.simd_shape(types, head)?
-    else {
-        return Err("C SIMD boundary requires completed vector fields");
-    };
-    let lane = layouts.get(lane).ok_or("missing C SIMD lane layout")?;
-    if lane.size.checked_mul(count) != Some(layout.size) {
-        return Err("C wide SIMD boundary requires full-width vector lanes");
-    }
-    Ok(Some(classes))
-}
-
 fn scalar_class(kind: Kind) -> Class {
     if matches!(kind, Kind::Primitive(p) if p.is_float()) {
         Class::Sse

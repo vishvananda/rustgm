@@ -14,8 +14,26 @@ pub struct Wide32([f32; 8]);
 #[repr(simd)]
 pub struct Wide64([f32; 16]);
 
+#[repr(C)]
+pub struct Wrapped32 {
+    lanes: Wide32,
+}
+
+#[repr(C)]
+pub struct Tagged32 {
+    lanes: Wide32,
+    tag: i32,
+}
+
+#[repr(C)]
+pub struct Wrapped64 {
+    lanes: Wide64,
+}
+
 unsafe extern "C" {
     fn wide_peer(value: Wide32) -> Wide32;
+    fn wrapped_peer(value: Wrapped32) -> Wrapped32;
+    fn tagged_peer(value: Tagged32) -> Tagged32;
     fn assembly_cleanup();
     fn rg_observe();
 }
@@ -33,6 +51,38 @@ pub unsafe extern "C" fn rustgm_wide(value: Wide32) -> Wide32 {
 #[target_feature(enable = "avx512f")]
 pub unsafe extern "C" fn rustgm_widest(value: Wide64) -> Wide64 {
     value
+}
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx")]
+pub unsafe extern "C" fn rustgm_wrapped(value: Wrapped32) -> Wrapped32 {
+    unsafe { wrapped_peer(value) }
+}
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx")]
+pub unsafe extern "C" fn rustgm_tagged(value: Tagged32) -> Tagged32 {
+    unsafe { tagged_peer(value) }
+}
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx512f")]
+pub unsafe extern "C" fn rustgm_wrapped_widest(value: Wrapped64) -> Wrapped64 {
+    value
+}
+
+type WideCallback = unsafe extern "C" fn(
+    i32, f64, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, i32,
+) -> Wide32;
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx")]
+pub unsafe extern "C" fn rustgm_exhaust_vector_registers(
+    callback: WideCallback, first: i32, scale: f64,
+    a: Wide32, b: Wide32, c: Wide32, d: Wide32, e: Wide32,
+    f: Wide32, g: Wide32, h: Wide32, i: Wide32, last: i32,
+) -> Wide32 {
+    unsafe { callback(first, scale, a, b, c, d, e, f, g, h, i, last) }
 }
 
 struct Guard;

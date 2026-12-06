@@ -3,7 +3,10 @@ use super::{
     Address, BitmaskCarrier, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type,
     TypeId, Value, ir,
 };
-use crate::lowir::vocabulary::{Binary, Convert, Predicate, Unary};
+use crate::{
+    lowir::vocabulary::{Binary, Convert, Predicate, Unary},
+    sema::compiler_items::LaneReduction,
+};
 
 pub(super) struct ScalarLanes {
     count: u64,
@@ -40,6 +43,10 @@ impl ScalarLanes {
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
         let ty = numeric_lane(primitive)?;
+        Self::new(count, ty, ty).map(Plan::Scalar)
+    }
+
+    pub(super) fn reduction_plan(count: u64, ty: Type) -> Result<Plan, Refusal> {
         Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
@@ -114,6 +121,9 @@ impl Lower<'_, '_, '_> {
             }
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
             SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
+            SimdOperation::ReduceLanes(operation) => {
+                return self.fold_lanes(operation, lanes, output, first, second);
+            }
             SimdOperation::And => Binary::And,
             SimdOperation::Or => Binary::Or,
             SimdOperation::Xor => Binary::Xor,
@@ -171,7 +181,11 @@ impl Lower<'_, '_, '_> {
             .ok_or("source SIMD result has no scalar lane storage")
     }
 
-    fn require_lane_storage(&mut self, ty: TypeId, payload: u64) -> Result<(), &'static str> {
+    pub(super) fn require_lane_storage(
+        &mut self,
+        ty: TypeId,
+        payload: u64,
+    ) -> Result<(), &'static str> {
         if self.context.layout(ty)?.size < payload {
             return Err("source SIMD lanes exceed their native storage");
         }
@@ -220,6 +234,65 @@ impl Lower<'_, '_, '_> {
         self.builder
             .convert(Convert::Trunc, ty, result)
             .map(Selected::Runtime)
+    }
+
+    fn fold_lanes(
+        &mut self,
+        operation: LaneReduction,
+        lanes: &ScalarLanes,
+        output: TypeId,
+        input: ir::ValueId,
+        seed: ir::ValueId,
+    ) -> Result<Selected, &'static str> {
+        let source = self.scalar_vector(input, lanes)?;
+        let mut result = if operation.seeded() {
+            self.value(seed)?.runtime()?
+        } else {
+            self.builder.load(lanes.ty, source.operand)?
+        };
+        let combine = self.reduction_operator(operation, output)?;
+        for lane in u64::from(!operation.seeded())..lanes.count {
+            let address = self.offset(source, lane * lanes.stride())?;
+            let value = self.builder.load(lanes.ty, address.operand)?;
+            result = match combine {
+                Pair::Binary(binary) => self.builder.binary(binary, result, value)?,
+                Pair::Compare(predicate) => {
+                    let choose = self.builder.compare(predicate, value, result)?;
+                    let choose =
+                        crate::lower::casts::integer(&mut self.builder, choose, lanes.ty, false)?;
+                    let mask = self.builder.unary(Unary::Neg, choose)?;
+                    self.select_masked_value(value, result, mask)?
+                }
+            };
+        }
+        Ok(Selected::Runtime(result))
+    }
+
+    fn reduction_operator(
+        &self,
+        operation: LaneReduction,
+        output: TypeId,
+    ) -> Result<Pair, &'static str> {
+        Ok(match operation {
+            LaneReduction::Add { .. } => Pair::Binary(Binary::Add),
+            LaneReduction::Mul { .. } => Pair::Binary(Binary::Mul),
+            LaneReduction::And => Pair::Binary(Binary::And),
+            LaneReduction::Or => Pair::Binary(Binary::Or),
+            LaneReduction::Xor => Pair::Binary(Binary::Xor),
+            LaneReduction::Min | LaneReduction::Max => {
+                let Some(crate::types::Kind::Primitive(primitive)) =
+                    self.context.types.kind(output)
+                else {
+                    return Err("SIMD extrema require an actual scalar integer result");
+                };
+                let (signed, _) = primitive
+                    .integer()
+                    .ok_or("SIMD extrema require an integer result")?;
+                let predicate = crate::lower::arithmetic::comparison(operation.operator(), signed)
+                    .ok_or("SIMD extrema lost their comparison")?;
+                Pair::Compare(predicate)
+            }
+        })
     }
 
     pub(super) fn scalar_lane_select(
@@ -301,11 +374,20 @@ impl Lower<'_, '_, '_> {
         let no = self.offset(no, offset)?;
         let yes = self.builder.load(mask.ty, yes.operand)?;
         let no = self.builder.load(mask.ty, no.operand)?;
-        let difference = self.builder.binary(Binary::Xor, yes, no)?;
-        let selected = self.builder.binary(Binary::And, difference, mask)?;
-        let result = self.builder.binary(Binary::Xor, no, selected)?;
+        let result = self.select_masked_value(yes, no, mask)?;
         let target = self.offset(destination, offset)?;
         self.builder.store(result, target.operand)
+    }
+
+    fn select_masked_value(
+        &mut self,
+        yes: Value,
+        no: Value,
+        mask: Value,
+    ) -> Result<Value, &'static str> {
+        let difference = self.builder.binary(Binary::Xor, yes, no)?;
+        let selected = self.builder.binary(Binary::And, difference, mask)?;
+        self.builder.binary(Binary::Xor, no, selected)
     }
 
     pub(super) fn scalar_lane_pairs(

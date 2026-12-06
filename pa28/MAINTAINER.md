@@ -198,10 +198,13 @@ remain open. Original slice-index/.len consumer controls are retained pending
 combined-main qualification. See `docs/pa28-owned-memory-review.md` and the
 historical `docs/pa28-memory-review.md`; these checkpoints do not activate PA28.
 
-Aggregate, zero-sized and wide-pointer volatile transfers remain explicitly
-unsupported. Ordinary object copies or zero initialization cannot substitute for
-volatile accesses or padding. The remaining atomic methods and intrinsic families are later slices. Backend
-capability controls alone do not establish source-language support.
+Zero-sized volatile reads and writes evaluate their arguments in source order
+and perform no memory access, including through reified function pointers.
+Aggregate and wide-pointer transfers retain volatile effects on the raw
+address and use ordinary accesses for the compiler's owned snapshot. The
+[intrinsic-closure draft](tests/units/intrinsic-closure.json) checks direct
+and reified operations, both fields of a packed aggregate, and the data and
+length of a slice reference. Remaining atomic and numeric families stay open.
 
 A separate constructor/storage slice introduces the exact canonical
 `core::sync::atomic::AtomicU32` and `std::sync::atomic::AtomicU32` identity and

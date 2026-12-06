@@ -5,8 +5,8 @@ use crate::{
     lex::token::Punctuation,
     sema::{
         compiler_items::{
-            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation, SimdSelection,
-            checked_lane_index,
+            LaneReduction, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation,
+            SimdSelection, checked_lane_index,
         },
         model::Scalar,
         values::Overflow,
@@ -106,6 +106,12 @@ impl Machine<'_, '_> {
                 return Err("source SIMD mask operation lost its input".into());
             };
             return self.const_simd_mask(selected, Self::value(frame, input)?);
+        }
+        if let SimdOperation::Cast { saturating } = operation {
+            return self.const_simd_conversion(frame, selected, inputs, saturating);
+        }
+        if let SimdOperation::ReduceLanes(operation) = operation {
+            return self.const_simd_fold(frame, selected, operation, inputs);
         }
         let lanes = match (inputs, selected.inputs()) {
             (&[first, second, third], _) => {
@@ -331,6 +337,79 @@ impl Machine<'_, '_> {
             lanes.push(value);
         }
         self.evaluator.fields(&lanes, None)
+    }
+
+    fn const_simd_conversion(
+        &mut self,
+        frame: &Frame,
+        selected: &SimdSelection,
+        inputs: &[ValueId],
+        saturating: bool,
+    ) -> Result<Constant, Failure> {
+        let conversion = selected.conversion_lanes(self.evaluator.facts())?;
+        let [input] = *inputs else {
+            return Err("source SIMD cast lost its input".into());
+        };
+        let vector = self.evaluator.field(Self::value(frame, input)?, 0)?;
+        let source = TypeId::primitive(conversion.source);
+        let target = TypeId::primitive(conversion.target);
+        let capacity = usize::try_from(conversion.count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let mut converted = Vec::with_capacity(capacity);
+        for lane in 0..conversion.count {
+            let value = self.evaluator.field(vector, lane)?;
+            let value =
+                if !saturating && conversion.kind == crate::sema::model::Cast::FloatToInteger {
+                    self.evaluator
+                        .unchecked_float_to_integer(source, target, value)?
+                } else {
+                    self.evaluator
+                        .cast(conversion.kind, source, target, value)?
+                };
+            converted.push(value);
+        }
+        let array = self.evaluator.fields(&converted, None)?;
+        self.evaluator.fields(&[array], None)
+    }
+
+    fn const_simd_fold(
+        &mut self,
+        frame: &Frame,
+        selected: &SimdSelection,
+        operation: LaneReduction,
+        inputs: &[ValueId],
+    ) -> Result<Constant, Failure> {
+        let (lane, count) = selected.reduction_lanes(self.evaluator.facts(), operation)?;
+        self.charge(usize::try_from(count).map_err(|_| "SIMD lane count overflow")?)?;
+        let Some((&vector, seed)) = inputs.split_first() else {
+            return Err("source SIMD reduction lost its vector".into());
+        };
+        let vector = self.evaluator.field(Self::value(frame, vector)?, 0)?;
+        let mut result = match seed {
+            [seed] if operation.seeded() => Self::value(frame, *seed)?,
+            [] if !operation.seeded() => self.evaluator.field(vector, 0)?,
+            _ => return Err("source SIMD reduction changed its seed".into()),
+        };
+        for index in u64::from(!operation.seeded())..count {
+            let value = self.evaluator.field(vector, index)?;
+            let combined = self.evaluator.binary(
+                operation.operator(),
+                lane,
+                result,
+                value,
+                Overflow::Wrapping,
+            )?;
+            result = if matches!(operation, LaneReduction::Min | LaneReduction::Max) {
+                match combined.as_scalar()? {
+                    Scalar::Boolean(true) => result,
+                    Scalar::Boolean(false) => value,
+                    _ => return Err("source SIMD extrema did not produce a comparison".into()),
+                }
+            } else {
+                combined
+            };
+        }
+        Ok(result)
     }
 
     fn const_simd_pairs(

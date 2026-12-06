@@ -63,6 +63,16 @@ needs stays required through PA32–PA37 and PA45.
 
 C ABI, repr attributes, linkage and imported/exported declarations.
 
+The [PA42 wide SIMD boundary control](../pa42/tests/spec/asm-native/backend-gaps.json)
+checks 256-bit vectors inside C structs and the memory boundary for a struct with
+an additional integer field. Rust and an independent C++ caller exercise both
+call directions. The 512-bit vector wrapper has an object check.
+
+The [tagged enum control](tests/spec/aggregate-abi/tagged-observe.rs) checks
+`repr(C)` and `repr(C, u8)` tags and overlapping payload fields through a C
+caller and callee. It exercises integer/SSE, integer/integer and single-integer
+boundaries.
+
 The [VaArgSafe/VaList source checkpoint](../docs/parallel/source-va-declarations.md)
 completes actual ordinary declaration owners and preserves their real trait,
 field, ownership and argument-ABI rules. Its two native observers exercise

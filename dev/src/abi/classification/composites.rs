@@ -23,13 +23,16 @@ struct Node {
     bytes: u64,
     align: u32,
     kind: Kind,
+    contains_wide_vector: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
     ty: TypeId,
-    phase: u8,
+    offset_mod_64: u8,
 }
-type Placed = Option<[Class; 2]>;
+const EIGHTBYTES: usize = 8;
+const REGISTER_BYTES: u64 = 64;
+type Placed = Option<[Class; EIGHTBYTES]>;
 
 #[derive(Default)]
 pub(super) struct Cache {
@@ -69,30 +72,44 @@ impl Cache {
             retained,
         };
         query.validate(ty)?;
-        let bytes = query
+        let node = query
             .cache
             .nodes
             .get(&ty)
-            .ok_or("missing validated C object")?
-            .bytes;
-        if bytes > 16 {
+            .ok_or("missing validated C object")?;
+        let (bytes, align) = (node.bytes, node.align);
+        if bytes > REGISTER_BYTES || (bytes > 16 && !node.contains_wide_vector) {
             return Ok(Classes::Memory);
         }
-        Ok(query
-            .placed(Key { ty, phase: 0 })?
-            .map_or(Classes::Memory, |[first, second]| {
-                // A union member can replace the lower half of a vector with
-                // an INTEGER class. Its upper half then takes a separate SSE register.
-                let second = if second == Class::SseUp && first != Class::Sse {
-                    Class::Sse
-                } else {
-                    second
-                };
-                Classes::Eightbytes {
-                    first,
-                    second: (bytes > 8).then_some(second),
-                }
-            }))
+        let Some(classes @ [first, second, ..]) = query.placed(Key {
+            ty,
+            offset_mod_64: 0,
+        })?
+        else {
+            return Ok(Classes::Memory);
+        };
+        if bytes > 16 {
+            let words = usize::try_from(bytes.div_ceil(8)).map_err(|_| "C class count overflow")?;
+            if first != Class::Sse || classes[1..words].iter().any(|&class| class != Class::SseUp) {
+                return Ok(Classes::Memory);
+            }
+            return match (bytes, align) {
+                (32, 32) => Ok(Classes::Sse256),
+                (64, 64) => Ok(Classes::Sse512),
+                _ => Err("C wide SIMD boundary requires a naturally aligned full-width object"),
+            };
+        }
+        // An integer union member can replace the lower half of a vector.
+        // Its upper half then takes a separate SSE register.
+        let second = if second == Class::SseUp && first != Class::Sse {
+            Class::Sse
+        } else {
+            second
+        };
+        Ok(Classes::Eightbytes {
+            first,
+            second: (bytes > 8).then_some(second),
+        })
     }
 }
 impl Query<'_> {

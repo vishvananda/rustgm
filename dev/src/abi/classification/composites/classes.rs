@@ -1,5 +1,5 @@
 //! Offset phase preserves mixed nested fields crossing an outer eightbyte boundary.
-use super::{Class, Key, Kind, Node, Placed, Query};
+use super::{Class, EIGHTBYTES, Key, Kind, Node, Placed, Query, REGISTER_BYTES};
 struct Child {
     key: Key,
     word: usize,
@@ -23,23 +23,27 @@ impl Query<'_> {
                         .nodes
                         .get(&key.ty)
                         .ok_or("missing validated C field graph")?;
+                    let phase = u64::from(key.offset_mod_64 % 8);
                     if node
                         .bytes
-                        .checked_add(u64::from(key.phase))
-                        .is_none_or(|end| end > 16)
+                        .checked_add(phase)
+                        .is_none_or(|end| end > REGISTER_BYTES)
                     {
-                        return Err("placed C field exceeds two eightbytes");
+                        return Err("placed C field exceeds the register object span");
                     }
-                    // A field aligned beyond eight bytes is at least sixteen
-                    // bytes wide, so it fits only at offset zero.
-                    if !u32::from(key.phase).is_multiple_of(node.align.min(8)) {
+                    if !u32::from(key.offset_mod_64).is_multiple_of(node.align.min(64)) {
                         self.publish(key, None)?;
                     } else if matches!(node.kind, Kind::Vector) {
-                        self.publish(key, Some([Class::Sse, Class::SseUp]))?;
+                        let words = usize::try_from(node.bytes / 8)
+                            .map_err(|_| "C class count overflow")?;
+                        let mut classes = [Class::None; EIGHTBYTES];
+                        classes[0] = Class::Sse;
+                        classes[1..words].fill(Class::SseUp);
+                        self.publish(key, Some(classes))?;
                     } else if let Kind::Scalar(class) = node.kind {
-                        let mut classes = [Class::None; 2];
+                        let mut classes = [Class::None; EIGHTBYTES];
                         if node.bytes != 0 {
-                            let last = (u64::from(key.phase) + node.bytes - 1) / 8;
+                            let last = (phase + node.bytes - 1) / 8;
                             for slot in &mut classes
                                 [..=usize::try_from(last).map_err(|_| "C class index overflow")?]
                             {
@@ -48,7 +52,7 @@ impl Query<'_> {
                         }
                         self.publish(key, Some(classes))?;
                     } else {
-                        let children = children(node, key.phase)?;
+                        let children = children(node, key.offset_mod_64)?;
                         self.charge(children.len())?;
                         let keys = children
                             .iter()
@@ -72,7 +76,7 @@ impl Query<'_> {
             .ok_or("missing C object classes")
     }
     fn merge(&mut self, children: Vec<Child>) -> Result<Placed, &'static str> {
-        let mut classes = [Class::None; 2];
+        let mut classes = [Class::None; EIGHTBYTES];
         for child in children {
             self.charge(1)?;
             let Some(summary) = self
@@ -105,18 +109,20 @@ impl Query<'_> {
         Ok(())
     }
 }
-fn children(node: &Node, phase: u8) -> Result<Vec<Child>, &'static str> {
+fn children(node: &Node, offset_mod_64: u8) -> Result<Vec<Child>, &'static str> {
     let mut children = Vec::new();
     let mut push = |ty, offset: u64| -> Result<(), &'static str> {
-        let offset = u64::from(phase)
+        let absolute = u64::from(offset_mod_64)
             .checked_add(offset)
             .ok_or("C field placement overflow")?;
+        let relative = u64::from(offset_mod_64 % 8) + offset;
         children.push(Child {
             key: Key {
                 ty,
-                phase: u8::try_from(offset % 8).map_err(|_| "C phase overflow")?,
+                offset_mod_64: u8::try_from(absolute % REGISTER_BYTES)
+                    .map_err(|_| "C field phase overflow")?,
             },
-            word: usize::try_from(offset / 8).map_err(|_| "C class index overflow")?,
+            word: usize::try_from(relative / 8).map_err(|_| "C class index overflow")?,
         });
         Ok(())
     };

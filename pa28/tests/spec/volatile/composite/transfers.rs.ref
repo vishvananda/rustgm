@@ -1,0 +1,227 @@
+function @rg.15() -> void {
+  slot $s0 : obj<3x1>
+  slot $s1 : ptr
+  slot $s2 : obj<3x1>
+  slot $s3 : obj<3x1>
+  slot $s4 : obj<1x1>
+  slot $s5 : obj<3x1>
+  slot $s6 : obj<16x8>
+  slot $s7 : obj<16x8>
+  slot $s8 : obj<3x1>
+  slot $s9 : obj<3x1>
+  slot $s10 : obj<3x1>
+  slot $s11 : obj<3x1>
+  slot $s12 : obj<1x1>
+  slot $s13 : obj<3x1>
+  slot $s14 : ptr
+  slot $s15 : obj<16x8>
+  slot $s16 : ptr
+  slot $s17 : obj<16x8>
+  slot $s18 : obj<16x8>
+  slot $s19 : obj<16x8>
+  block ^b0:
+    store u8 8, $s8
+    %t0 = addr $s8
+    %t1 = index u8 %t0, 1
+    store u16 45, %t1
+    %t2 = addr $s8
+    %t3 = addr $s0
+    copyobj 3x1 %t2, %t3
+    %t4 = addr @rg.intrinsic.write_volatile.t73
+    store ptr %t4, $s1
+    %t5 = addr $s0
+    %t6 = addr $s9
+    call void @rg.intrinsic.read_volatile.t76(%t6, %t5)
+    %t7 = addr $s9
+    %t8 = addr $s2
+    copyobj 3x1 %t7, %t8
+    %t9 = load ptr $s1
+    %t10 = addr $s0
+    store u8 31, $s10
+    %t11 = addr $s10
+    %t12 = index u8 %t11, 1
+    store u16 23, %t12
+    %t13 = addr $s10
+    call void %t9(%t10, %t13) as (%p0 : ptr, %p1 : ptr) -> void
+    %t14 = addr $s0
+    %t15 = addr $s11
+    call void @rg.intrinsic.read_volatile.t76(%t15, %t14)
+    %t16 = addr $s11
+    %t17 = addr $s3
+    copyobj 3x1 %t16, %t17
+    store u8 2, $s12
+    %t18 = addr $s12
+    %t19 = addr $s4
+    copyobj 1x1 %t18, %t19
+    store u8 4, $s13
+    %t20 = addr $s13
+    %t21 = index u8 %t20, 1
+    store u8 8, %t21
+    %t22 = addr $s13
+    %t23 = index u8 %t22, 2
+    store u8 11, %t23
+    %t24 = addr $s13
+    %t25 = addr $s5
+    copyobj 3x1 %t24, %t25
+    %t26 = addr $s4
+    store ptr %t26, $s14
+    %t27 = load ptr $s14
+    store ptr %t27, $s15
+    %t28 = addr $s15
+    %t29 = index u8 %t28, 8
+    store i64 1, %t29
+    %t30 = addr $s15
+    %t31 = addr $s6
+    copyobj 16x8 %t30, %t31
+    %t32 = addr $s6
+    %t33 = addr $s5
+    store ptr %t33, $s16
+    %t34 = load ptr $s16
+    store ptr %t34, $s17
+    %t35 = addr $s17
+    %t36 = index u8 %t35, 8
+    store i64 3, %t36
+    %t37 = addr $s17
+    call void @rg.intrinsic.write_volatile.t83(%t32, %t37)
+    %t38 = addr $s6
+    %t39 = addr $s18
+    call void @rg.intrinsic.read_volatile.t89(%t39, %t38)
+    %t40 = addr $s18
+    %t41 = addr $s7
+    copyobj 16x8 %t40, %t41
+    %t42 = load u8 $s2
+    %t43 = convert zext u32 u8 %t42
+    %t44 = addr $s2
+    %t45 = index u8 %t44, 1
+    %t46 = load u16 %t45
+    %t47 = convert zext u32 u16 %t46
+    %t48 = load u8 $s3
+    %t49 = convert zext u32 u8 %t48
+    %t50 = addr $s3
+    %t51 = index u8 %t50, 1
+    %t52 = load u16 %t51
+    %t53 = convert zext u32 u16 %t52
+    %t54 = load ptr $s7
+    %t55 = addr $s7
+    %t56 = index u8 %t55, 8
+    %t57 = load i64 %t56
+    store ptr %t54, $s19
+    %t58 = addr $s19
+    %t59 = index u8 %t58, 8
+    store i64 %t57, %t59
+    %t60 = addr $s19
+    %t61 = call i64 @rg.73.i1(%t60)
+    %t62 = load ptr $s7
+    %t63 = addr $s7
+    %t64 = index u8 %t63, 8
+    %t65 = load i64 %t64
+    %t66 = cmp uge i64 2, %t65
+    branch %t66, ^b1, ^b2
+  block ^b2:
+    %t67 = binary mul i64 2, 1
+    %t68 = index u8 %t62, %t67
+    %t69 = load u8 %t68
+    call void @report(%t43, %t47, %t49, %t53, %t61, %t69)
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.intrinsic.write_volatile.t73(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : i64
+  block ^b0:
+    store i64 0, $s0
+    jump ^b1
+  block ^b1:
+    %t0 = load i64 $s0
+    %t1 = cmp ult i64 %t0, 3
+    branch %t1, ^b2, ^b3
+  block ^b2:
+    %t2 = index u8 %p1, %t0
+    %t3 = index u8 %p0, %t0
+    %t4 = load u8 %t2
+    store volatile u8 %t4, %t3
+    %t5 = binary add i64 %t0, 1
+    store i64 %t5, $s0
+    jump ^b1
+  block ^b3:
+    return void
+}
+function @rg.intrinsic.read_volatile.t76(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : i64
+  block ^b0:
+    store i64 0, $s0
+    jump ^b1
+  block ^b1:
+    %t0 = load i64 $s0
+    %t1 = cmp ult i64 %t0, 3
+    branch %t1, ^b2, ^b3
+  block ^b2:
+    %t2 = index u8 %p1, %t0
+    %t3 = index u8 %p0, %t0
+    %t4 = load volatile u8 %t2
+    store u8 %t4, %t3
+    %t5 = binary add i64 %t0, 1
+    store i64 %t5, $s0
+    jump ^b1
+  block ^b3:
+    return void
+}
+function @rg.intrinsic.write_volatile.t83(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : i64
+  block ^b0:
+    store i64 0, $s0
+    jump ^b1
+  block ^b1:
+    %t0 = load i64 $s0
+    %t1 = cmp ult i64 %t0, 2
+    branch %t1, ^b2, ^b3
+  block ^b2:
+    %t2 = index i64 %p1, %t0
+    %t3 = index i64 %p0, %t0
+    %t4 = load i64 %t2
+    store volatile i64 %t4, %t3
+    %t5 = binary add i64 %t0, 1
+    store i64 %t5, $s0
+    jump ^b1
+  block ^b3:
+    return void
+}
+function @rg.intrinsic.read_volatile.t89(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : i64
+  block ^b0:
+    store i64 0, $s0
+    jump ^b1
+  block ^b1:
+    %t0 = load i64 $s0
+    %t1 = cmp ult i64 %t0, 2
+    branch %t1, ^b2, ^b3
+  block ^b2:
+    %t2 = index i64 %p1, %t0
+    %t3 = index i64 %p0, %t0
+    %t4 = load volatile i64 %t2
+    store i64 %t4, %t3
+    %t5 = binary add i64 %t0, 1
+    store i64 %t5, $s0
+    jump ^b1
+  block ^b3:
+    return void
+}
+function @rg.73.i1(%p0 : ptr) -> i64 {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load i64 %t3
+    return i64 %t4
+}
+declare function @report(%p0 : u32, %p1 : u32, %p2 : u32, %p3 : u32, %p4 : i64, %p5 : u8) -> void
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

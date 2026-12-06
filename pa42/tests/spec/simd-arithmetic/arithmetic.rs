@@ -126,7 +126,21 @@ impl Clone for u64 {
 }
 impl Copy for u64 {}
 
+#[repr(simd)]
+struct SmallWords([i16; 4]);
+
+#[repr(simd)]
+struct UnsignedWords([u32; 4]);
+
 // Original core::intrinsics::simd declarations.
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cast<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_as<T, U>(x: T) -> U;
+
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_add<T>(x: T, y: T) -> T;
@@ -190,6 +204,42 @@ pub const unsafe fn simd_xor<T>(x: T, y: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_bitmask<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_add_ordered<T, U>(x: T, y: U) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_mul_ordered<T, U>(x: T, y: U) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_reduce_add_unordered<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_reduce_mul_unordered<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_min<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_max<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_and<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_or<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_xor<T, U>(x: T) -> U;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
@@ -594,6 +644,142 @@ pub extern "C" fn rg_const_splat() -> __m128 { SPLATTED_ZERO }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_abs() -> Doubles { ABS_DOUBLES }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_bits(input: Words) -> Words {
+    unsafe {
+        Words([
+            simd_reduce_and(input),
+            simd_reduce_or(input),
+            simd_reduce_xor(input),
+            0,
+        ])
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_integer_sum(input: Words, seed: i32) -> i32 {
+    unsafe { simd_reduce_add_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_integer_product(input: Words, seed: i32) -> i32 {
+    unsafe { simd_reduce_mul_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_float_sum(input: __m128, seed: f32) -> f32 {
+    unsafe { simd_reduce_add_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_double_product(input: Doubles, seed: f64) -> f64 {
+    unsafe { simd_reduce_mul_ordered(input, seed) }
+}
+
+const REDUCED_BITS: Words = unsafe {
+    Words([
+        simd_reduce_and(Words([15, 14, 10, 6])),
+        simd_reduce_or(Words([15, 14, 10, 6])),
+        simd_reduce_xor(Words([15, 14, 10, 6])),
+        simd_reduce_mul_ordered(Words([2147483647, 2, 3, 1]), 5),
+    ])
+};
+const REDUCED_FLOAT: f32 = unsafe { simd_reduce_add_ordered(__m128([1.0e20, 1.0, transmute::<u32, f32>(0xe0ad_78ec), 3.0]), 2.0) };
+const REDUCED_DOUBLE: f64 = unsafe { simd_reduce_mul_ordered(Doubles([0.5, 4.0]), 2.0) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_bits() -> Words { REDUCED_BITS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_float() -> f32 { REDUCED_FLOAT }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_double() -> f64 { REDUCED_DOUBLE }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_narrow_and_sign_extend(value: Words) -> Words {
+    unsafe { simd_cast(simd_cast::<Words, SmallWords>(value)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_integers_to_float(value: Words) -> __m128 {
+    unsafe { simd_cast(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_to_integers(value: __m128) -> Words {
+    unsafe { simd_cast(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_to_unsigned_bits(value: __m128) -> Words {
+    unsafe { simd_cast(simd_cast::<__m128, UnsignedWords>(value)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_float_cast(value: __m128) -> Words {
+    unsafe { simd_as(value) }
+}
+
+const UNSIGNED_FLOAT_CAST: Words = unsafe {
+    simd_cast(simd_cast::<__m128, UnsignedWords>(__m128([
+        transmute::<u32, f32>(0xbf00_0000), 5.75, 4294967040.0, 0.0,
+    ])))
+};
+const SATURATING_FLOAT_CAST: Words = unsafe {
+    simd_as(__m128([
+        transmute::<u32, f32>(0x7fc0_1234),
+        transmute::<u32, f32>(0x7f80_0000),
+        transmute::<u32, f32>(0xff80_0000),
+        3.75,
+    ]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_unsigned_cast() -> Words { UNSIGNED_FLOAT_CAST }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_cast() -> Words { SATURATING_FLOAT_CAST }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_extrema(input: Words) -> Words {
+    unsafe {
+        Words([
+            simd_reduce_min(input),
+            simd_reduce_max(input),
+            simd_reduce_min::<UnsignedWords, u32>(simd_cast(input)) as i32,
+            simd_reduce_max::<UnsignedWords, u32>(simd_cast(input)) as i32,
+        ])
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_reductions(input: Words) -> Words {
+    unsafe { Words([simd_reduce_add_unordered(input), simd_reduce_mul_unordered(input), 0, 0]) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_float_sum(input: __m128) -> f32 {
+    unsafe { simd_reduce_add_unordered(input) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_double_product(input: Doubles) -> f64 {
+    unsafe { simd_reduce_mul_unordered(input) }
+}
+
+const EXTREMA: Words = unsafe {
+    Words([
+        simd_reduce_min(Words([4294967295u32 as i32, 1, 4294967294u32 as i32, 4])),
+        simd_reduce_max(Words([4294967295u32 as i32, 1, 4294967294u32 as i32, 4])),
+        simd_reduce_min::<UnsignedWords, u32>(UnsignedWords([4294967295, 1, 4294967294, 4])) as i32,
+        simd_reduce_max::<UnsignedWords, u32>(UnsignedWords([4294967295, 1, 4294967294, 4])) as i32,
+    ])
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_extrema() -> Words { EXTREMA }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

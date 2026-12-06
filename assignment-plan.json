@@ -346,6 +346,7 @@
         "28.4",
         "28.6"
       ],
+      "manifest": "pa28/tests/units/intrinsic-closure.json",
       "exit": "Close every retained positive, qualify native capabilities and distinguish const eligibility from runtime operations."
     },
     {
@@ -425,6 +426,9 @@
       "manifest": "pa30/tests/units/ffi-closure.json",
       "requirements": [
         "30.6"
+      ],
+      "implementation_evidence": [
+        "pa42/tests/spec/asm-native/backend-gaps.json"
       ],
       "exit": "Close all remaining declared PA30 representations and preserve explicit backend capability limits."
     },

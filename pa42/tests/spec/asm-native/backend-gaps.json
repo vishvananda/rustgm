@@ -5,7 +5,11 @@
   "features": ["asm_unwind"],
   "required_lowir": [
     "[classes=sse256]) -> obj<32x32> [result_classes=sse256]",
-    "[classes=sse512]) -> obj<64x64> [result_classes=sse512]",
+    "function @rustgm_widest(%p0 : obj<64x64> [classes=sse512]) -> obj<64x64> [result_classes=sse512]",
+    "function @rustgm_wrapped(%p0 : obj<32x32> [classes=sse256]) -> obj<32x32> [result_classes=sse256]",
+    "function @rustgm_tagged(%p0 : obj<64x32>) -> obj<64x32>",
+    "function @rustgm_wrapped_widest(%p0 : obj<64x64> [classes=sse512]) -> obj<64x64> [result_classes=sse512]",
+    "function @rustgm_exhaust_vector_registers(",
     "intel readwrite 29 ",
     "eh_cleanup ^"
   ],

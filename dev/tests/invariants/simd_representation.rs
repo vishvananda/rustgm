@@ -151,7 +151,7 @@ fn foreign_direct_gate_does_not_strengthen_definitions_or_nested_wrappers() -> T
     Ok(())
 }
 #[test]
-fn c_vectors_use_sseup_and_large_nested_vectors_cannot_hide_in_memory() -> TestResult {
+fn c_vectors_preserve_sseup_through_wide_aggregates() -> TestResult {
     let (report, Analysis { mut facts, .. }) = analyze(
         "#![feature(repr_simd)]#[repr(simd)]struct V([f32;4]);#[repr(C)]struct W{v:V}extern \"C\" fn f(x:W)->W{x}fn main(){}",
     )?;
@@ -162,23 +162,22 @@ fn c_vectors_use_sseup_and_large_nested_vectors_cannot_hide_in_memory() -> TestR
         matches!(passing, Passing::Object(object) if object.classes == Classes::Eightbytes { first: Class::Sse, second: Some(Class::SseUp) })
     );
     let (report, Analysis { mut facts, .. }) = analyze(
-        "#![feature(repr_simd)]#[repr(simd)]struct V([f32;8]);#[repr(simd)]struct Z([i64;8]);#[repr(C)]struct W{v:V}fn main(){}",
+        "#![feature(repr_simd)]#[repr(simd)]struct V([f32;8]);#[repr(simd)]struct Z([i64;8]);#[repr(C)]struct W{v:V}#[repr(C)]struct T{v:V,tag:u32}#[repr(C)]struct Y{z:Z}fn main(){}",
     )?;
     let mut plans = Plans::default();
-    for (name, expected, bytes) in [("V", Classes::Sse256, 32), ("Z", Classes::Sse512, 64)] {
+    for (name, expected, bytes) in [
+        ("V", Classes::Sse256, 32),
+        ("W", Classes::Sse256, 32),
+        ("Z", Classes::Sse512, 64),
+        ("Y", Classes::Sse512, 64),
+        ("T", Classes::Memory, 64),
+    ] {
         let ty = nominal(&report, &facts, name)?;
         let passing = plans.passing(&facts.types, &facts.aggregates, &mut facts.layouts, ty)?;
         assert!(
             matches!(passing, Passing::Object(value) if value.classes == expected && value.bytes == bytes)
         );
     }
-    let ty = nominal(&report, &facts, "W")?;
-    assert_eq!(
-        plans
-            .passing(&facts.types, &facts.aggregates, &mut facts.layouts, ty)
-            .err(),
-        Some("C SIMD boundary supports only aligned 128-bit vectors")
-    );
     let (report, Analysis { facts, .. }) =
         analyze("#![feature(repr_simd)]#[repr(simd)]struct V([f32;4]);fn main(){}")?;
     let ty = nominal(&report, &facts, "V")?;

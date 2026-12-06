@@ -33,7 +33,22 @@ impl Query<'_> {
                     work.push(Work::Finish(ty, node));
                     work.extend(children.into_iter().rev().map(Work::Enter));
                 }
-                Work::Finish(ty, node) => {
+                Work::Finish(ty, mut node) => {
+                    if node.bytes > 16 {
+                        node.contains_wide_vector = match &node.kind {
+                            Kind::Vector => true,
+                            Kind::Scalar(_) => false,
+                            Kind::Array {
+                                element, length, ..
+                            } => *length != 0 && self.contains_wide_vector(*element),
+                            Kind::Fields(fields) => {
+                                self.charge(fields.len())?;
+                                fields
+                                    .iter()
+                                    .any(|field| self.contains_wide_vector(field.ty))
+                            }
+                        };
+                    }
                     active.remove(&ty);
                     self.cache.nodes.insert(ty, node);
                 }
@@ -68,20 +83,32 @@ impl Query<'_> {
                 .get(item)
                 .ok_or("missing nested C aggregate declaration")?;
             if definition.repr.representation == Representation::Simd {
-                if !matches!(
-                    self.definitions.simd_shape(self.types, ty)?,
-                    crate::types::aggregate::SimdShape::Ready { .. }
-                ) {
+                let crate::types::aggregate::SimdShape::Ready { lane, count } =
+                    self.definitions.simd_shape(self.types, ty)?
+                else {
                     return Err("C SIMD boundary requires completed vector fields");
-                }
-                if layout.size != 16 || layout.align != 16 {
-                    return Err("C SIMD boundary supports only aligned 128-bit vectors");
+                };
+                match (layout.size, layout.align) {
+                    (16, 16) => {}
+                    (32, 32) | (64, 64) => {
+                        let lane = self.layouts.get(lane).ok_or("missing C SIMD lane layout")?;
+                        if lane.size.checked_mul(count) != Some(layout.size) {
+                            return Err("C wide SIMD boundary requires full-width vector lanes");
+                        }
+                    }
+                    _ => {
+                        return Err(
+                            "C SIMD boundary requires a naturally aligned 128-, 256- or 512-bit vector",
+                        );
+                    }
                 }
                 Kind::Vector
             } else {
                 if !matches!(
                     definition.kind,
-                    crate::types::aggregate::Kind::Struct | crate::types::aggregate::Kind::Union
+                    crate::types::aggregate::Kind::Struct
+                        | crate::types::aggregate::Kind::Union
+                        | crate::types::aggregate::Kind::Enum
                 ) || definition.repr.representation != Representation::C
                     || layout.size == 0
                 {
@@ -96,7 +123,14 @@ impl Query<'_> {
             bytes: layout.size,
             align: layout.align,
             kind,
+            contains_wide_vector: false,
         })
+    }
+    fn contains_wide_vector(&self, ty: TypeId) -> bool {
+        self.cache
+            .nodes
+            .get(&ty)
+            .is_some_and(|child| child.contains_wide_vector)
     }
     fn carrier_class(&mut self, ty: TypeId, layout: Layout) -> Result<Option<Class>, &'static str> {
         if self
@@ -163,34 +197,49 @@ impl Query<'_> {
         })
     }
     fn fields(&mut self, layout: Layout) -> Result<Kind, &'static str> {
-        let variants = self.layouts.variants(&layout);
-        let [variant] = variants else {
-            return Err("C struct field has invalid variant layout");
+        let Shape::Aggregate { tag, .. } = layout.shape else {
+            return Err("C aggregate field has invalid layout");
         };
-        let fields = self
-            .types
-            .list(variant.fields)
-            .ok_or("missing C struct field types")?;
-        let offsets = self.layouts.offsets(variant);
-        if fields.len() != offsets.len() {
-            return Err("C struct field offsets differ from types");
+        let mut children = Vec::new();
+        if let Some(tag) = tag {
+            let ty = TypeId::primitive(tag.ty);
+            self.layouts
+                .demand(self.types, self.definitions, ty)
+                .map_err(|error| error.message)?;
+            self.field(layout, ty, tag.offset)?;
+            self.retain(size_of::<Field>())?;
+            children.push(Field {
+                ty,
+                offset: tag.offset,
+            });
+        } else if self.layouts.variants(&layout).len() != 1 {
+            return Err("C struct field has invalid variant layout");
         }
-        super::super::storage(
-            self.retained,
-            fields
-                .len()
-                .checked_mul(size_of::<Field>())
-                .ok_or("C field storage overflow")?,
-        )?;
-        let mut children = Vec::with_capacity(fields.len());
-        for (index, &ty) in fields.iter().enumerate() {
-            super::super::account_work(self.steps, 1)?;
-            let ty = self.types.storage_head(ty)?;
-            let offset = offsets[index];
-            // As in rustc's SysV classification, a zero-sized field such as
-            // `PhantomData` occupies no eightbyte and is not classified.
-            if self.field(layout, ty, offset)?.size != 0 {
-                children.push(Field { ty, offset });
+        // Each variant contributes its fields at the checked physical offsets.
+        // The classifier merges their overlapping eightbytes like other unions.
+        for variant in self.layouts.variants(&layout) {
+            let fields = self
+                .types
+                .list(variant.fields)
+                .ok_or("missing C aggregate field types")?;
+            let offsets = self.layouts.offsets(variant);
+            if fields.len() != offsets.len() {
+                return Err("C aggregate field offsets differ from types");
+            }
+            super::super::storage(
+                self.retained,
+                fields
+                    .len()
+                    .checked_mul(size_of::<Field>())
+                    .ok_or("C field storage overflow")?,
+            )?;
+            super::super::account_work(self.steps, fields.len().saturating_add(1))?;
+            children.reserve(fields.len());
+            for (&ty, &offset) in fields.iter().zip(offsets) {
+                let ty = self.types.storage_head(ty)?;
+                if self.field(layout, ty, offset)?.size != 0 {
+                    children.push(Field { ty, offset });
+                }
             }
         }
         Ok(Kind::Fields(children.into_boxed_slice()))

@@ -124,25 +124,39 @@ fn float_to_integer(
     target: Primitive,
     value: FloatBits,
 ) -> Result<u128, Failure> {
+    integer_from_float(source, target, value, true)
+}
+
+pub(super) fn integer_from_float(
+    source: Primitive,
+    target: Primitive,
+    value: FloatBits,
+    saturating: bool,
+) -> Result<u128, Failure> {
     let bits = typed_bits(value, source)?;
     let (source_format, sign) = format(source)?;
     let magnitude = bits & !sign;
     let infinity = source_format.infinity()?;
     let (signed, width) = target.integer().ok_or("missing integer cast target")?;
     let negative = bits & sign != 0;
-    if magnitude > infinity || negative && !signed {
-        return Ok(0);
-    }
     let limit = if signed {
         (mask(width) >> 1) + u128::from(negative)
+    } else if negative {
+        0
     } else {
         mask(width)
     };
-    let value = if magnitude == infinity {
-        limit
-    } else {
+    let value = if magnitude < infinity {
         let (significand, exponent) = significand(magnitude, source_format)?;
         truncated(significand, exponent, limit)
+    } else {
+        None
+    };
+    let value = match value {
+        Some(value) => value,
+        None if saturating && magnitude > infinity => 0,
+        None if saturating => limit,
+        None => return Err("unchecked float-to-integer cast is outside the target range".into()),
     };
     Ok(if negative {
         0_u128.wrapping_sub(value) & mask(width)
@@ -151,18 +165,18 @@ fn float_to_integer(
     })
 }
 
-/// Truncate a finite positive binary value and saturate before any left shift.
-fn truncated(significand: u128, exponent: i64, limit: u128) -> u128 {
+/// Truncate a finite binary magnitude and reject bits outside the target.
+fn truncated(significand: u128, exponent: i64, limit: u128) -> Option<u128> {
     let shift = exponent.unsigned_abs();
-    if exponent >= 0 {
+    let truncated = if exponent >= 0 {
         if shift >= 128 || significand > limit >> shift {
-            limit
-        } else {
-            significand << shift
+            return None;
         }
-    } else if shift >= 128 {
-        0
+        significand << shift
     } else {
-        (significand >> shift).min(limit)
-    }
+        significand
+            .checked_shr(u32::try_from(shift).ok()?)
+            .unwrap_or(0)
+    };
+    (truncated <= limit).then_some(truncated)
 }

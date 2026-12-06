@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/volatile/zero-size/zero-sized-read.rs",
+    "tests/spec/volatile/zero-size/zero-sized.rs",
+    "tests/spec/volatile/composite/aggregate-pointer.rs",
+    "tests/spec/volatile/composite/aggregate-read.rs",
+    "tests/spec/volatile/composite/aggregate-write.rs",
+    "tests/spec/volatile/composite/transfers.rs",
+    "tests/spec/volatile/composite/wide-pointer-read.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/volatile/zero-size/zero-sized-read.rs",
+      "source_sha256": "529b83680d2ad0f2aa32892a439ad3411037a9b73da9001b828f05618b287246",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/volatile/zero-size/zero-sized.rs",
+      "source_sha256": "4dbdbb1d6bebeceb6abf040ea0f59e05ec6340587f4cb5a9d5e9a91b65c7c268",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "123456\n",
+        "providers": [
+          "tests/spec/volatile/zero-size/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/volatile/composite/aggregate-pointer.rs",
+      "source_sha256": "61eed340cb6ee7caea401644be328ee5acf1998a92ffaefa574b34bf2867c8d4",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/volatile/composite/aggregate-read.rs",
+      "source_sha256": "19ba20f7bb8aed40d467ba4d9e911cf69204f18be83153589b4300d7ca4db8e2",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/volatile/composite/aggregate-write.rs",
+      "source_sha256": "4f175c6e361ff6769e2de566f8a6526afde443fc3a34165d8f9cbee7d5e8985a",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/volatile/composite/transfers.rs",
+      "source_sha256": "f83d018c97cfe75be474cd8148eef4e790f00c76fe0a8f8acca4ef1e28200f9d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "8 45 31 23 3 11\n",
+        "providers": [
+          "tests/spec/volatile/composite/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/volatile/composite/wide-pointer-read.rs",
+      "source_sha256": "59dc8deff365c976909002b636c8b9a4decd5b035e15207182b48f7d8218d969",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    }
+  ]
+}

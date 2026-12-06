@@ -176,13 +176,24 @@ The development checkpoints are on `origin/pa42-target-closure`.
   packing produces the same ten lane bits in a native integer, a widened
   constant integer, and a constant byte array. Signed SIMD negation wraps
   at the lane width. Float negation preserves every bit except the sign.
-  Both operations run in native code and constant evaluation. The PA30
-  `ffi-closure` draft checks `repr(C)` union classification in both call
-  directions. The SIMD observer
-  checks a 128-bit vector union with an integer member overlapping its first
-  eightbyte. The C++ observer checks 256-bit arguments and results in both
-  directions, and the 512-bit ABI is checked in the emitted object.
-  The `ffi-closure` and `intrinsic-closure` prerequisites remain open.
+  Both operations run in native code and constant evaluation. Floating-point
+  splat and absolute value preserve NaN payloads and subnormal bits in both modes.
+  Ordered sum and product use the supplied seed and lane order. Bitwise
+  reductions and signed and unsigned minima and maxima return the lane type.
+  The native and constant checks cover integer wraparound, an order-sensitive
+  floating sum and a seeded product. Unordered sums and products execute with
+  runtime-only declarations.
+  Numeric lane casts preserve signed extension and truncation. The same
+  manifest checks saturating float casts for NaN and infinities, valid
+  unchecked conversions, and rejection of out-of-range unchecked CTFE.
+  The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
+  classification in both call directions. The C++ observer checks 256-bit
+  arguments and results, including a nested lone vector, a tagged wrapper and
+  a mixed signature that passes wide values on the stack through an indirect
+  call. The 512-bit ABI is checked in the emitted object. The PA28
+  `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
+  volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
+  remain open.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership

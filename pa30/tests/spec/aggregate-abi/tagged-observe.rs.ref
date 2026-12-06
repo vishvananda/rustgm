@@ -1,0 +1,340 @@
+function @rg.36() -> void {
+  slot $s0 : f64
+  slot $s1 : f64
+  slot $s2 : f64
+  slot $s3 : i64
+  slot $s4 : i64
+  slot $s5 : i64
+  slot $s6 : f32
+  slot $s7 : f32
+  slot $s8 : f32
+  slot $s9 : obj<16x8>
+  slot $s10 : obj<16x8>
+  slot $s11 : obj<16x8>
+  slot $s12 : obj<16x8>
+  slot $s13 : obj<8x4>
+  slot $s14 : obj<8x4>
+  block ^b0:
+    %t0 = addr $s9
+    call void @rg.17(%t0, 2.25000000000000000e0)
+    %o0 = call obj<16x8> @host_float($s9)
+    %t1 = addr $s10
+    copyobj 16x8 %o0, %t1
+    %t2 = load u32 $s10
+    %t3 = cmp eq u32 %t2, 1
+    branch %t3, ^b4, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    %t4 = load u32 $s10
+    %t5 = cmp eq u32 %t4, 0
+    branch %t5, ^b8, ^b7
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    unreachable
+  block ^b8:
+    jump ^b6
+  block ^b6:
+    store f64 0.00000000000000000e0, $s0
+    jump ^b1
+  block ^b4:
+    %t6 = addr $s10
+    %t7 = index u8 %t6, 8
+    jump ^b2
+  block ^b2:
+    %t8 = addr $s10
+    %t9 = index u8 %t8, 8
+    %t10 = load f64 %t9
+    store f64 %t10, $s1
+    %t11 = load f64 $s1
+    store f64 %t11, $s0
+    jump ^b1
+  block ^b1:
+    %t12 = load f64 $s0
+    store f64 %t12, $s2
+    %t13 = addr $s11
+    call void @rg.22(%t13, 37)
+    %o1 = call obj<16x8> @host_mixed($s11)
+    %t14 = addr $s12
+    copyobj 16x8 %o1, %t14
+    %t15 = load u32 $s12
+    %t16 = cmp eq u32 %t15, 1
+    branch %t16, ^b13, ^b12
+  block ^b12:
+    jump ^b14
+  block ^b14:
+    %t17 = load u32 $s12
+    %t18 = cmp eq u32 %t17, 0
+    branch %t18, ^b17, ^b16
+  block ^b16:
+    jump ^b18
+  block ^b18:
+    unreachable
+  block ^b17:
+    jump ^b15
+  block ^b15:
+    store i64 0, $s3
+    jump ^b10
+  block ^b13:
+    %t19 = addr $s12
+    %t20 = index u8 %t19, 8
+    jump ^b11
+  block ^b11:
+    %t21 = addr $s12
+    %t22 = index u8 %t21, 8
+    %t23 = load i64 %t22
+    store i64 %t23, $s4
+    %t24 = load i64 $s4
+    store i64 %t24, $s3
+    jump ^b10
+  block ^b10:
+    %t25 = load i64 $s3
+    store i64 %t25, $s5
+    %t26 = addr $s13
+    call void @rg.27(%t26, 1.25000000000000000e0)
+    %o2 = call obj<8x4> @host_small($s13)
+    %t27 = addr $s14
+    copyobj 8x4 %o2, %t27
+    %t28 = load u8 $s14
+    %t29 = cmp eq u8 %t28, 1
+    branch %t29, ^b22, ^b21
+  block ^b21:
+    jump ^b23
+  block ^b23:
+    %t30 = load u8 $s14
+    %t31 = cmp eq u8 %t30, 0
+    branch %t31, ^b26, ^b25
+  block ^b25:
+    jump ^b27
+  block ^b27:
+    unreachable
+  block ^b26:
+    jump ^b24
+  block ^b24:
+    store f32 0.00000000000000000e0, $s6
+    jump ^b19
+  block ^b22:
+    %t32 = addr $s14
+    %t33 = index u8 %t32, 4
+    jump ^b20
+  block ^b20:
+    %t34 = addr $s14
+    %t35 = index u8 %t34, 4
+    %t36 = load f32 %t35
+    store f32 %t36, $s7
+    %t37 = load f32 $s7
+    store f32 %t37, $s6
+    jump ^b19
+  block ^b19:
+    %t38 = load f32 $s6
+    store f32 %t38, $s8
+    %t39 = load f64 $s2
+    %t40 = load i64 $s5
+    %t41 = load f32 $s8
+    call void @print_imports(%t39, %t40, %t41)
+    call void @check_exports()
+    return void
+}
+function @rust_float(%p0 : obj<16x8> [classes=integer_sse]) -> obj<16x8> [result_classes=integer_sse] {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : f64
+  slot $s3 : obj<16x8>
+  slot $s4 : obj<16x8>
+  slot $s5 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load u32 $s0
+    %t2 = cmp eq u32 %t1, 0
+    branch %t2, ^b4, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    %t3 = load u32 $s0
+    %t4 = cmp eq u32 %t3, 1
+    branch %t4, ^b8, ^b7
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    unreachable
+  block ^b8:
+    %t5 = addr $s0
+    %t6 = index u8 %t5, 8
+    jump ^b6
+  block ^b6:
+    %t7 = addr $s0
+    %t8 = index u8 %t7, 8
+    %t9 = load f64 %t8
+    store f64 %t9, $s2
+    %t10 = load f64 $s2
+    %t11 = binary add f64 %t10, 2.00000000000000000e0
+    %t12 = addr $s3
+    call void @rg.17(%t12, %t11)
+    %t13 = addr $s3
+    %t14 = addr $s1
+    copyobj 16x8 %t13, %t14
+    jump ^b1
+  block ^b4:
+    jump ^b2
+  block ^b2:
+    %t15 = addr $s4
+    call void @rg.17(%t15, 1.25000000000000000e0)
+    %t16 = addr $s4
+    %t17 = addr $s1
+    copyobj 16x8 %t16, %t17
+    jump ^b1
+  block ^b1:
+    %t18 = addr $s1
+    %t19 = addr $s5
+    copyobj 16x8 %t18, %t19
+    return obj<16x8> $s5
+}
+function @rust_mixed_value(%p0 : obj<16x8> [classes=integer_integer]) -> obj<16x8> [result_classes=integer_integer] {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : f64
+  slot $s3 : i64
+  slot $s4 : obj<16x8>
+  slot $s5 : obj<16x8>
+  slot $s6 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load u32 $s0
+    %t2 = cmp eq u32 %t1, 0
+    branch %t2, ^b4, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    %t3 = load u32 $s0
+    %t4 = cmp eq u32 %t3, 1
+    branch %t4, ^b8, ^b7
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    unreachable
+  block ^b8:
+    %t5 = addr $s0
+    %t6 = index u8 %t5, 8
+    jump ^b6
+  block ^b6:
+    %t7 = addr $s0
+    %t8 = index u8 %t7, 8
+    %t9 = load i64 %t8
+    store i64 %t9, $s3
+    %t10 = load i64 $s3
+    %t11 = binary add i64 %t10, 7
+    %t12 = cmp ult i64 %t11, %t10
+    branch %t12, ^b10, ^b11
+  block ^b11:
+    %t13 = addr $s4
+    call void @rg.22(%t13, %t11)
+    %t14 = addr $s4
+    %t15 = addr $s1
+    copyobj 16x8 %t14, %t15
+    jump ^b1
+  block ^b4:
+    %t16 = addr $s0
+    %t17 = index u8 %t16, 8
+    jump ^b2
+  block ^b2:
+    %t18 = addr $s0
+    %t19 = index u8 %t18, 8
+    %t20 = load f64 %t19
+    store f64 %t20, $s2
+    %t21 = load f64 $s2
+    %t22 = addr $s5
+    call void @rg.20(%t22, %t21)
+    %t23 = addr $s5
+    %t24 = addr $s1
+    copyobj 16x8 %t23, %t24
+    jump ^b1
+  block ^b1:
+    %t25 = addr $s1
+    %t26 = addr $s6
+    copyobj 16x8 %t25, %t26
+    return obj<16x8> $s6
+  block ^b10:
+    call void @abort()
+    unreachable
+}
+function @rust_small(%p0 : obj<8x4> [classes=integer]) -> obj<8x4> [result_classes=integer] {
+  slot $s0 : obj<8x4>
+  slot $s1 : obj<8x4>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x4 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 8x4 %t1, %t2
+    return obj<8x4> $s1
+}
+function @rg.17(%p0 : ptr, %p1 : f64) -> void {
+  slot $s0 : f64
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store f64 %p1, $s0
+    %t0 = load f64 $s0
+    store u32 1, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 8
+    store f64 %t0, %t2
+    %t3 = addr $s1
+    copyobj 16x8 %t3, %p0
+    return void
+}
+declare function @host_float(%p0 : obj<16x8> [classes=integer_sse]) -> obj<16x8> [result_classes=integer_sse]
+function @rg.22(%p0 : ptr, %p1 : i64) -> void {
+  slot $s0 : i64
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store i64 %p1, $s0
+    %t0 = load i64 $s0
+    store u32 1, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 8
+    store i64 %t0, %t2
+    %t3 = addr $s1
+    copyobj 16x8 %t3, %p0
+    return void
+}
+declare function @host_mixed(%p0 : obj<16x8> [classes=integer_integer]) -> obj<16x8> [result_classes=integer_integer]
+function @rg.27(%p0 : ptr, %p1 : f32) -> void {
+  slot $s0 : f32
+  slot $s1 : obj<8x4>
+  block ^b0:
+    store f32 %p1, $s0
+    %t0 = load f32 $s0
+    store u8 1, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 4
+    store f32 %t0, %t2
+    %t3 = addr $s1
+    copyobj 8x4 %t3, %p0
+    return void
+}
+declare function @host_small(%p0 : obj<8x4> [classes=integer]) -> obj<8x4> [result_classes=integer]
+declare function @print_imports(%p0 : f64, %p1 : i64, %p2 : f32) -> void
+declare function @check_exports() -> void
+function @rg.20(%p0 : ptr, %p1 : f64) -> void {
+  slot $s0 : f64
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store f64 %p1, $s0
+    %t0 = load f64 $s0
+    store u32 0, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 8
+    store f64 %t0, %t2
+    %t3 = addr $s1
+    copyobj 16x8 %t3, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.36()
+    return i64 0
+}
