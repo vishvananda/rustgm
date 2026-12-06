@@ -292,6 +292,11 @@ fn source_view<'a>(
 ) -> Result<Option<crate::sema::crates::SourceOriginal<'a>>, &'static str> {
     use crate::body::ir::Owner;
     let view = match body.owner {
+        Owner::AsyncBody { .. } => {
+            let definition = crate::body::coroutines::original(facts, body)?;
+            crate::sema::crates::source_original(facts, definition, steps)?
+                .ok_or("source async original lost its actual deferred body")?
+        }
         Owner::Function { definition, .. } | Owner::Initializer { definition, .. } => {
             if !crate::sema::crates::is_source_original(facts, definition, steps)? {
                 return Ok(None);
