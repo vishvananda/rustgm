@@ -53,6 +53,30 @@ impl Declarations {
         output: TypeId,
         (future, member): (DefId, DefId),
     ) -> Result<TypeId, Error> {
+        let application = self.bind_generated_result(
+            report,
+            source,
+            owner,
+            captures,
+            super::GeneratedResult {
+                trait_: future,
+                member,
+                output,
+                marker: None,
+            },
+        )?;
+        self.opaques.body_results.insert(owner, output);
+        Ok(application)
+    }
+
+    pub(in crate::sema) fn bind_generated_result(
+        &mut self,
+        report: &Report,
+        source: NodeKey,
+        owner: DefId,
+        captures: GenericArgs,
+        contract: super::GeneratedResult,
+    ) -> Result<TypeId, Error> {
         let error = |message| Self::error(report, source, message);
         let id = self
             .types
@@ -69,19 +93,42 @@ impl Declarations {
         let trait_application = self
             .types
             .intern_trait_application(traits::Application {
-                item: ItemId(future.0),
+                item: ItemId(contract.trait_.0),
                 arguments: GenericArgs::EMPTY,
             })
             .map_err(error)?;
         let projection = self
             .types
             .intern(Kind::Projection(projection::Application {
-                item: ItemId(member.0),
+                item: ItemId(contract.member.0),
                 subject: application,
                 trait_application,
                 arguments: GenericArgs::EMPTY,
             }))
             .map_err(error)?;
+        let mut bounds = vec![
+            Clause::Predicate(Predicate {
+                ty: application,
+                bound: Bound::Trait(trait_application),
+            }),
+            Clause::Predicate(Predicate {
+                ty: projection,
+                bound: Bound::ProjectionEqual(contract.output),
+            }),
+        ];
+        if let Some(marker) = contract.marker {
+            let marker = self
+                .types
+                .intern_trait_application(traits::Application {
+                    item: ItemId(marker.0),
+                    arguments: GenericArgs::EMPTY,
+                })
+                .map_err(error)?;
+            bounds.push(Clause::Predicate(Predicate {
+                ty: application,
+                bound: Bound::Trait(marker),
+            }));
+        }
         self.opaques.owners.entry(owner).or_default().push(id);
         self.opaques.declarations.insert(
             id,
@@ -89,22 +136,12 @@ impl Declarations {
                 owner,
                 origin: source.into(),
                 application,
-                bounds: vec![
-                    Clause::Predicate(Predicate {
-                        ty: application,
-                        bound: Bound::Trait(trait_application),
-                    }),
-                    Clause::Predicate(Predicate {
-                        ty: projection,
-                        bound: Bound::ProjectionEqual(output),
-                    }),
-                ],
+                bounds,
                 hidden: None,
                 inferred: None,
                 free_regions: Vec::new(),
             },
         );
-        self.opaques.body_results.insert(owner, output);
         Ok(application)
     }
 

@@ -22,6 +22,14 @@ use crate::{
     types::{TypeId, opaque::OpaqueId, parameters::clauses::Clause},
 };
 
+#[derive(Clone, Copy)]
+pub(in crate::sema) struct GeneratedResult {
+    pub trait_: DefId,
+    pub member: DefId,
+    pub output: TypeId,
+    pub marker: Option<DefId>,
+}
+
 pub struct Declaration {
     pub owner: DefId,
     pub(crate) origin: DeclarationOrigin,

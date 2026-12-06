@@ -74,9 +74,13 @@ impl Checker<'_> {
             return Ok(false);
         };
         let source = scheduler.entries[index].source;
+        let mut generator = None;
         let async_owner = match &scheduler.entries[index].payload {
             super::Payload::Async(block) => Some(block.owner),
-            super::Payload::Generator(block) => return self.finish_generator_block(source, block),
+            super::Payload::Generator(block) => {
+                generator = Some(self.publish_generator_block(source, block)?);
+                None
+            }
             _ => None,
         };
         if let Some(owner) = async_owner {
@@ -95,6 +99,10 @@ impl Checker<'_> {
         self.state.closures = Some(scheduler);
         if let Some(owner) = async_owner {
             self.complete_async_block_expression(source, owner)?;
+        }
+        if let Some(ty) = generator {
+            let term = self.known(source, ty)?;
+            self.save(source, term);
         }
         self.defer_normalization(
             source,

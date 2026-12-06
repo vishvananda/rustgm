@@ -53,6 +53,9 @@ duplicate rule, and feature requests. They also retain the source shapes of
 coroutine closures and `gen` blocks for the generated-body work.
 The generator type checks require a common item type for every `yield` and
 check that resuming a `gen` block supplies `()` to the yield expression.
+For capture-free blocks with a determined item type, the compiler binds that
+type to the actual `Iterator::Item` declaration. An original std client can
+require the item equality together with `FusedIterator` during type checking.
 
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.

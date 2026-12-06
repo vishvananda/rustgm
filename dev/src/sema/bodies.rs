@@ -1907,7 +1907,11 @@ impl Checker<'_> {
                 self.term(child.node)
             }
             Kind::Block {
-                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                flavor:
+                    BlockFlavor::Async
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
                 ..
             } if self.key(node) != self.state.body => self.term(node),
             Kind::Block {

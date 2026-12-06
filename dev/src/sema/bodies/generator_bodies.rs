@@ -6,15 +6,18 @@ use super::{
 };
 use crate::{
     resolve::{bindings::FeatureName, model::DefId},
-    sema::{header_attributes, model::Declarations},
+    sema::{
+        compiler_items::for_roles, header_attributes, model::Declarations, opaque::GeneratedResult,
+    },
     syntax::token_tree::Span,
-    types::infer::Solved,
+    types::{GenericArgs, infer::Solved},
 };
 
 pub(super) struct Metadata {
     pub lifetimes: Interface,
     owner: DefId,
     yielded: Option<TermId>,
+    item: Option<TypeId>,
 }
 
 impl Checker<'_> {
@@ -59,6 +62,7 @@ impl Checker<'_> {
                     owner,
                     lifetimes,
                     yielded: None,
+                    item: None,
                 })),
             },
         )?;
@@ -104,6 +108,18 @@ impl Checker<'_> {
             .then_some(metadata.as_ref())
     }
 
+    fn current_generator_mut(&mut self) -> Option<&mut Metadata> {
+        let scheduler = self.state.closures.as_mut()?;
+        let entry = scheduler.entries.get_mut(scheduler.active?)?;
+        let Payload::Generator(metadata) = &mut entry.payload else {
+            return None;
+        };
+        (self.state.environment_owner == Some(metadata.owner)
+            && entry.source == self.state.body.node
+            && self.state.file == self.state.body.file)
+            .then_some(metadata.as_mut())
+    }
+
     pub(super) fn enter_yield(&mut self, node: NodeId, value: Option<NodeId>) -> Result<(), Error> {
         let metadata = self
             .current_generator()
@@ -124,15 +140,7 @@ impl Checker<'_> {
             .infer
             .variable(Domain::Any)
             .map_err(|e| self.error(node, e))?;
-        let metadata = self.state.closures.as_mut().and_then(|scheduler| {
-            let entry = scheduler.entries.get_mut(scheduler.active?)?;
-            if let Payload::Generator(metadata) = &mut entry.payload {
-                Some(metadata.as_mut())
-            } else {
-                None
-            }
-        });
-        let Some(metadata) = metadata else {
+        let Some(metadata) = self.current_generator_mut() else {
             return Err(self.error(node, "yield lost its inference owner"));
         };
         metadata.yielded = Some(term);
@@ -157,7 +165,7 @@ impl Checker<'_> {
         Ok(resume)
     }
 
-    pub(super) fn check_generator_output(&self, solved: &Solved) -> Result<(), Error> {
+    pub(super) fn check_generator_output(&mut self, solved: &Solved) -> Result<(), Error> {
         let node = self.state.body.node;
         let metadata = self
             .current_generator()
@@ -170,23 +178,43 @@ impl Checker<'_> {
             if self.facts.types.is_sized(ty) != Some(true) {
                 return Err(self.error(node, "generator block items require sized types"));
             }
+            let Some(metadata) = self.current_generator_mut() else {
+                return Err(self.error(node, "generator block lost its item type owner"));
+            };
+            metadata.item = Some(ty);
         }
         Ok(())
     }
 
-    pub(super) fn finish_generator_block(
-        &self,
+    pub(super) fn publish_generator_block(
+        &mut self,
         source: NodeId,
         metadata: &Metadata,
-    ) -> Result<bool, Error> {
+    ) -> Result<TypeId, Error> {
         if self.state.environment_owner != Some(metadata.owner)
             || self.key(source) != self.state.body
         {
             return Err(self.error(source, "generator block changed its authored body"));
         }
-        Err(self.error(
-            source,
-            "generator blocks require generated coroutine lowering",
-        ))
+        let output = metadata.item.ok_or_else(|| {
+            self.error(
+                source,
+                "generator without a yield requires its empty item type",
+            )
+        })?;
+        let key = self.key(source);
+        let protocol = for_roles::generator_output(self.report, self.facts, key)?;
+        self.facts.bind_generated_result(
+            self.report,
+            key,
+            metadata.owner,
+            GenericArgs::EMPTY,
+            GeneratedResult {
+                trait_: protocol.iterator,
+                member: protocol.item,
+                output,
+                marker: Some(protocol.fused),
+            },
+        )
     }
 }

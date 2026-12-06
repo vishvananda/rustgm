@@ -69,7 +69,7 @@ fn generator_blocks_keep_distinct_authored_owners() -> Result {
     assert!(
         error
             .to_string()
-            .contains("generator blocks require generated coroutine lowering"),
+            .contains("generator block requires actual Iterator and FusedIterator declarations"),
         "{error}"
     );
     Ok(())
