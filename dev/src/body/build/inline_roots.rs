@@ -17,7 +17,7 @@ impl Builder<'_> {
                 .get(self.source)?
                 .root
                 .as_deref(),
-            Owner::AsyncBody { .. } => self.facts.async_block_roots.get(&self.source),
+            Owner::AsyncBody { .. } => self.facts.async_block(self.source).map(|block| &block.root),
             _ => None,
         }
     }

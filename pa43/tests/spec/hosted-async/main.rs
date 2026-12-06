@@ -198,6 +198,33 @@ fn check_manual() {
     }
 }
 
+fn check_blocks() {
+    let mut original = 83u8;
+    let wide = 258u32;
+    let mut captured = async move {
+        let ready = Start(47).await;
+        (original ^ ready, wide)
+    };
+    original = 4;
+    let mut immediate = async { 21u8 };
+    let mut context = Context::from_waker(Waker::noop());
+    let receiver = unsafe { Pin::new_unchecked(&mut immediate) };
+    let immediate = match receiver.poll(&mut context) {
+        Poll::Ready(value) => value,
+        Poll::Pending => panic!("the capture-free block suspended"),
+    };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut captured) };
+    let first = receiver.as_mut().poll(&mut context);
+    let second = receiver.as_mut().poll(&mut context);
+    let third = receiver.poll(&mut context);
+    match (first, second, third) {
+        (Poll::Pending, Poll::Pending, Poll::Ready((word, wide))) => {
+            println!("blocks {original} {immediate} {word} {wide}");
+        }
+        _ => panic!("unexpected async block poll sequence"),
+    }
+}
+
 fn main() {
     let mut future = observe(SavedPair(83, 9));
     let mut context = Context::from_waker(Waker::noop());
@@ -223,4 +250,5 @@ fn main() {
     check_type_suspension();
     check_authored_child();
     check_suspending_child();
+    check_blocks();
 }

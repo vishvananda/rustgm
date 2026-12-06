@@ -199,8 +199,24 @@ pub struct Scope {
     pub associated: bool,
     /// Direct trait members inherit the trait's access; nested items do not.
     pub trait_access: Option<Access>,
-    pub nominal_self: Option<DefId>,
+    /// The actual declaration introduced by this lexical scope, when it has one.
+    pub declaration: ScopeDeclaration,
     pub label_barrier: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ScopeDeclaration {
+    None,
+    NominalSelf(DefId),
+    AsyncBlock(DefId),
+}
+impl Scope {
+    #[must_use]
+    pub const fn nominal_self(&self) -> Option<DefId> {
+        match self.declaration {
+            ScopeDeclaration::NominalSelf(owner) => Some(owner),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub struct ImportContexts {
@@ -398,8 +414,6 @@ pub struct Resolution {
     pub foreign_blocks: crate::support::hash::HashSet<NodeKey>,
     /// Unnameable `impl Trait` input parameters, grouped by their owning function.
     pub anonymous_parameters: HashMap<NodeKey, Vec<NodeKey>>,
-    /// Async block bodies own a semantic identity without a name-lookup binding.
-    pub(crate) async_blocks: HashMap<NodeKey, DefId>,
     pub builtin_traits: BuiltinTraits,
     pub library_types: LibraryTypes,
     pub intrinsics: Intrinsics,

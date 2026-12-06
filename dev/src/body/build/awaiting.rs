@@ -79,12 +79,11 @@ impl Builder<'_> {
             file: self.source.file,
             node,
         };
-        let definition = *self
-            .report
-            .resolution
-            .async_blocks
-            .get(&source)
+        let checked = self
+            .facts
+            .async_block(source)
             .ok_or_else(|| self.error(node, "async expression lost its actual checked body"))?;
+        let definition = checked.owner;
         let constructor = self.facts.definitions[definition.0 as usize]
             .ok_or_else(|| self.error(node, "async expression lost its checked constructor"))?;
         let Some(Type::FunctionItem { signature, .. }) = self.facts.types.kind(constructor) else {
@@ -92,6 +91,16 @@ impl Builder<'_> {
         };
         let result = self.ty(node)?;
         let callee = self.evaluate(node, constructor, Rvalue::Function(definition))?;
+        let start = self.index(node, self.body.arguments.len())?;
+        for input in &checked.inputs {
+            let local = self.scratch.definitions[input.binding.0 as usize]
+                .ok_or_else(|| self.error(node, "async capture has no live enclosing binding"))?;
+            if self.body.locals[local.0 as usize].ty != input.ty {
+                return Err(self.error(node, "async capture changed its checked enclosing type"));
+            }
+            let value = self.evaluate(node, input.ty, Rvalue::Read(Place::Local(local)))?;
+            self.body.arguments.push(value);
+        }
         let end = self.index(node, self.body.arguments.len())?;
         self.evaluate(
             node,
@@ -99,9 +108,27 @@ impl Builder<'_> {
             Rvalue::Call {
                 signature,
                 callee,
-                arguments: super::ValueList { start: end, end },
+                arguments: super::ValueList { start, end },
             },
         )
+    }
+
+    pub(super) fn async_block_parameters(
+        &mut self,
+        inputs: &[crate::sema::nested_outputs::AsyncBlockInput],
+    ) -> Result<(), Error> {
+        let node = self.source.node;
+        for (index, input) in inputs.iter().enumerate() {
+            let ordinal = self.index(node, index)?;
+            self.local(
+                node,
+                input.ty,
+                LocalKind::Parameter(ordinal),
+                Some(input.binding),
+                input.mutable,
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) fn binary_awaits(

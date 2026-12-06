@@ -989,6 +989,11 @@ impl<'a> Builder<'a> {
         Ok(())
     }
     fn parameters(&mut self, list: List) -> Result<(), Error> {
+        if matches!(self.body.owner, Owner::AsyncBody { .. })
+            && let Some(block) = self.facts.async_block(self.source)
+        {
+            return self.async_block_parameters(&block.inputs);
+        }
         let mut index = u32::from(matches!(
             self.body.owner,
             Owner::Closure {

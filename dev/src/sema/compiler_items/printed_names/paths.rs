@@ -295,7 +295,7 @@ impl<'a> Printer<'a> {
             .resolution
             .scopes
             .get(definition.scope.0 as usize)
-            .and_then(|scope| scope.nominal_self)
+            .and_then(crate::resolve::model::Scope::nominal_self)
             .ok_or("type name variant has no enum declaration")?;
         if self.definition(enumeration)?.kind != DefKind::Enum {
             return Err("type name variant has no enum declaration");

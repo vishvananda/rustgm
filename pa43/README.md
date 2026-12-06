@@ -42,7 +42,11 @@ and check exhaustion on later iterator calls.
 
 The draft [native async cases](tests/units/async.json) check two capture-free
 blocks in one body. One suspends twice and the other completes on its first
-poll. Both defer their body effects through construction.
+poll. Both defer their body effects through construction. A separate
+`async move` case checks two owned scalar captures, including a value used
+after the enclosing binding has changed and the future has suspended twice.
+The [hosted async fixture](tests/hosted-async.json) checks captured values
+across two suspensions over original std.
 
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.

@@ -334,13 +334,19 @@ The hosted fixture checks both child poll sequences through the original standar
 Two capture-free blocks also have separate native future bodies. The first
 defers its effects until polling, returns pending twice, and then returns its
 scalar output. The separate `async move` block returns on its first poll.
+An owned scalar `async move` block captures a `u8` and a `u32` at
+construction. Its native observer changes the enclosing binding before
+polling, sees the `u32` used on entry, and checks the original `u8` after two
+pending polls. The [hosted fixture](pa43/tests/hosted-async.json) checks two
+different-width captures after both have survived suspension in original std.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
-exceptions during conversion and after resumption. Async block captures,
-generated coroutines, executable future artifact transport and the `source-runtime`
-prerequisite remain open. The syntax cases retain `yield`, static coroutine
-closures, and both `gen` block forms. Pinned Rust executes the corresponding
-resume values and the fused iterator's exhaustion. PA44 owns
+exceptions during conversion and after resumption. Borrowed captures and
+general owned capture types, generated coroutines, executable future artifact
+transport and the `source-runtime` prerequisite remain open. The syntax cases
+retain `yield`, static coroutine closures, and both `gen` block forms.
+Pinned Rust observes the corresponding resume values and fused iterator
+exhaustion. PA44 owns
 pinning, cancellation with live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)

@@ -1039,3 +1039,29 @@ pub extern "C" fn rg_poll_async_blocks() {
         206,
     );
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_moved_async_block(input: u8) {
+    let mut saved = input;
+    let tag = 211u32;
+    let mut future = async move {
+        rg_record_suspend_event(tag as u8);
+        let ready = StartPoll(51).await;
+        saved ^ ready
+    };
+    saved = 13;
+    rg_record_suspend_event(saved);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        207,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        208,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        209,
+    );
+}

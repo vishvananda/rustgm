@@ -1,5 +1,5 @@
 //! An async block owns a deferred body and a separate enclosing expression.
-use super::{Checker, Domain, Error, NodeId, Scratch, TermId, Work};
+use super::{Checker, Constructor, Domain, Error, NodeId, Scratch, TermId, TypeId, Work};
 use crate::{
     resolve::model::DefId,
     sema::{
@@ -8,6 +8,7 @@ use crate::{
             nested::{Entry, Payload},
         },
         model::Function,
+        nested_outputs::{AsyncBlock, AsyncBlockInput},
     },
     syntax::ast::{BlockFlavor, Kind as Syntax, List},
     types::{
@@ -21,6 +22,7 @@ pub(super) struct Metadata {
     pub owner: DefId,
     pub lifetimes: Interface,
     result: TermId,
+    captures: Box<[AsyncBlockInput]>,
 }
 
 impl Checker<'_> {
@@ -48,32 +50,24 @@ impl Checker<'_> {
 
     pub(super) fn checking_async_block(&self) -> bool {
         self.state.environment_owner.is_some_and(|owner| {
-            self.report.resolution.async_blocks.get(&self.state.body) == Some(&owner)
+            self.report
+                .resolution
+                .async_block(self.state.module, self.state.body.node)
+                == Some(owner)
         })
     }
 
     fn enter_async_block(&mut self, node: NodeId) -> Result<(), Error> {
         let source = self.key(node);
         let resolution = &self.report.resolution;
-        let owner = *resolution
-            .async_blocks
-            .get(&source)
+        let owner = resolution
+            .async_block(self.state.module, source.node)
             .ok_or_else(|| self.error(node, "async block has no authored body identity"))?;
         if self.facts.typed_function_bodies.contains(&owner) {
             return self.complete_async_block_expression(node, owner);
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
-        let captures = self
-            .facts
-            .closures
-            .lexical_bindings(resolution, scope)
-            .map_err(|error| Self::async_block_error(self.report, source, error))?;
-        if !captures.is_empty() {
-            return Err(self.error(
-                node,
-                "async block captures require their checked future storage",
-            ));
-        }
+        let captures = self.async_block_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -103,6 +97,13 @@ impl Checker<'_> {
             .variable(Domain::Any)
             .map_err(|e| self.error(node, e))?;
         child.result_term = Some(result);
+        for input in &captures {
+            let term = child
+                .infer
+                .known(&self.facts.types, input.ty)
+                .map_err(|e| self.error(node, e))?;
+            child.locals[input.binding.0 as usize] = Some(term);
+        }
         self.park_nested(
             child,
             Entry {
@@ -113,11 +114,84 @@ impl Checker<'_> {
                     owner,
                     lifetimes,
                     result,
+                    captures,
                 }),
             },
         )?;
         self.facts.body_regions.activate(source);
         self.start_body(node)
+    }
+
+    fn async_block_inputs(
+        &mut self,
+        node: NodeId,
+        scope: crate::resolve::model::ScopeId,
+    ) -> Result<Box<[AsyncBlockInput]>, Error> {
+        let source = self.key(node);
+        let moving = matches!(
+            self.kind(node),
+            Syntax::Block {
+                flavor: BlockFlavor::AsyncMove,
+                ..
+            }
+        );
+        let bindings = self
+            .facts
+            .closures
+            .lexical_bindings(&self.report.resolution, scope)
+            .map_err(|e| Self::async_block_error(self.report, source, e))?;
+        if bindings.is_empty() {
+            return Ok(Box::default());
+        }
+        if !moving {
+            return Err(self.error(
+                node,
+                "borrowed async block captures require their checked future storage",
+            ));
+        }
+        let bindings = bindings.to_vec();
+        crate::sema::header_attributes::reserve_source_contracts(
+            self.facts,
+            bindings.len(),
+            bindings
+                .len()
+                .saturating_mul(size_of::<DefId>() + size_of::<AsyncBlockInput>()),
+        )?;
+        bindings
+            .into_iter()
+            .map(|binding| {
+                let term = self.state.locals[binding.0 as usize].ok_or_else(|| {
+                    self.error(node, "async capture is outside its enclosing body")
+                })?;
+                let Some(Constructor::Primitive(ty)) = self.head(node, term)? else {
+                    return Err(
+                        self.error(node, "async move capture requires its closed scalar type")
+                    );
+                };
+                if ty == crate::types::Primitive::Str {
+                    return Err(self.error(node, "async move capture must have sized storage"));
+                }
+                let origin = self.report.resolution.definitions[binding.0 as usize]
+                    .node
+                    .ok_or_else(|| self.error(node, "async capture has no actual binding"))?;
+                let syntax = self
+                    .report
+                    .package
+                    .unit(origin.file)
+                    .configured
+                    .ast
+                    .node(origin.node)
+                    .kind;
+                let Syntax::Binding { mutable, .. } = syntax else {
+                    return Err(self.error(node, "async capture has a different binding owner"));
+                };
+                Ok(AsyncBlockInput {
+                    binding,
+                    ty: TypeId::primitive(ty),
+                    mutable,
+                })
+            })
+            .collect()
     }
 
     pub(super) fn infer_async_block_output(&mut self, solved: &Solved) -> Result<(), Error> {
@@ -171,12 +245,21 @@ impl Checker<'_> {
             roles,
         )?;
         let error = |message| Self::async_block_error(self.report, source, message);
+        let parameters = self
+            .facts
+            .async_block(source)
+            .ok_or_else(|| error("async constructor lost its checked body inputs"))?
+            .inputs
+            .iter()
+            .map(|input| input.ty)
+            .collect::<Vec<_>>();
+        let parameters = self.facts.types.intern_list(&parameters).map_err(error)?;
         let signature = self
             .facts
             .types
             .intern(Kind::Function {
                 bound_regions: 0,
-                parameters: crate::types::ListId(0),
+                parameters,
                 result: future,
                 unsafe_: false,
                 convention: Convention::RUST,
@@ -242,8 +325,32 @@ impl Checker<'_> {
             pointer: self.facts.pointer_adjustments.get(&source).copied(),
             unsizing: self.facts.unsizing_adjustments.get(&source).copied(),
         };
-        self.facts.async_block_roots.insert(source, root);
-        Ok(())
+        let (owner, inputs) = self
+            .state
+            .closures
+            .as_mut()
+            .and_then(|scheduler| {
+                let entry = scheduler.entries.get_mut(scheduler.active?)?;
+                let Payload::Async(metadata) = &mut entry.payload else {
+                    return None;
+                };
+                Some((metadata.owner, std::mem::take(&mut metadata.captures)))
+            })
+            .ok_or_else(|| {
+                self.error(source.node, "async block lost its inferred capture inputs")
+            })?;
+        self.facts
+            .nested_outputs
+            .get_or_insert_with(Box::default)
+            .retain_async_block(
+                source,
+                AsyncBlock {
+                    owner,
+                    root,
+                    inputs,
+                },
+            )
+            .map_err(|e| self.error(source.node, e))
     }
 
     fn async_block_error(

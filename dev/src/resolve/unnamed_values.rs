@@ -1,6 +1,22 @@
 //! Unnamed source owners keep declaration identity without a lookup binding.
 use super::{DefId, DefKind, Definition, Error, FileId, Namespace, Resolver};
-use crate::syntax::{ast::Kind, item::ItemKind};
+use crate::{
+    resolve::model::{Resolution, ScopeDeclaration},
+    syntax::{
+        ast::{Kind, NodeId},
+        item::ItemKind,
+    },
+};
+
+impl Resolution {
+    pub(crate) fn async_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
+        let scope = *self.node_scopes.get(&(module, node))?;
+        match self.scopes.get(scope.0 as usize)?.declaration {
+            ScopeDeclaration::AsyncBlock(definition) => Some(definition),
+            _ => None,
+        }
+    }
+}
 
 impl Resolver<'_> {
     pub(super) fn reserve_async_block(
@@ -13,9 +29,6 @@ impl Resolver<'_> {
             file: context.file,
             node,
         };
-        if self.facts.async_blocks.contains_key(&key) {
-            return Ok(());
-        }
         let definition = Definition {
             name: self
                 .package
@@ -34,7 +47,7 @@ impl Resolver<'_> {
                 .map_err(|_| self.error(context, node, "too many definitions"))?,
         );
         self.facts.definitions.push(definition);
-        self.facts.async_blocks.insert(key, id);
+        self.facts.scopes[scope.0 as usize].declaration = ScopeDeclaration::AsyncBlock(id);
         Ok(())
     }
 

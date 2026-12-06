@@ -79,7 +79,7 @@ fn const_target_has_a_checked_body_and_async_headers_keep_their_execution_requir
     for (name, required) in [
         (
             "async-block",
-            "body construct requires later semantic implementation",
+            "async signatures require genuine source Future declarations",
         ),
         ("async-closure", "async closure bodies are not implemented"),
     ] {

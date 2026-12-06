@@ -1,19 +1,76 @@
 //! Output ports are semantic identities, not lifetime proof or execution authority.
 use crate::support::hash::HashMap;
 use crate::{
-    resolve::{body_origin::BodyOrigin, unit::NodeKey},
-    types::RegionId,
+    resolve::{body_origin::BodyOrigin, model::DefId, unit::NodeKey},
+    support::retained::Growth,
+    types::{RegionId, TypeId},
 };
 use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
+    async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
     pub ports: usize,
     pub bridges: usize,
     pub retained_bytes: usize,
 }
+
+pub(crate) struct AsyncBlock {
+    pub owner: DefId,
+    pub root: super::inline_constants::RootFacts,
+    pub inputs: Box<[AsyncBlockInput]>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AsyncBlockInput {
+    pub binding: DefId,
+    pub ty: TypeId,
+    pub mutable: bool,
+}
+
+impl super::model::Declarations {
+    pub(crate) fn async_block(&self, source: NodeKey) -> Option<&AsyncBlock> {
+        self.nested_outputs
+            .as_deref()?
+            .async_blocks
+            .as_deref()?
+            .get(&source)
+    }
+
+    pub(in crate::sema) fn has_async_blocks(&self) -> bool {
+        self.nested_outputs
+            .as_deref()
+            .is_some_and(|registry| registry.async_blocks.is_some())
+    }
+}
+
 impl Registry {
+    pub(in crate::sema) fn retain_async_block(
+        &mut self,
+        source: NodeKey,
+        block: AsyncBlock,
+    ) -> Result<(), &'static str> {
+        let blocks = self.async_blocks.as_deref();
+        let (len, capacity) = blocks.map_or((0, 0), |blocks| (blocks.len(), blocks.capacity()));
+        if len >= 65_536 || blocks.is_some_and(|blocks| blocks.contains_key(&source)) {
+            return Err("nested async body is duplicate or exceeds budget");
+        }
+        let bytes = Growth::map::<NodeKey, AsyncBlock>(len, capacity, 1)
+            .bytes
+            .saturating_add(
+                block
+                    .inputs
+                    .len()
+                    .saturating_mul(size_of::<AsyncBlockInput>()),
+            );
+        self.charge(bytes)?;
+        self.async_blocks
+            .get_or_insert_with(Box::default)
+            .insert(source, block);
+        Ok(())
+    }
+
     pub(crate) fn reserve_port(&mut self) -> Result<(), &'static str> {
         if self.ports >= 65_536 {
             return Err("nested output port budget exceeded");

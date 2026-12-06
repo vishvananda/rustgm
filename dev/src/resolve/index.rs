@@ -269,7 +269,7 @@ impl Resolver<'_> {
             barrier,
             associated: false,
             trait_access: None,
-            nominal_self: None,
+            declaration: super::model::ScopeDeclaration::None,
             label_barrier: barrier,
         });
         Ok(id)
@@ -278,8 +278,22 @@ impl Resolver<'_> {
     /// Closure and resumable bodies have independent labels. An `if` scope
     /// covers its condition and consequence.
     pub fn lexical_scope(&mut self, c: Context, node: NodeId) -> Result<ScopeId, Error> {
-        let scope = self.new_scope(Some(c.scope), c.module, false)?;
         let kind = self.kind(c, node);
+        let asynchronous = matches!(
+            kind,
+            Kind::Block {
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            }
+        );
+        if asynchronous && let Some(owner) = self.facts.async_block(c.module, node) {
+            let scope = self.facts.definitions[owner.0 as usize].scope;
+            if self.facts.scopes[scope.0 as usize].parent != Some(c.scope) {
+                return Err(self.error(c, node, "async block changed its lexical parent"));
+            }
+            return Ok(scope);
+        }
+        let scope = self.new_scope(Some(c.scope), c.module, false)?;
         self.facts.scopes[scope.0 as usize].label_barrier = matches!(
             kind,
             Kind::Closure { .. }
@@ -292,13 +306,7 @@ impl Resolver<'_> {
                 }
         );
         self.facts.node_scopes.insert(c.module, c.file, node, scope);
-        if matches!(
-            kind,
-            Kind::Block {
-                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
-                ..
-            }
-        ) {
+        if asynchronous {
             self.reserve_async_block(c, node, scope)?;
         }
         Ok(scope)
@@ -667,7 +675,8 @@ impl Resolver<'_> {
                 self.expose_external(c, node, definition)?;
             }
             if matches!(kind, DefKind::Struct | DefKind::Enum) {
-                self.facts.scopes[body.0 as usize].nominal_self = Some(definition);
+                self.facts.scopes[body.0 as usize].declaration =
+                    super::model::ScopeDeclaration::NominalSelf(definition);
             }
         }
         if let ItemKind::Struct {

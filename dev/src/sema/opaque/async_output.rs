@@ -26,7 +26,7 @@ impl Declarations {
         &self,
         definition: DefId,
     ) -> Result<bool, &'static str> {
-        if self.async_block_roots.is_empty() {
+        if !self.has_async_blocks() {
             return Ok(false);
         }
         let Some(function) = self
@@ -38,7 +38,9 @@ impl Declarations {
         };
         Ok(function.definition == definition
             && function.body == Some(function.node)
-            && self.async_block_roots.contains_key(&function.node)
+            && self
+                .async_block(function.node)
+                .is_some_and(|block| block.owner == definition)
             && self.authored_async_body(function)?.is_some())
     }
 
@@ -140,7 +142,8 @@ impl Declarations {
                 ..
             } if definition.kind == DefKind::AsyncBlock
                 && function.body == Some(source)
-                && report.resolution.async_blocks.get(&source) == Some(&function.definition) =>
+                && report.resolution.scopes[definition.scope.0 as usize].declaration
+                    == crate::resolve::model::ScopeDeclaration::AsyncBlock(function.definition) =>
             {
                 true
             }
