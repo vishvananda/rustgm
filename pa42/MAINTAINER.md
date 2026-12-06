@@ -68,6 +68,11 @@ stdarch's MXCSR load and store and three x86 memory fences. The test changes
 the rounding-control bits, reads them back, and restores the saved register.
 Disassembly confirms `ldmxcsr`, `stmxcsr`, `lfence`, `sfence`, and `mfence`.
 
+The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
+original stdarch zero hints with live 256-bit operands. It checks all eight
+lanes against pinned Rust. Disassembly confirms `vzeroall` and `vzeroupper`
+in their respective shims.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

@@ -46,6 +46,8 @@ pub enum X86Control {
     FullFence,
     LoadMxcsr,
     StoreMxcsr,
+    ZeroVectors,
+    ZeroVectorUpper,
 }
 
 impl X86Control {
@@ -58,6 +60,8 @@ impl X86Control {
             Self::FullFence => "mfence",
             Self::LoadMxcsr => "ldmxcsr",
             Self::StoreMxcsr => "stmxcsr",
+            Self::ZeroVectors => "vzeroall",
+            Self::ZeroVectorUpper => "vzeroupper",
         }
     }
 
@@ -374,6 +378,8 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
         "sse.ldmxcsr" => Some(Operation::X86Control(X86Control::LoadMxcsr)),
         "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
+        "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
+        "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),
