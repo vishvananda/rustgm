@@ -29,12 +29,18 @@ The [hosted packed shuffles fixture](tests/hosted-packed-shuffles.json) checks
 SSSE3 and AVX2 byte shuffles and the AVX2 integer and floating-point
 permutations. The byte tests check selection within each 128-bit half and
 zeroing from the mask sign bit. The permutations check ignored index bits,
-signed zero, and NaN payloads.
+signed zero, and NaN payloads. Disassembly checks the byte shuffle
+instructions with XMM and YMM operands.
 
 The [hosted AVX2 integer fixture](tests/hosted-avx2-integers.json) checks
 multiply-add, rounded multiply, sums of absolute differences, and packed sign.
 It covers wrapping and saturating results, ties in rounding, and zero sign
 masks. Object disassembly checks the seven instructions with YMM operands.
+
+The [hosted SSE integer fixture](tests/hosted-sse-integers.json) checks the
+original SSE2 and SSSE3 forms of these operations. Disassembly checks all
+seven XMM instructions. The backend handshake checks the corresponding
+LowIR operations through both the text and in-process object paths.
 
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases

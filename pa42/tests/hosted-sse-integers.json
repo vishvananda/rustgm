@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sse-integers/main.rs",
+  "source_sha256": "8b38a541f71b73c1b8ebce32a0b5d214302d89c663e35daaf459b4a14f17c4cb",
+  "stdout": "7 SSE2 and SSSE3 integer operations\n",
+  "required_cpu_features": ["ssse3"]
+}

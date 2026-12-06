@@ -386,6 +386,31 @@ fn matched(program: &mut Program) -> Result<(), &'static str> {
     program.define(symbol, body.finish()?)
 }
 
+/// Encode the packed integer opcodes through both object paths without executing them.
+fn packed_integers(program: &mut Program) -> Result<(), &'static str> {
+    let signature = program.signature(&[Type::V128, Type::V128], Type::V128, false)?;
+    let symbol = program.declare("rg_library_packed_integers".into(), signature, false)?;
+    let mut body = program.body_builder();
+    let entry = body.block()?;
+    body.enter(entry)?;
+    let mut value = parameter(Type::V128, 0);
+    let right = Some(parameter(Type::V128, 1));
+    for operation in [
+        Vector::Pmaddwd,
+        Vector::Pmaddubsw,
+        Vector::Pmulhrsw,
+        Vector::Psadbw,
+        Vector::Pshufb,
+        Vector::Psignb,
+        Vector::Psignw,
+        Vector::Psignd,
+    ] {
+        value = body.vector(operation, value, right, 0)?;
+    }
+    body.terminate(Terminator::Return(Some(value)))?;
+    program.define(symbol, body.finish()?)
+}
+
 /// Keep both undefined addresses reachable through one private pointer pair.
 fn weak_bindings(program: &mut Program) -> Result<(), &'static str> {
     let data = program.declare_weak_global(
@@ -482,6 +507,7 @@ fn module() -> Result<Program, &'static str> {
     turn(&mut program)?;
     stop(&mut program)?;
     matched(&mut program)?;
+    packed_integers(&mut program)?;
     tick(&mut program)?;
     weak_bindings(&mut program)?;
     Ok(program)

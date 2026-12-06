@@ -62,7 +62,7 @@ impl Type {
         )
     }
 }
-/// The backend's SSE2 operations on `v128` values that lowering emits. Each
+/// The backend's SSE operations on `v128` values that lowering emits. Each
 /// is the SSE instruction of its name with the first operand as the
 /// destination; `vector` reads no memory and does not trap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +75,14 @@ pub enum Vector {
     Pcmpeqb,
     /// Per byte: all ones where the first is greater as a signed byte.
     Pcmpgtb,
+    Pmaddwd,
+    Pmaddubsw,
+    Pmulhrsw,
+    Psadbw,
+    Pshufb,
+    Psignb,
+    Psignw,
+    Psignd,
     /// The `i32` whose low sixteen bits are the bytes' sign bits.
     Pmovmskb,
     /// The four 32-bit lanes chosen by the immediate's 2-bit fields.
@@ -102,6 +110,14 @@ impl Vector {
             Self::Por => "por",
             Self::Pcmpeqb => "pcmpeqb",
             Self::Pcmpgtb => "pcmpgtb",
+            Self::Pmaddwd => "pmaddwd",
+            Self::Pmaddubsw => "pmaddubsw",
+            Self::Pmulhrsw => "pmulhrsw",
+            Self::Psadbw => "psadbw",
+            Self::Pshufb => "pshufb",
+            Self::Psignb => "psignb",
+            Self::Psignw => "psignw",
+            Self::Psignd => "psignd",
             Self::Pmovmskb => "pmovmskb",
             Self::Pshufd => "pshufd",
             Self::FromI32 => "fromi32",
@@ -110,7 +126,18 @@ impl Vector {
     #[must_use]
     pub const fn shape(self) -> VectorShape {
         match self {
-            Self::Pand | Self::Por | Self::Pcmpeqb | Self::Pcmpgtb => VectorShape::Binary,
+            Self::Pand
+            | Self::Por
+            | Self::Pcmpeqb
+            | Self::Pcmpgtb
+            | Self::Pmaddwd
+            | Self::Pmaddubsw
+            | Self::Pmulhrsw
+            | Self::Psadbw
+            | Self::Pshufb
+            | Self::Psignb
+            | Self::Psignw
+            | Self::Psignd => VectorShape::Binary,
             Self::Pshufd => VectorShape::UnaryImmediate,
             Self::Pmovmskb => VectorShape::Mask,
             Self::FromI32 => VectorShape::FromScalar,

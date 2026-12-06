@@ -110,11 +110,19 @@ pub const CONVERT_FP_TO_UI: u8 = 6;
 pub const CONVERT_FP_EXT: u8 = 7;
 pub const CONVERT_FP_TRUNC: u8 = 8;
 
-/// The `CppgmVectorOp` enumerators of the SSE2 operations `RustGM` emits.
+/// The `CppgmVectorOp` enumerators for the packed operations `RustGM` emits.
+pub const VECTOR_PMULHRSW: u8 = 74;
+pub const VECTOR_PMADDWD: u8 = 77;
+pub const VECTOR_PMADDUBSW: u8 = 78;
+pub const VECTOR_PSADBW: u8 = 79;
 pub const VECTOR_PAND: u8 = 92;
 pub const VECTOR_POR: u8 = 94;
 pub const VECTOR_PCMPEQB: u8 = 96;
 pub const VECTOR_PCMPGTB: u8 = 100;
+pub const VECTOR_PSHUFB: u8 = 124;
+pub const VECTOR_PSIGNB: u8 = 125;
+pub const VECTOR_PSIGNW: u8 = 126;
+pub const VECTOR_PSIGND: u8 = 127;
 pub const VECTOR_PSHUFD: u8 = 183;
 pub const VECTOR_PMOVMSKB: u8 = 201;
 pub const VECTOR_FROMI32: u8 = 208;

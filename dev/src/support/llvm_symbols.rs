@@ -13,7 +13,7 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
-    Avx2Integer(Avx2Integer),
+    PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
     SlidingSad {
@@ -23,7 +23,7 @@ pub enum Operation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Avx2Integer {
+pub enum PackedIntegerOp {
     MultiplyAddWords,
     MultiplyAddBytes,
     RoundedMultiply,
@@ -33,17 +33,32 @@ pub enum Avx2Integer {
     SignDoublewords,
 }
 
-impl Avx2Integer {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackedInteger {
+    pub operation: PackedIntegerOp,
+    pub wide: bool,
+}
+
+impl PackedInteger {
     fn named(name: &str) -> Option<Self> {
-        Some(match name.strip_prefix("x86.avx2.")? {
-            "pmadd.wd" => Self::MultiplyAddWords,
-            "pmadd.ub.sw" => Self::MultiplyAddBytes,
-            "pmul.hr.sw" => Self::RoundedMultiply,
-            "psad.bw" => Self::SumAbsoluteDifferences,
-            "psign.b" => Self::SignBytes,
-            "psign.w" => Self::SignWords,
-            "psign.d" => Self::SignDoublewords,
+        use PackedIntegerOp::{
+            MultiplyAddBytes, MultiplyAddWords, RoundedMultiply, SignBytes, SignDoublewords,
+            SignWords, SumAbsoluteDifferences,
+        };
+        let (extension, operation) = name.strip_prefix("x86.")?.split_once('.')?;
+        let operation = match (extension, operation) {
+            ("sse2" | "avx2", "pmadd.wd") => MultiplyAddWords,
+            ("sse2" | "avx2", "psad.bw") => SumAbsoluteDifferences,
+            ("ssse3", "pmadd.ub.sw.128") | ("avx2", "pmadd.ub.sw") => MultiplyAddBytes,
+            ("ssse3", "pmul.hr.sw.128") | ("avx2", "pmul.hr.sw") => RoundedMultiply,
+            ("ssse3", "psign.b.128") | ("avx2", "psign.b") => SignBytes,
+            ("ssse3", "psign.w.128") | ("avx2", "psign.w") => SignWords,
+            ("ssse3", "psign.d.128") | ("avx2", "psign.d") => SignDoublewords,
             _ => return None,
+        };
+        Some(Self {
+            operation,
+            wide: extension == "avx2",
         })
     }
 }
@@ -194,9 +209,9 @@ impl Intrinsic {
                 bits: 0,
             });
         }
-        if let Some(operation) = Avx2Integer::named(name) {
+        if let Some(operation) = PackedInteger::named(name) {
             return Some(Self {
-                operation: Operation::Avx2Integer(operation),
+                operation: Operation::PackedInteger(operation),
                 bits: 0,
             });
         }
