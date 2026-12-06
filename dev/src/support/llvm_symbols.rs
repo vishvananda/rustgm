@@ -10,8 +10,7 @@ pub enum Operation {
     Population,
     ReverseBits,
     SwapBytes,
-    /// The x86 spin-wait hint.
-    Pause,
+    X86Control(X86Control),
     Avx2Gather(Gather),
     FloatingCompare(FloatingLanes),
     FloatingApproximation {
@@ -37,6 +36,40 @@ pub enum Operation {
         wide: bool,
     },
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum X86Control {
+    Pause,
+    LoadFence,
+    StoreFence,
+    FullFence,
+    LoadMxcsr,
+    StoreMxcsr,
+}
+
+impl X86Control {
+    #[must_use]
+    pub const fn instruction(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::LoadFence => "lfence",
+            Self::StoreFence => "sfence",
+            Self::FullFence => "mfence",
+            Self::LoadMxcsr => "ldmxcsr",
+            Self::StoreMxcsr => "stmxcsr",
+        }
+    }
+
+    /// The exact native storage pointer, if this instruction reads or writes MXCSR.
+    #[must_use]
+    pub const fn pointer_mutability(self) -> Option<bool> {
+        match self {
+            Self::LoadMxcsr => Some(false),
+            Self::StoreMxcsr => Some(true),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -335,7 +368,12 @@ impl Intrinsic {
 
 fn x86_operation(name: &str) -> Option<Operation> {
     match name.strip_prefix("x86.")? {
-        "sse2.pause" => Some(Operation::Pause),
+        "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
+        "sse2.lfence" => Some(Operation::X86Control(X86Control::LoadFence)),
+        "sse.sfence" => Some(Operation::X86Control(X86Control::StoreFence)),
+        "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
+        "sse.ldmxcsr" => Some(Operation::X86Control(X86Control::LoadMxcsr)),
+        "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),

@@ -63,6 +63,11 @@ SSE and AVX reciprocal and reciprocal-square-root operations. It checks the
 approximation bounds, signed zero and infinities, and upper lanes preserved by
 the scalar forms. The two halves of the AVX operands use different inputs.
 
+The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
+stdarch's MXCSR load and store and three x86 memory fences. The test changes
+the rounding-control bits, reads them back, and restores the saved register.
+Disassembly confirms `ldmxcsr`, `stmxcsr`, `lfence`, `sfence`, and `mfence`.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

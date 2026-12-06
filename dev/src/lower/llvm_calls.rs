@@ -7,11 +7,12 @@ use crate::{
     lowir::{
         asm,
         builder::Builder,
-        program::{SymbolId, Terminator},
+        program::{Operand, SymbolId, Terminator, Value},
+        vocabulary::Type,
     },
     sema::foreign::Function,
-    support::llvm_symbols::{Intrinsic, Operation},
-    types::{Kind, TypeId, callable::Convention, instance::Instance},
+    support::llvm_symbols::{Intrinsic, Operation, X86Control},
+    types::{Kind, Primitive, TypeId, callable::Convention, instance::Instance},
 };
 impl Context<'_> {
     pub(super) fn demand_llvm(
@@ -58,8 +59,8 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::SlidingSad { .. }) {
             return Err("LLVM sliding absolute differences require their actual direct call");
         }
-        if intrinsic.operation == Operation::Pause {
-            return self.demand_pause(instance, function);
+        if let Operation::X86Control(control) = intrinsic.operation {
+            return self.demand_x86_control(instance, function, control);
         }
         let Some(Kind::Function {
             parameters,
@@ -104,44 +105,82 @@ impl Context<'_> {
         self.intrinsic_symbols.insert(instance, symbol);
         Ok(symbol)
     }
-    /// The spin-wait instruction has no operands or architectural state clobbers.
-    fn demand_pause(
+    fn demand_x86_control(
         &mut self,
         instance: Instance,
         function: Function,
+        control: X86Control,
     ) -> Result<SymbolId, &'static str> {
-        let hint = matches!(
-            self.types.kind(function.signature),
-            Some(Kind::Function {
-                bound_regions: 0,
-                parameters,
-                result: TypeId::UNIT,
-                convention: Convention::C | Convention::UNADJUSTED,
-                ..
-            }) if self.types.list(parameters) == Some(&[])
-        );
-        if !hint {
-            return Err(
-                "LLVM x86 pause requires a fixed foreign signature with no inputs or result",
-            );
-        }
+        let has_operand = control_operand(self.types, function.signature, control)?;
         self.reserve_shim()?;
         let mut builder = Builder::default();
         let entry = builder.block()?;
         builder.enter(entry)?;
         let mut assembly = self.output.assembly()?;
-        assembly.text("pause")?;
-        let assembly = assembly.finish(asm::SIDE_EFFECT, 0, 0)?;
-        builder.asm(assembly, &[])?;
+        let instruction = control.instruction();
+        if has_operand {
+            assembly.operand(asm::Kind::Pointer)?;
+        }
+        assembly.text(instruction)?;
+        if has_operand {
+            assembly.text(" DWORD PTR [")?;
+            assembly.operand_use(0)?;
+            assembly.text("]")?;
+        }
+        let mxcsr = asm::MXCSR_STATUS | asm::MXCSR_CONTROL;
+        let (reads, writes, memory) = match control {
+            X86Control::LoadMxcsr => (0, mxcsr, asm::Memory::ReadOnly),
+            X86Control::StoreMxcsr => (mxcsr, 0, asm::Memory::ReadWrite),
+            _ => (0, 0, asm::Memory::ReadWrite),
+        };
+        let assembly = assembly.finish_memory(asm::SIDE_EFFECT, reads, writes, false, memory)?;
+        let arguments = has_operand.then_some(Value {
+            ty: Type::Ptr,
+            operand: Operand::Parameter(0),
+        });
+        builder.asm(assembly, arguments.as_slice())?;
         builder.terminate(Terminator::Return(None))?;
         let signature = self.signature(function.signature)?;
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.llvm.pause.t{}", instance.ty().0))?,
+            self.internal_name(format!("rg.llvm.{instruction}.t{}", instance.ty().0))?,
             signature,
             false,
         )?;
         self.output.define(symbol, builder.finish()?)?;
         self.intrinsic_symbols.insert(instance, symbol);
         Ok(symbol)
+    }
+}
+
+fn control_operand(
+    types: &crate::types::Store,
+    signature: TypeId,
+    control: X86Control,
+) -> Result<bool, &'static str> {
+    let parameters = match types.kind(signature) {
+        Some(Kind::Function {
+            bound_regions: 0,
+            parameters,
+            result: TypeId::UNIT,
+            convention: Convention::C | Convention::UNADJUSTED,
+            ..
+        }) => types.list(parameters),
+        _ => None,
+    };
+    match (control.pointer_mutability(), parameters) {
+        (None, Some([])) => Ok(false),
+        (Some(mutable), Some(&[parameter]))
+            if types.kind(parameter)
+                == Some(Kind::Pointer {
+                    mutable,
+                    pointee: TypeId::primitive(Primitive::I8),
+                }) =>
+        {
+            Ok(true)
+        }
+        _ if control == X86Control::Pause => {
+            Err("LLVM x86 pause requires a fixed foreign signature with no inputs or result")
+        }
+        _ => Err("LLVM x86 control instruction differs from its fixed foreign signature"),
     }
 }
