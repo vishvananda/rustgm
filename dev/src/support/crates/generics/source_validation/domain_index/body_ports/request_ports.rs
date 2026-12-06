@@ -1,5 +1,6 @@
 //! Request/value/site coverage is exact; closed signature sharing grants no proof.
 use super::{Context, DomainIndex, HeaderRef, Work, g, s};
+use crate::support::crates::Scalar;
 
 impl DomainIndex<'_, '_> {
     pub(in super::super) fn calls(
@@ -239,6 +240,7 @@ impl DomainIndex<'_, '_> {
         if application.declaration.artifact.0 != 0 {
             if !self.bootstrap_bindings
                 || request.method.is_some()
+                || signature.variadic
                 || signature.parameters.slice(&rows.roots)?.len()
                     != arguments.slice(&original.arguments)?.len()
             {
@@ -261,6 +263,7 @@ impl DomainIndex<'_, '_> {
                 .payload((rows.enums(), &rows.nominals, &rows.fields))?
                 .len();
             if signature.unsafe_
+                || signature.variadic
                 || request.safety != s::CallSafety::Safe
                 || request.opening.is_some()
                 || request.method.is_some()
@@ -293,13 +296,54 @@ impl DomainIndex<'_, '_> {
                 work,
             )?;
         }
-        if signature.parameters.slice(&rows.roots)?.len()
-            != arguments.slice(&original.arguments)?.len()
+        self.direct_arity(original, *signature, arguments, work)?;
+        self.opening(context, original, request, header, work)?;
+        self.method(context, request, header, application, work, conversions)
+    }
+    fn direct_arity(
+        &self,
+        original: &s::Original,
+        signature: g::Signature,
+        arguments: g::Range,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        let rows = self.headers.rows();
+        let fixed = signature.parameters.slice(&rows.roots)?.len();
+        let arguments = arguments.slice(&original.arguments)?;
+        if !signature.variadic && arguments.len() == fixed {
+            return Ok(());
+        }
+        if !signature.variadic
+            || arguments.len() < fixed
+            || original.context != s::CallContext::Runtime
         {
             return Err("source Call argument count differs from its actual request signature");
         }
-        self.opening(context, original, request, header, work)?;
-        self.method(context, request, header, application, work, conversions)
+        for &operand in &arguments[fixed..] {
+            work.charge(1)?;
+            let ty = original
+                .values
+                .get(operand as usize)
+                .ok_or("source variadic argument is not an actual operand")?
+                .ty;
+            if !matches!(
+                rows.types.get(ty.0 as usize),
+                Some(s::Type::Scalar(
+                    Scalar::I32
+                        | Scalar::I64
+                        | Scalar::I128
+                        | Scalar::Isize
+                        | Scalar::U32
+                        | Scalar::U64
+                        | Scalar::U128
+                        | Scalar::Usize
+                        | Scalar::F64
+                ))
+            ) {
+                return Err("source variadic argument requires its promoted scalar ABI type");
+            }
+        }
+        Ok(())
     }
     fn opening(
         &self,

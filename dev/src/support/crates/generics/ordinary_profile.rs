@@ -727,7 +727,11 @@ fn functions(
             )?;
         let supported_signature = |signature: super::super::Signature| {
             (safety || !signature.unsafe_)
-                && !signature.variadic
+                && (!signature.variadic
+                    || roles.definition_policies != 0
+                        && signature.convention == Convention::C
+                        && header.body == FunctionBody::Absent
+                        && !rows.declarations[header.declaration.0 as usize].public)
                 && (callable
                     || async_callable
                     || callable_impl

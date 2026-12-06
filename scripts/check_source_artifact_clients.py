@@ -19,6 +19,7 @@ ASSEMBLY_CASES = (
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
     "source-unwinding-assembly", "source-protected-assembly",
 )
+FOREIGN_CASES = ("source-variadic-import",)
 
 
 def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
@@ -180,14 +181,17 @@ def main():
                                  "source-written-override-signatures",
                                  "source-written-family-lifetimes",
                                  "source-imported-test-removal",
-                                 *ASSEMBLY_CASES))
+                                 *ASSEMBLY_CASES, *FOREIGN_CASES))
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     check = Check(args.app, args.out)
-    fixture_root = ROOT / "pa42/tests/spec" if args.case in ASSEMBLY_CASES else FIXTURES
+    fixture_root = FIXTURES
+    for cases, assignment in [(ASSEMBLY_CASES, "pa42"), (FOREIGN_CASES, "pa30")]:
+        if args.case in cases:
+            fixture_root = ROOT / assignment / "tests/spec"
     fixture = fixture_root / args.case
     contract = json.loads((fixture / "outcomes.json").read_text())
     disambiguator = args.case.replace("-", "_")

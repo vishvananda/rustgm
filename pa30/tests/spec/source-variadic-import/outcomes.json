@@ -1,0 +1,5 @@
+{
+  "prefix_marker": "#[lang=\"tuple_trait\"]",
+  "stdout": "37\n",
+  "older_profile": "source function parameter has no actual formal syntax"
+}

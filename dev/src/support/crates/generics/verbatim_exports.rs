@@ -313,6 +313,7 @@ fn runtime_signatures(
     }
     if original.unsafe_ != callable.unsafe_
         || original.convention != callable.convention
+        || original.variadic != callable.variadic
         || original.result != callable.result
         || original.parameters.slice(&rows.roots)? != callable.parameters.slice(&rows.roots)?
     {
@@ -359,7 +360,7 @@ fn signature_shape(
     let unadjusted = private_import && signature.convention == Convention::Unadjusted;
     let c_unwind = private_import && signature.convention == Convention::CUnwind;
     if !(signature.convention == Convention::C || c_unwind || unadjusted)
-        || signature.variadic
+        || signature.variadic && !(private_import && signature.convention == Convention::C)
         || !runtime && signature.unsafe_
         || rows
             .binders

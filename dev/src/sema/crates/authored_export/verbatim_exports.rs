@@ -46,12 +46,12 @@ impl Stage {
             && matches!(
                 facts.types.kind(function.signature),
                 Some(crate::types::Kind::Function { convention, .. })
-                    if matches!(
-                        convention.abi,
-                        crate::types::callable::Abi::C
-                            | crate::types::callable::Abi::CUnwind
-                            | crate::types::callable::Abi::Unadjusted
-                    ) && !convention.variadic
+                    if convention.abi == crate::types::callable::Abi::C
+                        || !convention.variadic && matches!(
+                            convention.abi,
+                            crate::types::callable::Abi::CUnwind
+                                | crate::types::callable::Abi::Unadjusted
+                        )
             );
         let body = match record.linkage {
             Linkage::Export if function.body.is_some() => Some(

@@ -10,6 +10,19 @@ impl Stage {
         function: &crate::sema::model::Function,
         context: Context,
     ) -> Result<(g::Range, Option<s::Receiver>), &'static str> {
+        let Some(Kind::Function {
+            parameters,
+            convention,
+            ..
+        }) = facts.types.kind(function.signature)
+        else {
+            return Err("source formal signature is unknown");
+        };
+        // The ellipsis in a foreign declaration contributes no bound formal.
+        let foreign_ellipsis = self.declaration_policies()
+            && function.body.is_none()
+            && convention.variadic
+            && convention.abi == crate::types::callable::Abi::C;
         let unit = report.package.unit(function.node.file);
         let ast = &unit.configured.ast;
         let start =
@@ -24,6 +37,9 @@ impl Stage {
             while let Syntax::Attributed { value, .. } = ast.node(node).kind {
                 self.charge(1)?;
                 node = value;
+            }
+            if foreign_ellipsis && matches!(ast.node(node).kind, Syntax::Variadic) {
+                continue;
             }
             let source = NodeKey {
                 node,
@@ -83,9 +99,6 @@ impl Stage {
         }
         let end =
             u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
-        let Some(Kind::Function { parameters, .. }) = facts.types.kind(function.signature) else {
-            return Err("source formal signature is unknown");
-        };
         if facts
             .types
             .list(parameters)
