@@ -67,8 +67,10 @@ the scalar forms. The two halves of the AVX operands use different inputs.
 The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
 stdarch's MXCSR load and store, three x86 memory fences, and a cache line
 flush on a readable byte. The test changes the rounding-control bits, reads
-them back, and restores the saved register. Disassembly confirms `ldmxcsr`,
-`stmxcsr`, `lfence`, `sfence`, `mfence`, and `clflush`.
+them back, and restores the saved register. It also checks the non-temporal
+masked SSE2 store to an unaligned address, including the high-bit mask,
+inactive bytes, and surrounding sentinels. Disassembly checks `ldmxcsr`,
+`stmxcsr`, `lfence`, `sfence`, `mfence`, `clflush`, and `maskmovdqu`.
 
 The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
 original stdarch zero hints with live 256-bit operands. It checks all eight

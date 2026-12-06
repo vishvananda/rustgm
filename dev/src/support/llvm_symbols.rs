@@ -13,6 +13,7 @@ pub enum Operation {
     X86Control(X86Control),
     Avx2Gather(Gather),
     AvxUnalignedLoad,
+    Sse2MaskedStore,
     FloatingCompare(FloatingLanes),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -505,6 +506,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
+        "sse2.maskmov.dqu" => Some(Operation::Sse2MaskedStore),
         "avx.ldu.dq.256" => Some(Operation::AvxUnalignedLoad),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
