@@ -109,6 +109,68 @@ fn live_and_retired_catalogs_never_share_rejection_identity() -> Result<(), &'st
 }
 
 #[test]
+fn generated_owners_keep_their_protocol_and_lexical_parent() -> Result<(), &'static str> {
+    let mut setup = input("generated", 0, 1)?;
+    let root = BodyOwner {
+        declaration: DeclarationRef(0),
+        parent: None,
+        kind: BodyKind::Async,
+        ordinal: 0,
+    };
+    let nested = [BodyKind::Async, BodyKind::Generator, BodyKind::Coroutine];
+    let mut owners = vec![root];
+    for (ordinal, kind) in (0..).zip(nested) {
+        owners.push(BodyOwner {
+            kind,
+            parent: Some(BodyRef(0)),
+            ordinal,
+            ..root
+        });
+    }
+    setup.owners = BodyCatalog::new(
+        setup.owners.owner().clone(),
+        &[DeclarationBody::Function],
+        owners,
+    )?;
+    for index in 1..=3 {
+        setup.bindings.push(Binding {
+            unit: BodyRef(0),
+            sites: index..index + 1,
+        });
+        setup.labels.push(None);
+    }
+    let mut catalog = Catalog::new(Limits::default())?;
+    let installed = catalog.install(&definitions(1), setup)?;
+    let root_id = installed.body(BodyRef(0))?;
+    let root_origin = catalog.origin(root_id)?;
+    assert!(catalog.validate_async_origin(DefId(0), root_origin).is_ok());
+    assert!(
+        catalog
+            .validate_function_origin(DefId(0), root_origin)
+            .is_err()
+    );
+    for (number, kind) in (1..).zip(nested) {
+        let child = installed.body(BodyRef(number))?;
+        let expected = Expected {
+            definition: DefId(0),
+            kind,
+            parent: Some(root_id),
+            unit: root_id,
+        };
+        let origin = catalog.validate(child, &expected)?;
+        assert!(origin.source().is_none());
+        assert!(catalog.validate_async_origin(DefId(0), origin).is_err());
+        assert!(catalog.validate(root_id, &expected).is_err());
+        let closure = Expected {
+            kind: BodyKind::Closure,
+            ..expected
+        };
+        assert!(catalog.validate(child, &closure).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn source_nodes_and_provider_labels_remain_separate() -> Result<(), &'static str> {
     let node = NodeId::new(3);
     let source = NodeKey {
