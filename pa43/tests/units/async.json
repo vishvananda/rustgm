@@ -1,0 +1,604 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/async-ready/native.rs",
+    "tests/spec/async-unwind/unwinding.rs",
+    "tests/spec/generator-construction/native.rs",
+    "tests/spec/generator-resume/native.rs",
+    "tests/spec/await-typing",
+    "tests/spec/generated-coroutines"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/async-ready/native.rs",
+      "source_sha256": "05db542d8251c3e727ef47efbf58553f5854d8e990bd62c6d210ba303c3f15a0",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_async_ready"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 124\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 9\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 58\nsuspend 17\nsuspend 62\nsuspend 60\nsuspend 12\nsuspend 12\nsuspend 60\ngeneric 17 5 258 7\nsuspend 10\nsuspend 20\nsuspend 70\nsuspend 21\nsuspend 71\nsuspend 22\nsuspend 42\nsuspend 10\nsuspend 20\nsuspend 70\nsuspend 21\nsuspend 71\nsuspend 22\nsuspend 40\nsuspend 10\nsuspend 20\nsuspend 80\nsuspend 21\nsuspend 81\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 90\nsuspend 21\nsuspend 91\nsuspend 22\nsuspend 124\nsuspend 10\nsuspend 20\nsuspend 90\nsuspend 21\nsuspend 91\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 100\nsuspend 21\nsuspend 101\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 102\nsuspend 21\nsuspend 103\nsuspend 22\nsuspend 54\nsuspend 10\nsuspend 20\nsuspend 10\nsuspend 20\nsuspend 110\nsuspend 21\nsuspend 21\nsuspend 111\nsuspend 22\nsuspend 22\ngeneric 17 47 258 83\nsuspend 112\nsuspend 45\nsuspend 10\nsuspend 20\nsuspend 113\nsuspend 21\nsuspend 114\nsuspend 22\nsuspend 42\nsuspend 10\nsuspend 20\nsuspend 120\nsuspend 21\nsuspend 121\nsuspend 22\nsuspend 62\nsuspend 10\nsuspend 20\nsuspend 120\nsuspend 21\nsuspend 121\nsuspend 22\nsuspend 34\nbounds abort\nsuspend 10\nsuspend 20\nsuspend 130\nsuspend 83\nsuspend 21\nsuspend 131\nsuspend 22\nsuspend 21\npointer 11 21 19\nsuspend 10\nsuspend 20\nsuspend 140\nsuspend 21\nsuspend 141\nsuspend 22\nsuspend 62\nsuspend 10\nsuspend 20\nsuspend 140\nsuspend 21\nsuspend 141\nsuspend 22\nsuspend 38\nsuspend 10\nsuspend 20\nsuspend 140\nsuspend 21\nsuspend 141\nsuspend 22\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 150\nsuspend 21\nsuspend 151\nsuspend 22\nsuspend 124\nsnapshot 11 58 19\nsuspend 66\nsnapshot ready 83\nsuspend 199\nsuspend 200\nsuspend 10\nsuspend 20\nsuspend 201\nsuspend 21\nsuspend 202\nsuspend 22\nsuspend 44\nsuspend 204\nsuspend 205\nsuspend 33\nsuspend 13\nsuspend 211\nsuspend 10\nsuspend 20\nsuspend 207\nsuspend 21\nsuspend 208\nsuspend 22\nsuspend 102\nsuspend 10\nsuspend 20\nsuspend 212\nsuspend 21\nsuspend 213\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 214\nsuspend 21\nsuspend 215\nsuspend 22\nsuspend 83\nsuspend 47\nsuspend 59\nsuspend 29\nsuspend 90\nrepoll abort\n",
+        "providers": [
+          "tests/spec/async-ready/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/generator-construction/native.rs",
+      "source_sha256": "06f1da883fac409f29088297bb9fd7dab666f639c06e0b7df118c7ad01c59304",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "generator",
+        "disambiguator": "constructor"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "73 0\n",
+        "providers": [
+          "tests/spec/generator-construction/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/generator-resume/native.rs",
+      "source_sha256": "53c29bc5879d7fa4d9de9523dbbe3f086b0c60cfe7814c9c7be2102379c29dab",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "generator",
+        "disambiguator": "resume"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "73 0\n7 1\n11 2\n255 2\n255 2\n31 2\n7 2\n255 2\n53 2\n7 2\n255 2\n7 3\n11 4\n255 5\n255 5\n93 5\n7 6\n11 7\n255 7\n255 7\n",
+        "providers": [
+          "tests/spec/generator-resume/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/async-unwind/unwinding.rs",
+      "source_sha256": "62861c40dbcb3e3738820d232e00e3543b17e41e10ebc10f2c2aeed5c85c2173",
+      "exit_status": 0,
+      "input": "file",
+      "panic_strategy": "unwind",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_async_unwinding"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "10\n20\n30\n21\n31\n22\n47\n10\ncaught 41\n10\n20\n30\ncaught 43\n",
+        "providers": [
+          "tests/spec/async-unwind/observe.cc"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/await-typing/manual.rs",
+      "source_sha256": "fa22b35bd78185b11e27552551bd9a6a54c0558cdf6e5b25384c8f639fd599c8",
+      "mode": "--emit-types",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/await-typing/body.rs",
+      "source_sha256": "7dd697c82632ae8ebe941d2b4dc9643f1eb5468442fe213c6d0e0e9a7a244c22",
+      "mode": "--emit-types",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_body"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/await-typing/outside.rs",
+      "source_sha256": "63cd2f443c18e0139d222d1b199f46f893efb8bc0203320e07c08f57708968c6",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "diagnostic_contains": [
+          "is only allowed inside"
+        ]
+      },
+      "diagnostic_contains": [
+        "await is only allowed inside an async body"
+      ]
+    },
+    {
+      "path": "tests/spec/await-typing/wrong-output.rs",
+      "source_sha256": "7e7ed24dda1e437e52909aac6afaeecf6a8ea50f0578ed367a5c8097aa858ed9",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_await_typing"
+      },
+      "auxiliary": [
+        "tests/spec/await-typing/fixture.rs"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "diagnostic_contains": [
+          "mismatched types"
+        ]
+      },
+      "diagnostic_contains": [
+        "incompatible types"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine.rs",
+      "source_sha256": "c2489798f19320f493be484c4dd0a759f069d6b5317eb5f95370fcb6f3b9a117",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker.rs",
+      "source_sha256": "17b9e848b91de96dd50bc480af80fc68196053911a89e75ee940715979430a4d",
+      "mode": "--emit-expanded-crate",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-duplicate.rs",
+      "source_sha256": "9e1077cead61a6941ef992e0d4d6882e0ea8685234a3aa9cf6804da1082ada48",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "multiple coroutine attributes"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-function.rs",
+      "source_sha256": "b5e568f947b7172659a65813a9f8bbff13e6e799f50eaaf6768d5aaf3d4f2f2e",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "coroutine attribute requires a closure"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-input.rs",
+      "source_sha256": "f821d1cd30a85c757dd29d2ef4494b195e6bbfd665653304829cf41cc88e180a",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "malformed coroutine attribute input"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-ungated.rs",
+      "source_sha256": "798c9cd59652e05a67c4e1d069e4ab8b1675002070f42541f66bcde63533cf87",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "coroutine attribute requires coroutines"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-expression.rs",
+      "source_sha256": "9c701cbd9ad192496ab60fa18cd58f5004360c51417ca440e6e4c7845f2fd1d7",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "source expression attributes require stmt_expr_attributes"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-conflicting-items.rs",
+      "source_sha256": "a03ff14509c9a6ec2d31030aea4a654023bc58e0c8b7fa0027a19a1a58635779",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "incompatible types"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-resume-unit.rs",
+      "source_sha256": "75e0fbf41352af3d7b4adde593eedc7d5cda19130c069f88311be560a67872d6",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "incompatible types"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-ungated.rs",
+      "source_sha256": "a4dc84684bc4b1a04895e6551ca26df42907a25c4f5620218707f5f94b1c351e",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "generator blocks require gen_blocks"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator.rs",
+      "source_sha256": "90283f5f566bf09397b06a751166a5b51e7c1256aded8e22f13ea7a2aaabe38e",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-move.rs",
+      "source_sha256": "f98e7c7c8a51c07805939596739f51b6eac5d89a029e489074cfbe47527be78b",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/async-label.rs",
+      "source_sha256": "0311dc63eb90c0e9ad3a81add3f92dc5dfe2baa4b05728d9501684bb79ba4905",
+      "mode": "--emit-names",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": ["unresolved label"]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-label.rs",
+      "source_sha256": "2d7752e1870ee247ddb93d489e85bd5b4905d13be0396492f46bd229a9962aae",
+      "mode": "--emit-names",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": ["unresolved label"]
+    }
+  ],
+  "additional_modes": [
+    "--emit-types",
+    "--emit-crate-ast",
+    "--emit-names",
+    "--emit-expanded-crate"
+  ]
+}

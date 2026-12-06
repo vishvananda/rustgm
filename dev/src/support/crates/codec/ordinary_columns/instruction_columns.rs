@@ -118,15 +118,7 @@ fn operand_write(
         s::AssemblyClass::Label if policies => 11,
         s::AssemblyClass::Label => return Err(profile::LABEL_OPERAND),
         s::AssemblyClass::ExplicitMask(_) if policies => 12,
-        s::AssemblyClass::X87(_) if policies => 13,
-        s::AssemblyClass::Mmx(_) if policies => 14,
-        s::AssemblyClass::Tile(_) if policies => 15,
-        s::AssemblyClass::ExplicitMask(_)
-        | s::AssemblyClass::X87(_)
-        | s::AssemblyClass::Mmx(_)
-        | s::AssemblyClass::Tile(_) => {
-            return Err(profile::EXPLICIT);
-        }
+        s::AssemblyClass::ExplicitMask(_) => return Err(profile::EXPLICIT),
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
@@ -137,11 +129,7 @@ fn operand_write(
     if let s::AssemblyClass::StaticSymbol(declaration) = row.class {
         id(out, declaration.0)?;
     }
-    if let s::AssemblyClass::ExplicitMask(number)
-    | s::AssemblyClass::X87(number)
-    | s::AssemblyClass::Mmx(number)
-    | s::AssemblyClass::Tile(number) = row.class
-    {
+    if let s::AssemblyClass::ExplicitMask(number) = row.class {
         out.u8(number)?;
     }
     option(out, row.input)?;
@@ -190,10 +178,7 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
         12 if read.profile.declaration_policies() => {
             s::AssemblyClass::ExplicitMask(read.reader.u8()?)
         }
-        13 if read.profile.declaration_policies() => s::AssemblyClass::X87(read.reader.u8()?),
-        14 if read.profile.declaration_policies() => s::AssemblyClass::Mmx(read.reader.u8()?),
-        15 if read.profile.declaration_policies() => s::AssemblyClass::Tile(read.reader.u8()?),
-        4 | 12..=15 => return Err(profile::EXPLICIT),
+        4 | 12 => return Err(profile::EXPLICIT),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;

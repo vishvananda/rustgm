@@ -72,16 +72,6 @@ pub(crate) enum Register {
     },
 }
 impl Register {
-    pub(crate) const fn fixed_clobber(self) -> Option<(ClobberBank, u8)> {
-        match self {
-            Self::Clobber(
-                bank @ (ClobberBank::X87 | ClobberBank::Mmx | ClobberBank::Tile),
-                Some(number),
-            ) => Some((bank, number)),
-            _ => None,
-        }
-    }
-
     pub(crate) const fn class(self) -> Self {
         match self {
             Self::Explicit {

@@ -39,3 +39,42 @@ Exercise pending and ready polls, stored locals, repeated suspension,
 and resumption after a yield. Test manual resume effects separately
 from generated transitions. Observe exact yielded and returned values,
 and check exhaustion on later iterator calls.
+
+The draft [native async cases](tests/units/async.json) check two capture-free
+blocks in one body. One suspends twice and the other completes on its first
+poll. Both defer their body effects through construction. A separate
+`async move` case checks two owned scalar captures, including a value used
+after the enclosing binding has changed and the future has suspended twice.
+The [hosted async fixture](tests/hosted-async.json) checks captured values
+across two suspensions over original std.
+
+The draft coroutine cases check the `#[coroutine]` marker's placement, input,
+duplicate rule, and feature requests. The
+[hosted generated coroutine](tests/hosted-generated-coroutine.json) resumes a
+static coroutine through the actual `Coroutine` and `Pin` declarations.
+It checks the initial parameter, new inputs at successive yields, the saved
+initial parameter across suspension, and a return type distinct from the
+yield type. It also observes dormant construction and the number of effects.
+The generator type checks require a common item type for every `yield` and
+check that resuming a `gen` block supplies `()` to the yield expression.
+For capture-free blocks with a determined item type, the compiler binds that
+type to the actual `Iterator::Item` declaration. An original std client can
+require the item equality together with `FusedIterator` during type checking.
+The authored control-flow body holds the `yield` operations and their typed
+items. The [native construction case](tests/spec/generator-construction/native.rs)
+checks a capture-free block whose scalar binding stays live across a yield.
+The C observer confirms that constructing the frame leaves the body dormant.
+The [native resume case](tests/spec/generator-resume/native.rs) drives the
+generated iterator through two yields and checks that it stays exhausted. Its
+second yield uses the scalar saved by the first suspension. It also checks a
+yield in each branch, a shared continuation, and repeated yields from a loop.
+An owned `gen move` case observes both scalar captures after the enclosing
+variables change. The [hosted generator fixture](tests/hosted-generator-captures.json)
+also exercises original std with an owned capture, dormant construction,
+and repeated exhaustion. Borrowed captures, general capture types, and
+generator paths with cleanup remain open.
+
+The wide-state fixture uses original std and checks 256 distinct await sites
+in one function. It expects 256 pending polls followed by the returned value.
+Run `scripts/check_hosted_fixture.py` with the optimized compiler and the
+[wide-state manifest](tests/hosted-wide-state.json).

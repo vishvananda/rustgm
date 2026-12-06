@@ -14,10 +14,7 @@ use crate::{
         target_features::FeatureSet,
     },
     support::{crates::generics::source as s, initial_assembly::CONSTANT},
-    syntax::{
-        assembly::{ClobberBank, Register},
-        ast::List,
-    },
+    syntax::{assembly::Register, ast::List},
 };
 
 pub(super) fn value(view: &SourceOriginal<'_>, kind: s::ValueKind) -> Result<Rvalue, &'static str> {
@@ -143,15 +140,6 @@ fn operand(
         s::AssemblyClass::Kreg => OperandClass::Register(Register::Kreg),
         s::AssemblyClass::ExplicitMask(number) => {
             OperandClass::Register(Register::ExplicitMask(number))
-        }
-        s::AssemblyClass::X87(number) => {
-            OperandClass::Register(Register::Clobber(ClobberBank::X87, Some(number)))
-        }
-        s::AssemblyClass::Mmx(number) => {
-            OperandClass::Register(Register::Clobber(ClobberBank::Mmx, Some(number)))
-        }
-        s::AssemblyClass::Tile(number) => {
-            OperandClass::Register(Register::Clobber(ClobberBank::Tile, Some(number)))
         }
         s::AssemblyClass::Abcd => OperandClass::Register(Register::Abcd),
         s::AssemblyClass::Byte => OperandClass::Register(Register::Byte),

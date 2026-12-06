@@ -291,6 +291,22 @@ impl<'a> Proof<'a> {
     fn inspect(&mut self, action: Action, live: &[u64], types: &Store) -> Result<(), &'static str> {
         match action {
             Action::Store { place, .. } => self.write(place, live, Depth::Shallow)?,
+            Action::Evaluate(id)
+                if matches!(
+                    self.body.values[id.0 as usize].kind,
+                    Rvalue::Await { .. } | Rvalue::Yield { .. }
+                ) =>
+            {
+                self.charge(live.len())?;
+                if live.iter().any(|&bits| bits != 0) {
+                    return Err(match self.body.values[id.0 as usize].kind {
+                        Rvalue::Yield { .. } => {
+                            "match guard protections across yield require suspension loans"
+                        }
+                        _ => "match guard protections across await require suspension loans",
+                    });
+                }
+            }
             Action::Evaluate(id) if self.facts.uses[id.0 as usize] == Use::Move => {
                 if let Rvalue::Read(place) = self.body.values[id.0 as usize].kind {
                     self.write(place, live, Depth::Deep)?;

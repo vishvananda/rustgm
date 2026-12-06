@@ -294,7 +294,9 @@ fn operand(
             let ty = fold.apply(&mut facts.types, instance.ty())?;
             *instance = crate::types::instance::Instance::new(&facts.types, ty)?;
         }
-        Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } => {
+        Rvalue::Call { signature, .. }
+        | Rvalue::Invoke { signature, .. }
+        | Rvalue::Await { signature, .. } => {
             *signature = fold.signature(&mut facts.types, *signature, 0)?;
         }
         Rvalue::Unsize { conversion, .. } => {

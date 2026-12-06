@@ -9,6 +9,31 @@ use crate::{
     syntax::ast::{Kind, NodeId},
 };
 
+#[derive(Default)]
+pub(crate) struct AttributePositionCache<'unit>(Option<Box<AttributePositions<'unit>>>);
+
+impl<'unit> AttributePositionCache<'unit> {
+    pub(crate) fn for_unit(
+        &mut self,
+        unit: &'unit Unit,
+        file: FileId,
+        mut pay: impl FnMut(usize, usize) -> Result<(), Error>,
+    ) -> Result<&AttributePositions<'unit>, Error> {
+        if self
+            .0
+            .as_ref()
+            .is_none_or(|positions| !positions.is_for(unit))
+        {
+            self.0 = None;
+            pay(1, size_of::<AttributePositions<'_>>())?;
+            self.0 = Some(Box::new(AttributePositions::prepare(unit, file, pay)?));
+        }
+        self.0
+            .as_deref()
+            .ok_or_else(|| Error::at(file, 0, "missing configured attribute positions"))
+    }
+}
+
 pub(crate) struct AttributePositions<'unit> {
     unit: &'unit Unit,
     positions: Vec<Option<Position>>,

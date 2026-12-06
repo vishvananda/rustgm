@@ -167,6 +167,7 @@ impl Declarations {
         &mut self,
         report: &Report,
         function: &Function,
+        has_await: impl FnOnce() -> bool,
     ) -> Result<(), Error> {
         let Some(body_output) = self.async_body_output(report, function)? else {
             return Ok(());
@@ -227,7 +228,14 @@ impl Declarations {
         super::check_future_contract(&self.types, declaration, output, future, member)
             .map_err(error)?;
         self.types
-            .declare_future_shape(identity, result, function.signature, output, body_output)
+            .declare_future_shape(
+                identity,
+                result,
+                function.signature,
+                output,
+                body_output,
+                has_await(),
+            )
             .map_err(error)?;
         self.types
             .intern(Kind::Future {

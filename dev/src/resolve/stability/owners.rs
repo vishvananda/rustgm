@@ -177,7 +177,7 @@ fn declaration_rows(
                     // Variants inherit stable as well as unstable enum policy.
                     // The resolved nominal owner precedes its actual children.
                     (definition.kind == DefKind::Variant)
-                        .then(|| facts.scopes[definition.scope.0 as usize].nominal_self)
+                        .then(|| facts.scopes[definition.scope.0 as usize].nominal_self())
                         .flatten()
                         .and_then(|owner| declarations.get(owner.0 as usize).copied().flatten())
                 })

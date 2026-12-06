@@ -1,0 +1,37 @@
+configured 24 true
+attribute-effect 24 0 0 root keep
+active [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+node 0 44 49 binding false false "value" -
+node 1 52 56 literal 0
+value 0 integer 52 56 u8 11
+node 2 40 57 let 0 - 1 -
+node 3 66 76 binding true false "values" -
+node 4 104 109 name "value"
+node 5 98 109 yield 4
+node 6 98 110 statement 5
+node 7 125 127 literal 1
+value 1 integer 125 127 infer 42
+node 8 119 127 yield 7
+node 9 119 128 statement 8
+node 10 79 134 block GenMove [6,9] -
+node 11 62 135 let 3 - 10 -
+node 12 140 149 name "assert_eq"
+node 13 140 175 macro 12 0
+node 14 140 176 statement 13
+node 15 181 190 name "assert_eq"
+node 16 181 216 macro 15 1
+node 17 181 217 statement 16
+node 18 222 231 name "assert_eq"
+node 19 222 253 macro 18 2
+node 20 222 254 statement 19
+node 21 34 256 block Plain [2,11,14,17,20] -
+node 22 24 256 item 0
+item 0 "main" private [] [] function false false false false - [] - 21
+node 23 0 256 crate [22]
+node 24 0 256 attributed 0 1 23
+attribute-capture 0 inner 0 23 "#![feature(gen_blocks)]"
+capture 0 150 175 9 "(values.next(), Some(11))"
+capture 1 191 216 9 "(values.next(), Some(42))"
+capture 2 232 253 7 "(values.next(), None)"
+root 24
+eof 257

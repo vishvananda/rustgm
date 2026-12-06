@@ -21,6 +21,7 @@ pub(crate) mod defining_cleanups;
 pub(crate) mod dispatch;
 pub mod drops;
 pub(crate) mod factories;
+pub(crate) mod generators;
 pub mod instantiate;
 pub mod invocation_entries;
 pub mod ir;

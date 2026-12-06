@@ -203,9 +203,6 @@ pub const ASM_MEMORY_READ_WRITE: u8 = 3;
 pub const ASM_BANK_GPR: u8 = 0;
 pub const ASM_BANK_VECTOR: u8 = 1;
 pub const ASM_BANK_MASK: u8 = 2;
-pub const ASM_BANK_X87: u8 = 3;
-pub const ASM_BANK_MMX: u8 = 4;
-pub const ASM_BANK_TILE: u8 = 5;
 pub const ASM_PIECE_TEXT: u8 = 0;
 pub const ASM_PIECE_OPERAND: u8 = 1;
 

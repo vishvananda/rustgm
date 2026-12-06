@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generator-captures/main.rs",
+  "source_sha256": "58f8ff0d81cc0b4e41af654be0098cb2b086efdaa9c3bb14a07ea58cd0d42f1d",
+  "rustc_bootstrap": true,
+  "stdout": "73 7 11 None None 2\n"
+}

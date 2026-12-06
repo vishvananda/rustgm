@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generated-coroutine/main.rs",
+  "source_sha256": "c8877323e68e06f3a5c872a76599fa677be0cccb943567950663c8b4bdbb2197",
+  "rustc_bootstrap": true,
+  "stdout": "yielded 11 33, returned 1131, effects 2\n"
+}

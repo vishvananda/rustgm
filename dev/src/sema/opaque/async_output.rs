@@ -1,12 +1,153 @@
 //! Authored async bodies retain their own checked output, separate from future storage.
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::{
+        expansion::Report,
+        model::{DefId, DefKind},
+        package::Error,
+        unit::NodeKey,
+    },
     sema::model::{Declarations, Function},
-    syntax::{ast::Kind as Syntax, item::ItemKind},
-    types::{Kind, TypeId},
+    syntax::{
+        ast::{BlockFlavor, Kind as Syntax},
+        item::ItemKind,
+    },
+    types::{
+        GenericArgs, ItemId, Kind, TypeId, copy, opaque,
+        parameters::{
+            clauses::Clause,
+            predicates::{Bound, Predicate},
+        },
+        projection, traits,
+    },
 };
 
 impl Declarations {
+    pub(crate) fn authored_async_block_constructor(
+        &self,
+        definition: DefId,
+    ) -> Result<bool, &'static str> {
+        if !self.has_async_blocks() {
+            return Ok(false);
+        }
+        let Some(function) = self
+            .function_indices
+            .get(&definition)
+            .and_then(|&index| self.functions.get(index))
+        else {
+            return Ok(false);
+        };
+        Ok(function.definition == definition
+            && function.body == Some(function.node)
+            && self
+                .async_block(function.node)
+                .is_some_and(|block| block.owner == definition)
+            && self.authored_async_body(function)?.is_some())
+    }
+
+    pub(in crate::sema) fn bind_authored_future(
+        &mut self,
+        report: &Report,
+        source: NodeKey,
+        owner: DefId,
+        captures: GenericArgs,
+        output: TypeId,
+        (future, member): (DefId, DefId),
+    ) -> Result<TypeId, Error> {
+        let application = self.bind_generated_result(
+            report,
+            source,
+            owner,
+            captures,
+            super::GeneratedResult {
+                trait_: future,
+                arguments: GenericArgs::EMPTY,
+                associated: &[(member, output)],
+                marker: None,
+            },
+        )?;
+        self.opaques.body_results.insert(owner, output);
+        Ok(application)
+    }
+
+    pub(in crate::sema) fn bind_generated_result(
+        &mut self,
+        report: &Report,
+        source: NodeKey,
+        owner: DefId,
+        captures: GenericArgs,
+        contract: super::GeneratedResult<'_>,
+    ) -> Result<TypeId, Error> {
+        let error = |message| Self::error(report, source, message);
+        let id = self
+            .types
+            .declare_opaque(opaque::Declaration {
+                trait_result: self.associated.trait_owner(owner).is_some(),
+                sized: true,
+                copies: copy::Properties::default(),
+            })
+            .map_err(error)?;
+        let application = self
+            .types
+            .intern(Kind::Opaque(id, captures))
+            .map_err(error)?;
+        let trait_application = self
+            .types
+            .intern_trait_application(traits::Application {
+                item: ItemId(contract.trait_.0),
+                arguments: contract.arguments,
+            })
+            .map_err(error)?;
+        let mut bounds = Vec::with_capacity(
+            1 + contract.associated.len() + usize::from(contract.marker.is_some()),
+        );
+        bounds.push(Clause::Predicate(Predicate {
+            ty: application,
+            bound: Bound::Trait(trait_application),
+        }));
+        for &(member, output) in contract.associated {
+            let projection = self
+                .types
+                .intern(Kind::Projection(projection::Application {
+                    item: ItemId(member.0),
+                    subject: application,
+                    trait_application,
+                    arguments: GenericArgs::EMPTY,
+                }))
+                .map_err(error)?;
+            bounds.push(Clause::Predicate(Predicate {
+                ty: projection,
+                bound: Bound::ProjectionEqual(output),
+            }));
+        }
+        if let Some(marker) = contract.marker {
+            let marker = self
+                .types
+                .intern_trait_application(traits::Application {
+                    item: ItemId(marker.0),
+                    arguments: GenericArgs::EMPTY,
+                })
+                .map_err(error)?;
+            bounds.push(Clause::Predicate(Predicate {
+                ty: application,
+                bound: Bound::Trait(marker),
+            }));
+        }
+        self.opaques.owners.entry(owner).or_default().push(id);
+        self.opaques.declarations.insert(
+            id,
+            super::Declaration {
+                owner,
+                origin: source.into(),
+                application,
+                bounds,
+                hidden: None,
+                inferred: None,
+                free_regions: Vec::new(),
+            },
+        );
+        Ok(application)
+    }
+
     /// Authenticate the original function flag before reading its declared body output.
     /// Ordinary return-position impl Trait continues to infer its own hidden result.
     pub(crate) fn async_body_output(
@@ -29,13 +170,26 @@ impl Declarations {
             return Err(error("function output changed its source declaration"));
         }
         let ast = &report.package.unit(function.node.file).configured.ast;
-        let Syntax::Item(index) = ast.node(function.node.node).kind else {
-            return Err(error("function output lost its source declaration"));
+        let asynchronous = match ast.node(function.node.node).kind {
+            Syntax::Item(index) => {
+                let ItemKind::Function { flags, .. } = ast.items[index as usize].kind else {
+                    return Err(error("function output has a different actual source owner"));
+                };
+                flags.asynchronous
+            }
+            Syntax::Block {
+                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+                ..
+            } if definition.kind == DefKind::AsyncBlock
+                && function.body == Some(source)
+                && report.resolution.scopes[definition.scope.0 as usize].declaration
+                    == crate::resolve::model::ScopeDeclaration::AsyncBlock(function.definition) =>
+            {
+                true
+            }
+            _ => return Err(error("function output lost its source declaration")),
         };
-        let ItemKind::Function { flags, .. } = ast.items[index as usize].kind else {
-            return Err(error("function output has a different actual source owner"));
-        };
-        if !flags.asynchronous {
+        if !asynchronous {
             return Ok(None);
         }
         let Some(Kind::Function { result, .. }) = self.types.kind(function.signature) else {
