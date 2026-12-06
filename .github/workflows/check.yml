@@ -21,7 +21,11 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Check PA42 course, static gates and upstream hashes
         run: |
-          make fastcheck FAST_ARGS='--pa pa42'
+          make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          for unit in simd-abi target-features assembly target-closure; do
+            python3 scripts/storage.py run --prune-under obj/tests/pa42 -- python3 scripts/course.py pa42 --unit "$unit" --app "$app"
+          done
           python3 scripts/storage.py run --no-prune -- make test-upstream
       - name: Compare original stdarch and check both instruction widths
         shell: bash
