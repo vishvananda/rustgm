@@ -446,6 +446,7 @@ static void contiguous_memory_lanes(void) {
 
 extern void rg_long_lanes(uint32_t *, const uint32_t *, const uint32_t *);
 extern void rg_long_bits(uint32_t *, const uint32_t *, int32_t);
+extern void rg_long_select(uint32_t *, uint32_t *, uint8_t *, const uint32_t *, const uint32_t *);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -467,6 +468,24 @@ static void long_lanes(void) {
     }
     printf("%" PRIu32 " %" PRIu32 " %" PRIu32 " %u\n",
            output[0], output[128], output[255], matches);
+}
+
+static void long_masks(void) {
+    _Alignas(1024) uint32_t a[256] = {0}, b[256] = {0};
+    _Alignas(1024) uint32_t chosen[256], chosen_packed[256];
+    uint8_t packed[32];
+    unsigned matches = 0;
+    for (uint32_t i = 0; i < 256; ++i) {
+        const bool first = i % 3 != 1;
+        a[i] = first ? i : i + 31;
+        b[i] = first ? i + 31 : i;
+    }
+    rg_long_select(chosen, chosen_packed, packed, a, b);
+    for (uint32_t i = 0; i < 256; ++i) {
+        const bool bit = ((packed[i / 8] >> (i % 8)) & 1) != 0;
+        matches += bit == (a[i] < b[i]) && chosen[i] == i && chosen_packed[i] == i;
+    }
+    printf("%u %u %u\n", (unsigned)packed[0], (unsigned)packed[31], matches);
 }
 
 void rg_observe_arithmetic(void) {
@@ -506,6 +525,7 @@ void rg_observe_arithmetic(void) {
     address_lanes();
     contiguous_memory_lanes();
     long_lanes();
+    long_masks();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

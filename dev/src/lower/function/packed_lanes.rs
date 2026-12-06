@@ -97,13 +97,13 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::And | SimdOperation::Or | SimdOperation::Xor => {
             "SIMD bitwise operations require native integer lanes"
         }
-        SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
+        SimdOperation::Bitmask => "simd_bitmask requires native integer lanes",
         SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
         SimdOperation::ReduceLanes(_) => {
             "SIMD lane reduction covers up to 128 integer, f32 or f64 lanes"
         }
-        SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
-        SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
+        SimdOperation::Select => "simd_select requires native fixed-width lanes",
+        SimdOperation::SelectBitmask => "simd_select_bitmask requires native fixed-width lanes",
         SimdOperation::MaskedMemory(_) => {
             "masked SIMD memory requires up to 128 native scalar lanes"
         }
@@ -325,11 +325,6 @@ impl Lower<'_, '_, '_> {
         if count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
             return Ok(Plan::Vector);
         }
-        // Bounded straight-line extraction covers the integer carriers and
-        // the portable SIMD mask sizes. Larger byte arrays need a loop.
-        if count > 128 {
-            return Err(Refusal::Fenced);
-        }
         Ok(Plan::Mask(Mask {
             lanes: count,
             stride: u64::from(bits / 8),
@@ -492,6 +487,10 @@ impl Lower<'_, '_, '_> {
         let destination = self
             .allocate(output)?
             .ok_or("source SIMD bitmask has no byte array result storage")?;
+        if mask.lanes > mask_lanes::UNROLL_LIMIT {
+            self.pack_mask_loop(source, destination, mask)?;
+            return Ok(Selected::Object(destination));
+        }
         for byte in 0..mask.lanes.div_ceil(8) {
             let first = byte * 8;
             let end = (first + 8).min(mask.lanes);
@@ -500,6 +499,38 @@ impl Lower<'_, '_, '_> {
             self.builder.store(bits, target.operand)?;
         }
         Ok(Selected::Object(destination))
+    }
+
+    fn pack_mask_loop(
+        &mut self,
+        source: Address,
+        destination: Address,
+        mask: Mask,
+    ) -> Result<(), &'static str> {
+        let complete_bytes = mask.lanes / 8;
+        let base = source.pointer(&mut self.builder)?;
+        let target = destination.pointer(&mut self.builder)?;
+        let chunk = self
+            .builder
+            .integer(Type::I64, u128::from(mask.stride * 8))?;
+        self.loop_lanes(complete_bytes, |lower, byte| {
+            let offset = lower.builder.binary(Binary::Mul, byte, chunk)?;
+            let start = lower.builder.index(Type::U8, base, offset)?;
+            let chunk = Address {
+                operand: start.operand,
+                align: 1,
+            };
+            let bits = lower.mask_bits(chunk, mask.stride, 0..8, Type::U8)?;
+            let address = lower.builder.index(Type::U8, target, byte)?;
+            lower.builder.store(bits, address.operand)
+        })?;
+        let first = complete_bytes * 8;
+        if first < mask.lanes {
+            let bits = self.mask_bits(source, mask.stride, first..mask.lanes, Type::U8)?;
+            let address = self.offset(destination, complete_bytes)?;
+            self.builder.store(bits, address.operand)?;
+        }
+        Ok(())
     }
 
     fn mask_bits(
