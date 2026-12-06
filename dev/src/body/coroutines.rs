@@ -87,16 +87,7 @@ pub(crate) fn require_ordinary_original(
     facts: &Declarations,
     definition: DefId,
 ) -> Result<(), &'static str> {
-    if facts.opaques.owners.contains_key(&definition)
-        && facts
-            .function_indices
-            .get(&definition)
-            .and_then(|&index| facts.functions.get(index))
-            .map(|function| facts.authored_async_body(function))
-            .transpose()?
-            .flatten()
-            .is_some()
-    {
+    if facts.authored_async_family(definition)?.is_some() {
         return Err("async constructor requires its checked generated future family");
     }
     Ok(())
@@ -118,13 +109,8 @@ pub(crate) fn original(facts: &Declarations, body: &Body) -> Result<DefId, &'sta
         .get(&identity)
         .ok_or("deferred original lost its actual opaque owner")?
         .owner;
-    let function = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("deferred original lost its actual function ordinal")?;
     let expected = facts
-        .authored_async_body(function)?
+        .authored_async_family(definition)?
         .ok_or("deferred original lacks its actual authored input contract")?;
     if expected.identity != identity
         || expected.future != future
@@ -132,7 +118,7 @@ pub(crate) fn original(facts: &Declarations, body: &Body) -> Result<DefId, &'sta
         || body.result != expected.output
         || body.instance.is_some()
         || body.const_context
-        || function.body.map(Into::into) != Some(body.source)
+        || expected.origin != body.source
     {
         return Err("deferred original changed its owner, capture frame, Output or body");
     }

@@ -13,14 +13,6 @@ pub(crate) fn constructor_definition(
     let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(instance.ty()) else {
         return Ok(None);
     };
-    let Some(function) = facts
-        .function_indices
-        .get(&DefId(item.0))
-        .and_then(|&index| facts.functions.get(index))
-    else {
-        return Ok(None);
-    };
-    Ok(facts
-        .authored_async_body(function)?
-        .map(|_| function.definition))
+    let definition = DefId(item.0);
+    Ok(facts.authored_async_family(definition)?.map(|_| definition))
 }

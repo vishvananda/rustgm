@@ -224,13 +224,8 @@ pub(crate) fn future_constructor(
 ) -> Result<coroutines::Constructed, String> {
     let definition = crate::sema::coroutine_methods::constructor_definition(facts, instance)?
         .ok_or("future constructor demand has no actual async function")?;
-    let function = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("future constructor lost its actual function")?;
     let actual = facts
-        .authored_async_body(function)?
+        .authored_async_family(definition)?
         .ok_or("future constructor lost its actual source contract")?;
     let arena = checked.future_store(&facts.types)?;
     let (template, original, regions) = checked

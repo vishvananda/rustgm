@@ -1,6 +1,11 @@
 //! Authored storage shape is published only after the original body has been typed.
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::{
+        body_origin::{BodyOrigin, DeclarationOrigin},
+        expansion::Report,
+        model::DefId,
+        package::Error,
+    },
     sema::model::{Declarations, Function},
     types::{Kind, TypeId, opaque::OpaqueId},
 };
@@ -10,6 +15,9 @@ pub(crate) struct AuthoredBody {
     pub future: TypeId,
     pub signature: TypeId,
     pub output: TypeId,
+    pub origin: BodyOrigin,
+    declaration: DeclarationOrigin,
+    constructor: TypeId,
 }
 
 impl Declarations {
@@ -23,12 +31,7 @@ impl Declarations {
         if !self.types.has_identity(arena) {
             return Err("checked async publication belongs to another actual type store");
         }
-        let function = self
-            .function_indices
-            .get(&owner)
-            .and_then(|&index| self.functions.get(index))
-            .ok_or("checked async publication lost its actual source function")?;
-        let Some(body) = self.authored_async_body(function)? else {
+        let Some(body) = self.authored_async_family(owner)? else {
             return Err("checked async publication requires its actual authored body");
         };
         let declaration = self
@@ -67,13 +70,8 @@ impl Declarations {
             .get(&identity)
             .ok_or("checked future application lost its actual opaque owner")?;
         declaration.require_current(self, identity)?;
-        let function = self
-            .function_indices
-            .get(&declaration.owner)
-            .and_then(|&index| self.functions.get(index))
-            .ok_or("checked future application lost its actual source function")?;
         let actual = self
-            .authored_async_body(function)?
+            .authored_async_family(declaration.owner)?
             .ok_or("checked future application has no genuine authored template")?;
         self.types.future_application(identity, arguments)?;
         if actual.identity != identity
@@ -89,7 +87,30 @@ impl Declarations {
         &self,
         function: &Function,
     ) -> Result<Option<AuthoredBody>, &'static str> {
-        let Some(Kind::Function { result, .. }) = self.types.kind(function.signature) else {
+        let Some(body) = self.authored_async_family(function.definition)? else {
+            return Ok(None);
+        };
+        if body.origin.source() != function.body
+            || body.declaration.source() != Some(function.node)
+            || body.constructor != function.signature
+        {
+            return Err("async body changed its actual source function");
+        }
+        Ok(Some(body))
+    }
+
+    /// Authenticate the authored family through its canonical callable header.
+    pub(crate) fn authored_async_family(
+        &self,
+        owner: DefId,
+    ) -> Result<Option<AuthoredBody>, &'static str> {
+        if !self.opaques.owners.contains_key(&owner) {
+            return Ok(None);
+        }
+        let Some(header) = self.function_header(owner)? else {
+            return Ok(None);
+        };
+        let Some(Kind::Function { result, .. }) = self.types.kind(header.signature) else {
             return Err("async body lost its actual constructor signature");
         };
         let Some(Kind::Opaque(identity, arguments)) = self.types.kind(result) else {
@@ -123,29 +144,27 @@ impl Declarations {
             future_role.definition,
             output_role.definition,
         )?;
-        let header = self
-            .function_header(function.definition)?
-            .ok_or("async body lost its actual callable header")?;
+        let origin = header
+            .body
+            .ok_or("async body lost its actual defining body")?;
         let Some(Kind::Function { result: output, .. }) = self.types.kind(signature) else {
             return Err("async body lost its actual internal Output signature");
         };
+        let typed_owner = match (header.declaration, origin) {
+            (DeclarationOrigin::Source(_), BodyOrigin::Source(_)) => {
+                self.typed_function_bodies.contains(&owner)
+            }
+            (DeclarationOrigin::Imported(_), BodyOrigin::Imported(_)) => true,
+            _ => false,
+        };
         if application != result
-            || constructor != function.signature
             || declaration.application != result
-            || declaration.owner != function.definition
-            || declaration.origin.source() != Some(function.node)
-            || function.body.is_none()
-            || self
-                .opaques
-                .owners
-                .get(&function.definition)
-                .and_then(|ids| ids.last())
-                != Some(&identity)
-            || !self.typed_function_bodies.contains(&function.definition)
-            || header.declaration.source() != Some(function.node)
-            || header.body != function.body.map(Into::into)
+            || declaration.owner != owner
+            || declaration.origin != header.declaration
+            || self.opaques.owners.get(&owner).and_then(|ids| ids.last()) != Some(&identity)
+            || !typed_owner
             || header.signature != constructor
-            || self.opaques.body_results.get(&function.definition) != Some(&output)
+            || self.opaques.body_results.get(&owner) != Some(&output)
         {
             return Err("async body changed its actual owner, ordinal, body or capture contract");
         }
@@ -161,6 +180,9 @@ impl Declarations {
             future,
             signature,
             output,
+            origin,
+            declaration: header.declaration,
+            constructor,
         }))
     }
     pub(crate) fn prepare_authored_future_shape(

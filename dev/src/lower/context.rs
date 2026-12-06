@@ -330,15 +330,8 @@ fn prepare_runtime_entries(
         let Owner::Function { definition, .. } = body.owner else {
             continue;
         };
-        let Some(function) = facts
-            .function_indices
-            .get(&definition)
-            .and_then(|&index| facts.functions.get(index))
-        else {
-            continue;
-        };
         if facts
-            .authored_async_body(function)
+            .authored_async_family(definition)
             .map_err(error)?
             .is_none()
         {

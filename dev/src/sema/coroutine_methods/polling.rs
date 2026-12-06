@@ -320,13 +320,8 @@ pub(in crate::sema) fn concrete_self(
         .get(&identity)
         .ok_or("future Self lost its actual opaque declaration")?;
     declaration.require_current(facts, identity)?;
-    let function = facts
-        .function_indices
-        .get(&declaration.owner)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("future Self lost its actual defining function")?;
     if facts
-        .authored_async_body(function)?
+        .authored_async_family(declaration.owner)?
         .is_none_or(|body| body.identity != identity)
     {
         return Err("future Self does not belong to its actual authored primary opaque");
