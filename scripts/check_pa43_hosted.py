@@ -26,9 +26,10 @@ def qualify(app, out):
 
     check = Check(app, out)
     oracle = check.folder / "oracle"
+    bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
     check.run("rustc", ["rustc", f"--edition={edition}", "--target", target, f"-Cpanic={panic}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
-              timeout=30)
+              timeout=30, environment=bootstrap)
     expected = plan["stdout"].encode()
     compare(check, "rustc-run", oracle, expected)
 
@@ -37,7 +38,7 @@ def qualify(app, out):
                               cache=check.folder / "cache", timeout=300, optimization=0,
                               panic_strategy=panic)
     compare(check, "rustgm-run", result["executable"]["path"], expected)
-    print(f"PASS: PA43: pending and ready polls match pinned Rust over original std. Evidence {check.folder}")
+    print(f"PASS: PA43: future polls and manual coroutine resumes match pinned Rust over original std. Evidence {check.folder}")
 
 
 def compare(check, name, program, expected):

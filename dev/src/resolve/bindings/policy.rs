@@ -117,6 +117,7 @@ pub(in crate::resolve) enum Feature {
     AsmUnwind = 93,
     AbiCustom = 94,
     AsmExperimentalReg = 95,
+    CoroutineTrait = 96,
 }
 
 #[cfg(test)]
@@ -209,6 +210,7 @@ impl Request {
             "const_precise_live_drops" => Self::Capability(Feature::ConstPreciseLiveDrops),
             "min_adt_const_params" | "adt_const_params" => Self::Library(Feature::AdtConstParams),
             "async_drop" => Self::Library(Feature::AsyncDrop),
+            "coroutine_trait" => Self::Library(Feature::CoroutineTrait),
             "unboxed_closures" => Self::Capability(Feature::UnboxedClosures),
             "auto_traits" => Self::Capability(Feature::AutoTraits),
             "negative_impls" => Self::Capability(Feature::NegativeImpls),

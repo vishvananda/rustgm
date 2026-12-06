@@ -1,5 +1,8 @@
+#![feature(coroutine_trait)]
+
 use std::{
     future::{Future, IntoFuture},
+    ops::{Coroutine, CoroutineState},
     pin::Pin,
     task::{Context, Poll, Waker},
 };
@@ -49,6 +52,52 @@ async fn observe(saved: SavedPair) -> (SavedPair, u8) {
     (saved, completed)
 }
 
+async fn immediate(choose: bool) -> SavedPair {
+    if choose { SavedPair(20, 30) } else { SavedPair(30, 20) }
+}
+
+fn check_immediate(choose: bool) {
+    let mut future = immediate(choose);
+    let mut context = Context::from_waker(Waker::noop());
+    let receiver = unsafe { Pin::new_unchecked(&mut future) };
+    match receiver.poll(&mut context) {
+        Poll::Ready(SavedPair(first, second)) => println!("immediate {first} {second}"),
+        Poll::Pending => panic!("pending without an await"),
+    }
+}
+
+struct Manual {
+    seen: bool,
+}
+
+impl Coroutine<u8> for Manual {
+    type Yield = u8;
+    type Return = u8;
+
+    fn resume(self: Pin<&mut Self>, input: u8) -> CoroutineState<u8, u8> {
+        let state = self.get_mut();
+        if state.seen {
+            CoroutineState::Complete(input)
+        } else {
+            state.seen = true;
+            CoroutineState::Yielded(input)
+        }
+    }
+}
+
+fn check_manual() {
+    let mut manual = Manual { seen: false };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut manual) };
+    match Coroutine::resume(receiver.as_mut(), 11) {
+        CoroutineState::Yielded(value) => println!("manual yielded {value}"),
+        CoroutineState::Complete(_) => panic!("manual coroutine completed too early"),
+    }
+    match Coroutine::resume(receiver, 47) {
+        CoroutineState::Complete(value) => println!("manual returned {value}"),
+        CoroutineState::Yielded(_) => panic!("manual coroutine yielded twice"),
+    }
+}
+
 fn main() {
     let mut future = observe(SavedPair(83, 9));
     let mut context = Context::from_waker(Waker::noop());
@@ -65,4 +114,7 @@ fn main() {
         Poll::Ready((SavedPair(first, second), result)) => println!("ready {first} {second} {result}"),
         Poll::Pending => panic!("pending in the final poll"),
     }
+    check_immediate(true);
+    check_immediate(false);
+    check_manual();
 }

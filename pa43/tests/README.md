@@ -46,8 +46,10 @@ handler with their original payload.
 The [hosted async fixture](hosted-async.json) builds original std with RustGM.
 It uses the source `Future`, `IntoFuture`, `Pin`, `Context`, and `Waker`
 declarations. The child suspends twice and the final poll returns its result
-and the two fields of an owned capture. Run the comparison with
-`make test-hosted-pa43`.
+and the two fields of an owned capture. The fixture checks both branches of
+an immediate aggregate result and calls the original `Coroutine::resume`
+trait on a manual implementation that yields once and returns on its second
+resume. Run the comparison with `make test-hosted-pa43`.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
