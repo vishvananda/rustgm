@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 extern int observe_varargs(int);
+extern int observe_pointer(int);
 
 int observed_varargs(int selected, ...) {
     va_list args;
@@ -13,6 +14,6 @@ int observed_varargs(int selected, ...) {
 }
 
 int main(void) {
-    printf("%d\n", observe_varargs(10));
+    printf("%d %d\n", observe_varargs(10), observe_pointer(10));
     return 0;
 }

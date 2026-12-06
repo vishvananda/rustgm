@@ -45,9 +45,9 @@ impl Parts {
     }
     pub(super) fn anonymous_source(self, declaration_policies: bool) -> bool {
         use crate::types::callable::Abi;
-        !self.convention.variadic
-            && (self.convention.abi == Abi::Rust
-                || declaration_policies && self.convention.abi == Abi::CUnwind)
+        let convention = (self.convention.abi, self.convention.variadic);
+        convention == (Abi::Rust, false)
+            || declaration_policies && matches!(convention, (Abi::CUnwind, false) | (Abi::C, true))
     }
 }
 

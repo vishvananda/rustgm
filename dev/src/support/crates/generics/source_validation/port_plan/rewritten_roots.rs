@@ -861,14 +861,14 @@ fn function_domain(
             && domains.types.region_independent(key.root, work)?
     };
     let valid_owner = frame.owner == owner || constant_function_root(domains, key, frame, work)?;
-    let convention = signature.convention == g::Convention::Rust
-        || domains.declaration_policies && signature.convention == g::Convention::CUnwind;
-    if frame.kind != s::BinderKind::CallableType
-        || !valid_frame
-        || !valid_owner
-        || !convention
-        || signature.variadic
-    {
+    let abi = (signature.convention, signature.variadic);
+    let convention = abi == (g::Convention::Rust, false)
+        || domains.declaration_policies
+            && matches!(
+                abi,
+                (g::Convention::CUnwind, false) | (g::Convention::C, true)
+            );
+    if frame.kind != s::BinderKind::CallableType || !valid_frame || !valid_owner || !convention {
         return Err("source Function input lost its exact zero-slot Rust formation domain");
     }
     let root_context = Context {
