@@ -565,6 +565,8 @@ pub extern "C" fn rg_resume_with_saved_pair(first: u8, second: u8, result: u8) {
     );
 }
 
+static mut UNRELATED: u8 = 0;
+
 fn main() {
     unsafe { rg_observe_ready() }
 }

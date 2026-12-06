@@ -12,7 +12,7 @@
   "cases": [
     {
       "path": "tests/spec/async-ready/native.rs",
-      "source_sha256": "cc2488d8090ea3f7d3d84684f12baf20bbe0f462f9335d66ae70ee5cf941e8c2",
+      "source_sha256": "18911910d08ac1406efb45fad168a57a2b7277a1f1f37dfa27b528e5e4b7f727",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",

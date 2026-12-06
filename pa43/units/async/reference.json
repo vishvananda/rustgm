@@ -130,7 +130,7 @@
     "dev/src/body/coroutines/invalid_poll.rs": "7234a4b1a99e14a15987248104211909ff2078330fbfd1c65e4732ac22cb5fb3",
     "dev/src/body/coroutines/permit.rs": "6633ce7dc674e44696437e021f1e7040c7a1d122342357a703a6f90533e28b1b",
     "dev/src/body/coroutines/poll_segment.rs": "b05efbf1e93d1c0a2a135be59fb8e9e7f9691582902245f80163a2089ad5d067",
-    "dev/src/body/coroutines/resumption.rs": "ec1cf71652af33a2dfe0c3d12b34ea08c326fa0fcefdc94140e523bfb2492c76",
+    "dev/src/body/coroutines/resumption.rs": "2851b8de212ff0925bcbddcece15d598a7278c767a978e2b5ab22a1b960f05a3",
     "dev/src/body/coroutines/suspending_poll/machine/await_source.rs": "bceec9dd69e133d6b2e6d13546f89b4088af34aaa604f9f9c5fe7a2fb1f3ba76",
     "dev/src/body/coroutines/suspending_poll/machine.rs": "7356483a4a715bc561ccaaeb19aa857ed10d1eca046783fd3fb613fff1620a0f",
     "dev/src/body/coroutines/suspending_poll.rs": "63b9f21f1f51bcb6b960d410d355364637d2d9e0630250f60b29047926f428a2",
@@ -163,7 +163,7 @@
     "dev/src/body/instantiate/contracts.rs": "de59f4f3ecaeda6064c701366d20276a95cda08ca237f7f830a451397f1bc2af",
     "dev/src/body/instantiate/initializers.rs": "40c60913a46bea082fb70223e67885a18ba1f6019c179925a87fca92e5716e36",
     "dev/src/body/instantiate/inputs.rs": "945bba7e9ba41668174969a29e87a2745134d9762029f0adfd69046ee353240c",
-    "dev/src/body/instantiate/materialized_copy.rs": "e2a1cfd3b9dcf2bad90ebfe7a3dd3dd77f18a8ca2f0e22dd07a93b65e2233768",
+    "dev/src/body/instantiate/materialized_copy.rs": "36ba2445abe24184631f27ba1fa33003284a4a73598e544546e2dd66e84b5247",
     "dev/src/body/instantiate/parent_results.rs": "79184e32c4b794152dedd19045dc24617a76543ba5e7a6ce8518070bc442283a",
     "dev/src/body/instantiate/projections/assumptions.rs": "325f9b9fec1ecd4a410cda6ff1f4e3cca0473c67297600e0ab0204255a6ad1c8",
     "dev/src/body/instantiate/projections/debts.rs": "689d8cb8c88909aac601c13a25abbc076ccad41340609b11d91ae8c15e8cde81",
@@ -4316,9 +4316,9 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "c6e797984c0158aeb6a2687f23e7b5da06308f83133744f370b817f26a31d5b3",
+  "manifest_sha256": "be444060fc42de46ecd9615fa942e76ec383251c4d275f9966b817e1fa7ec6db",
   "case_contracts": {
-    "tests/spec/async-ready/native.rs": "21a55ea8a2758cb7cfb70458bc445fba02258b977b801a581b495071eb0b3d58",
+    "tests/spec/async-ready/native.rs": "ca131406a944e9f59002178971e4698b6c6bab67e5abf9bbbe2dc2398f44add2",
     "tests/spec/async-unwind/unwinding.rs": "82fbab42344d0d8aaf659e10a4910fda974be375f5901031f85b8ea9c47aa2d0",
     "tests/spec/await-typing/manual.rs": "f25f991d8272f0e7e3fd736f6fba67dc79971cce8e75d7baa1f2eab9578a529b",
     "tests/spec/await-typing/body.rs": "57c9f947b219f0f103f2a4fc7ea41e1d1180cfeb3e42d1eb66b3bc160bdd95dc",
@@ -4326,7 +4326,7 @@
     "tests/spec/await-typing/wrong-output.rs": "10a4eff87cefce541669426164c4e61a3255b3fae3114e49a83ac0ac311afadd"
   },
   "fixtures": {
-    "tests/spec/async-ready/native.rs": "cc2488d8090ea3f7d3d84684f12baf20bbe0f462f9335d66ae70ee5cf941e8c2",
+    "tests/spec/async-ready/native.rs": "18911910d08ac1406efb45fad168a57a2b7277a1f1f37dfa27b528e5e4b7f727",
     "tests/spec/async-unwind/unwinding.rs": "62861c40dbcb3e3738820d232e00e3543b17e41e10ebc10f2c2aeed5c85c2173",
     "tests/spec/await-typing/manual.rs": "fa22b35bd78185b11e27552551bd9a6a54c0558cdf6e5b25384c8f639fd599c8",
     "tests/spec/await-typing/body.rs": "7dd697c82632ae8ebe941d2b4dc9643f1eb5468442fe213c6d0e0e9a7a244c22",
@@ -4340,7 +4340,7 @@
   },
   "outputs": {
     "tests/spec/async-ready/native.rs": {
-      ".ref": "bf49fa292b73c1e8fda8c02eb73fbdc3d7ee3849dc155f0c4ac38959ccff8ae3",
+      ".ref": "75a7930a9036828196bf25939c44a89f07da816f05661ce42223c9eff5c79f6c",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     },
