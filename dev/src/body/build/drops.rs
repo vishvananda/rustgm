@@ -28,7 +28,10 @@ pub(super) fn origin(
         return Ok(Some(implementation.source));
     }
     for &owner in facts.opaques.owners.keys() {
-        let Some(body) = facts.authored_async_family(owner).map_err(Error::unlocated)? else {
+        let Some(body) = facts
+            .authored_async_family(owner)
+            .map_err(Error::unlocated)?
+        else {
             continue;
         };
         let source = body.origin.root_site();
