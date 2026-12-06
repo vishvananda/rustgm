@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-coroutine-field-captures/main.rs",
+  "source_sha256": "e545f17c3c0d2bb848088732975729f1e63c826cd5f26dcf3daf99878f6cba13",
+  "rustc_bootstrap": true,
+  "stdout": "coroutine yielded 14 and 18, returned 817, sibling remained 44\n"
+}
