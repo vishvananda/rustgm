@@ -14,6 +14,7 @@ pub enum Operation {
     Avx2Gather(Gather),
     AvxUnalignedLoad,
     FloatingCompare(FloatingLanes),
+    ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
         lanes: FloatingLanes,
         truncate: bool,
@@ -92,6 +93,39 @@ pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScalarConversion {
+    ToInteger {
+        doubles: bool,
+        truncate: bool,
+        wide: bool,
+    },
+    NarrowDouble,
+}
+
+impl ScalarConversion {
+    fn named(name: &str) -> Option<Self> {
+        if name == "x86.sse2.cvtsd2ss" {
+            return Some(Self::NarrowDouble);
+        }
+        let (name, wide) = name
+            .strip_suffix("64")
+            .map_or((name, false), |stem| (stem, true));
+        let (doubles, truncate) = match name {
+            "x86.sse.cvtss2si" => (false, false),
+            "x86.sse.cvttss2si" => (false, true),
+            "x86.sse2.cvtsd2si" => (true, false),
+            "x86.sse2.cvttsd2si" => (true, true),
+            _ => return None,
+        };
+        Some(Self::ToInteger {
+            doubles,
+            truncate,
+            wide,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -487,6 +521,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
                     .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
             })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| ScalarConversion::named(name).map(Operation::ScalarConversion))
             .or_else(|| {
                 FloatingLanes::to_packed_integer(name)
                     .map(|(lanes, truncate)| Operation::PackedFloatToInteger { lanes, truncate })

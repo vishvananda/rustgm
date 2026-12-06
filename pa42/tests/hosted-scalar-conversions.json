@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-scalar-conversions/main.rs",
+  "source_sha256": "a37212ff807e2098a0698067b96e445222142478942e5552bc8f61588e8dbf5c",
+  "stdout": "9 scalar conversions preserved MXCSR and upper lanes\n",
+  "required_cpu_features": [
+    "sse2"
+  ]
+}

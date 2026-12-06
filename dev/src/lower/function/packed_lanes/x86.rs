@@ -2,6 +2,7 @@
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
+mod mxcsr_scalar;
 mod packed_conversions;
 mod packed_integers;
 mod shifts;
@@ -12,6 +13,7 @@ mod unaligned_load;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
+        asm,
         program::Terminator,
         vocabulary::{Binary, Convert, Predicate},
     },
@@ -23,6 +25,16 @@ use crate::{
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
+
+fn mxcsr_conversion(assembly: asm::Draft<'_>) -> Result<asm::AssemblyId, &'static str> {
+    assembly.finish_memory(
+        asm::SIDE_EFFECT,
+        asm::MXCSR_CONTROL,
+        asm::MXCSR_STATUS,
+        false,
+        asm::Memory::None,
+    )
+}
 
 impl Lower<'_, '_, '_> {
     pub(in crate::lower::function) fn x86_intrinsic(
@@ -43,41 +55,10 @@ impl Lower<'_, '_, '_> {
         else {
             return Ok(None);
         };
-        let Some(Kind::FunctionItem { item, .. }) = types.kind(instance.ty()) else {
+        let Some(operation) = self.declared_x86_operation(instance, signature)? else {
             return Ok(None);
         };
-        let Some(registry) = self.context.foreign else {
-            return Ok(None);
-        };
-        let Some(function) = registry.function(DefId(item.0)) else {
-            return Ok(None);
-        };
-        let (Linkage::Import, Naming::Exact(name)) = (function.linkage, function.naming) else {
-            return Ok(None);
-        };
-        let Some(intrinsic) = registry.names().llvm(name) else {
-            return Ok(None);
-        };
-        if !matches!(
-            intrinsic.operation,
-            Operation::Avx2Gather(_)
-                | Operation::AvxUnalignedLoad
-                | Operation::FloatingCompare(_)
-                | Operation::PackedFloatToInteger { .. }
-                | Operation::FloatingApproximation { .. }
-                | Operation::FloatingExtremum { .. }
-                | Operation::FloatingImmediate { .. }
-                | Operation::MinimumWordPosition
-                | Operation::PackedTest { .. }
-                | Operation::FloatingTest { .. }
-                | Operation::PackedInteger(_)
-                | Operation::PackedShuffle(_)
-                | Operation::PackedShift(_)
-                | Operation::SlidingSad { .. }
-        ) {
-            return Ok(None);
-        }
-        if function.signature != signature || declared_result != result {
+        if declared_result != result {
             return Err("LLVM x86 call differs from its actual declaration signature");
         }
         let parameters = types
@@ -88,13 +69,16 @@ impl Lower<'_, '_, '_> {
             .arguments
             .get(arguments.start as usize..arguments.end as usize)
             .ok_or("LLVM x86 call has invalid evaluated inputs")?;
-        let value = match intrinsic.operation {
+        let value = match operation {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
             }
             Operation::AvxUnalignedLoad => self.avx_unaligned_load(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
+            }
+            Operation::ScalarConversion(conversion) => {
+                self.scalar_conversion(conversion, parameters, inputs, result)
             }
             Operation::PackedFloatToInteger { lanes, truncate } => {
                 self.packed_float_to_integer(lanes, truncate, parameters, inputs, result)
@@ -132,6 +116,52 @@ impl Lower<'_, '_, '_> {
             _ => return Ok(None),
         };
         value.map(Some)
+    }
+
+    fn declared_x86_operation(
+        &self,
+        instance: Instance,
+        signature: TypeId,
+    ) -> Result<Option<Operation>, &'static str> {
+        let Some(Kind::FunctionItem { item, .. }) = self.context.types.kind(instance.ty()) else {
+            return Ok(None);
+        };
+        let Some(registry) = self.context.foreign else {
+            return Ok(None);
+        };
+        let Some(function) = registry.function(DefId(item.0)) else {
+            return Ok(None);
+        };
+        let (Linkage::Import, Naming::Exact(name)) = (function.linkage, function.naming) else {
+            return Ok(None);
+        };
+        let Some(intrinsic) = registry.names().llvm(name) else {
+            return Ok(None);
+        };
+        if !matches!(
+            intrinsic.operation,
+            Operation::Avx2Gather(_)
+                | Operation::AvxUnalignedLoad
+                | Operation::FloatingCompare(_)
+                | Operation::ScalarConversion(_)
+                | Operation::PackedFloatToInteger { .. }
+                | Operation::FloatingApproximation { .. }
+                | Operation::FloatingExtremum { .. }
+                | Operation::FloatingImmediate { .. }
+                | Operation::MinimumWordPosition
+                | Operation::PackedTest { .. }
+                | Operation::FloatingTest { .. }
+                | Operation::PackedInteger(_)
+                | Operation::PackedShuffle(_)
+                | Operation::PackedShift(_)
+                | Operation::SlidingSad { .. }
+        ) {
+            return Ok(None);
+        }
+        if function.signature != signature {
+            return Err("LLVM x86 call differs from its actual declaration signature");
+        }
+        Ok(Some(intrinsic.operation))
     }
 
     fn matches_floating_lanes(
