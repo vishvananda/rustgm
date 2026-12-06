@@ -101,3 +101,5 @@ The [separate crate fixture](tests/spec/source-generated-transport/outcomes.json
 polls two generic future instances from a separately compiled provider
 with the pinned Rust oracle. The v14 export check reaches the authored
 future ownership boundary and verifies that the compiler emits no packet.
+The v16 client reads the separately emitted packet and polls `u32` and `u8`
+instances. A C observer checks the exact returned values at both widths.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Exercise the separate-crate async oracle and the version-fourteen export boundary."""
+"""Check separately compiled async polling and the earlier export fence."""
 import argparse
 import json
 from pathlib import Path
 
-from check_source_artifact_clients import assemble_provider
-from check_source_nominal_transport import FIXTURES, ROOT, RUSTGM
+import backend
+from check_source_artifact_clients import FOUNDATION, assemble_provider
+from check_source_nominal_transport import FIXTURES, ROOT, RUSTGM, source_prefix
 from crate_qualification import Check, sha
 
 FIXTURE = ROOT / "pa43/tests/spec/source-generated-transport"
@@ -41,6 +42,34 @@ def legacy(check, provider, expected):
         raise ValueError("version fourteen published part of a generated future artifact")
 
 
+def native(check, provider, consumer, observer, expected):
+    root = check.folder / "provider.rs"
+    roles = source_prefix(ROLES / "provider.rs", '#[lang = "async_drop"]')
+    root.write_bytes(b"#![feature(auto_traits,fundamental)]\n"
+                     + source_prefix(FOUNDATION, '#[lang="tuple_trait"]')
+                     + roles + provider.read_bytes())
+    packet = check.folder / "base.rgcrate"
+    library = check.folder / "base.lowir"
+    client = check.folder / "client.lowir"
+    identity = "base@pa43_generated"
+    common = [check.app, *RUSTGM, "--crate-type=lib", "--panic=abort"]
+    check.run("provider", [*common, "--crate-name", "base", "--crate-disambiguator", "pa43_generated",
+                           "--source-core", identity, "--source-profile", "module-generated-bodies-v16",
+                           "--metadata-output", packet, "-o", library, root], timeout=30)
+    if packet.read_bytes()[13:15] != (16).to_bytes(2, "little"):
+        raise ValueError("provider did not emit a generated-body version sixteen packet")
+    check.run("client", [*common, "--crate-name", "client", "--crate-disambiguator", "pa43_client",
+                         "--source-client", identity, "--extern", f"base={packet}", "-o", client,
+                         consumer], timeout=30)
+    native_observer = check.folder / "observer.o"
+    check.run("observer", ["cc", "-c", observer, "-o", native_observer], timeout=15)
+    program = check.folder / "observe"
+    backend.build_many([library, client], program, native_objects=[native_observer])
+    observed = check.run("poll", [program], timeout=15)
+    if observed.stdout != expected or observed.stderr:
+        raise ValueError(f"separate native client produced {observed.stdout!r}, {observed.stderr!r}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", required=True, type=Path)
@@ -49,13 +78,17 @@ def main():
     args = parser.parse_args()
     outcome = json.loads((FIXTURE / "outcomes.json").read_text())
     provider, consumer = (FIXTURE / outcome[key] for key in ("provider", "consumer"))
-    for path in (provider, consumer):
+    native_consumer, observer = (FIXTURE / outcome[key] for key in ("native_consumer", "observer"))
+    for path in (provider, consumer, native_consumer, observer):
         if sha(path) != outcome["sha256"][path.name]:
             raise ValueError(f"source-transport fixture source changed: {path}")
     oracle(Check(args.app, args.out / "rustc"), args.rustc.resolve(strict=True),
            provider, consumer, outcome["stdout"].encode())
     legacy(Check(args.app, args.out / "v14"), provider, outcome["legacy_diagnostic"])
     print("Separate-crate Rust oracle passed and v14 refused the generated body")
+    native(Check(args.app, args.out / "v16"), provider, native_consumer, observer,
+           outcome["stdout"].encode())
+    print("The fresh native v16 client polled both imported future instances")
 
 
 if __name__ == "__main__":
