@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sse3-sse42/main.rs",
+  "source_sha256": "071051ca54e2b75d34ee3fade933814e4f4d876ac3bba06d3d5dcd446d337193",
+  "required_cpu_features": [
+    "pni",
+    "sse4_2"
+  ],
+  "stdout": "SSE3 unaligned load and four CRC32C widths passed\n"
+}
