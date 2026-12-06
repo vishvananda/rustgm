@@ -35,6 +35,7 @@ fn declaration(owner: Owner) -> Option<DefId> {
         Owner::AsyncBody { .. }
         | Owner::AsyncApplication { .. }
         | Owner::FutureEntry { .. }
+        | Owner::GeneratorBody { .. }
         | Owner::AnonymousConstant
         | Owner::AnonymousInstance(_)
         | Owner::InitializerInstance { .. }
@@ -167,6 +168,9 @@ impl Machine<'_> {
             }
             Rvalue::Await { .. } => {
                 return Err("await suspension requires generated poll lowering".into());
+            }
+            Rvalue::Yield { .. } | Rvalue::Generator { .. } => {
+                return Err("generator operations require generated resumption lowering".into());
             }
             Rvalue::Borrow { .. }
             | Rvalue::Reborrow { .. }
