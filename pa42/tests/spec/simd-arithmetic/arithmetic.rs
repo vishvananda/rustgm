@@ -126,7 +126,21 @@ impl Clone for u64 {
 }
 impl Copy for u64 {}
 
+#[repr(simd)]
+struct SmallWords([i16; 4]);
+
+#[repr(simd)]
+struct UnsignedWords([u32; 4]);
+
 // Original core::intrinsics::simd declarations.
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cast<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_as<T, U>(x: T) -> U;
+
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_add<T>(x: T, y: T) -> T;
@@ -666,6 +680,51 @@ pub extern "C" fn rg_const_fold_float() -> f32 { REDUCED_FLOAT }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_fold_double() -> f64 { REDUCED_DOUBLE }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_narrow_and_sign_extend(value: Words) -> Words {
+    unsafe { simd_cast(simd_cast::<Words, SmallWords>(value)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_integers_to_float(value: Words) -> __m128 {
+    unsafe { simd_cast(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_to_integers(value: __m128) -> Words {
+    unsafe { simd_cast(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_to_unsigned_bits(value: __m128) -> Words {
+    unsafe { simd_cast(simd_cast::<__m128, UnsignedWords>(value)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_float_cast(value: __m128) -> Words {
+    unsafe { simd_as(value) }
+}
+
+const UNSIGNED_FLOAT_CAST: Words = unsafe {
+    simd_cast(simd_cast::<__m128, UnsignedWords>(__m128([
+        transmute::<u32, f32>(0xbf00_0000), 5.75, 4294967040.0, 0.0,
+    ])))
+};
+const SATURATING_FLOAT_CAST: Words = unsafe {
+    simd_as(__m128([
+        transmute::<u32, f32>(0x7fc0_1234),
+        transmute::<u32, f32>(0x7f80_0000),
+        transmute::<u32, f32>(0xff80_0000),
+        3.75,
+    ]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_unsigned_cast() -> Words { UNSIGNED_FLOAT_CAST }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_cast() -> Words { SATURATING_FLOAT_CAST }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

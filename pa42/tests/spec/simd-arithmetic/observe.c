@@ -63,6 +63,13 @@ extern double rg_fold_double_product(Doubles, double);
 extern Words rg_const_fold_bits(void);
 extern float rg_const_fold_float(void);
 extern double rg_const_fold_double(void);
+extern Words rg_narrow_and_sign_extend(Words);
+extern Floats rg_integers_to_float(Words);
+extern Words rg_float_to_integers(Floats);
+extern Words rg_float_to_unsigned_bits(Floats);
+extern Words rg_saturating_float_cast(Floats);
+extern Words rg_const_unsigned_cast(void);
+extern Words rg_const_saturating_cast(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -249,6 +256,16 @@ static void reduced_lanes(void) {
     printf("%.2f %.2f\n", (double)rg_const_fold_float(), rg_const_fold_double());
 }
 
+static void converted_lanes(void) {
+    words(rg_narrow_and_sign_extend((Words){-32768, 65537, 32767, 65535}));
+    floats(rg_integers_to_float((Words){-1, 0, 123456, -123}));
+    words(rg_float_to_integers((Floats){5.75f, -6.75f, 2147483520.0f, -2147483648.0f}));
+    words(rg_float_to_unsigned_bits((Floats){-0.5f, 5.75f, 4294967040.0f, 0.0f}));
+    words(rg_saturating_float_cast((Floats){__builtin_nanf(""), __builtin_inff(), -__builtin_inff(), 3.75f}));
+    words(rg_const_unsigned_cast());
+    words(rg_const_saturating_cast());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -273,6 +290,7 @@ void rg_observe_arithmetic(void) {
     double_bits(rg_const_negate_doubles());
     floating_unary_lanes();
     reduced_lanes();
+    converted_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

@@ -107,6 +107,9 @@ impl Machine<'_, '_> {
             };
             return self.const_simd_mask(selected, Self::value(frame, input)?);
         }
+        if let SimdOperation::Cast { saturating } = operation {
+            return self.const_simd_conversion(frame, selected, inputs, saturating);
+        }
         if let SimdOperation::ReduceLanes(operation) = operation {
             return self.const_simd_fold(frame, selected, operation, inputs);
         }
@@ -334,6 +337,39 @@ impl Machine<'_, '_> {
             lanes.push(value);
         }
         self.evaluator.fields(&lanes, None)
+    }
+
+    fn const_simd_conversion(
+        &mut self,
+        frame: &Frame,
+        selected: &SimdSelection,
+        inputs: &[ValueId],
+        saturating: bool,
+    ) -> Result<Constant, Failure> {
+        let conversion = selected.conversion_lanes(self.evaluator.facts())?;
+        let [input] = *inputs else {
+            return Err("source SIMD cast lost its input".into());
+        };
+        let vector = self.evaluator.field(Self::value(frame, input)?, 0)?;
+        let source = TypeId::primitive(conversion.source);
+        let target = TypeId::primitive(conversion.target);
+        let capacity = usize::try_from(conversion.count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let mut converted = Vec::with_capacity(capacity);
+        for lane in 0..conversion.count {
+            let value = self.evaluator.field(vector, lane)?;
+            let value =
+                if !saturating && conversion.kind == crate::sema::model::Cast::FloatToInteger {
+                    self.evaluator
+                        .unchecked_float_to_integer(source, target, value)?
+                } else {
+                    self.evaluator
+                        .cast(conversion.kind, source, target, value)?
+                };
+            converted.push(value);
+        }
+        let array = self.evaluator.fields(&converted, None)?;
+        self.evaluator.fields(&[array], None)
     }
 
     fn const_simd_fold(

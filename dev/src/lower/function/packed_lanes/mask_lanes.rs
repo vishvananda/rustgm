@@ -181,7 +181,11 @@ impl Lower<'_, '_, '_> {
             .ok_or("source SIMD result has no scalar lane storage")
     }
 
-    fn require_lane_storage(&mut self, ty: TypeId, payload: u64) -> Result<(), &'static str> {
+    pub(super) fn require_lane_storage(
+        &mut self,
+        ty: TypeId,
+        payload: u64,
+    ) -> Result<(), &'static str> {
         if self.context.layout(ty)?.size < payload {
             return Err("source SIMD lanes exceed their native storage");
         }

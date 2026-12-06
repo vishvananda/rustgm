@@ -788,6 +788,26 @@ impl<'a> Evaluator<'a> {
         };
         arithmetic::cast(kind, source, self.primitive(target)?, value).map(Constant::scalar)
     }
+    pub(crate) fn unchecked_float_to_integer(
+        &self,
+        source: TypeId,
+        target: TypeId,
+        value: Constant,
+    ) -> Result<Constant, Failure> {
+        let Scalar::Float(bits) = value.as_scalar()? else {
+            return Err(Failure::Invalid(
+                "unchecked float-to-integer cast requires a float",
+            ));
+        };
+        super::interchange_casts::integer_from_float(
+            self.primitive(source)?,
+            self.primitive(target)?,
+            bits,
+            false,
+        )
+        .map(|bits| Constant::scalar(Scalar::Integer(bits)))
+    }
+
     fn primitive(&self, ty: TypeId) -> Result<Primitive, Failure> {
         match self.facts().types.kind(ty) {
             Some(Type::Primitive(p)) => Ok(p),

@@ -5,7 +5,7 @@
 use super::Catalog;
 use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId},
-    sema::model::Declarations,
+    sema::model::{Cast, Declarations},
     support::bindings::SourceIntrinsic,
     types::{
         Kind, Primitive, TypeId, aggregate::SimdShape, callable::Convention, instance::Instance,
@@ -78,6 +78,7 @@ pub(crate) enum SimdOperation {
     Mul,
     Neg,
     Abs,
+    Cast { saturating: bool },
     Eq,
     Ne,
     Lt,
@@ -108,6 +109,8 @@ impl SimdOperation {
             "simd_mul" => Self::Mul,
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
+            "simd_as" => Self::Cast { saturating: true },
+            "simd_cast" => Self::Cast { saturating: false },
             "simd_eq" => Self::Eq,
             "simd_ne" => Self::Ne,
             "simd_lt" => Self::Lt,
@@ -140,7 +143,12 @@ impl SimdOperation {
     const fn arity(self) -> usize {
         match self {
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
-            Self::Bitmask | Self::Neg | Self::Abs | Self::Reduce { .. } | Self::Splat => 1,
+            Self::Bitmask
+            | Self::Neg
+            | Self::Abs
+            | Self::Cast { .. }
+            | Self::Reduce { .. }
+            | Self::Splat => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -206,6 +214,7 @@ impl SimdOperation {
             self,
             Self::Neg
                 | Self::Abs
+                | Self::Cast { .. }
                 | Self::Splat
                 | Self::Bitmask
                 | Self::Select
@@ -572,5 +581,61 @@ impl Catalog {
             return Err("imported SIMD intrinsic changed its canonical declaration");
         }
         Ok(Some(operation))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LaneConversion {
+    pub(crate) source: Primitive,
+    pub(crate) target: Primitive,
+    pub(crate) kind: Cast,
+    pub(crate) count: u64,
+}
+
+impl SimdSelection {
+    pub(crate) fn conversion_lanes(
+        &self,
+        facts: &Declarations,
+    ) -> Result<LaneConversion, &'static str> {
+        let shape = |ty| facts.aggregates.simd_shape(&facts.types, ty);
+        let (
+            SimdShape::Ready {
+                lane: source,
+                count,
+            },
+            SimdShape::Ready {
+                lane: target,
+                count: result_count,
+            },
+        ) = (shape(self.inputs[0])?, shape(self.output)?)
+        else {
+            return Err(SIMD_VECTOR_REQUIRED);
+        };
+        if count != result_count {
+            return Err(SIMD_RETURN_LENGTH);
+        }
+        let source = numeric_primitive(facts, source)?;
+        let target = numeric_primitive(facts, target)?;
+        let kind = crate::sema::scalar::cast(source, target)
+            .ok_or("SIMD lanes have no numeric conversion")?;
+        Ok(LaneConversion {
+            source,
+            target,
+            kind,
+            count,
+        })
+    }
+}
+
+fn numeric_primitive(facts: &Declarations, lane: TypeId) -> Result<Primitive, &'static str> {
+    match facts.types.kind(lane) {
+        Some(Kind::Primitive(primitive))
+            if primitive.integer().is_some() || primitive.is_float() =>
+        {
+            Ok(primitive)
+        }
+        _ => Err(
+            "invalid monomorphization of a SIMD cast: expected integer or floating-point elements",
+        ),
     }
 }

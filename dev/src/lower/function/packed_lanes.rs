@@ -9,10 +9,10 @@ use crate::{
     },
     sema::{
         compiler_items::{
-            BitmaskCarrier, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR,
-            SimdOperation, SimdSelection, bitmask_carrier,
+            BitmaskCarrier, LaneConversion, SHUFFLE_BOUND, SHUFFLE_CONSTANT,
+            SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation, SimdSelection, bitmask_carrier,
         },
-        model::Scalar,
+        model::{Cast, Scalar},
         values::View,
     },
     types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance},
@@ -32,6 +32,7 @@ enum Plan {
     Mask(Mask),
     Scalar(ScalarLanes),
     Comparison(ScalarLanes, Predicate),
+    Conversion(LaneConversion),
     Select(ScalarLanes),
     PackedSelect(ScalarLanes, BitmaskCarrier),
     /// One SSE2 sequence over the whole `v128`.
@@ -65,6 +66,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::Cast { .. } => {
+            "SIMD cast lowering covers up to 128 integer, f32 or f64 lanes"
+        }
         SimdOperation::Eq
         | SimdOperation::Ne
         | SimdOperation::Lt
@@ -209,6 +213,17 @@ impl Lower<'_, '_, '_> {
                 }
                 ScalarLanes::plan(count, bits, bits)
             }
+            SimdOperation::Cast { .. } => {
+                let conversion = selected.conversion_lanes(self.context.ledger)?;
+                if conversion.count > 128
+                    || [conversion.source, conversion.target]
+                        .iter()
+                        .any(|p| matches!(p, Primitive::F16 | Primitive::F128))
+                {
+                    return Err(Refusal::Fenced);
+                }
+                Ok(Plan::Conversion(conversion))
+            }
             SimdOperation::Bitmask => self.bitmask_plan(selected),
             SimdOperation::Reduce { .. } => {
                 let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
@@ -324,6 +339,9 @@ impl Lower<'_, '_, '_> {
             }
             (operation, Plan::Scalar(lanes)) => {
                 self.scalar_lanes(operation, output, &lanes, first, second)
+            }
+            (SimdOperation::Cast { saturating }, Plan::Conversion(conversion)) => {
+                self.convert_lanes(output, conversion, first, saturating)
             }
             (_, Plan::Comparison(lanes, predicate)) => {
                 self.scalar_lane_pairs(Pair::Compare(predicate), output, &lanes, [first, second])
@@ -555,5 +573,60 @@ impl Lower<'_, '_, '_> {
             indices.push(u32::try_from(bits).map_err(|_| SHUFFLE_BOUND)?);
         }
         Ok(indices)
+    }
+}
+
+impl Lower<'_, '_, '_> {
+    fn convert_lanes(
+        &mut self,
+        output: TypeId,
+        conversion: LaneConversion,
+        input: ir::ValueId,
+        saturating: bool,
+    ) -> Result<Selected, &'static str> {
+        let input_type = self.input_type(input)?;
+        let source_type = TypeId::primitive(conversion.source);
+        let target_type = TypeId::primitive(conversion.target);
+        let source_native = self.context.representation(source_type)?.result();
+        let target_native = self.context.representation(target_type)?.result();
+        let source_bytes = u64::from(source_native.bits() / 8);
+        let target_bytes = u64::from(target_native.bits() / 8);
+        self.require_lane_storage(input_type, conversion.count * source_bytes)?;
+        self.require_lane_storage(output, conversion.count * target_bytes)?;
+        let source = self.vector_address(input)?;
+        let destination = self
+            .allocate(output)?
+            .ok_or("SIMD cast has no result storage")?;
+        for lane in 0..conversion.count {
+            let from = self.offset(source, lane * source_bytes)?;
+            let to = self.offset(destination, lane * target_bytes)?;
+            let value = self.builder.load(source_native, from.operand)?;
+            let value = if !saturating && conversion.kind == Cast::FloatToInteger {
+                let signed = conversion
+                    .target
+                    .integer()
+                    .is_some_and(|(signed, _)| signed);
+                self.builder.convert(
+                    if signed {
+                        Convert::Fptosi
+                    } else {
+                        Convert::Fptoui
+                    },
+                    target_native,
+                    value,
+                )?
+            } else {
+                crate::lower::casts::cast(
+                    &mut self.builder,
+                    conversion.kind,
+                    conversion.source,
+                    conversion.target,
+                    value,
+                    target_native,
+                )?
+            };
+            self.builder.store(value, to.operand)?;
+        }
+        Ok(Selected::Object(destination))
     }
 }
