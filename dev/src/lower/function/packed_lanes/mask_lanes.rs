@@ -61,11 +61,6 @@ impl ScalarLanes {
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
         let ty = numeric_lane(primitive)?;
-        Self::new(count, ty, ty).map(Plan::Scalar)
-    }
-
-    pub(super) fn unary_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
-        let ty = numeric_lane(primitive)?;
         Ok(Plan::Scalar(Self {
             count,
             ty,
@@ -77,7 +72,7 @@ impl ScalarLanes {
         if count == 16 && matches!(primitive, Primitive::I8 | Primitive::U8) {
             return Ok(Plan::Vector);
         }
-        Self::unary_plan(count, primitive)
+        Self::arithmetic_plan(count, primitive)
     }
 
     pub(super) fn bitwise_plan(
@@ -241,6 +236,12 @@ impl Lower<'_, '_, '_> {
         }
         let destination = self.scalar_result(output, lanes)?;
         let call = self.simd_float_math(operation, lanes.ty)?;
+        if lanes.count > UNROLL_LIMIT {
+            self.loop_arithmetic_lanes(lanes, sources, destination, arity, |lower, arguments| {
+                call.emit(lower, &arguments[..arity])
+            })?;
+            return Ok(Selected::Object(destination));
+        }
         for lane in 0..lanes.count {
             let offset = lane * lanes.stride();
             let first = self.offset(first, offset)?;
@@ -271,6 +272,16 @@ impl Lower<'_, '_, '_> {
             .builder
             .integer(lanes.ty, u128::from(lanes.ty.bits() - 1))?;
         let zero = self.builder.integer(lanes.ty, 0)?;
+        if lanes.count > UNROLL_LIMIT {
+            self.loop_arithmetic_lanes(
+                lanes,
+                [high, low, counts],
+                destination,
+                3,
+                |lower, arguments| lower.funnel_word(arguments, mask, zero, right),
+            )?;
+            return Ok(Selected::Object(destination));
+        }
         for lane in 0..lanes.count {
             let offset = lane * lanes.stride();
             let mut value = |address| {
@@ -285,6 +296,34 @@ impl Lower<'_, '_, '_> {
             self.builder.store(result, target.operand)?;
         }
         Ok(Selected::Object(destination))
+    }
+
+    fn loop_arithmetic_lanes(
+        &mut self,
+        lanes: &ScalarLanes,
+        sources: [Address; 3],
+        destination: Address,
+        arity: usize,
+        operation: impl FnOnce(&mut Self, [Value; 3]) -> Result<Value, &'static str>,
+    ) -> Result<(), &'static str> {
+        let first = sources[0].pointer(&mut self.builder)?;
+        let mut pointers = [first; 3];
+        for (pointer, source) in pointers[1..arity].iter_mut().zip(&sources[1..arity]) {
+            *pointer = source.pointer(&mut self.builder)?;
+        }
+        let destination = destination.pointer(&mut self.builder)?;
+        self.loop_lanes(lanes.count, |lower, index| {
+            let first = lower.builder.index(lanes.ty, first, index)?;
+            let first = lower.builder.load(lanes.ty, first.operand)?;
+            let mut inputs = [first; 3];
+            for (value, &pointer) in inputs[1..arity].iter_mut().zip(&pointers[1..arity]) {
+                let address = lower.builder.index(lanes.ty, pointer, index)?;
+                *value = lower.builder.load(lanes.ty, address.operand)?;
+            }
+            let result = operation(lower, inputs)?;
+            let target = lower.builder.index(lanes.result, destination, index)?;
+            lower.builder.store(result, target.operand)
+        })
     }
 
     fn funnel_word(

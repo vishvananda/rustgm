@@ -447,6 +447,8 @@ static void contiguous_memory_lanes(void) {
 extern void rg_long_lanes(uint32_t *, const uint32_t *, const uint32_t *);
 extern void rg_long_bits(uint32_t *, const uint32_t *, int32_t);
 extern void rg_long_select(uint32_t *, uint32_t *, uint8_t *, const uint32_t *, const uint32_t *);
+extern void rg_long_sqrt(float *, const float *);
+extern void rg_long_funnel(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -488,6 +490,29 @@ static void long_masks(void) {
     printf("%u %u %u\n", (unsigned)packed[0], (unsigned)packed[31], matches);
 }
 
+static void long_arithmetic(void) {
+    _Alignas(1024) uint32_t high[256], low[256], shift[256], words[256];
+    _Alignas(1024) float square[256], roots[256];
+    unsigned counts_match = 0, roots_match = 0;
+    for (uint32_t i = 0; i < 256; ++i) {
+        high[i] = i + 1;
+        low[i] = UINT32_C(0x80000000) | i;
+        shift[i] = i % 32;
+        square[i] = (float)(i * i);
+    }
+    rg_long_funnel(words, high, low, shift);
+    rg_long_sqrt(roots, square);
+    for (uint32_t i = 0; i < 256; ++i) {
+        const uint32_t s = shift[i];
+        const uint32_t expected = s == 0 ? high[i] : (high[i] << s) | (low[i] >> (32 - s));
+        counts_match += words[i] == expected;
+        roots_match += roots[i] == (float)i;
+    }
+    printf("%" PRIu32 " %" PRIu32 " %" PRIu32 " %u\n",
+           words[0], words[1], words[31], counts_match);
+    printf("%.0f %.0f %.0f %u\n", roots[0], roots[128], roots[255], roots_match);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -526,6 +551,7 @@ void rg_observe_arithmetic(void) {
     contiguous_memory_lanes();
     long_lanes();
     long_masks();
+    long_arithmetic();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
