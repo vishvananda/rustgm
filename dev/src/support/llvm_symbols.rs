@@ -18,6 +18,7 @@ pub enum Operation {
     Crc32(InputWidth),
     Sse2MaskedStore,
     FloatingCompare(FloatingLanes),
+    ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
         lanes: FloatingLanes,
@@ -105,6 +106,54 @@ pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScalarPredicate {
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScalarCompare {
+    pub doubles: bool,
+    pub signaling: bool,
+    pub predicate: ScalarPredicate,
+}
+
+impl ScalarCompare {
+    fn named(name: &str) -> Option<Self> {
+        let (extension, compare) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (condition, lane) = compare.split_once('.')?;
+        let doubles = match (extension, lane) {
+            ("sse", "ss") => false,
+            ("sse2", "sd") => true,
+            _ => return None,
+        };
+        let (signaling, condition) = if let Some(condition) = condition.strip_prefix("comi") {
+            (true, condition)
+        } else {
+            (false, condition.strip_prefix("ucomi")?)
+        };
+        let predicate = match condition {
+            "eq" => ScalarPredicate::Equal,
+            "neq" => ScalarPredicate::NotEqual,
+            "lt" => ScalarPredicate::Less,
+            "le" => ScalarPredicate::LessEqual,
+            "gt" => ScalarPredicate::Greater,
+            "ge" => ScalarPredicate::GreaterEqual,
+            _ => return None,
+        };
+        Some(Self {
+            doubles,
+            signaling,
+            predicate,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -540,6 +589,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
             })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
             .or_else(|| ScalarConversion::named(name).map(Operation::ScalarConversion))
+            .or_else(|| ScalarCompare::named(name).map(Operation::ScalarCompare))
             .or_else(|| {
                 FloatingLanes::to_packed_integer(name)
                     .map(|(lanes, truncate)| Operation::PackedFloatToInteger { lanes, truncate })

@@ -48,6 +48,11 @@ exercises eight original SSE, SSE2, and AVX comparisons. It checks ordered
 and unordered predicates, including AVX predicates above seven, and checks
 that scalar compares preserve the original upper lanes and their exact bits.
 
+The [hosted scalar status fixture](tests/hosted-scalar-status.json) checks
+all 24 original SSE and SSE2 COMI and UCOMI declarations. It observes
+ordered and unordered predicates, equality of signed zeros, ignored
+upper lanes, and the invalid-operation flag for quiet and signaling NaNs.
+
 The [hosted floating extrema fixture](tests/hosted-float-extrema.json) runs
 12 original SSE, SSE2, and AVX minima and maxima. It checks second-operand
 selection for NaNs and equal signed zero, plus exact upper-lane preservation

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-scalar-status/main.rs",
+  "source_sha256": "bc10fbcbc457d9a5eda3be6fe56841208064af8a4dfede922be7b5001a1ad7d7",
+  "required_cpu_features": [
+    "sse2"
+  ],
+  "stdout": "24 scalar comparisons preserved predicates and MXCSR\n"
+}

@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod comi;
 mod crc32;
 mod extrema;
 mod floating_tests;
@@ -82,6 +83,9 @@ impl Lower<'_, '_, '_> {
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
+            Operation::ScalarCompare(compare) => {
+                self.scalar_status_compare(compare, parameters, inputs, result)
+            }
             Operation::ScalarConversion(conversion) => {
                 self.scalar_conversion(conversion, parameters, inputs, result)
             }
@@ -150,6 +154,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Crc32(_)
                 | Operation::Sse2MaskedStore
                 | Operation::FloatingCompare(_)
+                | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
                 | Operation::FloatingApproximation { .. }
