@@ -13,8 +13,29 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
+    PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackedShuffle {
+    Bytes128,
+    Bytes256,
+    Integers256,
+    Floats256,
+}
+
+impl PackedShuffle {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "x86.ssse3.pshuf.b.128" => Self::Bytes128,
+            "x86.avx2.pshuf.b" => Self::Bytes256,
+            "x86.avx2.permd" => Self::Integers256,
+            "x86.avx2.permps" => Self::Floats256,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +147,12 @@ impl Intrinsic {
         {
             return Some(Self {
                 operation: Operation::Avx2Gather(gather),
+                bits: 0,
+            });
+        }
+        if let Some(shuffle) = PackedShuffle::named(name) {
+            return Some(Self {
+                operation: Operation::PackedShuffle(shuffle),
                 bits: 0,
             });
         }

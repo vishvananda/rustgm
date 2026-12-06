@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-packed-shuffles/main.rs",
+  "source_sha256": "8615097c81446a92dfe5ed3434235b0ba4165977348d77f885ab519f90fa1da6",
+  "stdout": "4 packed shuffles\n",
+  "required_cpu_features": ["ssse3", "avx2"]
+}
