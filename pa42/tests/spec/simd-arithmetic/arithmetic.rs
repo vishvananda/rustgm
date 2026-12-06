@@ -141,6 +141,10 @@ pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
+pub const unsafe fn simd_neg<T>(x: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
 pub const unsafe fn simd_eq<T, U>(x: T, y: T) -> U;
 
 #[rustc_intrinsic]
@@ -539,6 +543,28 @@ pub unsafe extern "C" fn rg_pack_constant_mask(out: *mut [u8; 2]) -> u32 {
     unsafe { *out = ARRAY_PACKED_MASK };
     WIDE_PACKED_MASK
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_negate_words(value: Words) -> Words {
+    unsafe { simd_neg(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_negate_floats(value: __m128) -> __m128 {
+    unsafe { simd_neg(value) }
+}
+
+const NEGATED_WORDS: Words = unsafe {
+    simd_neg(Words([0x8000_0000_u32 as i32, 5, 0xffff_fffc_u32 as i32, 0]))
+};
+
+const NEGATED_DOUBLES: Doubles = unsafe { simd_neg(Doubles([0.0, 1.5])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_negate_words() -> Words { NEGATED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_negate_doubles() -> Doubles { NEGATED_DOUBLES }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

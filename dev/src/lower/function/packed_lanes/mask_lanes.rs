@@ -109,6 +109,7 @@ impl Lower<'_, '_, '_> {
         second: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
+            SimdOperation::Neg => return self.negate_lanes(output, lanes, first),
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
             SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
             SimdOperation::And => Binary::And,
@@ -120,6 +121,25 @@ impl Lower<'_, '_, '_> {
             _ => return Err("source SIMD operation has no scalar lane lowering"),
         };
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
+    }
+
+    fn negate_lanes(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        input: ir::ValueId,
+    ) -> Result<Selected, &'static str> {
+        let source = self.scalar_vector(input, lanes)?;
+        let destination = self.scalar_result(output, lanes)?;
+        for index in 0..lanes.count {
+            let offset = index * lanes.stride();
+            let source_lane = self.offset(source, offset)?;
+            let target_lane = self.offset(destination, offset)?;
+            let input = self.builder.load(lanes.ty, source_lane.operand)?;
+            let negated = self.builder.unary(Unary::Neg, input)?;
+            self.builder.store(negated, target_lane.operand)?;
+        }
+        Ok(Selected::Object(destination))
     }
 
     fn scalar_vector(

@@ -174,7 +174,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `_mm_xor_ps` preserves lane bit patterns. Integer bitwise operations and
   the `any` and `all` mask reductions also run in constant evaluation. Mask
   packing produces the same ten lane bits in a native integer, a widened
-  constant integer, and a constant byte array. The PA30
+  constant integer, and a constant byte array. Signed SIMD negation wraps
+  at the lane width. Float negation preserves every bit except the sign.
+  Both operations run in native code and constant evaluation. The PA30
   `ffi-closure` draft checks `repr(C)` union classification in both call
   directions. The SIMD observer
   checks a 128-bit vector union with an integer member overlapping its first

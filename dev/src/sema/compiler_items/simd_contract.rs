@@ -73,6 +73,7 @@ pub(crate) enum SimdOperation {
     Add,
     Sub,
     Mul,
+    Neg,
     Eq,
     Ne,
     Lt,
@@ -100,6 +101,7 @@ impl SimdOperation {
             "simd_add" => Self::Add,
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
+            "simd_neg" => Self::Neg,
             "simd_eq" => Self::Eq,
             "simd_ne" => Self::Ne,
             "simd_lt" => Self::Lt,
@@ -126,7 +128,7 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
-            Self::Bitmask | Self::Reduce { .. } | Self::Splat => 1,
+            Self::Bitmask | Self::Neg | Self::Reduce { .. } | Self::Splat => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -190,7 +192,8 @@ impl SimdOperation {
     pub(crate) const fn const_executable(self) -> bool {
         matches!(
             self,
-            Self::Splat
+            Self::Neg
+                | Self::Splat
                 | Self::Bitmask
                 | Self::Select
                 | Self::SelectBitmask
@@ -344,7 +347,7 @@ impl SimdSelection {
         &self,
         facts: &Declarations,
     ) -> Result<(TypeId, Primitive, u64), &'static str> {
-        if self.inputs() != [self.output, self.output] {
+        if self.inputs().iter().any(|&input| input != self.output) {
             return Err(
                 "source SIMD arithmetic requires one vector type for both operands and the result",
             );
@@ -355,6 +358,15 @@ impl SimdSelection {
             return Err("invalid monomorphization of SIMD arithmetic: expected a SIMD vector type");
         };
         match facts.types.kind(lane) {
+            Some(Kind::Primitive(primitive))
+                if self.operation == SimdOperation::Neg
+                    && !primitive.is_float()
+                    && primitive.integer().is_none_or(|(signed, _)| !signed) =>
+            {
+                Err(
+                    "invalid monomorphization of simd_neg: expected signed integer or floating-point elements",
+                )
+            }
             Some(Kind::Primitive(primitive))
                 if primitive.integer().is_some() || primitive.is_float() =>
             {

@@ -11,6 +11,7 @@ use crate::{
         model::Scalar,
         values::Overflow,
     },
+    syntax::ast::Unary,
     types::{TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
@@ -109,6 +110,10 @@ impl Machine<'_, '_> {
         let lanes = match (inputs, selected.inputs()) {
             (&[first, second, third], _) => {
                 self.const_simd_ternary(body, frame, selected, [first, second, third])?
+            }
+            (&[input], _) if operation == SimdOperation::Neg => {
+                let (lane, _, count) = selected.arithmetic_lanes(facts)?;
+                self.const_simd_negate(lane, count, Self::value(frame, input)?)?
             }
             (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
@@ -299,6 +304,29 @@ impl Machine<'_, '_> {
         }
         self.charge(usize::try_from(count).map_err(|_| "simd_splat lane count overflow")?)?;
         self.evaluator.repeat(value, count)
+    }
+
+    fn const_simd_negate(
+        &mut self,
+        lane: TypeId,
+        count: u64,
+        input: Constant,
+    ) -> Result<Constant, Failure> {
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let source = self.evaluator.field(input, 0)?;
+        let mut lanes = Vec::with_capacity(capacity);
+        for index in 0..count {
+            let value = self.evaluator.field(source, index)?;
+            lanes.push(self.evaluator.unary(
+                Unary::Negate,
+                lane,
+                value,
+                false,
+                Overflow::Wrapping,
+            )?);
+        }
+        self.evaluator.fields(&lanes, None)
     }
 
     fn const_simd_pairs(

@@ -48,7 +48,9 @@ observer also reads a constant integer XOR and checks `simd_reduce_any` and
 reductions in constants.
 The same ten-lane mask packs to a native `u16`, a constant `u32`, and a
 constant byte array. The C observer checks lane order and zero padding in
-all three results.
+all three results. SIMD negation covers signed wraparound, signed zero,
+infinity, subnormals and NaN sign and payload. Constant calls check the
+signed minimum and exact double-precision result bits.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

@@ -45,6 +45,10 @@ extern Words rg_const_select_packed(void);
 extern Words rg_const_select_packed_array(void);
 extern Floats rg_xor_floats(Floats, Floats);
 extern Words rg_const_xor(void);
+extern Words rg_negate_words(Words);
+extern Words rg_const_negate_words(void);
+extern Floats rg_negate_floats(Floats);
+extern Doubles rg_const_negate_doubles(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -188,6 +192,19 @@ static void bitwise_lanes(void) {
            (unsigned)packed[0], (unsigned)packed[1]);
 }
 
+static void negated_lanes(void) {
+    words(rg_negate_words((Words){INT32_MIN, 5, -4, 0}));
+    words(rg_const_negate_words());
+    const uint32_t input[4] = {0x7fc0abcd, 0x80000000, 1, 0xff800000};
+    Floats floats_in;
+    memcpy(&floats_in, input, sizeof floats_in);
+    float_bits(rg_negate_floats(floats_in));
+    const Doubles doubles = rg_const_negate_doubles();
+    uint64_t bits[2];
+    memcpy(bits, &doubles, sizeof bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", bits[0], bits[1]);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -208,6 +225,7 @@ void rg_observe_arithmetic(void) {
     indexed_lanes();
     selected_lanes();
     bitwise_lanes();
+    negated_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
