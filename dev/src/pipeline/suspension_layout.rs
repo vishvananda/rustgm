@@ -19,7 +19,11 @@ pub(super) fn seal(
     awaits: &[Await],
 ) -> Result<(), &'static str> {
     if awaits.is_empty() {
-        facts.types.seal_capture_frame(identity, arena)?;
+        if needs_checked_capture_frame(facts, template, future, regions)? {
+            facts.types.seal_suspension_frame(future, arena, &[], 0)?;
+        } else {
+            facts.types.seal_capture_frame(identity, arena)?;
+        }
     } else {
         let Some(fields) = suspending_fields(facts, template, future, regions, awaits)? else {
             return Ok(());
@@ -29,6 +33,30 @@ pub(super) fn seal(
             .seal_suspension_frame(future, arena, &fields, awaits.len())?;
     }
     facts.wake_opaque_applications(identity)
+}
+
+fn needs_checked_capture_frame(
+    facts: &Declarations,
+    template: &Template,
+    future: TypeId,
+    regions: &regions::Body,
+) -> Result<bool, &'static str> {
+    let types = &facts.types;
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = types.kind(future)
+    else {
+        return Err("capture frame requires its authored future application");
+    };
+    let application = types.future_application(identity, arguments)?;
+    let captures = types
+        .list(application.captures)
+        .ok_or("capture frame lost its authored captures")?;
+    if !types.requires_checked_capture_layout(captures) {
+        return Ok(false);
+    }
+    cleanup_free(facts, template, regions)
 }
 
 fn suspending_fields(

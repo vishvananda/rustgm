@@ -172,13 +172,17 @@ impl Store {
             },
             &|steps, bytes| budget.charge(steps, bytes),
         )?;
+        let captures = self
+            .list(parameters)
+            .ok_or("future shape lost its actual constructor parameters")?;
+        let pending = authored_await || self.requires_checked_capture_layout(captures);
         let shape = Shape {
             application,
             signature,
             body_signature,
             output,
             authored_await,
-            frame: if authored_await {
+            frame: if pending {
                 Frame::Pending
             } else {
                 Frame::Captures
@@ -322,6 +326,20 @@ impl Store {
             return None;
         }
         self.pending_child_frame(future)
+    }
+
+    pub(crate) fn requires_checked_capture_layout(&self, captures: &[TypeId]) -> bool {
+        captures.iter().any(|&ty| {
+            matches!(
+                self.kind(ty),
+                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. })
+            )
+        }) && captures.iter().all(|&ty| {
+            self.is_sized(ty) == Some(true)
+                && self.contains_projections(ty) == Some(false)
+                && self.contains_parameters(ty) == Some(false)
+                && self.contains_regions(ty) == Some(false)
+        })
     }
 
     pub(crate) fn pending_child_frame(&self, future: TypeId) -> Option<OpaqueId> {
