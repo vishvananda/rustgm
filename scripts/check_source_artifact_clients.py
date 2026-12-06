@@ -17,7 +17,7 @@ FOUNDATION = "pa31/tests/spec/source-enum-role-transport/provider.rs"
 ASSEMBLY_CASES = (
     "source-integer-assembly", "source-fixed-registers", "source-memory-assembly",
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
-    "source-unwinding-assembly",
+    "source-unwinding-assembly", "source-protected-assembly",
 )
 
 
@@ -200,7 +200,13 @@ def main():
     observer = check.folder / "observer.o"
     check.run("observer", [linker, "-c", observer_source, "-o", observer], timeout=15)
     expected = contract["stdout"].encode()
-    pinned(check, args.rustc, source, client, observer, expected, panic=panic, linker=linker)
+    oracle_source = source
+    if std_prefix := contract.get("pinned_std_prefix"):
+        oracle_source = check.folder / "pinned-provider.rs"
+        oracle_source.write_bytes((fixture / std_prefix).read_bytes()
+                                  + (fixture / "provider.rs").read_bytes())
+    pinned(check, args.rustc, oracle_source, client, observer, expected, panic=panic, linker=linker,
+           link_std=std_prefix is not None)
     common = [check.app, *RUSTGM, "--crate-type=lib", f"--panic={panic}"]
     exporter = [*common, "--crate-name", "base", "--crate-disambiguator", disambiguator,
                 "--source-core", identity]

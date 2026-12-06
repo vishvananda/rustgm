@@ -162,8 +162,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   A v14 artifact carries the normal and cleanup edges of generic assembly.
   A separate C++ observer catches the original exception from a fresh Rust
   client, checks the memory effect and verifies that only normal return
-  writes the output. Transport for scope cleanup that can itself unwind
-  remains open.
+  writes the output. The guarded variant preserves lexical cleanup and
+  interrupted-result storage. The observer checks that the Rust destructor
+  runs once on each path.
 - `target-closure` is partial. The draft manifest checks original stdarch
   packed float add, subtract, multiply and shuffle bodies, wrapping integer
   arithmetic, constant evaluation and a 256-bit result passed by address.

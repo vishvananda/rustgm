@@ -24,7 +24,7 @@ pub(super) fn emit(
         stage.reserve(4 * size_of::<g::Exit>())?;
         raw.exits.push(g::Exit {
             location: lexical::location(exit.location),
-            end: lexical::end(exit.end)?,
+            end: lexical::end(exit.end, stage.declaration_policies())?,
         });
     }
     for temp in &body.temporaries {

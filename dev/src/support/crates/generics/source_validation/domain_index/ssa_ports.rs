@@ -187,6 +187,7 @@ fn block(
         g::Terminator::Jump(_)
         | g::Terminator::FalseEdge { .. }
         | g::Terminator::Unwind { .. }
+        | g::Terminator::UnwindCleanup { .. }
         | g::Terminator::Resume
         | g::Terminator::Unreachable
         | g::Terminator::Panic => Ok(()),
@@ -713,7 +714,9 @@ fn execute(original: &s::Original, state: &mut [u8], work: &mut Work) -> Result<
             }
         }
         match current.terminator {
-            g::Terminator::Jump(next) | g::Terminator::Unwind { normal: next, .. } => {
+            g::Terminator::Jump(next)
+            | g::Terminator::Unwind { normal: next, .. }
+            | g::Terminator::UnwindCleanup { normal: next, .. } => {
                 // The exceptional successor is a validated empty Resume block.
                 block = next as usize;
             }

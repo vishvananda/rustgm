@@ -207,6 +207,12 @@ pub enum Terminator {
         normal: u32,
         cleanup: u32,
     },
+    /// A lexical scope exit can itself unwind while destroying owned storage.
+    UnwindCleanup {
+        normal: u32,
+        cleanup: u32,
+        before: u32,
+    },
     /// Resume the exception after the checked edge's scope exits.
     Resume,
 }
@@ -218,7 +224,10 @@ impl Terminator {
             Self::Jump(target) => [Some(target), None],
             Self::Branch { yes, no, .. } => [Some(yes), Some(no)],
             Self::FalseEdge { real, imaginary } => [Some(real), Some(imaginary)],
-            Self::Unwind { normal, cleanup } => [Some(normal), Some(cleanup)],
+            Self::Unwind { normal, cleanup }
+            | Self::UnwindCleanup {
+                normal, cleanup, ..
+            } => [Some(normal), Some(cleanup)],
             Self::Return(_) | Self::Unreachable | Self::Panic | Self::Resume => [None, None],
         }
     }
@@ -233,7 +242,10 @@ impl Terminator {
     }
     #[must_use]
     pub const fn exceptional(self) -> bool {
-        matches!(self, Self::Unwind { .. } | Self::Resume)
+        matches!(
+            self,
+            Self::Unwind { .. } | Self::UnwindCleanup { .. } | Self::Resume
+        )
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,6 +295,8 @@ pub struct Temporary {
 pub enum End {
     Scopes { inner: u32, outer: Option<u32> },
     Temporaries(Range),
+    InterruptedLocal(u32),
+    InterruptedTemporary(u32),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Exit {

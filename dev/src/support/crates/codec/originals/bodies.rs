@@ -59,6 +59,9 @@ pub(super) fn encode(
                 out.u8(1)?;
                 range(out, values)?;
             }
+            g::End::InterruptedLocal(_) | g::End::InterruptedTemporary(_) => {
+                return Err("legacy generic rows cannot encode exceptional storage exits");
+            }
         }
     }
     out.u32(body.temporaries.len())?;
@@ -104,9 +107,9 @@ fn terminator_write(out: &mut Writer, terminator: g::Terminator) -> Result<(), &
         g::Terminator::Branch { .. } | g::Terminator::Panic | g::Terminator::FalseEdge { .. } => {
             Err("legacy generic rows cannot encode Branch/Panic CFG exits")
         }
-        g::Terminator::Unwind { .. } | g::Terminator::Resume => {
-            Err("legacy generic rows cannot encode exceptional CFG exits")
-        }
+        g::Terminator::Unwind { .. }
+        | g::Terminator::UnwindCleanup { .. }
+        | g::Terminator::Resume => Err("legacy generic rows cannot encode exceptional CFG exits"),
     }
 }
 fn action_write(out: &mut Writer, action: g::Action) -> Result<(), &'static str> {

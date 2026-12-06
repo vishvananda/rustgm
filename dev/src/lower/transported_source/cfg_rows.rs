@@ -274,6 +274,15 @@ fn terminator(
             cleanup: cleanup.0,
         },
         ir::Terminator::Resume if exceptional => g::Terminator::Resume,
+        ir::Terminator::UnwindCleanup {
+            normal,
+            cleanup,
+            before,
+        } if exceptional => g::Terminator::UnwindCleanup {
+            normal: normal.0,
+            cleanup: cleanup.0,
+            before,
+        },
         ir::Terminator::Unwind { .. }
         | ir::Terminator::UnwindCleanup { .. }
         | ir::Terminator::Resume => {

@@ -1201,10 +1201,6 @@ fn same_action(a: Action, b: Action) -> bool {
     }
 }
 fn storage(view: &SourceOriginal<'_>, body: &Body, steps: &mut usize) -> Result<(), &'static str> {
-    use crate::{
-        body::{scopes, storage},
-        support::crates::generics as g,
-    };
     let actual = body
         .storage
         .as_ref()
@@ -1224,17 +1220,9 @@ fn storage(view: &SourceOriginal<'_>, body: &Body, steps: &mut usize) -> Result<
     }
     for (actual, record) in actual.exits.iter().zip(&record.exits) {
         *steps = steps.saturating_add(1);
-        let end = match record.end {
-            g::End::Scopes { inner, outer } => storage::End::Scopes(storage::Range {
-                inner: scopes::Id(inner),
-                outer: outer.map(scopes::Id),
-            }),
-            g::End::Temporaries(r) => storage::End::Temporaries {
-                start: r.start,
-                end: r.end,
-            },
-        };
-        if actual.location != lexical::location(record.location) || actual.end != end {
+        if actual.location != lexical::location(record.location)
+            || actual.end != lexical::end(record.end)
+        {
             return Err("source original changed a storage exit/order");
         }
     }
