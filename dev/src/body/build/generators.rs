@@ -111,11 +111,7 @@ impl Builder<'_> {
         if block.result != ty {
             return Err(self.error(node, "generator construction changed its checked result"));
         }
-        let inputs = if let Some(environment) = block.environment.as_deref() {
-            self.capture_arguments(node, &environment.field_types, Some(environment))?
-        } else {
-            self.block_capture_arguments(node, &block.inputs)?
-        };
+        let inputs = self.block_capture_arguments(node, &block.inputs)?;
         let value = self.evaluate(node, ty, Rvalue::Generator { source, inputs })?;
         self.save(node, value)
     }

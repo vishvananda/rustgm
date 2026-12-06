@@ -75,7 +75,7 @@ impl Checker<'_> {
         };
         let source = scheduler.entries[index].source;
         let mut generator = None;
-        let async_owner = match &mut scheduler.entries[index].payload {
+        let async_owner = match &scheduler.entries[index].payload {
             super::Payload::Async(block) => Some(block.owner),
             super::Payload::Generator(block) => {
                 generator = Some(self.publish_generator_block(source, block)?);

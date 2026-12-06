@@ -1,8 +1,7 @@
 //! A generator body checks its own completion and one common item type.
-mod captures;
 use super::{
     Checker, Domain, Error, NodeId, TermId, TypeId, Work,
-    closures::{universes::Interface, uses::Captures},
+    closures::universes::Interface,
     nested::{Entry, Payload},
 };
 use crate::{
@@ -26,8 +25,6 @@ pub(super) struct Metadata {
     yielded: Option<TermId>,
     item: Option<TypeId>,
     captures: Box<[BlockInput]>,
-    pending_captures: Option<Box<Captures>>,
-    environment: Option<Box<crate::sema::closures::Environment>>,
     coroutine: Option<Coroutine>,
 }
 
@@ -43,10 +40,7 @@ impl Checker<'_> {
         let owner = self.require_generator_owner(node)?;
         let source = self.key(node);
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
-        let captures = self.resumable_block_inputs(node, scope)?;
-        let select_captures = captures
-            .iter()
-            .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
+        let captures = self.scalar_block_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -76,16 +70,11 @@ impl Checker<'_> {
                     yielded: None,
                     item: None,
                     captures,
-                    pending_captures: None,
-                    environment: None,
                     coroutine: None,
                 })),
             },
         )?;
         self.facts.body_regions.activate(source);
-        if select_captures {
-            self.state.work.push(Work::CollectGeneratorCaptures);
-        }
         self.start_body(node)
     }
 
@@ -157,8 +146,6 @@ impl Checker<'_> {
                     yielded: None,
                     item: None,
                     captures: Box::default(),
-                    pending_captures: None,
-                    environment: None,
                     coroutine: Some(Coroutine {
                         source_body: body,
                         parameters,
@@ -353,12 +340,10 @@ impl Checker<'_> {
         {
             return Err(self.error(node, "generated body requires sized interface types"));
         }
-        let environment = self.seal_generator_captures(node, solved)?;
         let Some(metadata) = self.current_generator_mut() else {
             return Err(self.error(node, "generator block lost its item type owner"));
         };
         metadata.item = item;
-        metadata.environment = environment;
         if let Some(metadata) = metadata.coroutine.as_mut() {
             metadata.types = coroutine;
         }
@@ -429,7 +414,7 @@ impl Checker<'_> {
     pub(super) fn publish_generator_block(
         &mut self,
         source: NodeId,
-        metadata: &mut Metadata,
+        metadata: &Metadata,
     ) -> Result<TypeId, Error> {
         if self.state.environment_owner != Some(metadata.owner)
             || self.key(source) != self.state.body
@@ -461,16 +446,11 @@ impl Checker<'_> {
             )?;
             self.facts.types.arena_identity();
         }
-        let environment = metadata.environment.take();
-        let captures = if environment.is_some() {
-            Box::default()
-        } else {
-            std::mem::take(&mut metadata.captures)
-        };
-        let mut inputs = environment.as_ref().map_or_else(
-            || captures.iter().map(|input| input.ty).collect(),
-            |environment| environment.field_types.clone(),
-        );
+        let mut inputs = metadata
+            .captures
+            .iter()
+            .map(|input| input.ty)
+            .collect::<Vec<_>>();
         if let GeneratorProtocol::Coroutine {
             resume, parameters, ..
         } = protocol
@@ -506,8 +486,7 @@ impl Checker<'_> {
                     signature,
                     root,
                     protocol,
-                    inputs: captures,
-                    environment,
+                    inputs: metadata.captures.clone(),
                 },
             )
             .map_err(|e| self.error(source, e))?;

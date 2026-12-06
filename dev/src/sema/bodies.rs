@@ -350,7 +350,6 @@ enum Work {
     ForIterator(NodeId),
     ForPattern(NodeId, TermId),
     CollectClosure(Option<pointer_casts::QueuedCasts>),
-    CollectGeneratorCaptures,
     CollectInline,
     AssemblyLabel(NodeId),
     LeaveAssemblyLabel(safety::Context),
@@ -1049,7 +1048,6 @@ impl Checker<'_> {
                     }
                 }
                 Work::CollectClosure(casts) => self.collect_closure(casts)?,
-                Work::CollectGeneratorCaptures => self.collect_generator_captures()?,
                 Work::CollectInline => self.collect_inline()?,
                 Work::AssemblyLabel(block) => self.enter_assembly_label(block)?,
                 Work::LeaveAssemblyLabel(context) => self.state.safety = context,

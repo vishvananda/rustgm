@@ -89,7 +89,7 @@ fn fields(
         Primitive::U32
     };
     let size = points.iter().fold(
-        1_usize.saturating_add(block.capture_count()),
+        1_usize.saturating_add(block.inputs.len()),
         |count, point| count.saturating_add(point.live_after.len()),
     );
     facts.charge_caller_inputs(
@@ -104,15 +104,15 @@ fn fields(
     let mut fields = Vec::with_capacity(size);
     fields.push(TypeId::primitive(state));
     let mut recorded = HashSet::default();
-    for (index, ty) in block.capture_types().enumerate() {
+    for (index, input) in block.inputs.iter().enumerate() {
         let id = u32::try_from(index).map_err(|_| "too many generator inputs")?;
         let local = body
             .locals
             .get(index)
             .ok_or("generator lost its authored capture")?;
         if local.kind != LocalKind::Parameter(id)
-            || local.ty != ty
-            || local.definition != block.inputs.get(index).map(|input| input.binding)
+            || local.ty != input.ty
+            || local.definition != Some(input.binding)
             || facts.types.is_sized(local.ty) != Some(true)
         {
             return Err("generator frame requires its checked sized capture");

@@ -7,7 +7,7 @@ pub(super) mod expectations;
 mod interface;
 mod places;
 pub(super) mod universes;
-pub(super) mod uses;
+mod uses;
 use super::{Checker, Constructor, Domain, Error, Kind, NodeId, Scratch, TermId, TypeId, Work};
 use crate::{
     syntax::ast::List,

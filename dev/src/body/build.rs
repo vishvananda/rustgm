@@ -1083,11 +1083,7 @@ impl<'a> Builder<'a> {
         if matches!(self.body.owner, Owner::GeneratorBody { .. })
             && let Some(block) = self.facts.generator_block(self.source)
         {
-            if let Some(environment) = block.environment.as_deref() {
-                self.prepare_generator_captures(environment)?;
-            } else {
-                self.block_capture_parameters(&block.inputs)?;
-            }
+            self.block_capture_parameters(&block.inputs)?;
         }
         let Some(parameters) = parameters else {
             return Ok(());

@@ -12,12 +12,12 @@ use crate::{
         scalar,
     },
     support::call_traits::CallTrait,
-    syntax::ast::{BlockFlavor, List, Unary},
+    syntax::ast::{List, Unary},
     types::{closure::CallKind, infer},
 };
-pub(in crate::sema::bodies) use nested::children;
+pub(super) use nested::children;
 
-pub(in crate::sema::bodies) struct Captures {
+pub(super) struct Captures {
     pub plan: Plan,
     pub types: Vec<TermId>,
     pub accesses: HashMap<NodeKey, PathId>,
@@ -56,24 +56,18 @@ struct Collector<'a> {
     adjusted_accesses: HashMap<(NodeKey, AccessKind), AdjustedAccess>,
     kind: CallKind,
     moving: bool,
-    generator: Option<NodeId>,
     work: usize,
 }
 impl Checker<'_> {
-    pub(in crate::sema::bodies) fn capture_uses(
+    pub(super) fn closure_uses(
         &mut self,
         source: NodeId,
         root: NodeId,
         bindings: &[(DefId, TermId)],
         children: HashMap<NodeId, Option<&Captures>>,
     ) -> Result<Captures, Error> {
-        let (moving, generator) = match self.kind(source) {
-            Kind::Closure { moving, .. } => (moving, None),
-            Kind::Block {
-                flavor: BlockFlavor::GenMove,
-                ..
-            } => (true, Some(source)),
-            _ => return Err(self.error(source, "missing body capture owner")),
+        let Kind::Closure { moving, .. } = self.kind(source) else {
+            return Err(self.error(source, "missing closure capture owner"));
         };
         let reference_uses = receivers::reference_uses(self, source)?;
         let mut collector = Collector {
@@ -122,7 +116,6 @@ impl Checker<'_> {
             adjusted_accesses: HashMap::default(),
             kind: CallKind::Shared,
             moving,
-            generator,
             work: 0,
         };
         // The closure introducer's own edition selects its capture precision.
@@ -351,19 +344,6 @@ impl Collector<'_> {
                 flavor: crate::syntax::ast::BlockFlavor::Const,
                 ..
             } => {}
-            Kind::Block {
-                flavor:
-                    BlockFlavor::Async
-                    | BlockFlavor::AsyncMove
-                    | BlockFlavor::Gen
-                    | BlockFlavor::GenMove,
-                ..
-            } if self.generator.is_some_and(|owner| node != owner) => {
-                return Err(checker.error(
-                    node,
-                    "nested resumable captures require their separate interfaces",
-                ));
-            }
             Kind::Block {
                 statements, tail, ..
             }

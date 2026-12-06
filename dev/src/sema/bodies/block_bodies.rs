@@ -71,7 +71,7 @@ impl Checker<'_> {
             return self.complete_async_block_expression(node, owner);
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
-        let captures = self.resumable_block_inputs(node, scope)?;
+        let captures = self.scalar_block_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -145,7 +145,7 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(super) fn resumable_block_inputs(
+    pub(super) fn scalar_block_inputs(
         &mut self,
         node: NodeId,
         scope: crate::resolve::model::ScopeId,
@@ -195,30 +195,17 @@ impl Checker<'_> {
                         format!("{block} capture is outside its enclosing body"),
                     )
                 })?;
-                let ty = match self.head(node, term)? {
-                    Some(Constructor::Primitive(ty)) => TypeId::primitive(ty),
-                    _ if flavor == BlockFlavor::GenMove => self
-                        .state
-                        .infer
-                        .resolved(&mut self.facts.types, term)
-                        .map_err(|e| self.error(node, e))?,
-                    _ => {
-                        return Err(self.error(
-                            node,
-                            format!("{block} move capture requires its closed scalar type"),
-                        ));
-                    }
+                let Some(Constructor::Primitive(ty)) = self.head(node, term)? else {
+                    return Err(self.error(
+                        node,
+                        format!("{block} move capture requires its closed scalar type"),
+                    ));
                 };
-                if self.facts.types.is_sized(ty) != Some(true) {
+                if ty == crate::types::Primitive::Str {
                     return Err(self.error(
                         node,
                         format!("{block} move capture must have sized storage"),
                     ));
-                }
-                if self.facts.types.contains_regions(ty) != Some(false) {
-                    return Err(
-                        self.error(node, "generator capture requires its lifetime interface")
-                    );
                 }
                 let origin = self.report.resolution.definitions[binding.0 as usize]
                     .node
@@ -241,7 +228,7 @@ impl Checker<'_> {
                 };
                 Ok(BlockInput {
                     binding,
-                    ty,
+                    ty: TypeId::primitive(ty),
                     mutable,
                 })
             })

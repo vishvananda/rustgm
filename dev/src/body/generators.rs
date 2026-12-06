@@ -79,7 +79,7 @@ pub(crate) fn build(
     {
         return Err("generator next requires its actual checked authored body");
     }
-    let capture_count = block.capture_count();
+    let capture_count = block.inputs.len();
     let initial = match block.protocol {
         GeneratorProtocol::Coroutine { parameters, .. } if parameters.start != parameters.end => {
             Some(LocalId(number(capture_count)?))
