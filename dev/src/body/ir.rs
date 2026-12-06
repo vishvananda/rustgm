@@ -283,6 +283,8 @@ pub enum Rvalue {
     /// Consume a converted future and produce the selected Ready output on resumption.
     Await {
         future: ValueId,
+        poll: ValueId,
+        signature: TypeId,
         plan: crate::sema::bodies::ProtocolPlanId,
     },
     /// A canonical language operation, with independent unsafe and const permissions.

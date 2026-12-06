@@ -488,7 +488,9 @@ fn substitute(
                     })?
                     .resolved(&facts.types)?;
             }
-            Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } => {
+            Rvalue::Call { signature, .. }
+            | Rvalue::Invoke { signature, .. }
+            | Rvalue::Await { signature, .. } => {
                 if !matches!(
                     facts.types.kind(*signature),
                     Some(crate::types::Kind::Function {

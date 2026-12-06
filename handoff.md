@@ -149,9 +149,10 @@ The type checker retains the selected `IntoFuture` and `Future::poll` calls
 and their `Poll` variants for `.await`. A custom conversion produces a
 `u16` output, and the controls reject an await outside an async body and
 an incompatible return type. The deferred CFG records the selected
-`IntoFuture` call and the typed suspension operation. After template ownership
-and loan verification, a backward CFG walk records the converted future and
-storage used after each reachable await. The fixture checks that the saved
+`IntoFuture` call and the typed suspension operation. The deferred poll call
+uses ordinary dispatch when the future body is instantiated. After template
+ownership and loan verification, a backward CFG walk records the converted
+future and storage used after each reachable await. The fixture checks that the saved
 local survives and the await result is produced on resume. Physical frame
 layout reserves slots for the converted future and saved values in closed,
 cleanup-free frames. A native observer constructs and drops such a future

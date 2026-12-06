@@ -23,6 +23,7 @@ impl Builder<'_> {
         let Kind::Await {
             operand: actual,
             into_future,
+            poll,
             future,
             output,
             ..
@@ -37,11 +38,14 @@ impl Builder<'_> {
         if self.body.values[converted.0 as usize].ty != future {
             return Err(self.error(node, "await conversion changed its checked future type"));
         }
+        let method = self.protocol_callee(node, poll.callable)?;
         self.evaluate(
             node,
             output,
             Rvalue::Await {
                 future: converted,
+                poll: method,
+                signature: poll.signature,
                 plan,
             },
         )

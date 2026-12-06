@@ -2,12 +2,17 @@
 use super::{Result, checks, source};
 use rustgm::{
     abi::layout::Layouts,
-    body::ir::{Action, Owner, Place, Rvalue, ValueId},
+    body::ir::{Action, Body, Owner, Place, Rvalue, ValueId},
+    borrow::templates::Checked,
     expand::config::Config,
-    resolve::load::{InputFile, Sources},
+    resolve::{
+        expansion::Report,
+        load::{InputFile, Sources},
+        model::DefId,
+    },
     sema::model::Declarations,
     support::source::SourceFile,
-    types::{Primitive, TypeId},
+    types::{Kind, Primitive, TypeId, arguments::Argument},
 };
 use std::path::Path;
 
@@ -118,10 +123,76 @@ fn deferred_await_keeps_the_conversion_and_the_authored_ready_value() -> Result 
         body.values[future.0 as usize].ty,
         body.locals[saved.0 as usize].ty,
     ];
+    assert_poll_application(&report, &mut facts, &checked, outer, body, awaited)?;
     rustgm::lower::instances::inspect_prepared(&report, &mut facts, prepared, |facts, _| {
         assert_storage(facts, &mut layouts, outer, &observed_fields)
     })??;
     Ok(())
+}
+
+fn assert_poll_application(
+    report: &Report,
+    facts: &mut Declarations,
+    checked: &Checked<'_>,
+    outer: TypeId,
+    original: &Body,
+    awaited: ValueId,
+) -> Result {
+    let method = poll_method(facts, original, awaited)?;
+    let application = rustgm::pipeline::future_application(report, facts, checked, outer)?;
+    let selected = poll_method(facts, application.body(), awaited)?;
+    assert_ne!(
+        method, selected,
+        "await poll must dispatch to the actual implementation"
+    );
+    assert_eq!(
+        report
+            .package
+            .names
+            .get(report.resolution.definitions[selected.0 as usize].name),
+        "poll"
+    );
+    Ok(())
+}
+
+fn poll_method(facts: &Declarations, body: &Body, awaited: ValueId) -> Result<DefId> {
+    let Rvalue::Await {
+        future,
+        poll,
+        signature,
+        ..
+    } = body.values[awaited.0 as usize].kind
+    else {
+        return Err("missing checked await operation".into());
+    };
+    let Rvalue::Function(method) = body.values[poll.0 as usize].kind else {
+        return Err("await poll lost its callable value".into());
+    };
+    let Some(Kind::Function {
+        bound_regions: 0,
+        parameters,
+        ..
+    }) = facts.types.kind(signature)
+    else {
+        return Err("await lost its opened poll signature".into());
+    };
+    let Some(&[receiver, _]) = facts.types.list(parameters) else {
+        return Err("await poll lost its receiver and context".into());
+    };
+    let Some(Kind::Adt(_, arguments)) = facts.types.kind(receiver) else {
+        return Err("await poll lost its Pin receiver".into());
+    };
+    let Some(Argument::Type(pointer)) = facts
+        .types
+        .arguments(arguments)
+        .and_then(|mut arguments| arguments.next())
+    else {
+        return Err("await poll lost its receiver pointer".into());
+    };
+    assert!(
+        matches!(facts.types.kind(pointer), Some(Kind::Reference { mutable: true, referent, .. }) if referent == body.values[future.0 as usize].ty)
+    );
+    Ok(method)
 }
 
 fn assert_storage(

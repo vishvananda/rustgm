@@ -256,8 +256,11 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                     self.use_value(callee, live)?;
                 }
             }
+            Rvalue::Await { future, poll, .. } => {
+                self.use_value(future, live)?;
+                self.use_value(poll, live)?;
+            }
             Rvalue::AssemblyOutput { effect: value, .. }
-            | Rvalue::Await { future: value, .. }
             | Rvalue::Reify(value)
             | Rvalue::Union { value, .. }
             | Rvalue::Constrain(value)

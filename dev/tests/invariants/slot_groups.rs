@@ -127,7 +127,14 @@ fn physical_future_storage_does_not_supply_a_capture_witness() -> Result {
         unsafe_: false,
         convention: Convention::RUST,
     })?;
-    types.declare_future_shape(identity, formal, signature, TypeId::UNIT, TypeId::UNIT)?;
+    types.declare_future_shape(
+        identity,
+        formal,
+        signature,
+        TypeId::UNIT,
+        TypeId::UNIT,
+        false,
+    )?;
     let future = types.intern(Kind::Future {
         identity,
         arguments,
