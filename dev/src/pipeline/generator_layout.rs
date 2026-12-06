@@ -1,6 +1,9 @@
-//! Close the physical frame of a checked generator with cleanup-free scalar storage.
+//! Close the physical frame of a checked generator with cleanup-free storage.
 use crate::{
-    body::ir::{BodyKey, LocalId, LocalKind, Owner, Place},
+    body::{
+        generators::{fixed_place_root, fixed_projection_roots},
+        ir::{BodyKey, LocalId, LocalKind, Owner, Place},
+    },
     borrow::{liveness::suspension::YieldPoint, templates::Checked},
     resolve::{expansion::Report, unit::NodeKey},
     sema::{model::Declarations, nested_outputs::GeneratorBlock},
@@ -90,8 +93,13 @@ fn fields(
         |count, point| count.saturating_add(point.live_after.len()),
     );
     facts.charge_caller_inputs(
-        size,
-        size.saturating_mul(size_of::<Place>() + size_of::<TypeId>()),
+        size.saturating_add(body.projections.len()),
+        size.saturating_mul(size_of::<LocalId>() + size_of::<TypeId>())
+            .saturating_add(
+                body.projections
+                    .len()
+                    .saturating_mul(size_of::<Option<LocalId>>()),
+            ),
     )?;
     let mut fields = Vec::with_capacity(size);
     fields.push(TypeId::primitive(state));
@@ -105,37 +113,33 @@ fn fields(
         if local.kind != LocalKind::Parameter(id)
             || local.ty != input.ty
             || local.definition != Some(input.binding)
-            || !scalar(facts, local.ty)
+            || facts.types.is_sized(local.ty) != Some(true)
         {
-            return Err("generator frame requires its checked scalar capture");
+            return Err("generator frame requires its checked sized capture");
         }
         fields.push(local.ty);
-        recorded.insert(Place::Local(LocalId(id)));
+        recorded.insert(LocalId(id));
     }
+    let roots = fixed_projection_roots(body)?;
     for &place in points.iter().flat_map(|point| &point.live_after) {
-        if !recorded.insert(place) {
+        let Some(local) = fixed_place_root(place, &roots)? else {
+            continue;
+        };
+        if !recorded.insert(local) {
             continue;
         }
-        if matches!(place, Place::Projection(_) | Place::Static(_)) {
-            return Err("generator frame requires its checked suspended address");
-        }
         let ty = body
-            .place_type(place)
+            .place_type(Place::Local(local))
             .ok_or("generator frame lost its checked saved value")?;
         if ty == TypeId::UNIT {
             continue;
         }
-        if !scalar(facts, ty) {
-            return Err("generator frame requires supported scalar live storage");
+        if facts.types.is_sized(ty) != Some(true) {
+            return Err("generator frame requires sized live storage");
         }
         fields.push(ty);
     }
     Ok(fields)
-}
-
-fn scalar(facts: &Declarations, ty: TypeId) -> bool {
-    matches!(facts.types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
-        || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
 }
 
 fn publish(
