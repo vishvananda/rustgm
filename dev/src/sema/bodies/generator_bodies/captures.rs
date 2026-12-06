@@ -1,130 +1,80 @@
-//! Owned resumable bodies use the same precise capture paths as closures.
-use super::{Checker, Error, NodeId, closures::Scheduler, nested::Payload};
+//! Owned generator fields use the same precise capture paths as closures.
+use super::{Checker, Error, NodeId, Payload, Solved};
 use crate::{
     resolve::unit::NodeKey,
     sema::{
-        bodies::closures::uses::{self, Captures},
+        bodies::closures::{Scheduler, uses},
         closures::{
             AccessKind, AdjustedAccess, Environment,
             captures::{Mode, PathId},
         },
         header_attributes::reserve_source_contracts,
-        nested_outputs::BlockInput,
     },
     support::{hash::HashMap, retained::new_map},
-    types::{Kind, TypeId, infer::Solved},
+    types::TypeId,
 };
 
-#[derive(Default)]
-pub(super) struct CaptureState {
-    inputs: Box<[BlockInput]>,
-    pending: Option<Box<Captures>>,
-    environment: Option<Box<Environment>>,
-}
-
-impl CaptureState {
-    pub(super) fn new(inputs: Box<[BlockInput]>) -> Self {
-        Self {
-            inputs,
-            ..Self::default()
-        }
-    }
-
-    pub(super) fn finish(&mut self) -> (Box<[BlockInput]>, Option<Box<Environment>>) {
-        let environment = self.environment.take();
-        let inputs = if environment.is_some() {
-            Box::default()
-        } else {
-            std::mem::take(&mut self.inputs)
-        };
-        (inputs, environment)
-    }
-}
-
-impl Payload {
-    fn resumable_captures(&mut self, node: NodeId) -> Option<(&mut CaptureState, NodeId)> {
-        match self {
-            Self::Generator(body) => {
-                let root = body.capture_root(node);
-                Some((&mut body.captures, root))
-            }
-            Self::Async(body) => Some((&mut body.captures, node)),
-            _ => None,
-        }
-    }
-}
-
 impl Checker<'_> {
-    pub(super) fn collect_resumable_captures(&mut self) -> Result<(), Error> {
+    pub(in crate::sema::bodies) fn collect_generator_captures(&mut self) -> Result<(), Error> {
         self.finish_field_calls()?;
         let node = self.state.body.node;
         let mut scheduler = self
             .state
             .closures
             .take()
-            .ok_or_else(|| self.error(node, "missing resumable capture scheduler"))?;
-        let result = self.select_resumable_captures(node, &mut scheduler);
+            .ok_or_else(|| self.error(node, "missing generator capture scheduler"))?;
+        let result = self.select_generator_captures(node, &mut scheduler);
         self.state.closures = Some(scheduler);
         result
     }
 
-    fn select_resumable_captures(
+    fn select_generator_captures(
         &mut self,
         node: NodeId,
         scheduler: &mut Scheduler,
     ) -> Result<(), Error> {
         let index = scheduler
             .active
-            .ok_or_else(|| self.error(node, "missing resumable capture owner"))?;
+            .ok_or_else(|| self.error(node, "missing generator capture owner"))?;
         let (owners, descendants) = scheduler.entries.split_at_mut(index + 1);
         let children = uses::children(descendants, index + 1, &self.state.closure_children)
             .map_err(|e| self.error(node, e))?;
-        let (captures, root) = owners[index]
-            .payload
-            .resumable_captures(node)
-            .ok_or_else(|| self.error(node, "capture selection needs the actual resumable body"))?;
-        let bindings = captures
-            .inputs
+        let Payload::Generator(block) = &mut owners[index].payload else {
+            return Err(self.error(node, "capture selection requires an authored generator"));
+        };
+        let bindings = block
+            .captures
             .iter()
             .map(|input| {
                 let binding = input.binding;
                 let term = self.state.locals[binding.0 as usize]
-                    .ok_or_else(|| self.error(node, "missing resumable capture type"))?;
+                    .ok_or_else(|| self.error(node, "missing generator capture type"))?;
                 Ok((binding, term))
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        captures.pending = Some(Box::new(
+        let root = block
+            .coroutine
+            .as_ref()
+            .map_or(node, |body| body.source_body);
+        block.pending_captures = Some(Box::new(
             self.capture_uses(node, root, &bindings, children)?,
         ));
         Ok(())
     }
 
-    fn capture_state(&mut self, node: NodeId) -> Option<&mut CaptureState> {
-        let scheduler = self.state.closures.as_mut()?;
-        let entry = scheduler.entries.get_mut(scheduler.active?)?;
-        if entry.source != node {
-            return None;
-        }
-        entry
-            .payload
-            .resumable_captures(node)
-            .map(|(state, _)| state)
-    }
-
-    pub(super) fn seal_resumable_captures(
+    pub(super) fn seal_generator_captures(
         &mut self,
         node: NodeId,
         solved: &Solved,
-        scalar: bool,
-    ) -> Result<(), Error> {
-        let Some(state) = self.capture_state(node) else {
-            return Err(self.error(node, "missing resumable capture owner"));
+    ) -> Result<Option<Box<Environment>>, Error> {
+        let Some(block) = self.current_generator_mut() else {
+            return Err(self.error(node, "missing generator capture owner"));
         };
-        let Some(captures) = state.pending.take() else {
-            return Ok(());
+        let Some(captures) = block.pending_captures.take() else {
+            return Ok(None);
         };
-        let binding_mutability: HashMap<_, _> = state
-            .inputs
+        let binding_mutability: HashMap<_, _> = block
+            .captures
             .iter()
             .map(|input| (input.binding, input.mutable))
             .collect();
@@ -136,7 +86,7 @@ impl Checker<'_> {
                     .types
                     .get(term.0 as usize)
                     .copied()
-                    .ok_or_else(|| self.error(node, "missing solved resumable capture path"))
+                    .ok_or_else(|| self.error(node, "missing solved generator capture path"))
             })
             .collect::<Result<Vec<_>, _>>()?;
         let field_types = captures
@@ -149,10 +99,7 @@ impl Checker<'_> {
                     || self.facts.types.is_sized(ty) != Some(true)
                     || self.facts.types.contains_regions(ty) != Some(false)
                 {
-                    return Err(self.error(node, "capture requires closed owned storage"));
-                }
-                if scalar && !matches!(self.facts.types.kind(ty), Some(Kind::Primitive(_))) {
-                    return Err(self.error(node, "async capture requires checked scalar storage"));
+                    return Err(self.error(node, "generator capture requires closed owned storage"));
                 }
                 Ok(ty)
             })
@@ -178,7 +125,7 @@ impl Checker<'_> {
             captures.work.saturating_add(captures.plan.work),
             bytes,
         )?;
-        let environment = Box::new(Environment {
+        Ok(Some(Box::new(Environment {
             plan: captures.plan,
             formation_types: path_types.clone(),
             path_types,
@@ -189,11 +136,6 @@ impl Checker<'_> {
             nested_accesses: captures.nested_accesses,
             mentions: captures.mentions,
             binding_mutability,
-        });
-        let Some(state) = self.capture_state(node) else {
-            return Err(self.error(node, "missing resumable capture owner"));
-        };
-        state.environment = Some(environment);
-        Ok(())
+        })))
     }
 }

@@ -1009,11 +1009,7 @@ impl<'a> Builder<'a> {
         if matches!(self.body.owner, Owner::AsyncBody { .. })
             && let Some(block) = self.facts.async_block(self.source)
         {
-            if let Some(environment) = block.environment.as_deref() {
-                self.prepare_resumable_captures(environment)?;
-            } else {
-                self.block_capture_parameters(&block.inputs)?;
-            }
+            self.block_capture_parameters(&block.inputs)?;
         }
         let mut index = match self.body.owner {
             Owner::GeneratorBody { .. } => self.index(self.source.node, self.body.locals.len())?,
@@ -1088,7 +1084,7 @@ impl<'a> Builder<'a> {
             && let Some(block) = self.facts.generator_block(self.source)
         {
             if let Some(environment) = block.environment.as_deref() {
-                self.prepare_resumable_captures(environment)?;
+                self.prepare_generator_captures(environment)?;
             } else {
                 self.block_capture_parameters(&block.inputs)?;
             }

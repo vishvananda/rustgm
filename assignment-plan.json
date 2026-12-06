@@ -842,7 +842,6 @@
       "manifest": "pa43/tests/units/async.json",
       "implementation_evidence": [
         "pa43/tests/hosted-async.json",
-        "pa43/tests/hosted-async-field-captures.json",
         "pa43/tests/hosted-async-arguments.json",
         "pa43/tests/hosted-generator-captures.json",
         "pa43/tests/hosted-generator-storage.json",

@@ -1,5 +1,4 @@
 //! An async block owns a deferred body and a separate enclosing expression.
-use super::resumable_captures::CaptureState;
 use super::{Checker, Constructor, Domain, Error, NodeId, Scratch, State, TermId, TypeId, Work};
 use crate::{
     resolve::model::DefId,
@@ -23,7 +22,7 @@ pub(super) struct Metadata {
     pub owner: DefId,
     pub lifetimes: Interface,
     result: TermId,
-    pub(super) captures: CaptureState,
+    captures: Box<[BlockInput]>,
 }
 
 impl Checker<'_> {
@@ -73,9 +72,6 @@ impl Checker<'_> {
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
         let captures = self.resumable_capture_inputs(node, scope)?;
-        let select_captures = captures
-            .iter()
-            .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
         if self.state.body_binders != 0
             || self
                 .state
@@ -105,14 +101,11 @@ impl Checker<'_> {
                     owner,
                     lifetimes,
                     result,
-                    captures: CaptureState::new(captures),
+                    captures,
                 }),
             },
         )?;
         self.facts.body_regions.activate(source);
-        if select_captures {
-            self.state.work.push(Work::CollectResumableCaptures);
-        }
         self.start_body(node)
     }
 
@@ -167,16 +160,16 @@ impl Checker<'_> {
         if bindings.is_empty() {
             return Ok(Box::default());
         }
-        let body = match syntax {
+        let (body, allows_aggregate) = match syntax {
             Syntax::Block {
                 flavor: BlockFlavor::AsyncMove,
                 ..
-            } => Ok("async"),
+            } => Ok(("async", false)),
             Syntax::Block {
                 flavor: BlockFlavor::GenMove,
                 ..
-            } => Ok("gen"),
-            Syntax::Closure { moving: true, .. } => Ok("coroutine"),
+            } => Ok(("gen", true)),
+            Syntax::Closure { moving: true, .. } => Ok(("coroutine", true)),
             Syntax::Block {
                 flavor: BlockFlavor::Async,
                 ..
@@ -186,7 +179,7 @@ impl Checker<'_> {
             }
             _ => Err("generator block captures require their checked storage"),
         }
-        .map_err(|message| self.error(node, message))?;
+        .map_err(|message| Self::async_block_error(self.report, source, message))?;
         let bindings = bindings.to_vec();
         crate::sema::header_attributes::reserve_source_contracts(
             self.facts,
@@ -206,11 +199,17 @@ impl Checker<'_> {
                 })?;
                 let ty = match self.head(node, term)? {
                     Some(Constructor::Primitive(ty)) => TypeId::primitive(ty),
-                    _ => self
+                    _ if allows_aggregate => self
                         .state
                         .infer
                         .resolved(&mut self.facts.types, term)
                         .map_err(|e| self.error(node, e))?,
+                    _ => {
+                        return Err(self.error(
+                            node,
+                            format!("{body} move capture requires its closed scalar type"),
+                        ));
+                    }
                 };
                 if self.facts.types.is_sized(ty) != Some(true) {
                     return Err(
@@ -276,7 +275,7 @@ impl Checker<'_> {
             ));
         }
         self.state.result = output;
-        self.seal_resumable_captures(source.node, solved, true)
+        Ok(())
     }
 
     pub(super) fn publish_async_block(&mut self, owner: DefId) -> Result<(), Error> {
@@ -306,7 +305,9 @@ impl Checker<'_> {
             .facts
             .async_block(source)
             .ok_or_else(|| error("async constructor lost its checked body inputs"))?
-            .capture_types()
+            .inputs
+            .iter()
+            .map(|input| input.ty)
             .collect::<Vec<_>>();
         let parameters = self.facts.types.intern_list(&parameters).map_err(error)?;
         let signature = self
@@ -372,7 +373,7 @@ impl Checker<'_> {
         }
         let source = self.state.body;
         let root = self.resumable_root(source)?;
-        let (owner, (inputs, environment)) = self
+        let (owner, inputs) = self
             .state
             .closures
             .as_mut()
@@ -381,7 +382,7 @@ impl Checker<'_> {
                 let Payload::Async(metadata) = &mut entry.payload else {
                     return None;
                 };
-                Some((metadata.owner, metadata.captures.finish()))
+                Some((metadata.owner, std::mem::take(&mut metadata.captures)))
             })
             .ok_or_else(|| {
                 self.error(source.node, "async block lost its inferred capture inputs")
@@ -395,7 +396,6 @@ impl Checker<'_> {
                     owner,
                     root,
                     inputs,
-                    environment,
                 },
             )
             .map_err(|e| self.error(source.node, e))

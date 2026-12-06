@@ -18,7 +18,6 @@ def main():
     try:
         for fixture in (
             "hosted-async",
-            "hosted-async-field-captures",
             "hosted-generator-captures",
             "hosted-generator-storage",
             "hosted-generator-field-captures",

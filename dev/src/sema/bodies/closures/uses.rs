@@ -56,7 +56,7 @@ struct Collector<'a> {
     adjusted_accesses: HashMap<(NodeKey, AccessKind), AdjustedAccess>,
     kind: CallKind,
     moving: bool,
-    resumable: Option<NodeId>,
+    generator: Option<NodeId>,
     work: usize,
 }
 impl Checker<'_> {
@@ -67,10 +67,10 @@ impl Checker<'_> {
         bindings: &[(DefId, TermId)],
         children: HashMap<NodeId, Option<&Captures>>,
     ) -> Result<Captures, Error> {
-        let (moving, resumable) = match self.kind(source) {
+        let (moving, generator) = match self.kind(source) {
             Kind::Closure { moving, .. } => (moving, None),
             Kind::Block {
-                flavor: BlockFlavor::AsyncMove | BlockFlavor::GenMove,
+                flavor: BlockFlavor::GenMove,
                 ..
             } => (true, Some(source)),
             _ => return Err(self.error(source, "missing body capture owner")),
@@ -122,7 +122,7 @@ impl Checker<'_> {
             adjusted_accesses: HashMap::default(),
             kind: CallKind::Shared,
             moving,
-            resumable,
+            generator,
             work: 0,
         };
         // The closure introducer's own edition selects its capture precision.
@@ -358,7 +358,7 @@ impl Collector<'_> {
                     | BlockFlavor::Gen
                     | BlockFlavor::GenMove,
                 ..
-            } if self.resumable.is_some_and(|owner| node != owner) => {
+            } if self.generator.is_some_and(|owner| node != owner) => {
                 return Err(checker.error(
                     node,
                     "nested resumable captures require their separate interfaces",
