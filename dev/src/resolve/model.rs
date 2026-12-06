@@ -67,6 +67,7 @@ pub enum DefKind {
     Module,
     Function,
     AsyncBlock,
+    GeneratorBlock,
     Struct,
     Constructor,
     Enum,
@@ -96,6 +97,7 @@ impl DefKind {
             Self::Module => "module",
             Self::Function => "function",
             Self::AsyncBlock => "async-block",
+            Self::GeneratorBlock => "generator-block",
             Self::Struct => "struct",
             Self::Constructor => "constructor",
             Self::Enum => "enum",
@@ -122,6 +124,7 @@ impl DefKind {
             self,
             Self::Local
                 | Self::AsyncBlock
+                | Self::GeneratorBlock
                 | Self::Parameter
                 | Self::Generic
                 | Self::Lifetime
@@ -208,6 +211,7 @@ pub enum ScopeDeclaration {
     None,
     NominalSelf(DefId),
     AsyncBlock(DefId),
+    GeneratorBlock(DefId),
 }
 impl Scope {
     #[must_use]

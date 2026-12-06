@@ -279,17 +279,27 @@ impl Resolver<'_> {
     /// covers its condition and consequence.
     pub fn lexical_scope(&mut self, c: Context, node: NodeId) -> Result<ScopeId, Error> {
         let kind = self.kind(c, node);
-        let asynchronous = matches!(
-            kind,
+        let (definition, previous) = match kind {
             Kind::Block {
                 flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
                 ..
-            }
-        );
-        if asynchronous && let Some(owner) = self.facts.async_block(c.module, node) {
+            } => (
+                Some(DefKind::AsyncBlock),
+                self.facts.async_block(c.module, node),
+            ),
+            Kind::Block {
+                flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
+                ..
+            } => (
+                Some(DefKind::GeneratorBlock),
+                self.facts.generator_block(c.module, node),
+            ),
+            _ => (None, None),
+        };
+        if let Some(owner) = previous {
             let scope = self.facts.definitions[owner.0 as usize].scope;
             if self.facts.scopes[scope.0 as usize].parent != Some(c.scope) {
-                return Err(self.error(c, node, "async block changed its lexical parent"));
+                return Err(self.error(c, node, "resumable block changed its lexical parent"));
             }
             return Ok(scope);
         }
@@ -306,8 +316,8 @@ impl Resolver<'_> {
                 }
         );
         self.facts.node_scopes.insert(c.module, c.file, node, scope);
-        if asynchronous {
-            self.reserve_async_block(c, node, scope)?;
+        if let Some(kind) = definition {
+            self.reserve_resumable_block(c, node, scope, kind)?;
         }
         Ok(scope)
     }

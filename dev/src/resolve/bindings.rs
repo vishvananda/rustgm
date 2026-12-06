@@ -383,6 +383,12 @@ impl super::package::Package {
             "coroutine attribute client identity changed",
         )
     }
+    pub(crate) fn requested_gen_blocks(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::GenBlocks,
+            "generator block client identity changed",
+        )
+    }
     pub(crate) fn requested_must_not_suspend(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::MustNotSuspend,

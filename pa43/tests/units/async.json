@@ -369,6 +369,30 @@
       ]
     },
     {
+      "path": "tests/spec/generated-coroutines/generator-ungated.rs",
+      "source_sha256": "a4dc84684bc4b1a04895e6551ca26df42907a25c4f5620218707f5f94b1c351e",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "generator blocks require gen_blocks"
+      ]
+    },
+    {
       "path": "tests/spec/generated-coroutines/generator.rs",
       "source_sha256": "90283f5f566bf09397b06a751166a5b51e7c1256aded8e22f13ea7a2aaabe38e",
       "mode": "--emit-crate-ast",

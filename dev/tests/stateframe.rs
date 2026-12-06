@@ -31,6 +31,51 @@ fn the_coroutine_marker_reaches_the_checked_closure() -> Result {
 }
 
 #[test]
+fn generator_blocks_keep_distinct_authored_owners() -> Result {
+    use rustgm::{
+        resolve::model::{DefId, DefKind, ScopeDeclaration},
+        syntax::ast::{BlockFlavor, Kind},
+    };
+
+    let input = "#![feature(gen_blocks)] fn main() { \
+        let _ = gen { yield 3u8; }; let _ = gen move { yield 7u8; }; \
+    }";
+    let report = source::resolve(input, true)?;
+    let mut flavors = Vec::new();
+    for (index, definition) in report.resolution.definitions.iter().enumerate() {
+        if definition.kind != DefKind::GeneratorBlock {
+            continue;
+        }
+        let key = definition
+            .node
+            .ok_or("generated owner has no source block")?;
+        let scope = &report.resolution.scopes[definition.scope.0 as usize];
+        assert!(scope.label_barrier);
+        assert!(scope.declaration == ScopeDeclaration::GeneratorBlock(DefId(index.try_into()?)));
+        let ast = &report.package.unit(key.file).configured.ast;
+        let Kind::Block { flavor, .. } = ast.node(key.node).kind else {
+            return Err("generated owner has the wrong source syntax".into());
+        };
+        flavors.push(flavor);
+    }
+    assert!(matches!(
+        flavors.as_slice(),
+        [BlockFlavor::Gen, BlockFlavor::GenMove]
+    ));
+    let declarations = sema::declarations::analyze(&report)?;
+    let error = sema::bodies::analyze(&report, declarations)
+        .err()
+        .ok_or("a generator block ran as an ordinary body")?;
+    assert!(
+        error
+            .to_string()
+            .contains("generator blocks require generated coroutine lowering"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
 fn ordinary_opaque_results_do_not_request_authored_future_preparation() -> Result {
     let mut report = source::resolve("fn value()->impl Copy{3u8}fn main(){let _=value();}", true)?;
     let mut facts = sema::bodies::analyze(&report, sema::declarations::analyze(&report)?)?;

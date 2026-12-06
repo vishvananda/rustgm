@@ -10,24 +10,45 @@ use crate::{
 
 impl Resolution {
     pub(crate) fn async_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
-        let scope = *self.node_scopes.get(&(module, node))?;
-        match self.scopes.get(scope.0 as usize)?.declaration {
+        match self.block_declaration(module, node)? {
             ScopeDeclaration::AsyncBlock(definition) => Some(definition),
             _ => None,
         }
     }
+
+    pub(crate) fn generator_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
+        match self.block_declaration(module, node)? {
+            ScopeDeclaration::GeneratorBlock(definition) => Some(definition),
+            _ => None,
+        }
+    }
+
+    fn block_declaration(&self, module: super::ModuleId, node: NodeId) -> Option<ScopeDeclaration> {
+        let scope = *self.node_scopes.get(&(module, node))?;
+        Some(self.scopes.get(scope.0 as usize)?.declaration)
+    }
 }
 
 impl Resolver<'_> {
-    pub(super) fn reserve_async_block(
+    pub(super) fn reserve_resumable_block(
         &mut self,
         context: super::Context,
-        node: crate::syntax::ast::NodeId,
+        node: NodeId,
         scope: super::ScopeId,
+        kind: DefKind,
     ) -> Result<(), Error> {
         let key = super::NodeKey {
             file: context.file,
             node,
+        };
+        let id = DefId(
+            u32::try_from(self.facts.definitions.len())
+                .map_err(|_| self.error(context, node, "too many definitions"))?,
+        );
+        let declaration = match kind {
+            DefKind::AsyncBlock => ScopeDeclaration::AsyncBlock(id),
+            DefKind::GeneratorBlock => ScopeDeclaration::GeneratorBlock(id),
+            _ => return Err(self.error(context, node, "invalid resumable block owner")),
         };
         let definition = Definition {
             name: self
@@ -36,18 +57,14 @@ impl Resolver<'_> {
                 .intern("_")
                 .map_err(|message| self.error(context, node, message))?,
             namespace: Namespace::Value,
-            kind: DefKind::AsyncBlock,
+            kind,
             scope,
             node: Some(key),
             access: super::Access::Within(context.module),
             members: None,
         };
-        let id = DefId(
-            u32::try_from(self.facts.definitions.len())
-                .map_err(|_| self.error(context, node, "too many definitions"))?,
-        );
         self.facts.definitions.push(definition);
-        self.facts.scopes[scope.0 as usize].declaration = ScopeDeclaration::AsyncBlock(id);
+        self.facts.scopes[scope.0 as usize].declaration = declaration;
         Ok(())
     }
 
