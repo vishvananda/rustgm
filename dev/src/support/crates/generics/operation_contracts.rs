@@ -189,7 +189,9 @@ fn declared_intrinsics(
             FunctionBody::Original(_) => {
                 !entry.source_fallback || header.constness == Constness::Const
             }
-            FunctionBody::Intrinsic(_) | FunctionBody::CompilerOperation(_) => false,
+            FunctionBody::Intrinsic(_)
+            | FunctionBody::CompilerOperation(_)
+            | FunctionBody::GeneratedAsync(_) => false,
         };
         let valid_signature =
             |sig: super::super::Signature| sig.convention == Convention::Rust && !sig.variadic;

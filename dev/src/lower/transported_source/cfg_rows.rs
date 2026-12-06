@@ -409,6 +409,9 @@ fn call_context(
             s::CallContext::Runtime
         });
     }
+    if matches!(body.owner, Owner::AsyncBody { .. }) {
+        return Ok(s::CallContext::Runtime);
+    }
     let Owner::Function { definition, .. } = body.owner else {
         return Err("source call context has no function owner");
     };
@@ -442,6 +445,7 @@ fn validate(
         Owner::Function { definition, .. } => {
             facts.is_const_function(definition) && !unchecked_const
         }
+        Owner::AsyncBody { .. } if stage.generated_bodies() => false,
         Owner::Initializer {
             kind: super::InitializerKind::Const,
             ..

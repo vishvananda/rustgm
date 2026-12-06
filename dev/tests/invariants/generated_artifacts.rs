@@ -2,13 +2,10 @@
 use crate::{
     lower::instances::SourcePublication,
     module_packets as test,
-    support::{
-        bindings::LangItem,
-        crates::{
-            self,
-            generics::{self as g, source as s},
-            owner_catalog::BodyKind,
-        },
+    support::crates::{
+        self,
+        generics::{self as g, source as s},
+        owner_catalog::BodyKind,
     },
 };
 use test::Result;
@@ -16,8 +13,14 @@ use test::Result;
 #[test]
 fn generated_async_packet_preserves_the_public_future_and_authored_output() -> Result {
     let provider = seed()?;
-    let (mut raw, attributes, modules) = test::raw(&provider)?;
-    let index = generated(&mut raw)?;
+    let (raw, attributes, modules) = test::raw(&provider)?;
+    let index = raw
+        .functions
+        .iter()
+        .position(|row| {
+            raw.declarations[row.declaration.0 as usize].name.as_deref() == Some("ready")
+        })
+        .ok_or("actual authored async callable")?;
     let availability = provider
         .source_descriptor()
         .ok_or("signature seed descriptor")?
@@ -34,10 +37,7 @@ fn generated_async_packet_preserves_the_public_future_and_authored_output() -> R
             &mut g::Work::default(),
         )
     };
-    let payload = seal(raw.clone())?;
-    let interface = crates::Interface::new(provider.identity().clone(), Vec::new(), Vec::new())?
-        .with_generic_payload(payload)?;
-    let mut bytes = crates::encode(&interface)?;
+    let mut bytes = crates::encode(&provider)?;
     assert_eq!(bytes[13..15], 16_u16.to_le_bytes());
     let decoded = crates::decode(&bytes)?;
     assert_eq!(crates::encode(&decoded)?, bytes);
@@ -61,6 +61,16 @@ fn generated_async_packet_preserves_the_public_future_and_authored_output() -> R
     let s::FunctionBody::GeneratedAsync(body) = raw.functions[index].body else {
         return Err("generated witness lost its authored body".into());
     };
+    let s::Type::OpaqueFuture(future) = raw.types[raw.functions[index].callable.result.0 as usize]
+    else {
+        return Err("generated callable lost its actual opaque result".into());
+    };
+    let original = rows.original(body)?;
+    assert_eq!(original.declaration, rows.functions[index].declaration);
+    assert_eq!(
+        rows.types[original.result.0 as usize],
+        rows.types[rows.opaque_futures[future.0 as usize].output.0 as usize]
+    );
     let mut changed = raw.clone();
     changed.body_owners[body.0 as usize].kind = BodyKind::Function;
     assert_eq!(
@@ -77,10 +87,7 @@ fn generated_async_packet_preserves_the_public_future_and_authored_output() -> R
         .position(|row| *row == s::Type::Scalar(crates::Scalar::Unit))
         .ok_or("signature seed unit type")?;
     let bad_output = g::TypeRef(u32::try_from(unit)?);
-    let Some(recipe) = changed.opaque_futures.last_mut() else {
-        return Err("generated witness lost its future recipe".into());
-    };
-    recipe.output = bad_output;
+    changed.opaque_futures[future.0 as usize].output = bad_output;
     assert!(seal(changed).is_err());
     Ok(())
 }
@@ -98,57 +105,11 @@ fn seed() -> Result<crates::Interface> {
         .split_once("#[lang = \"async_drop\"]")
         .ok_or("actual future role group")?
         .0;
-    let source = format!(
-        "#![feature(auto_traits,fundamental)]\n{foundation}{roles}\npub fn ready<T: Copy>(value:T)->T {{value}}\n"
-    );
+    let ready = crate::test_source::fixture("pa43/tests/spec/source-generated-transport/ready.rs")?;
+    let source = format!("#![feature(auto_traits,fundamental)]\n{foundation}{roles}\n{ready}");
     test::exported_profile(
         &source,
-        SourcePublication::ModuleBodyOperations,
+        SourcePublication::ModuleGeneratedBodies,
         "generated_abi_rows",
     )
-}
-
-fn generated(rows: &mut s::SourceRows) -> Result<usize> {
-    let index = rows
-        .functions
-        .iter()
-        .position(|row| {
-            rows.declarations[row.declaration.0 as usize]
-                .name
-                .as_deref()
-                == Some("ready")
-        })
-        .ok_or("actual signature seed")?;
-    let header = &mut rows.functions[index];
-    let s::FunctionBody::Original(body) = header.body else {
-        return Err("signature seed lost its ordinary original".into());
-    };
-    let role = |kind| {
-        rows.roles
-            .iter()
-            .find(|role| role.role == kind)
-            .map(|role| role.declaration)
-            .ok_or("original compiler role is missing")
-    };
-    let first = u32::try_from(rows.arguments.len())?;
-    let output = header.original.result;
-    rows.arguments.push(s::Argument::Type(output));
-    let reference = s::OpaqueFutureRef(u32::try_from(rows.opaque_futures.len())?);
-    rows.opaque_futures.push(s::OpaqueFuture {
-        declaration: header.declaration,
-        ordinal: 0,
-        captures: g::Range {
-            start: first,
-            end: first + 1,
-        },
-        output,
-        future_trait: role(LangItem::Future)?,
-        output_member: role(LangItem::FutureOutput)?,
-        trait_result: false,
-    });
-    header.callable.result = g::TypeRef(u32::try_from(rows.types.len())?);
-    rows.types.push(s::Type::OpaqueFuture(reference));
-    rows.body_owners[body.0 as usize].kind = BodyKind::Async;
-    header.body = s::FunctionBody::GeneratedAsync(body);
-    Ok(index)
 }

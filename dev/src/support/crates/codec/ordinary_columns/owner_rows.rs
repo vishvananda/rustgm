@@ -94,11 +94,19 @@ pub(super) fn declaration_read(read: &mut Input<'_, '_>) -> Result<s::Declaratio
         },
     })
 }
-pub(super) fn body_write(
+pub(super) fn bodies_write(
     out: &mut Writer,
-    row: &BodyOwner,
+    rows: &[BodyOwner],
     profile: s::Profile,
 ) -> Result<(), &'static str> {
+    out.u32(rows.len())?;
+    for row in rows {
+        body_write(out, row, profile)?;
+    }
+    Ok(())
+}
+
+fn body_write(out: &mut Writer, row: &BodyOwner, profile: s::Profile) -> Result<(), &'static str> {
     id(out, row.declaration.0)?;
     option(out, row.parent.map(|r| r.0))?;
     out.u8(match row.kind {
