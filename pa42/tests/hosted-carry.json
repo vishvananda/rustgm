@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-carry/main.rs",
+  "source_sha256": "5ffa8992815f6f80bc787f46eb1eba5d94c8ec820fd1959b40ccf2fd07fc99ca",
+  "required_cpu_features": [
+    "adx"
+  ],
+  "stdout": "x86 carry and borrow results agree at both register widths\n"
+}

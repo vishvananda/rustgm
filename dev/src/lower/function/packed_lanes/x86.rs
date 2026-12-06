@@ -1,5 +1,6 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
 mod bit_manipulation;
+mod carry;
 mod comi;
 mod crc32;
 mod extrema;
@@ -92,6 +93,9 @@ impl Lower<'_, '_, '_> {
             Operation::BitManipulation { instruction, wide } => {
                 self.bit_manipulation(instruction, wide, parameters, inputs, result)
             }
+            Operation::Carry { subtract, wide } => {
+                self.x86_carry(subtract, wide, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -169,6 +173,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::CachePrefetch
                 | Operation::ReadXcr
                 | Operation::BitManipulation { .. }
+                | Operation::Carry { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)

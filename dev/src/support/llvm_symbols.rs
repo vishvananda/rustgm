@@ -24,6 +24,10 @@ pub enum Operation {
         instruction: BitManipulation,
         wide: bool,
     },
+    Carry {
+        subtract: bool,
+        wide: bool,
+    },
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
@@ -649,6 +653,22 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "xgetbv" => Some(Operation::ReadXcr),
+        "addcarry.32" => Some(Operation::Carry {
+            subtract: false,
+            wide: false,
+        }),
+        "addcarry.64" => Some(Operation::Carry {
+            subtract: false,
+            wide: true,
+        }),
+        "subborrow.32" => Some(Operation::Carry {
+            subtract: true,
+            wide: false,
+        }),
+        "subborrow.64" => Some(Operation::Carry {
+            subtract: true,
+            wide: true,
+        }),
         "sse2.maskmov.dqu" => Some(Operation::Sse2MaskedStore),
         "sse3.ldu.dq" => Some(Operation::UnalignedIntegerLoad { wide: false }),
         "avx.ldu.dq.256" => Some(Operation::UnalignedIntegerLoad { wide: true }),
