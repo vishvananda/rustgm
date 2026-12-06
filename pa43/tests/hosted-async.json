@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-async/main.rs",
-  "source_sha256": "7e6f258d0d9dfc0d89a751317b720a3142d5d63253bb1bce2cc8b1f53c1a3105",
-  "stdout": "pending 1\npending 2\nready 83 9 47\nimmediate 20 30\nimmediate 30 20\nmanual yielded 11\nmanual returned 47\ngeneric 17 5 258 7\nconst resume 5 42\nconst resume 7 40\ntype resume 17 47 258 83\n",
+  "source_sha256": "b3ac01700fabb2c0978654e612fda154d183dc09a769461798d472d9cc2aa2bd",
+  "stdout": "pending 1\npending 2\nready 83 9 47\nimmediate 20 30\nimmediate 30 20\nmanual yielded 11\nmanual returned 47\ngeneric 17 5 258 7\nconst resume 5 42\nconst resume 7 40\ntype resume 17 47 258 83\nchild ready 45\n",
   "rustc_bootstrap": true
 }

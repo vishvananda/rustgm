@@ -278,6 +278,7 @@ The hosted fixture repeats both specializations against the original standard li
 An authored async function can await a separate generated future whose captures
 need no destruction and whose body has no suspension. The native observer
 checks the child runs during the outer poll and returns the expected value.
+The hosted fixture checks the same composition through the original standard library.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

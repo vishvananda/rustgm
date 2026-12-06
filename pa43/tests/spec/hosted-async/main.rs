@@ -127,6 +127,24 @@ fn check_type_suspension() {
     }
 }
 
+async fn immediate_child(input: u8) -> u8 {
+    input ^ 7
+}
+
+async fn await_authored_child(input: u8) -> u8 {
+    immediate_child(input).await ^ 5
+}
+
+fn check_authored_child() {
+    let mut future = await_authored_child(47);
+    let mut context = Context::from_waker(Waker::noop());
+    let receiver = unsafe { Pin::new_unchecked(&mut future) };
+    match receiver.poll(&mut context) {
+        Poll::Ready(value) => println!("child ready {value}"),
+        Poll::Pending => panic!("capture-only child unexpectedly suspended"),
+    }
+}
+
 struct Manual {
     seen: bool,
 }
@@ -182,4 +200,5 @@ fn main() {
     check_const_suspension::<5>(47);
     check_const_suspension::<7>(47);
     check_type_suspension();
+    check_authored_child();
 }
