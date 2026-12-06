@@ -27,11 +27,11 @@
     "runtime_observe.c"
   ],
   "append_sources": ["discarded-pointer.rs", "discarded-fixed.rs", "raw-template.rs", "noreturn.rs", "const-operand.rs", "symbol-operands.rs", "clobber-abi.rs", "output-only.rs", "alias-operands.rs", "register-views.rs", "labels.rs", "comments.rs", "scalar-payloads.rs"],
-  "census_refusal": {
+  "census": {
     "source": "census-unwind.rs",
-    "diagnostic": "unwinding assembly is outside this source profile",
     "bodies": 34,
-    "instructions": 35
+    "instructions": 35,
+    "older_profile": "unwinding assembly is outside this source profile"
   },
   "originals": [
     {

@@ -101,6 +101,9 @@ pub(super) fn branch_block_write(out: &mut Writer, row: &g::Block) -> Result<(),
         g::Terminator::FalseEdge { .. } => {
             Err("source imaginary CFG edges require the version-thirteen encoder")
         }
+        g::Terminator::Unwind { .. } | g::Terminator::Resume => {
+            Err("source exceptional CFG edges require the version-fourteen encoder")
+        }
     }
 }
 pub(super) fn block_read(read: &mut Input<'_, '_>) -> Result<g::Block, &'static str> {

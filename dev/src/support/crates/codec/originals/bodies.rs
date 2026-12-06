@@ -27,22 +27,7 @@ pub(super) fn encode(
     for block in &body.blocks {
         range(out, block.statements)?;
         id(out, block.site)?;
-        match block.terminator {
-            g::Terminator::Return(value) => {
-                out.u8(0)?;
-                id(out, value)?;
-            }
-            g::Terminator::Jump(target) => {
-                out.u8(1)?;
-                id(out, target)?;
-            }
-            g::Terminator::Unreachable => out.u8(2)?,
-            g::Terminator::Branch { .. }
-            | g::Terminator::Panic
-            | g::Terminator::FalseEdge { .. } => {
-                return Err("legacy generic rows cannot encode Branch/Panic CFG exits");
-            }
-        }
+        terminator_write(out, block.terminator)?;
     }
     out.u32(body.scopes.len())?;
     for scope in &body.scopes {
@@ -104,6 +89,25 @@ pub(super) fn encode(
         return Err("generic value lists require row version one");
     }
     Ok(())
+}
+fn terminator_write(out: &mut Writer, terminator: g::Terminator) -> Result<(), &'static str> {
+    match terminator {
+        g::Terminator::Return(value) => {
+            out.u8(0)?;
+            id(out, value)
+        }
+        g::Terminator::Jump(target) => {
+            out.u8(1)?;
+            id(out, target)
+        }
+        g::Terminator::Unreachable => out.u8(2),
+        g::Terminator::Branch { .. } | g::Terminator::Panic | g::Terminator::FalseEdge { .. } => {
+            Err("legacy generic rows cannot encode Branch/Panic CFG exits")
+        }
+        g::Terminator::Unwind { .. } | g::Terminator::Resume => {
+            Err("legacy generic rows cannot encode exceptional CFG exits")
+        }
+    }
 }
 fn action_write(out: &mut Writer, action: g::Action) -> Result<(), &'static str> {
     let (tag, first, second) = match action {

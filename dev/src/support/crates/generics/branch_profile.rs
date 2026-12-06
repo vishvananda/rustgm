@@ -48,6 +48,18 @@ pub(super) fn require_profile(
             }
         }
     }
+    if !profile.declaration_policies() {
+        for original in &rows.originals {
+            work.charge(original.blocks.len())?;
+            if original
+                .blocks
+                .iter()
+                .any(|block| block.terminator.exceptional())
+            {
+                return Err("source exceptional CFG edges require the version-fourteen profile");
+            }
+        }
+    }
     if profile.branches() {
         return Ok(());
     }

@@ -486,6 +486,53 @@ fn assembly_labels_keep_their_actual_selector_dispatch() -> Result {
     Ok(())
 }
 
+#[test]
+fn unwinding_assembly_requires_its_actual_cleanup_edge() -> Result {
+    let foundation = crate::test_source::fixture(PROVIDER)?;
+    let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;
+    let unwind =
+        crate::test_source::fixture("pa42/tests/spec/source-fixed-registers/census-unwind.rs")?;
+    let source = format!("#![feature(asm_unwind)]\n{foundation}\nuse crate::arch::asm;\n{unwind}");
+    let interface = exported_profile(
+        &source,
+        SourcePublication::ModuleBodyOperations,
+        "unwinding",
+    )?;
+    let bytes = crates::encode(&interface)?;
+    let decoded = crates::decode(&bytes)?;
+    assert_eq!(crates::encode(&decoded)?, bytes);
+    let (rows, _, _) = raw(&decoded)?;
+    assert_eq!(v14_error(&decoded, rows.clone())?, None);
+    let index = original(&rows, "nop")?;
+    let mut missing_bit = rows.clone();
+    columns(&mut missing_bit.originals[index]).instructions[0].options &= !profile::MAY_UNWIND;
+    assert_eq!(
+        v14_error(&decoded, missing_bit)?,
+        Some("source cleanup edge has no matching unwinding assembly"),
+    );
+    let mut missing_exit = rows;
+    let body = &mut missing_exit.originals[index];
+    let (block, cleanup) = body
+        .blocks
+        .iter()
+        .zip(0_u32..)
+        .find_map(|(block, index)| match block.terminator {
+            g::Terminator::Unwind { cleanup, .. } => Some((index, cleanup)),
+            _ => None,
+        })
+        .ok_or("actual cleanup edge")?;
+    let exit = g::Location::Edge {
+        block,
+        target: cleanup,
+    };
+    body.exits.retain(|row| row.location != exit);
+    assert_eq!(
+        v14_error(&decoded, missing_exit)?,
+        Some("source assembly cleanup lacks its complete scope exit"),
+    );
+    Ok(())
+}
+
 fn fixed_provider() -> Result<crates::Interface> {
     let foundation = crate::test_source::fixture(PROVIDER)?;
     let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;

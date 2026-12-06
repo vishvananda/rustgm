@@ -17,6 +17,7 @@ FOUNDATION = "pa31/tests/spec/source-enum-role-transport/provider.rs"
 ASSEMBLY_CASES = (
     "source-integer-assembly", "source-fixed-registers", "source-memory-assembly",
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
+    "source-unwinding-assembly",
 )
 
 
@@ -193,11 +194,14 @@ def main():
     identity = f"base@{disambiguator}"
     source = assemble_provider(check, fixture, contract)
     client = fixture / "client.rs"
+    observer_source = fixture / contract.get("observer", "observe.c")
+    linker = "c++" if observer_source.suffix == ".cc" else "cc"
+    panic = contract.get("panic", "abort")
     observer = check.folder / "observer.o"
-    check.run("observer", ["cc", "-c", fixture / "observe.c", "-o", observer], timeout=15)
+    check.run("observer", [linker, "-c", observer_source, "-o", observer], timeout=15)
     expected = contract["stdout"].encode()
-    pinned(check, args.rustc, source, client, observer, expected)
-    common = [check.app, *RUSTGM, "--crate-type=lib"]
+    pinned(check, args.rustc, source, client, observer, expected, panic=panic, linker=linker)
+    common = [check.app, *RUSTGM, "--crate-type=lib", f"--panic={panic}"]
     exporter = [*common, "--crate-name", "base", "--crate-disambiguator", disambiguator,
                 "--source-core", identity]
     artifact, provider, consumer = (check.folder / name for name in
@@ -210,8 +214,10 @@ def main():
     if any(fragment not in consumer.read_text() for fragment in contract.get("required_lowir", ())):
         raise ValueError("required LowIR was not emitted")
     native = check.folder / "observe"
-    backend.build_many([provider, consumer], native, native_objects=[observer])
-    if check.run("execute", [native], timeout=15).stdout != expected:
+    libraries = [{"name": "stdc++", "kind": "dylib"}] if linker == "c++" else []
+    backend.build_objects([provider, consumer], native, libraries=libraries, native_objects=[observer])
+    observed = check.run("execute", [native], timeout=15)
+    if observed.stdout != expected or observed.stderr:
         raise ValueError("the fresh native client differed from the declared stdout")
     for runtime in contract.get("runtime_clients", ()):
         check_runtime_client(check, args.rustc, fixture, source, provider, artifact, importer, runtime)

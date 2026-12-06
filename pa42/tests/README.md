@@ -134,6 +134,13 @@ The ABI-clobber templates overwrite a caller register under each of the SysV64
 and Win64 contracts, produce a checked explicit output, and return the original
 live value through the artifact client.
 
+`spec/source-unwinding-assembly/outcomes.json` declares a generic provider
+with an assembly call that may unwind. Its fresh v14 client executes normal
+and exceptional exits with CPPGM. A C++ observer sees the memory write on
+both paths, the output on normal return, and the original exception payload
+on the exceptional path. Pinned Rust executes the same two crates and observer.
+Run `check_source_artifact_clients.py --case source-unwinding-assembly`.
+
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.
 Run `check_source_artifact_clients.py --case source-memory-assembly` to check

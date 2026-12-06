@@ -6,7 +6,7 @@ impl DomainIndex<'_, '_> {
         &mut self,
         original: &s::Original,
         work: &mut Work,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         self.scratch(
             original
                 .statements
@@ -15,7 +15,7 @@ impl DomainIndex<'_, '_> {
             work,
         )?;
         Self::scopes(original, work)?;
-        self.statements(original, work)?;
+        let has_exceptional = self.statements(original, work)?;
         self.guards(original, work)?;
         Self::texts(original, work)?;
         for exit in &original.exits {
@@ -32,6 +32,9 @@ impl DomainIndex<'_, '_> {
                 }
                 g::End::Scopes { .. } => {}
             }
+        }
+        if has_exceptional {
+            exceptional_edges(original, work)?;
         }
         for temporary in &original.temporaries {
             Self::temporary(original, temporary, work)?;
@@ -62,7 +65,7 @@ impl DomainIndex<'_, '_> {
                 }
             }
         }
-        Ok(())
+        Ok(has_exceptional)
     }
     fn scopes(original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
         if original.scopes.is_empty()
@@ -89,7 +92,11 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
-    fn statements(&mut self, original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
+    fn statements(
+        &mut self,
+        original: &s::Original,
+        work: &mut Work,
+    ) -> Result<bool, &'static str> {
         for statement in &original.statements {
             Self::site(original, statement.site, work)?;
             self.observed.operation_ports = self.observed.operation_ports.saturating_add(1);
@@ -144,6 +151,7 @@ impl DomainIndex<'_, '_> {
         if original.blocks.is_empty() {
             return Err("source original has no actual entry block");
         }
+        let mut has_exceptional = false;
         for block in &original.blocks {
             Self::site(original, block.site, work)?;
             block.statements.slice(&original.statements)?;
@@ -164,6 +172,7 @@ impl DomainIndex<'_, '_> {
                 }
                 _ => {}
             }
+            has_exceptional |= block.terminator.exceptional();
             if block
                 .terminator
                 .successors()
@@ -178,7 +187,7 @@ impl DomainIndex<'_, '_> {
         if covered.contains(&false) {
             return Err("source CFG statements have incomplete block coverage");
         }
-        Ok(())
+        Ok(has_exceptional)
     }
     /// Text ordinals follow value order densely and cover the text column.
     fn texts(original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
@@ -307,4 +316,56 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
+}
+
+fn exceptional_edges(original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
+    const ROUTE: &str = "source assembly cleanup does not exclusively reach its resume block";
+    const SCOPES: &str = "source assembly cleanup lacks its complete scope exit";
+    if original.assembly.is_none() || original.blocks[0].terminator == g::Terminator::Resume {
+        return Err(ROUTE);
+    }
+    work.charge(original.blocks.len())?;
+    let mut incoming = vec![false; original.blocks.len()];
+    let mut scope_exit = vec![false; original.blocks.len()];
+    for block in &original.blocks {
+        let cleanup = match block.terminator {
+            g::Terminator::Unwind { normal, cleanup } if normal != cleanup => Some(cleanup),
+            g::Terminator::Unwind { .. } => return Err(ROUTE),
+            _ => None,
+        };
+        for target in block.terminator.successors().into_iter().flatten() {
+            let destination = &original.blocks[target as usize];
+            let resumes = destination.terminator == g::Terminator::Resume;
+            if resumes != (Some(target) == cleanup) {
+                return Err(ROUTE);
+            }
+            incoming[target as usize] |= resumes;
+        }
+    }
+    for exit in &original.exits {
+        work.charge(1)?;
+        let g::Location::Edge { block, target } = exit.location else {
+            continue;
+        };
+        if !incoming[target as usize] {
+            continue;
+        }
+        if !matches!(exit.end, g::End::Scopes { outer: None, .. })
+            || std::mem::replace(&mut scope_exit[block as usize], true)
+        {
+            return Err(SCOPES);
+        }
+    }
+    for (index, block) in original.blocks.iter().enumerate() {
+        match block.terminator {
+            g::Terminator::Unwind { .. } if !scope_exit[index] => return Err(SCOPES),
+            g::Terminator::Resume
+                if !incoming[index] || block.statements.start != block.statements.end =>
+            {
+                return Err(ROUTE);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

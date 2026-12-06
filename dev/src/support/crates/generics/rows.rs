@@ -202,6 +202,13 @@ pub enum Terminator {
         real: u32,
         imaginary: u32,
     },
+    /// Version-fourteen assembly with an exceptional cleanup edge.
+    Unwind {
+        normal: u32,
+        cleanup: u32,
+    },
+    /// Resume the exception after the checked edge's scope exits.
+    Resume,
 }
 impl Terminator {
     /// Actual body-local successors in wire order; absent slots are `None`.
@@ -211,7 +218,8 @@ impl Terminator {
             Self::Jump(target) => [Some(target), None],
             Self::Branch { yes, no, .. } => [Some(yes), Some(no)],
             Self::FalseEdge { real, imaginary } => [Some(real), Some(imaginary)],
-            Self::Return(_) | Self::Unreachable | Self::Panic => [None, None],
+            Self::Unwind { normal, cleanup } => [Some(normal), Some(cleanup)],
+            Self::Return(_) | Self::Unreachable | Self::Panic | Self::Resume => [None, None],
         }
     }
     /// Two-way, imaginary and checked-failure exits require the explicit
@@ -222,6 +230,10 @@ impl Terminator {
             self,
             Self::Branch { .. } | Self::Panic | Self::FalseEdge { .. }
         )
+    }
+    #[must_use]
+    pub const fn exceptional(self) -> bool {
+        matches!(self, Self::Unwind { .. } | Self::Resume)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

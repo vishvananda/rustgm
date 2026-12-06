@@ -229,6 +229,9 @@ fn operations(
             Terminator::Branch { .. } | Terminator::Panic | Terminator::FalseEdge { .. } => {
                 return Err("legacy generic rows cannot contain Branch/Panic CFG exits");
             }
+            Terminator::Unwind { .. } | Terminator::Resume => {
+                return Err("legacy generic rows cannot contain exceptional CFG exits");
+            }
             _ => {}
         }
     }

@@ -85,10 +85,13 @@ pub(super) fn build(
             })
         })
         .collect::<Result<_, &'static str>>()?;
-    let branches = view.rows().descriptor().profile().branches();
-    body.blocks = operations::blocks(&record.blocks, branches, &mut |index| {
-        view.site(index, &mut work.steps)
-    })?;
+    let profile = view.rows().descriptor().profile();
+    body.blocks = operations::blocks(
+        &record.blocks,
+        profile.branches(),
+        profile.declaration_policies(),
+        &mut |index| view.site(index, &mut work.steps),
+    )?;
     guards_into(view, &mut body, work)?;
     lexical::fill_records(
         lexical::Records {

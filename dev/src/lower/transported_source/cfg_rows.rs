@@ -81,6 +81,7 @@ pub(super) fn emit(
             block.terminator,
             stage.branch_transport(),
             stage.body_nodes(),
+            stage.declaration_policies(),
         )?;
         raw.blocks.push(g::Block {
             statements: g::Range {
@@ -244,6 +245,7 @@ fn terminator(
     terminator: ir::Terminator,
     branches: bool,
     guards: bool,
+    exceptional: bool,
 ) -> Result<g::Terminator, &'static str> {
     Ok(match terminator {
         ir::Terminator::Jump(block) => g::Terminator::Jump(block.0),
@@ -267,6 +269,11 @@ fn terminator(
         ir::Terminator::FalseEdge { .. } => {
             return Err("source imaginary CFG edges require a wider transport profile");
         }
+        ir::Terminator::Unwind { normal, cleanup } if exceptional => g::Terminator::Unwind {
+            normal: normal.0,
+            cleanup: cleanup.0,
+        },
+        ir::Terminator::Resume if exceptional => g::Terminator::Resume,
         ir::Terminator::Unwind { .. }
         | ir::Terminator::UnwindCleanup { .. }
         | ir::Terminator::Resume => {

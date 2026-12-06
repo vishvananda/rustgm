@@ -14,6 +14,7 @@ impl DomainIndex<'_, '_> {
         context: Context,
         original: &s::Original,
         unsafe_: bool,
+        has_exceptional: bool,
         work: &mut Work,
     ) -> Result<(), &'static str> {
         let count = ordinals(original, work)?;
@@ -56,28 +57,13 @@ impl DomainIndex<'_, '_> {
             Self::site(original, instruction.site, work)?;
             instruction_profile(instruction, unsafe_, self.declaration_policies)?;
             let operands = instruction.operands.slice(&rows.operands)?;
-            control_count +=
-                usize::from(instruction.options & profile::NORETURN != 0 || has_labels(operands));
             if self.declaration_policies {
-                if instruction.options & profile::CLOBBER_ABIS != 0
-                    && operands
-                        .iter()
-                        .any(|operand| operand.output.writes() && !operand.class.is_fixed())
-                {
-                    return Err("clobber_abi requires explicit register outputs");
-                }
-                profile::effects(
-                    instruction.options,
-                    operands
-                        .iter()
-                        .any(|operand| operand.output.place().is_some()),
-                )?;
-                if instruction.options & profile::NORETURN != 0
-                    && operands.iter().any(|operand| operand.output.writes())
-                {
-                    return Err("noreturn assembly cannot have outputs");
-                }
+                instruction_effects(instruction.options, operands)?;
             }
+            control_count += usize::from(
+                instruction.options & (profile::NORETURN | profile::MAY_UNWIND) != 0
+                    || has_labels(operands),
+            );
             self.assembly_types(context, operands, work)?;
             placeholders(rows, instruction, self.declaration_policies, work)?;
         }
@@ -103,7 +89,7 @@ impl DomainIndex<'_, '_> {
             }
         }
         self.outputs(original, rows, work)?;
-        if control_count != 0 {
+        if control_count != 0 || has_exceptional {
             control_positions(original, rows, control_count, work)?;
         }
         if !self.declaration_policies {
@@ -519,6 +505,29 @@ fn has_labels(operands: &[s::AssemblyOperand]) -> bool {
         .any(|operand| operand.class == s::AssemblyClass::Label)
 }
 
+fn instruction_effects(options: u16, operands: &[s::AssemblyOperand]) -> Result<(), &'static str> {
+    if options & profile::MAY_UNWIND != 0 && has_labels(operands) {
+        return Err("source unwinding assembly cannot use labels");
+    }
+    if options & profile::CLOBBER_ABIS != 0
+        && operands
+            .iter()
+            .any(|operand| operand.output.writes() && !operand.class.is_fixed())
+    {
+        return Err("clobber_abi requires explicit register outputs");
+    }
+    profile::effects(
+        options,
+        operands
+            .iter()
+            .any(|operand| operand.output.place().is_some()),
+    )?;
+    if options & profile::NORETURN != 0 && operands.iter().any(|operand| operand.output.writes()) {
+        return Err("noreturn assembly cannot have outputs");
+    }
+    Ok(())
+}
+
 /// Each control effect owns one evaluation and the actual successor dispatch.
 fn control_positions(
     original: &s::Original,
@@ -531,6 +540,14 @@ fn control_positions(
     for block in &original.blocks {
         let statements = block.statements.slice(&original.statements)?;
         work.charge(statements.len().saturating_add(1))?;
+        if matches!(block.terminator, g::Terminator::Unwind { .. }) {
+            unwind_evaluation(
+                original,
+                rows,
+                block,
+                statements.last().map(|row| row.action),
+            )?;
+        }
         for (offset, statement) in statements.iter().enumerate() {
             let s::Action::Evaluate(id) = statement.action else {
                 continue;
@@ -544,7 +561,14 @@ fn control_positions(
             let row = &rows.instructions[index];
             let operands = row.operands.slice(&rows.operands)?;
             let diverges = row.options & profile::NORETURN != 0;
-            if has_labels(operands) {
+            if row.options & profile::MAY_UNWIND != 0 {
+                if reached[index]
+                    || offset + 1 != statements.len()
+                    || !matches!(block.terminator, g::Terminator::Unwind { .. })
+                {
+                    return Err("source unwinding assembly does not own its cleanup edge");
+                }
+            } else if has_labels(operands) {
                 if reached[index] {
                     return Err("source assembly label dispatch repeats its evaluation");
                 }
@@ -563,6 +587,39 @@ fn control_positions(
     }
     if remaining != 0 {
         return Err("source assembly control effect has no evaluation");
+    }
+    Ok(())
+}
+
+fn unwind_evaluation(
+    original: &s::Original,
+    rows: &s::Assembly,
+    block: &g::Block,
+    action: Option<s::Action>,
+) -> Result<(), &'static str> {
+    const EDGE: &str = "source cleanup edge has no matching unwinding assembly";
+    let Some(s::Action::Evaluate(id)) = action else {
+        return Err(EDGE);
+    };
+    let Some(s::ValueKind::Assembly { instruction, .. }) =
+        original.values.get(id as usize).map(|value| value.kind)
+    else {
+        return Err(EDGE);
+    };
+    let g::Terminator::Unwind { normal, .. } = block.terminator else {
+        return Err(EDGE);
+    };
+    let options = rows.instructions[instruction as usize].options;
+    if options & profile::MAY_UNWIND == 0 {
+        return Err(EDGE);
+    }
+    if options & profile::NORETURN != 0 {
+        let fallthrough = &original.blocks[normal as usize];
+        if fallthrough.terminator != g::Terminator::Unreachable
+            || fallthrough.statements.start != fallthrough.statements.end
+        {
+            return Err("source unwinding noreturn assembly has reachable fallthrough");
+        }
     }
     Ok(())
 }

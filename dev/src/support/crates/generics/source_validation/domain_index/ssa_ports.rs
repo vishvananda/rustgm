@@ -186,6 +186,8 @@ fn block(
         } => require(state, Some(value as usize)),
         g::Terminator::Jump(_)
         | g::Terminator::FalseEdge { .. }
+        | g::Terminator::Unwind { .. }
+        | g::Terminator::Resume
         | g::Terminator::Unreachable
         | g::Terminator::Panic => Ok(()),
     }
@@ -711,9 +713,14 @@ fn execute(original: &s::Original, state: &mut [u8], work: &mut Work) -> Result<
             }
         }
         match current.terminator {
-            g::Terminator::Jump(next) => block = next as usize,
+            g::Terminator::Jump(next) | g::Terminator::Unwind { normal: next, .. } => {
+                // The exceptional successor is a validated empty Resume block.
+                block = next as usize;
+            }
             g::Terminator::Return(value) => return require(state, Some(value as usize)),
-            g::Terminator::Unreachable | g::Terminator::Panic => return Ok(()),
+            g::Terminator::Unreachable | g::Terminator::Panic | g::Terminator::Resume => {
+                return Ok(());
+            }
             g::Terminator::Branch { .. } | g::Terminator::FalseEdge { .. } => {
                 return Err("source SSA snapshot walk reached an actual two-way exit");
             }

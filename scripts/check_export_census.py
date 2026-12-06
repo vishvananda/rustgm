@@ -78,16 +78,16 @@ def run(app, out):
 
 
 def assembly(app, out, rustc):
-    """Observe the original CPUID and discarded-write templates alongside a refusal."""
+    """Observe the original CPUID, discarded-write and unwinding templates."""
     from check_source_artifact_clients import assemble_provider
     from crate_qualification import Check
 
     fixture = ROOT / "pa42/tests/spec/source-fixed-registers"
     contract = json.loads((fixture / "outcomes.json").read_text())
-    refusal = contract["census_refusal"]
+    expected = contract["census"]
     check = Check(app, out)
     source = assemble_provider(check, fixture, contract)
-    fragment = (fixture / refusal["source"]).read_bytes()
+    fragment = (fixture / expected["source"]).read_bytes()
     source.write_bytes(b"\n".join([source.read_bytes(), fragment]))
     check.run("pinned-rust", [rustc, "--edition=2024", "--crate-type=lib", "--crate-name=base",
                               "--emit=metadata", "-o", out / "pinned.rmeta", source],
@@ -99,15 +99,26 @@ def assembly(app, out, rustc):
     if result.stdout or len(lines) < 3 or lines[0] != ASSEMBLY_HEADER:
         raise ValueError("assembly census did not exclusively produce an analysis report")
     # The nongeneric stream-store is an ordinary body, outside the template scan.
-    summary = f"assembly-summary\tbodies\t{refusal['bodies']}\tchecked\t{refusal['instructions']}\tfailed\t1"
+    summary = f"assembly-summary\tbodies\t{expected['bodies']}\tchecked\t{expected['instructions']}\tfailed\t0"
     if lines[-2] != summary:
         raise ValueError(f"incorrect assembly census summary: {lines[-2]}")
     rows = [line.split("\t") for line in lines[1:-2] if line.startswith("assembly-failed\t")]
-    if len(rows) != 1 or rows[0][-1] != refusal["diagnostic"]:
-        raise ValueError(f"incorrect assembly refusal: {rows}")
-    invocation = next(line.strip().decode() for line in fragment.splitlines() if b"asm!(" in line)
-    check_site(rows[0][1], source, source.read_text().splitlines(), invocation)
-    print(f"Export census checked {refusal['instructions']} template instructions and located the unwind refusal")
+    if rows:
+        raise ValueError(f"unexpected assembly refusals: {rows}")
+    legacy = Check(app, out / "v13")
+    legacy_source = assemble_provider(
+        legacy, fixture, {**contract, "append_sources": [], "originals": []},
+        input_name=expected["source"]
+    )
+    prefix = legacy_source.read_bytes().removesuffix(fragment)
+    legacy_source.write_bytes(prefix + b"\nuse crate::arch::asm;\n" + fragment)
+    packet = legacy.folder / "base.rgcrate"
+    legacy.run("source-provider", [app, *COMMAND[:-1], "module-bodies-v13",
+                                    "--metadata-output", packet, "-o", legacy.folder / "base.lowir",
+                                    legacy_source], 1, [expected["older_profile"]], timeout=30)
+    if packet.exists():
+        raise ValueError("version thirteen published unwinding assembly")
+    print(f"Export census admitted all {expected['instructions']} checked template instructions")
 
 
 def hosted(app, out, scope):

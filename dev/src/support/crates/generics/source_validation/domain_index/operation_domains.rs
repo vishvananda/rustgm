@@ -90,8 +90,14 @@ impl DomainIndex<'_, '_> {
                 self.value(context, original, index, value, work)?;
             }
             self.calls(context, original, work, conversions)?;
-            self.storage_ports(original, work)?;
-            self.assembly(context, original, header.unsafe_function(), work)?;
+            let has_exceptional = self.storage_ports(original, work)?;
+            self.assembly(
+                context,
+                original,
+                header.unsafe_function(),
+                has_exceptional,
+                work,
+            )?;
             self.input_ports(context, original, input, work)?;
             snapshots |= has_statement_temporary(original);
             if snapshots || tested_temporary {
