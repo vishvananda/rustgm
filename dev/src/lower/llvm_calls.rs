@@ -141,7 +141,12 @@ impl Context<'_> {
         }
         assembly.text(instruction)?;
         if has_operand {
-            assembly.text(" DWORD PTR [")?;
+            let size = if control == X86Control::FlushCacheLine {
+                " BYTE PTR ["
+            } else {
+                " DWORD PTR ["
+            };
+            assembly.text(size)?;
             assembly.operand_use(0)?;
             assembly.text("]")?;
         }
@@ -192,7 +197,11 @@ fn control_operand(
             if types.kind(parameter)
                 == Some(Kind::Pointer {
                     mutable,
-                    pointee: TypeId::primitive(Primitive::I8),
+                    pointee: TypeId::primitive(if control == X86Control::FlushCacheLine {
+                        Primitive::U8
+                    } else {
+                        Primitive::I8
+                    }),
                 }) =>
         {
             Ok(true)

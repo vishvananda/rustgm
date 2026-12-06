@@ -4,9 +4,10 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-x86-control/main.rs",
-  "source_sha256": "842817ecac8603279fd50284c3724efba373b6f58b2033a74e79ada523db90e9",
+  "source_sha256": "f03638f0ba3869ed0c1ca201b46a6ff25922f45ee43bd0b0dd3fc24a581e7946",
   "required_cpu_features": [
-    "sse2"
+    "sse2",
+    "clflush"
   ],
-  "stdout": "MXCSR restored; three x86 fences\n"
+  "stdout": "MXCSR restored, three x86 fences, cache line flushed\n"
 }

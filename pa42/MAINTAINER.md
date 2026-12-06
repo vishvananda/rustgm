@@ -65,9 +65,10 @@ approximation bounds, signed zero and infinities, and upper lanes preserved by
 the scalar forms. The two halves of the AVX operands use different inputs.
 
 The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
-stdarch's MXCSR load and store and three x86 memory fences. The test changes
-the rounding-control bits, reads them back, and restores the saved register.
-Disassembly confirms `ldmxcsr`, `stmxcsr`, `lfence`, `sfence`, and `mfence`.
+stdarch's MXCSR load and store, three x86 memory fences, and a cache line
+flush on a readable byte. The test changes the rounding-control bits, reads
+them back, and restores the saved register. Disassembly confirms `ldmxcsr`,
+`stmxcsr`, `lfence`, `sfence`, `mfence`, and `clflush`.
 
 The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
 original stdarch zero hints with live 256-bit operands. It checks all eight
