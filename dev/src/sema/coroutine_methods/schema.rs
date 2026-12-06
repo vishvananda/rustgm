@@ -181,7 +181,7 @@ fn sized_clause(
             continue;
         }
         if catalog
-            .header_role(role)?
+            .validated_role(role)?
             .is_some_and(|role| role.definition.0 == application.item.0)
         {
             return Ok(true);
