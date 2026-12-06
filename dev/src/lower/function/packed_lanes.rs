@@ -76,9 +76,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Neg => "SIMD negation requires native integer, f32 or f64 lanes",
         SimdOperation::Bits(_) => "SIMD bit lowering requires native integer lanes",
         SimdOperation::Abs => "simd_fabs requires f32 or f64 lanes",
-        SimdOperation::FloatMath(_) => "SIMD float lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::FloatMath(_) => "SIMD float lowering requires f32 or f64 lanes",
         SimdOperation::Shift { .. } => "SIMD shift lowering requires native integer lanes",
-        SimdOperation::Funnel { .. } => "SIMD shift lowering covers up to 128 integer lanes",
+        SimdOperation::Funnel { .. } => "SIMD funnel shifts require native integer lanes",
         SimdOperation::CarrylessProduct => {
             "SIMD carryless multiplication requires native integer lanes"
         }
@@ -213,11 +213,11 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
-            SimdOperation::Neg | SimdOperation::Bits(_) | SimdOperation::Abs => {
-                let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
-                ScalarLanes::unary_plan(count, primitive)
-            }
-            SimdOperation::Funnel { .. } | SimdOperation::FloatMath(_) => {
+            SimdOperation::Neg
+            | SimdOperation::Bits(_)
+            | SimdOperation::Abs
+            | SimdOperation::Funnel { .. }
+            | SimdOperation::FloatMath(_) => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }

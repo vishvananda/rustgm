@@ -1369,3 +1369,20 @@ pub unsafe extern "C" fn rg_long_select(
         *packed = bits;
     }
 }
+
+#[repr(simd)]
+pub struct LongFloats([f32; 256]);
+impl Clone for LongFloats { fn clone(&self) -> Self { *self } }
+impl Copy for LongFloats {}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_sqrt(output: *mut LongFloats, input: *const LongFloats) {
+    unsafe { *output = simd_fsqrt(*input) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_funnel(
+    output: *mut LongWords, high: *const LongWords, low: *const LongWords, count: *const LongWords,
+) {
+    unsafe { *output = simd_funnel_shl(*high, *low, *count) }
+}
