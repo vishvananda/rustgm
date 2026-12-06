@@ -83,8 +83,6 @@ pub enum BlockFlavor {
     Const,
     Async,
     AsyncMove,
-    Gen,
-    GenMove,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,7 +373,6 @@ pub enum Kind {
         value: NodeId,
     },
     Return(Option<NodeId>),
-    Yield(Option<NodeId>),
     Break {
         label: Option<Span>,
         value: Option<NodeId>,
@@ -396,7 +393,6 @@ pub enum Kind {
         body: NodeId,
         moving: bool,
         asynchronous: bool,
-        immovable: bool,
     },
     Parameter {
         pattern: NodeId,

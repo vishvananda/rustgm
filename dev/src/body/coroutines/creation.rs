@@ -2,17 +2,12 @@
 use super::Permit;
 use crate::{
     body::{
-        ir::{
-            Action, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Rvalue, ScalarId,
-            Statement, Terminator, Value, ValueId, ValueList,
-        },
+        ir::{Action, Body, Owner, Rvalue, ScalarId, Statement, Value, ValueId, ValueList},
         regions::Contract,
-        scopes::{Id, Lifetime},
-        storage::{End, Location, Range},
     },
     resolve::{model::DefId, unit::NodeKey},
     sema::model::{Declarations, Scalar},
-    types::{Kind, TypeId, instance::Instance},
+    types::{GenericArgs, Kind, Primitive, TypeId, instance::Instance},
 };
 
 pub(crate) struct Constructed {
@@ -37,7 +32,6 @@ pub(crate) fn constructor(
     else {
         return Err("future construction lost its actual public signature");
     };
-    let captures = capture_arity(super::framing::capture_types(&facts.types, future)?.len())?;
     let (types, payments) = facts.caller_input_store()?;
     let execution = types.intern_observed::<true>(
         Kind::Function {
@@ -50,7 +44,7 @@ pub(crate) fn constructor(
         &|work, bytes| payments.charge(work, bytes),
     )?;
     facts.charge_caller_inputs(
-        8 + 6 * captures as usize,
+        8,
         size_of::<Constructed>()
             + size_of::<crate::body::storage::Facts>()
             + size_of::<crate::body::storage::Scope>()
@@ -59,13 +53,10 @@ pub(crate) fn constructor(
                 + size_of::<Statement>()
                 + size_of::<Scalar>()
                 + size_of::<ValueId>()
-                + size_of::<crate::body::ir::Block>())
-            + 2 * captures as usize
-                * (size_of::<Local>()
-                    + size_of::<Value>()
-                    + 2 * size_of::<Statement>()
-                    + size_of::<ValueId>()),
+                + size_of::<crate::body::ir::Block>()),
     )?;
+    let contract =
+        crate::body::regions::callable(facts, definition, definition, source, execution)?;
     let mut body = Body::new(
         Owner::Function {
             definition,
@@ -76,37 +67,29 @@ pub(crate) fn constructor(
         future,
     );
     body.instance = Some(instance);
-    let contract = super::entry_contract(&body, execution, 0);
     body.storage = Some(crate::body::storage::Facts::new(
         crate::body::scopes::Facts::synthetic(source.node),
     ));
     body.scalars.push(Scalar::Integer(0));
     body.values.push(Value {
-        ty: facts.types.future_state_type(future)?,
+        ty: TypeId::primitive(Primitive::U8),
         kind: Rvalue::Scalar(ScalarId(0)),
     });
     body.arguments.push(ValueId(0));
-    statement(&mut body, Action::Evaluate(ValueId(0)));
-    for (index, &ty) in super::framing::capture_types(&facts.types, future)?
-        .iter()
-        .enumerate()
-    {
-        let index = u32::try_from(index).map_err(|_| "too many captured inputs")?;
-        capture(&mut body, index, ty);
-    }
-    let result = ValueId(captures + 1);
     body.values.push(Value {
         ty: future,
         kind: Rvalue::Aggregate {
             variant: None,
-            fields: ValueList {
-                start: 0,
-                end: result.0,
-            },
+            fields: ValueList { start: 0, end: 1 },
         },
     });
-    statement(&mut body, Action::Evaluate(result));
-    crate::body::build::finish_factory(&mut body, result)?;
+    for value in [ValueId(0), ValueId(1)] {
+        body.statements.push(Statement {
+            source: source.node.into(),
+            action: Action::Evaluate(value),
+        });
+    }
+    crate::body::build::finish_factory(&mut body, ValueId(1))?;
     owned_return(facts, &mut body)?;
     let permit = Permit {
         identity: super::permit::Identity::Constructor(instance),
@@ -122,161 +105,6 @@ pub(crate) fn constructor(
         contract,
         permit,
     })
-}
-
-fn capture_arity(count: usize) -> Result<u32, &'static str> {
-    u32::try_from(count)
-        .ok()
-        .filter(|&count| count <= (u32::MAX - 3) / 2)
-        .ok_or("too many captured inputs")
-}
-
-fn capture(body: &mut Body, index: u32, ty: TypeId) {
-    let local = LocalId(index);
-    body.locals.push(Local {
-        scope: Id(0),
-        storage_parent: index.checked_sub(1).map(LocalId),
-        ty,
-        kind: LocalKind::Parameter(index),
-        definition: None,
-        mutable: false,
-        source: body.root_site(),
-    });
-    statement(body, Action::StorageLive(local));
-    let value = ValueId(index + 1);
-    body.values.push(Value {
-        ty,
-        kind: Rvalue::Read(Place::Local(local)),
-    });
-    body.arguments.push(value);
-    statement(body, Action::Evaluate(value));
-}
-
-fn statement(body: &mut Body, action: Action) {
-    body.statements.push(Statement {
-        source: body.root_site(),
-        action,
-    });
-}
-
-pub(super) fn require_body(
-    types: &crate::types::Store,
-    body: &Body,
-    permit: &Permit,
-) -> Result<(), &'static str> {
-    let captures = super::framing::capture_types(types, permit.future)?;
-    let count = capture_arity(captures.len())?;
-    let result = ValueId(count + 1);
-    let before = count * 2 + 2;
-    let end = before + u32::from(count != 0);
-    let site = body.root_site();
-    let location = Location::At {
-        block: BlockId(0),
-        before,
-    };
-    let storage = body
-        .storage
-        .as_ref()
-        .ok_or("future construction lost its actual storage scope")?;
-    let owned = body
-        .owned
-        .as_deref()
-        .ok_or("future construction lost its actual owned return")?;
-    if !matches!(types.kind(permit.execution), Some(Kind::Function { parameters, result, bound_regions: 0, .. }) if result == permit.future && types.list(parameters) == Some(captures))
-        || body.assembly.is_some()
-        || body.locals.len() != captures.len()
-        || !body.projections.is_empty()
-        || !body.temporaries.is_empty()
-        || !body.guards.is_empty()
-        || !body.guard_places.is_empty()
-        || body.scalars != [Scalar::Integer(0)]
-        || body.values.len() != count as usize + 2
-        || body.arguments.len() != result.0 as usize
-        || !(0..result.0)
-            .zip(&body.arguments)
-            .all(|(expected, actual)| *actual == ValueId(expected))
-        || body.statements.len() != end as usize
-        || body
-            .statements
-            .iter()
-            .any(|statement| statement.source != site)
-        || !matches!(body.blocks.as_slice(), [block] if block.start == 0 && block.end == end
-            && matches!(block.terminator, Terminator::Return(actual) if actual == result))
-        || !matches!(storage.scopes.as_slice(), [scope] if scope.parent.is_none()
-            && scope.kind == crate::body::scopes::Kind::Body && scope.source == site)
-        || !matches!(storage.exits.as_slice(), [exit] if exit.location == location
-            && exit.end == End::Scopes(Range { inner: Id(0), outer: None }))
-        || !matches!(owned.created.as_slice(), [value] if value.value == result
-            && value.lifetime == Lifetime::Scope(Id(0)) && value.block == BlockId(0)
-            && value.before == before && value.exits_before == 0)
-        || !matches!(owned.returned.as_slice(), [value] if value.value == result
-            && value.location == location && value.exits_before == 0)
-    {
-        return Err(
-            "future construction differs from its exact dormant storage and return contract",
-        );
-    }
-    require_values(
-        body,
-        captures,
-        result,
-        before,
-        types.future_state_type(permit.future)?,
-    )
-}
-
-fn require_values(
-    body: &Body,
-    captures: &[TypeId],
-    result: ValueId,
-    before: u32,
-    state: TypeId,
-) -> Result<(), &'static str> {
-    let initial = body.values[0];
-    let aggregate = body.values[result.0 as usize];
-    if initial.ty != state
-        || !matches!(initial.kind, Rvalue::Scalar(ScalarId(0)))
-        || aggregate.ty != body.result
-        || !matches!(aggregate.kind, Rvalue::Aggregate { variant: None, fields } if fields.start == 0 && fields.end == result.0)
-        || !matches!(body.statements[0].action, Action::Evaluate(ValueId(0)))
-        || !matches!(body.statements[before as usize - 1].action, Action::Evaluate(id) if id == result)
-    {
-        return Err("future construction changed its actual state or aggregate");
-    }
-    for (index, (&ty, local)) in (0_u32..).zip(captures.iter().zip(&body.locals)) {
-        let ordinal = LocalId(index);
-        let value = ValueId(index + 1);
-        let live = index as usize * 2 + 1;
-        if local.kind != LocalKind::Parameter(index)
-            || local.scope != Id(0)
-            || local.storage_parent != index.checked_sub(1).map(LocalId)
-            || local.ty != ty
-            || local.definition.is_some()
-            || local.mutable
-            || local.source != body.root_site()
-            || body.values[value.0 as usize].ty != ty
-            || !matches!(body.values[value.0 as usize].kind, Rvalue::Read(Place::Local(actual)) if actual == ordinal)
-            || !matches!(body.statements[live].action, Action::StorageLive(actual) if actual == ordinal)
-            || !matches!(body.statements[live + 1].action, Action::Evaluate(actual) if actual == value)
-        {
-            return Err("future constructor changed its actual owned input transfer");
-        }
-    }
-    let last = result.0 - 1;
-    if let Some(statement) = body.statements.get(before as usize) {
-        let valid = match statement.action {
-            Action::StorageDead(LocalId(0)) => last == 1,
-            Action::StorageEnd {
-                first: LocalId(0),
-                last: LocalId(end),
-            } => last > 1 && end == last - 1,
-            _ => false,
-        };
-        if !valid {
-            return Err("future construction changed its actual input storage suffix");
-        }
-    }
-    Ok(())
 }
 
 fn owned_return(facts: &Declarations, body: &mut Body) -> Result<(), &'static str> {
@@ -299,65 +127,58 @@ fn inputs(
     instance: Instance,
     future: TypeId,
 ) -> Result<(DefId, TypeId, NodeKey), &'static str> {
-    let (definition, source) = origin(facts, future)?;
-    let Some(Kind::FunctionItem {
-        item,
-        signature,
-        arguments,
-    }) = facts.types.kind(instance.ty())
-    else {
-        return Err("future constructor requires its actual function item");
-    };
+    let (definition, public, source) = empty_family(facts, future)?;
+    if !matches!(facts.types.kind(instance.ty()), Some(Kind::FunctionItem { item, signature, arguments: GenericArgs::EMPTY }) if item.0 == definition.0 && signature == public)
+    {
+        return Err("future constructor differs from its actual full public item");
+    }
+    Ok((definition, public, source))
+}
+
+pub(super) fn empty_family(
+    facts: &Declarations,
+    future: TypeId,
+) -> Result<(DefId, TypeId, NodeKey), &'static str> {
+    let definition = facts.checked_future_definition(future)?;
+    let function = facts
+        .function_indices
+        .get(&definition)
+        .and_then(|&index| facts.functions.get(index))
+        .ok_or("future construction lost its actual function ordinal")?;
+    let signature = function.signature;
     let Some(Kind::Future {
-        identity,
-        arguments: captures,
+        arguments: GenericArgs::EMPTY,
+        ..
     }) = facts.types.kind(future)
     else {
-        return Err("future constructor lost its actual application");
-    };
-    let Some((_, formal, _, _)) = facts.types.authored_future_template(identity)? else {
-        return Err("future constructor lost its defining callable signature");
+        return Err("future constructor generic capture formation is not implemented");
     };
     let Some(Kind::Function {
         parameters,
-        result,
-        unsafe_,
-        convention,
         bound_regions: 0,
+        ..
     }) = facts.types.kind(signature)
     else {
         return Err("future constructor binder transport is not implemented");
     };
-    if !matches!(facts.types.kind(formal), Some(Kind::Function { unsafe_: required, convention: declared, .. })
-        if unsafe_ == required && convention == declared)
-    {
-        return Err("future constructor changed its defining safety or convention");
+    if facts.types.list(parameters) != Some([].as_slice()) {
+        return Err(
+            "future constructor input transfer requires its generated capture implementation",
+        );
     }
-    if item.0 != definition.0
-        || arguments != captures
-        || facts.types.contains_parameters(instance.ty()) != Some(false)
-        || facts.types.contains_projections(instance.ty()) != Some(false)
-        || facts.types.storage_head(result)? != future
-        || facts.types.list(parameters)
-            != Some(super::framing::capture_types(&facts.types, future)?)
-    {
-        return Err("future constructor differs from its actual full public item and captures");
+    let body = facts
+        .authored_async_body(function)?
+        .ok_or("future construction has no actual authored source contract")?;
+    if body.future != future {
+        return Err("future construction differs from its actual primary application");
     }
-    Ok((definition, signature, source))
-}
-
-pub(super) fn origin(
-    facts: &Declarations,
-    future: TypeId,
-) -> Result<(DefId, NodeKey), &'static str> {
-    let definition = facts.checked_future_definition(future)?;
-    let source = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .and_then(|function| function.body)
-        .ok_or("future construction lost its actual source body")?;
-    Ok((definition, source))
+    Ok((
+        definition,
+        signature,
+        function
+            .body
+            .ok_or("future construction has no actual source body")?,
+    ))
 }
 
 pub(super) fn validate(
@@ -381,6 +202,18 @@ pub(super) fn validate(
         || contract.signature != Some(permit.execution)
         || contract.universals != 0
         || !contract.parameters.is_empty()
+        || !body.locals.is_empty()
+        || !body.projections.is_empty()
+        || body.blocks.len() != 1
+        || body.values.len() != 2
+        || body.scalars != [Scalar::Integer(0)]
+        || body.arguments != [ValueId(0)]
+        || !matches!(body.values[0],Value {ty,kind:Rvalue::Scalar(ScalarId(0))} if ty==TypeId::primitive(Primitive::U8))
+        || !matches!(body.values[1],Value {ty,kind:Rvalue::Aggregate {variant:None,fields:ValueList {start:0,end:1}}} if ty==permit.future)
+        || !matches!(
+            body.blocks[0].terminator,
+            crate::body::ir::Terminator::Return(ValueId(1))
+        )
     {
         return Err("future constructor differs from its actual dormant construction contract");
     }

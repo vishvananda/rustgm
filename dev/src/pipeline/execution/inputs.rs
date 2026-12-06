@@ -195,7 +195,6 @@ impl Context {
                     }
                     Owner::Initializer { .. }
                     | Owner::AsyncBody { .. }
-                    | Owner::GeneratorBody { .. }
                     | Owner::AsyncApplication { .. }
                     | Owner::FutureEntry { .. }
                     | Owner::Closure { .. }

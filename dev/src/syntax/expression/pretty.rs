@@ -356,7 +356,6 @@ impl<'a> Writer<'a> {
             | Kind::LetCondition { .. }
             | Kind::Let { .. }
             | Kind::Return(_)
-            | Kind::Yield(_)
             | Kind::Break { .. }
             | Kind::Continue(_)
             | Kind::Label { .. }

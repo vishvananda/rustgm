@@ -8,7 +8,6 @@ mod retained;
 pub(crate) use retained::Retained;
 mod permission_sources;
 mod preconditions;
-mod suspensions;
 use super::{Environment, Error, loans, regions};
 use crate::support::hash::HashMap;
 use crate::{
@@ -30,7 +29,7 @@ pub struct Checked<'a> {
 }
 // The same owned proof fields move together when a scoped view is suspended.
 struct State {
-    suspensions: Option<Box<suspensions::CheckedSuspensions>>,
+    future_arena: Option<crate::types::arena::Identity>,
     index: HashMap<ItemId, usize>,
     closures: HashMap<ClosureId, usize>,
     anonymous: HashMap<BodyKey, usize>,
@@ -64,9 +63,8 @@ fn nested_requirements(regions: &regions::Analysis) -> Option<Box<NestedRequirem
 impl State {
     fn require_current_store(&self, types: &crate::types::Store) -> Result<(), &'static str> {
         if self
-            .suspensions
+            .future_arena
             .as_ref()
-            .and_then(|suspensions| suspensions.future_arena.as_ref())
             .is_some_and(|arena| !types.has_identity(arena))
         {
             return Err("checked future family belongs to another actual type store");
@@ -108,6 +106,51 @@ pub(crate) fn collect_closure_conditions(
     Ok((collector.steps(), collected))
 }
 
+fn future_arena(
+    types: &crate::types::Store,
+    templates: &Templates,
+    anonymous: &HashMap<BodyKey, usize>,
+) -> Result<Option<crate::types::arena::Identity>, Error> {
+    let Some((&key, &index)) = anonymous
+        .iter()
+        .find(|(key, _)| matches!(key, BodyKey::AsyncBody(_)))
+    else {
+        return Ok(None);
+    };
+    let template = templates.get(index).ok_or_else(|| Error {
+        moved: None,
+        node: None,
+        message: "checked future owner index is stale".into(),
+    })?;
+    let Owner::AsyncBody {
+        identity, future, ..
+    } = template.body.owner
+    else {
+        return Err(Error {
+            moved: None,
+            node: Some(template.body.source.into()),
+            message: "checked future arena requires its actual original owner".into(),
+        });
+    };
+    if key != BodyKey::AsyncBody(identity)
+        || !matches!(types.kind(future), Some(crate::types::Kind::Future { identity: actual, .. }) if actual == identity)
+    {
+        return Err(Error {
+            moved: None,
+            node: Some(template.body.source.into()),
+            message: "checked future arena changed its actual owner/application".into(),
+        });
+    }
+    types
+        .future_proof_arena(future)
+        .map(Some)
+        .map_err(|message| Error {
+            moved: None,
+            node: Some(template.body.source.into()),
+            message: message.into(),
+        })
+}
+
 impl Checked<'_> {
     /// Check the store used by this family's real deferred-body verification.
     /// This read-only query grants no constructor, selected body or CFG permission.
@@ -122,18 +165,17 @@ impl Checked<'_> {
         types: &crate::types::Store,
     ) -> Result<Option<&crate::types::arena::Identity>, &'static str> {
         self.state.require_current_store(types)?;
-        Ok(self
-            .state
-            .suspensions
-            .as_ref()
-            .and_then(|suspensions| suspensions.future_arena.as_ref()))
+        Ok(self.state.future_arena.as_ref())
     }
 
     pub(crate) fn future_store(
         &self,
         types: &crate::types::Store,
     ) -> Result<&crate::types::arena::Identity, &'static str> {
-        self.existing_future_store(types)?
+        self.state.require_current_store(types)?;
+        self.state
+            .future_arena
+            .as_ref()
             .ok_or("checked family has no actual deferred source body")
     }
     /// Publish only conditions from these exact, fully checked source contracts.
@@ -298,19 +340,7 @@ impl Checked<'_> {
         &self,
         identity: crate::types::opaque::OpaqueId,
     ) -> Option<(&Template, &Contract, &regions::Body)> {
-        self.anonymous_owner(BodyKey::AsyncBody(identity))
-    }
-    pub(crate) fn generator_body(
-        &self,
-        key: BodyKey,
-    ) -> Option<(&Template, &Contract, &regions::Body)> {
-        if matches!(key, BodyKey::GeneratorBody(_)) {
-            self.anonymous_owner(key)
-        } else {
-            None
-        }
-    }
-    fn anonymous_owner(&self, key: BodyKey) -> Option<(&Template, &Contract, &regions::Body)> {
+        let key = BodyKey::AsyncBody(identity);
         let &index = self.state.anonymous.get(&key)?;
         let template = self.templates.get(index)?;
         let contract = &self.state.contracts[index];
@@ -404,10 +434,9 @@ impl Checked<'_> {
         let &index = match body.key() {
             BodyKey::Declaration(definition) => self.state.index.get(&ItemId(definition.0)),
             BodyKey::Closure(identity) => self.state.closures.get(&identity),
-            key @ (BodyKey::Anonymous(_)
-            | BodyKey::Imported(_)
-            | BodyKey::AsyncBody(_)
-            | BodyKey::GeneratorBody(_)) => self.state.anonymous.get(&key),
+            key @ (BodyKey::Anonymous(_) | BodyKey::Imported(_) | BodyKey::AsyncBody(_)) => {
+                self.state.anonymous.get(&key)
+            }
             BodyKey::AsyncApplication(_)
             | BodyKey::FutureEntry(_)
             | BodyKey::InitializerInstance(_)
@@ -466,7 +495,7 @@ pub fn verify<'a, S: BuildHasher>(
         templates,
         None,
         State {
-            suspensions: None,
+            future_arena: None,
             index,
             closures,
             anonymous,

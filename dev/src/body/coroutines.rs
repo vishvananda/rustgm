@@ -2,16 +2,13 @@
 mod creation;
 mod disposal;
 mod framing;
-mod invalid_poll;
 mod permit;
-mod poll_segment;
 mod resumption;
-mod suspending_poll;
 #[cfg(test)]
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
 use crate::{
-    body::ir::{BlockId, Body, Owner, Place, ValueId},
+    body::ir::{Body, Owner},
     resolve::model::DefId,
     sema::model::Declarations,
 };
@@ -19,63 +16,10 @@ pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{field, transfer};
 pub(crate) use permit::Permit;
-pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
-pub(crate) use suspending_poll::build as cfg_poll_entry;
-
-pub(super) use invalid_poll::trap;
-
-pub(super) fn entry_contract(
-    body: &Body,
-    signature: crate::types::TypeId,
-    universals: u32,
-) -> super::regions::Contract {
-    super::regions::Contract {
-        key: body.key(),
-        source: body.source,
-        signature: Some(signature),
-        universals,
-        assumptions: Vec::new(),
-        parameters: Vec::new(),
-        type_assumptions: Vec::new(),
-        obligations: Vec::new(),
-        proofs: Vec::new(),
-        builtins: None,
-        output: None,
-        require_result_formation: false,
-    }
-}
-
-/// A reachable suspension, its converted child and the places used after resume.
-#[derive(Debug)]
-pub struct AwaitPoint {
-    pub block: BlockId,
-    pub statement: u32,
-    pub result: ValueId,
-    pub future: ValueId,
-    /// Projection entries denote computed addresses, with metadata when wide.
-    /// Drop-only storage and storage backing live addresses require ownership proofs.
-    pub live_after: Box<[Place]>,
-}
-impl AwaitPoint {
-    pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
-        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
-    }
-}
-
-/// A reachable authored yield and the storage used after resumption.
-pub struct YieldPoint {
-    pub block: BlockId,
-    pub statement: u32,
-    pub result: ValueId,
-    pub item: ValueId,
-    pub live_after: Box<[Place]>,
-}
+pub(crate) use resumption::build as poll_entry;
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.
 pub(crate) fn require_ordinary_body(body: &Body) -> Result<(), &'static str> {
-    if matches!(body.owner, Owner::GeneratorBody { .. }) {
-        return Err("authored generator body requires its checked state machine");
-    }
     if matches!(body.owner, Owner::FutureEntry { .. }) {
         return Err("future entry requires its actual checked generated factory proof");
     }

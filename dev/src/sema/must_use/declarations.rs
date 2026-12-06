@@ -3,7 +3,6 @@ use super::{Contract, Declarations, Error, HashMap, HashSet, NodeKey, Report, Wa
 use crate::{
     literal::{self, Value},
     resolve::{
-        bindings::AttributePositionCache,
         lint_policy::producer::Producer,
         model::{DefId, Namespace},
         unit::FileId,
@@ -22,8 +21,7 @@ use crate::{
 #[derive(Default)]
 struct AnnotationState<'unit> {
     coverage: bool,
-    cold: crate::sema::inlining::ColdState,
-    positions: AttributePositionCache<'unit>,
+    cold: crate::sema::inlining::ColdState<'unit>,
     documentation: crate::sema::documentation_labels::Draft,
     documentation_options: crate::sema::documentation_options::Draft,
     insignificant_dtor: bool,
@@ -251,17 +249,6 @@ fn consume_annotation<'unit>(
                 attribute,
                 allowances,
                 &mut flags.cold,
-                &mut flags.positions,
-            )?;
-        }
-        Some(Consumer::CoroutineMarker) => {
-            crate::sema::bodies::coroutine_markers::retain(
-                report,
-                facts,
-                (owner, declaration),
-                attribute,
-                allowances,
-                &mut flags.positions,
             )?;
         }
         Some(Consumer::InitArraySection) => {
