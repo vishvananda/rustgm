@@ -811,6 +811,7 @@
       "manifest": "pa42/tests/units/target-closure.json",
       "implementation_evidence": [
         "pa42/tests/hosted-stdarch.json",
+        "pa42/tests/hosted-float-comparisons.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",
         "pa42/tests/hosted-packed-shifts.json",

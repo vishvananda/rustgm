@@ -582,7 +582,7 @@ fn instruction(
                 write!(out, ", ")?;
                 operand(program, function, right, out)?;
             }
-            if op.shape() == super::vocabulary::VectorShape::UnaryImmediate {
+            if op.shape().takes_immediate() {
                 write!(out, ", {immediate}")?;
             }
             return Ok(());

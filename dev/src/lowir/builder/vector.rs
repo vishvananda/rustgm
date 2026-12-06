@@ -1,8 +1,5 @@
 //! One SSE operation on `v128` values, typed by its shape before it is emitted.
-use super::{
-    super::vocabulary::{Vector, VectorShape},
-    Builder, Operation, Type, Value,
-};
+use super::{super::vocabulary::Vector, Builder, Operation, Type, Value};
 impl Builder {
     /// Emit `vector op`: `right` is the second operand of a binary shape and
     /// `immediate` the byte of an immediate shape.
@@ -17,12 +14,11 @@ impl Builder {
         right: Option<Value>,
         immediate: u8,
     ) -> Result<Value, &'static str> {
-        let binary = op.shape() == VectorShape::Binary;
-        let immediate_shape = op.shape() == VectorShape::UnaryImmediate;
+        let shape = op.shape();
         if left.ty != op.operand()
-            || right.is_some() != binary
+            || right.is_some() != shape.takes_right()
             || right.is_some_and(|right| right.ty != Type::V128)
-            || (!immediate_shape && immediate != 0)
+            || (!shape.takes_immediate() && immediate != 0)
         {
             return Err("LowIR vector operands differ from their operation's shape");
         }

@@ -386,10 +386,10 @@ fn matched(program: &mut Program) -> Result<(), &'static str> {
     program.define(symbol, body.finish()?)
 }
 
-/// Encode the packed integer opcodes through both object paths without executing them.
-fn packed_integers(program: &mut Program) -> Result<(), &'static str> {
+/// Compare encodings through both object paths without executing the instructions.
+fn packed_vectors(program: &mut Program) -> Result<(), &'static str> {
     let signature = program.signature(&[Type::V128, Type::V128], Type::V128, false)?;
-    let symbol = program.declare("rg_library_packed_integers".into(), signature, false)?;
+    let symbol = program.declare("rg_library_packed_vectors".into(), signature, false)?;
     let mut body = program.body_builder();
     let entry = body.block()?;
     body.enter(entry)?;
@@ -406,6 +406,14 @@ fn packed_integers(program: &mut Program) -> Result<(), &'static str> {
         Vector::Psignd,
     ] {
         value = body.vector(operation, value, right, 0)?;
+    }
+    for (operation, predicate) in [
+        (Vector::Cmpps, 0),
+        (Vector::Cmppd, 1),
+        (Vector::Cmpss, 3),
+        (Vector::Cmpsd, 4),
+    ] {
+        value = body.vector(operation, value, right, predicate)?;
     }
     body.terminate(Terminator::Return(Some(value)))?;
     program.define(symbol, body.finish()?)
@@ -507,7 +515,7 @@ fn module() -> Result<Program, &'static str> {
     turn(&mut program)?;
     stop(&mut program)?;
     matched(&mut program)?;
-    packed_integers(&mut program)?;
+    packed_vectors(&mut program)?;
     tick(&mut program)?;
     weak_bindings(&mut program)?;
     Ok(program)

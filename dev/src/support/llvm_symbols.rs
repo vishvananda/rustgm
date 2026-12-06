@@ -13,6 +13,7 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
+    FloatingCompare(FloatingCompare),
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -20,6 +21,32 @@ pub enum Operation {
         wide: bool,
     },
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloatingCompare {
+    pub doubles: bool,
+    pub scalar: bool,
+    pub wide: bool,
+}
+
+impl FloatingCompare {
+    fn named(name: &str) -> Option<Self> {
+        let (doubles, scalar, wide) = match name {
+            "x86.sse.cmp.ps" => (false, false, false),
+            "x86.sse.cmp.ss" => (false, true, false),
+            "x86.sse2.cmp.pd" => (true, false, false),
+            "x86.sse2.cmp.sd" => (true, true, false),
+            "x86.avx.cmp.ps.256" => (false, false, true),
+            "x86.avx.cmp.pd.256" => (true, false, true),
+            _ => return None,
+        };
+        Some(Self {
+            doubles,
+            scalar,
+            wide,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +233,12 @@ impl Intrinsic {
         if let Some(shuffle) = PackedShuffle::named(name) {
             return Some(Self {
                 operation: Operation::PackedShuffle(shuffle),
+                bits: 0,
+            });
+        }
+        if let Some(compare) = FloatingCompare::named(name) {
+            return Some(Self {
+                operation: Operation::FloatingCompare(compare),
                 bits: 0,
             });
         }

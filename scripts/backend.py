@@ -59,6 +59,10 @@ BRIDGE_TEXT = (
     "vector psignb ",
     "vector psignd ",
     "vector psignw ",
+    "vector cmpps ",
+    "vector cmppd ",
+    "vector cmpss ",
+    "vector cmpsd ",
 )
 # The bridge crate builds apart from the frontend's Cargo cache.
 BRIDGE_TARGET = ROOT / "obj" / "rust" / "bridge"

@@ -23,10 +23,11 @@ use crate::{
         OP_EH_TRY, OP_EXCEPTION, OP_INDEX, OP_JUMP, OP_LOAD, OP_RESUME, OP_RETURN, OP_STORE,
         OP_UNARY, OP_UNREACHABLE, OP_VA_ARG, OP_VA_START, OP_VECTOR, Slot, TYPE_PTR, TYPE_VOID,
         Type, UNARY_BIT_NOT, UNARY_COUNT_LEADING_ZEROS, UNARY_NEG, UNARY_NOT, VALUE_BLOCK,
-        VALUE_SLOT, VALUE_SYMBOL, VALUE_TEMP, VECTOR_FROMI32, VECTOR_PAND, VECTOR_PCMPEQB,
-        VECTOR_PCMPGTB, VECTOR_PMADDUBSW, VECTOR_PMADDWD, VECTOR_PMOVMSKB, VECTOR_PMULHRSW,
-        VECTOR_POR, VECTOR_PSADBW, VECTOR_PSHUFB, VECTOR_PSHUFD, VECTOR_PSIGNB, VECTOR_PSIGND,
-        VECTOR_PSIGNW, Value,
+        VALUE_SLOT, VALUE_SYMBOL, VALUE_TEMP, VECTOR_CMPPD, VECTOR_CMPPS, VECTOR_CMPSD,
+        VECTOR_CMPSS, VECTOR_FROMI32, VECTOR_PAND, VECTOR_PCMPEQB, VECTOR_PCMPGTB,
+        VECTOR_PMADDUBSW, VECTOR_PMADDWD, VECTOR_PMOVMSKB, VECTOR_PMULHRSW, VECTOR_POR,
+        VECTOR_PSADBW, VECTOR_PSHUFB, VECTOR_PSHUFD, VECTOR_PSIGNB, VECTOR_PSIGND, VECTOR_PSIGNW,
+        Value,
     },
     stater::{self, Stater},
 };
@@ -37,7 +38,7 @@ use rustgm::lowir::{
         Operand, Operation, Range, ResultId, SignatureId, Storage, Terminator,
     },
     validation,
-    vocabulary::{Binary, Convert, Predicate, Type as Scalar, Unary, Vector, VectorShape},
+    vocabulary::{Binary, Convert, Predicate, Type as Scalar, Unary, Vector},
 };
 
 /// The construction vectors of one body, reused from function to function.
@@ -519,7 +520,7 @@ impl Body<'_, '_> {
         if let Some(right) = right {
             record.ops[1] = self.value(right, Context::of(Scalar::V128))?;
         }
-        if op.shape() == VectorShape::UnaryImmediate {
+        if op.shape().takes_immediate() {
             record.ops[2] = self.pooled(
                 rustgm::lowir::program::Literal::Integer(u128::from(immediate)),
                 Context::of(Scalar::I32),
@@ -894,6 +895,10 @@ fn vector(op: Vector) -> u8 {
         Vector::Psignb => VECTOR_PSIGNB,
         Vector::Psignw => VECTOR_PSIGNW,
         Vector::Psignd => VECTOR_PSIGND,
+        Vector::Cmpps => VECTOR_CMPPS,
+        Vector::Cmppd => VECTOR_CMPPD,
+        Vector::Cmpss => VECTOR_CMPSS,
+        Vector::Cmpsd => VECTOR_CMPSD,
         Vector::Pmovmskb => VECTOR_PMOVMSKB,
         Vector::Pshufd => VECTOR_PSHUFD,
         Vector::FromI32 => VECTOR_FROMI32,

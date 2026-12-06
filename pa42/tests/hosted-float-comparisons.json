@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-float-comparisons/main.rs",
+  "source_sha256": "7eea0decdb501bd0fea36aee9a24f12c240d5749f6adcffbc9eff209eecfac1c",
+  "stdout": "8 SSE and AVX floating comparisons\n",
+  "required_cpu_features": ["avx"]
+}

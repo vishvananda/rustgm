@@ -42,6 +42,11 @@ original SSE2 and SSSE3 forms of these operations. Disassembly checks all
 seven XMM instructions. The backend handshake checks the corresponding
 LowIR operations through both the text and in-process object paths.
 
+The [hosted floating comparison fixture](tests/hosted-float-comparisons.json)
+exercises eight original SSE, SSE2, and AVX comparisons. It checks ordered
+and unordered predicates, including AVX predicates above seven, and checks
+that scalar compares preserve the original upper lanes and their exact bits.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

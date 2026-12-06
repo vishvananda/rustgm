@@ -83,6 +83,10 @@ pub enum Vector {
     Psignb,
     Psignw,
     Psignd,
+    Cmpps,
+    Cmppd,
+    Cmpss,
+    Cmpsd,
     /// The `i32` whose low sixteen bits are the bytes' sign bits.
     Pmovmskb,
     /// The four 32-bit lanes chosen by the immediate's 2-bit fields.
@@ -95,12 +99,25 @@ pub enum Vector {
 pub enum VectorShape {
     /// Two `v128` operands.
     Binary,
+    /// Two `v128` operands and a byte immediate.
+    BinaryImmediate,
     /// One `v128` operand and a byte immediate.
     UnaryImmediate,
     /// One `v128` operand; the result is an `i32`.
     Mask,
     /// One `i32` operand.
     FromScalar,
+}
+impl VectorShape {
+    #[must_use]
+    pub const fn takes_right(self) -> bool {
+        matches!(self, Self::Binary | Self::BinaryImmediate)
+    }
+
+    #[must_use]
+    pub const fn takes_immediate(self) -> bool {
+        matches!(self, Self::BinaryImmediate | Self::UnaryImmediate)
+    }
 }
 impl Vector {
     #[must_use]
@@ -118,6 +135,10 @@ impl Vector {
             Self::Psignb => "psignb",
             Self::Psignw => "psignw",
             Self::Psignd => "psignd",
+            Self::Cmpps => "cmpps",
+            Self::Cmppd => "cmppd",
+            Self::Cmpss => "cmpss",
+            Self::Cmpsd => "cmpsd",
             Self::Pmovmskb => "pmovmskb",
             Self::Pshufd => "pshufd",
             Self::FromI32 => "fromi32",
@@ -138,6 +159,7 @@ impl Vector {
             | Self::Psignb
             | Self::Psignw
             | Self::Psignd => VectorShape::Binary,
+            Self::Cmpps | Self::Cmppd | Self::Cmpss | Self::Cmpsd => VectorShape::BinaryImmediate,
             Self::Pshufd => VectorShape::UnaryImmediate,
             Self::Pmovmskb => VectorShape::Mask,
             Self::FromI32 => VectorShape::FromScalar,

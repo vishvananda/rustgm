@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod immediate_comparisons;
 mod packed_integers;
 mod shifts;
 mod shuffles;
@@ -55,6 +56,7 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
+                | Operation::FloatingCompare(_)
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
@@ -76,6 +78,9 @@ impl Lower<'_, '_, '_> {
         match intrinsic.operation {
             Operation::Avx2Gather(gather) => self
                 .avx2_gather_call(gather, parameters, inputs, result)
+                .map(Some),
+            Operation::FloatingCompare(compare) => self
+                .floating_compare_call(compare, parameters, inputs, result)
                 .map(Some),
             Operation::PackedInteger(operation) => self
                 .packed_integer_call(operation, parameters, inputs, result)
