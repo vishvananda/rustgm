@@ -103,6 +103,9 @@ pub(super) fn body_write(out: &mut Writer, row: &BodyOwner) -> Result<(), &'stat
         BodyKind::Static => 2,
         BodyKind::Closure => 3,
         BodyKind::Anonymous => 4,
+        BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
+            return Err("generated body owners require their complete transport profile");
+        }
     })?;
     id(out, row.ordinal)
 }
