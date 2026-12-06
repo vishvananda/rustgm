@@ -174,7 +174,7 @@ impl OrdinaryRecords {
             return Ok(None);
         };
         let record = match owner.kind {
-            BodyKind::Function => {
+            BodyKind::Function | BodyKind::Async => {
                 if let Some(s::HeaderRef::Function(index)) =
                     rows.header(owner.declaration).map_err(error)?
                 {
@@ -191,7 +191,7 @@ impl OrdinaryRecords {
             BodyKind::Closure => self.closures.get(&body).cloned(),
             BodyKind::Anonymous => self.anonymous.get(&body).cloned(),
             BodyKind::Static => None,
-            BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
+            BodyKind::Generator | BodyKind::Coroutine => {
                 return Err(error(
                     "generated original requires its own authenticated numbering domain",
                 ));
@@ -311,7 +311,7 @@ impl OrdinaryRecords {
             return Err(error("ordinary recording requires its actual function"));
         };
         let raw = rows.functions[index as usize];
-        let s::FunctionBody::Original(body) = raw.body else {
+        let Some(body) = raw.body.authored() else {
             return Err(error("ordinary recording cannot invent an absent original"));
         };
         let actual_body = view.body(body, work)?;
@@ -534,10 +534,7 @@ impl OrdinaryDomain {
             return Ok(self.record.raw());
         };
         match expected.header.body {
-            s::FunctionBody::Original(body) => Ok(body),
-            s::FunctionBody::GeneratedAsync(_) => Err(error(
-                "generated async bodies cannot acquire an ordinary recording",
-            )),
+            s::FunctionBody::Original(body) | s::FunctionBody::GeneratedAsync(body) => Ok(body),
             s::FunctionBody::CompilerOperation(_) => Err(error(
                 "compiler-operation execution requires genuine future state ownership",
             )),

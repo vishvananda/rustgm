@@ -135,12 +135,7 @@ pub(super) fn header(
             Some(context.catalog.origin(id).map_err(error)?)
         }
         s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => None,
-        s::FunctionBody::GeneratedAsync(_) => {
-            return Err(error(
-                "generated async headers require their deferred original import",
-            ));
-        }
-        s::FunctionBody::Original(reference) => {
+        s::FunctionBody::Original(reference) | s::FunctionBody::GeneratedAsync(reference) => {
             let id = context
                 .imported
                 .generic_body(context.descriptor.identity(), reference)
@@ -177,6 +172,19 @@ pub(super) fn header(
         conditional: raw.constness == crate::support::constness::Constness::Conditional,
         comptime: rows.is_comptime(owner),
     };
+    if matches!(raw.body, s::FunctionBody::GeneratedAsync(_)) {
+        budget.reserve(
+            crate::types::Store::future_shape_allocation()
+                + facts.types.node_allocation_bound(2)
+                + crate::support::retained::new_map::<
+                    crate::resolve::model::DefId,
+                    crate::types::TypeId,
+                >(1),
+        )?;
+        facts
+            .register_imported_async(definition, header.declaration, header.callable, signature)
+            .map_err(error)?;
+    }
     Ok(Some(Callable {
         header,
         regions,

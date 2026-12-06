@@ -21,6 +21,74 @@ pub(crate) struct AuthoredBody {
 }
 
 impl Declarations {
+    /// Rebuild storage shape inputs from the two authenticated imported signatures.
+    pub(in crate::sema) fn register_imported_async(
+        &mut self,
+        owner: DefId,
+        origin: DeclarationOrigin,
+        constructor: TypeId,
+        body_signature: TypeId,
+    ) -> Result<(), &'static str> {
+        use crate::types::parameters::{clauses::Clause, predicates::Bound};
+
+        let Some(Kind::Function {
+            result: application,
+            ..
+        }) = self.types.kind(constructor)
+        else {
+            return Err("imported async constructor lost its actual signature");
+        };
+        let Some(Kind::Opaque(identity, arguments)) = self.types.kind(application) else {
+            return Err("imported async constructor lost its actual opaque result");
+        };
+        let Some(Kind::Function {
+            result: body_output,
+            ..
+        }) = self.types.kind(body_signature)
+        else {
+            return Err("imported async original lost its actual output signature");
+        };
+        let declaration = self
+            .opaques
+            .declarations
+            .get(&identity)
+            .filter(|declaration| {
+                declaration.owner == owner
+                    && declaration.origin == origin
+                    && declaration.application == application
+            })
+            .ok_or("imported async constructor changed its actual opaque owner")?;
+        let [_, Clause::Predicate(output)] = declaration.bounds.as_slice() else {
+            return Err("imported async constructor omitted its Output equality");
+        };
+        let Bound::ProjectionEqual(output) = output.bound else {
+            return Err("imported async constructor changed its Output equality");
+        };
+        // The current wire profile admits no suspension operations. Frame storage
+        // and the hidden result still require the consumer's checked original.
+        self.types.declare_future_shape(
+            identity,
+            application,
+            constructor,
+            output,
+            body_output,
+            false,
+        )?;
+        if self
+            .types
+            .authored_future_template(identity)?
+            .is_none_or(|(_, _, rebuilt, _)| rebuilt != body_signature)
+        {
+            return Err("imported async constructor changed its actual deferred signature");
+        }
+        self.types.intern(Kind::Future {
+            identity,
+            arguments,
+        })?;
+        self.opaques.body_results.insert(owner, body_output);
+        Ok(())
+    }
+
     /// Called only after the actual `AsyncBody`'s complete region and loan proof.
     /// Closing/waking remains in the existing opaque publisher; this is no CFG permit.
     pub(crate) fn infer_checked_async_future(
@@ -120,9 +188,18 @@ impl Declarations {
             return Ok(None);
         };
         let header = self
-            .function_header(owner)?
+            .declaration_header(owner)?
             .ok_or("async body lost its actual callable header")?;
-        let Some(Kind::Function { result, .. }) = self.types.kind(header.signature) else {
+        let declared_constructor = match header.declaration {
+            DeclarationOrigin::Source(_) => header.signature,
+            DeclarationOrigin::Imported(_) => self
+                .crates
+                .as_deref()
+                .and_then(|linkage| linkage.original_callable(owner))
+                .map(|(callable, _)| callable)
+                .ok_or("imported async body lost its actual public callable")?,
+        };
+        let Some(Kind::Function { result, .. }) = self.types.kind(declared_constructor) else {
             return Err("async body lost its actual constructor signature");
         };
         let Some(Kind::Opaque(actual, arguments)) = self.types.kind(result) else {
@@ -139,10 +216,10 @@ impl Declarations {
             .as_deref()
             .ok_or("deferred source body lost its actual declaration catalog")?;
         let future_role = catalog
-            .language(crate::support::bindings::LangItem::Future)
+            .role(crate::support::bindings::LangItem::Future)?
             .ok_or("deferred source body lost its actual Future declaration")?;
         let output_role = catalog
-            .language(crate::support::bindings::LangItem::FutureOutput)
+            .role(crate::support::bindings::LangItem::FutureOutput)?
             .ok_or("deferred source body lost its actual Output declaration")?;
         super::check_future_contract(
             &self.types,
@@ -167,7 +244,7 @@ impl Declarations {
                     .and_then(crate::sema::crates::Linkage::origin_catalog)
                     .ok_or("imported async family lacks its actual ownership catalog")?
                     .validate_async_origin(owner, origin)?;
-                true
+                header.signature == signature
             }
             _ => false,
         };
@@ -177,7 +254,7 @@ impl Declarations {
             || declaration.owner != owner
             || declaration.origin != header.declaration
             || !typed_owner
-            || header.signature != constructor
+            || declared_constructor != constructor
             || self.opaques.body_results.get(&owner) != Some(&output)
         {
             return Err("async body changed its actual owner, ordinal, body or capture contract");

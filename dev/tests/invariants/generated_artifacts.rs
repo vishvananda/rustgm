@@ -92,6 +92,59 @@ fn generated_async_packet_preserves_the_public_future_and_authored_output() -> R
     Ok(())
 }
 
+#[test]
+fn fresh_client_reconstructs_the_real_deferred_async_body() -> Result {
+    use crate::body::{
+        ir::Owner,
+        promote::Scratch,
+        transported_originals::{SourceTarget, demand_source_target},
+    };
+
+    let packet = crates::decode(&crates::encode(&seed()?)?)?;
+    let (report, analysis, _) = crate::source_packets::client_analysis(
+        packet,
+        concat!(
+            "#![feature(no_core)]#![no_core]extern crate base;",
+            "pub fn accepts(value: u32) { let _ = base::ready(value); }",
+        ),
+    )?;
+    let mut facts = analysis.facts;
+    let definition = report
+        .resolution
+        .definitions
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.node.is_none() && report.package.names.get(row.name) == "ready")
+        .map(|(index, _)| u32::try_from(index).map(crate::resolve::model::DefId))
+        .transpose()?
+        .ok_or("actual imported async declaration")?;
+    let family = facts
+        .authored_async_family(definition)?
+        .ok_or("actual imported async shape")?;
+    assert!(family.origin.source().is_none());
+    assert!(facts.checked_future_origin(family.future).is_err());
+    facts.open_lowering_account(&report)?;
+    let original = demand_source_target(
+        &report,
+        &mut facts,
+        SourceTarget::Declaration(definition),
+        &mut Scratch::default(),
+    )?;
+    let body = &original.template().body;
+    assert!(
+        matches!(body.owner, Owner::AsyncBody { identity, future, signature }
+        if identity == family.identity && future == family.future && signature == family.signature)
+    );
+    assert_eq!(body.result, family.output);
+    assert_eq!(body.source, family.origin);
+    let inputs =
+        crate::pipeline::OriginalInput::prepare_imported(&mut facts, body, original.contract())?;
+    assert_eq!(inputs.key, body.key());
+    assert_eq!(inputs.source, body.source);
+    assert!(facts.checked_future_origin(family.future).is_err());
+    Ok(())
+}
+
 fn seed() -> Result<crates::Interface> {
     let foundation =
         crate::test_source::fixture("pa31/tests/spec/source-enum-role-transport/provider.rs")?;
