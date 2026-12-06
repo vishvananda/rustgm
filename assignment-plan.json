@@ -823,7 +823,9 @@
         "pa42/tests/hosted-packed-shifts.json",
         "pa42/tests/hosted-packed-shuffles.json",
         "pa42/tests/hosted-sliding-sad.json",
-        "pa42/tests/spec/asm-native/wide-scalar-float-native.json"
+        "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
+        "pa42/tests/spec/asm-native/clobber-class-native.json",
+        "pa42/tests/spec/source-clobber-registers/outcomes.json"
       ],
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },

@@ -83,3 +83,11 @@ upstream consumers are listed in [the fixture notes](tests/README.md).
 The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
 checks `f16` and `f128` payloads through XMM operands and the SysV argument and
 return registers. It uses the pinned backend's existing object classes.
+
+The [clobber cases](tests/spec/asm-native/clobber-class-control.json) cover
+explicit discarded x87, MMX, and AMX tile registers. The [native control](tests/spec/asm-native/clobber-class-native.json)
+checks live inputs, every SysV clobber in those banks, and the x87 and MMX instructions.
+The [source-artifact case](tests/spec/source-clobber-registers/outcomes.json)
+checks that a fresh consumer specializes the generic provider with the same
+register effects. The native control uses a `nop` with a tile clobber, so it
+can run on a machine without AMX enabled.

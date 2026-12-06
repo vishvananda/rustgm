@@ -474,8 +474,6 @@ fn abi_clobbers(
             )?;
         }
     }
-    // x87, MMX and tile registers are never allocated to Rust values by this
-    // backend. The calling ABI remains in the CFG for the rest of its contract.
     for number in 0..32 {
         if vector & (1 << number) == 0 {
             draft.bind(
@@ -488,6 +486,9 @@ fn abi_clobbers(
         }
     }
     for number in 0..8 {
+        draft.clobber(Clobber::X87(number))?;
+        draft.clobber(Clobber::Mmx(number))?;
+        draft.clobber(Clobber::Tile(number))?;
         if masks & (1 << number) == 0 {
             draft.bind(
                 Kind::Mask(Type::U16),

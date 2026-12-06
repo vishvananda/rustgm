@@ -17,7 +17,7 @@ FOUNDATION = "pa31/tests/spec/source-enum-role-transport/provider.rs"
 ASSEMBLY_CASES = (
     "source-integer-assembly", "source-fixed-registers", "source-memory-assembly",
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
-    "source-unwinding-assembly", "source-protected-assembly",
+    "source-unwinding-assembly", "source-protected-assembly", "source-clobber-registers",
 )
 FOREIGN_CASES = ("source-variadic-import",)
 

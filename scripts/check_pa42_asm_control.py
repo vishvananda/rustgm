@@ -126,7 +126,7 @@ def main():
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
                                            "custom-abi-errors", "fp16-control", "tied-control",
-                                           "clobber-class-control", "wide-scalar-control",
+                                           "clobber-class-control", "clobber-class-native", "wide-scalar-control",
                                            "wide-scalar-errors", "wide-scalar-float-native"),
                         default="control")
     args = parser.parse_args()
@@ -175,6 +175,10 @@ def main():
     backend.build_objects([lowir], candidate, native_objects=objects)
     obj = candidate.with_suffix(".unit-0.o")
     check_instructions(check, obj, contract["required_instructions"])
+    if args.inprocess:
+        frontend = [*RUSTGM[1:], *cfg, "--source-core", "control@asm_native",
+                    "--crate-name", "control", "--crate-disambiguator", "asm_native"]
+        compare_inprocess(check, args, args.case, source, frontend, obj)
     if unwind_frames := contract.get("required_unwind_frames"):
         for name, object_path in (("pinned", oracle), ("rustgm", obj)):
             frames = check.run(name + "-frames", ["readelf", "--debug-dump=frames", object_path],
