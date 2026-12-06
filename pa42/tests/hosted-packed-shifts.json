@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-packed-shifts/main.rs",
+  "source_sha256": "04f5c0bedfec8b6bd8cf76e01d4e72736b8b96e84d86bfe7c4e9f44a8d1545a5",
+  "stdout": "16 packed shifts\n",
+  "required_cpu_features": ["avx2"]
+}

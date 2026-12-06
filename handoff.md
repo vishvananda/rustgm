@@ -246,6 +246,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   forms check signed offsets and inactive lanes. The floating-point cases
   preserve NaN payloads and signed zero, and the two-index dword forms clear
   their upper lanes.
+  The [packed shift fixture](pa42/tests/hosted-packed-shifts.json) executes
+  all eight SSE2 and all eight AVX2 uniform register-count shifts. It checks
+  that the count uses the low 64 bits of the XMM operand and that oversized
+  counts zero logical results and sign-fill arithmetic results.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,
