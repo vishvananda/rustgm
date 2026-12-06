@@ -51,6 +51,9 @@ constant byte array. The C observer checks lane order and zero padding in
 all three results. SIMD negation covers signed wraparound, signed zero,
 infinity, subnormals and NaN sign and payload. Constant calls check the
 signed minimum and exact double-precision result bits.
+Floating splats preserve NaN payloads and signed zero across all lanes.
+Floating absolute value clears only the sign bit. Both operations also
+run in constant evaluation.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,

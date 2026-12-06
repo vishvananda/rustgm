@@ -64,6 +64,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul | SimdOperation::Neg => {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
+        SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
         SimdOperation::Eq
         | SimdOperation::Ne
         | SimdOperation::Lt
@@ -80,7 +81,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
-        SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
+        SimdOperation::Splat => "simd_splat lowering covers up to 128 integer, f32 or f64 lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
             "SIMD lane access requires a native scalar element"
         }
@@ -184,7 +185,11 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
-            SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul | SimdOperation::Neg => {
+            SimdOperation::Add
+            | SimdOperation::Sub
+            | SimdOperation::Mul
+            | SimdOperation::Neg
+            | SimdOperation::Abs => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
@@ -233,8 +238,11 @@ impl Lower<'_, '_, '_> {
                 let Some(Kind::Primitive(primitive)) = self.context.types.kind(input) else {
                     return Err(Refusal::Fenced);
                 };
-                let (_, bits) = primitive.integer().ok_or(Refusal::Fenced)?;
-                ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+                if let Some((_, bits)) = primitive.integer() {
+                    ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+                } else {
+                    ScalarLanes::arithmetic_plan(lanes.count, primitive)
+                }
             }
         }
     }

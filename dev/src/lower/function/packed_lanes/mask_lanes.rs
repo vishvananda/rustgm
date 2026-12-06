@@ -109,7 +109,9 @@ impl Lower<'_, '_, '_> {
         second: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
-            SimdOperation::Neg => return self.negate_lanes(output, lanes, first),
+            SimdOperation::Neg | SimdOperation::Abs => {
+                return self.unary_lanes(operation, output, lanes, first);
+            }
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
             SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
             SimdOperation::And => Binary::And,
@@ -123,21 +125,32 @@ impl Lower<'_, '_, '_> {
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
     }
 
-    fn negate_lanes(
+    fn unary_lanes(
         &mut self,
+        operation: SimdOperation,
         output: TypeId,
         lanes: &ScalarLanes,
         input: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let source = self.scalar_vector(input, lanes)?;
         let destination = self.scalar_result(output, lanes)?;
+        let (ty, keep_magnitude) = if operation == SimdOperation::Abs {
+            let (carrier, sign) = super::super::sign_bits::float_sign_carrier(lanes.ty)?;
+            (carrier, Some(self.builder.integer(carrier, sign - 1)?))
+        } else {
+            (lanes.ty, None)
+        };
         for index in 0..lanes.count {
             let offset = index * lanes.stride();
             let source_lane = self.offset(source, offset)?;
             let target_lane = self.offset(destination, offset)?;
-            let input = self.builder.load(lanes.ty, source_lane.operand)?;
-            let negated = self.builder.unary(Unary::Neg, input)?;
-            self.builder.store(negated, target_lane.operand)?;
+            let input = self.builder.load(ty, source_lane.operand)?;
+            let value = if let Some(mask) = keep_magnitude {
+                self.builder.binary(Binary::And, input, mask)?
+            } else {
+                self.builder.unary(Unary::Neg, input)?
+            };
+            self.builder.store(value, target_lane.operand)?;
         }
         Ok(Selected::Object(destination))
     }
@@ -172,8 +185,10 @@ impl Lower<'_, '_, '_> {
         input: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let value = self.value(input)?.runtime()?;
-        if value.ty.bits() != lanes.ty.bits() || !value.ty.is_integer() {
-            return Err("source SIMD splat input differs from its integer lane");
+        let same_integer_width =
+            value.ty.is_integer() && lanes.ty.is_integer() && value.ty.bits() == lanes.ty.bits();
+        if value.ty != lanes.ty && !same_integer_width {
+            return Err("source SIMD splat input differs from its native lane");
         }
         let destination = self.scalar_result(output, lanes)?;
         for lane in 0..lanes.count {

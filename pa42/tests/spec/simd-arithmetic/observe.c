@@ -49,6 +49,12 @@ extern Words rg_negate_words(Words);
 extern Words rg_const_negate_words(void);
 extern Floats rg_negate_floats(Floats);
 extern Doubles rg_const_negate_doubles(void);
+extern Floats rg_splat_float(float);
+extern Doubles rg_splat_double(double);
+extern Floats rg_abs_floats(Floats);
+extern Doubles rg_abs_doubles(Doubles);
+extern Floats rg_const_splat(void);
+extern Doubles rg_const_abs(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -199,10 +205,29 @@ static void negated_lanes(void) {
     Floats floats_in;
     memcpy(&floats_in, input, sizeof floats_in);
     float_bits(rg_negate_floats(floats_in));
-    const Doubles doubles = rg_const_negate_doubles();
+}
+
+static void double_bits(Doubles doubles) {
     uint64_t bits[2];
     memcpy(bits, &doubles, sizeof bits);
     printf("%016" PRIx64 " %016" PRIx64 "\n", bits[0], bits[1]);
+}
+
+static void floating_unary_lanes(void) {
+    const uint32_t bits[4] = {0xffc0abcd, 0x80000000, 0x80000001, 0xff800000};
+    Floats input;
+    float negative_nan;
+    memcpy(&input, bits, sizeof input);
+    memcpy(&negative_nan, bits, sizeof negative_nan);
+    float_bits(rg_splat_float(negative_nan));
+    double_bits(rg_splat_double(-0.0));
+    float_bits(rg_abs_floats(input));
+    const uint64_t double_input[2] = {UINT64_C(0xfff800000000abcd), UINT64_C(0x8000000000000001)};
+    Doubles doubles;
+    memcpy(&doubles, double_input, sizeof doubles);
+    double_bits(rg_abs_doubles(doubles));
+    float_bits(rg_const_splat());
+    double_bits(rg_const_abs());
 }
 
 void rg_observe_arithmetic(void) {
@@ -226,6 +251,8 @@ void rg_observe_arithmetic(void) {
     selected_lanes();
     bitwise_lanes();
     negated_lanes();
+    double_bits(rg_const_negate_doubles());
+    floating_unary_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

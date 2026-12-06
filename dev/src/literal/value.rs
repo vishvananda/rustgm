@@ -221,6 +221,17 @@ impl FloatBits {
             Self::F128 { low, high } => u128::from(low) | (u128::from(high) << 64),
         }
     }
+    pub(crate) const fn abs(self) -> Self {
+        match self {
+            Self::F16(bits) => Self::F16(bits & 0x7fff),
+            Self::F32(bits) => Self::F32(bits & 0x7fff_ffff),
+            Self::F64(bits) => Self::F64(bits & 0x7fff_ffff_ffff_ffff),
+            Self::F128 { low, high } => Self::F128 {
+                low,
+                high: high & 0x7fff_ffff_ffff_ffff,
+            },
+        }
+    }
     pub(crate) const fn is_finite(self) -> bool {
         match self {
             Self::F16(bits) => bits & 0x7c00 != 0x7c00,

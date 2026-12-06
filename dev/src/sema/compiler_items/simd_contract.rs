@@ -74,6 +74,7 @@ pub(crate) enum SimdOperation {
     Sub,
     Mul,
     Neg,
+    Abs,
     Eq,
     Ne,
     Lt,
@@ -102,6 +103,7 @@ impl SimdOperation {
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
             "simd_neg" => Self::Neg,
+            "simd_fabs" => Self::Abs,
             "simd_eq" => Self::Eq,
             "simd_ne" => Self::Ne,
             "simd_lt" => Self::Lt,
@@ -128,7 +130,7 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
-            Self::Bitmask | Self::Neg | Self::Reduce { .. } | Self::Splat => 1,
+            Self::Bitmask | Self::Neg | Self::Abs | Self::Reduce { .. } | Self::Splat => 1,
             Self::Add
             | Self::Sub
             | Self::Mul
@@ -193,6 +195,7 @@ impl SimdOperation {
         matches!(
             self,
             Self::Neg
+                | Self::Abs
                 | Self::Splat
                 | Self::Bitmask
                 | Self::Select
@@ -358,6 +361,11 @@ impl SimdSelection {
             return Err("invalid monomorphization of SIMD arithmetic: expected a SIMD vector type");
         };
         match facts.types.kind(lane) {
+            kind if self.operation == SimdOperation::Abs
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
+            {
+                Err("invalid monomorphization of simd_fabs: expected floating-point elements")
+            }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg
                     && !primitive.is_float()

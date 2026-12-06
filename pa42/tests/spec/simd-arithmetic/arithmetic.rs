@@ -139,9 +139,17 @@ pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
 #[rustc_nounwind]
 pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
 
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_splat<T, U>(value: U) -> T;
+
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_neg<T>(x: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_fabs<T>(x: T) -> T;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
@@ -565,6 +573,27 @@ pub extern "C" fn rg_const_negate_words() -> Words { NEGATED_WORDS }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_negate_doubles() -> Doubles { NEGATED_DOUBLES }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_splat_float(value: f32) -> __m128 { unsafe { simd_splat(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_splat_double(value: f64) -> Doubles { unsafe { simd_splat(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_abs_floats(value: __m128) -> __m128 { unsafe { simd_fabs(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_abs_doubles(value: Doubles) -> Doubles { unsafe { simd_fabs(value) } }
+
+const SPLATTED_ZERO: __m128 = unsafe { simd_splat(transmute::<u32, f32>(0x8000_0000)) };
+const ABS_DOUBLES: Doubles = unsafe { simd_fabs(simd_neg(Doubles([0.0, 1.5]))) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_splat() -> __m128 { SPLATTED_ZERO }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_abs() -> Doubles { ABS_DOUBLES }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
