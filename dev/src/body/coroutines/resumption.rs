@@ -175,14 +175,20 @@ pub(super) fn frame(
     if referent != entry.method.key().future || result != entry.result {
         return Err("poll frame differs from its exact future/result application");
     }
-    for (index, local) in (0..captures).zip(&mut body.locals) {
-        local.kind = LocalKind::Binding;
-        local.storage_parent = Some(LocalId(index + 1));
+    for (index, local) in (0..).zip(&mut body.locals) {
+        if index < captures {
+            local.kind = LocalKind::Binding;
+            local.storage_parent = Some(LocalId(index + 1));
+        } else {
+            local.storage_parent = Some(
+                local
+                    .storage_parent
+                    .map_or(Segment::CONTEXT, |parent| Segment::capture_local(parent.0)),
+            );
+        }
     }
     for value in &mut body.values {
-        if let Rvalue::Read(Place::Local(id)) = &mut value.kind {
-            *id = Segment::capture_local(id.0);
-        }
+        super::framing::offset_value_locals(&mut value.kind, 2);
     }
     for (ordinal, ty) in [*pin, *context].into_iter().enumerate() {
         body.locals.push(Local {

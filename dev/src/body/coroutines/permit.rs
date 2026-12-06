@@ -20,9 +20,9 @@ pub(super) enum Identity {
         pin_field: crate::sema::members::FieldId,
         ready: crate::sema::members::VariantId,
     },
-    TailPoll {
+    SuspendingPoll {
         instance: Instance,
-        tail: super::suspending_poll::Tail,
+        suspension: super::suspending_poll::Suspension,
     },
     Drop,
 }
@@ -31,14 +31,14 @@ impl Permit {
         match self.identity {
             Identity::Constructor(instance)
             | Identity::Poll { instance, .. }
-            | Identity::TailPoll { instance, .. } => Some(instance),
+            | Identity::SuspendingPoll { instance, .. } => Some(instance),
             Identity::Drop => None,
         }
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
         match self.identity {
             Identity::Constructor(_) => None,
-            Identity::Poll { .. } | Identity::TailPoll { .. } => {
+            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => {
                 Some(crate::types::future::EntryKey {
                     future: self.future,
                     operation: crate::types::future::Operation::Poll,
@@ -60,7 +60,7 @@ impl Permit {
         use crate::body::ir::{Place, ProjectionId, ProjectionKind};
         let coordinate = match self.identity {
             Identity::Constructor(_) => return Ok(false),
-            Identity::Poll { .. } | Identity::TailPoll { .. } => 2,
+            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => 2,
             Identity::Drop => 1,
         };
         if place != Place::Projection(ProjectionId(coordinate)) {
@@ -96,8 +96,8 @@ impl Permit {
     ) -> Result<(), &'static str> {
         match self.identity {
             Identity::Poll { .. } => super::resumption::require_original(original, body)?,
-            Identity::TailPoll { tail, .. } => {
-                super::suspending_poll::require_original(tail, original, body)?;
+            Identity::SuspendingPoll { suspension, .. } => {
+                super::suspending_poll::require_original(suspension, original, body)?;
             }
             _ => {}
         }
@@ -125,8 +125,8 @@ impl Permit {
         if matches!(self.identity, Identity::Poll { .. }) {
             return super::resumption::validate(types, body, self);
         }
-        if let Identity::TailPoll { tail, .. } = self.identity {
-            return super::suspending_poll::validate(types, body, self, tail);
+        if let Identity::SuspendingPoll { suspension, .. } = self.identity {
+            return super::suspending_poll::validate(types, body, self, suspension);
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
@@ -162,4 +162,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 56] = [(); size_of::<Permit>()];
+const _: [(); 72] = [(); size_of::<Permit>()];

@@ -4,23 +4,7 @@ use crate::body::ir::{
     Action, BlockId, Body, LocalId, Place, ProjectionId, ProjectionKind, Rvalue, ValueId,
 };
 
-/// A reachable await in an authored body. The converted future is needed on
-/// every pending poll. The await result is produced only when the poll is ready.
-#[derive(Debug)]
-pub struct Await {
-    pub block: BlockId,
-    pub statement: u32,
-    pub result: ValueId,
-    pub future: ValueId,
-    /// Projection entries denote computed addresses, with metadata when wide.
-    /// Drop-only storage and storage backing live addresses require ownership proofs.
-    pub live_after: Box<[Place]>,
-}
-impl Await {
-    pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
-        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
-    }
-}
+pub use crate::body::coroutines::AwaitPoint as Await;
 
 pub(in crate::borrow) fn awaits(
     body: &Body,

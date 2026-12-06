@@ -110,9 +110,9 @@ pub(crate) fn future_poll(
     let awaits = checked
         .await_points(identity)
         .ok_or("poll lost its checked suspension points")?;
-    let tail_poll = matches!(awaits, [point] if point.live_after.is_empty())
-        && facts.types.has_suspension_frame(method.key().future);
-    if !awaits.is_empty() && !tail_poll {
+    if !(awaits.is_empty()
+        || matches!(awaits, [_]) && facts.types.has_suspension_frame(method.key().future))
+    {
         return Err("future poll requires lowering its checked suspension transitions".into());
     }
     let application = future_application(report, facts, checked, method.key().future)?;
@@ -133,8 +133,8 @@ pub(crate) fn future_poll(
         },
         |facts, materialized, mut inputs| {
             let entry = method.execution(facts, &mut inputs, materialized.contract.universals)?;
-            if tail_poll {
-                coroutines::tail_poll_entry(facts, materialized, &entry)
+            if let [point] = awaits {
+                coroutines::suspending_poll_entry(facts, materialized, &entry, point)
             } else {
                 coroutines::poll_entry(facts, materialized, &entry)
             }

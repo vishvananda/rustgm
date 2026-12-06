@@ -10,7 +10,7 @@ mod suspending_poll;
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
 use crate::{
-    body::ir::{Body, Owner},
+    body::ir::{BlockId, Body, Owner, Place, ValueId},
     resolve::model::DefId,
     sema::model::Declarations,
 };
@@ -19,7 +19,24 @@ pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{field, transfer};
 pub(crate) use permit::Permit;
 pub(crate) use resumption::build as poll_entry;
-pub(crate) use suspending_poll::build as tail_poll_entry;
+pub(crate) use suspending_poll::build as suspending_poll_entry;
+
+/// A reachable suspension, its converted child and the places used after resume.
+#[derive(Debug)]
+pub struct AwaitPoint {
+    pub block: BlockId,
+    pub statement: u32,
+    pub result: ValueId,
+    pub future: ValueId,
+    /// Projection entries denote computed addresses, with metadata when wide.
+    /// Drop-only storage and storage backing live addresses require ownership proofs.
+    pub live_after: Box<[Place]>,
+}
+impl AwaitPoint {
+    pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
+        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
+    }
+}
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.
 pub(crate) fn require_ordinary_body(body: &Body) -> Result<(), &'static str> {

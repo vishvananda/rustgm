@@ -1,8 +1,27 @@
 //! Actual physical frame coordinates supply data, never a generated-family permit.
 use crate::{
-    body::ir::{Body, LocalId, LocalKind, Owner, Projection, ProjectionId, ProjectionKind},
+    body::ir::{
+        Body, LocalId, LocalKind, Owner, Place, Projection, ProjectionId, ProjectionKind, Rvalue,
+    },
     types::{GenericArgs, Kind, Primitive, Store, TypeId},
 };
+
+pub(super) fn offset_value_locals(value: &mut Rvalue, offset: u32) {
+    let (Rvalue::Address(place)
+    | Rvalue::Borrow { place, .. }
+    | Rvalue::Read(place)
+    | Rvalue::Length(place)
+    | Rvalue::TextEquals { place, .. }
+    | Rvalue::IsVariant { place, .. }
+    | Rvalue::Reborrow { place, .. }
+    | Rvalue::Validate(place)) = value
+    else {
+        return;
+    };
+    if let Place::Local(local) = place {
+        local.0 += offset;
+    }
+}
 
 pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
     matches!(types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()

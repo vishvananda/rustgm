@@ -157,12 +157,14 @@ local survives and the await result is produced on resume. Physical frame
 layout reserves slots for the converted future and saved values in closed,
 cleanup-free frames. A native observer constructs and drops such a future
 before its first poll and checks that conversion stays deferred. For a single
-tail await in a cleanup-free scalar future, generated native polling runs the
-conversion once, keeps the child in the same frame slot across two pending
-polls, and forwards the ready result. The observer also drops that future after
-its first pending poll. Resuming with saved locals, multiple await sites,
-generated coroutines and executable future artifact transport remain open.
-PA44 owns pinning, cancellation with live destructors and `AsyncDrop`.
+straight-line await in a cleanup-free future, generated native polling runs
+the conversion once and keeps the child in the same frame slot across two
+pending polls. When the child becomes ready, the observer checks the returned
+value and a scalar local saved before suspension. It also drops a cleanup-free
+future after its first pending poll. Suspension in branched bodies, multiple
+await sites, async blocks, generated coroutines and executable future artifact
+transport remain open. PA44 owns pinning, cancellation with live destructors
+and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

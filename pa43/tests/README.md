@@ -12,6 +12,10 @@ a separate unpolled future.
 The observer also constructs and drops a future whose body contains `.await`.
 It records the calls before construction and after drop, with no conversion
 event between them.
+Two generated futures each poll a child that returns `Pending` twice. The
+observer checks one conversion per future, the ready value and a scalar local
+restored after suspension. A separate future is dropped after its first pending
+poll.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed

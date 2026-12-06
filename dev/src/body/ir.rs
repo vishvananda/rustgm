@@ -319,7 +319,7 @@ pub struct Temporary {
     /// Number of previously emitted storage exits; orders events at the same point.
     pub exits_before: u32,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Closure creation requires initialized wildcard inputs without accessing them.
     CheckInitialized(Place),

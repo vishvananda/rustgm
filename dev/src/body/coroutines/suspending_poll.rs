@@ -1,5 +1,6 @@
-//! A tail await forwards the child's Poll while keeping its pinned storage.
-use super::{Constructed, Permit, permit::Identity, resumption};
+//! A single await polls its pinned child from either entry and resumes its authored CFG.
+mod continuation;
+use super::{AwaitPoint, Constructed, Permit, permit::Identity, resumption};
 use crate::{
     body::{
         instantiate::Materialized,
@@ -27,20 +28,23 @@ const BYTE: TypeId = TypeId::primitive(Primitive::U8);
 const BOOL: TypeId = TypeId::primitive(Primitive::Bool);
 
 #[derive(Clone, Copy)]
-pub(super) struct Tail {
+pub(super) struct Suspension {
     source_end: u32,
     captures: u32,
+    live_locals: u32,
     converted: ValueId,
     method: ValueId,
     signature: TypeId,
+    awaited: ValueId,
+    completion: ValueId,
 }
-impl Tail {
-    fn checked(body: &Body) -> Result<Self, &'static str> {
+impl Suspension {
+    fn checked(body: &Body, awaited: ValueId) -> Result<Self, &'static str> {
         let [block] = body.blocks.as_slice() else {
-            return Err("suspending poll requires a straight-line tail await");
+            return Err("suspending poll requires a straight-line await");
         };
-        let Terminator::Return(awaited) = block.terminator else {
-            return Err("suspending poll requires the authored await as its result");
+        let Terminator::Return(completion) = block.terminator else {
+            return Err("suspending poll requires its actual authored return");
         };
         let Some(Value {
             kind:
@@ -53,32 +57,52 @@ impl Tail {
             ..
         }) = body.values.get(awaited.0 as usize)
         else {
-            return Err("suspending poll requires its actual tail await");
+            return Err("suspending poll requires its actual authored await");
         };
+        let captures = index(
+            body.locals
+                .iter()
+                .take_while(|local| matches!(local.kind, LocalKind::Parameter(_)))
+                .count(),
+        )?;
         if block.start != 0
             || block.end as usize != body.statements.len()
-            || awaited.0 as usize + 1 != body.values.len()
             || !body.projections.is_empty()
             || !body.temporaries.is_empty()
             || body.owned.is_some()
             || !body.guards.is_empty()
             || !body.guard_places.is_empty()
             || body.assembly.is_some()
-            || body.locals.iter().enumerate().any(|(index, local)| {
-                !matches!(local.kind, LocalKind::Parameter(ordinal) if ordinal as usize == index)
-            })
+            || body.locals[..captures as usize].iter().enumerate().any(|(index, local)|
+                !matches!(local.kind, LocalKind::Parameter(ordinal) if ordinal as usize == index))
+            || body.locals[captures as usize..].iter().any(|local| local.kind != LocalKind::Binding)
         {
-            return Err("suspending poll requires an unborrowed tail and cleanup-free captures");
+            return Err("suspending poll requires cleanup-free local storage");
         }
-        let captures = index(body.locals.len())?;
-        let source_end = source_prefix(body, captures, *poll, awaited)?;
+        let (source_end, live_locals) = source_prefix(body, captures, *poll, awaited)?;
         Ok(Self {
             source_end,
             captures,
+            live_locals,
             converted: *future,
             method: *poll,
             signature: *signature,
+            awaited,
+            completion,
         })
+    }
+
+    fn forwards(self, body: &Body) -> bool {
+        self.awaited == self.completion
+            && self.awaited.0 as usize + 1 == body.values.len()
+            && body.statements[self.source_end as usize + 2..]
+                .iter()
+                .all(|statement| {
+                    matches!(
+                        statement.action,
+                        Action::StorageDead(_) | Action::StorageEnd { .. }
+                    )
+                })
     }
 }
 
@@ -87,44 +111,56 @@ fn source_prefix(
     captures: u32,
     method: ValueId,
     awaited: ValueId,
-) -> Result<u32, &'static str> {
+) -> Result<(u32, u32), &'static str> {
     let statements = &body.statements;
     let end = statements
         .iter()
         .position(|stmt| matches!(stmt.action, Action::Evaluate(id) if id == method))
-        .ok_or("tail await lost the selected poll value")?;
-    let trailing = if captures == 0 { 2 } else { 3 };
+        .ok_or("await lost the selected poll value")?;
     if end < captures as usize
-        || statements.len() != end + trailing
-        || !matches!(statements[end + 1].action, Action::Evaluate(id) if id == awaited)
+        || !matches!(statements.get(end + 1).map(|stmt| stmt.action), Some(Action::Evaluate(id)) if id == awaited)
         || statements[..captures as usize].iter().enumerate().any(|(index, stmt)|
             !matches!(stmt.action, Action::StorageLive(LocalId(id)) if id as usize == index))
-        || statements[captures as usize..end].iter().any(|stmt| !matches!(stmt.action, Action::Evaluate(_)))
-        || (captures != 0 && !matches!(statements[end + 2].action,
-            Action::StorageDead(LocalId(0)) if captures == 1)
-            && !matches!(statements[end + 2].action,
-                Action::StorageEnd { first: LocalId(0), last: LocalId(last) } if last + 1 == captures))
     {
-        return Err("tail poll changed the authored capture transfers or tail expression");
+        return Err("suspending poll changed the authored capture transfers or await expression");
     }
-    index(end)
+    let mut live = captures;
+    for statement in &statements[captures as usize..end] {
+        match statement.action {
+            Action::StorageLive(LocalId(local)) if local == live => live += 1,
+            Action::Store {
+                place: Place::Local(LocalId(local)),
+                ..
+            } if local < live => {}
+            Action::Evaluate(_) => {}
+            _ => return Err("suspending poll requires a contiguous live stack before await"),
+        }
+    }
+    Ok((index(end)?, live))
 }
 
 pub(crate) fn build(
     facts: &mut Declarations,
     application: Materialized,
     entry: &Entry,
+    point: &AwaitPoint,
 ) -> Result<Constructed, &'static str> {
     entry.method.validate(facts)?;
     if facts.panic_strategy == PanicStrategy::Unwind {
-        return Err("tail suspension requires generated unwind successors for this panic profile");
+        return Err("suspension requires generated unwind successors for this panic profile");
     }
     let (mut body, mut contract) = application.into_empty_async_parts()?;
-    let mut tail = Tail::checked(&body)?;
+    let mut suspension = Suspension::checked(&body, point.result)?;
+    if point.block != BlockId(0)
+        || point.statement != suspension.source_end + 1
+        || point.future != suspension.converted
+    {
+        return Err("suspending poll changed its checked suspension point");
+    }
     let future = entry.method.key().future;
     let (_, _, source) = super::creation::scalar_family(facts, future)?;
     let captures = super::framing::scalar_captures(&facts.types, future)?;
-    if captures.len() != tail.captures as usize
+    if captures.len() != suspension.captures as usize
         || captures
             .iter()
             .zip(&body.locals)
@@ -140,11 +176,16 @@ pub(crate) fn build(
         || !contract.type_assumptions.is_empty()
         || contract.output.is_some()
     {
-        return Err("tail poll changed its checked constructor or output contract");
+        return Err("suspending poll changed its checked constructor or output contract");
     }
-    prepay(facts, &body, tail)?;
-    resumption::frame(&facts.types, &mut body, entry, tail.captures)?;
-    tail.signature = context_signature(facts, tail.signature, body.locals[CONTEXT.0 as usize].ty)?;
+    prepay(facts, &body, suspension, point.live_after.len())?;
+    let forwards = suspension.forwards(&body) && point.live_after.is_empty();
+    resumption::frame(&facts.types, &mut body, entry, suspension.captures)?;
+    suspension.signature = context_signature(
+        facts,
+        suspension.signature,
+        body.locals[CONTEXT.0 as usize].ty,
+    )?;
     body.owner = Owner::FutureEntry {
         key: entry.method.key(),
         signature: entry.public,
@@ -152,15 +193,24 @@ pub(crate) fn build(
     };
     body.instance = Some(entry.method.instance());
     body.result = entry.result;
-    body.values.pop();
-    generate(facts, &mut body, tail, entry)?;
+    if forwards {
+        body.values.pop();
+    }
+    generate(
+        facts,
+        &mut body,
+        suspension,
+        entry,
+        &point.live_after,
+        forwards,
+    )?;
     contract.key = body.key();
     contract.signature = Some(entry.execution);
     contract.universals = 3;
     let permit = Permit {
-        identity: Identity::TailPoll {
+        identity: Identity::SuspendingPoll {
             instance: entry.method.instance(),
-            tail,
+            suspension,
         },
         future,
         public: entry.public,
@@ -176,30 +226,35 @@ pub(crate) fn build(
     })
 }
 
-fn prepay(facts: &Declarations, body: &Body, tail: Tail) -> Result<(), &'static str> {
+fn prepay(
+    facts: &Declarations,
+    body: &Body,
+    suspension: Suspension,
+    saved: usize,
+) -> Result<(), &'static str> {
     use crate::support::retained::Growth;
-    let captures = tail.captures as usize;
-    let prefix = tail.source_end as usize - captures;
+    let captures = suspension.captures as usize;
+    let live = suspension.live_locals as usize;
     let mut growth = Growth::default();
     growth.include(Growth::vector::<Local>(
         body.locals.len(),
         body.locals.capacity(),
-        3,
+        3 + live,
     ));
     growth.include(Growth::vector::<Projection>(
         0,
         body.projections.capacity(),
-        4 + captures,
+        5 + captures + saved,
     ));
     growth.include(Growth::vector::<Value>(
         body.values.len(),
         body.values.capacity(),
-        15,
+        16 + saved,
     ));
     growth.include(Growth::vector::<Statement>(
         body.statements.len(),
         body.statements.capacity(),
-        32 + captures.saturating_mul(3),
+        36 + captures.saturating_mul(3) + saved.saturating_mul(4) + live,
     ));
     growth.include(Growth::vector::<Block>(1, body.blocks.capacity(), 7));
     growth.include(Growth::vector::<Scalar>(
@@ -210,9 +265,19 @@ fn prepay(facts: &Declarations, body: &Body, tail: Tail) -> Result<(), &'static 
     growth.include(Growth::vector::<ValueId>(
         body.arguments.len(),
         body.arguments.capacity(),
-        3,
+        4,
     ));
-    growth.include(Growth::vector::<Statement>(0, 0, prefix));
+    growth.include(Growth::vector::<Statement>(0, 0, body.statements.len()));
+    growth.include(Growth::vector::<continuation::Slot>(0, 0, saved));
+    let exits = body
+        .storage
+        .as_ref()
+        .map_or(0, |storage| storage.exits.len());
+    growth.include(Growth::vector::<crate::body::storage::Exit>(
+        0,
+        0,
+        exits + 2,
+    ));
     facts.charge_caller_inputs(
         growth
             .work
@@ -295,49 +360,60 @@ impl Emit<'_> {
 fn generate(
     facts: &mut Declarations,
     body: &mut Body,
-    tail: Tail,
+    suspension: Suspension,
     entry: &Entry,
+    saved: &[Place],
+    forwards: bool,
 ) -> Result<(), &'static str> {
     let child = ProjectionId(index(body.projections.len())?);
     let field = Projection {
         base: Place::Projection(FRAME),
-        kind: ProjectionKind::FutureField(tail.captures + 1),
-        ty: body.values[tail.converted.0 as usize].ty,
+        kind: ProjectionKind::FutureField(suspension.captures + 1),
+        ty: body.values[suspension.converted.0 as usize].ty,
     };
     super::framing::field(&facts.types, body, &field)?;
     body.projections.push(field);
-    for ty in [body.locals[0].ty, entry.result] {
+    let Some(Kind::Function {
+        result: poll_type, ..
+    }) = facts.types.kind(suspension.signature)
+    else {
+        return Err("suspending poll lost its actual child signature");
+    };
+    for ty in [body.locals[0].ty, entry.result, poll_type] {
         facts.aggregates.prepare(&mut facts.types, ty)?;
     }
+    let (prefix, continuation) =
+        continuation::split(&facts.types, body, suspension, saved, forwards)?;
     let result = LocalId(index(body.locals.len())?);
     body.locals.push(Local {
         scope: scopes::Id(0),
         storage_parent: Some(CONTEXT),
-        ty: entry.result,
+        ty: poll_type,
         kind: LocalKind::Binding,
         definition: None,
         mutable: false,
         source: body.root_site(),
     });
-    body.statements.truncate(tail.source_end as usize);
-    let prefix = body.statements.split_off(tail.captures as usize);
-    body.statements.clear();
-    body.blocks.clear();
-    body.storage
-        .as_mut()
-        .ok_or("tail poll lost its checked storage")?
-        .exits
-        .clear();
     let mut emit = Emit { body, start: 0 };
     let [state, dormant, running, returned, pending] = prelude(&mut emit)?;
     emit.statement(Action::Project(child));
+    if let Some(continuation) = &continuation {
+        continuation.project(&mut emit);
+    }
     let first = emit.is(state, dormant)?;
     emit.block(Terminator::Branch {
         condition: first,
         yes: BlockId(1),
         no: BlockId(2),
     })?;
-    initial(&mut emit, tail, prefix, child, running)?;
+    initial(
+        &mut emit,
+        suspension,
+        prefix,
+        child,
+        running,
+        continuation.as_ref(),
+    )?;
     let suspended = emit.is(state, pending)?;
     emit.block(Terminator::Branch {
         condition: suspended,
@@ -346,7 +422,7 @@ fn generate(
     })?;
     emit.state(running);
     emit.block(Terminator::Jump(BlockId(4)))?;
-    let polled = inner_poll(facts, &mut emit, tail, child, entry.result)?;
+    let polled = inner_poll(facts, &mut emit, suspension, child)?;
     emit.statement(Action::StorageLive(result));
     emit.statement(Action::Store {
         place: Place::Local(result),
@@ -364,10 +440,27 @@ fn generate(
         yes: BlockId(5),
         no: BlockId(6),
     })?;
-    for state in [returned, pending] {
-        emit.state(state);
-        let output = emit.value(entry.result, Rvalue::Read(Place::Local(result)))?;
+    if let Some(continuation) = continuation {
+        continuation.resume(facts, &mut emit, suspension, result, entry, returned)?;
+        emit.state(pending);
+        let fields = emit.arguments(&[])?;
+        let output = emit.value(
+            entry.result,
+            Rvalue::Aggregate {
+                variant: Some(entry.pending),
+                fields,
+            },
+        )?;
         emit.finish(output)?;
+    } else {
+        if poll_type != entry.result {
+            return Err("tail await changed the poll result");
+        }
+        for state in [returned, pending] {
+            emit.state(state);
+            let output = emit.value(entry.result, Rvalue::Read(Place::Local(result)))?;
+            emit.finish(output)?;
+        }
     }
     crate::sema::values::Reader::new(facts).require_source_future_assertion()?;
     emit.block(Terminator::Unreachable)
@@ -390,26 +483,37 @@ fn prelude(emit: &mut Emit<'_>) -> Result<[ValueId; 5], &'static str> {
 
 fn initial(
     emit: &mut Emit<'_>,
-    tail: Tail,
+    suspension: Suspension,
     prefix: Vec<Statement>,
     child: ProjectionId,
     running: ValueId,
+    continuation: Option<&continuation::Continuation>,
 ) -> Result<(), &'static str> {
     emit.state(running);
-    for i in 0..tail.captures {
+    for i in 0..suspension.captures {
         let target = LocalId(i + 2);
         let projection = ProjectionId(i + 3);
         emit.statement(Action::StorageLive(target));
         emit.statement(Action::Project(projection));
         emit.statement(Action::FutureTake { projection, target });
     }
-    emit.body.statements.extend(prefix);
+    let prefix_at = index(emit.body.statements.len())?;
+    for mut statement in prefix {
+        statement.action = continuation::shift_action(statement.action, 2)?;
+        emit.body.statements.push(statement);
+    }
     emit.statement(Action::Store {
         place: Place::Projection(child),
-        value: tail.converted,
+        value: suspension.converted,
     });
-    if tail.captures != 0 {
-        emit.statement(Action::end_storage(LocalId(2), LocalId(tail.captures + 1)));
+    if let Some(continuation) = continuation {
+        continuation.save(emit, suspension, prefix_at)?;
+    }
+    if suspension.live_locals != 0 {
+        emit.statement(Action::end_storage(
+            LocalId(2),
+            LocalId(suspension.live_locals + 1),
+        ));
     }
     emit.block(Terminator::Jump(BlockId(4)))
 }
@@ -452,16 +556,15 @@ fn context_signature(
 fn inner_poll(
     facts: &mut Declarations,
     emit: &mut Emit<'_>,
-    tail: Tail,
+    suspension: Suspension,
     child: ProjectionId,
-    output: TypeId,
 ) -> Result<ValueId, &'static str> {
     let Some(Kind::Function {
         parameters,
         result,
         bound_regions: 0,
         ..
-    }) = facts.types.kind(tail.signature)
+    }) = facts.types.kind(suspension.signature)
     else {
         return Err("tail await lost its opened poll signature");
     };
@@ -482,12 +585,11 @@ fn inner_poll(
     if arguments.next().is_some()
         || !matches!(facts.types.kind(reference), Some(Kind::Reference { mutable: true, referent, .. }) if referent == expected)
         || context != emit.body.locals[CONTEXT.0 as usize].ty
-        || result != output
     {
-        return Err("child poll must use its actual frame, Context and tail output");
+        return Err("child poll must use its actual frame and Context");
     }
     facts.aggregates.prepare(&mut facts.types, pin)?;
-    emit.statement(Action::Evaluate(tail.method));
+    emit.statement(Action::Evaluate(suspension.method));
     let borrowed = emit.value(
         reference,
         Rvalue::Borrow {
@@ -508,44 +610,82 @@ fn inner_poll(
     emit.value(
         result,
         Rvalue::Call {
-            signature: tail.signature,
-            callee: tail.method,
+            signature: suspension.signature,
+            callee: suspension.method,
             arguments,
         },
     )
 }
 
 pub(super) fn require_original(
-    tail: Tail,
+    suspension: Suspension,
     original: &Body,
     generated: &Body,
 ) -> Result<(), &'static str> {
-    let actual = Tail::checked(original)?;
+    let actual = Suspension::checked(original, suspension.awaited)?;
     if (
         actual.source_end,
         actual.captures,
+        actual.live_locals,
         actual.converted,
         actual.method,
-    ) != (tail.source_end, tail.captures, tail.converted, tail.method)
-    {
-        return Err("tail poll differs from the checked source suspension");
+        actual.completion,
+    ) != (
+        suspension.source_end,
+        suspension.captures,
+        suspension.live_locals,
+        suspension.converted,
+        suspension.method,
+        suspension.completion,
+    ) {
+        return Err("generated poll differs from the checked source suspension");
     }
-    let captures = tail.captures as usize;
-    let original = &original.statements[captures..tail.source_end as usize];
+    let captures = suspension.captures as usize;
+    let prefix = &original.statements[captures..suspension.source_end as usize];
     let initial = generated
         .blocks
         .get(1)
-        .ok_or("tail poll lost its first entry")?;
+        .ok_or("suspending poll lost its first entry")?;
     let start = initial.start as usize + 1 + captures * 3;
-    let retained = generated
+    require_retained(generated, start, prefix, 2)?;
+    let resume = generated
+        .blocks
+        .get(5)
+        .ok_or("suspending poll lost its Ready branch")?;
+    let restored = generated
+        .statements(resume)
+        .iter()
+        .position(|stmt| stmt.action == Action::Evaluate(suspension.awaited));
+    if let Some(offset) = restored {
+        let suffix = &original.statements[suspension.source_end as usize + 1..];
+        require_retained(
+            generated,
+            resume.start as usize + offset,
+            suffix,
+            suspension.live_locals + 2,
+        )?;
+    } else if !actual.forwards(original) {
+        return Err("suspending poll lost its authored continuation");
+    }
+    Ok(())
+}
+
+fn require_retained(
+    body: &Body,
+    start: usize,
+    source: &[Statement],
+    offset: u32,
+) -> Result<(), &'static str> {
+    let retained = body
         .statements
-        .get(start..start + original.len())
-        .ok_or("tail poll lost its checked source expressions")?;
-    if !original.iter().zip(retained).all(|(source, generated)| {
-        source.source == generated.source
-            && matches!((source.action, generated.action), (Action::Evaluate(source), Action::Evaluate(actual)) if source == actual)
-    }) {
-        return Err("tail poll changed the source's conversion and argument order");
+        .get(start..start + source.len())
+        .ok_or("suspending poll lost its checked source expressions")?;
+    for (source, actual) in source.iter().zip(retained) {
+        if source.source != actual.source
+            || continuation::shift_action(source.action, offset)? != actual.action
+        {
+            return Err("suspending poll changed the source's execution order");
+        }
     }
     Ok(())
 }
@@ -554,7 +694,7 @@ pub(super) fn validate(
     types: &Store,
     body: &Body,
     permit: &Permit,
-    tail: Tail,
+    suspension: Suspension,
 ) -> Result<(), &'static str> {
     let [
         start,
@@ -571,14 +711,14 @@ pub(super) fn validate(
     };
     let child = body
         .projections
-        .last()
+        .get(suspension.captures as usize + 3)
         .ok_or("tail poll lost its stored child")?;
     if body.source != permit.source.into()
         || body.instance != permit.instance()
         || body.const_context
         || !types.has_suspension_frame(permit.future)
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
-        || super::framing::field(types, body, child)? != tail.captures + 1
+        || super::framing::field(types, body, child)? != suspension.captures + 1
         || !matches!(start.terminator, Terminator::Branch { yes: BlockId(1), no: BlockId(2), .. })
         || !matches!(suspended.terminator, Terminator::Branch { yes: BlockId(3), no: BlockId(7), .. })
         || !matches!(initial.terminator, Terminator::Jump(BlockId(4)))
@@ -588,7 +728,7 @@ pub(super) fn validate(
         || !matches!(ready.terminator, Terminator::Return(_))
         || !matches!(pending.terminator, Terminator::Return(_))
         || !body.statements(call).iter().any(|statement| matches!(statement.action, Action::Evaluate(id)
-            if matches!(body.values.get(id.0 as usize).map(|value| value.kind), Some(Rvalue::Call { callee, signature, .. }) if callee == tail.method && signature == tail.signature)))
+            if matches!(body.values.get(id.0 as usize).map(|value| value.kind), Some(Rvalue::Call { callee, signature, .. }) if callee == suspension.method && signature == suspension.signature)))
     {
         return Err("tail poll changed its actual call, frame or instance");
     }
