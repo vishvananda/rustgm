@@ -1806,8 +1806,9 @@ fn incompatible() -> unsafe extern "C" fn(*mut _Unwind_Exception) -> ! {{ _Unwin
 }
 
 #[test]
-fn selected_source_c_unwind_definition_fences_both_writers() -> TestResult {
+fn selected_source_c_unwind_definition_requires_version_fourteen() -> TestResult {
     use rustgm::lower::instances::{SourcePublication, build_source_library_profile};
+    use rustgm::support::crates;
     let source = minimal_runtime_source(
         r#"pub extern "C-unwind" fn source_unwind(value: i32) -> i32 { value }"#,
     )?;
@@ -1846,9 +1847,9 @@ fn selected_source_c_unwind_definition_fences_both_writers() -> TestResult {
     let source = build_source_library_profile(
         &report,
         &mut facts,
-        identity,
+        identity.clone(),
         analysis.prepared,
-        SourcePublication::ModuleBodyOperations,
+        SourcePublication::ModuleBodies,
     )
     .err()
     .ok_or("Source metadata erased C-unwind")?;
@@ -1858,5 +1859,16 @@ fn selected_source_c_unwind_definition_fences_both_writers() -> TestResult {
             .contains("C-unwind source metadata requires its versioned unwind ABI"),
         "{source}"
     );
+    let analysis = rustgm::pipeline::analyze_source(&report)?;
+    let mut facts = analysis.facts;
+    let (_, interface) = build_source_library_profile(
+        &report,
+        &mut facts,
+        identity,
+        analysis.prepared,
+        SourcePublication::ModuleBodyOperations,
+    )?;
+    let encoded = crates::encode(&interface)?;
+    assert_eq!(crates::encode(&crates::decode(&encoded)?)?, encoded);
     Ok(())
 }
