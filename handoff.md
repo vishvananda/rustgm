@@ -150,8 +150,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   conversions and the exact f32 and f64 bits in allocated and fixed GPRs.
   Experimental 128-bit integer operands use the full vector storage path.
   Typed controls distinguish explicit x87, MMX and tile clobbers from
-  unsupported native register constraints. The scalar half and quad float
-  controls reach the existing native representation boundary.
+  unsupported native register constraints. Scalar half and quad float operands
+  pass through XMM registers and SysV object boundaries.
   Assembly argument selection honors `cfg` and `cfg_attr` before expanding
   templates and assigning operands. Native controls cover inline, naked, and
   module-scope assembly.
@@ -279,6 +279,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   checks `f16` through SysV SSE and `f128` through SSE/SSEUP. The C observer
   checks the exact XMM payloads, signed zero and a NaN through direct and
   indirect calls.
+  The [reciprocal fixture](pa42/tests/hosted-reciprocal.json) runs six original
+  SSE and AVX approximations and checks their scalar upper lanes and packed
+  special values.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,

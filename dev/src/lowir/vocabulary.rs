@@ -91,6 +91,10 @@ pub enum Vector {
     Maxpd,
     Maxss,
     Maxsd,
+    Rcpss,
+    Rsqrtss,
+    Rcpps,
+    Rsqrtps,
     Cmpps,
     Cmppd,
     Cmpss,
@@ -169,6 +173,10 @@ impl Vector {
             Self::Maxpd => "maxpd",
             Self::Maxss => "maxss",
             Self::Maxsd => "maxsd",
+            Self::Rcpss => "rcpss",
+            Self::Rsqrtss => "rsqrtss",
+            Self::Rcpps => "rcpps",
+            Self::Rsqrtps => "rsqrtps",
             Self::Cmpps => "cmpps",
             Self::Cmppd => "cmppd",
             Self::Cmpss => "cmpss",
@@ -211,7 +219,9 @@ impl Vector {
             | Self::Maxps
             | Self::Maxpd
             | Self::Maxss
-            | Self::Maxsd => VectorShape::Binary,
+            | Self::Maxsd
+            | Self::Rcpss
+            | Self::Rsqrtss => VectorShape::Binary,
             Self::Cmpps
             | Self::Cmppd
             | Self::Cmpss
@@ -222,7 +232,7 @@ impl Vector {
             | Self::Roundss
             | Self::Roundsd => VectorShape::BinaryImmediate,
             Self::Pshufd | Self::Roundps | Self::Roundpd => VectorShape::UnaryImmediate,
-            Self::Phminposuw => VectorShape::Unary,
+            Self::Phminposuw | Self::Rcpps | Self::Rsqrtps => VectorShape::Unary,
             Self::Pmovmskb => VectorShape::Mask,
             Self::Ptestz | Self::Ptestc | Self::Ptestnzc => VectorShape::BinaryTest,
             Self::FromI32 => VectorShape::FromScalar,

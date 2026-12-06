@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reciprocal/main.rs",
+  "source_sha256": "ddea914bde3bc5c5ecffab50540d415c866f8456933698c7a779bd9b061ca4f4",
+  "required_cpu_features": [
+    "avx"
+  ],
+  "stdout": "6 original SSE and AVX reciprocal approximations\n"
+}
