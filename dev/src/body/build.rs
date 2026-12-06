@@ -1011,13 +1011,13 @@ impl<'a> Builder<'a> {
         {
             self.block_capture_parameters(&block.inputs)?;
         }
-        let mut index = u32::from(matches!(
-            self.body.owner,
+        let mut index = match self.body.owner {
+            Owner::GeneratorBody { .. } => self.index(self.source.node, self.body.locals.len())?,
             Owner::Closure {
-                execution: Some(_),
-                ..
-            }
-        ));
+                execution: Some(_), ..
+            } => 1,
+            _ => 0,
+        };
         let nodes = self.unit.configured.ast.list(list);
         for &node in nodes {
             if !self.active(node) {

@@ -43,7 +43,7 @@ impl Checker<'_> {
         let owner = self.require_generator_owner(node)?;
         let source = self.key(node);
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
-        let captures = self.resumable_block_inputs(node, scope)?;
+        let captures = self.resumable_capture_inputs(node, scope)?;
         let select_captures = captures
             .iter()
             .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
@@ -111,18 +111,8 @@ impl Checker<'_> {
             .generator_block(self.state.module, node)
             .ok_or_else(|| self.error(node, "coroutine closure has no authored body identity"))?;
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
-        let report = self.report;
-        let bindings = self
-            .facts
-            .closures
-            .lexical_bindings(&report.resolution, scope)
-            .map_err(|e| crate::sema::model::Declarations::error(report, source, e))?;
-        if !bindings.is_empty() {
-            return Err(self.error(
-                node,
-                "coroutine closure captures require their checked storage",
-            ));
-        }
+        let captures = self.resumable_capture_inputs(node, scope)?;
+        let select_captures = !captures.is_empty();
         if self.state.body_binders != 0
             || self
                 .state
@@ -144,6 +134,7 @@ impl Checker<'_> {
                 .variable(Domain::Any)
                 .map_err(|e| self.error(node, e))?,
         );
+        self.seed_block_inputs(node, &mut child, &captures)?;
         self.state.work.push(Work::Exit(node, expected));
         self.park_nested(
             child,
@@ -156,7 +147,7 @@ impl Checker<'_> {
                     lifetimes,
                     yielded: None,
                     item: None,
-                    captures: Box::default(),
+                    captures,
                     pending_captures: None,
                     environment: None,
                     coroutine: Some(Coroutine {
@@ -170,6 +161,9 @@ impl Checker<'_> {
         )?;
         self.facts.body_regions.activate(source);
         self.coroutine_parameters(node, parameters, resume, result)?;
+        if select_captures {
+            self.state.work.push(Work::CollectGeneratorCaptures);
+        }
         self.start_body(body)
     }
 

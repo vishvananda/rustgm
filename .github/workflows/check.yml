@@ -1,4 +1,4 @@
-name: PA43 projected generator captures
+name: PA43 owned coroutine captures
 on:
   push:
     branches:
@@ -32,13 +32,7 @@ jobs:
           app="$PWD/obj/rust/hosted-generator/dev-fast/rustgm"
           sha256sum "$app"
           out=obj/qualification/pa43-generator-storage
-          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
-            app=$1
-            out=$2
-            for fixture in generator-field-captures generator-storage generator-captures generated-coroutine; do
-              python3 scripts/check_hosted_fixture.py --app "$app" --manifest "pa43/tests/hosted-$fixture.json" --out "$out/$fixture"
-            done
-          ' qualify-generator "$app" "$out"
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_hosted.py --app "$app" --out "$out"
       - name: Verify course, independent Rust and native draft controls
         shell: bash
         run: |
@@ -50,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa43-projected-capture-evidence
+          name: pa43-coroutine-capture-evidence
           path: |
             obj/qualification/fast
             obj/qualification/pa43-generator-storage
