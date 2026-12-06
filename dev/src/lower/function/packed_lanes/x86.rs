@@ -8,6 +8,7 @@ mod mxcsr_scalar;
 mod packed_conversions;
 mod packed_integers;
 mod pcmpstr;
+mod prefetch;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -84,6 +85,7 @@ impl Lower<'_, '_, '_> {
                 self.packed_strings(compare, parameters, inputs, result)
             }
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
+            Operation::CachePrefetch => self.prefetch(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -158,6 +160,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Crc32(_)
                 | Operation::StringCompare(_)
                 | Operation::Sse2MaskedStore
+                | Operation::CachePrefetch
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
