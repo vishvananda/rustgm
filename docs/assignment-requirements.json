@@ -1070,8 +1070,8 @@
       "id": "30.5",
       "contract": "Foreign signature/storage/array/variadic metadata",
       "implementation": "implemented_component",
-      "implemented": "Profiles 4, 5, 7 and 8 extend identity graphs and preserve the earlier encoding. Source profile 14 preserves fixed-arity C-unwind imports and function pointer signatures. A fresh consumer instantiates a generic body that calls a private C variadic import with promoted integer and floating arguments.",
-      "remaining": "Wider source signatures and storage, indirect source variadic calls, and additional variadic tail types remain.",
+      "implemented": "Profiles 4, 5, 7 and 8 extend identity graphs and preserve the earlier encoding. Source profile 14 preserves fixed-arity C-unwind imports and function pointer signatures. A fresh consumer instantiates generic bodies that call a private C variadic import directly and through a reified function pointer with promoted integer and floating arguments.",
+      "remaining": "Wider source signatures and storage, imported variadic definitions, and additional variadic tail types remain.",
       "source": [
         "dev/src/support/crates",
         "dev/src/sema/crates/typed_headers.rs"

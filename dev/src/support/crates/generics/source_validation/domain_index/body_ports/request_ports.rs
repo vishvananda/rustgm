@@ -142,14 +142,18 @@ impl DomainIndex<'_, '_> {
         let frame = &rows.binders[signature.binder.0 as usize];
         if signature.unsafe_ != pointer.unsafe_
             || frame.count != 0
-            || signature.parameters.slice(&rows.roots)?.len()
-                != arguments.slice(&original.arguments)?.len()
+            || !signature.variadic
+                && signature.parameters.slice(&rows.roots)?.len()
+                    != arguments.slice(&original.arguments)?.len()
         {
             return Err("source pointer Call signature differs from its callee's pointer type");
         }
         self.signature_frame(original, frame, work)?;
         if original.context != s::CallContext::Runtime {
             return Err("source pointer Call requires a runtime original context");
+        }
+        if signature.variadic {
+            self.call_arity(original, *signature, arguments, work)?;
         }
         self.call_safety(original, (signature.unsafe_, safety), false, work)
     }
@@ -296,11 +300,11 @@ impl DomainIndex<'_, '_> {
                 work,
             )?;
         }
-        self.direct_arity(original, *signature, arguments, work)?;
+        self.call_arity(original, *signature, arguments, work)?;
         self.opening(context, original, request, header, work)?;
         self.method(context, request, header, application, work, conversions)
     }
-    fn direct_arity(
+    fn call_arity(
         &self,
         original: &s::Original,
         signature: g::Signature,

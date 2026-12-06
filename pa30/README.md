@@ -85,8 +85,9 @@ The manifest declares expected LowIR and diagnostics, and names any C sources
 needed by executable cases in `native.providers`.
 
 The [source artifact fixture](tests/spec/source-variadic-import/outcomes.json)
-checks a generic library body that calls a private C variadic import. A fresh
-consumer instantiates the body, and a C observer reads the promoted integer
-and double through `va_arg`. Run `scripts/check_source_artifact_clients.py
+checks generic library bodies that call a private C variadic import directly
+and through a function pointer. A fresh consumer instantiates both bodies,
+and a C observer reads the promoted integer and double through `va_arg`.
+Run `scripts/check_source_artifact_clients.py
 --case source-variadic-import` with the compiler, pinned rustc and a fresh
 output directory.
