@@ -492,7 +492,10 @@ impl Collector<'_> {
                 self.push(body, Use::Value);
                 self.push(condition, Use::Value);
             }
-            Kind::Return(value) | Kind::Break { value, .. } | Kind::LibraryValue { value, .. } => {
+            Kind::Return(value)
+            | Kind::Yield(value)
+            | Kind::Break { value, .. }
+            | Kind::LibraryValue { value, .. } => {
                 if let Some(value) = value {
                     self.push(value, Use::Value);
                 }

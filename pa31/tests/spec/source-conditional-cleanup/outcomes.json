@@ -1,0 +1,28 @@
+{
+  "foundation": "pa31/tests/spec/source-const-cleanup/impro3.rs",
+  "prefix_marker": "#![feature(const_trait_impl,const_destruct)]",
+  "inputs": [
+    "provider.rs",
+    "client.rs",
+    "precise-client.rs",
+    "observe.c"
+  ],
+  "stdout": "57 57\n",
+  "originals": [
+    {
+      "path": "pa31/tests/spec/source-const-cleanup/impro3.rs",
+      "start": 0,
+      "end": 2184,
+      "sha256": "515f0c13f2333d3cb041e83ebe4e2fd36e8252122ecb3a7bd1df9485938dabeb",
+      "marker": "// CONDITIONAL_COMPOSITE_SOURCE\n"
+    }
+  ],
+  "runtime_clients": [
+    {
+      "client": "precise-client.rs",
+      "observer": "observe.c",
+      "stdout": "57 57\n",
+      "required_instructions": []
+    }
+  ]
+}

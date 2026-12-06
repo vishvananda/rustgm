@@ -48,7 +48,7 @@ pub(super) fn consume(
         .get(definition.scope.0 as usize)
         .ok_or_else(|| error("variant availability has an invalid resolved scope"))?;
     let owner = scope
-        .nominal_self
+        .nominal_self()
         .and_then(|id| facts.definitions.get(id.0 as usize))
         .ok_or_else(|| error("variant availability has no actual enum owner"))?;
     if owner.kind != DefKind::Enum

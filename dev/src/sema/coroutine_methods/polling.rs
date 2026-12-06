@@ -23,6 +23,7 @@ pub(crate) struct Entry {
     pub execution: TypeId,
     pub pin_field: crate::sema::members::FieldId,
     pub ready: crate::sema::members::VariantId,
+    pub pending: crate::sema::members::VariantId,
     pub result: TypeId,
 }
 impl FutureMethod {
@@ -67,6 +68,7 @@ impl FutureMethod {
             execution,
             pin_field: declared.pin_field,
             ready: declared.ready,
+            pending: declared.pending,
             result,
         })
     }

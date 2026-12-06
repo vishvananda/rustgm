@@ -415,6 +415,9 @@ fn materialized_destruction(
         };
         &mut fresh.needed
     };
+    if matches!(body.owner, crate::body::ir::Owner::AsyncApplication { .. }) {
+        drops::settle_cleanup_free_children(facts, body, needed)?;
+    }
     if let Some(owned) = &source.owned {
         let mut concrete = Box::<drops::values::Facts>::default();
         for &temporary in &owned.created {
@@ -488,7 +491,9 @@ fn substitute(
                     })?
                     .resolved(&facts.types)?;
             }
-            Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } => {
+            Rvalue::Call { signature, .. }
+            | Rvalue::Invoke { signature, .. }
+            | Rvalue::Await { signature, .. } => {
                 if !matches!(
                     facts.types.kind(*signature),
                     Some(crate::types::Kind::Function {

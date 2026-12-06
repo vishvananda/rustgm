@@ -151,7 +151,22 @@ pub(crate) fn profile(
     else {
         return Err("source const payment currently requires a closed callable signature");
     };
-    let result = closed_result(&facts.types, result, charge)?;
+    let result = match facts.types.kind(result) {
+        Some(Kind::Primitive(primitive)) => ResultProfile::Primitive(primitive),
+        _ if result == TypeId::UNIT => ResultProfile::Unit,
+        Some(Kind::Adt(..) | Kind::Opaque(..) | Kind::Tuple(_))
+            if facts.types.needs_region_context(result) == Some(false)
+                && facts.types.contains_parameters(result) == Some(false)
+                && facts.types.contains_projections(result) == Some(false) =>
+        {
+            ResultProfile::Aggregate(result)
+        }
+        _ => {
+            return Err(
+                "source const payment currently requires a primitive, unit, or closed aggregate result",
+            );
+        }
+    };
     if matches!(result, ResultProfile::Primitive(Primitive::Str))
         || !closed_arguments(&facts.types, parameters, charge)?
         || facts.types.needs_region_context(instance.ty()) != Some(false)
@@ -172,39 +187,6 @@ pub(crate) fn profile(
     Ok((definition, signature, arguments, result))
 }
 
-fn closed_result(
-    types: &crate::types::Store,
-    result: TypeId,
-    charge: &mut impl FnMut(usize) -> Result<(), &'static str>,
-) -> Result<ResultProfile, &'static str> {
-    match types.kind(result) {
-        Some(Kind::Primitive(primitive)) => Ok(ResultProfile::Primitive(primitive)),
-        _ if result == TypeId::UNIT => Ok(ResultProfile::Unit),
-        Some(Kind::Tuple(fields)) => {
-            let fields = types
-                .list(fields)
-                .ok_or("source const result has invalid tuple fields")?;
-            charge(fields.len())?;
-            if fields.iter().all(|&field| {
-                matches!(types.kind(field), Some(Kind::Primitive(kind)) if kind != Primitive::Str)
-            }) {
-                Ok(ResultProfile::Aggregate(result))
-            } else {
-                Err("source const payment for this tuple result is not implemented")
-            }
-        }
-        Some(Kind::Adt(..) | Kind::Opaque(..))
-            if types.needs_region_context(result) == Some(false)
-                && types.contains_parameters(result) == Some(false)
-                && types.contains_projections(result) == Some(false) =>
-        {
-            Ok(ResultProfile::Aggregate(result))
-        }
-        _ => Err(
-            "source const payment currently requires a primitive, unit, or closed aggregate result",
-        ),
-    }
-}
 pub(crate) fn prepare(
     facts: &mut Declarations,
     instance: Instance,

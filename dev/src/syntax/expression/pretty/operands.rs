@@ -15,6 +15,7 @@ pub(super) fn power(kind: Kind) -> u8 {
         } => 150,
         Kind::Unary { .. } => 130,
         Kind::Return(_)
+        | Kind::Yield(_)
         | Kind::Break { .. }
         | Kind::Closure { .. }
         | Kind::ConstClosure { .. }
@@ -189,6 +190,8 @@ impl<'a> Writer<'a> {
                     BlockFlavor::Const => "const ",
                     BlockFlavor::Async => "async ",
                     BlockFlavor::AsyncMove => "async move ",
+                    BlockFlavor::Gen => "gen ",
+                    BlockFlavor::GenMove => "gen move ",
                 };
                 let nonempty = statements.start != statements.end || tail.is_some();
                 if nonempty {

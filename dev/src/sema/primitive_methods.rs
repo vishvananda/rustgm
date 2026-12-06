@@ -600,6 +600,7 @@ fn validate_substitution(
 enum Entry {
     Primitive(Selected),
     Future(crate::sema::coroutine_methods::FutureMethod),
+    Generator(crate::sema::dispatch::GeneratorMethod),
     Lending(crate::sema::lending_methods::Method),
 }
 // Actual cold scalar payload stays12; the shared discriminated row is measured.
@@ -621,7 +622,7 @@ impl Registry {
     pub(crate) fn get(&self, instance: Instance) -> Option<Selected> {
         match self.selected.get(&instance).copied() {
             Some(Entry::Primitive(selected)) => Some(selected),
-            Some(Entry::Future(_) | Entry::Lending(_)) | None => None,
+            Some(Entry::Future(_) | Entry::Generator(_) | Entry::Lending(_)) | None => None,
         }
     }
     pub(crate) fn get_future(
@@ -630,7 +631,16 @@ impl Registry {
     ) -> Option<crate::sema::coroutine_methods::FutureMethod> {
         match self.selected.get(&instance).copied() {
             Some(Entry::Future(selected)) => Some(selected),
-            Some(Entry::Primitive(_) | Entry::Lending(_)) | None => None,
+            Some(Entry::Primitive(_) | Entry::Generator(_) | Entry::Lending(_)) | None => None,
+        }
+    }
+    pub(crate) fn get_generator(
+        &self,
+        instance: Instance,
+    ) -> Option<crate::sema::dispatch::GeneratorMethod> {
+        match self.selected.get(&instance).copied() {
+            Some(Entry::Generator(selected)) => Some(selected),
+            _ => None,
         }
     }
     pub(crate) fn get_lending(
@@ -639,7 +649,7 @@ impl Registry {
     ) -> Option<crate::sema::lending_methods::Method> {
         match self.selected.get(&instance).copied() {
             Some(Entry::Lending(selected)) => Some(selected),
-            Some(Entry::Primitive(_) | Entry::Future(_)) | None => None,
+            Some(Entry::Primitive(_) | Entry::Future(_) | Entry::Generator(_)) | None => None,
         }
     }
     pub(crate) fn is_empty(&self) -> bool {
@@ -662,7 +672,7 @@ pub(in crate::sema) fn retain(
         .get(&instance)
         .is_some_and(|old| match old {
             Entry::Primitive(old) => old.descriptor != descriptor,
-            Entry::Future(_) | Entry::Lending(_) => true,
+            Entry::Future(_) | Entry::Generator(_) | Entry::Lending(_) => true,
         })
     {
         return Err("primitive method instance has conflicting descriptors");
@@ -684,12 +694,31 @@ pub(in crate::sema) fn retain_future(
         .get(&instance)
         .is_some_and(|old| match old {
             Entry::Future(old) => *old != selected,
-            Entry::Primitive(_) | Entry::Lending(_) => true,
+            Entry::Primitive(_) | Entry::Generator(_) | Entry::Lending(_) => true,
         })
     {
         return Err("future method instance has conflicting actual entry descriptors");
     }
     registry.selected.insert(instance, Entry::Future(selected));
+    Ok(())
+}
+
+pub(in crate::sema) fn retain_generator(
+    facts: &mut Declarations,
+    selected: crate::sema::dispatch::GeneratorMethod,
+) -> Result<(), &'static str> {
+    let instance = selected.instance();
+    let registry = prepay(facts, instance)?;
+    if registry
+        .selected
+        .get(&instance)
+        .is_some_and(|old| !matches!(old, Entry::Generator(previous) if *previous == selected))
+    {
+        return Err("generator method instance has conflicting entry descriptors");
+    }
+    registry
+        .selected
+        .insert(instance, Entry::Generator(selected));
     Ok(())
 }
 
@@ -704,7 +733,7 @@ pub(in crate::sema) fn retain_lending(
         .get(&instance)
         .is_some_and(|old| match old {
             Entry::Lending(old) => *old != selected,
-            Entry::Primitive(_) | Entry::Future(_) => true,
+            Entry::Primitive(_) | Entry::Future(_) | Entry::Generator(_) => true,
         })
     {
         return Err("async method instance has conflicting actual entry descriptors");

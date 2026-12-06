@@ -183,7 +183,10 @@ fn normalize_with_owner_inner(
             let actual = ty(facts, &mut session, &mut storage, instance.ty())?;
             *instance = crate::types::instance::Instance::new(&facts.types, actual)?;
         }
-        if let Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } = &mut value.kind {
+        if let Rvalue::Call { signature, .. }
+        | Rvalue::Invoke { signature, .. }
+        | Rvalue::Await { signature, .. } = &mut value.kind
+        {
             // Call arguments already inhabit the caller's proof scope. Their
             // empty ABI record must not introduce another lifetime binder.
             let normalized = body_signature(facts, &mut session, *signature)?;

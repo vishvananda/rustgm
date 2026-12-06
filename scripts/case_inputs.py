@@ -3,7 +3,7 @@
 - `auxiliary`: module sources the primary reads through its own directory (file input).
 - `prelude`: one source whose bytes precede the primary's; the compiler reads the
   joined bytes as a single translation unit on standard input.
-- `native.providers`: host C translation units linked into both native executables.
+- `native.providers`: host C or C++ translation units linked into both native executables.
 - `crates`: provider crates the case is compiled against; see `crate_graph`.
 
 Every such file is declared in the manifest and hashed in the reference receipt.
@@ -41,7 +41,7 @@ def validate(root, stage, case, primaries, mode):
                 or len(set(providers)) != len(providers)):
             raise ValueError(f"{stage}: native providers must be a nonempty list of unique paths")
         for provider in providers:
-            declared_file(root, stage, provider, ".c", "host provider")
+            declared_file(root, stage, provider, (".c", ".cc"), "host provider")
     if isinstance(native, dict) and "driver" in native:
         driver = native["driver"]
         if not isinstance(driver, str):

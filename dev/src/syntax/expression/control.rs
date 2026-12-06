@@ -6,8 +6,15 @@ use super::{
 
 use super::fragment::FragmentKind as F;
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct ClosureModifiers {
+    pub(super) moving: bool,
+    pub(super) asynchronous: bool,
+    pub(super) immovable: bool,
+}
+
 impl Parser<'_, '_> {
-    pub(super) fn const_closure_after(&mut self) -> Result<bool, LexError> {
+    pub(super) fn closure_modifier_after(&mut self) -> Result<bool, LexError> {
         Ok(self.cursor.peek_word(1)? == Word::Move
             || self
                 .cursor
@@ -26,7 +33,13 @@ impl Parser<'_, '_> {
         }
         let start = self.cursor.peek(0)?.map_or(token.end, |next| next.start);
         let moving = self.eat_word(Word::Move)?;
-        let closure = self.closure(moving, false, start)?;
+        let closure = self.closure(
+            start,
+            ClosureModifiers {
+                moving,
+                ..ClosureModifiers::default()
+            },
+        )?;
         let gate = self.ast.next_expression_gate()?;
         let node = self.node(token.start, Kind::ConstClosure { closure, gate })?;
         self.ast.record_expression_gate(
@@ -416,11 +429,18 @@ impl Parser<'_, '_> {
                 };
                 Kind::Break { label, value }
             }
-            _ => Kind::Return(if self.can_start()? {
-                Some(self.expr(0, NORMAL)?)
-            } else {
-                None
-            }),
+            word => {
+                let value = if self.can_start()? {
+                    Some(self.expr(0, NORMAL)?)
+                } else {
+                    None
+                };
+                if word == Word::Yield {
+                    Kind::Yield(value)
+                } else {
+                    Kind::Return(value)
+                }
+            }
         };
         self.node(token.start, kind)
     }
@@ -495,9 +515,8 @@ impl Parser<'_, '_> {
 
     pub(super) fn closure(
         &mut self,
-        moving: bool,
-        asynchronous: bool,
         start: u32,
+        modifiers: ClosureModifiers,
     ) -> Result<NodeId, LexError> {
         let mark = self.scratch.len();
         if !self.eat(P::OrOr)? {
@@ -547,26 +566,56 @@ impl Parser<'_, '_> {
                 parameters,
                 result,
                 body,
-                moving,
-                asynchronous,
+                moving: modifiers.moving,
+                asynchronous: modifiers.asynchronous,
+                immovable: modifiers.immovable,
             },
         )
     }
 
-    pub(super) fn async_expression(&mut self) -> Result<NodeId, LexError> {
-        let token = self.required()?;
-        let start = token.start;
+    pub(super) fn deferred_expression(&mut self) -> Result<NodeId, LexError> {
+        let start = self.required()?.start;
+        let asynchronous = self.cursor.last_word() == Word::Async;
         let moving = self.eat_word(Word::Move)?;
-        if self.cursor.at(P::OpenBrace)? {
-            let block = self.block(if moving {
-                BlockFlavor::AsyncMove
-            } else {
-                BlockFlavor::Async
-            })?;
-            self.ast.nodes[block.get() as usize].span.start = start;
-            Ok(block)
-        } else {
-            self.closure(moving, true, start)
+        if asynchronous && !self.cursor.at(P::OpenBrace)? {
+            return self.closure(
+                start,
+                ClosureModifiers {
+                    moving,
+                    asynchronous,
+                    ..ClosureModifiers::default()
+                },
+            );
         }
+        let flavor = match (asynchronous, moving) {
+            (true, false) => BlockFlavor::Async,
+            (true, true) => BlockFlavor::AsyncMove,
+            (false, false) => BlockFlavor::Gen,
+            (false, true) => BlockFlavor::GenMove,
+        };
+        let block = self.block(flavor)?;
+        self.ast.nodes[block.get() as usize].span.start = start;
+        Ok(block)
+    }
+
+    pub(super) fn block_after_optional_move(&mut self) -> Result<bool, LexError> {
+        let offset = 1 + usize::from(self.cursor.peek_word(1)? == Word::Move);
+        Ok(self
+            .cursor
+            .peek(offset)?
+            .is_some_and(|token| token.kind == TokenKind::Punctuation(P::OpenBrace)))
+    }
+
+    pub(super) fn static_closure(&mut self) -> Result<NodeId, LexError> {
+        let start = self.required()?.start;
+        let moving = self.eat_word(Word::Move)?;
+        self.closure(
+            start,
+            ClosureModifiers {
+                moving,
+                immovable: true,
+                ..ClosureModifiers::default()
+            },
+        )
     }
 }

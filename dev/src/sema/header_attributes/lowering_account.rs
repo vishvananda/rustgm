@@ -231,7 +231,9 @@ fn body_owners(report: &Report) -> usize {
                         | Kind::Block {
                             flavor: BlockFlavor::Const
                                 | BlockFlavor::Async
-                                | BlockFlavor::AsyncMove,
+                                | BlockFlavor::AsyncMove
+                                | BlockFlavor::Gen
+                                | BlockFlavor::GenMove,
                             ..
                         }
                 )

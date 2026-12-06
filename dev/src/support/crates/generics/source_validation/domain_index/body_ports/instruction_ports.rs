@@ -118,10 +118,7 @@ impl DomainIndex<'_, '_> {
                         s::AssemblyClass::General
                         | s::AssemblyClass::Byte
                         | s::AssemblyClass::Abcd
-                        | s::AssemblyClass::Kreg
-                        | s::AssemblyClass::X87(0..=7)
-                        | s::AssemblyClass::Mmx(0..=7)
-                        | s::AssemblyClass::Tile(0..=7) => {}
+                        | s::AssemblyClass::Kreg => {}
                         s::AssemblyClass::Explicit { base, bytes, xmm } => {
                             profile::fixed_register(base, bytes, xmm)?;
                         }
@@ -147,7 +144,9 @@ impl DomainIndex<'_, '_> {
     ) -> Result<(), &'static str> {
         let arguments = arguments.slice(&original.arguments)?;
         let mut inputs = arguments.iter();
-        let mut aliases = RegisterAliases::default();
+        let mut fixed = [0_u8; 16];
+        let mut vectors = [0_u8; 32];
+        let mut masks = [0_u8; 8];
         for operand in operands {
             work.charge(1)?;
             if operand.output.writes() && !self.declaration_policies {
@@ -195,7 +194,7 @@ impl DomainIndex<'_, '_> {
             if let Some(ty) = operand.ty {
                 self.class(operand, ty, work)?;
             }
-            fixed_alias(operand, &mut aliases)?;
+            fixed_alias(operand, &mut fixed, &mut vectors, &mut masks)?;
         }
         if inputs.next().is_some() {
             return Err("assembly input order differs from retained operands");
@@ -413,9 +412,6 @@ impl DomainIndex<'_, '_> {
                     return Err(profile::EXPLICIT);
                 }
                 fixed_type(types, base, bytes, xmm, ty(operand_type))
-            }
-            s::AssemblyClass::X87(_) | s::AssemblyClass::Mmx(_) | s::AssemblyClass::Tile(_) => {
-                Err("source clobber-only register requires a discarded output")
             }
             s::AssemblyClass::Label => Err("source assembly label operand carries a value"),
         }
@@ -787,33 +783,22 @@ fn comments(
     Ok(())
 }
 
-#[derive(Default)]
-struct RegisterAliases {
-    general: [u8; 16],
-    vectors: [u8; 32],
-    masks: [u8; 8],
-    x87: [u8; 8],
-    mmx: [u8; 8],
-    tile: [u8; 8],
-}
-
 /// Check physical aliases once, including a late output's allowed input overlap.
 fn fixed_alias(
     operand: &s::AssemblyOperand,
-    aliases: &mut RegisterAliases,
+    general: &mut [u8; 16],
+    vector: &mut [u8; 32],
+    masks: &mut [u8; 8],
 ) -> Result<(), &'static str> {
     // The class check admitted the base in its own bank.
     let previous = match operand.class {
         s::AssemblyClass::Explicit {
             base, xmm: false, ..
-        } => &mut aliases.general[base as usize],
+        } => &mut general[base as usize],
         s::AssemblyClass::Explicit {
             base, xmm: true, ..
-        } => &mut aliases.vectors[base as usize],
-        s::AssemblyClass::ExplicitMask(number) => &mut aliases.masks[number as usize],
-        s::AssemblyClass::X87(number) => &mut aliases.x87[number as usize],
-        s::AssemblyClass::Mmx(number) => &mut aliases.mmx[number as usize],
-        s::AssemblyClass::Tile(number) => &mut aliases.tile[number as usize],
+        } => &mut vector[base as usize],
+        s::AssemblyClass::ExplicitMask(number) => &mut masks[number as usize],
         _ => return Ok(()),
     };
     let reads = operand.input.is_some();

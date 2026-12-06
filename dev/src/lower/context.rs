@@ -322,6 +322,11 @@ fn prepare_runtime_entries(
                 "future body requires its checked generated runtime entry before native lowering",
             ));
         }
+        if matches!(body.owner, Owner::GeneratorBody { .. }) {
+            return Err(error(
+                "generator body requires its checked runtime entry before native lowering",
+            ));
+        }
         let Owner::Function { definition, .. } = body.owner else {
             continue;
         };
