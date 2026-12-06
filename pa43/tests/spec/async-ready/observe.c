@@ -23,6 +23,7 @@ extern void rg_poll_then_branch(uint8_t, bool);
 extern void rg_poll_branch_between(uint8_t, bool);
 extern void rg_poll_alternate_awaits(uint8_t, bool);
 extern void rg_resume_with_saved_pair(uint8_t, uint8_t, uint8_t);
+extern void rg_resume_with_owned_capture(uint8_t, uint8_t, uint8_t);
 extern void rg_repoll_finished(void);
 
 void rg_record_dormant_event(uint8_t event) {
@@ -85,6 +86,7 @@ void rg_observe_ready(void) {
     rg_poll_alternate_awaits(UINT8_C(47), true);
     rg_poll_alternate_awaits(UINT8_C(47), false);
     rg_resume_with_saved_pair(UINT8_C(83), UINT8_C(9), UINT8_C(47));
+    rg_resume_with_owned_capture(UINT8_C(58), UINT8_C(17), UINT8_C(62));
     observe_repoll();
 }
 

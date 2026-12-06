@@ -42,14 +42,15 @@ impl Future for Counter {
     }
 }
 
-async fn observe(input: u8) -> (u8, u8) {
-    let saved = input;
+struct SavedPair(u8, u8);
+
+async fn observe(saved: SavedPair) -> (SavedPair, u8) {
     let completed = Start(47).await;
     (saved, completed)
 }
 
 fn main() {
-    let mut future = observe(83);
+    let mut future = observe(SavedPair(83, 9));
     let mut context = Context::from_waker(Waker::noop());
     let mut receiver = unsafe { Pin::new_unchecked(&mut future) };
     match receiver.as_mut().poll(&mut context) {
@@ -61,7 +62,7 @@ fn main() {
         Poll::Ready(_) => panic!("ready in the second poll"),
     }
     match receiver.as_mut().poll(&mut context) {
-        Poll::Ready((saved, result)) => println!("ready {saved} {result}"),
+        Poll::Ready((SavedPair(first, second), result)) => println!("ready {first} {second} {result}"),
         Poll::Pending => panic!("pending in the final poll"),
     }
 }

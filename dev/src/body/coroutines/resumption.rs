@@ -27,11 +27,11 @@ pub(crate) fn build(
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     entry.method.validate(facts)?;
-    let (_, _, source) = super::creation::scalar_family(facts, entry.method.key().future)?;
+    let (_, _, source) = super::creation::constructor_family(facts, entry.method.key().future)?;
     let (mut body, mut contract) = application.into_empty_async_parts()?;
     let output = scalar_output(&facts.types, entry.method.key().future)?;
     let segment = require_source(&body)?;
-    let captures = super::framing::scalar_captures(&facts.types, entry.method.key().future)?;
+    let captures = super::framing::capture_types(&facts.types, entry.method.key().future)?;
     if captures.len() != segment.captures as usize
         || body
             .locals
@@ -640,7 +640,7 @@ fn frame_contract(
     {
         return Err("poll changed its exact authenticated frame/state place");
     }
-    segment.validate_captures(body, super::framing::scalar_captures(types, permit.future)?)
+    segment.validate_captures(body, super::framing::capture_types(types, permit.future)?)
 }
 
 fn scalar_output(types: &Store, future: TypeId) -> Result<TypeId, &'static str> {

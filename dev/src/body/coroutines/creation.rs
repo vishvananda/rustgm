@@ -37,7 +37,7 @@ pub(crate) fn constructor(
     else {
         return Err("future construction lost its actual public signature");
     };
-    let captures = scalar_arity(super::framing::scalar_captures(&facts.types, future)?.len())?;
+    let captures = capture_arity(super::framing::capture_types(&facts.types, future)?.len())?;
     let (types, payments) = facts.caller_input_store()?;
     let execution = types.intern_observed::<true>(
         Kind::Function {
@@ -88,11 +88,11 @@ pub(crate) fn constructor(
     });
     body.arguments.push(ValueId(0));
     statement(&mut body, Action::Evaluate(ValueId(0)));
-    for (index, &ty) in super::framing::scalar_captures(&facts.types, future)?
+    for (index, &ty) in super::framing::capture_types(&facts.types, future)?
         .iter()
         .enumerate()
     {
-        let index = u32::try_from(index).map_err(|_| "too many captured scalar inputs")?;
+        let index = u32::try_from(index).map_err(|_| "too many captured inputs")?;
         capture(&mut body, index, ty);
     }
     let result = ValueId(captures + 1);
@@ -125,11 +125,11 @@ pub(crate) fn constructor(
     })
 }
 
-fn scalar_arity(count: usize) -> Result<u32, &'static str> {
+fn capture_arity(count: usize) -> Result<u32, &'static str> {
     u32::try_from(count)
         .ok()
         .filter(|&count| count <= (u32::MAX - 3) / 2)
-        .ok_or("too many captured scalar inputs")
+        .ok_or("too many captured inputs")
 }
 
 fn capture(body: &mut Body, index: u32, ty: TypeId) {
@@ -165,8 +165,8 @@ pub(super) fn require_body(
     body: &Body,
     permit: &Permit,
 ) -> Result<(), &'static str> {
-    let captures = super::framing::scalar_captures(types, permit.future)?;
-    let count = scalar_arity(captures.len())?;
+    let captures = super::framing::capture_types(types, permit.future)?;
+    let count = capture_arity(captures.len())?;
     let result = ValueId(count + 1);
     let before = count * 2 + 2;
     let end = before + u32::from(count != 0);
@@ -293,7 +293,7 @@ fn inputs(
     instance: Instance,
     future: TypeId,
 ) -> Result<(DefId, TypeId, NodeKey), &'static str> {
-    let (definition, public, source) = scalar_family(facts, future)?;
+    let (definition, public, source) = constructor_family(facts, future)?;
     if !matches!(facts.types.kind(instance.ty()), Some(Kind::FunctionItem { item, signature, arguments: GenericArgs::EMPTY }) if item.0 == definition.0 && signature == public)
     {
         return Err("future constructor differs from its actual full public item");
@@ -301,7 +301,7 @@ fn inputs(
     Ok((definition, public, source))
 }
 
-pub(super) fn scalar_family(
+pub(super) fn constructor_family(
     facts: &Declarations,
     future: TypeId,
 ) -> Result<(DefId, TypeId, NodeKey), &'static str> {
@@ -327,7 +327,7 @@ pub(super) fn scalar_family(
     else {
         return Err("future constructor binder transport is not implemented");
     };
-    let captures = super::framing::scalar_captures(&facts.types, future)?;
+    let captures = super::framing::capture_types(&facts.types, future)?;
     if facts.types.list(parameters) != Some(captures) {
         return Err("future constructor captures differ from its actual inputs");
     }

@@ -20,7 +20,7 @@ use crate::{
 };
 
 pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
-    let (_, _, source) = super::creation::scalar_family(facts, future)?;
+    let (_, _, source) = super::creation::constructor_family(facts, future)?;
     facts.charge_caller_inputs(
         512,
         size_of::<Constructed>()
@@ -255,7 +255,7 @@ fn statement(body: &mut Body, action: Action) {
 }
 
 pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<(), &'static str> {
-    super::framing::scalar_captures(types, permit.future)?;
+    super::framing::capture_types(types, permit.future)?;
     let Some(Kind::Function {
         parameters,
         result: TypeId::UNIT,

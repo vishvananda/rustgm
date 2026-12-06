@@ -606,6 +606,29 @@ pub extern "C" fn rg_resume_with_saved_pair(first: u8, second: u8, result: u8) {
     );
 }
 
+async fn suspend_with_capture(captured: SavedPair, result: u8) -> (SavedPair, u8) {
+    let ready = StartPoll(result).await;
+    (captured, ready)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_resume_with_owned_capture(first: u8, second: u8, result: u8) {
+    let mut future = suspend_with_capture(SavedPair(first, second), result);
+    let mut cx = context();
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

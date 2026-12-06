@@ -28,13 +28,13 @@ pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
         || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
 }
 
-pub(super) fn scalar_captures(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
+pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
     let Some(Kind::Future {
         identity,
         arguments: GenericArgs::EMPTY,
     }) = types.kind(future)
     else {
-        return Err("scalar future requires its actual nongeneric capture family");
+        return Err("future requires its actual nongeneric capture family");
     };
     let application = types.future_application(identity, GenericArgs::EMPTY)?;
     let captures = types
@@ -44,11 +44,13 @@ pub(super) fn scalar_captures(types: &Store, future: TypeId) -> Result<&[TypeId]
     let Some((state, fields)) = types.list(storage).and_then(<[_]>::split_first) else {
         return Err("future lost its actual state and capture storage");
     };
-    if *state != TypeId::primitive(Primitive::U8)
-        || !fields.starts_with(captures)
-        || captures.iter().any(|&ty| !native_scalar(types, ty))
-    {
-        return Err("future frame requires cleanup-free scalar captures");
+    if *state != TypeId::primitive(Primitive::U8) || !fields.starts_with(captures) {
+        return Err("future frame differs from its actual state and capture storage");
+    }
+    // A sealed suspension frame already covers the authored parameters with
+    // the same no-cleanup proof as the locals it saves across suspension.
+    if !types.has_suspension_frame(future) && captures.iter().any(|&ty| !native_scalar(types, ty)) {
+        return Err("straight-line future frame requires cleanup-free scalar captures");
     }
     Ok(captures)
 }
