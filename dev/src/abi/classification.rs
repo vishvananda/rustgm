@@ -239,13 +239,15 @@ impl Plans {
         }
         if !matches!(
             definition.kind,
-            types::aggregate::Kind::Struct | types::aggregate::Kind::Union
+            types::aggregate::Kind::Struct
+                | types::aggregate::Kind::Union
+                | types::aggregate::Kind::Enum
         ) || definition.repr.representation != Representation::C
             || layout.size == 0
         {
             return Err("C aggregate ABI profile requires a nonempty aligned repr(C) struct");
         }
-        if definition.kind == types::aggregate::Kind::Union || definition.repr.packed.is_some() {
+        if definition.kind != types::aggregate::Kind::Struct || definition.repr.packed.is_some() {
             return self.composite(types, definitions, layouts, head, layout);
         }
         self.repr_c_struct(types, definitions, layouts, head, layout)

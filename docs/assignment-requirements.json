@@ -1094,8 +1094,8 @@
       "id": "30.6",
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
-      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, packed repr(C) record classification by placed field alignment, and repr(C) union classification by overlapping eightbytes",
-      "remaining": "Unsupported transported Foreign/full-value profiles, remaining representations, enum C ABI and target contracts remain real debt",
+      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes",
+      "remaining": "Unsupported transported Foreign/full-value profiles, wider enum and representation cases, and remaining target contracts",
       "source": [
         "dev/src/types/mod.rs",
         "dev/src/abi/classification/composites/shapes.rs"
