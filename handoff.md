@@ -254,6 +254,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   SSSE3 and AVX2 byte shuffles and AVX2 integer and floating permutations over
   original std. It covers zeroing masks, the two independent 128-bit halves
   of the AVX2 byte shuffle, ignored index bits, and exact floating-point bits.
+  The [AVX2 integer fixture](pa42/tests/hosted-avx2-integers.json) checks
+  packed multiply-add, rounded multiply, sums of absolute differences, and
+  sign through the original library. Disassembly confirms all seven YMM
+  instructions.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,

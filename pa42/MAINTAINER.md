@@ -31,6 +31,11 @@ permutations. The byte tests check selection within each 128-bit half and
 zeroing from the mask sign bit. The permutations check ignored index bits,
 signed zero, and NaN payloads.
 
+The [hosted AVX2 integer fixture](tests/hosted-avx2-integers.json) checks
+multiply-add, rounded multiply, sums of absolute differences, and packed sign.
+It covers wrapping and saturating results, ties in rounding, and zero sign
+masks. Object disassembly checks the seven instructions with YMM operands.
+
 Run these fixtures on an AVX2 host with `scripts/check_hosted_fixture.py`
 and the corresponding manifest.
 

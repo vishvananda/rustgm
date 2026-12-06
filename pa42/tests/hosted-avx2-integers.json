@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx2-integers/main.rs",
+  "source_sha256": "874d7e71175c7e7a2d5bf423235dfe50125322b8e72639ae151a02df2cd3c6c5",
+  "stdout": "7 AVX2 integer operations\n",
+  "required_cpu_features": ["avx2"]
+}

@@ -29,6 +29,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::Avx2Gather(_)) {
             return Err("LLVM AVX2 gather requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::Avx2Integer(_)) {
+            return Err("LLVM AVX2 integer operation requires its actual direct call");
+        }
         if matches!(intrinsic.operation, Operation::PackedShift(_)) {
             return Err("LLVM packed shift requires its actual direct call");
         }

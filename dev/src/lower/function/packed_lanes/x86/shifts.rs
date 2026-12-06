@@ -1,10 +1,7 @@
 //! SSE2 and AVX2 uniform shifts have an XMM count and a width-specific result.
 use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir};
 use crate::{
-    lowir::{
-        asm::{self, AssemblyId, Kind, Wide},
-        program::Value,
-    },
+    lowir::asm::{Kind, Wide},
     support::llvm_symbols::{PackedShift, Shift},
 };
 
@@ -44,57 +41,28 @@ impl Lower<'_, '_, '_> {
         let &[source, count] = inputs else {
             return Err("LLVM packed shift requires its evaluated vector and count");
         };
-        let source = self.vector_address(source)?;
-        let count = self.vector_address(count)?;
-        let output = self
-            .allocate(result)?
-            .ok_or("LLVM packed shift lost its output storage")?;
-        let source = self.pointer(source)?;
-        let count = self.pointer(count)?;
-        let target = self.pointer(output)?;
-        let assembly = self.packed_shift_template(shift)?;
-        let operands: [Value; 3] = if shift.wide {
-            [target, source, count]
-        } else {
-            [source, target, count]
-        };
-        self.builder.asm(assembly, &operands)?;
-        Ok(Selected::Object(output))
-    }
-
-    fn packed_shift_template(&mut self, shift: PackedShift) -> Result<AssemblyId, &'static str> {
-        let mut draft = self.context.output.assembly()?;
-        let kind = if shift.wide {
+        let registers = if shift.wide {
             Kind::WideVector(Wide::Ymm)
         } else {
             Kind::Vector
         };
-        draft.binding(kind, None, !shift.wide, true, shift.wide)?;
-        if shift.wide {
-            draft.operand(kind)?;
-        }
-        draft.operand(Kind::Vector)?;
-        if shift.wide {
-            draft.text("v")?;
-        }
-        draft.text(match shift.operation {
-            Shift::Left => "psll",
-            Shift::LogicalRight => "psrl",
-            Shift::ArithmeticRight => "psra",
-        })?;
-        draft.text(match shift.lane_bits {
-            16 => "w ",
-            32 => "d ",
-            64 => "q ",
-            _ => return Err("LLVM packed shift has no instruction suffix"),
-        })?;
-        draft.operand_use(0)?;
-        draft.text(", ")?;
-        draft.operand_use(1)?;
-        if shift.wide {
-            draft.text(", ")?;
-            draft.operand_use(2)?;
-        }
-        draft.finish_flags(asm::DUPLICABLE, 0, 0, false, true)
+        let instruction = match (shift.operation, shift.lane_bits) {
+            (Shift::Left, 16) => "psllw",
+            (Shift::Left, 32) => "pslld",
+            (Shift::Left, 64) => "psllq",
+            (Shift::LogicalRight, 16) => "psrlw",
+            (Shift::LogicalRight, 32) => "psrld",
+            (Shift::LogicalRight, 64) => "psrlq",
+            (Shift::ArithmeticRight, 16) => "psraw",
+            (Shift::ArithmeticRight, 32) => "psrad",
+            _ => return Err("LLVM packed shift has no instruction"),
+        };
+        self.packed_binary(
+            [source, count],
+            result,
+            instruction,
+            registers,
+            Kind::Vector,
+        )
     }
 }

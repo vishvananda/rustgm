@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod avx2_integers;
 mod shifts;
 mod shuffles;
 use super::{LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
@@ -52,7 +53,10 @@ impl Lower<'_, '_, '_> {
         };
         if !matches!(
             intrinsic.operation,
-            Operation::Avx2Gather(_) | Operation::PackedShuffle(_) | Operation::PackedShift(_)
+            Operation::Avx2Gather(_)
+                | Operation::Avx2Integer(_)
+                | Operation::PackedShuffle(_)
+                | Operation::PackedShift(_)
         ) {
             return Ok(None);
         }
@@ -70,6 +74,9 @@ impl Lower<'_, '_, '_> {
         match intrinsic.operation {
             Operation::Avx2Gather(gather) => self
                 .avx2_gather_call(gather, parameters, inputs, result)
+                .map(Some),
+            Operation::Avx2Integer(operation) => self
+                .avx2_integer_call(operation, parameters, inputs, result)
                 .map(Some),
             Operation::PackedShuffle(shuffle) => self
                 .packed_shuffle_call(shuffle, parameters, inputs, result)
