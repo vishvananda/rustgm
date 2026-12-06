@@ -130,14 +130,14 @@ fn fresh_client_reconstructs_the_real_deferred_async_body() -> Result {
         SourceTarget::Declaration(definition),
         &mut Scratch::default(),
     )?;
-    let body = &original.template.body;
+    let body = &original.template().body;
     assert!(
         matches!(body.owner, Owner::AsyncBody { identity, future, signature }
         if identity == family.identity && future == family.future && signature == family.signature)
     );
     assert_eq!(body.result, family.output);
     assert_eq!(body.source, family.origin);
-    assert_eq!(original.contract.key, body.key());
+    assert_eq!(original.contract().key, body.key());
     assert!(facts.checked_future_origin(family.future).is_err());
     Ok(())
 }
