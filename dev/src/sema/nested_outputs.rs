@@ -21,7 +21,7 @@ pub struct Registry {
 pub(crate) struct AsyncBlock {
     pub owner: DefId,
     pub root: super::inline_constants::RootFacts,
-    pub inputs: Box<[AsyncBlockInput]>,
+    pub inputs: Box<[BlockInput]>,
 }
 
 pub(crate) struct GeneratorBlock {
@@ -31,10 +31,11 @@ pub(crate) struct GeneratorBlock {
     pub signature: TypeId,
     pub root: super::inline_constants::RootFacts,
     pub iteration: super::compiler_items::for_roles::GeneratorOutput,
+    pub inputs: Box<[BlockInput]>,
 }
 
 #[derive(Clone, Copy)]
-pub(crate) struct AsyncBlockInput {
+pub(crate) struct BlockInput {
     pub binding: DefId,
     pub ty: TypeId,
     pub mutable: bool,
@@ -110,7 +111,10 @@ impl Registry {
         {
             return Err("generator body is duplicate or exceeds budget");
         }
-        self.charge(Growth::map::<NodeKey, GeneratorBlock>(len, capacity, 1).bytes)?;
+        let bytes = Growth::map::<NodeKey, GeneratorBlock>(len, capacity, 1)
+            .bytes
+            .saturating_add(size_of_val(block.inputs.as_ref()));
+        self.charge(bytes)?;
         self.generators
             .get_or_insert_with(Box::default)
             .insert(source, block);
@@ -146,12 +150,7 @@ impl Registry {
         }
         let bytes = Growth::map::<NodeKey, AsyncBlock>(len, capacity, 1)
             .bytes
-            .saturating_add(
-                block
-                    .inputs
-                    .len()
-                    .saturating_mul(size_of::<AsyncBlockInput>()),
-            );
+            .saturating_add(block.inputs.len().saturating_mul(size_of::<BlockInput>()));
         self.charge(bytes)?;
         self.async_blocks
             .get_or_insert_with(Box::default)

@@ -234,6 +234,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 arguments: fields, ..
             }
             | Rvalue::Aggregate { fields, .. }
+            | Rvalue::Generator { inputs: fields, .. }
             | Rvalue::Intrinsic {
                 arguments: fields, ..
             }
@@ -274,7 +275,6 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 self.use_value(right, live)?;
             }
             Rvalue::Unit
-            | Rvalue::Generator { .. }
             | Rvalue::Scalar(_)
             | Rvalue::Text(_)
             | Rvalue::Constant(_)

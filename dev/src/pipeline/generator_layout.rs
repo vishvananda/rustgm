@@ -1,6 +1,6 @@
 //! Close the physical frame of a checked generator with cleanup-free scalar storage.
 use crate::{
-    body::ir::{BodyKey, Owner, Place},
+    body::ir::{BodyKey, LocalId, LocalKind, Owner, Place},
     borrow::{liveness::suspension::YieldPoint, templates::Checked},
     resolve::{expansion::Report, unit::NodeKey},
     sema::{model::Declarations, nested_outputs::GeneratorBlock},
@@ -55,7 +55,7 @@ pub(crate) fn prepare(
             return Err("generator frame requires checked cancellation for live destruction");
         }
         let points = checked.yield_points(&facts.types, key)?;
-        let fields = fields(facts, body, points)?;
+        let fields = fields(facts, body, block, points)?;
         let shape = {
             let (types, payments) = facts.caller_input_store()?;
             let pay = |work, bytes| payments.charge(work, bytes);
@@ -70,6 +70,7 @@ pub(crate) fn prepare(
 fn fields(
     facts: &Declarations,
     body: &crate::body::ir::Body,
+    block: &GeneratorBlock,
     points: &[YieldPoint],
 ) -> Result<Vec<TypeId>, &'static str> {
     let final_state = points
@@ -84,9 +85,10 @@ fn fields(
         u32::try_from(final_state).map_err(|_| "too many generator states")?;
         Primitive::U32
     };
-    let size = points.iter().fold(1_usize, |count, point| {
-        count.saturating_add(point.live_after.len())
-    });
+    let size = points.iter().fold(
+        1_usize.saturating_add(block.inputs.len()),
+        |count, point| count.saturating_add(point.live_after.len()),
+    );
     facts.charge_caller_inputs(
         size,
         size.saturating_mul(size_of::<Place>() + size_of::<TypeId>()),
@@ -94,6 +96,22 @@ fn fields(
     let mut fields = Vec::with_capacity(size);
     fields.push(TypeId::primitive(state));
     let mut recorded = HashSet::default();
+    for (index, input) in block.inputs.iter().enumerate() {
+        let id = u32::try_from(index).map_err(|_| "too many generator inputs")?;
+        let local = body
+            .locals
+            .get(index)
+            .ok_or("generator lost its authored capture")?;
+        if local.kind != LocalKind::Parameter(id)
+            || local.ty != input.ty
+            || local.definition != Some(input.binding)
+            || !scalar(facts, local.ty)
+        {
+            return Err("generator frame requires its checked scalar capture");
+        }
+        fields.push(local.ty);
+        recorded.insert(Place::Local(LocalId(id)));
+    }
     for &place in points.iter().flat_map(|point| &point.live_after) {
         if !recorded.insert(place) {
             continue;
@@ -107,14 +125,17 @@ fn fields(
         if ty == TypeId::UNIT {
             continue;
         }
-        if !matches!(facts.types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
-            || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
-        {
+        if !scalar(facts, ty) {
             return Err("generator frame requires supported scalar live storage");
         }
         fields.push(ty);
     }
     Ok(fields)
+}
+
+fn scalar(facts: &Declarations, ty: TypeId) -> bool {
+    matches!(facts.types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
+        || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
 }
 
 fn publish(

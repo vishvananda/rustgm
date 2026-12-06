@@ -291,9 +291,10 @@ pub enum Rvalue {
     Yield {
         value: ValueId,
     },
-    /// Construct the dormant instance of this checked, capture-free generator.
+    /// Construct the dormant instance and snapshot its authored captures.
     Generator {
         source: NodeKey,
+        inputs: ValueList,
     },
     /// A canonical language operation, with independent unsafe and const permissions.
     Intrinsic {

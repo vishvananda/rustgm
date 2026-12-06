@@ -8,7 +8,7 @@ use crate::{
             nested::{Entry, Payload},
         },
         model::Function,
-        nested_outputs::{AsyncBlock, AsyncBlockInput},
+        nested_outputs::{AsyncBlock, BlockInput},
     },
     syntax::ast::{BlockFlavor, Kind as Syntax, List},
     types::{
@@ -22,7 +22,7 @@ pub(super) struct Metadata {
     pub owner: DefId,
     pub lifetimes: Interface,
     result: TermId,
-    captures: Box<[AsyncBlockInput]>,
+    captures: Box<[BlockInput]>,
 }
 
 impl Checker<'_> {
@@ -71,7 +71,7 @@ impl Checker<'_> {
             return self.complete_async_block_expression(node, owner);
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
-        let captures = self.async_block_inputs(node, scope)?;
+        let captures = self.scalar_block_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -90,13 +90,7 @@ impl Checker<'_> {
             .variable(Domain::Any)
             .map_err(|e| self.error(node, e))?;
         child.result_term = Some(result);
-        for input in &captures {
-            let term = child
-                .infer
-                .known(&self.facts.types, input.ty)
-                .map_err(|e| self.error(node, e))?;
-            child.locals[input.binding.0 as usize] = Some(term);
-        }
+        self.seed_block_inputs(node, &mut child, &captures)?;
         self.park_nested(
             child,
             Entry {
@@ -135,19 +129,31 @@ impl Checker<'_> {
         Ok((child, inputs, lifetimes))
     }
 
-    fn async_block_inputs(
+    pub(super) fn seed_block_inputs(
+        &self,
+        node: NodeId,
+        child: &mut State,
+        captures: &[BlockInput],
+    ) -> Result<(), Error> {
+        for input in captures {
+            let term = child
+                .infer
+                .known(&self.facts.types, input.ty)
+                .map_err(|e| self.error(node, e))?;
+            child.locals[input.binding.0 as usize] = Some(term);
+        }
+        Ok(())
+    }
+
+    pub(super) fn scalar_block_inputs(
         &mut self,
         node: NodeId,
         scope: crate::resolve::model::ScopeId,
-    ) -> Result<Box<[AsyncBlockInput]>, Error> {
+    ) -> Result<Box<[BlockInput]>, Error> {
         let source = self.key(node);
-        let moving = matches!(
-            self.kind(node),
-            Syntax::Block {
-                flavor: BlockFlavor::AsyncMove,
-                ..
-            }
-        );
+        let Syntax::Block { flavor, .. } = self.kind(node) else {
+            return Err(self.error(node, "capture checking requires its authored block"));
+        };
         let bindings = self
             .facts
             .closures
@@ -156,37 +162,56 @@ impl Checker<'_> {
         if bindings.is_empty() {
             return Ok(Box::default());
         }
-        if !moving {
-            return Err(self.error(
-                node,
-                "borrowed async block captures require their checked future storage",
-            ));
-        }
+        let block = match flavor {
+            BlockFlavor::AsyncMove => "async",
+            BlockFlavor::GenMove => "gen",
+            BlockFlavor::Async => {
+                return Err(self.error(
+                    node,
+                    "borrowed async block captures require their checked future storage",
+                ));
+            }
+            _ => {
+                return Err(self.error(
+                    node,
+                    "generator block captures require their checked storage",
+                ));
+            }
+        };
         let bindings = bindings.to_vec();
         crate::sema::header_attributes::reserve_source_contracts(
             self.facts,
             bindings.len(),
             bindings
                 .len()
-                .saturating_mul(size_of::<DefId>() + size_of::<AsyncBlockInput>()),
+                .saturating_mul(size_of::<DefId>() + size_of::<BlockInput>()),
         )?;
         bindings
             .into_iter()
             .map(|binding| {
                 let term = self.state.locals[binding.0 as usize].ok_or_else(|| {
-                    self.error(node, "async capture is outside its enclosing body")
+                    self.error(
+                        node,
+                        format!("{block} capture is outside its enclosing body"),
+                    )
                 })?;
                 let Some(Constructor::Primitive(ty)) = self.head(node, term)? else {
-                    return Err(
-                        self.error(node, "async move capture requires its closed scalar type")
-                    );
+                    return Err(self.error(
+                        node,
+                        format!("{block} move capture requires its closed scalar type"),
+                    ));
                 };
                 if ty == crate::types::Primitive::Str {
-                    return Err(self.error(node, "async move capture must have sized storage"));
+                    return Err(self.error(
+                        node,
+                        format!("{block} move capture must have sized storage"),
+                    ));
                 }
                 let origin = self.report.resolution.definitions[binding.0 as usize]
                     .node
-                    .ok_or_else(|| self.error(node, "async capture has no actual binding"))?;
+                    .ok_or_else(|| {
+                        self.error(node, format!("{block} capture has no actual binding"))
+                    })?;
                 let syntax = self
                     .report
                     .package
@@ -196,9 +221,12 @@ impl Checker<'_> {
                     .node(origin.node)
                     .kind;
                 let Syntax::Binding { mutable, .. } = syntax else {
-                    return Err(self.error(node, "async capture has a different binding owner"));
+                    return Err(self.error(
+                        node,
+                        format!("{block} capture has a different binding owner"),
+                    ));
                 };
-                Ok(AsyncBlockInput {
+                Ok(BlockInput {
                     binding,
                     ty: TypeId::primitive(ty),
                     mutable,

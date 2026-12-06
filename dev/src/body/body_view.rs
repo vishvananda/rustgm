@@ -383,13 +383,18 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             write!(out, "await v{} plan={}", future.0, plan.index())
         }
         Rvalue::Yield { value } => write!(out, "yield v{}", value.0),
-        Rvalue::Generator { source } => {
+        Rvalue::Generator { source, inputs } => {
             write!(
                 out,
                 "generator file={} node={}",
                 source.file.0,
                 source.node.get()
-            )
+            )?;
+            if inputs.start != inputs.end {
+                write!(out, " ")?;
+                value_list(body, inputs, out)?;
+            }
+            Ok(())
         }
         Rvalue::AssemblyOutput { effect, operand } => {
             write!(out, "assembly-output v{} operand={operand}", effect.0)

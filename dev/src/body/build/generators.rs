@@ -102,7 +102,8 @@ impl Builder<'_> {
         if block.result != ty {
             return Err(self.error(node, "generator construction changed its checked result"));
         }
-        let value = self.evaluate(node, ty, Rvalue::Generator { source })?;
+        let inputs = self.block_capture_arguments(node, &block.inputs)?;
+        let value = self.evaluate(node, ty, Rvalue::Generator { source, inputs })?;
         self.save(node, value)
     }
 

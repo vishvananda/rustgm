@@ -68,7 +68,9 @@ The [generator resume case](spec/generator-resume/native.rs) compares the
 generated `Iterator::next` with pinned Rust. The C observer sees zero effects at
 construction, one effect per resume, the restored scalar, and two consecutive
 exhausted results. The same observer checks both branch arms, a shared
-continuation, and repeated yields at the same site in a loop.
+continuation, and repeated yields at the same site in a loop. An owned `gen move`
+case retains a `u8` and a `u32` across suspension after their enclosing bindings
+have been reassigned.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

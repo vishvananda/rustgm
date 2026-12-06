@@ -7,14 +7,20 @@ impl Lower<'_, '_, '_> {
         &mut self,
         source: crate::body::ir::NodeKey,
         ty: TypeId,
+        inputs: crate::body::ir::ValueList,
     ) -> Result<Selected, &'static str> {
-        if self
-            .context
-            .ledger
+        let ledger = self.context.ledger;
+        let block = ledger
             .generator_block(source)
-            .is_none_or(|generator| generator.result != ty)
-        {
-            return Err("generator construction changed its actual authored source or type");
+            .filter(|generator| generator.result == ty)
+            .ok_or("generator construction changed its actual authored source or type")?;
+        let values = self
+            .body
+            .arguments
+            .get(inputs.start as usize..inputs.end as usize)
+            .ok_or("generator construction lost its evaluated captures")?;
+        if values.len() != block.inputs.len() {
+            return Err("generator construction changed its capture count");
         }
         let types = self.context.types;
         let shape = types.storage_head(ty)?;
@@ -38,15 +44,32 @@ impl Lower<'_, '_, '_> {
             .allocate(ty)?
             .ok_or("generator construction lost its frame address")?;
         let layout = self.context.layout(ty)?;
-        // Checked spill fields contain only scalar types with a valid all-zero
-        // value. The initial state authorizes no reads from saved storage.
+        if fields.len() <= values.len() {
+            return Err("generator construction lost its state or capture frame");
+        }
         for (index, &field) in fields.iter().enumerate() {
             let native = super::super::context::representation(types, field)?;
-            let value = match native {
-                Type::F32 => self.builder.float(native, Literal::F32(0))?,
-                Type::F64 => self.builder.float(native, Literal::F64(0))?,
-                _ if native.is_integer() => self.builder.integer(native, 0)?,
-                _ => return Err("generator construction requires zeroable scalar frame fields"),
+            let value = match index
+                .checked_sub(1)
+                .and_then(|i| values.get(i).map(|&v| (i, v)))
+            {
+                Some((input, value)) => {
+                    if block.inputs[input].ty != field
+                        || self.body.values[value.0 as usize].ty != field
+                    {
+                        return Err("generator construction changed its checked capture type");
+                    }
+                    self.value(value)?.runtime()?
+                }
+                // The dormant state authorizes no reads from these zeroable spill slots.
+                None => match native {
+                    Type::F32 => self.builder.float(native, Literal::F32(0))?,
+                    Type::F64 => self.builder.float(native, Literal::F64(0))?,
+                    _ if native.is_integer() => self.builder.integer(native, 0)?,
+                    _ => {
+                        return Err("generator construction requires zeroable scalar frame fields");
+                    }
+                },
             };
             let offset = self.field_offset(&layout, 0, index)?;
             let field = self.offset(address, offset)?;

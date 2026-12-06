@@ -32,6 +32,12 @@ mod provider {
         }
     }
     impl Copy for u8 {}
+    impl Clone for u32 {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl Copy for u32 {}
     impl Clone for bool {
         fn clone(&self) -> Self {
             *self
@@ -70,6 +76,7 @@ unsafe extern "C" {
     fn rg_generator_effect();
     fn rg_generator_advance(value: u8) -> u8;
     fn rg_generator_observe(value: u8);
+    fn rg_generator_step(value: u8, wide: u32) -> u8;
 }
 
 #[cfg(not(rustc_oracle))]
@@ -147,6 +154,30 @@ fn main() {
     };
     observe(stream.next());
     observe(stream.next());
+    observe(stream.next());
+    observe(stream.next());
+
+    captures();
+}
+
+fn captures() {
+    let mut small = 7u8;
+    let mut wide = 3735928559u32;
+    let mut stream = gen move {
+        unsafe {
+            rg_generator_effect();
+        }
+        yield small;
+        yield unsafe { rg_generator_step(small, wide) };
+    };
+    small = 93u8;
+    wide = 0u32;
+    unsafe {
+        rg_generator_observe(small);
+        rg_generator_step(0, wide);
+    }
+    observe(stream.next());
+    observe(Iterator::next(&mut stream));
     observe(stream.next());
     observe(stream.next());
 }

@@ -211,31 +211,40 @@ impl Builder<'_> {
         };
         let result = self.ty(node)?;
         let callee = self.evaluate(node, constructor, Rvalue::Function(definition))?;
-        let start = self.index(node, self.body.arguments.len())?;
-        for input in &checked.inputs {
-            let local = self.scratch.definitions[input.binding.0 as usize]
-                .ok_or_else(|| self.error(node, "async capture has no live enclosing binding"))?;
-            if self.body.locals[local.0 as usize].ty != input.ty {
-                return Err(self.error(node, "async capture changed its checked enclosing type"));
-            }
-            let value = self.evaluate(node, input.ty, Rvalue::Read(Place::Local(local)))?;
-            self.body.arguments.push(value);
-        }
-        let end = self.index(node, self.body.arguments.len())?;
+        let arguments = self.block_capture_arguments(node, &checked.inputs)?;
         self.evaluate(
             node,
             result,
             Rvalue::Call {
                 signature,
                 callee,
-                arguments: super::ValueList { start, end },
+                arguments,
             },
         )
     }
 
-    pub(super) fn async_block_parameters(
+    pub(super) fn block_capture_arguments(
         &mut self,
-        inputs: &[crate::sema::nested_outputs::AsyncBlockInput],
+        node: NodeId,
+        inputs: &[crate::sema::nested_outputs::BlockInput],
+    ) -> Result<super::ValueList, Error> {
+        let start = self.index(node, self.body.arguments.len())?;
+        for input in inputs {
+            let local = self.scratch.definitions[input.binding.0 as usize]
+                .ok_or_else(|| self.error(node, "block capture has no live enclosing binding"))?;
+            if self.body.locals[local.0 as usize].ty != input.ty {
+                return Err(self.error(node, "block capture changed its checked enclosing type"));
+            }
+            let value = self.evaluate(node, input.ty, Rvalue::Read(Place::Local(local)))?;
+            self.body.arguments.push(value);
+        }
+        let end = self.index(node, self.body.arguments.len())?;
+        Ok(super::ValueList { start, end })
+    }
+
+    pub(super) fn block_capture_parameters(
+        &mut self,
+        inputs: &[crate::sema::nested_outputs::BlockInput],
     ) -> Result<(), Error> {
         let node = self.source.node;
         for (index, input) in inputs.iter().enumerate() {

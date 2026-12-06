@@ -392,8 +392,11 @@ The [native resume case](pa43/tests/spec/generator-resume/native.rs) checks both
 method and UFCS calls to `Iterator::next`, a scalar restored after a yield, and
 fused exhaustion. It also exercises both branch arms, a shared continuation,
 stack-only bindings, and repeated suspension at the same site in a loop.
-Captures, cleanup-bearing generator paths and generated `Coroutine::resume`
-remain open. PA44 owns pinning, cancellation with live destructors and `AsyncDrop`.
+An owned `gen move` block snapshots two scalar captures on construction and
+checks them after the enclosing variables change and the block yields.
+Borrowed captures, general capture types, cleanup-bearing generator paths,
+and generated `Coroutine::resume` remain open. PA44 owns pinning, cancellation
+with live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

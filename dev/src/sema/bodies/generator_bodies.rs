@@ -7,8 +7,10 @@ use super::{
 use crate::{
     resolve::{bindings::FeatureName, model::DefId},
     sema::{
-        compiler_items::for_roles, header_attributes, model::Declarations,
-        nested_outputs::GeneratorBlock, opaque::GeneratedResult,
+        compiler_items::for_roles,
+        header_attributes,
+        nested_outputs::{BlockInput, GeneratorBlock},
+        opaque::GeneratedResult,
     },
     syntax::token_tree::Span,
     types::{GenericArgs, Kind, callable::Convention, infer::Solved},
@@ -19,6 +21,7 @@ pub(super) struct Metadata {
     owner: DefId,
     yielded: Option<TermId>,
     item: Option<TypeId>,
+    captures: Box<[BlockInput]>,
 }
 
 impl Checker<'_> {
@@ -26,17 +29,7 @@ impl Checker<'_> {
         let owner = self.require_generator_owner(node)?;
         let source = self.key(node);
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
-        let bindings = self
-            .facts
-            .closures
-            .lexical_bindings(&self.report.resolution, scope)
-            .map_err(|e| Declarations::error(self.report, source, e))?;
-        if !bindings.is_empty() {
-            return Err(self.error(
-                node,
-                "generator block captures require their checked storage",
-            ));
-        }
+        let captures = self.scalar_block_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -53,6 +46,7 @@ impl Checker<'_> {
                 .known(&self.facts.types, TypeId::UNIT)
                 .map_err(|e| self.error(node, e))?,
         );
+        self.seed_block_inputs(node, &mut child, &captures)?;
         self.park_nested(
             child,
             Entry {
@@ -64,6 +58,7 @@ impl Checker<'_> {
                     lifetimes,
                     yielded: None,
                     item: None,
+                    captures,
                 })),
             },
         )?;
@@ -226,10 +221,15 @@ impl Checker<'_> {
             )?;
             self.facts.types.arena_identity();
         }
+        let capture_types = metadata
+            .captures
+            .iter()
+            .map(|input| input.ty)
+            .collect::<Vec<_>>();
         let parameters = self
             .facts
             .types
-            .intern_list(&[])
+            .intern_list(&capture_types)
             .map_err(|e| self.error(source, e))?;
         let signature = self
             .facts
@@ -254,6 +254,7 @@ impl Checker<'_> {
                     signature,
                     root,
                     iteration: protocol,
+                    inputs: metadata.captures.clone(),
                 },
             )
             .map_err(|e| self.error(source, e))?;

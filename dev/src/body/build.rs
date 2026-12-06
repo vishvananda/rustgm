@@ -1009,7 +1009,7 @@ impl<'a> Builder<'a> {
         if matches!(self.body.owner, Owner::AsyncBody { .. })
             && let Some(block) = self.facts.async_block(self.source)
         {
-            return self.async_block_parameters(&block.inputs);
+            return self.block_capture_parameters(&block.inputs);
         }
         let mut index = u32::from(matches!(
             self.body.owner,
@@ -1079,6 +1079,21 @@ impl<'a> Builder<'a> {
         let root = self.source.node;
         self.run_root(root, parameters)
     }
+    fn initialize_parameters(&mut self, parameters: Option<List>) -> Result<(), Error> {
+        if matches!(self.body.owner, Owner::GeneratorBody { .. })
+            && let Some(block) = self.facts.generator_block(self.source)
+        {
+            return self.block_capture_parameters(&block.inputs);
+        }
+        let Some(parameters) = parameters else {
+            return Ok(());
+        };
+        if self.stub && self.untyped() {
+            self.declared_parameters(parameters)
+        } else {
+            self.parameters(parameters)
+        }
+    }
     fn run_root(mut self, root: NodeId, parameters: Option<List>) -> Result<Body, Error> {
         if self.facts.patterns.pending_bodies.contains(&self.source) {
             return Err(self.error(
@@ -1090,13 +1105,7 @@ impl<'a> Builder<'a> {
         self.scratch.reach[entry.0 as usize].incoming = true;
         self.switch(root, entry)?;
         self.prepare_capture_receiver()?;
-        if let Some(parameters) = parameters {
-            if self.stub && self.untyped() {
-                self.declared_parameters(parameters)?;
-            } else {
-                self.parameters(parameters)?;
-            }
-        }
+        self.initialize_parameters(parameters)?;
         if self.stub {
             self.terminate(root, Terminator::Panic);
         } else {

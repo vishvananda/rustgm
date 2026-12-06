@@ -158,6 +158,7 @@ pub(crate) fn build(
     {
         return Err("generator next requires its actual checked authored body");
     }
+    let capture_count = block.inputs.len();
     let interface = Interface::new(facts, selected)?;
     let authored = original
         .source
@@ -185,6 +186,7 @@ pub(crate) fn build(
         points,
         selected,
         interface.region,
+        capture_count,
     )?;
     let mut next = Entry {
         body,
@@ -222,6 +224,7 @@ impl Places {
         points: &[YieldPoint],
         selected: GeneratorMethod,
         region: RegionId,
+        capture_count: usize,
     ) -> Result<Self, &'static str> {
         let shape = types.storage_head(selected.generator())?;
         let Some(Kind::Tuple(fields)) = types.kind(shape) else {
@@ -247,6 +250,7 @@ impl Places {
         )?;
         let mut saved = vec![None; original.locals.len()];
         let mut slots = fields.iter().copied().enumerate();
+        bind_captures(body, frame, original, capture_count, &mut saved, &mut slots)?;
         for &place in points.iter().flat_map(|point| &point.live_after) {
             let Place::Local(id) = place else {
                 return Err("generator next requires scalar bindings for suspended storage");
@@ -258,19 +262,10 @@ impl Places {
             if saved[id.0 as usize].is_some() {
                 continue;
             }
-            let Some((index, ty)) = slots.next() else {
-                return Err("generator next lost a checked suspended field");
-            };
-            if ty != local.ty || local.kind != LocalKind::Binding {
-                return Err("generator next changed the type of a checked suspended field");
+            if local.kind != LocalKind::Binding {
+                return Err("generator next requires checked local storage");
             }
-            let field = number(index + 1)?;
-            saved[id.0 as usize] = Some(project(
-                body,
-                frame,
-                ty,
-                ProjectionKind::Field(Selection::Tuple(field)),
-            )?);
+            saved[id.0 as usize] = Some(frame_slot(body, frame, local.ty, slots.next())?);
         }
         if slots.next().is_some() {
             return Err("generator next lost the owner of a checked suspended field");
@@ -298,6 +293,46 @@ impl Places {
             .copied()
             .ok_or("generator next lost its checked local storage")
     }
+}
+
+fn bind_captures(
+    body: &mut Body,
+    frame: Place,
+    original: &Body,
+    count: usize,
+    saved: &mut [Option<Place>],
+    slots: &mut impl Iterator<Item = (usize, TypeId)>,
+) -> Result<(), &'static str> {
+    let captures = original
+        .locals
+        .get(..count)
+        .ok_or("generator lost its checked captures")?;
+    for (index, (capture, saved)) in captures.iter().zip(saved).enumerate() {
+        if capture.kind != LocalKind::Parameter(number(index)?) {
+            return Err("generator next changed its checked capture order");
+        }
+        *saved = Some(frame_slot(body, frame, capture.ty, slots.next())?);
+    }
+    Ok(())
+}
+
+fn frame_slot(
+    body: &mut Body,
+    frame: Place,
+    expected: TypeId,
+    slot: Option<(usize, TypeId)>,
+) -> Result<Place, &'static str> {
+    let (index, ty) = slot.ok_or("generator next lost a checked frame field")?;
+    if ty != expected {
+        return Err("generator next changed the type of a checked frame field");
+    }
+    let field = number(index + 1)?;
+    project(
+        body,
+        frame,
+        ty,
+        ProjectionKind::Field(Selection::Tuple(field)),
+    )
 }
 
 // These scalars have no destructor, addresses or loan lifetimes. The typed
