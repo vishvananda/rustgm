@@ -38,6 +38,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::PackedShuffle(_)) {
             return Err("LLVM packed shuffle requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::SlidingSad { .. }) {
+            return Err("LLVM sliding absolute differences require their actual direct call");
+        }
         if intrinsic.operation == Operation::Pause {
             return self.demand_pause(instance, function);
         }

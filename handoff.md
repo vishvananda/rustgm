@@ -258,6 +258,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   packed multiply-add, rounded multiply, sums of absolute differences, and
   sign through the original library. Disassembly confirms all seven YMM
   instructions.
+  The [sliding SAD fixture](pa42/tests/hosted-sliding-sad.json) exercises the
+  remaining direct LLVM declaration in the pinned stdarch `avx2.rs` and
+  its SSE4.1 counterpart. It checks both independent window selectors, the
+  ignored immediate bits, and the maximum sum.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,
