@@ -1,7 +1,7 @@
 //! Poll ABI data borrows real source declarations independently of executable state.
 use crate::{
-    resolve::{bindings::Declaration, model::DefId},
-    sema::model::Declarations,
+    resolve::model::DefId,
+    sema::{compiler_items, model::Declarations},
     support::bindings::LangItem,
     types::{
         GenericArgs, ItemId, Kind, RegionId, TypeId, aggregate, arguments::Argument,
@@ -27,7 +27,7 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
         .as_deref()
         .ok_or("poll protocol lost its actual catalog")?;
     let method = catalog
-        .validated_language(LangItem::FuturePoll)?
+        .validated_role(LangItem::FuturePoll)?
         .ok_or("poll operation requires its actual completed member")?;
     let header = facts
         .function_header(method.definition)?
@@ -45,7 +45,7 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
     facts.charge_caller_inputs(20, 0)?;
     if method.parent != Some(future)
         || facts.associated.trait_owner(method.definition) != Some(future)
-        || header.declaration.source() != Some(method.origin)
+        || header.declaration != method.origin
         || header.body.is_some()
         || facts.is_const_function(method.definition)
         || scheme.captures != 0
@@ -84,7 +84,7 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
     {
         return Err("demanded poll Context requires its actual one-lifetime nominal schema");
     }
-    let (ready, pending) = variants(facts, poll, poll_parameter)?;
+    let (ready, pending) = compiler_items::poll_variants(facts, poll, poll_parameter)?;
     signature(facts, public, self_type, pin, poll, context, output)?;
     Ok(Declared {
         method: method.definition,
@@ -107,7 +107,7 @@ fn nominal(
         .source_bindings
         .as_deref()
         .ok_or("poll nominal lost its actual catalog")?
-        .validated_language(role)?
+        .validated_role(role)?
         .ok_or("poll operation requires its actual completed nominal role")?;
     let item = ItemId(declaration.definition.0);
     let Some(Kind::Adt(actual, arguments)) = facts
@@ -185,69 +185,6 @@ fn pin_field(
         .get(variant.0 as usize)
         .ok_or("poll Pin lost its actual storage member")?;
     Ok(crate::sema::members::FieldId(member.start))
-}
-
-fn variants(
-    facts: &Declarations,
-    poll: ItemId,
-    parameter: TypeId,
-) -> Result<
-    (
-        crate::sema::members::VariantId,
-        crate::sema::members::VariantId,
-    ),
-    &'static str,
-> {
-    let catalog = facts
-        .source_bindings
-        .as_deref()
-        .ok_or("poll variants lost their actual catalog")?;
-    let ready = catalog
-        .validated_language(LangItem::PollReady)?
-        .ok_or("poll operation requires actual Ready")?;
-    let pending = catalog
-        .validated_language(LangItem::PollPending)?
-        .ok_or("poll operation requires actual Pending")?;
-    let ready_id = variant(facts, ready, poll)?;
-    let pending_id = variant(facts, pending, poll)?;
-    if ready_id == pending_id
-        || facts.members.variants(poll).len() != 2
-        || !matches!(facts.members.fields(ready_id),Some([field]) if field.ty == parameter)
-        || !matches!(facts.members.fields(pending_id), Some([]))
-        || facts.members.variants[ready_id.0 as usize].shape != crate::syntax::item::Shape::Tuple
-        || facts.members.variants[pending_id.0 as usize].shape != crate::syntax::item::Shape::Unit
-    {
-        return Err(
-            "demanded poll requires exact actual Ready(Output) and unit Pending constructors",
-        );
-    }
-    Ok((ready_id, pending_id))
-}
-
-fn variant(
-    facts: &Declarations,
-    declaration: Declaration,
-    owner: ItemId,
-) -> Result<crate::sema::members::VariantId, &'static str> {
-    let id = facts
-        .members
-        .at_node(declaration.origin)
-        .ok_or("poll variant lost its source producer")?;
-    let member = facts
-        .members
-        .variants
-        .get(id.0 as usize)
-        .ok_or("poll variant lost its actual member")?;
-    // Reservation parents identify trait/impl scopes, not enum ownership.
-    // The canonical member row is the actual enum-owner/ordinal authority.
-    if declaration.parent.is_some()
-        || member.owner != owner
-        || member.origin.source() != Some(declaration.origin)
-        || facts.members.variants(owner).get(member.ordinal as usize) != Some(&id)
-    {
-        return Err("poll variant differs from its actual source owner and ordinal");
-    }
-    Ok(id)
 }
 
 fn signature(

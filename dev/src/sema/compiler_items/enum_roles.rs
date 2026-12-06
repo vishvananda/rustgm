@@ -192,7 +192,7 @@ fn check_variant(
     owner: ItemId,
     role: Role,
     payload: Option<TypeId>,
-) -> Result<(), &'static str> {
+) -> Result<VariantId, &'static str> {
     let (id, variant) = variant(facts, role)?;
     let origin = match role.origin {
         DeclarationOrigin::Source(origin) => Origin::Source(origin),
@@ -207,7 +207,31 @@ fn check_variant(
     if variant_payload(facts, id, variant)? != payload {
         return Err("source enum variant role changed its actual payload type");
     }
-    Ok(())
+    Ok(id)
+}
+
+pub(in crate::sema) fn poll_variants(
+    facts: &Declarations,
+    owner: ItemId,
+    parameter: TypeId,
+) -> Result<(VariantId, VariantId), &'static str> {
+    let catalog = facts
+        .source_bindings
+        .as_deref()
+        .ok_or("poll variants lost their actual catalog")?;
+    let ready = catalog
+        .validated_role(LangItem::PollReady)?
+        .ok_or("poll operation requires actual Ready")?;
+    let pending = catalog
+        .validated_role(LangItem::PollPending)?
+        .ok_or("poll operation requires actual Pending")?;
+    if facts.members.variants(owner).len() != 2 {
+        return Err("poll result lost its two actual variants");
+    }
+    Ok((
+        check_variant(facts, owner, ready, Some(parameter))?,
+        check_variant(facts, owner, pending, None)?,
+    ))
 }
 
 fn variant_payload(
