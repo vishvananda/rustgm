@@ -53,8 +53,9 @@ declarations. The child suspends twice and the final poll returns its result
 and the two fields of an owned capture. The fixture checks both branches of
 an immediate aggregate result and calls the original `Coroutine::resume`
 trait on a manual implementation that yields once and returns on its second
-resume. It also checks the two concrete generic futures. Run the comparison
-with `make test-hosted-pa43`.
+resume. It also checks the two concrete generic futures and the results of both
+const-specialized futures after two pending polls. Run the comparison with
+`make test-hosted-pa43`.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed

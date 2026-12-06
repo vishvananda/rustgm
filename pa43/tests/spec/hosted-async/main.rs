@@ -82,6 +82,24 @@ fn check_generic() {
     }
 }
 
+async fn const_suspension<const N: u8>(value: u8) -> u8 {
+    let result = Start(value).await;
+    result ^ N
+}
+
+fn check_const_suspension<const N: u8>(value: u8) {
+    let mut future = const_suspension::<N>(value);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut receiver = unsafe { Pin::new_unchecked(&mut future) };
+    let first = receiver.as_mut().poll(&mut context);
+    let second = receiver.as_mut().poll(&mut context);
+    let third = receiver.poll(&mut context);
+    match (first, second, third) {
+        (Poll::Pending, Poll::Pending, Poll::Ready(result)) => println!("const resume {N} {result}"),
+        _ => panic!("unexpected const-specialized poll sequence"),
+    }
+}
+
 struct Manual {
     seen: bool,
 }
@@ -134,4 +152,6 @@ fn main() {
     check_immediate(false);
     check_manual();
     check_generic();
+    check_const_suspension::<5>(47);
+    check_const_suspension::<7>(47);
 }
