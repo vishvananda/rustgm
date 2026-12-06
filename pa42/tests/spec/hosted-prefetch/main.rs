@@ -20,7 +20,8 @@ unsafe fn write_hint(address: *const i8) {
     unsafe { cache_hint(address, 1, 3, 1) };
 }
 
-fn main() {
+#[target_feature(enable = "sse")]
+fn baseline_hints() {
     let data = black_box([19i8, 41, 83]);
     let address = black_box(data.as_ptr());
     _mm_prefetch::<_MM_HINT_NTA>(address);
@@ -31,8 +32,12 @@ fn main() {
     _mm_prefetch::<_MM_HINT_ET0>(address);
     _mm_prefetch::<4>(black_box(ptr::null()));
     _mm_prefetch::<5>(black_box(ptr::null()));
+    assert_eq!(black_box(data), [19, 41, 83]);
+}
+
+fn main() {
+    unsafe { baseline_hints() };
     // Keep the feature-qualified body in the executable for disassembly.
     black_box(write_hint as unsafe fn(*const i8));
-    assert_eq!(black_box(data), [19, 41, 83]);
     println!("all eight SSE cache hints preserved memory");
 }
