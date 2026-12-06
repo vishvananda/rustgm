@@ -698,7 +698,7 @@ pub(in crate::body::coroutines) fn require_original(
         return Err("generated poll changed its authored capture inventory");
     }
     let projection_offset = captures + 3;
-    await_source::require_fields(original, body, projection_offset)?;
+    await_source::require_selections(original, body, projection_offset)?;
     let mut remaining = graph.sites.iter().peekable();
     for (ordinal, block) in (0..).zip(&original.blocks) {
         let source_block = BlockId(ordinal);

@@ -725,6 +725,32 @@ pub extern "C" fn rg_poll_saved_choice(first: u8, second: u8, pair: bool) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 92);
 }
 
+async fn repeat_with_array(mut next: u8, saved: [u8; 3]) -> u8 {
+    let mut repeat = true;
+    let ready = loop {
+        let completed = StartPoll(next).await;
+        if repeat {
+            repeat = false;
+            next = completed ^ 5;
+        } else {
+            break completed;
+        }
+    };
+    let [first, _, last] = saved;
+    first ^ last ^ ready
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_repeated_site(value: u8, first: u8, last: u8) {
+    let mut future = repeat_with_array(value, [first, 111, last]);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 100);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 101);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 102);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 103);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 104);
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

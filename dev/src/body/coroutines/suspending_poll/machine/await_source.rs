@@ -168,23 +168,25 @@ pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
     index(captures)
 }
 
-fn ordinary_fields(body: &Body) -> bool {
+fn static_selections(body: &Body) -> bool {
     body.projections
         .iter()
         .enumerate()
         .all(|(ordinal, projection)| {
-            matches!(projection.kind, ProjectionKind::Field(_))
-                && match projection.base {
-                    Place::Local(id) => (id.0 as usize) < body.locals.len(),
-                    Place::Projection(id) => (id.0 as usize) < ordinal,
-                    Place::Temporary(_) | Place::Static(_) => false,
-                }
+            matches!(
+                projection.kind,
+                ProjectionKind::Field(_) | ProjectionKind::ConstantIndex(_)
+            ) && match projection.base {
+                Place::Local(id) => (id.0 as usize) < body.locals.len(),
+                Place::Projection(id) => (id.0 as usize) < ordinal,
+                Place::Temporary(_) | Place::Static(_) => false,
+            }
         })
 }
 
 fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
-    if !ordinary_fields(body)
+    if !static_selections(body)
         || !body.temporaries.is_empty()
         || body.owned.is_some()
         || !body.guards.is_empty()
@@ -544,27 +546,31 @@ pub(super) fn require_retained(
     Ok(())
 }
 
-/// Revalidate statically located fields against the authored graph. Replay of the
-/// specialized body proves their concrete field types and access permissions.
-pub(super) fn require_fields(
+/// Revalidate statically located places against the authored graph. Replay of the
+/// specialized body proves their concrete types, bounds and access permissions.
+pub(super) fn require_selections(
     original: &Body,
     body: &Body,
     offset: u32,
 ) -> Result<(), &'static str> {
-    if !ordinary_fields(original) {
-        return Err("suspending poll requires ordinary authored field projections");
+    if !static_selections(original) {
+        return Err("suspending poll requires statically located authored projections");
     }
     let start = offset as usize;
     let relocated = body
         .projections
         .get(start..start + original.projections.len())
-        .ok_or("suspending poll lost its authored field projections")?;
+        .ok_or("suspending poll lost its authored projections")?;
     for (source, target) in original.projections.iter().zip(relocated) {
-        if target.base != relocate_place(source.base, offset)
-            || !matches!((source.kind, target.kind),
-                (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) if expected == actual)
-        {
-            return Err("suspending poll changed an authored field projection");
+        let same_selection = match (source.kind, target.kind) {
+            (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) => expected == actual,
+            (ProjectionKind::ConstantIndex(expected), ProjectionKind::ConstantIndex(actual)) => {
+                expected == actual
+            }
+            _ => false,
+        };
+        if target.base != relocate_place(source.base, offset) || !same_selection {
+            return Err("suspending poll changed an authored projection");
         }
     }
     Ok(())
