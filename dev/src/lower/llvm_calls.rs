@@ -60,6 +60,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::SlidingSad { .. }) {
             return Err("LLVM sliding absolute differences require their actual direct call");
         }
+        if intrinsic.operation == Operation::ReadXcr {
+            return Err("LLVM XGETBV requires its actual direct call");
+        }
         if let Operation::X86Control(control) = intrinsic.operation {
             return self.demand_x86_control(instance, function, control);
         }

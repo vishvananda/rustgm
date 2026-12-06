@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-xcr/main.rs",
+  "source_sha256": "d375df2bfbb39c2fa12f52dbad16942a0c22acb732f4a2ccef7fdb066f9f2515",
+  "required_cpu_features": [
+    "xsave",
+    "avx2"
+  ],
+  "stdout": "XCR0 and runtime AVX detection agree with CPUID and assembly\n"
+}

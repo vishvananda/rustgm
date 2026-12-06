@@ -14,6 +14,7 @@ mod shuffles;
 mod sliding_sad;
 mod sse41_operations;
 mod vector_memory;
+mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
@@ -86,6 +87,7 @@ impl Lower<'_, '_, '_> {
             }
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
             Operation::CachePrefetch => self.prefetch(parameters, inputs, result),
+            Operation::ReadXcr => self.read_xcr(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -161,6 +163,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::StringCompare(_)
                 | Operation::Sse2MaskedStore
                 | Operation::CachePrefetch
+                | Operation::ReadXcr
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
