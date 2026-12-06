@@ -5,6 +5,7 @@ use crate::body::ir::{
 };
 
 pub use crate::body::coroutines::AwaitPoint as Await;
+pub use crate::body::coroutines::YieldPoint;
 
 pub(in crate::borrow) fn awaits(
     body: &Body,
@@ -25,15 +26,6 @@ pub(in crate::borrow) fn awaits(
             live_after,
         },
     )
-}
-
-/// A reachable generator suspension and the storage used after resumption.
-pub struct YieldPoint {
-    pub block: BlockId,
-    pub statement: u32,
-    pub result: ValueId,
-    pub item: ValueId,
-    pub live_after: Box<[Place]>,
 }
 
 /// Find reachable yields in an authored generator's typed control flow.

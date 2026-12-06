@@ -6,12 +6,28 @@ use crate::{
         GenericArgs, Kind, TypeId,
         arguments::Argument,
         callable::Convention,
+        instance::Instance,
         parameters::predicates::{Bound, Predicate},
     },
 };
 #[cfg(test)]
 #[path = "../../../tests/invariants/generator_next.rs"]
 mod tests;
+
+/// The actual required method, specialized to the checked generator.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Method {
+    instance: Instance,
+    generator: TypeId,
+}
+impl Method {
+    pub(crate) const fn instance(self) -> Instance {
+        self.instance
+    }
+    pub(crate) const fn generator(self) -> TypeId {
+        self.generator
+    }
+}
 
 pub(super) fn applies(
     facts: &Declarations,
@@ -90,6 +106,14 @@ impl Dispatcher {
             return Err("generator next requires its actual generated result guarantee".into());
         }
         self.extend_evidence(evidence.proof)?;
+        let instance = Instance::new(&facts.types, callable)?;
+        crate::sema::primitive_methods::retain_generator(
+            facts,
+            Method {
+                instance,
+                generator: predicate.ty,
+            },
+        )?;
         self.selected.insert(callable, callable);
         Ok(callable)
     }

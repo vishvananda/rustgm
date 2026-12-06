@@ -60,7 +60,10 @@ The authored control-flow body holds the `yield` operations and their typed
 items. The [native construction case](tests/spec/generator-construction/native.rs)
 checks a capture-free block whose scalar binding stays live across a yield.
 The C observer confirms that constructing the frame leaves the body dormant.
-Native resumption and exhaustion still require the generated iterator entry.
+The [native resume case](tests/spec/generator-resume/native.rs) drives the
+generated iterator through two yields and checks that it stays exhausted. Its
+second yield uses the scalar saved by the first suspension. Captures and general
+control flow across yields remain open.
 
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.

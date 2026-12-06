@@ -100,6 +100,10 @@ impl Original<'_> {
             && let Some(future) = factory.future()
         {
             future.require_current(types, body).map_err(error)?;
+        } else if let Self::Factory(factory) = self
+            && let Some(generator) = factory.generator()
+        {
+            generator.require_current(types, body).map_err(error)?;
         } else {
             crate::body::coroutines::require_ordinary_body(body).map_err(error)?;
         }

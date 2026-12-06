@@ -22,7 +22,7 @@ pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::build as cfg_poll_entry;
 
-fn entry_contract(
+pub(super) fn entry_contract(
     body: &Body,
     signature: crate::types::TypeId,
     universals: u32,
@@ -58,6 +58,15 @@ impl AwaitPoint {
     pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
         std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
     }
+}
+
+/// A reachable authored yield and the storage used after resumption.
+pub struct YieldPoint {
+    pub block: BlockId,
+    pub statement: u32,
+    pub result: ValueId,
+    pub item: ValueId,
+    pub live_after: Box<[Place]>,
 }
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.

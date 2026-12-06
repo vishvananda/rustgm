@@ -737,6 +737,22 @@ impl Builder {
             crate::body::factories::Permit::Primitive(permit),
         )
     }
+    pub(super) fn push_generator_factory(
+        &mut self,
+        facts: &mut Declarations,
+        templates: &templates::Checked<'_>,
+        prepared: crate::body::generators::Constructed,
+        budget: &mut usize,
+    ) -> Result<usize, borrow::Error> {
+        self.push_validated_factory(
+            facts,
+            templates,
+            prepared.body,
+            &prepared.contract,
+            budget,
+            crate::body::factories::Permit::Generator(prepared.permit),
+        )
+    }
     pub(super) fn push_fn_pointer_factory(
         &mut self,
         facts: &mut Declarations,

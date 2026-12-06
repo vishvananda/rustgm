@@ -10,6 +10,7 @@ mod effect_requirements;
 mod generator_next;
 pub(crate) use consteval_defaults::check_const_default;
 pub(crate) use effect_requirements::check_closed_const_closure;
+pub(crate) use generator_next::Method as GeneratorMethod;
 mod observed_constants;
 mod proven_methods;
 mod reflected_constants;

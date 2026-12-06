@@ -32,12 +32,14 @@ pub(in crate::sema) struct Protocol {
 }
 
 #[derive(Clone, Copy)]
-pub(in crate::sema) struct GeneratorOutput {
+pub(crate) struct GeneratorOutput {
     pub iterator: DefId,
     pub item: DefId,
     pub fused: DefId,
     pub next: DefId,
     pub option: ItemId,
+    pub some: VariantId,
+    pub none: VariantId,
 }
 
 /// A generated iterator borrows the ordinary iteration declarations and the
@@ -102,6 +104,8 @@ pub(in crate::sema) fn generator_output(
             fused: fused.definition,
             next: protocol.next,
             option: protocol.option,
+            some: protocol.some,
+            none: protocol.none,
         })
     })();
     header_attributes::charge_source_contract_query(facts, steps)?;

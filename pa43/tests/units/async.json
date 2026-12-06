@@ -8,6 +8,7 @@
     "tests/spec/async-ready/native.rs",
     "tests/spec/async-unwind/unwinding.rs",
     "tests/spec/generator-construction/native.rs",
+    "tests/spec/generator-resume/native.rs",
     "tests/spec/await-typing",
     "tests/spec/generated-coroutines"
   ],
@@ -75,6 +76,39 @@
         "stdout": "73 0\n",
         "providers": [
           "tests/spec/generator-construction/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/generator-resume/native.rs",
+      "source_sha256": "5ffa5b0e566859a52b154751946735110a92730db31614593d75842b65665b54",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "generator",
+        "disambiguator": "resume"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "73 0\n7 1\n11 2\n255 2\n255 2\n",
+        "providers": [
+          "tests/spec/generator-resume/observe.c"
         ]
       }
     },

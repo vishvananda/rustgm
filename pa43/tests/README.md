@@ -64,6 +64,11 @@ loan verification. The checked await records the converted future and the
 local read after resumption. The layout test checks the slots assigned to
 both values after template verification.
 
+The [generator resume case](spec/generator-resume/native.rs) compares the
+generated `Iterator::next` with pinned Rust. The C observer sees zero effects at
+construction, one effect per resume, the restored scalar, and two consecutive
+exhausted results.
+
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.
 

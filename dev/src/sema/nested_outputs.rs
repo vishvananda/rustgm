@@ -30,7 +30,7 @@ pub(crate) struct GeneratorBlock {
     pub item: TypeId,
     pub signature: TypeId,
     pub root: super::inline_constants::RootFacts,
-    pub(in crate::sema) iteration: super::compiler_items::for_roles::GeneratorOutput,
+    pub iteration: super::compiler_items::for_roles::GeneratorOutput,
 }
 
 #[derive(Clone, Copy)]
@@ -73,7 +73,7 @@ impl super::model::Declarations {
             .map(|(&source, block)| (source, block))
     }
 
-    pub(in crate::sema) fn generator_iteration(&self, ty: TypeId) -> Option<&GeneratorBlock> {
+    pub(crate) fn generator_iteration(&self, ty: TypeId) -> Option<&GeneratorBlock> {
         use crate::types::{GenericArgs, Kind};
         self.nested_outputs.as_deref()?.generators.as_deref()?;
         let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {

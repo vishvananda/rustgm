@@ -832,12 +832,13 @@
         "operator-kernel",
         "source-runtime"
       ],
-      "scope": "Future state machines, suspension/resume and async blocks/functions.",
+      "scope": "Future and coroutine state machines, suspension and resumption, async functions and blocks, and generated iterators.",
       "requirements": [],
       "manifest": "pa43/tests/units/async.json",
       "implementation_evidence": [
         "pa43/tests/hosted-async.json",
-        "pa43/tests/hosted-async-arguments.json"
+        "pa43/tests/hosted-async-arguments.json",
+        "pa43/tests/spec/generator-resume/native.rs"
       ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
