@@ -627,7 +627,7 @@ impl Graph {
             );
         }
         let (expected_future, expected_output) =
-            self.opaque_future_roles(facts, declaration, owner, future)?;
+            self.opaque_future_roles(facts, declaration, owner, future, function.body)?;
         crate::sema::opaque::check_future_contract(
             &facts.types,
             declaration,
@@ -682,13 +682,14 @@ impl Graph {
         declaration: &Declaration,
         owner: &crate::support::crates::CrateIdentity,
         future: &s::OpaqueFuture,
+        body: s::FunctionBody,
     ) -> Result<(DefId, DefId), &'static str> {
         use crate::support::bindings::LangItem;
         let catalog = facts
             .source_bindings
             .as_deref()
             .ok_or("imported opaque lost its current role catalog")?;
-        if !future.trait_result {
+        if matches!(body, s::FunctionBody::CompilerOperation(_)) {
             let actual_helper = catalog
                 .validated_role(LangItem::AsyncDropInPlace)?
                 .ok_or("imported opaque helper role is incomplete")?;
