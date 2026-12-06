@@ -29,6 +29,10 @@ mod provider {
         pointer: P,
     }
     impl<P> Pin<P> {
+        pub unsafe fn get_unchecked_mut(self) -> P {
+            self.pointer
+        }
+
         #[lang = "new_unchecked"]
         pub const unsafe fn new_unchecked(pointer: P) -> Self {
             Self { pointer }
@@ -225,9 +229,95 @@ pub extern "C" fn rg_drop_suspending_future(before: u8, value: u8) {
     rg_record_dormant_event(2);
 }
 
+struct StartPoll(u8);
+struct PollCounter {
+    state: u8,
+    result: u8,
+}
+
+impl IntoFuture for StartPoll {
+    type Output = u8;
+    type IntoFuture = PollCounter;
+
+    fn into_future(self) -> PollCounter {
+        rg_record_suspend_event(10);
+        PollCounter {
+            state: 0,
+            result: self.0,
+        }
+    }
+}
+
+impl Future for PollCounter {
+    type Output = u8;
+
+    fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {
+        let counter = unsafe { self.get_unchecked_mut() };
+        match counter.state {
+            0 => {
+                counter.state = 1;
+                rg_record_suspend_event(20);
+                Poll::Pending
+            }
+            1 => {
+                counter.state = 2;
+                rg_record_suspend_event(21);
+                Poll::Pending
+            }
+            _ => {
+                rg_record_suspend_event(22);
+                Poll::Ready(counter.result)
+            }
+        }
+    }
+}
+
+async fn suspended(result: u8) -> u8 {
+    StartPoll(result).await
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_resume_suspending_future(result: u8) {
+    let mut future = suspended(result);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_cancel_suspending_future(result: u8) {
+    {
+        let mut future = suspended(result);
+        let mut cx = context();
+        record_poll(
+            Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+            33,
+        );
+    }
+    rg_record_suspend_event(34);
+}
+
+fn record_poll(poll: Poll<u8>, pending: u8) {
+    match poll {
+        Poll::Pending => rg_record_suspend_event(pending),
+        Poll::Ready(value) => rg_record_suspend_event(value),
+    }
+}
+
 unsafe extern "C" {
     fn rg_observe_ready();
     safe fn rg_record_dormant_event(event: u8);
+    safe fn rg_record_suspend_event(event: u8);
 }
 
 fn main() {

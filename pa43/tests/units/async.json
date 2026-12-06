@@ -11,7 +11,7 @@
   "cases": [
     {
       "path": "tests/spec/async-ready/native.rs",
-      "source_sha256": "ddbfcca9958ed1fd71530fdd2171fcc5de10fe91c217e5bb68aabbc29bb04355",
+      "source_sha256": "94f365ea495bcde1c7fd6dc3344cf6091aea8fd94fa9df45e0666dd20ed625a7",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
@@ -36,7 +36,7 @@
       "native": {
         "kind": "execute",
         "outcome": "pass",
-        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\n",
+        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\n",
         "providers": [
           "tests/spec/async-ready/observe.c"
         ]

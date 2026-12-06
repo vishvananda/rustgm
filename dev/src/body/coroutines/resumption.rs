@@ -65,7 +65,7 @@ pub(crate) fn build(
     };
     body.instance = Some(entry.method.instance());
     body.result = entry.result;
-    frame(&facts.types, &mut body, entry, segment)?;
+    frame(&facts.types, &mut body, entry, segment.captures)?;
     // The execution frame has new nominal applications after ordinary materialization.
     // Reuse canonical field substitution before any immutable ownership/layout view.
     for local in &body.locals {
@@ -133,11 +133,11 @@ fn require_source(body: &Body) -> Result<Segment, &'static str> {
     Ok(segment)
 }
 
-fn frame(
+pub(super) fn frame(
     types: &Store,
     body: &mut Body,
     entry: &Entry,
-    segment: Segment,
+    captures: u32,
 ) -> Result<(), &'static str> {
     let Some(Kind::Function {
         parameters,
@@ -175,7 +175,7 @@ fn frame(
     if referent != entry.method.key().future || result != entry.result {
         return Err("poll frame differs from its exact future/result application");
     }
-    for (index, local) in (0..segment.captures).zip(&mut body.locals) {
+    for (index, local) in (0..captures).zip(&mut body.locals) {
         local.kind = LocalKind::Binding;
         local.storage_parent = Some(LocalId(index + 1));
     }
@@ -222,7 +222,7 @@ fn frame(
             ty: byte(),
         },
     ]);
-    for (index, local) in (1..=segment.captures).zip(&body.locals[2..]) {
+    for (index, local) in (1..=captures).zip(&body.locals[2..]) {
         body.projections.push(Projection {
             base: Place::Projection(ProjectionId(1)),
             kind: ProjectionKind::FutureField(index),

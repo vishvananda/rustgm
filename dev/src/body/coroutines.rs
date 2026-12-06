@@ -5,6 +5,7 @@ mod framing;
 mod permit;
 mod poll_segment;
 mod resumption;
+mod suspending_poll;
 #[cfg(test)]
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
@@ -18,6 +19,7 @@ pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{field, transfer};
 pub(crate) use permit::Permit;
 pub(crate) use resumption::build as poll_entry;
+pub(crate) use suspending_poll::build as tail_poll_entry;
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.
 pub(crate) fn require_ordinary_body(body: &Body) -> Result<(), &'static str> {

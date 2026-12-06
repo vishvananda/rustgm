@@ -792,6 +792,14 @@ impl Traversal<'_> {
                         method,
                     )?;
                     self.instances.insert(request.instance, index);
+                    self.dependencies.schedule(
+                        report,
+                        facts,
+                        &mut self.program,
+                        DependencyRoot::Body(index),
+                        &mut self.work,
+                        &mut self.budget,
+                    )?;
                 }
                 return Ok(());
             }

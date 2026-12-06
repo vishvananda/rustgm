@@ -20,22 +20,30 @@ pub(super) enum Identity {
         pin_field: crate::sema::members::FieldId,
         ready: crate::sema::members::VariantId,
     },
+    TailPoll {
+        instance: Instance,
+        tail: super::suspending_poll::Tail,
+    },
     Drop,
 }
 impl Permit {
     pub(crate) const fn instance(&self) -> Option<Instance> {
         match self.identity {
-            Identity::Constructor(instance) | Identity::Poll { instance, .. } => Some(instance),
+            Identity::Constructor(instance)
+            | Identity::Poll { instance, .. }
+            | Identity::TailPoll { instance, .. } => Some(instance),
             Identity::Drop => None,
         }
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
         match self.identity {
             Identity::Constructor(_) => None,
-            Identity::Poll { .. } => Some(crate::types::future::EntryKey {
-                future: self.future,
-                operation: crate::types::future::Operation::Poll,
-            }),
+            Identity::Poll { .. } | Identity::TailPoll { .. } => {
+                Some(crate::types::future::EntryKey {
+                    future: self.future,
+                    operation: crate::types::future::Operation::Poll,
+                })
+            }
             Identity::Drop => Some(crate::types::future::EntryKey {
                 future: self.future,
                 operation: crate::types::future::Operation::Drop,
@@ -52,7 +60,7 @@ impl Permit {
         use crate::body::ir::{Place, ProjectionId, ProjectionKind};
         let coordinate = match self.identity {
             Identity::Constructor(_) => return Ok(false),
-            Identity::Poll { .. } => 2,
+            Identity::Poll { .. } | Identity::TailPoll { .. } => 2,
             Identity::Drop => 1,
         };
         if place != Place::Projection(ProjectionId(coordinate)) {
@@ -86,8 +94,12 @@ impl Permit {
         original: &Body,
         body: &Body,
     ) -> Result<(), &'static str> {
-        if matches!(self.identity, Identity::Poll { .. }) {
-            super::resumption::require_original(original, body)?;
+        match self.identity {
+            Identity::Poll { .. } => super::resumption::require_original(original, body)?,
+            Identity::TailPoll { tail, .. } => {
+                super::suspending_poll::require_original(tail, original, body)?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -112,6 +124,9 @@ impl Permit {
         }
         if matches!(self.identity, Identity::Poll { .. }) {
             return super::resumption::validate(types, body, self);
+        }
+        if let Identity::TailPoll { tail, .. } = self.identity {
+            return super::suspending_poll::validate(types, body, self, tail);
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
@@ -147,4 +162,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 48] = [(); size_of::<Permit>()];
+const _: [(); 56] = [(); size_of::<Permit>()];

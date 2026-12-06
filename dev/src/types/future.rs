@@ -282,6 +282,14 @@ impl Store {
         matches!(shape.frame, Frame::Pending).then_some(identity)
     }
 
+    pub(crate) fn has_suspension_frame(&self, future: TypeId) -> bool {
+        matches!(self.kind(future), Some(Kind::Future { identity, .. }) if self.opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_))))
+    }
+
     pub(crate) fn future_storage(
         &self,
         identity: OpaqueId,

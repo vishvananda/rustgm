@@ -53,7 +53,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
     storage.exits = Vec::with_capacity(2);
     body.storage = Some(storage);
     frame(&mut body, reference, future, region);
-    values(&mut body);
+    values(&mut body, completion(&facts.types, future));
     flow(&mut body)?;
     let contract = Contract {
         key: body.key(),
@@ -139,7 +139,7 @@ fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId) {
         kind: ProjectionKind::FutureField(0),
     });
 }
-fn values(body: &mut Body) {
+fn values(body: &mut Body, completion: Punctuation) {
     body.scalars = Vec::with_capacity(2);
     body.values = Vec::with_capacity(6);
     body.scalars
@@ -155,7 +155,7 @@ fn values(body: &mut Body) {
         },
         Value {
             ty: boolean(),
-            kind: equality(ValueId(1)),
+            kind: compare(Punctuation::EqualEqual, ValueId(1)),
         },
         Value {
             ty: byte(),
@@ -163,7 +163,7 @@ fn values(body: &mut Body) {
         },
         Value {
             ty: boolean(),
-            kind: equality(ValueId(3)),
+            kind: compare(completion, ValueId(3)),
         },
         Value {
             ty: TypeId::UNIT,
@@ -231,10 +231,18 @@ fn byte() -> TypeId {
 fn boolean() -> TypeId {
     TypeId::primitive(Primitive::Bool)
 }
-fn equality(right: ValueId) -> Rvalue {
+fn completion(types: &Store, future: TypeId) -> Punctuation {
+    // A sealed cleanup-free suspension owns no fields that require a destructor.
+    if types.has_suspension_frame(future) {
+        Punctuation::GreaterEqual
+    } else {
+        Punctuation::EqualEqual
+    }
+}
+fn compare(operator: Punctuation, right: ValueId) -> Rvalue {
     Rvalue::Binary {
         operands: BinaryOperands::Neither,
-        operator: Punctuation::EqualEqual,
+        operator,
         left: ValueId(0),
         right,
     }
@@ -293,7 +301,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     {
         return Err("future Drop changed its actual state place");
     }
-    graph(body)?;
+    graph(body, completion(types, permit.future))?;
     let storage = body
         .storage
         .as_ref()
@@ -306,7 +314,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     Ok(())
 }
 
-fn graph(body: &Body) -> Result<(), &'static str> {
+fn graph(body: &Body, completion: Punctuation) -> Result<(), &'static str> {
     if body.values.len() != 6
         || body.statements.len() != 12
         || body.blocks.len() != 5
@@ -323,8 +331,13 @@ fn graph(body: &Body) -> Result<(), &'static str> {
             }
             1 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
             2 | 4 => {
+                let (comparison, operand) = if index == 2 {
+                    (Punctuation::EqualEqual, ValueId(1))
+                } else {
+                    (completion, ValueId(3))
+                };
                 value.ty == boolean()
-                    && matches!(value.kind, Rvalue::Binary { operands: BinaryOperands::Neither, operator: Punctuation::EqualEqual, left: ValueId(0), right } if right==ValueId(if index==2 {1} else {3}))
+                    && matches!(value.kind, Rvalue::Binary { operands: BinaryOperands::Neither, operator, left: ValueId(0), right } if operator == comparison && right == operand)
             }
             3 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(1))),
             5 => value.ty == TypeId::UNIT && matches!(value.kind, Rvalue::Unit),
