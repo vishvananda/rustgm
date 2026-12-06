@@ -50,6 +50,7 @@ pub enum Operation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum X86Control {
     Pause,
+    FlushCacheLine,
     LoadFence,
     StoreFence,
     FullFence,
@@ -64,6 +65,7 @@ impl X86Control {
     pub const fn instruction(self) -> &'static str {
         match self {
             Self::Pause => "pause",
+            Self::FlushCacheLine => "clflush",
             Self::LoadFence => "lfence",
             Self::StoreFence => "sfence",
             Self::FullFence => "mfence",
@@ -74,11 +76,11 @@ impl X86Control {
         }
     }
 
-    /// The exact native storage pointer, if this instruction reads or writes MXCSR.
+    /// The exact native pointer's mutability for an instruction with a memory operand.
     #[must_use]
     pub const fn pointer_mutability(self) -> Option<bool> {
         match self {
-            Self::LoadMxcsr => Some(false),
+            Self::FlushCacheLine | Self::LoadMxcsr => Some(false),
             Self::StoreMxcsr => Some(true),
             _ => None,
         }
@@ -461,6 +463,7 @@ impl Intrinsic {
 fn x86_operation(name: &str) -> Option<Operation> {
     match name.strip_prefix("x86.")? {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
+        "sse2.clflush" => Some(Operation::X86Control(X86Control::FlushCacheLine)),
         "sse2.lfence" => Some(Operation::X86Control(X86Control::LoadFence)),
         "sse.sfence" => Some(Operation::X86Control(X86Control::StoreFence)),
         "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),

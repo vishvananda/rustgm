@@ -1,7 +1,8 @@
 #![allow(deprecated)]
 
 use std::{
-    arch::x86_64::{_mm_getcsr, _mm_lfence, _mm_mfence, _mm_setcsr, _mm_sfence},
+    arch::x86_64::{_mm_clflush, _mm_getcsr, _mm_lfence, _mm_mfence, _mm_setcsr, _mm_sfence},
+    hint::black_box,
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
 
@@ -24,6 +25,11 @@ fn main() {
         WORD.store(first + 24, Relaxed);
         _mm_mfence();
         assert_eq!(WORD.load(Relaxed), 41);
+
+        let data = black_box([13u8, 27, 49]);
+        _mm_clflush(black_box(&data[1]));
+        _mm_mfence();
+        assert_eq!(black_box(data), [13, 27, 49]);
     }
-    println!("MXCSR restored; three x86 fences");
+    println!("MXCSR restored, three x86 fences, cache line flushed");
 }
