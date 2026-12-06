@@ -345,15 +345,12 @@ fn prepare_slots(
         .iter()
         .map(|&place| {
             let Place::Local(local) = place else {
-                return Err("suspending poll requires saved scalar locals");
+                return Err("suspending poll requires saved local storage");
             };
             if live.get((local.0 + 2) as usize) != Some(&known) {
                 return Err("suspending poll changed a saved local's actual lifetime");
             }
             let ty = body.locals[(local.0 + 2) as usize].ty;
-            if !super::super::framing::native_scalar(types, ty) {
-                return Err("suspending poll requires saved scalar locals");
-            }
             Ok(Slot {
                 source: local,
                 projection: frame_field(types, body, field, ty)?,

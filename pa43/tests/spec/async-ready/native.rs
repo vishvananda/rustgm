@@ -528,6 +528,43 @@ pub extern "C" fn rg_poll_alternate_awaits(result: u8, direct: bool) {
     );
 }
 
+struct SavedPair(u8, u8);
+
+async fn suspend_with_pair(first: u8, second: u8, result: u8) -> (SavedPair, u8) {
+    let saved = SavedPair(first, second);
+    let ready = StartPoll(result).await;
+    (saved, ready)
+}
+
+fn record_pair_poll(poll: Poll<(SavedPair, u8)>, pending: u8) {
+    match poll {
+        Poll::Pending => rg_record_suspend_event(pending),
+        Poll::Ready((SavedPair(first, second), result)) => {
+            rg_record_suspend_event(first);
+            rg_record_suspend_event(second);
+            rg_record_suspend_event(result);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_resume_with_saved_pair(first: u8, second: u8, result: u8) {
+    let mut future = suspend_with_pair(first, second, result);
+    let mut cx = context();
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_pair_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+}
+
 fn main() {
     unsafe { rg_observe_ready() }
 }

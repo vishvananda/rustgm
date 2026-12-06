@@ -170,6 +170,8 @@ A two-await case restores a Boolean after the first await, branches, and
 passes the selected value to the second child. A separate future checks
 suspension on either arm of a branch. It restores an arm-local scalar on one
 path and a shared capture on both paths before the original continuation joins.
+A native poll also moves a cleanup-free, non-`Copy` aggregate through its frame
+and returns both saved fields with the child result.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

@@ -31,6 +31,8 @@ possible ready results.
 Another future awaits in either branch and executes a shared continuation.
 The observer checks that only the chosen child converts and polls. Both arms
 restore a shared capture, and one also restores a branch-local value.
+A separate future moves a two-field non-`Copy` struct through suspension.
+The observer reads both fields and the child's result after resumption.
 
 The unwind-profile case links the same C++ observer with each compiler.
 It checks normal completion, an exception during conversion, and a distinct
