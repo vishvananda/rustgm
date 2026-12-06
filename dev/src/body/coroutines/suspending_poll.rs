@@ -33,6 +33,7 @@ const BOOL: TypeId = TypeId::primitive(Primitive::Bool);
 #[derive(Clone, Copy)]
 pub(super) struct Suspension {
     source_block: BlockId,
+    source_blocks: u32,
     source_end: u32,
     captures: u32,
     live_locals: u32,
@@ -53,15 +54,15 @@ pub(super) struct SiteEvidence {
 }
 impl Suspension {
     fn checked(body: &Body, source_block: BlockId, awaited: ValueId) -> Result<Self, &'static str> {
-        let final_index = source_block.0 as usize;
-        let Some(block) = body
+        let block = body
+            .blocks
+            .get(source_block.0 as usize)
+            .ok_or("suspending poll lost the source await block")?;
+        let final_block = body
             .blocks
             .last()
-            .filter(|_| final_index + 1 == body.blocks.len())
-        else {
-            return Err("suspending poll requires awaits in the final authored block");
-        };
-        let Terminator::Return(completion) = block.terminator else {
+            .ok_or("suspending poll lost its source exit")?;
+        let Terminator::Return(completion) = final_block.terminator else {
             return Err("suspending poll requires its actual authored return");
         };
         let Some(Value {
@@ -84,7 +85,7 @@ impl Suspension {
                 .count(),
         )?;
         if body.blocks[0].start != 0
-            || block.end as usize != body.statements.len()
+            || final_block.end as usize != body.statements.len()
             || !body.projections.is_empty()
             || !body.temporaries.is_empty()
             || body.owned.is_some()
@@ -99,11 +100,12 @@ impl Suspension {
             return Err("suspending poll requires cleanup-free local storage");
         }
         let (source_end, live_locals) = source_prefix(body, captures, *poll, awaited)?;
-        if source_end < block.start {
+        if source_end < block.start || source_end + 1 >= block.end {
             return Err("suspending poll moved the selected call before its source await block");
         }
         Ok(Self {
             source_block,
+            source_blocks: index(body.blocks.len())?,
             source_end,
             captures,
             live_locals,

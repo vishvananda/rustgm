@@ -46,6 +46,7 @@ const PENDING: u32 = 4;
 struct Graph {
     sites: u32,
     prefix: u32,
+    suffix: u32,
 }
 impl Graph {
     fn checked(sites: &[SiteEvidence]) -> Result<Self, &'static str> {
@@ -55,6 +56,11 @@ impl Graph {
         Ok(Self {
             sites: index(sites.len())?,
             prefix: first.suspension.source_block.0,
+            suffix: first
+                .suspension
+                .source_blocks
+                .checked_sub(first.suspension.source_block.0 + 1)
+                .ok_or("suspending poll lost its authored continuation blocks")?,
         })
     }
     fn site(self, ordinal: u32, phase: u32) -> BlockId {
@@ -63,7 +69,12 @@ impl Graph {
         } else {
             self.prefix
         };
-        BlockId(self.sites + 1 + 5 * ordinal + phase + prefix)
+        let suffix = if ordinal >= self.sites || (ordinal + 1 == self.sites && phase == PENDING) {
+            self.suffix
+        } else {
+            0
+        };
+        BlockId(self.sites + 1 + 5 * ordinal + phase + prefix + suffix)
     }
     fn invalid(self) -> BlockId {
         self.site(self.sites, 0)
@@ -71,6 +82,22 @@ impl Graph {
     fn last_prefix(self, ordinal: u32) -> BlockId {
         let entry = self.site(ordinal, ENTER);
         BlockId(entry.0 + if ordinal == 0 { self.prefix } else { 0 })
+    }
+
+    fn prefix_map(self) -> source::BlockMap {
+        source::BlockMap {
+            first: 0,
+            last: self.prefix,
+            destination: self.site(0, ENTER).0,
+        }
+    }
+
+    fn suffix_map(self) -> source::BlockMap {
+        source::BlockMap {
+            first: self.prefix + 1,
+            last: self.prefix + self.suffix,
+            destination: self.site(self.sites - 1, READY).0 + 1,
+        }
     }
 }
 
@@ -97,7 +124,7 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, entry.result)?;
     let context = add_context(&facts.types, &mut body)?;
     let stages = prepare_stages(facts, &mut body, &suspensions, points)?;
-    let source = source::Original::take(&mut body, captures)?;
+    let source = source::Original::take(&mut body, captures, points[0].block)?;
     generate(facts, &mut body, entry, &source, &stages, context, guards)?;
     let sites = stages.iter().map(|stage| stage.evidence).collect();
     finish_poll(
@@ -206,11 +233,11 @@ fn prepare_stages(
 ) -> Result<Vec<Stage>, &'static str> {
     let captures = suspensions[0].captures;
     let mut field = captures + 1;
-    let final_block = suspensions[0].source_block;
-    let mut source_start = if final_block == BlockId(0) {
+    let await_block = suspensions[0].source_block;
+    let mut source_start = if await_block == BlockId(0) {
         captures
     } else {
-        body.blocks[final_block.0 as usize].start
+        body.blocks[await_block.0 as usize].start
     };
     let mut stages = Vec::with_capacity(points.len());
     let locals = body.locals.split_off(2);
@@ -361,6 +388,7 @@ fn generate(
     let graph = Graph {
         sites: index(stages.len())?,
         prefix: index(source.prefix.len())?,
+        suffix: index(source.suffix.len())?,
     };
     let mut emit = Emit { body, start: 0 };
     let [state, dormant, running, returned, first_pending] = prelude(&mut emit)?;
@@ -523,17 +551,11 @@ fn authored_prefix(
     captures: u32,
     offset: u32,
 ) -> Result<(), &'static str> {
-    let bias = graph.site(0, ENTER).0;
     for (ordinal, block) in (0..graph.prefix).zip(&source.prefix) {
         let original = BlockId(ordinal);
         let start = if ordinal == 0 { captures } else { block.start };
         source.append(emit, original, start..block.end, offset)?;
-        source.relocate(emit, original, block.end..block.end + 1)?;
-        source.relocate_edges(emit.body, original, bias)?;
-        let terminator = source::prefix_terminator(block.terminator, bias, graph.prefix)?;
-        let generated = emit.body.blocks.len();
-        emit.block(terminator)?;
-        emit.body.blocks[generated].source = block.source;
+        source.branch(emit, original, block, graph.prefix_map())?;
     }
     Ok(())
 }
@@ -571,16 +593,12 @@ fn ready_child(
     if next.ordinal + 1 < next.graph.sites {
         return emit.block(Terminator::Jump(next.graph.site(next.ordinal + 1, ENTER)));
     }
-    source.append(
+    authored_suffix(
         emit,
-        suspension.source_block,
-        await_statement + 1..source.end(),
+        source,
+        next.graph,
+        await_statement + 1,
         evidence.resumed_offset,
-    )?;
-    source.relocate(
-        emit,
-        suspension.source_block,
-        source.end()..source.end() + 1,
     )?;
     let fields = emit.arguments(&[suspension.completion])?;
     let output = emit.value(
@@ -592,6 +610,33 @@ fn ready_child(
     )?;
     emit.state(next.returned);
     finish(emit, output)
+}
+
+fn authored_suffix(
+    emit: &mut Emit<'_>,
+    source: &source::Original,
+    graph: Graph,
+    start: u32,
+    offset: u32,
+) -> Result<(), &'static str> {
+    let original = BlockId(graph.prefix);
+    source.append(emit, original, start..source.continuation.end, offset)?;
+    if graph.suffix != 0 {
+        let targets = graph.suffix_map();
+        source.branch(emit, original, &source.continuation, targets)?;
+        for (ordinal, block) in (targets.first..=targets.last).zip(&source.suffix) {
+            let original = BlockId(ordinal);
+            source.append(emit, original, block.start..block.end, offset)?;
+            if ordinal != targets.last {
+                source.branch(emit, original, block, targets)?;
+            }
+        }
+    }
+    source.relocate(
+        emit,
+        BlockId(graph.prefix + graph.suffix),
+        source.end()..source.end() + 1,
+    )
 }
 
 fn finish(emit: &mut Emit<'_>, output: ValueId) -> Result<(), &'static str> {
@@ -647,12 +692,7 @@ pub(in crate::body::coroutines) fn require_original(
             site.resumed_offset,
         )?;
         if ordinal + 1 == graph.sites {
-            source::require_retained(
-                body,
-                start + 2,
-                &original.statements[await_at + 1..],
-                site.resumed_offset,
-            )?;
+            require_suffix(original, body, graph, *site, start + 2)?;
         }
     }
     Ok(())
@@ -664,7 +704,7 @@ fn require_prefix(
     graph: Graph,
     first: SiteEvidence,
 ) -> Result<(), &'static str> {
-    if original.blocks.len() != graph.prefix as usize + 1 {
+    if original.blocks.len() != (graph.prefix + graph.suffix) as usize + 1 {
         return Err("suspending poll changed its authored prefix blocks");
     }
     let bias = graph.site(0, ENTER).0;
@@ -686,7 +726,7 @@ fn require_prefix(
             statements,
             first.entry_offset,
         )?;
-        if generated.terminator != source::prefix_terminator(source.terminator, bias, graph.prefix)?
+        if generated.terminator != graph.prefix_map().terminator(source.terminator)?
             || generated.source != source.source
             || generated.end != generated.start + synthetic + index(statements.len())?
         {
@@ -696,8 +736,52 @@ fn require_prefix(
     Ok(())
 }
 
+fn require_suffix(
+    original: &Body,
+    body: &Body,
+    graph: Graph,
+    site: SiteEvidence,
+    start: usize,
+) -> Result<(), &'static str> {
+    let head = &original.blocks[graph.prefix as usize];
+    let from = site.suspension.source_end as usize + 2;
+    source::require_retained(
+        body,
+        start,
+        &original.statements[from..head.end as usize],
+        site.resumed_offset,
+    )?;
+    if graph.suffix == 0 {
+        return Ok(());
+    }
+    let targets = graph.suffix_map();
+    let resumed = &body.blocks[graph.site(graph.sites - 1, READY).0 as usize];
+    if resumed.terminator != targets.terminator(head.terminator)? || resumed.source != head.source {
+        return Err("suspending poll changed the resumed source branch");
+    }
+    for ordinal in targets.first..=targets.last {
+        let source = &original.blocks[ordinal as usize];
+        let generated = &body.blocks[(targets.destination + ordinal - targets.first) as usize];
+        source::require_retained(
+            body,
+            generated.start as usize,
+            original.statements(source),
+            site.resumed_offset,
+        )?;
+        if ordinal != targets.last
+            && (generated.terminator != targets.terminator(source.terminator)?
+                || generated.source != source.source
+                || generated.end - generated.start != source.end - source.start)
+        {
+            return Err("suspending poll changed an authored continuation branch");
+        }
+    }
+    Ok(())
+}
+
 fn same_source(actual: Suspension, selected: Suspension) -> bool {
     actual.source_block == selected.source_block
+        && actual.source_blocks == selected.source_blocks
         && actual.source_end == selected.source_end
         && actual.captures == selected.captures
         && actual.live_locals == selected.live_locals
@@ -794,7 +878,11 @@ fn validate_site(
     }
     let ready = term(READY);
     let valid = if ordinal + 1 == graph.sites {
-        matches!(ready, Terminator::Return(_))
+        let completed = graph.site(ordinal, READY).0 + graph.suffix;
+        matches!(
+            body.blocks[completed as usize].terminator,
+            Terminator::Return(_)
+        )
     } else {
         matches!(ready, Terminator::Jump(target) if target == graph.site(ordinal + 1, ENTER))
     };

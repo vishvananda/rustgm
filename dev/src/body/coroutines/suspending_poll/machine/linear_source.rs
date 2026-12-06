@@ -84,7 +84,8 @@ impl<'a> Inventory<'a> {
         let span = statements
             .get(start..method)
             .ok_or("suspending poll changed its ordered source spans")?;
-        if statements.get(method).map(|stmt| stmt.action) != Some(Action::Evaluate(poll))
+        if at >= self.body.blocks[previous.source_block.0 as usize].end
+            || statements.get(method).map(|stmt| stmt.action) != Some(Action::Evaluate(poll))
             || statements.get(at as usize).map(|stmt| stmt.action)
                 != Some(Action::Evaluate(awaited))
         {
@@ -92,6 +93,7 @@ impl<'a> Inventory<'a> {
         }
         Ok(Suspension {
             source_block: previous.source_block,
+            source_blocks: previous.source_blocks,
             source_end: index(method)?,
             captures: previous.captures,
             live_locals: super::super::advance_live(span, previous.live_locals)?,
@@ -107,13 +109,19 @@ impl<'a> Inventory<'a> {
 pub(super) struct Original {
     pub(super) statements: Vec<Statement>,
     pub(super) prefix: Vec<Block>,
+    pub(super) continuation: Block,
+    pub(super) suffix: Vec<Block>,
     exits: Vec<Exit>,
     edges: Vec<Exit>,
     end: u32,
 }
 
 impl Original {
-    pub(super) fn take(body: &mut Body, first: u32) -> Result<Self, &'static str> {
+    pub(super) fn take(
+        body: &mut Body,
+        first: u32,
+        awaited: BlockId,
+    ) -> Result<Self, &'static str> {
         let end = index(body.statements.len())?;
         let exits = &mut body
             .storage
@@ -152,12 +160,15 @@ impl Original {
             .partition(|exit| matches!(exit.location, Location::At { .. }));
         edges.sort_by_key(edge_from);
         let mut prefix = std::mem::take(&mut body.blocks);
-        prefix
+        let suffix = prefix.split_off(awaited.0 as usize + 1);
+        let continuation = prefix
             .pop()
-            .ok_or("suspending poll lost its terminal source block")?;
+            .ok_or("suspending poll lost its source await block")?;
         Ok(Self {
             statements: std::mem::take(&mut body.statements),
             prefix,
+            continuation,
+            suffix,
             exits,
             edges,
             end,
@@ -233,12 +244,13 @@ impl Original {
         Ok(())
     }
 
-    pub(super) fn relocate_edges(
+    fn relocate_edges(
         &self,
         body: &mut Body,
         original: BlockId,
-        bias: u32,
+        targets: BlockMap,
     ) -> Result<(), &'static str> {
+        let generated = BlockId(index(body.blocks.len())?);
         let exits = &mut body
             .storage
             .as_mut()
@@ -251,17 +263,32 @@ impl Original {
             .iter()
             .take_while(|exit| edge_from(exit) == original.0)
         {
-            let Location::Edge { block, target } = exit.location else {
+            let Location::Edge { target, .. } = exit.location else {
                 return Err("suspending poll lost its source edge");
             };
             exits.push(Exit {
                 location: Location::Edge {
-                    block: BlockId(block.0 + bias),
-                    target: BlockId(target.0 + bias),
+                    block: generated,
+                    target: targets.target(target)?,
                 },
                 end: exit.end,
             });
         }
+        Ok(())
+    }
+
+    pub(super) fn branch(
+        &self,
+        emit: &mut Emit<'_>,
+        original: BlockId,
+        block: &Block,
+        targets: BlockMap,
+    ) -> Result<(), &'static str> {
+        self.relocate(emit, original, block.end..block.end + 1)?;
+        self.relocate_edges(emit.body, original, targets)?;
+        let generated = emit.body.blocks.len();
+        emit.block(targets.terminator(block.terminator)?)?;
+        emit.body.blocks[generated].source = block.source;
         Ok(())
     }
 }
@@ -274,29 +301,35 @@ fn edge_from(exit: &Exit) -> u32 {
     }
 }
 
-pub(super) fn prefix_terminator(
-    terminator: Terminator,
-    bias: u32,
-    count: u32,
-) -> Result<Terminator, &'static str> {
-    let target = |id: BlockId| {
-        (id.0 <= count)
-            .then_some(BlockId(id.0 + bias))
-            .ok_or("suspending poll changed a source branch target")
-    };
-    Ok(match terminator {
-        Terminator::Jump(block) => Terminator::Jump(target(block)?),
-        Terminator::Branch { condition, yes, no } => Terminator::Branch {
-            condition,
-            yes: target(yes)?,
-            no: target(no)?,
-        },
-        Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
-            real: target(real)?,
-            imaginary: target(imaginary)?,
-        },
-        _ => return Err("suspending poll prefix requires an authored branch or jump"),
-    })
+#[derive(Clone, Copy)]
+pub(super) struct BlockMap {
+    pub(super) first: u32,
+    pub(super) last: u32,
+    pub(super) destination: u32,
+}
+impl BlockMap {
+    fn target(self, id: BlockId) -> Result<BlockId, &'static str> {
+        if !(self.first..=self.last).contains(&id.0) {
+            return Err("suspending poll cannot cross an await through an ordinary branch");
+        }
+        Ok(BlockId(self.destination + (id.0 - self.first)))
+    }
+
+    pub(super) fn terminator(self, terminator: Terminator) -> Result<Terminator, &'static str> {
+        Ok(match terminator {
+            Terminator::Jump(block) => Terminator::Jump(self.target(block)?),
+            Terminator::Branch { condition, yes, no } => Terminator::Branch {
+                condition,
+                yes: self.target(yes)?,
+                no: self.target(no)?,
+            },
+            Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
+                real: self.target(real)?,
+                imaginary: self.target(imaginary)?,
+            },
+            _ => return Err("suspending poll requires an authored branch or jump"),
+        })
+    }
 }
 
 fn shift_local(local: LocalId, offset: u32) -> LocalId {

@@ -19,6 +19,7 @@ extern void rg_cancel_suspending_future(uint8_t);
 extern void rg_resume_with_saved_local(uint8_t, uint8_t);
 extern void rg_poll_two_awaits(uint8_t, uint8_t);
 extern void rg_poll_branched(uint8_t, bool);
+extern void rg_poll_then_branch(uint8_t, bool);
 extern void rg_repoll_finished(void);
 
 void rg_record_dormant_event(uint8_t event) {
@@ -68,6 +69,8 @@ void rg_observe_ready(void) {
     rg_poll_two_awaits(UINT8_C(83), UINT8_C(47));
     rg_poll_branched(UINT8_C(47), true);
     rg_poll_branched(UINT8_C(47), false);
+    rg_poll_then_branch(UINT8_C(47), true);
+    rg_poll_then_branch(UINT8_C(47), false);
     observe_repoll();
 }
 

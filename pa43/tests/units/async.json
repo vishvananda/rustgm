@@ -11,7 +11,7 @@
   "cases": [
     {
       "path": "tests/spec/async-ready/native.rs",
-      "source_sha256": "2376f77b0c58d7ec9b076cda0debf754640c1f7332edd36919e10bed25b4fa36",
+      "source_sha256": "304d8d0b0daaa986353d31df90e65ca3ea73ab09a928db7e596d6542ca7d80cb",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
@@ -36,7 +36,7 @@
       "native": {
         "kind": "execute",
         "outcome": "pass",
-        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nrepoll abort\n",
+        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nrepoll abort\n",
         "providers": [
           "tests/spec/async-ready/observe.c"
         ]

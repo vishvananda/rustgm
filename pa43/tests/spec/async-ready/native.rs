@@ -434,6 +434,29 @@ pub extern "C" fn rg_poll_branched(result: u8, direct: bool) {
     );
 }
 
+async fn branch_on_resume(result: u8, direct: bool) -> u8 {
+    let completed = StartPoll(result).await;
+    if direct { completed } else { 83 }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_then_branch(result: u8, direct: bool) {
+    let mut future = branch_on_resume(result, direct);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+}
+
 fn main() {
     unsafe { rg_observe_ready() }
 }
