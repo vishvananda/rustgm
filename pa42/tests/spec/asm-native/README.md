@@ -139,6 +139,17 @@ output supplies the return value. The C observer checks the result with a
 Rust input live across the call. The control checks the PLT relocation and
 representative implicit writes, including vector and mask registers.
 
+## Wide C vectors and assembly unwinding
+
+`backend-gaps.json` qualifies a backend pin that supports `sse256`, `sse512`
+and assembly unwinding. It checks the LowIR boundary classes and the emitted
+YMM and ZMM transfers. The C++ observer runs the AVX round trip on capable
+hosts and throws through a Rust assembly call with an adjusted stack. It checks
+the original exception, one Rust destructor call per invocation, the assembly
+memory write, and the register output on normal return. Run the PA42 assembly
+checker with `--case backend-gaps`. Pass `--inprocess` with the bridge executable
+to compare its object with the serialized LowIR path.
+
 ## Local register views
 
 `register-control.json` declares a 16-bit tied input, an explicit
