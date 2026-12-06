@@ -86,6 +86,11 @@ The [hosted AVX unaligned load fixture](tests/hosted-avx-unaligned-load.json)
 checks every byte of two unaligned reads, including one that crosses a cache
 line. Disassembly checks the `vlddqu` load through the typed pointer operand.
 
+The [hosted SSE3 and SSE4.2 fixture](tests/hosted-sse3-sse42.json)
+checks a 16-byte `lddqu` spanning a cache line and all four SSE4.2 CRC32C
+input widths. The 64-bit form ignores the high half of the initial
+remainder and zero-extends the result.
+
 The [hosted packed conversions](tests/hosted-packed-conversions.json) exercise
 all eight direct SSE2 and AVX conversions from packed floating-point values
 to signed doublewords. They cover rounding, truncation, invalid values, the

@@ -12,7 +12,10 @@ pub enum Operation {
     SwapBytes,
     X86Control(X86Control),
     Avx2Gather(Gather),
-    AvxUnalignedLoad,
+    UnalignedIntegerLoad {
+        wide: bool,
+    },
+    Crc32(InputWidth),
     Sse2MaskedStore,
     FloatingCompare(FloatingLanes),
     ScalarConversion(ScalarConversion),
@@ -47,6 +50,14 @@ pub enum Operation {
         wide: bool,
     },
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputWidth {
+    Byte,
+    Word,
+    Doubleword,
+    Quadword,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -507,7 +518,12 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "sse2.maskmov.dqu" => Some(Operation::Sse2MaskedStore),
-        "avx.ldu.dq.256" => Some(Operation::AvxUnalignedLoad),
+        "sse3.ldu.dq" => Some(Operation::UnalignedIntegerLoad { wide: false }),
+        "avx.ldu.dq.256" => Some(Operation::UnalignedIntegerLoad { wide: true }),
+        "sse42.crc32.32.8" => Some(Operation::Crc32(InputWidth::Byte)),
+        "sse42.crc32.32.16" => Some(Operation::Crc32(InputWidth::Word)),
+        "sse42.crc32.32.32" => Some(Operation::Crc32(InputWidth::Doubleword)),
+        "sse42.crc32.64.64" => Some(Operation::Crc32(InputWidth::Quadword)),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),

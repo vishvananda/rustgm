@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod crc32;
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
@@ -73,7 +74,10 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
             }
-            Operation::AvxUnalignedLoad => self.avx_unaligned_load(parameters, inputs, result),
+            Operation::UnalignedIntegerLoad { wide } => {
+                self.unaligned_integer_load(wide, parameters, inputs, result)
+            }
+            Operation::Crc32(width) => self.crc32(width, parameters, inputs, result),
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
@@ -142,7 +146,8 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
-                | Operation::AvxUnalignedLoad
+                | Operation::UnalignedIntegerLoad { .. }
+                | Operation::Crc32(_)
                 | Operation::Sse2MaskedStore
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarConversion(_)
