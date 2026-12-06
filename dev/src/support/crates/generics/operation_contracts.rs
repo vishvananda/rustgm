@@ -693,12 +693,9 @@ fn opaque_contract(
     } else if !generated && !matches!(function.body, FunctionBody::CompilerOperation(_)) {
         return Err("authored async opaque export requires its real typed body/ownership profile");
     }
-    let constructor = if generated {
-        function.callable
-    } else {
-        function.original
-    };
-    let Some(Type::OpaqueFuture(canonical)) = rows.types.get(constructor.result.0 as usize) else {
+    let Some(Type::OpaqueFuture(canonical)) =
+        rows.types.get(function.opaque_future_result().0 as usize)
+    else {
         return Err("opaque owner lost its actual canonical constructor result");
     };
     let canonical = rows

@@ -712,6 +712,14 @@ pub struct FunctionHeader {
     pub constness: Constness,
     pub body: FunctionBody,
 }
+impl FunctionHeader {
+    pub(crate) const fn opaque_future_result(&self) -> TypeRef {
+        match self.body {
+            FunctionBody::GeneratedAsync(_) => self.callable.result,
+            _ => self.original.result,
+        }
+    }
+}
 /// Complete numbering-unit data. Neither allocation order nor an optional
 /// universal alias ledger is a region proof or defining-environment permission.
 #[derive(Clone, Debug, PartialEq, Eq)]
