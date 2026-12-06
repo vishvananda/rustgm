@@ -557,11 +557,11 @@
     "dev/src/lower/function/compare_values.rs": "f1fcef675e76e6a2ced5bfb0995606f860f7625f91d9f8f0412fbad1fd8a8c32",
     "dev/src/lower/function/coroutine.rs": "b2cfaa38c4fe5d0d2af15095971c3a7f4e5b418323e89681a5c597ec02c62ad9",
     "dev/src/lower/function/inhabited_runtime.rs": "7401d69c1917e9cfefb4b598a49c4de0d119cb313846ae05edf52b7fab948864",
-    "dev/src/lower/function/intrinsics.rs": "7c07e946a2fcf2ddab4d4999f243763f0eea2eaa64e9ae87016f4cc01e1a709c",
+    "dev/src/lower/function/intrinsics.rs": "58714807b38e86ddf437f0572ab9e0ab1c1d0ad617ea72aa07f2f85b366ce490",
     "dev/src/lower/function/invocations.rs": "2fb994020a683d9e492a037edee5e6006e9b8bd189a4037f452102d32787f6a8",
     "dev/src/lower/function/logical_values.rs": "fb103d5fcc031497295f7c910ad4789fc492f84d54291aa50e8fd44b9cc97155",
     "dev/src/lower/function/math_intrinsics.rs": "5cbd4af4e82fa7e2d4cfbd945ebdb0cefcc22c9d057130291b2aca9a2001b7bd",
-    "dev/src/lower/function/move_intrinsics.rs": "9a6e6ac302f957f1fb24ea871f22884c0935720f1210b2ece83ac70c3153a814",
+    "dev/src/lower/function/move_intrinsics.rs": "62a2b15c0b00cec398ab100dcda471dda6b2d2611a39e3fec1762e360899a4b5",
     "dev/src/lower/function/optimization_barrier.rs": "310dd4d9f36831f766f84b40973d2e0f0682e8302f44ad4c787ccd246a1f8480",
     "dev/src/lower/function/packed_lanes/lane_access.rs": "95bd3bd7b08f9b8e5fd65f54d86a9b8a1d2c12f8f1c2731f2ac464b050d35c04",
     "dev/src/lower/function/packed_lanes/mask_lanes.rs": "a698e62659dfad43a2af7df76f400f8c29c5dfafda6b3988aab66b2c729ada25",
@@ -633,7 +633,8 @@
     "dev/src/lower/intrinsics/swap_memory.rs": "84f361b66affb968139e2f7ecbd9ac89d75bd93748224234165d065f00ef4715",
     "dev/src/lower/intrinsics/trap.rs": "d85b63ac6976a3646df0b4bec401cefb9d938abb446eaf1952b350ba1514d8c8",
     "dev/src/lower/intrinsics/unqualified.rs": "1d429f8a5031bfb9d610d22cd042a149d55faaedcb54476a85296dacba7fd4fa",
-    "dev/src/lower/intrinsics.rs": "3d6cf9da6c4b7bb7b5332f4f17a5757bb1a549b303ff7ed8065a27f2c7f76157",
+    "dev/src/lower/intrinsics/volatile.rs": "765494cea4e9b0c5565b8b010e0d47c8d755b5ee035aeaacba9c73066604c50a",
+    "dev/src/lower/intrinsics.rs": "e57e8a1a9b55d9b114be05de64665d5b94a24cd28fba70fef2431e678f42efbe",
     "dev/src/lower/linkage.rs": "e6204ebc9121bd0601f3c44d3217719b8fa557a5726f7a9faf3067040158e998",
     "dev/src/lower/llvm_calls.rs": "4c49ca89f9c38c08abb7ac19dea8d9a85e4e45ea16533785c6b1cc6129cd885e",
     "dev/src/lower/local_runtime.rs": "1a79e373885d18cf6223ed065e23ca40ec37f4902e5369eb1f5e045d3db5b067",
@@ -4291,7 +4292,7 @@
     "dev/tests/value_liveness.rs": "30a6a66b20ec554e074f5c133f45731ed37e651f388bca3dfba90a1133f9db30",
     "dev/tests/vaops.rs": "300b1a32912373a2a04a0e1aaa79c6596cf0bec34b8e35d4195b31f8b45c8191",
     "dev/tests/variadic_calls.rs": "f02e9f325595cf567c1fe2f5b37e33bc7173bbde8f6a1c7c11ebddb514d69e2d",
-    "dev/tests/volatile_intrinsics.rs": "736b57c560eb7fa968119e75f8d3985e29a101e2867dedd6e01dbd58da1c92b5",
+    "dev/tests/volatile_intrinsics.rs": "9ecc44802487f7c5606b3b05c3c08764645edb94e55a75dcc59253b552d767d2",
     "dev/tests/waived_attributes.rs": "61bb09bf97e3cdaa2d629930dff6b11a2621c2d4e24065cd764a4969c6494ea8",
     "dev/tests/weak_symbols.rs": "25c0e868761a400fb8021f271ba21039494a5cf42a41474be7b6110280909a17",
     "dev/tests/wide_constraints.rs": "1369d2660b063e6dd5b679ba42d3b480daa883f00267520c3f844c01096b9a0e",
@@ -4306,16 +4307,27 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "495ff4bd21a4c021ac5b5508e9088bd10f0b66da63e49bf725c68105b94b4de1",
+  "manifest_sha256": "cf08757cf35ad8521ce8e6cc78c6997c52b1d56d53213e3b760b536e28e7f2de",
   "case_contracts": {
     "tests/spec/volatile/zero-size/zero-sized-read.rs": "f8014c81efb0343b1121ee8b0499e55d538f4b78a32a16dcdde8d26ab4cb916d",
-    "tests/spec/volatile/zero-size/zero-sized.rs": "9977f29e9335fe050322f1281507ee435006823702ba8ec13a222d8b3c3d8e0c"
+    "tests/spec/volatile/zero-size/zero-sized.rs": "9977f29e9335fe050322f1281507ee435006823702ba8ec13a222d8b3c3d8e0c",
+    "tests/spec/volatile/composite/aggregate-pointer.rs": "703153e1564784dd6e8013eec1da001a7eab2968ea6b3f4580f8ce22219e0e9e",
+    "tests/spec/volatile/composite/aggregate-read.rs": "db66dbc9c3ab6eb84892d3e64590aef402108b9dbba68ac6f6f144f3e5c71d3d",
+    "tests/spec/volatile/composite/aggregate-write.rs": "0932fb377b88f4d15578b6278fb1827af1df027edc88fe9417a7671fe968f9c1",
+    "tests/spec/volatile/composite/transfers.rs": "d23525e7622ce6a26066ac6d3aa75e5fef2b1d1091a0bbde4f4b279d4639c030",
+    "tests/spec/volatile/composite/wide-pointer-read.rs": "d4f43479ab45b9f492ec75be9071646e211ac7636c40ba413ac4690e509dec74"
   },
   "fixtures": {
     "tests/spec/volatile/zero-size/zero-sized-read.rs": "529b83680d2ad0f2aa32892a439ad3411037a9b73da9001b828f05618b287246",
-    "tests/spec/volatile/zero-size/zero-sized.rs": "4dbdbb1d6bebeceb6abf040ea0f59e05ec6340587f4cb5a9d5e9a91b65c7c268"
+    "tests/spec/volatile/zero-size/zero-sized.rs": "4dbdbb1d6bebeceb6abf040ea0f59e05ec6340587f4cb5a9d5e9a91b65c7c268",
+    "tests/spec/volatile/composite/aggregate-pointer.rs": "61eed340cb6ee7caea401644be328ee5acf1998a92ffaefa574b34bf2867c8d4",
+    "tests/spec/volatile/composite/aggregate-read.rs": "19ba20f7bb8aed40d467ba4d9e911cf69204f18be83153589b4300d7ca4db8e2",
+    "tests/spec/volatile/composite/aggregate-write.rs": "4f175c6e361ff6769e2de566f8a6526afde443fc3a34165d8f9cbee7d5e8985a",
+    "tests/spec/volatile/composite/transfers.rs": "f83d018c97cfe75be474cd8148eef4e790f00c76fe0a8f8acca4ef1e28200f9d",
+    "tests/spec/volatile/composite/wide-pointer-read.rs": "59dc8deff365c976909002b636c8b9a4decd5b035e15207182b48f7d8218d969"
   },
   "auxiliary": {
+    "tests/spec/volatile/composite/observe.c": "5af2f5523f48ac0c471110adba207b1829bcfbad5d33999f86234f048071ad82",
     "tests/spec/volatile/zero-size/observe.c": "a50c73bd01a42dbf43d2123e4d64a2bd20150567dae01ee6d7ba2e4dc72a5035"
   },
   "outputs": {
@@ -4326,6 +4338,31 @@
     },
     "tests/spec/volatile/zero-size/zero-sized.rs": {
       ".ref": "b3aea1159019b8369098ddc809b661ca2fbd2b1b9033153ca500b9b9277ce709",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/volatile/composite/aggregate-pointer.rs": {
+      ".ref": "b9c319e083e3f1f01e49ca24ecfb0360fc0d3860305fdddc80b3945157740912",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/volatile/composite/aggregate-read.rs": {
+      ".ref": "820e3cbf9158c6e7349f2984340bdb4f8c559e68f0f6f6d9cb8f6b2e746a32db",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/volatile/composite/aggregate-write.rs": {
+      ".ref": "625f8ce7d27a6cee2925fdabfd918200f7ff1fb93adc187345f2b53a3f61630c",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/volatile/composite/transfers.rs": {
+      ".ref": "e90aea1df6a0b010b8b772ae0d3de37c57532b392a9dd32d2af47798c8bde377",
+      ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "tests/spec/volatile/composite/wide-pointer-read.rs": {
+      ".ref": "cb1ce86b399c45668798079845dcb277e5a1ea04d7bcd2b1351ae3157d9b402a",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     }

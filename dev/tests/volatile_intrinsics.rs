@@ -315,7 +315,7 @@ fn volatile_instances_share_canonical_identity_and_additive_body_work()
     Ok(())
 }
 
-const BOUNDARIES: &[(&str, &str)] = &[
+const COMPOSITES: &[(&str, &str)] = &[
     (
         "aggregate-read",
         "#[derive(Copy,Clone)]struct S{x:u32}fn main(){let s=S{x:7};unsafe{let _=core::ptr::read_volatile(&raw const s);}}",
@@ -335,14 +335,14 @@ const BOUNDARIES: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn volatile_aggregate_boundaries_are_explicit() -> Result<(), Box<dyn std::error::Error>> {
+fn aggregate_volatile_accesses_are_explicit() -> Result<(), Box<dyn std::error::Error>> {
     use std::{path::Path, process::Command};
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
-        "../obj/parallel/pa28/volatile-boundaries-{}",
+        "../obj/parallel/pa28/volatile-composites-{}",
         std::process::id()
     ));
     std::fs::create_dir_all(&folder)?;
-    for &(name, text) in BOUNDARIES {
+    for &(name, text) in COMPOSITES {
         source::qualify_at(&folder.join("rustc"), name, text, true)?;
         let input = folder.join(format!("{name}.rs"));
         std::fs::write(&input, text)?;
@@ -350,12 +350,22 @@ fn volatile_aggregate_boundaries_are_explicit() -> Result<(), Box<dyn std::error
             .arg("--emit-lowir")
             .arg(input)
             .output()?;
-        assert_eq!(output.status.code(), Some(1), "{name}");
         assert!(
-            String::from_utf8_lossy(&output.stderr)
-                .contains("volatile operations are not implemented"),
+            output.status.success(),
             "{name}: {}",
             String::from_utf8_lossy(&output.stderr)
+        );
+        let lowir = std::str::from_utf8(&output.stdout)?;
+        let writing = name == "aggregate-write";
+        assert_eq!(
+            lowir.matches("load volatile").count(),
+            usize::from(!writing),
+            "{name}"
+        );
+        assert_eq!(
+            lowir.matches("store volatile").count(),
+            usize::from(writing),
+            "{name}"
         );
     }
     Ok(())

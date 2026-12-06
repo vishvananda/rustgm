@@ -11,16 +11,20 @@ impl Lower<'_, '_, '_> {
         instance: Instance,
         arguments: ValueList,
     ) -> Result<Selected, &'static str> {
-        if !intrinsic.is_volatile() {
+        let representation = intrinsic
+            .is_volatile()
+            .then(|| self.context.intrinsic_type(intrinsic, instance))
+            .transpose()?;
+        let Some(super::Representation::Scalar(ty)) = representation else {
             let Some(crate::types::Kind::FunctionItem { signature, .. }) =
                 self.context.types.kind(instance.ty())
             else {
-                return Err("atomic intrinsic requires a selected callable");
+                return Err("intrinsic requires a selected callable");
             };
             let Some(crate::types::Kind::Function { result, .. }) =
                 self.context.types.kind(signature)
             else {
-                return Err("atomic intrinsic has no callable signature");
+                return Err("intrinsic has no callable signature");
             };
             let symbol = self.context.demand_intrinsic(intrinsic, instance)?;
             return self.call_operand(
@@ -29,10 +33,6 @@ impl Lower<'_, '_, '_> {
                 arguments,
                 result,
             );
-        }
-        let super::Representation::Scalar(ty) = self.context.intrinsic_type(intrinsic, instance)?
-        else {
-            return Err("volatile operation requires a scalar representation");
         };
         let inputs = self.body.arguments(arguments);
         let pointer = self

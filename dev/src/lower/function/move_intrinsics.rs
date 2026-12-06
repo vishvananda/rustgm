@@ -1,7 +1,7 @@
 //! Pinned pointer reads and moves preserve the body's existing storage and destruction proof.
 use super::{Address, Lower, Representation, Selected, ir};
 use crate::{
-    lowir::vocabulary::Type,
+    lowir::{program::MemorySpan, vocabulary::Type},
     types::{Kind, TypeId, arguments::Argument, callable::Convention},
 };
 
@@ -110,9 +110,16 @@ impl Lower<'_, '_, '_> {
         stored: Option<ir::ValueId>,
         element: TypeId,
     ) -> Result<Selected, &'static str> {
+        let bytes = self.context.layout(element)?.size;
+        if bytes == 0 {
+            if let Some(value) = stored {
+                self.value(value)?;
+            }
+            return Ok(Selected::Unit);
+        }
         if let Representation::Scalar(scalar) = self.context.representation(element)?
             && scalar != Type::Void
-            && self.context.layout(element)?.size == u64::from(scalar.bits() / 8)
+            && bytes == u64::from(scalar.bits().div_ceil(8))
         {
             return if let Some(value) = stored {
                 let value = self.value(value)?.runtime()?;
@@ -124,11 +131,36 @@ impl Lower<'_, '_, '_> {
                     .map(Selected::Runtime)
             };
         }
-        if let Some(value) = stored {
-            self.write(Some(address), self.value(value)?, element)?;
-            Ok(Selected::Unit)
+        let storage = self
+            .allocate(element)?
+            .ok_or("volatile object has no snapshot storage")?;
+        let (from, to) = if let Some(value) = stored {
+            self.write(Some(storage), self.value(value)?, element)?;
+            (storage, address)
         } else {
-            self.loaded(address, element)
+            (address, storage)
+        };
+        super::super::intrinsics::copy_volatile_image(
+            &mut self.builder,
+            from.operand,
+            to.operand,
+            MemorySpan {
+                bytes,
+                align: address.align,
+            },
+            stored.is_some(),
+        )?;
+        if stored.is_some() {
+            return Ok(Selected::Unit);
+        }
+        match self.context.representation(element)? {
+            Representation::Scalar(ty) => self
+                .builder
+                .load(ty, storage.operand)
+                .map(Selected::Runtime),
+            Representation::Object(_) | Representation::ScalarObject(_) => {
+                Ok(Selected::Object(storage))
+            }
         }
     }
 

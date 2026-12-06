@@ -8,6 +8,7 @@ mod overlapping;
 mod swap_memory;
 mod trap;
 mod unqualified;
+mod volatile;
 use super::context::{Context, Representation};
 use crate::{
     lowir::{
@@ -19,6 +20,7 @@ use crate::{
     support::intrinsics::{Intrinsic, Safety},
     types::{Kind, Primitive, TypeId, callable::Convention, instance::Instance},
 };
+pub(super) use volatile::copy_volatile_image;
 
 /// A coarse runaway guard: one program's shims are its distinct intrinsic
 /// instances, and a whole-graph build demands many thousands of them.
@@ -115,33 +117,7 @@ impl Context<'_> {
         {
             return Err("volatile intrinsic parameter or result type mismatch");
         }
-        if intrinsic.is_memory() {
-            return self.memory_type(pointee);
-        }
-        self.volatile_type(pointee)
-    }
-
-    fn volatile_type(&mut self, pointee: TypeId) -> Result<Representation, &'static str> {
-        let pointee = self.types.storage_head(pointee)?;
-        let layout = self.layout(pointee)?;
-        if layout.size == 0 {
-            return Ok(Representation::Scalar(Type::Void));
-        }
-        match self.types.kind(pointee) {
-            Some(Kind::Primitive(primitive)) if primitive != Primitive::Str => {}
-            Some(Kind::Pointer { .. } | Kind::Reference { .. } | Kind::Function { .. }) => {}
-            _ => return Err("aggregate volatile operations are not implemented"),
-        }
-        let Representation::Scalar(ty) = self.representation(pointee)? else {
-            return Err("aggregate and wide-pointer volatile operations are not implemented");
-        };
-        if ty == Type::Void
-            || layout.size != u64::from(ty.bits() / 8)
-            || !layout.align.is_power_of_two()
-        {
-            return Err("volatile scalar layout differs from its operation width or alignment");
-        }
-        Ok(Representation::Scalar(ty))
+        self.memory_type(pointee)
     }
     pub(super) fn demand_intrinsic(
         &mut self,
@@ -166,10 +142,7 @@ impl Context<'_> {
         } else if intrinsic.is_memory() {
             Self::memory_body(intrinsic, representation)?
         } else if intrinsic.is_volatile() {
-            let Representation::Scalar(ty) = representation else {
-                return Err("volatile intrinsic has no scalar representation");
-            };
-            Self::volatile_body(intrinsic, ty)?
+            Self::volatile_body(intrinsic, representation)?
         } else {
             self.atomic_body(intrinsic, instance)?
         };
@@ -185,31 +158,5 @@ impl Context<'_> {
         self.output.define(symbol, body)?;
         self.intrinsic_symbols.insert(instance, symbol);
         Ok(symbol)
-    }
-    fn volatile_body(
-        intrinsic: Intrinsic,
-        ty: Type,
-    ) -> Result<crate::lowir::program::Function, &'static str> {
-        let mut builder = Builder::default();
-        let entry = builder.block()?;
-        builder.enter(entry)?;
-        let pointer = Operand::Parameter(0);
-        let result = match (intrinsic, ty) {
-            (Intrinsic::ReadVolatile | Intrinsic::WriteVolatile, Type::Void) => None,
-            (Intrinsic::ReadVolatile, _) => Some(builder.volatile_load(ty, pointer)?),
-            (Intrinsic::WriteVolatile, _) => {
-                builder.volatile_store(
-                    Value {
-                        ty,
-                        operand: Operand::Parameter(1),
-                    },
-                    pointer,
-                )?;
-                None
-            }
-            _ => return Err("invalid volatile shim identity"),
-        };
-        builder.terminate(Terminator::Return(result))?;
-        builder.finish()
     }
 }

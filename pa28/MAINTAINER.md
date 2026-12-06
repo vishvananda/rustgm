@@ -200,9 +200,11 @@ historical `docs/pa28-memory-review.md`; these checkpoints do not activate PA28.
 
 Zero-sized volatile reads and writes evaluate their arguments in source order
 and perform no memory access, including through reified function pointers.
-The [intrinsic-closure draft](tests/units/intrinsic-closure.json) checks both
-forms. Nonzero aggregate and wide-pointer volatility and the remaining atomic
-and intrinsic families stay open.
+Aggregate and wide-pointer transfers retain volatile effects on the raw
+address and use ordinary accesses for the compiler's owned snapshot. The
+[intrinsic-closure draft](tests/units/intrinsic-closure.json) checks direct
+and reified operations, both fields of a packed aggregate, and the data and
+length of a slice reference. Remaining atomic and numeric families stay open.
 
 A separate constructor/storage slice introduces the exact canonical
 `core::sync::atomic::AtomicU32` and `std::sync::atomic::AtomicU32` identity and
