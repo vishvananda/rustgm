@@ -41,6 +41,16 @@ const READY: u32 = 3;
 const PENDING: u32 = 4;
 const CONTINUE: u32 = 5;
 
+fn require_block_capacity(sites: u32, blocks: u32, steps: u32) -> Result<(), &'static str> {
+    sites
+        .checked_mul(steps)
+        .and_then(|n| n.checked_add(sites))
+        .and_then(|n| n.checked_add(blocks))
+        .and_then(|n| n.checked_add(5))
+        .ok_or("too many generated poll blocks")?;
+    Ok(())
+}
+
 #[derive(Clone, Copy)]
 struct Graph<'a> {
     sites: &'a [SiteEvidence],
@@ -62,6 +72,7 @@ impl<'a> Graph<'a> {
             captures: evidence.captures,
             steps: CONTINUE + u32::from(unwinds),
         };
+        require_block_capacity(graph.count, graph.blocks, graph.steps)?;
         if graph.blocks == 0
             || (0..).zip(sites).any(|(ordinal, site)| {
                 let suspension = site.suspension;
@@ -143,12 +154,11 @@ pub(crate) fn build(
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     let (mut body, contract, origin, captures) = checked_application(facts, application, entry)?;
-    let limit = u32::from(u8::MAX - 2);
     let count = index(points.len())?;
-    if count > limit || facts.types.has_suspension_frame(entry.method.key().future) != (count != 0)
-    {
+    if facts.types.has_suspension_frame(entry.method.key().future) != (count != 0) {
         return Err("generated poll requires storage for its actual suspension count");
     }
+    require_block_capacity(count, index(body.blocks.len())?, CONTINUE + 1)?;
     prepay(facts, &body, points)?;
     let output = body.result;
     let suspensions = await_source::sites(&body, points, captures)?;
@@ -838,10 +848,11 @@ pub(in crate::body::coroutines) fn validate(
     for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
     }
-    let state = state_input(body, 5, |kind| {
+    let state_type = types.future_state_type(permit.future)?;
+    let state = state_input(body, state_type, 5, |kind| {
         matches!(kind, Rvalue::Read(Place::Projection(super::STATE)))
     })?;
-    let returned = state_input(body, 8, |kind| {
+    let returned = state_input(body, state_type, 8, |kind| {
         matches!(kind, Rvalue::Scalar(id)
         if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
     })?;
@@ -850,6 +861,7 @@ pub(in crate::body::coroutines) fn validate(
 
 fn state_input(
     body: &Body,
+    state: TypeId,
     at: usize,
     kind: impl FnOnce(Rvalue) -> bool,
 ) -> Result<ValueId, &'static str> {
@@ -859,7 +871,7 @@ fn state_input(
     if body
         .values
         .get(id.0 as usize)
-        .is_none_or(|value| !kind(value.kind))
+        .is_none_or(|value| value.ty != state || !kind(value.kind))
     {
         return Err("suspending poll changed its generated state input");
     }

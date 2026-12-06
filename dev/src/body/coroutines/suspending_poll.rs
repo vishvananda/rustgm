@@ -25,7 +25,6 @@ const PIN: LocalId = LocalId(0);
 const CONTEXT: LocalId = LocalId(1);
 const FRAME: ProjectionId = ProjectionId(1);
 const STATE: ProjectionId = ProjectionId(2);
-const BYTE: TypeId = TypeId::primitive(Primitive::U8);
 const BOOL: TypeId = TypeId::primitive(Primitive::Bool);
 
 #[derive(Clone, Copy)]
@@ -174,7 +173,10 @@ impl Emit<'_> {
     fn number(&mut self, value: u128) -> Result<ValueId, &'static str> {
         let id = ScalarId(index(self.body.scalars.len())?);
         self.body.scalars.push(Scalar::Integer(value));
-        self.value(BYTE, Rvalue::Scalar(id))
+        self.value(
+            self.body.projections[STATE.0 as usize].ty,
+            Rvalue::Scalar(id),
+        )
     }
     fn state(&mut self, state: ValueId) {
         self.statement(Action::Store {
@@ -221,7 +223,10 @@ fn prelude(emit: &mut Emit<'_>) -> Result<[ValueId; 5], &'static str> {
         emit.statement(Action::Project(projection));
     }
     Ok([
-        emit.value(BYTE, Rvalue::Read(Place::Projection(STATE)))?,
+        emit.value(
+            emit.body.projections[STATE.0 as usize].ty,
+            Rvalue::Read(Place::Projection(STATE)),
+        )?,
         emit.number(0)?,
         emit.number(1)?,
         emit.number(2)?,

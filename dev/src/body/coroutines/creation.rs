@@ -12,7 +12,7 @@ use crate::{
     },
     resolve::{model::DefId, unit::NodeKey},
     sema::model::{Declarations, Scalar},
-    types::{Kind, Primitive, TypeId, instance::Instance},
+    types::{Kind, TypeId, instance::Instance},
 };
 
 pub(crate) struct Constructed {
@@ -82,7 +82,7 @@ pub(crate) fn constructor(
     ));
     body.scalars.push(Scalar::Integer(0));
     body.values.push(Value {
-        ty: TypeId::primitive(Primitive::U8),
+        ty: facts.types.future_state_type(future)?,
         kind: Rvalue::Scalar(ScalarId(0)),
     });
     body.arguments.push(ValueId(0));
@@ -216,7 +216,13 @@ pub(super) fn require_body(
             "future construction differs from its exact dormant storage and return contract",
         );
     }
-    require_values(body, captures, result, before)
+    require_values(
+        body,
+        captures,
+        result,
+        before,
+        types.future_state_type(permit.future)?,
+    )
 }
 
 fn require_values(
@@ -224,10 +230,11 @@ fn require_values(
     captures: &[TypeId],
     result: ValueId,
     before: u32,
+    state: TypeId,
 ) -> Result<(), &'static str> {
     let initial = body.values[0];
     let aggregate = body.values[result.0 as usize];
-    if initial.ty != TypeId::primitive(Primitive::U8)
+    if initial.ty != state
         || !matches!(initial.kind, Rvalue::Scalar(ScalarId(0)))
         || aggregate.ty != body.result
         || !matches!(aggregate.kind, Rvalue::Aggregate { variant: None, fields } if fields.start == 0 && fields.end == result.0)

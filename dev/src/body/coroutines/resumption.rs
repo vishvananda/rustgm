@@ -237,7 +237,7 @@ pub(super) fn frame(
         Projection {
             base: Place::Projection(ProjectionId(1)),
             kind: ProjectionKind::FutureField(0),
-            ty: byte(),
+            ty: types.future_state_type(referent)?,
         },
     ]);
     for (index, local) in (1..=captures).zip(&body.locals[2..]) {

@@ -92,7 +92,7 @@ impl Permit {
             return Err("compiler state read lost its actual place");
         };
         if state.base != Place::Projection(ProjectionId(coordinate - 1))
-            || state.ty != TypeId::primitive(crate::types::Primitive::U8)
+            || state.ty != types.future_state_type(self.future)?
             || !matches!(state.kind, ProjectionKind::FutureField(0))
         {
             return Err("compiler state read differs from its actual typed state coordinate");

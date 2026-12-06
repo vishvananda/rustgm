@@ -24,7 +24,9 @@ pub(super) fn seal(
         let Some(fields) = suspending_fields(facts, template, future, regions, awaits)? else {
             return Ok(());
         };
-        facts.types.seal_suspension_frame(future, arena, &fields)?;
+        facts
+            .types
+            .seal_suspension_frame(future, arena, &fields, awaits.len())?;
     }
     facts.wake_opaque_applications(identity)
 }
@@ -61,7 +63,6 @@ fn suspending_fields(
         .list(application.captures)
         .ok_or("suspension frame lost its authored captures")?;
     if captures.iter().any(|&capture| !frame_field(facts, capture))
-        || awaits.len() > usize::from(u8::MAX - 2)
         || !cleanup_free(facts, template, regions)?
         || body.values.iter().any(|value| {
             matches!(

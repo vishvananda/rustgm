@@ -50,7 +50,13 @@ pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], 
     let Some((state, fields)) = types.list(storage).and_then(<[_]>::split_first) else {
         return Err("future lost its actual state and capture storage");
     };
-    if *state != TypeId::primitive(Primitive::U8) || !fields.starts_with(captures) {
+    if !matches!(
+        types.kind(*state),
+        Some(Kind::Primitive(
+            Primitive::U8 | Primitive::U16 | Primitive::U32
+        ))
+    ) || !fields.starts_with(captures)
+    {
         return Err("future frame differs from its actual state and capture storage");
     }
     // A sealed suspension frame already covers the authored parameters with

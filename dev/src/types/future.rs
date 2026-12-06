@@ -68,9 +68,23 @@ enum Frame {
     Pending,
     Captures,
     Suspension(ListId),
+    /// State field followed by the spills in the defining capture frame.
     GenericSuspension(ListId),
 }
 impl Store {
+    pub(crate) fn future_state_type(&self, future: TypeId) -> Result<TypeId, &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Err("future state requires its actual complete application");
+        };
+        self.list(self.future_storage(identity, arguments)?)
+            .and_then(|fields| fields.first().copied())
+            .ok_or("future frame lost its actual state field")
+    }
+
     pub(crate) fn authored_future_template(
         &self,
         identity: OpaqueId,
@@ -359,6 +373,7 @@ impl Store {
         future: TypeId,
         arena: &super::arena::Identity,
         suspension: &[TypeId],
+        sites: usize,
     ) -> Result<(), &'static str> {
         let Some(Kind::Future {
             identity,
@@ -378,9 +393,19 @@ impl Store {
             return Err("suspension frame must be sealed with its defining captures");
         }
         let budget = Rc::clone(&shape.budget);
-        let captures = self
+        let (_, captures) = self
             .list(capture_storage)
+            .and_then(<[_]>::split_first)
             .ok_or("suspension frame lost its capture storage")?;
+        let last_state = sites.checked_add(2).ok_or("too many suspension states")?;
+        let state = TypeId::primitive(if u8::try_from(last_state).is_ok() {
+            super::Primitive::U8
+        } else if u16::try_from(last_state).is_ok() {
+            super::Primitive::U16
+        } else {
+            u32::try_from(last_state).map_err(|_| "too many suspension states")?;
+            super::Primitive::U32
+        });
         if captures
             .iter()
             .chain(suspension)
@@ -393,14 +418,23 @@ impl Store {
             .chain(suspension)
             .any(|&ty| self.contains_parameters(ty) != Some(false))
         {
-            let spills = self.intern_list_observed::<true>(suspension, &|steps, bytes| {
+            let count = suspension.len().saturating_add(1);
+            budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+            let mut fields = Vec::with_capacity(count);
+            fields.push(state);
+            fields.extend_from_slice(suspension);
+            let spills = self.intern_list_observed::<true>(&fields, &|steps, bytes| {
                 budget.charge(steps, bytes)
             })?;
             return self.seal_generic_suspension(identity, arena, arguments, spills, &budget);
         }
-        let count = captures.len().saturating_add(suspension.len());
+        let count = captures
+            .len()
+            .saturating_add(suspension.len())
+            .saturating_add(1);
         budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
         let mut fields = Vec::with_capacity(count);
+        fields.push(state);
         fields.extend_from_slice(captures);
         fields.extend_from_slice(suspension);
         let fields = self
@@ -451,18 +485,24 @@ impl Store {
         spills: ListId,
         charge: &impl Fn(usize, usize) -> Result<(), &'static str>,
     ) -> Result<ListId, &'static str> {
-        let captures = self
+        let (_, captures) = self
             .list(captures)
+            .and_then(<[_]>::split_first)
             .ok_or("future lost its capture storage")?;
-        let spills = self
+        let (&state, spills) = self
             .list(spills)
+            .and_then(<[_]>::split_first)
             .ok_or("future lost its symbolic suspension storage")?;
-        let count = captures.len().saturating_add(spills.len());
+        let count = captures
+            .len()
+            .saturating_add(spills.len())
+            .saturating_add(1);
         charge(count, count.saturating_mul(size_of::<TypeId>()))?;
         let mut fields = Vec::with_capacity(count);
+        fields.push(state);
         fields.extend_from_slice(captures);
+        let first_spill = fields.len();
         fields.extend_from_slice(spills);
-        let first_spill = captures.len();
         let mut fold =
             super::substitute::Bound::captured_arguments_charged(self, formal, arguments, charge)?;
         for field in &mut fields[first_spill..] {

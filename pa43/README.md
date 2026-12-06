@@ -39,3 +39,8 @@ Exercise pending and ready polls, stored locals, repeated suspension,
 and resumption after a yield. Test manual resume effects separately
 from generated transitions. Observe exact yielded and returned values,
 and check exhaustion on later iterator calls.
+
+The wide-state fixture uses original std and checks 256 distinct await sites
+in one function. It expects 256 pending polls followed by the returned value.
+Run `scripts/check_hosted_fixture.py` with the optimized compiler and the
+[wide-state manifest](tests/hosted-wide-state.json).
