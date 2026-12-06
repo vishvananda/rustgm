@@ -1,6 +1,6 @@
 use std::arch::x86_64::{
-    __m128, __m256i, _mm_add_ps, _mm_set_ps, _mm_shuffle_ps, _mm256_add_epi32, _mm256_set_epi32,
-    _mm256_slli_epi32,
+    __m128, __m256i, _mm_add_ps, _mm_set_ps, _mm_shuffle_ps, _mm256_add_epi32,
+    _mm256_mask_i32gather_epi32, _mm256_set_epi32, _mm256_slli_epi32,
 };
 
 #[target_feature(enable = "sse2")]
@@ -21,9 +21,22 @@ fn avx2() -> [i32; 8] {
     unsafe { std::mem::transmute::<__m256i, [i32; 8]>(result) }
 }
 
+#[target_feature(enable = "avx2")]
+fn gather() -> [i32; 8] {
+    let values = [70, 71, 72, 73, 74, 75, 76, 77];
+    let source = _mm256_set_epi32(7, 6, 5, 4, 3, 2, 1, 0);
+    let offsets = _mm256_set_epi32(i32::MIN, 0, 4, i32::MAX, -2, -1, i32::MAX, -3);
+    let mask = _mm256_set_epi32(0, -1, i32::MIN, 5, -1, i32::MIN, 1, -1);
+    let result =
+        unsafe { _mm256_mask_i32gather_epi32::<4>(source, values.as_ptr().add(3), offsets, mask) };
+    unsafe { std::mem::transmute::<__m256i, [i32; 8]>(result) }
+}
+
 fn main() {
     let [a, b, c, d] = unsafe { sse() };
     println!("{a} {b} {c} {d}");
     let [a, b, c, d, e, f, g, h] = unsafe { avx2() };
+    println!("{a} {b} {c} {d} {e} {f} {g} {h}");
+    let [a, b, c, d, e, f, g, h] = unsafe { gather() };
     println!("{a} {b} {c} {d} {e} {f} {g} {h}");
 }

@@ -22,6 +22,7 @@ mod lane_access;
 mod mask_lanes;
 mod masked_memory;
 mod vector_addresses;
+mod x86;
 use mask_lanes::{Pair, ScalarLanes};
 
 /// The lanes of a closed `repr(simd)` type.

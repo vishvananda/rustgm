@@ -1053,6 +1053,9 @@ impl Lower<'_, '_, '_> {
     ) -> Result<Selected, &'static str> {
         let callee = match callee {
             Selected::Item(definition) => {
+                if let Some(value) = self.x86_intrinsic(definition, signature, arguments, result)? {
+                    return Ok(value);
+                }
                 Operand::Symbol(self.context.demand_call(definition, signature)?)
             }
             Selected::Runtime(value) => value.operand,
