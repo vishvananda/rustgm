@@ -50,6 +50,7 @@ pub(crate) use handler_contract::complete as complete_panic_handler;
 mod abort_declaration;
 mod display_panics;
 mod enum_roles;
+pub(in crate::sema) use enum_roles::poll_variants;
 mod personality;
 pub(in crate::sema) use personality::require_transport as require_personality_transport;
 pub(crate) use personality::{SYMBOL as PERSONALITY_SYMBOL, complete as complete_personality};

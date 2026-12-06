@@ -74,10 +74,10 @@ pub(in crate::sema) fn output(
         .as_deref()
         .ok_or("future Output requires its actual source catalog")?;
     let trait_ = catalog
-        .validated_language(LangItem::Future)?
+        .validated_role(LangItem::Future)?
         .ok_or("future Output lost its completed actual Future trait")?;
     let member = catalog
-        .validated_language(LangItem::FutureOutput)?
+        .validated_role(LangItem::FutureOutput)?
         .ok_or("future Output lost its completed actual Output member")?;
     let schema = facts
         .types

@@ -177,6 +177,52 @@ fn fresh_client_proves_one_original_and_lowers_two_future_constructors() -> Resu
     Ok(())
 }
 
+#[test]
+fn fresh_client_lowers_required_poll_from_imported_roles_and_body() -> Result {
+    let packet = crates::decode(&crates::encode(&seed()?)?)?;
+    let (report, analysis, _) = crate::source_packets::client_analysis(
+        packet,
+        r"#![feature(no_core)]
+        #![no_core]
+        extern crate base;
+
+        pub fn poll_ready(value: u32) -> u32 {
+            let marker = ();
+            let mut context = base::Context { _marker: &marker };
+            let mut future = base::ready(value);
+            let pinned = base::Pin { pointer: &mut future };
+            match base::Future::poll(pinned, &mut context) {
+                base::Poll::Ready(value) => value,
+                base::Poll::Pending => 0,
+            }
+        }",
+    )?;
+    let mut facts = analysis.facts;
+    let poll = find_definition(&report, "poll", true)?;
+    let symbol = facts
+        .crates
+        .as_deref()
+        .and_then(|linkage| linkage.rust_symbol(poll))
+        .ok_or("actual imported poll linkage")?;
+    let prefix = format!("{symbol}.i");
+    let program = crate::lower::instances::build_roots_prepared(
+        &report,
+        &mut facts,
+        crate::lower::Roots {
+            entry: None,
+            exports: &[find_definition(&report, "poll_ready", false)?],
+        },
+        analysis.prepared,
+    )?;
+    assert!(
+        program
+            .symbols
+            .iter()
+            .any(|symbol| symbol.name.starts_with(&prefix) && symbol.body.is_some())
+    );
+    Ok(())
+}
+
 fn find_definition(
     report: &crate::resolve::expansion::Report,
     name: &str,
