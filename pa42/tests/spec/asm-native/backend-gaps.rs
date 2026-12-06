@@ -71,6 +71,20 @@ pub unsafe extern "C" fn rustgm_wrapped_widest(value: Wrapped64) -> Wrapped64 {
     value
 }
 
+type WideCallback = unsafe extern "C" fn(
+    i32, f64, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, i32,
+) -> Wide32;
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx")]
+pub unsafe extern "C" fn rustgm_exhaust_vector_registers(
+    callback: WideCallback, first: i32, scale: f64,
+    a: Wide32, b: Wide32, c: Wide32, d: Wide32, e: Wide32,
+    f: Wide32, g: Wide32, h: Wide32, i: Wide32, last: i32,
+) -> Wide32 {
+    unsafe { callback(first, scale, a, b, c, d, e, f, g, h, i, last) }
+}
+
 struct Guard;
 
 impl Drop for Guard {

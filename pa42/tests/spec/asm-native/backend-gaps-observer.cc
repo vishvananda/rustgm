@@ -14,6 +14,10 @@ static int cleanups;
 extern "C" Wide32 rustgm_wide(Wide32 value);
 extern "C" Wrapped32 rustgm_wrapped(Wrapped32 value);
 extern "C" Tagged32 rustgm_tagged(Tagged32 value);
+using WideCallback = Wide32 (*)(
+    int, double, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, int);
+extern "C" Wide32 rustgm_exhaust_vector_registers(
+    WideCallback, int, double, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, Wide32, int);
 extern "C" void invoke_assembly(int which, int* result, int* effect);
 
 extern "C" __attribute__((target("avx"))) Wide32 wide_peer(Wide32 value)
@@ -29,6 +33,27 @@ extern "C" __attribute__((target("avx"))) Wrapped32 wrapped_peer(Wrapped32 value
 extern "C" __attribute__((target("avx"))) Tagged32 tagged_peer(Tagged32 value)
 {
     return Tagged32{wide_peer(value.lanes), value.tag + 7};
+}
+
+static __attribute__((target("avx"))) Wide32 pressure_peer(
+    int first, double scale, Wide32 a, Wide32 b, Wide32 c, Wide32 d, Wide32 e,
+    Wide32 f, Wide32 g, Wide32 h, Wide32 i, int last)
+{
+    assert(first == 7 && scale == 5.0 && last == 29);
+    return a + b + c + d + e + f + g + h + i;
+}
+
+static __attribute__((target("avx"))) void observe_pressure()
+{
+    Wide32 args[9]{};
+    for (int arg = 0; arg < 9; ++arg)
+        for (int lane = 0; lane < 8; ++lane)
+            args[arg][lane] = static_cast<float>(10 * arg + lane + 1);
+    const auto actual = rustgm_exhaust_vector_registers(
+        pressure_peer, 7, 5.0, args[0], args[1], args[2], args[3], args[4],
+        args[5], args[6], args[7], args[8], 29);
+    for (int lane = 0; lane < 8; ++lane)
+        assert(actual[lane] == 360 + 9 * (lane + 1));
 }
 
 static __attribute__((target("avx"))) void observe_avx()
@@ -62,7 +87,10 @@ extern "C" void assembly_cleanup() noexcept
 extern "C" void rg_observe()
 {
     if (__builtin_cpu_supports("avx"))
+    {
         observe_avx();
+        observe_pressure();
+    }
 
     int result = -1;
     int effect = -1;

@@ -188,8 +188,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   unchecked conversions, and rejection of out-of-range unchecked CTFE.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
   classification in both call directions. The C++ observer checks 256-bit
-  arguments and results, including a nested lone vector and a tagged wrapper,
-  while the 512-bit ABI is checked in the emitted object. The PA28
+  arguments and results, including a nested lone vector, a tagged wrapper and
+  a mixed signature that passes wide values on the stack through an indirect
+  call. The 512-bit ABI is checked in the emitted object. The PA28
   `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
   volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
   remain open.
