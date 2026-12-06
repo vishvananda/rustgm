@@ -55,6 +55,9 @@ static coroutine through the actual `Coroutine` and `Pin` declarations.
 It checks the initial parameter, new inputs at successive yields, the saved
 initial parameter across suspension, and a return type distinct from the
 yield type. It also observes dormant construction and the number of effects.
+The [owned coroutine captures](tests/hosted-coroutine-field-captures.json)
+case separates fields captured at construction from the initial and later
+resume inputs. It also checks that an uncaptured sibling can move independently.
 The generator type checks require a common item type for every `yield` and
 check that resuming a `gen` block supplies `()` to the yield expression.
 For capture-free blocks with a determined item type, the compiler binds that
