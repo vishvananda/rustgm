@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sse41/main.rs",
+  "source_sha256": "a5ecf8551e0fbeb1e4f36ba207c3cd12fc5c834f66230b608cd8756919a21f88",
+  "required_cpu_features": [
+    "sse4_1",
+    "avx"
+  ],
+  "stdout": "13 SSE4.1 and AVX round, dot, insert, minimum-position and test operations\n"
+}

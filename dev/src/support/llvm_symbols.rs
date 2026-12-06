@@ -18,6 +18,14 @@ pub enum Operation {
         lanes: FloatingLanes,
         maximum: bool,
     },
+    FloatingImmediate {
+        lanes: FloatingLanes,
+        kind: FloatingImmediate,
+    },
+    MinimumWordPosition,
+    PackedTest {
+        wide: bool,
+    },
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -78,6 +86,38 @@ impl FloatingLanes {
             maximum,
         ))
     }
+
+    fn immediate(name: &str) -> Option<(Self, FloatingImmediate)> {
+        use FloatingImmediate::{Dot, Insert, Round};
+        let (kind, doubles, scalar, wide) = match name {
+            "x86.sse41.dpps" => (Dot, false, false, false),
+            "x86.sse41.dppd" => (Dot, true, false, false),
+            "x86.avx.dp.ps.256" => (Dot, false, false, true),
+            "x86.sse41.insertps" => (Insert, false, false, false),
+            "x86.sse41.round.ps" => (Round, false, false, false),
+            "x86.sse41.round.pd" => (Round, true, false, false),
+            "x86.sse41.round.ss" => (Round, false, true, false),
+            "x86.sse41.round.sd" => (Round, true, true, false),
+            "x86.avx.round.ps.256" => (Round, false, false, true),
+            "x86.avx.round.pd.256" => (Round, true, false, true),
+            _ => return None,
+        };
+        Some((
+            Self {
+                doubles,
+                scalar,
+                wide,
+            },
+            kind,
+        ))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingImmediate {
+    Dot,
+    Insert,
+    Round,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,58 +278,8 @@ impl Intrinsic {
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let name = name.strip_prefix("llvm.")?;
-        if name == "x86.sse2.pause" {
-            return Some(Self {
-                operation: Operation::Pause,
-                bits: 0,
-            });
-        }
-        if matches!(name, "x86.sse41.mpsadbw" | "x86.avx2.mpsadbw") {
-            return Some(Self {
-                operation: Operation::SlidingSad {
-                    wide: name == "x86.avx2.mpsadbw",
-                },
-                bits: 0,
-            });
-        }
-        if let Some(gather) = name
-            .strip_prefix("x86.avx2.gather.")
-            .and_then(Gather::named)
-        {
-            return Some(Self {
-                operation: Operation::Avx2Gather(gather),
-                bits: 0,
-            });
-        }
-        if let Some(shuffle) = PackedShuffle::named(name) {
-            return Some(Self {
-                operation: Operation::PackedShuffle(shuffle),
-                bits: 0,
-            });
-        }
-        if let Some(compare) = FloatingLanes::comparison(name) {
-            return Some(Self {
-                operation: Operation::FloatingCompare(compare),
-                bits: 0,
-            });
-        }
-        if let Some((lanes, maximum)) = FloatingLanes::extremum(name) {
-            return Some(Self {
-                operation: Operation::FloatingExtremum { lanes, maximum },
-                bits: 0,
-            });
-        }
-        if let Some(operation) = PackedInteger::named(name) {
-            return Some(Self {
-                operation: Operation::PackedInteger(operation),
-                bits: 0,
-            });
-        }
-        if let Some(shift) = PackedShift::named(name) {
-            return Some(Self {
-                operation: Operation::PackedShift(shift),
-                bits: 0,
-            });
+        if let Some(operation) = x86_operation(name) {
+            return Some(Self { operation, bits: 0 });
         }
         let parsed = name.rsplit_once(".i").and_then(|(name, width)| {
             let bits = match width {
@@ -314,6 +304,34 @@ impl Intrinsic {
         }))
     }
 }
+
+fn x86_operation(name: &str) -> Option<Operation> {
+    match name.strip_prefix("x86.")? {
+        "sse2.pause" => Some(Operation::Pause),
+        "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
+        "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
+        "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),
+        "avx.ptestnzc.256" => Some(Operation::PackedTest { wide: true }),
+        "sse41.phminposuw" => Some(Operation::MinimumWordPosition),
+        _ => name
+            .strip_prefix("x86.avx2.gather.")
+            .and_then(Gather::named)
+            .map(Operation::Avx2Gather)
+            .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
+            .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| {
+                FloatingLanes::extremum(name)
+                    .map(|(lanes, maximum)| Operation::FloatingExtremum { lanes, maximum })
+            })
+            .or_else(|| {
+                FloatingLanes::immediate(name)
+                    .map(|(lanes, kind)| Operation::FloatingImmediate { lanes, kind })
+            })
+            .or_else(|| PackedInteger::named(name).map(Operation::PackedInteger))
+            .or_else(|| PackedShift::named(name).map(Operation::PackedShift)),
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Catalog {
     entries: HashMap<SymbolNameId, Intrinsic>,
