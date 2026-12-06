@@ -375,7 +375,9 @@ general owned capture types, generated coroutines, executable future artifact
 transport and the `source-runtime` prerequisite remain open. The syntax cases
 retain `yield`, static coroutine closures, and both `gen` block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
-unit resume values. Construction remains in the enclosing CFG. The type
+unit resume values. The suspension liveness pass records the locals and
+temporaries used after each reachable yield. Construction stays deferred in
+the enclosing CFG. The type
 checker binds the original `Iterator::Item` and `FusedIterator` contracts.
 Pinned Rust observes the resume values and fused exhaustion in the native
 cases under development. PA44 owns pinning, cancellation with live destructors and

@@ -77,7 +77,7 @@ fn generator_blocks_keep_distinct_authored_owners() -> Result {
 
 #[test]
 fn authored_generator_cfg_keeps_yields_separate_from_construction() -> Result {
-    use rustgm::body::ir::{Owner, Rvalue};
+    use rustgm::body::ir::{Action, LocalId, LocalKind, Owner, Place, Rvalue};
 
     let foundation = source::fixture("pa31/tests/spec/source-iteration/native-protocol.rs")?;
     let (headers, _) = foundation
@@ -91,9 +91,8 @@ fn authored_generator_cfg_keeps_yields_separate_from_construction() -> Result {
          #[lang=\"fused_iterator\"] pub trait FusedIterator: Iterator {{}}
          fn checked() {{
              let _generator = gen {{
-                 let mut item = 7u8;
+                 let item = 7u8;
                  yield item;
-                 item = 11;
                  yield item;
              }};
          }}"
@@ -119,6 +118,33 @@ fn authored_generator_cfg_keeps_yields_separate_from_construction() -> Result {
         }
     }
     assert_eq!(yields, 2);
+    let sites = rustgm::borrow::liveness::suspension::yields(generator, &mut 10_000)?;
+    let [first, last] = sites.as_ref() else {
+        return Err("expected two reachable generator suspensions".into());
+    };
+    let slot = generator
+        .locals
+        .iter()
+        .position(|local| matches!(local.kind, LocalKind::Binding))
+        .ok_or("expected the authored item binding")?;
+    assert!(
+        first
+            .live_after
+            .contains(&Place::Local(LocalId(u32::try_from(slot)?)))
+    );
+    assert!(last.live_after.is_empty());
+    for site in &sites {
+        let block = generator.blocks[site.block.0 as usize];
+        assert!((block.start..block.end).contains(&site.statement));
+        assert_eq!(
+            generator.statements[site.statement as usize].action,
+            Action::Evaluate(site.result)
+        );
+        assert!(
+            matches!(generator.values[site.result.0 as usize].kind, Rvalue::Yield { value } if value == site.item)
+        );
+        assert!(!site.live_after.contains(&Place::Temporary(site.result)));
+    }
     assert_eq!(
         program
             .bodies
