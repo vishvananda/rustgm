@@ -9,8 +9,9 @@ use crate::{
     },
     sema::{
         compiler_items::{
-            BitmaskCarrier, LaneConversion, LaneMemory, SHUFFLE_BOUND, SHUFFLE_CONSTANT,
-            SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation, SimdSelection, bitmask_carrier,
+            AddressLanes, AddressOperation, BitmaskCarrier, LaneConversion, LaneMemory,
+            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR, SimdOperation,
+            SimdSelection, bitmask_carrier,
         },
         model::{Cast, Scalar},
         values::View,
@@ -20,6 +21,7 @@ use crate::{
 mod lane_access;
 mod mask_lanes;
 mod masked_memory;
+mod vector_addresses;
 use mask_lanes::{Pair, ScalarLanes};
 
 /// The lanes of a closed `repr(simd)` type.
@@ -35,6 +37,7 @@ enum Plan {
     Pairs(ScalarLanes, Pair),
     Conversion(LaneConversion),
     Memory(LaneMemory),
+    Addresses(AddressLanes),
     Select(ScalarLanes),
     PackedSelect(ScalarLanes, BitmaskCarrier),
     /// One SSE2 sequence over the whole `v128`.
@@ -73,8 +76,12 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::Bits(_) => "SIMD bit lowering covers up to 128 integer lanes",
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::FloatMath(_) => "SIMD float lowering covers up to 128 f32 or f64 lanes",
         SimdOperation::Shift { .. } | SimdOperation::Funnel { .. } => {
             "SIMD shift lowering covers up to 128 integer lanes"
+        }
+        SimdOperation::CarrylessProduct => {
+            "SIMD carryless multiplication covers up to 128 integer lanes"
         }
         SimdOperation::Saturate { .. } => {
             "saturating SIMD arithmetic covers up to 128 integer lanes"
@@ -100,9 +107,10 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
-        SimdOperation::MaskedMemory { .. } => {
+        SimdOperation::MaskedMemory(_) => {
             "masked SIMD memory requires up to 128 native scalar lanes"
         }
+        SimdOperation::Addresses(_) => "SIMD address lowering covers up to 128 thin pointer lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat lowering covers up to 128 integer, f32 or f64 lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
@@ -214,11 +222,13 @@ impl Lower<'_, '_, '_> {
             | SimdOperation::Neg
             | SimdOperation::Bits(_)
             | SimdOperation::Funnel { .. }
+            | SimdOperation::FloatMath(_)
             | SimdOperation::Abs => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
             SimdOperation::Shift { .. }
+            | SimdOperation::CarrylessProduct
             | SimdOperation::Saturate { .. }
             | SimdOperation::Divide { .. } => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
@@ -273,12 +283,8 @@ impl Lower<'_, '_, '_> {
                     bitmask_carrier(self.context.types, mask, count, true)?.ok_or(PACKED_SELECT)?;
                 ScalarLanes::packed_selection_plan(count, self.lane_bits(lane)?, carrier)
             }
-            SimdOperation::MaskedMemory { store } => {
-                let memory = selected.masked_memory_lanes(self.context.ledger, store)?;
-                if memory.count > 128 {
-                    return Err(Refusal::Fenced);
-                }
-                Ok(Plan::Memory(memory))
+            SimdOperation::MaskedMemory(_) | SimdOperation::Addresses(_) => {
+                self.address_plan(selected)
             }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
             SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
@@ -357,6 +363,24 @@ impl Lower<'_, '_, '_> {
             _ => return Err(Refusal::Fenced),
         })
     }
+    fn address_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
+        let (count, plan) = match selected.operation {
+            SimdOperation::MaskedMemory(operation) => {
+                let memory = selected.masked_memory_lanes(self.context.ledger, operation)?;
+                (memory.count, Plan::Memory(memory))
+            }
+            SimdOperation::Addresses(operation) => {
+                let addresses = selected.address_lanes(self.context.ledger, operation)?;
+                (addresses.count, Plan::Addresses(addresses))
+            }
+            _ => return Err("SIMD address plan received a different operation".into()),
+        };
+        if count > 128 {
+            return Err(Refusal::Fenced);
+        }
+        Ok(plan)
+    }
+
     fn lanes_operation(
         &mut self,
         selected: &SimdSelection,
@@ -374,8 +398,14 @@ impl Lower<'_, '_, '_> {
             (SimdOperation::Cast { saturating }, Plan::Conversion(conversion)) => {
                 self.convert_lanes(output, conversion, first, saturating)
             }
-            (SimdOperation::MaskedMemory { store }, Plan::Memory(memory)) => {
-                self.masked_lane_memory(memory, [first, second, third], store)
+            (SimdOperation::MaskedMemory(operation), Plan::Memory(memory)) => self
+                .masked_lane_memory(
+                    memory,
+                    operation.operands([first, second, third]),
+                    operation.stores(),
+                ),
+            (SimdOperation::Addresses(operation), Plan::Addresses(lanes)) => {
+                self.vector_addresses(lanes, output, [first, second], operation)
             }
             (_, Plan::Pairs(lanes, operation)) => {
                 self.scalar_lane_pairs(operation, output, &lanes, [first, second])

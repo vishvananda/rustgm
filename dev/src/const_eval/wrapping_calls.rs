@@ -1,13 +1,16 @@
 //! A reached signed wrapping call changes pointer coordinates, never access authority.
 use super::{
-    Failure, Frame, Machine, State,
+    Constant, Failure, Frame, Machine, State,
     code::{Catalog, Code},
     executed_calls::Answer,
 };
 use crate::{
     body::ir::ValueId,
     resolve::expansion::Report,
-    sema::{compiler_items::WrappingOffsetSelection, model::Declarations},
+    sema::{
+        compiler_items::{AddressOperation, SimdOperation, WrappingOffsetSelection},
+        model::Declarations,
+    },
     types::instance::Instance,
 };
 struct Call {
@@ -76,12 +79,23 @@ impl State {
         let Some(source) = facts.source_bindings.as_deref() else {
             return Ok(None);
         };
-        let Some(selected) = source.wrapping_offset_selection(facts, target, body.source)? else {
+        if let Some(selected) = source.wrapping_offset_selection(facts, target, body.source)? {
+            source.require_wrapping_offset_report(report, facts, &selected)?;
+            let call = validate(facts, body, frame, frame.next, target, selected)?;
+            return Ok(Some(call.selection.element()));
+        }
+        let Some(selected) = source.simd_selection(facts, target, body.source)? else {
             return Ok(None);
         };
-        source.require_wrapping_offset_report(report, facts, &selected)?;
-        let call = validate(facts, body, frame, frame.next, target, selected)?;
-        Ok(Some(call.selection.element()))
+        if selected.operation != SimdOperation::Addresses(AddressOperation::Offset) {
+            return Ok(None);
+        }
+        source.require_provider_report(report)?;
+        super::lane_calls::checked_arguments(facts, body, frame, frame.next, target, &selected)
+            .map_err(Failure::message)?;
+        Ok(selected
+            .address_lanes(facts, AddressOperation::Offset)?
+            .element)
     }
 }
 impl Machine<'_, '_> {
@@ -135,18 +149,27 @@ impl Machine<'_, '_> {
         )?;
         self.charge(work)?;
         let displacement = count.wrapping_mul(layout.size);
+        let value = self.wrapping_address(pointer, displacement, call.selection.element())?;
+        self.work.calls += 1;
+        Ok(Some(Answer::Ready(value)))
+    }
+
+    pub(super) fn wrapping_address(
+        &mut self,
+        pointer: Constant,
+        displacement: u64,
+        element: crate::types::TypeId,
+    ) -> Result<Constant, Failure> {
         self.reserve_cells(4)?;
         let mut work = 0;
         let value = self.evaluator.wrapping_byte_projection(
             pointer,
             displacement,
-            call.selection.element(),
+            element,
             &mut work,
             self.limits.steps.saturating_sub(self.work.steps),
         );
         self.charge(work)?;
-        let value = value?;
-        self.work.calls += 1;
-        Ok(Some(Answer::Ready(value)))
+        value
     }
 }

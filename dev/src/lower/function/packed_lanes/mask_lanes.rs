@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     lowir::vocabulary::{Binary, Convert, Predicate, Unary},
-    sema::compiler_items::LaneReduction,
+    sema::compiler_items::{FloatLaneMath, LaneReduction},
 };
 
 pub(super) struct ScalarLanes {
@@ -17,6 +17,7 @@ pub(super) struct ScalarLanes {
 pub(super) enum Pair {
     Binary(Binary),
     FloatingRemainder,
+    CarrylessProduct,
     Compare(Predicate),
     Saturate { subtract: bool, signed: bool },
 }
@@ -64,6 +65,7 @@ impl ScalarLanes {
             SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
             SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
             SimdOperation::Saturate { subtract } => Pair::Saturate { subtract, signed },
+            SimdOperation::CarrylessProduct => Pair::CarrylessProduct,
             SimdOperation::Divide { remainder: true } if ty.is_float() => Pair::FloatingRemainder,
             SimdOperation::Divide { remainder: true } if signed => Pair::Binary(Binary::Mod),
             SimdOperation::Divide { remainder: true } => Pair::Binary(Binary::Umod),
@@ -141,6 +143,9 @@ impl Lower<'_, '_, '_> {
         inputs @ [first, second, _]: [ir::ValueId; 3],
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
+            SimdOperation::FloatMath(operation) => {
+                return self.floating_lanes(output, lanes, inputs, operation);
+            }
             SimdOperation::Funnel { right } => {
                 return self.funnel_lanes(output, lanes, inputs, right);
             }
@@ -161,6 +166,36 @@ impl Lower<'_, '_, '_> {
             _ => return Err("source SIMD operation has no scalar lane lowering"),
         };
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
+    }
+
+    fn floating_lanes(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        inputs: [ir::ValueId; 3],
+        operation: FloatLaneMath,
+    ) -> Result<Selected, &'static str> {
+        let first = self.scalar_vector(inputs[0], lanes)?;
+        let mut sources = [first; 3];
+        let arity = operation.arity();
+        for (source, input) in sources[1..arity].iter_mut().zip(&inputs[1..arity]) {
+            *source = self.scalar_vector(*input, lanes)?;
+        }
+        let destination = self.scalar_result(output, lanes)?;
+        let call = self.simd_float_math(operation, lanes.ty)?;
+        for lane in 0..lanes.count {
+            let offset = lane * lanes.stride();
+            let first = self.offset(first, offset)?;
+            let mut arguments = [self.builder.load(lanes.ty, first.operand)?; 3];
+            for (argument, source) in arguments[1..arity].iter_mut().zip(&sources[1..arity]) {
+                let location = self.offset(*source, offset)?;
+                *argument = self.builder.load(lanes.ty, location.operand)?;
+            }
+            let result = call.emit(self, &arguments[..arity])?;
+            let target = self.offset(destination, offset)?;
+            self.builder.store(result, target.operand)?;
+        }
+        Ok(Selected::Object(destination))
     }
 
     fn funnel_lanes(
@@ -354,7 +389,7 @@ impl Lower<'_, '_, '_> {
                     let mask = self.builder.unary(Unary::Neg, choose)?;
                     self.select_masked_value(value, result, mask)?
                 }
-                Pair::Saturate { .. } | Pair::FloatingRemainder => {
+                Pair::Saturate { .. } | Pair::FloatingRemainder | Pair::CarrylessProduct => {
                     return Err("SIMD reduction selected an unsupported lane operation");
                 }
             };
@@ -513,6 +548,9 @@ impl Lower<'_, '_, '_> {
                 }
                 Pair::Binary(op) => self.builder.binary(op, left, right)?,
                 Pair::FloatingRemainder => self.floating_remainder(left, right)?,
+                Pair::CarrylessProduct => {
+                    super::super::super::bit_kernels::carryless(&mut self.builder, left, right)?
+                }
                 Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
                     let (wrapped, overflow) = if subtract {
                         arithmetic.subtract_overflow(signed, left, right)?

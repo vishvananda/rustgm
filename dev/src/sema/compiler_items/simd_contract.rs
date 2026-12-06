@@ -15,7 +15,13 @@ use crate::{
 
 use super::bit_counts::Effect;
 
+mod addresses;
+mod masked_transfer;
+mod math;
 mod reduction;
+pub(crate) use addresses::{AddressLanes, AddressOperation};
+pub(crate) use masked_transfer::{LaneMemory, MemoryAlignment, MemoryOperation};
+pub(crate) use math::FloatLaneMath;
 pub(crate) use reduction::LaneReduction;
 
 pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
@@ -75,6 +81,7 @@ pub(crate) fn checked_lane_index(bits: u128, count: u64) -> Result<u64, &'static
 /// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SimdOperation {
+    FloatMath(FloatLaneMath),
     Add,
     Sub,
     Mul,
@@ -82,6 +89,7 @@ pub(crate) enum SimdOperation {
     Saturate { subtract: bool },
     Shift { right: bool },
     Funnel { right: bool },
+    CarrylessProduct,
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -100,7 +108,8 @@ pub(crate) enum SimdOperation {
     ReduceLanes(LaneReduction),
     Select,
     SelectBitmask,
-    MaskedMemory { store: bool },
+    MaskedMemory(MemoryOperation),
+    Addresses(AddressOperation),
     Shuffle,
     Splat,
     Extract { immediate: bool },
@@ -123,8 +132,29 @@ impl SimdOperation {
             "simd_shr" => Self::Shift { right: true },
             "simd_funnel_shl" => Self::Funnel { right: false },
             "simd_funnel_shr" => Self::Funnel { right: true },
+            "simd_carryless_mul" => Self::CarrylessProduct,
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
+            "simd_ceil" => Self::FloatMath(FloatLaneMath::Ceil),
+            "simd_floor" => Self::FloatMath(FloatLaneMath::Floor),
+            "simd_round" => Self::FloatMath(FloatLaneMath::Round),
+            "simd_round_ties_even" => Self::FloatMath(FloatLaneMath::RoundTiesEven),
+            "simd_trunc" => Self::FloatMath(FloatLaneMath::Trunc),
+            "simd_fsqrt" => Self::FloatMath(FloatLaneMath::Sqrt),
+            "simd_fsin" => Self::FloatMath(FloatLaneMath::Sin),
+            "simd_fcos" => Self::FloatMath(FloatLaneMath::Cos),
+            "simd_fexp" => Self::FloatMath(FloatLaneMath::Exp),
+            "simd_fexp2" => Self::FloatMath(FloatLaneMath::Exp2),
+            "simd_flog" => Self::FloatMath(FloatLaneMath::Ln),
+            "simd_flog2" => Self::FloatMath(FloatLaneMath::Log2),
+            "simd_flog10" => Self::FloatMath(FloatLaneMath::Log10),
+            "simd_fma" | "simd_relaxed_fma" => Self::FloatMath(FloatLaneMath::Fma),
+            "simd_minimum_number_nsz" => {
+                Self::FloatMath(FloatLaneMath::NumberExtremum { minimum: true })
+            }
+            "simd_maximum_number_nsz" => {
+                Self::FloatMath(FloatLaneMath::NumberExtremum { minimum: false })
+            }
             "simd_as" => Self::Cast { saturating: true },
             "simd_cast" => Self::Cast { saturating: false },
             "simd_eq" => Self::Eq,
@@ -155,8 +185,14 @@ impl SimdOperation {
             "simd_reduce_xor" => Self::ReduceLanes(LaneReduction::Xor),
             "simd_select" => Self::Select,
             "simd_select_bitmask" => Self::SelectBitmask,
-            "simd_gather" => Self::MaskedMemory { store: false },
-            "simd_scatter" => Self::MaskedMemory { store: true },
+            "simd_gather" => Self::MaskedMemory(MemoryOperation::Gather),
+            "simd_scatter" => Self::MaskedMemory(MemoryOperation::Scatter),
+            "simd_masked_load" => Self::MaskedMemory(MemoryOperation::Load),
+            "simd_masked_store" => Self::MaskedMemory(MemoryOperation::Store),
+            "simd_arith_offset" => Self::Addresses(AddressOperation::Offset),
+            "simd_cast_ptr" => Self::Addresses(AddressOperation::Cast),
+            "simd_expose_provenance" => Self::Addresses(AddressOperation::Expose),
+            "simd_with_exposed_provenance" => Self::Addresses(AddressOperation::Recover),
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
             "simd_extract" => Self::Extract { immediate: true },
@@ -169,6 +205,8 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
+            Self::FloatMath(operation) => operation.arity(),
+            Self::Addresses(operation) => operation.arity(),
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask
             | Self::Bits(_)
@@ -183,6 +221,7 @@ impl SimdOperation {
             | Self::Divide { .. }
             | Self::Saturate { .. }
             | Self::Shift { .. }
+            | Self::CarrylessProduct
             | Self::Eq
             | Self::Ne
             | Self::Lt
@@ -196,7 +235,7 @@ impl SimdOperation {
             Self::Select
             | Self::Funnel { .. }
             | Self::SelectBitmask
-            | Self::MaskedMemory { .. }
+            | Self::MaskedMemory(_)
             | Self::Shuffle
             | Self::Insert { .. } => 3,
         }
@@ -253,6 +292,12 @@ impl SimdOperation {
         if let Self::ReduceLanes(reduction) = self {
             return reduction.const_executable();
         }
+        if let Self::FloatMath(operation) = self {
+            return operation.const_executable();
+        }
+        if let Self::Addresses(operation) = self {
+            return !matches!(operation, AddressOperation::Expose);
+        }
         matches!(
             self,
             Self::Neg
@@ -264,7 +309,7 @@ impl SimdOperation {
                 | Self::Select
                 | Self::SelectBitmask
                 | Self::Funnel { .. }
-                | Self::MaskedMemory { .. }
+                | Self::MaskedMemory(_)
                 | Self::Shuffle
                 | Self::Reduce { .. }
                 | Self::Extract { .. }
@@ -281,6 +326,7 @@ pub(crate) struct SimdSelection {
     pub definition: DefId,
     pub operation: SimdOperation,
     inputs: [TypeId; 3],
+    alignment: Option<MemoryAlignment>,
     pub output: TypeId,
 }
 impl SimdSelection {
@@ -431,6 +477,13 @@ impl SimdSelection {
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
             }
+            kind if matches!(self.operation, SimdOperation::FloatMath(_))
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
+            {
+                Err(
+                    "invalid monomorphization of SIMD float operation: expected floating-point elements",
+                )
+            }
             kind if matches!(self.operation, SimdOperation::Bits(_))
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
             {
@@ -445,10 +498,12 @@ impl SimdSelection {
             }
             kind if matches!(
                 self.operation,
-                SimdOperation::Shift { .. } | SimdOperation::Funnel { .. }
+                SimdOperation::Shift { .. }
+                    | SimdOperation::Funnel { .. }
+                    | SimdOperation::CarrylessProduct
             ) && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
             {
-                Err("invalid monomorphization of SIMD shift: expected integer elements")
+                Err("invalid monomorphization of SIMD integer operation: expected integer elements")
             }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg
@@ -536,7 +591,9 @@ impl Catalog {
         origin: BodyOrigin,
     ) -> Result<Option<SimdSelection>, &'static str> {
         let Some(Kind::FunctionItem {
-            item, signature, ..
+            item,
+            signature,
+            arguments,
         }) = facts.types.kind(instance.ty())
         else {
             return Ok(None);
@@ -584,10 +641,17 @@ impl Catalog {
         {
             return Err("source SIMD mask reduction changed its bool result");
         }
+        let alignment = if matches!(operation, SimdOperation::MaskedMemory(memory) if memory.contiguous())
+        {
+            Some(masked_transfer::alignment(facts, definition, arguments)?)
+        } else {
+            None
+        };
         Ok(Some(SimdSelection {
             definition,
             operation,
             inputs,
+            alignment,
             output: result,
         }))
     }
@@ -703,57 +767,5 @@ fn numeric_primitive(facts: &Declarations, lane: TypeId) -> Result<Primitive, &'
         _ => Err(
             "invalid monomorphization of a SIMD cast: expected integer or floating-point elements",
         ),
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct LaneMemory {
-    pub(crate) value: TypeId,
-    pub(crate) pointer: TypeId,
-    pub(crate) mask: TypeId,
-    pub(crate) mask_bits: u16,
-    pub(crate) count: u64,
-}
-
-impl SimdSelection {
-    pub(crate) fn masked_memory_lanes(
-        &self,
-        facts: &Declarations,
-        store: bool,
-    ) -> Result<LaneMemory, &'static str> {
-        let [values, pointers, masks] = *self.inputs() else {
-            return Err("masked SIMD memory requires values, pointers and a mask");
-        };
-        if self.output != if store { TypeId::UNIT } else { values } {
-            return Err("masked SIMD memory result differs from its operation");
-        }
-        let lanes = |ty| match facts.aggregates.simd_shape(&facts.types, ty)? {
-            SimdShape::Ready { lane, count } => Ok((lane, count)),
-            SimdShape::NotSimd | SimdShape::Pending => Err(SIMD_VECTOR_REQUIRED),
-        };
-        let (value, count) = lanes(values)?;
-        let (pointer, addresses) = lanes(pointers)?;
-        let (mask, flags) = lanes(masks)?;
-        if addresses != count || flags != count {
-            return Err("masked SIMD memory operands must have the same number of lanes");
-        }
-        if !matches!(facts.types.kind(pointer), Some(Kind::Pointer { mutable, pointee })
-            if pointee == value && (!store || mutable))
-        {
-            return Err("masked SIMD memory expected pointers to the value lane type");
-        }
-        let Some(Kind::Primitive(primitive)) = facts.types.kind(mask) else {
-            return Err("masked SIMD memory expected an integer mask");
-        };
-        let (_, mask_bits) = primitive
-            .integer()
-            .ok_or("masked SIMD memory expected an integer mask")?;
-        Ok(LaneMemory {
-            value,
-            pointer,
-            mask,
-            mask_bits,
-            count,
-        })
     }
 }

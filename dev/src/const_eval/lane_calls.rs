@@ -8,13 +8,15 @@ use crate::{
             LaneReduction, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation,
             SimdSelection, checked_lane_index,
         },
-        model::Scalar,
+        model::{Declarations, Scalar},
         values::Overflow,
     },
     syntax::ast::Unary,
     types::{Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
+mod address_lanes;
 mod mask_values;
+mod math_lanes;
 mod memory_lanes;
 use mask_values::mask_lane;
 
@@ -47,44 +49,25 @@ impl Machine<'_, '_> {
         {
             return Err("source SIMD call belongs to another reached caller".into());
         }
-        let facts = self.evaluator.facts();
-        let arguments = super::reached_layout::checked_call_arguments_with_signature(
-            facts,
+        let inputs = checked_arguments(
+            self.evaluator.facts(),
             body,
             frame,
             position,
             target,
-            (selected.definition, selected.output),
-            |actual, public| {
-                selected.opened_signature_matches(&facts.types, actual)
-                    && selected.opened_signature_matches(&facts.types, public)
-            },
+            &selected,
         )?;
-        facts
-            .source_bindings
-            .as_deref()
-            .ok_or("source SIMD catalog disappeared")?
-            .check_const_call(selected.definition)?;
-        let inputs = body
-            .arguments
-            .get(arguments.start as usize..arguments.end as usize)
-            .ok_or("source SIMD call lost its operands")?;
-        if inputs.len() != selected.inputs().len()
-            || inputs.iter().zip(selected.inputs()).any(|(id, &ty)| {
-                body.values
-                    .get(id.0 as usize)
-                    .is_none_or(|value| value.ty != ty)
-            })
-        {
-            return Err("source SIMD call changed its actual argument types".into());
-        }
-        let value = if let SimdOperation::MaskedMemory { store } = selected.operation {
-            let Some(value) = self.const_masked_memory(frame, &selected, inputs, store)? else {
-                return Ok(Some(Answer::Pending));
-            };
-            value
-        } else {
-            self.execute_simd(body, frame, &selected, inputs)?
+        let value = match selected.operation {
+            SimdOperation::MaskedMemory(operation) => {
+                self.const_masked_memory(frame, &selected, inputs, operation)?
+            }
+            SimdOperation::Addresses(operation) => {
+                self.const_address_lanes(frame, &selected, inputs, operation, target)?
+            }
+            _ => Some(self.execute_simd(body, frame, &selected, inputs)?),
+        };
+        let Some(value) = value else {
+            return Ok(Some(Answer::Pending));
         };
         self.work.calls += 1;
         Ok(Some(Answer::Ready(value)))
@@ -99,6 +82,9 @@ impl Machine<'_, '_> {
     ) -> Result<Constant, Failure> {
         let facts = self.evaluator.facts();
         let operation = selected.operation;
+        if let SimdOperation::FloatMath(operation) = operation {
+            return self.const_float_math(frame, selected, inputs, operation);
+        }
         if matches!(
             operation,
             SimdOperation::Extract { .. } | SimdOperation::Insert { .. }
@@ -539,6 +525,47 @@ impl Machine<'_, '_> {
         }
         self.evaluator.fields(&lanes, None)
     }
+}
+
+pub(super) fn checked_arguments<'a>(
+    facts: &Declarations,
+    body: &'a Code,
+    frame: &Frame,
+    position: u32,
+    target: Instance,
+    selected: &SimdSelection,
+) -> Result<&'a [ValueId], Failure> {
+    let arguments = super::reached_layout::checked_call_arguments_with_signature(
+        facts,
+        body,
+        frame,
+        position,
+        target,
+        (selected.definition, selected.output),
+        |actual, public| {
+            selected.opened_signature_matches(&facts.types, actual)
+                && selected.opened_signature_matches(&facts.types, public)
+        },
+    )?;
+    facts
+        .source_bindings
+        .as_deref()
+        .ok_or("source SIMD catalog disappeared")?
+        .check_const_call(selected.definition)?;
+    let inputs = body
+        .arguments
+        .get(arguments.start as usize..arguments.end as usize)
+        .ok_or("source SIMD call lost its operands")?;
+    if inputs.len() != selected.inputs().len()
+        || inputs.iter().zip(selected.inputs()).any(|(id, &ty)| {
+            body.values
+                .get(id.0 as usize)
+                .is_none_or(|value| value.ty != ty)
+        })
+    {
+        return Err("source SIMD call changed its actual argument types".into());
+    }
+    Ok(inputs)
 }
 
 fn is_immediate(kind: Rvalue) -> bool {

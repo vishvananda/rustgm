@@ -374,6 +374,76 @@ static void funnel_lanes(void) {
     words(rg_const_funnel_shifted());
 }
 
+extern void rg_round_lanes(Floats (*)[5], Floats);
+extern void rg_float_math_lanes(Floats (*)[8], Floats, Floats);
+extern Floats rg_fused_lanes(Floats, Floats, Floats);
+extern Floats rg_const_round_lanes(void);
+
+static void floating_math_lanes(void) {
+    Floats rounded[5];
+    rg_round_lanes(&rounded, (Floats){2.5f, -2.5f, 0.5f, -0.5f});
+    for (size_t i = 0; i < sizeof(rounded) / sizeof(rounded[0]); ++i) {
+        floats(rounded[i]);
+    }
+    Floats math[8];
+    rg_float_math_lanes(&math, (Floats){0.0f, -0.0f, 0.0f, -0.0f}, (Floats){1, 2, 4, 16});
+    for (size_t i = 0; i < sizeof(math) / sizeof(math[0]); ++i) {
+        floats(math[i]);
+    }
+    float_bits(rg_fused_lanes((Floats){0x1.000002p0f, 1.0f, 2.0f, 3.0f},
+                              (Floats){0x1.fffffcp-1f, 2.0f, 3.0f, 4.0f},
+                              (Floats){-1.0f, 1.0f, 1.0f, 1.0f}));
+    floats(rg_const_round_lanes());
+}
+
+extern Floats rg_minimum_number(Floats, Floats);
+extern Floats rg_maximum_number(Floats, Floats);
+extern Words rg_carryless_words(Words, Words);
+extern Doubles rg_const_numeric_extrema(void);
+
+static void numeric_extrema_lanes(void) {
+    Floats left = {0.0f, -7.0f, 2.0f, -0.0f};
+    Floats right = {5.0f, 0.0f, -3.0f, 0.0f};
+    const uint32_t signaling = UINT32_C(0x7f800123);
+    const uint32_t quiet = UINT32_C(0x7fc00123);
+    memcpy((char *)&left, &signaling, sizeof(signaling));
+    memcpy((char *)&right + sizeof(float), &quiet, sizeof(quiet));
+    Floats minimum = rg_minimum_number(left, right);
+    Floats maximum = rg_maximum_number(left, right);
+    if (minimum[3] == 0.0f) {
+        minimum[3] = 0.0f;
+    }
+    if (maximum[3] == 0.0f) {
+        maximum[3] = 0.0f;
+    }
+    floats(minimum);
+    floats(maximum);
+    Floats both_nan = rg_minimum_number(left, left);
+    printf("%d\n", __builtin_isnan(both_nan[0]));
+    double_bits(rg_const_numeric_extrema());
+    words(rg_carryless_words((Words){-1, 0, 3, 8}, (Words){3, -1, 7, INT32_MIN}));
+}
+
+extern Words rg_offset_addresses(const int32_t *);
+extern Words rg_const_offset_addresses(void);
+
+static void address_lanes(void) {
+    const int32_t values[] = {13, 23, 29, 31};
+    words(rg_offset_addresses(&values[1]));
+    words(rg_const_offset_addresses());
+}
+
+extern Words rg_contiguous_memory(int32_t *);
+extern Words rg_const_contiguous_memory(void);
+
+static void contiguous_memory_lanes(void) {
+    _Alignas(16) int32_t values[] = {11, 13, 19, 23};
+    words(rg_contiguous_memory(values));
+    printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 "\n",
+           values[0], values[1], values[2], values[3]);
+    words(rg_const_contiguous_memory());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -406,6 +476,10 @@ void rg_observe_arithmetic(void) {
     divided_lanes();
     counted_lanes();
     funnel_lanes();
+    floating_math_lanes();
+    numeric_extrema_lanes();
+    address_lanes();
+    contiguous_memory_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

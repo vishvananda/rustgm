@@ -3,9 +3,10 @@ use super::{Lower, Selected, ir};
 use crate::{
     lowir::{
         builder::Builder,
-        program::{Function, Literal, Operand, SymbolId, Terminator, Value},
+        program::{Function, Literal, Operand, SignatureId, SymbolId, Terminator, Value},
         vocabulary::{Binary, Predicate, Type},
     },
+    sema::compiler_items::FloatLaneMath,
     types::{
         GenericArgs, Kind, Primitive, Store, TypeId, callable::Convention, instance::Instance,
     },
@@ -17,6 +18,52 @@ struct LibmSpec {
     scalar: Type,
     primitive: Primitive,
     arity: usize,
+}
+
+pub(super) enum SimdFloatCall {
+    Libm(LibmCall),
+    NumberExtremum { minimum: bool },
+}
+
+impl SimdFloatCall {
+    pub(super) fn emit(
+        &self,
+        lower: &mut Lower<'_, '_, '_>,
+        operands: &[Value],
+    ) -> Result<Value, &'static str> {
+        match self {
+            Self::Libm(call) => call.emit(&mut lower.builder, operands),
+            Self::NumberExtremum { minimum } => {
+                let [left, right] = *operands else {
+                    return Err("floating SIMD extremum requires two lanes");
+                };
+                lower.ieee_minmax_value(left, right, *minimum, true)
+            }
+        }
+    }
+}
+
+pub(super) struct LibmCall {
+    signature: SignatureId,
+    symbol: SymbolId,
+    scalar: Type,
+}
+
+impl LibmCall {
+    pub(super) fn emit(
+        &self,
+        builder: &mut Builder,
+        inputs: &[Value],
+    ) -> Result<Value, &'static str> {
+        builder
+            .call(
+                self.signature,
+                self.scalar,
+                Operand::Symbol(self.symbol),
+                inputs,
+            )?
+            .ok_or("source floating math call produced no value")
+    }
 }
 
 fn libm_spec(name: &str) -> Option<LibmSpec> {
@@ -122,20 +169,59 @@ impl Lower<'_, '_, '_> {
             }
             operands.push(value);
         }
+        let call = self.declare_libm(spec)?;
+        call.emit(&mut self.builder, &operands)
+            .map(Selected::Runtime)
+    }
+
+    pub(super) fn simd_float_math(
+        &mut self,
+        operation: FloatLaneMath,
+        scalar: Type,
+    ) -> Result<SimdFloatCall, &'static str> {
+        let [single, double] = match operation {
+            FloatLaneMath::Ceil => ["ceilf32", "ceilf64"],
+            FloatLaneMath::Floor => ["floorf32", "floorf64"],
+            FloatLaneMath::Round => ["roundf32", "roundf64"],
+            FloatLaneMath::RoundTiesEven => ["round_ties_even_f32", "round_ties_even_f64"],
+            FloatLaneMath::Trunc => ["truncf32", "truncf64"],
+            FloatLaneMath::Sqrt => ["sqrtf32", "sqrtf64"],
+            FloatLaneMath::Sin => ["sinf32", "sinf64"],
+            FloatLaneMath::Cos => ["cosf32", "cosf64"],
+            FloatLaneMath::Exp => ["expf32", "expf64"],
+            FloatLaneMath::Exp2 => ["exp2f32", "exp2f64"],
+            FloatLaneMath::Ln => ["logf32", "logf64"],
+            FloatLaneMath::Log2 => ["log2f32", "log2f64"],
+            FloatLaneMath::Log10 => ["log10f32", "log10f64"],
+            FloatLaneMath::Fma => ["fmaf32", "fmaf64"],
+            FloatLaneMath::NumberExtremum { minimum } => {
+                return Ok(SimdFloatCall::NumberExtremum { minimum });
+            }
+        };
+        let name = match scalar {
+            Type::F32 => single,
+            Type::F64 => double,
+            _ => return Err("SIMD libm call requires an f32 or f64 lane"),
+        };
+        let spec = libm_spec(name).ok_or("SIMD floating operation lost its scalar libm mapping")?;
+        self.declare_libm(spec).map(SimdFloatCall::Libm)
+    }
+
+    fn declare_libm(&mut self, spec: LibmSpec) -> Result<LibmCall, &'static str> {
         let parameter_types = [spec.scalar; 3];
-        let native =
+        let signature =
             self.context
                 .output
                 .signature(&parameter_types[..spec.arity], spec.scalar, false)?;
         let symbol = self
             .context
             .output
-            .declare(spec.symbol.into(), native, false)?;
-        let value = self
-            .builder
-            .call(native, spec.scalar, Operand::Symbol(symbol), &operands)?
-            .ok_or("source floating math call produced no value")?;
-        Ok(Selected::Runtime(value))
+            .declare(spec.symbol.into(), signature, false)?;
+        Ok(LibmCall {
+            signature,
+            symbol,
+            scalar: spec.scalar,
+        })
     }
 
     fn source_powi(
@@ -257,7 +343,7 @@ impl Lower<'_, '_, '_> {
         if left.ty != scalar || right.ty != scalar {
             return Err("source floating minmax operands differ from their native representation");
         }
-        self.ieee_minmax_value(left, right, name.starts_with("minimum"))
+        self.ieee_minmax_value(left, right, name.starts_with("minimum"), false)
             .map(Selected::Runtime)
     }
 
@@ -266,6 +352,7 @@ impl Lower<'_, '_, '_> {
         left: Value,
         right: Value,
         minimum: bool,
+        ignore_single_nan: bool,
     ) -> Result<Value, &'static str> {
         let slot = Operand::Slot(self.builder.slot(left.ty)?);
         let left_nan = self.builder.compare(Predicate::Ne, left, left)?;
@@ -279,13 +366,21 @@ impl Lower<'_, '_, '_> {
         let join = self.builder.block()?;
         self.builder.terminate(Terminator::Branch {
             condition: left_nan.operand,
-            yes: take_left,
+            yes: if ignore_single_nan {
+                take_right
+            } else {
+                take_left
+            },
             no: check_right_nan,
         })?;
         self.builder.enter(check_right_nan)?;
         self.builder.terminate(Terminator::Branch {
             condition: right_nan.operand,
-            yes: take_right,
+            yes: if ignore_single_nan {
+                take_left
+            } else {
+                take_right
+            },
             no: check_equal,
         })?;
         self.builder.enter(check_equal)?;

@@ -1,6 +1,6 @@
 #![feature(intrinsics,auto_traits,asm_native_fixture)]
 #![cfg_attr(rustc_oracle, no_main)]
-#![feature(repr_simd,simd_ffi)]
+#![feature(repr_simd,simd_ffi,min_adt_const_params)]
 #![feature(no_core,lang_items,rustc_attrs,fundamental,staged_api,const_trait_impl,const_destruct,decl_macro)]
 #![unstable(feature="asm_native_fixture",issue="none")]
 #![no_core]
@@ -60,6 +60,7 @@ pub trait Copy: Clone {}
 #[lang="destruct"]#[rustc_deny_explicit_impl]#[rustc_dyn_incompatible_trait]
 pub const trait Destruct:PointeeSized{}
 impl<T> Clone for *mut T{fn clone(&self)->Self{*self}}impl<T> Copy for *mut T{}
+impl<T> Clone for *const T{fn clone(&self)->Self{*self}}impl<T> Copy for *const T{}
 impl Clone for f32{fn clone(&self)->Self{*self}}impl Copy for f32{}
 // The source-owned `core::arch::asm` declaration and the builtin `concat!`.
 pub mod arch {
@@ -1028,6 +1029,276 @@ const FUNNEL_SHIFTED: Words = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_funnel_shifted() -> Words { FUNNEL_SHIFTED }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ceil<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_floor<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_round<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_round_ties_even<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_trunc<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fsqrt<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fsin<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fcos<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fexp<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fexp2<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog2<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog10<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_fma<T>(left: T, right: T, addend: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_relaxed_fma<T>(left: T, right: T, addend: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_round_lanes(out: *mut [__m128; 5], value: __m128) {
+    unsafe {
+        *out = [
+            simd_ceil(value),
+            simd_floor(value),
+            simd_round(value),
+            simd_round_ties_even(value),
+            simd_trunc(value),
+        ];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_math_lanes(out: *mut [__m128; 8], zero: __m128, powers: __m128) {
+    unsafe {
+        *out = [
+            simd_fsqrt(__m128([4.0, 9.0, 16.0, 25.0])),
+            simd_fsin(zero),
+            simd_fcos(zero),
+            simd_fexp(zero),
+            simd_fexp2(__m128([0.0, 1.0, 2.0, 4.0])),
+            simd_flog(__m128([1.0, 1.0, 1.0, 1.0])),
+            simd_flog2(powers),
+            simd_flog10(__m128([1.0, 10.0, 100.0, 1000.0])),
+        ];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fused_lanes(left: __m128, right: __m128, addend: __m128) -> __m128 {
+    unsafe { simd_fma(left, right, addend) }
+}
+
+const CONST_EVEN: __m128 = unsafe {
+    let halves = simd_cast::<Words, __m128>(Words([2, 2, 0, 0]));
+    simd_round_ties_even(simd_fma(halves, __m128([1.0, 1.0, 1.0, 1.0]), __m128([0.5, 1.5, 0.5, 1.5])))
+};
+
+const CONST_MUL_ADD: __m128 = unsafe {
+    simd_relaxed_fma(__m128([1.0, 2.0, 3.0, 4.0]), __m128([2.0, 2.0, 2.0, 2.0]), CONST_EVEN)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_round_lanes() -> __m128 { CONST_MUL_ADD }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_minimum_number_nsz<T>(left: T, right: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_maximum_number_nsz<T>(left: T, right: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_carryless_mul<T>(left: T, right: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_minimum_number(left: __m128, right: __m128) -> __m128 {
+    unsafe { simd_minimum_number_nsz(left, right) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_maximum_number(left: __m128, right: __m128) -> __m128 {
+    unsafe { simd_maximum_number_nsz(left, right) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_carryless_words(left: Words, right: Words) -> Words {
+    unsafe { simd_carryless_mul(left, right) }
+}
+
+const NUMERIC_EXTREMA: Doubles = unsafe {
+    let s_nan = transmute::<u64, f64>(0x7ff0_0000_0000_0001);
+    let q_nan = transmute::<u64, f64>(0x7ff8_0000_0000_0001);
+    let minus_three = transmute::<u64, f64>(0xc008_0000_0000_0000);
+    let high = simd_maximum_number_nsz(Doubles([s_nan, minus_three]), Doubles([2.0, q_nan]));
+    simd_minimum_number_nsz(high, Doubles([3.0, 1.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_numeric_extrema() -> Doubles { NUMERIC_EXTREMA }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_arith_offset<T, U>(pointers: T, displacements: U) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cast_ptr<T, U>(pointers: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_expose_provenance<T, U>(pointers: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_with_exposed_provenance<T, U>(addresses: T) -> U;
+
+#[repr(simd)]
+struct BytePointers([*const u8; 4]);
+
+#[repr(simd)]
+struct UnsignedOffsets([usize; 4]);
+
+#[repr(simd)]
+struct SignedOffsets([isize; 4]);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_offset_addresses(base: *const i32) -> Words {
+    unsafe {
+        let moved = simd_arith_offset(
+            GatherPointers([base, base, base, base]),
+            SignedOffsets([2, 0xffff_ffff_ffff_ffff_u64 as isize, 0, 1]),
+        );
+        let exposed: UnsignedOffsets = simd_expose_provenance(moved);
+        let recovered: GatherPointers = simd_with_exposed_provenance(exposed);
+        let bytes: BytePointers = simd_cast_ptr(recovered);
+        let words: GatherPointers = simd_cast_ptr(bytes);
+        simd_gather(Words([0, 0, 0, 0]), words, Words([SET, SET, SET, SET]))
+    }
+}
+
+const CONST_OFFSET_ADDRESSES: Words = unsafe {
+    let data = [17i32, 19, 23, 29];
+    let base = (&raw const data) as *const i32;
+    let moved = simd_arith_offset(
+        GatherPointers([base, base, base, base]),
+        UnsignedOffsets([3, 1, 0, 2]),
+    );
+    let bytes: BytePointers = simd_cast_ptr(moved);
+    let words: GatherPointers = simd_cast_ptr(bytes);
+    let null: GatherPointers = simd_with_exposed_provenance(UnsignedOffsets([0, 0, 0, 0]));
+    let fallback = simd_gather(Words([41, 43, 47, 53]), null, Words([0, 0, 0, 0]));
+    simd_gather(fallback, words, Words([SET, SET, SET, SET]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_offset_addresses() -> Words { CONST_OFFSET_ADDRESSES }
+
+#[lang = "structural_peq"]
+pub trait Structural {}
+#[rustc_diagnostic_item = "Eq"]
+pub trait Equal {}
+#[lang = "const_param_ty"]
+pub trait ConstParameter: Structural + Equal {}
+
+pub enum SimdAlign {
+    Unaligned,
+    Element,
+    Vector,
+}
+
+impl Structural for SimdAlign {}
+impl Equal for SimdAlign {}
+impl ConstParameter for SimdAlign {}
+impl Structural for usize {}
+impl Equal for usize {}
+impl ConstParameter for usize {}
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_masked_load<V, U, T, const ALIGN: SimdAlign>(mask: V, ptr: U, val: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_masked_store<V, U, T, const ALIGN: SimdAlign>(mask: V, ptr: U, val: T);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_contiguous_memory(base: *mut i32) -> Words {
+    unsafe {
+        let result = simd_masked_load::<Words, *const i32, Words, {SimdAlign::Vector}>(
+            Words([SET, 0, SET, 0]),
+            base as *const i32,
+            Words([8, 17, 31, 51]),
+        );
+        simd_masked_store::<Words, *mut i32, Words, {SimdAlign::Element}>(
+            Words([0, SET, 0, SET]),
+            base,
+            Words([17, 5, 23, 31]),
+        );
+        result
+    }
+}
+
+#[repr(C, packed)]
+struct PackedWords(u8, [i32; 4]);
+
+const CONST_CONTIGUOUS: Words = unsafe {
+    let mut packed = PackedWords(0, [3, 5, 7, 11]);
+    let base = (&raw mut packed.1) as *mut i32;
+    let result = simd_masked_load::<Words, *const i32, Words, {SimdAlign::Unaligned}>(
+        Words([0, SET, SET, 0]),
+        base as *const i32,
+        Words([23, 29, 31, 37]),
+    );
+    simd_masked_store::<Words, *mut i32, Words, {SimdAlign::Unaligned}>(
+        Words([SET, 0, 0, SET]),
+        base,
+        Words([19, 41, 43, 53]),
+    );
+    simd_masked_load::<Words, *const i32, Words, {SimdAlign::Unaligned}>(
+        Words([SET, 0, 0, SET]), base as *const i32, result,
+    )
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_contiguous_memory() -> Words { CONST_CONTIGUOUS }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
