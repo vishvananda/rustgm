@@ -7,7 +7,7 @@
     "precise-client.rs",
     "observe.c"
   ],
-  "stdout": "57\n",
+  "stdout": "57 57\n",
   "originals": [
     {
       "path": "pa31/tests/spec/source-const-cleanup/impro3.rs",
@@ -21,7 +21,7 @@
     {
       "client": "precise-client.rs",
       "observer": "observe.c",
-      "stdout": "57\n",
+      "stdout": "57 57\n",
       "required_instructions": []
     }
   ]

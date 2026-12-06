@@ -22,14 +22,14 @@ pub(in crate::sema) use closed_inputs::{closed_clause, open_closed_clause};
 pub(crate) enum ResultProfile {
     Primitive(Primitive),
     Unit,
-    Adt(TypeId),
+    Aggregate(TypeId),
 }
 impl ResultProfile {
     pub(crate) const fn ty(self) -> TypeId {
         match self {
             Self::Primitive(primitive) => TypeId::primitive(primitive),
             Self::Unit => TypeId::UNIT,
-            Self::Adt(ty) => ty,
+            Self::Aggregate(ty) => ty,
         }
     }
 }
@@ -161,16 +161,16 @@ pub(crate) fn profile(
     let result = match facts.types.kind(result) {
         Some(Kind::Primitive(primitive)) => ResultProfile::Primitive(primitive),
         _ if result == TypeId::UNIT => ResultProfile::Unit,
-        Some(Kind::Adt(..) | Kind::Opaque(..))
+        Some(Kind::Adt(..) | Kind::Opaque(..) | Kind::Tuple(_))
             if facts.types.needs_region_context(result) == Some(false)
                 && facts.types.contains_parameters(result) == Some(false)
                 && facts.types.contains_projections(result) == Some(false) =>
         {
-            ResultProfile::Adt(result)
+            ResultProfile::Aggregate(result)
         }
         _ => {
             return Err(
-                "source const payment currently requires a primitive, unit, or closed nominal result",
+                "source const payment currently requires a primitive, unit, or closed aggregate result",
             );
         }
     };
