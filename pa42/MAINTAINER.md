@@ -18,6 +18,12 @@ and checks native SSE addition and shuffle, AVX2 addition and shifts, and all
 16 masked AVX2 gather forms. The gather cases check signed offsets, inactive
 lanes, floating-point payload bits, and upper-lane clearing in the two-index
 forms.
+
+The [hosted packed shifts fixture](tests/hosted-packed-shifts.json) runs
+16 SSE2 and AVX2 uniform shifts from original stdarch. It checks left,
+logical right, and arithmetic right shifts, including counts at the lane
+width and counts with bit 32 set. The upper half of the count register
+does not affect the result.
 Run it on an AVX2 host with `scripts/check_hosted_fixture.py --app BIN
 --manifest pa42/tests/hosted-stdarch.json`.
 

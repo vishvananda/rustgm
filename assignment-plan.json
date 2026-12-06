@@ -810,7 +810,8 @@
       "requirements": [],
       "manifest": "pa42/tests/units/target-closure.json",
       "implementation_evidence": [
-        "pa42/tests/hosted-stdarch.json"
+        "pa42/tests/hosted-stdarch.json",
+        "pa42/tests/hosted-packed-shifts.json"
       ],
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },

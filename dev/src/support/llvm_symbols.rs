@@ -13,7 +13,51 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
+    PackedShift(PackedShift),
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shift {
+    Left,
+    LogicalRight,
+    ArithmeticRight,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackedShift {
+    pub operation: Shift,
+    pub lane_bits: u16,
+    pub wide: bool,
+}
+
+impl PackedShift {
+    fn named(name: &str) -> Option<Self> {
+        let (extension, instruction) = name.strip_prefix("x86.")?.split_once('.')?;
+        let wide = match extension {
+            "sse2" => false,
+            "avx2" => true,
+            _ => return None,
+        };
+        let (operation, lane) = instruction.split_once('.')?;
+        let operation = match operation {
+            "psll" => Shift::Left,
+            "psrl" => Shift::LogicalRight,
+            "psra" => Shift::ArithmeticRight,
+            _ => return None,
+        };
+        let lane_bits = match lane {
+            "w" => 16,
+            "d" => 32,
+            "q" if operation != Shift::ArithmeticRight => 64,
+            _ => return None,
+        };
+        Some(Self {
+            operation,
+            lane_bits,
+            wide,
+        })
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GatherLane {
@@ -82,6 +126,12 @@ impl Intrinsic {
         {
             return Some(Self {
                 operation: Operation::Avx2Gather(gather),
+                bits: 0,
+            });
+        }
+        if let Some(shift) = PackedShift::named(name) {
+            return Some(Self {
+                operation: Operation::PackedShift(shift),
                 bits: 0,
             });
         }

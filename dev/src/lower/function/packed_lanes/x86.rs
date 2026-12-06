@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod shifts;
 use super::{LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
@@ -45,20 +46,50 @@ impl Lower<'_, '_, '_> {
         let (Linkage::Import, Naming::Exact(name)) = (function.linkage, function.naming) else {
             return Ok(None);
         };
-        let Some(Operation::Avx2Gather(gather)) = registry
-            .names()
-            .llvm(name)
-            .map(|intrinsic| intrinsic.operation)
-        else {
+        let Some(intrinsic) = registry.names().llvm(name) else {
             return Ok(None);
         };
+        if !matches!(
+            intrinsic.operation,
+            Operation::Avx2Gather(_) | Operation::PackedShift(_)
+        ) {
+            return Ok(None);
+        }
+        if function.signature != signature || declared_result != result {
+            return Err("LLVM x86 call differs from its actual declaration signature");
+        }
+        let parameters = types
+            .list(parameters)
+            .ok_or("LLVM x86 call has invalid parameter types")?;
+        let inputs = self
+            .body
+            .arguments
+            .get(arguments.start as usize..arguments.end as usize)
+            .ok_or("LLVM x86 call has invalid evaluated inputs")?;
+        match intrinsic.operation {
+            Operation::Avx2Gather(gather) => self
+                .avx2_gather_call(gather, parameters, inputs, result)
+                .map(Some),
+            Operation::PackedShift(shift) => self
+                .packed_shift_call(shift, parameters, inputs, result)
+                .map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    fn avx2_gather_call(
+        &mut self,
+        gather: Gather,
+        parameters: &[TypeId],
+        inputs: &[ir::ValueId],
+        result: TypeId,
+    ) -> Result<Selected, &'static str> {
+        let types = self.context.types;
         let i8_type = TypeId::primitive(Primitive::I8);
-        let Some(&[source, base, offsets, mask, scale]) = types.list(parameters) else {
+        let &[source, base, offsets, mask, scale] = parameters else {
             return Err("LLVM AVX2 gather needs its five checked inputs");
         };
-        if function.signature != signature
-            || declared_result != result
-            || [source, mask] != [result; 2]
+        if [source, mask] != [result; 2]
             || scale != i8_type
             || types.kind(base)
                 != Some(Kind::Pointer {
@@ -82,15 +113,9 @@ impl Lower<'_, '_, '_> {
         {
             return Err("LLVM AVX2 gather differs from its actual vector signature");
         }
-        let Some(&inputs) = self
-            .body
-            .arguments
-            .get(arguments.start as usize..arguments.end as usize)
-            .and_then(|arguments| <&[ir::ValueId; 5]>::try_from(arguments).ok())
-        else {
-            return Err("LLVM AVX2 gather omitted an evaluated input");
-        };
-        self.avx2_gather(inputs, result, gather).map(Some)
+        let inputs = <[ir::ValueId; 5]>::try_from(inputs)
+            .map_err(|_| "LLVM AVX2 gather omitted an evaluated input")?;
+        self.avx2_gather(inputs, result, gather)
     }
 
     fn avx2_gather(
