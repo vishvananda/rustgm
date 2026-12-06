@@ -200,8 +200,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   for nonzero shifts.
   Integer division and remainder preserve signed and unsigned lane semantics.
   Floating remainder reuses the scalar implementation, including signed zero.
-  Large binary arithmetic and comparisons use counted native lane loops. The
-  C observer checks wrapping addition across all 256 lanes.
+  Large arithmetic, comparisons, bitwise operations and splats use counted
+  native lane loops. The C observer checks wrapping addition and negation
+  followed by XOR with a splatted value across all 256 lanes.
   SIMD bit counts and permutations run per lane in native code and CTFE.
   Rounding, fused multiply-add, roots and transcendental functions use the
   scalar libm boundary in native code. Constant rounding and fused
