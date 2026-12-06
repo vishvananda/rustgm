@@ -17,7 +17,6 @@ pub(crate) struct Initial<'body, 'slot> {
     order: Option<Order>,
     parameters: Option<Arc<crate::types::parameters::environment::Environment>>,
     slot: Option<&'slot mut Option<structure::Proved>>,
-    future: Option<&'body crate::body::coroutines::Permit>,
 }
 impl<'body> Initial<'body, '_> {
     pub(crate) fn body(&self) -> &'body Body {
@@ -244,7 +243,6 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
         order,
         slot,
         parameters,
-        future,
     })
 }
 pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(
@@ -280,7 +278,7 @@ pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(
     let plan = if defining {
         destruction::select_reusing_defining(catalog, init, &mut reused.transitions)
     } else {
-        destruction::select_reusing(catalog, init, &mut reused.transitions, initial.future)
+        destruction::select_reusing(catalog, init, &mut reused.transitions)
     }
     .map_err(|e| Error {
         moved: None,

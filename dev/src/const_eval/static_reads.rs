@@ -22,7 +22,6 @@ impl EvaluationContext {
             | Owner::Closure { .. }
             | Owner::ClosureAdapter { .. }
             | Owner::AsyncBody { .. }
-            | Owner::GeneratorBody { .. }
             | Owner::AsyncApplication { .. }
             | Owner::FutureEntry { .. } => parent,
         }

@@ -915,14 +915,8 @@ impl<'a, S: Sources> Engine<'a, S> {
                 },
             )?
         };
-        if let Kind::Attributed { value, .. } = kind {
+        if matches!(kind, Kind::Attributed { .. }) {
             self.expand_attribute_values(visit, tail)?;
-            self.paths.note_coroutine_candidate(
-                &mut self.loader.package,
-                (file, visit.module),
-                visit.node,
-                value,
-            );
         }
         let mut item_scope = None;
         if let Kind::Item(index) = kind {

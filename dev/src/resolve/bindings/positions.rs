@@ -174,7 +174,6 @@ pub(super) fn child<L>(
         | Kind::Field { .. }
         | Kind::FieldInit { .. }
         | Kind::Return(_)
-        | Kind::Yield(_)
         | Kind::Break { .. } => Position::Expression,
         Kind::Receiver { .. }
         | Kind::OffsetOf { .. }

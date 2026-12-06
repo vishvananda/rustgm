@@ -1,5 +1,4 @@
 //! Try inference retains ordinary calls and the nearest lexical residual target.
-mod awaiting;
 use super::{Checker, Error, Frame, FrameKind, NodeId, TermId, Work};
 use crate::{sema::compiler_items::try_protocol, types::infer::Solved};
 
@@ -55,14 +54,6 @@ pub(super) enum OpenKind {
         some: crate::sema::members::VariantId,
         none: crate::sema::members::VariantId,
     },
-    Await {
-        operand: NodeId,
-        into_future: OpenCall,
-        poll: OpenCall,
-        future: TermId,
-        output: TermId,
-        variants: [crate::sema::members::VariantId; 2],
-    },
 }
 #[derive(Clone, Copy)]
 pub(super) struct OpenPlan {
@@ -112,7 +103,7 @@ impl OpenKind {
     pub(super) fn call_count(self) -> Result<usize, &'static str> {
         match self {
             Self::Block { .. } => Ok(1),
-            Self::Branch { .. } | Self::Iteration { .. } | Self::Await { .. } => Ok(2),
+            Self::Branch { .. } | Self::Iteration { .. } => Ok(2),
             Self::ReceiverDiscovery(_) => Err("method receiver discovery is unfinished"),
             Self::Receiver { access, .. } => access
                 .steps
@@ -206,21 +197,6 @@ impl OpenKind {
                     none,
                 },
             },
-            Self::Await {
-                operand,
-                into_future,
-                poll,
-                future,
-                output,
-                variants,
-            } => Kind::Await {
-                operand,
-                into_future: into_future.solved(solved)?,
-                poll: poll.solved(solved)?,
-                future: ty(future)?,
-                output: ty(output)?,
-                variants,
-            },
         })
     }
 }
@@ -236,16 +212,11 @@ impl Checker<'_> {
                 | OpenKind::Branch { branch: call, .. }
                 | OpenKind::Iteration {
                     into_iter: call, ..
-                }
-                | OpenKind::Await {
-                    into_future: call, ..
                 },
                 0,
             )
             | (
-                OpenKind::Branch { residual: call, .. }
-                | OpenKind::Iteration { next: call, .. }
-                | OpenKind::Await { poll: call, .. },
+                OpenKind::Branch { residual: call, .. } | OpenKind::Iteration { next: call, .. },
                 1,
             ) => Ok(call),
             (kind, index)

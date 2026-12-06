@@ -193,9 +193,10 @@ An independent observer reads the exact payloads, including a half-precision
 NaN and the sign bit of zero.
 
 `clobber-class-control.json` checks explicit x87, MMX and tile outputs with
-discarded values. Those forms type-check and reach the pinned backend's
-register-constraint boundary. A generic clobber-only class and conflicting
-aliases are Rust validity errors.
+discarded values. They serialize as clobbers and compile through the pinned
+backend. The mixed control keeps a named ordinary output after three explicit
+clobbers. A generic clobber-only class and conflicting aliases are Rust
+validity errors.
 
 ## Local assembly labels
 

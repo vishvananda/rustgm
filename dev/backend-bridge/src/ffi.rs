@@ -51,7 +51,7 @@ struct Assembly {
     registers: *const AsmRegister,
     immediates: *const c_void,
     pieces: *const AsmPiece,
-    clobbers: *const c_void,
+    clobbers: *const AsmRegister,
     text_size: u32,
     operand_count: u32,
     alternative_count: u32,
@@ -151,6 +151,7 @@ pub struct Template<'a> {
     pub groups: &'a [AsmGroup],
     pub registers: &'a [AsmRegister],
     pub pieces: &'a [AsmPiece],
+    pub clobbers: &'a [AsmRegister],
 }
 
 fn count(length: usize) -> Result<u32, Rejected> {
@@ -424,7 +425,7 @@ impl Module {
             registers: template.registers.as_ptr(),
             immediates: ptr::null(),
             pieces: template.pieces.as_ptr(),
-            clobbers: ptr::null(),
+            clobbers: template.clobbers.as_ptr(),
             text_size: count(template.text.len())?,
             operand_count: count(template.operands.len())?,
             alternative_count: count(template.alternatives.len())?,
@@ -432,7 +433,7 @@ impl Module {
             register_count: count(template.registers.len())?,
             immediate_count: 0,
             piece_count: count(template.pieces.len())?,
-            clobber_count: 0,
+            clobber_count: count(template.clobbers.len())?,
         };
         // SAFETY: `record` is a live record whose every array pointer names a
         // live slice of `template` with exactly the count stated beside it;

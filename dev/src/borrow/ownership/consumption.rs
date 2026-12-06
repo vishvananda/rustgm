@@ -213,8 +213,6 @@ fn operands<'a>(
             Ok((values, Disposition::Transfer))
         }
         Rvalue::Constrain(id)
-        | Rvalue::Await { future: id, .. }
-        | Rvalue::Yield { value: id }
         | Rvalue::Unsize { value: id, .. }
         | Rvalue::Union { value: id, .. } => Ok(one(id)),
         Rvalue::Repeat {
