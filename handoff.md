@@ -163,10 +163,11 @@ polls. A two-await case starts the second child in the poll that completes the
 first and returns a scalar local saved across both suspensions. The observer
 also drops a cleanup-free future after its first pending poll. Generated polls
 select separate source panic hooks for completed and poisoned states. The
-native observer repolls a completed future and checks the abort path.
-Suspension in branched bodies, generated unwind successors, async blocks, generated
-coroutines and executable future artifact transport remain open. PA44 owns
-pinning, cancellation with live destructors and `AsyncDrop`.
+native observer repolls a completed future and checks the abort path. It also
+checks both arms of a branch that selects the child before an await in the final
+block. Await sites in different CFG blocks, generated unwind successors, async
+blocks, generated coroutines and executable future artifact transport remain
+open. PA44 owns pinning, cancellation with live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

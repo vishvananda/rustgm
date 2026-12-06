@@ -1,7 +1,7 @@
-//! Authored spans occupy one block and keep their original evaluation and scope order.
+//! Authored spans keep their original evaluation and scope order.
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
-    ir::{Action, BlockId, LocalId, Place, Rvalue, ValueId},
+    ir::{Action, Block, BlockId, LocalId, Place, Rvalue, Terminator, ValueId},
     storage::{End, Location},
 };
 use std::ops::Range;
@@ -15,11 +15,8 @@ pub(super) fn sites(
     points
         .iter()
         .map(|point| {
-            let suspension = inventory.next(point.result, point.statement)?;
-            if suspension.captures != captures
-                || point.block != BlockId(0)
-                || point.future != suspension.converted
-            {
+            let suspension = inventory.next(point.block, point.result, point.statement)?;
+            if suspension.captures != captures || point.future != suspension.converted {
                 return Err("suspending poll lost its ordered checked await sites");
             }
             Ok(suspension)
@@ -39,11 +36,19 @@ impl<'a> Inventory<'a> {
         }
     }
 
-    pub(super) fn next(&mut self, awaited: ValueId, at: u32) -> Result<Suspension, &'static str> {
+    pub(super) fn next(
+        &mut self,
+        block: BlockId,
+        awaited: ValueId,
+        at: u32,
+    ) -> Result<Suspension, &'static str> {
         let site = if let Some(previous) = self.previous {
+            if block != previous.source_block {
+                return Err("suspending poll requires awaits in the same authored block");
+            }
             self.after(previous, awaited, at)?
         } else {
-            Suspension::checked(self.body, awaited)?
+            Suspension::checked(self.body, block, awaited)?
         };
         if site.source_end + 1 != at {
             return Err("suspending poll lost its checked await coordinate");
@@ -86,6 +91,7 @@ impl<'a> Inventory<'a> {
             return Err("suspending poll lost its actual poll and await statements");
         }
         Ok(Suspension {
+            source_block: previous.source_block,
             source_end: index(method)?,
             captures: previous.captures,
             live_locals: super::super::advance_live(span, previous.live_locals)?,
@@ -100,7 +106,9 @@ impl<'a> Inventory<'a> {
 
 pub(super) struct Original {
     pub(super) statements: Vec<Statement>,
+    pub(super) prefix: Vec<Block>,
     exits: Vec<Exit>,
+    edges: Vec<Exit>,
     end: u32,
 }
 
@@ -113,23 +121,45 @@ impl Original {
             .ok_or("suspending poll lost its actual scope exits")?
             .exits;
         let mut previous = first;
+        let mut valid_edges = true;
         for exit in &*exits {
-            let Location::At {
-                block: BlockId(0),
-                before,
-            } = exit.location
-            else {
-                return Err("suspending poll requires straight-line source scope exits");
-            };
-            if !matches!(exit.end, End::Scopes(_)) || !(previous..=end).contains(&before) {
-                return Err("suspending poll changed the authored scope order");
+            if !matches!(exit.end, End::Scopes(_)) {
+                return Err("suspending poll requires lexical source scope exits");
             }
-            previous = before;
+            match exit.location {
+                Location::At { block, before } => {
+                    if previous > before
+                        || body
+                            .blocks
+                            .get(block.0 as usize)
+                            .is_none_or(|data| !(data.start..=data.end).contains(&before))
+                    {
+                        return Err("suspending poll changed the authored scope order");
+                    }
+                    previous = before;
+                }
+                Location::Edge { block, target } => {
+                    valid_edges &= (block.0 as usize + 1) < body.blocks.len()
+                        && (target.0 as usize) < body.blocks.len();
+                }
+            }
         }
-        body.blocks.clear();
+        if !valid_edges {
+            return Err("suspending poll changed an authored scope edge");
+        }
+        let (exits, mut edges): (Vec<_>, Vec<_>) = std::mem::take(exits)
+            .into_iter()
+            .partition(|exit| matches!(exit.location, Location::At { .. }));
+        edges.sort_by_key(edge_from);
+        let mut prefix = std::mem::take(&mut body.blocks);
+        prefix
+            .pop()
+            .ok_or("suspending poll lost its terminal source block")?;
         Ok(Self {
             statements: std::mem::take(&mut body.statements),
-            exits: std::mem::take(exits),
+            prefix,
+            exits,
+            edges,
             end,
         })
     }
@@ -141,10 +171,11 @@ impl Original {
     pub(super) fn append(
         &self,
         emit: &mut Emit<'_>,
+        original: BlockId,
         range: Range<u32>,
         offset: u32,
     ) -> Result<(), &'static str> {
-        self.relocate(emit, range.clone())?;
+        self.relocate(emit, original, range.clone())?;
         for &source in &self.statements[range.start as usize..range.end as usize] {
             if let Action::Evaluate(id) = source.action {
                 super::super::super::framing::offset_value_locals(
@@ -163,6 +194,7 @@ impl Original {
     pub(super) fn relocate(
         &self,
         emit: &mut Emit<'_>,
+        original: BlockId,
         range: Range<u32>,
     ) -> Result<(), &'static str> {
         let destination = index(emit.body.statements.len())?;
@@ -177,11 +209,18 @@ impl Original {
             |exit| matches!(exit.location, Location::At { before, .. } if before < range.start),
         );
         for exit in &self.exits[index..] {
-            let Location::At { before, .. } = exit.location else {
+            let Location::At {
+                block: source,
+                before,
+            } = exit.location
+            else {
                 return Err("suspending poll lost an authored scope exit");
             };
             if before >= range.end {
                 break;
+            }
+            if source != original {
+                continue;
             }
             exits.push(Exit {
                 location: Location::At {
@@ -193,6 +232,71 @@ impl Original {
         }
         Ok(())
     }
+
+    pub(super) fn relocate_edges(
+        &self,
+        body: &mut Body,
+        original: BlockId,
+        bias: u32,
+    ) -> Result<(), &'static str> {
+        let exits = &mut body
+            .storage
+            .as_mut()
+            .ok_or("suspending poll lost its authored edge exits")?
+            .exits;
+        let first = self
+            .edges
+            .partition_point(|exit| edge_from(exit) < original.0);
+        for exit in self.edges[first..]
+            .iter()
+            .take_while(|exit| edge_from(exit) == original.0)
+        {
+            let Location::Edge { block, target } = exit.location else {
+                return Err("suspending poll lost its source edge");
+            };
+            exits.push(Exit {
+                location: Location::Edge {
+                    block: BlockId(block.0 + bias),
+                    target: BlockId(target.0 + bias),
+                },
+                end: exit.end,
+            });
+        }
+        Ok(())
+    }
+}
+
+fn edge_from(exit: &Exit) -> u32 {
+    if let Location::Edge { block, .. } = exit.location {
+        block.0
+    } else {
+        u32::MAX
+    }
+}
+
+pub(super) fn prefix_terminator(
+    terminator: Terminator,
+    bias: u32,
+    count: u32,
+) -> Result<Terminator, &'static str> {
+    let target = |id: BlockId| {
+        (id.0 <= count)
+            .then_some(BlockId(id.0 + bias))
+            .ok_or("suspending poll changed a source branch target")
+    };
+    Ok(match terminator {
+        Terminator::Jump(block) => Terminator::Jump(target(block)?),
+        Terminator::Branch { condition, yes, no } => Terminator::Branch {
+            condition,
+            yes: target(yes)?,
+            no: target(no)?,
+        },
+        Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
+            real: target(real)?,
+            imaginary: target(imaginary)?,
+        },
+        _ => return Err("suspending poll prefix requires an authored branch or jump"),
+    })
 }
 
 fn shift_local(local: LocalId, offset: u32) -> LocalId {

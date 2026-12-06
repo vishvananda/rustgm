@@ -1,12 +1,13 @@
-//! A single await polls its pinned child from either entry and resumes its authored CFG.
+//! An await polls its pinned child from either entry and resumes its authored CFG.
 mod machine;
 use super::{AwaitPoint, Constructed, Permit, permit::Identity, resumption};
 use crate::{
     body::{
         instantiate::Materialized,
         ir::{
-            Action, BinaryOperands, Block, Body, BorrowKind, LocalId, LocalKind, Owner, Place,
-            ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId, ValueList,
+            Action, BinaryOperands, Block, BlockId, Body, BorrowKind, LocalId, LocalKind, Owner,
+            Place, ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId,
+            ValueList,
         },
         regions::Contract,
     },
@@ -31,6 +32,7 @@ const BOOL: TypeId = TypeId::primitive(Primitive::Bool);
 
 #[derive(Clone, Copy)]
 pub(super) struct Suspension {
+    source_block: BlockId,
     source_end: u32,
     captures: u32,
     live_locals: u32,
@@ -50,9 +52,14 @@ pub(super) struct SiteEvidence {
     child: ProjectionId,
 }
 impl Suspension {
-    fn checked(body: &Body, awaited: ValueId) -> Result<Self, &'static str> {
-        let [block] = body.blocks.as_slice() else {
-            return Err("suspending poll requires a straight-line await");
+    fn checked(body: &Body, source_block: BlockId, awaited: ValueId) -> Result<Self, &'static str> {
+        let final_index = source_block.0 as usize;
+        let Some(block) = body
+            .blocks
+            .last()
+            .filter(|_| final_index + 1 == body.blocks.len())
+        else {
+            return Err("suspending poll requires awaits in the final authored block");
         };
         let Terminator::Return(completion) = block.terminator else {
             return Err("suspending poll requires its actual authored return");
@@ -76,7 +83,7 @@ impl Suspension {
                 .take_while(|local| matches!(local.kind, LocalKind::Parameter(_)))
                 .count(),
         )?;
-        if block.start != 0
+        if body.blocks[0].start != 0
             || block.end as usize != body.statements.len()
             || !body.projections.is_empty()
             || !body.temporaries.is_empty()
@@ -86,12 +93,17 @@ impl Suspension {
             || body.assembly.is_some()
             || body.locals[..captures as usize].iter().enumerate().any(|(index, local)|
                 !matches!(local.kind, LocalKind::Parameter(ordinal) if ordinal as usize == index))
-            || body.locals[captures as usize..].iter().any(|local| local.kind != LocalKind::Binding)
+            || body.locals[captures as usize..].iter().any(|local|
+                !matches!(local.kind, LocalKind::Binding | LocalKind::Merge))
         {
             return Err("suspending poll requires cleanup-free local storage");
         }
         let (source_end, live_locals) = source_prefix(body, captures, *poll, awaited)?;
+        if source_end < block.start {
+            return Err("suspending poll moved the selected call before its source await block");
+        }
         Ok(Self {
+            source_block,
             source_end,
             captures,
             live_locals,

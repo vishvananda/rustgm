@@ -375,7 +375,7 @@ pub struct Statement {
     pub source: BodySite,
     pub action: Action,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terminator {
     Jump(BlockId),
     /// The imaginary successor participates in ownership checking, never execution.

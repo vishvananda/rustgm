@@ -407,6 +407,33 @@ unsafe extern "C" {
     safe fn rg_record_suspend_event(event: u8);
 }
 
+async fn select_child(result: u8, direct: bool) -> u8 {
+    let selected = if direct {
+        StartPoll(result)
+    } else {
+        StartPoll(83)
+    };
+    selected.await
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_branched(result: u8, direct: bool) {
+    let mut future = select_child(result, direct);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+}
+
 fn main() {
     unsafe { rg_observe_ready() }
 }
