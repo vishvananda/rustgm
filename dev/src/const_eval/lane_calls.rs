@@ -15,6 +15,7 @@ use crate::{
     types::{Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
+mod math_lanes;
 mod memory_lanes;
 use mask_values::mask_lane;
 
@@ -99,6 +100,9 @@ impl Machine<'_, '_> {
     ) -> Result<Constant, Failure> {
         let facts = self.evaluator.facts();
         let operation = selected.operation;
+        if let SimdOperation::FloatMath(operation) = operation {
+            return self.const_float_math(frame, selected, inputs, operation);
+        }
         if matches!(
             operation,
             SimdOperation::Extract { .. } | SimdOperation::Insert { .. }

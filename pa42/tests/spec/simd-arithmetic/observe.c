@@ -374,6 +374,28 @@ static void funnel_lanes(void) {
     words(rg_const_funnel_shifted());
 }
 
+extern void rg_round_lanes(Floats (*)[5], Floats);
+extern void rg_float_math_lanes(Floats (*)[8], Floats, Floats);
+extern Floats rg_fused_lanes(Floats, Floats, Floats);
+extern Floats rg_const_round_lanes(void);
+
+static void floating_math_lanes(void) {
+    Floats rounded[5];
+    rg_round_lanes(&rounded, (Floats){2.5f, -2.5f, 0.5f, -0.5f});
+    for (size_t i = 0; i < sizeof(rounded) / sizeof(rounded[0]); ++i) {
+        floats(rounded[i]);
+    }
+    Floats math[8];
+    rg_float_math_lanes(&math, (Floats){0.0f, -0.0f, 0.0f, -0.0f}, (Floats){1, 2, 4, 16});
+    for (size_t i = 0; i < sizeof(math) / sizeof(math[0]); ++i) {
+        floats(math[i]);
+    }
+    float_bits(rg_fused_lanes((Floats){0x1.000002p0f, 1.0f, 2.0f, 3.0f},
+                              (Floats){0x1.fffffcp-1f, 2.0f, 3.0f, 4.0f},
+                              (Floats){-1.0f, 1.0f, 1.0f, 1.0f}));
+    floats(rg_const_round_lanes());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -406,6 +428,7 @@ void rg_observe_arithmetic(void) {
     divided_lanes();
     counted_lanes();
     funnel_lanes();
+    floating_math_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

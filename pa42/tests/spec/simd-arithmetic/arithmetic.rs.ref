@@ -152,12 +152,18 @@ global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg
   zero 4
 }
 global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.27 : obj<16x16> [storage=readonly] = {
+  u32 1082130432
+  u32 1090519040
+  u32 1086324736
+  u32 1092616192
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.28 : obj<16x16> [storage=readonly] = {
   u32 2
   u32 6
   u32 3
   u32 7
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.281() -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.302() -> void {
   block ^b0:
     call void @rg_observe_arithmetic()
     return void
@@ -1207,7 +1213,7 @@ function @rg_select_max(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i159(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i165(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -1230,7 +1236,7 @@ function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i160(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i166(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_const_select() -> obj<16x16> [result_classes=sse_sseup] {
@@ -5133,6 +5139,584 @@ function @rg_const_funnel_shifted() -> obj<16x16> [result_classes=sse_sseup] {
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
 }
+function @rg_round_lanes(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  slot $s7 : obj<16x16>
+  slot $s8 : obj<16x16>
+  slot $s9 : obj<16x16>
+  slot $s10 : obj<16x16>
+  slot $s11 : obj<16x16>
+  slot $s12 : obj<80x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = addr $s1
+    %t2 = addr $s2
+    copyobj 16x16 %t1, %t2
+    %t3 = load f32 $s2
+    %t4 = call f32 @ceilf(%t3)
+    store f32 %t4, $s3
+    %t5 = addr $s2
+    %t6 = index u8 %t5, 4
+    %t7 = load f32 %t6
+    %t8 = call f32 @ceilf(%t7)
+    %t9 = addr $s3
+    %t10 = index u8 %t9, 4
+    store f32 %t8, %t10
+    %t11 = addr $s2
+    %t12 = index u8 %t11, 8
+    %t13 = load f32 %t12
+    %t14 = call f32 @ceilf(%t13)
+    %t15 = addr $s3
+    %t16 = index u8 %t15, 8
+    store f32 %t14, %t16
+    %t17 = addr $s2
+    %t18 = index u8 %t17, 12
+    %t19 = load f32 %t18
+    %t20 = call f32 @ceilf(%t19)
+    %t21 = addr $s3
+    %t22 = index u8 %t21, 12
+    store f32 %t20, %t22
+    %t23 = addr $s1
+    %t24 = addr $s4
+    copyobj 16x16 %t23, %t24
+    %t25 = load f32 $s4
+    %t26 = call f32 @floorf(%t25)
+    store f32 %t26, $s5
+    %t27 = addr $s4
+    %t28 = index u8 %t27, 4
+    %t29 = load f32 %t28
+    %t30 = call f32 @floorf(%t29)
+    %t31 = addr $s5
+    %t32 = index u8 %t31, 4
+    store f32 %t30, %t32
+    %t33 = addr $s4
+    %t34 = index u8 %t33, 8
+    %t35 = load f32 %t34
+    %t36 = call f32 @floorf(%t35)
+    %t37 = addr $s5
+    %t38 = index u8 %t37, 8
+    store f32 %t36, %t38
+    %t39 = addr $s4
+    %t40 = index u8 %t39, 12
+    %t41 = load f32 %t40
+    %t42 = call f32 @floorf(%t41)
+    %t43 = addr $s5
+    %t44 = index u8 %t43, 12
+    store f32 %t42, %t44
+    %t45 = addr $s1
+    %t46 = addr $s6
+    copyobj 16x16 %t45, %t46
+    %t47 = load f32 $s6
+    %t48 = call f32 @roundf(%t47)
+    store f32 %t48, $s7
+    %t49 = addr $s6
+    %t50 = index u8 %t49, 4
+    %t51 = load f32 %t50
+    %t52 = call f32 @roundf(%t51)
+    %t53 = addr $s7
+    %t54 = index u8 %t53, 4
+    store f32 %t52, %t54
+    %t55 = addr $s6
+    %t56 = index u8 %t55, 8
+    %t57 = load f32 %t56
+    %t58 = call f32 @roundf(%t57)
+    %t59 = addr $s7
+    %t60 = index u8 %t59, 8
+    store f32 %t58, %t60
+    %t61 = addr $s6
+    %t62 = index u8 %t61, 12
+    %t63 = load f32 %t62
+    %t64 = call f32 @roundf(%t63)
+    %t65 = addr $s7
+    %t66 = index u8 %t65, 12
+    store f32 %t64, %t66
+    %t67 = addr $s1
+    %t68 = addr $s8
+    copyobj 16x16 %t67, %t68
+    %t69 = load f32 $s8
+    %t70 = call f32 @roundevenf(%t69)
+    store f32 %t70, $s9
+    %t71 = addr $s8
+    %t72 = index u8 %t71, 4
+    %t73 = load f32 %t72
+    %t74 = call f32 @roundevenf(%t73)
+    %t75 = addr $s9
+    %t76 = index u8 %t75, 4
+    store f32 %t74, %t76
+    %t77 = addr $s8
+    %t78 = index u8 %t77, 8
+    %t79 = load f32 %t78
+    %t80 = call f32 @roundevenf(%t79)
+    %t81 = addr $s9
+    %t82 = index u8 %t81, 8
+    store f32 %t80, %t82
+    %t83 = addr $s8
+    %t84 = index u8 %t83, 12
+    %t85 = load f32 %t84
+    %t86 = call f32 @roundevenf(%t85)
+    %t87 = addr $s9
+    %t88 = index u8 %t87, 12
+    store f32 %t86, %t88
+    %t89 = addr $s1
+    %t90 = addr $s10
+    copyobj 16x16 %t89, %t90
+    %t91 = load f32 $s10
+    %t92 = call f32 @truncf(%t91)
+    store f32 %t92, $s11
+    %t93 = addr $s10
+    %t94 = index u8 %t93, 4
+    %t95 = load f32 %t94
+    %t96 = call f32 @truncf(%t95)
+    %t97 = addr $s11
+    %t98 = index u8 %t97, 4
+    store f32 %t96, %t98
+    %t99 = addr $s10
+    %t100 = index u8 %t99, 8
+    %t101 = load f32 %t100
+    %t102 = call f32 @truncf(%t101)
+    %t103 = addr $s11
+    %t104 = index u8 %t103, 8
+    store f32 %t102, %t104
+    %t105 = addr $s10
+    %t106 = index u8 %t105, 12
+    %t107 = load f32 %t106
+    %t108 = call f32 @truncf(%t107)
+    %t109 = addr $s11
+    %t110 = index u8 %t109, 12
+    store f32 %t108, %t110
+    %t111 = addr $s3
+    %t112 = addr $s12
+    copyobj 16x16 %t111, %t112
+    %t113 = addr $s12
+    %t114 = index u8 %t113, 16
+    %t115 = addr $s5
+    copyobj 16x16 %t115, %t114
+    %t116 = addr $s12
+    %t117 = index u8 %t116, 32
+    %t118 = addr $s7
+    copyobj 16x16 %t118, %t117
+    %t119 = addr $s12
+    %t120 = index u8 %t119, 48
+    %t121 = addr $s9
+    copyobj 16x16 %t121, %t120
+    %t122 = addr $s12
+    %t123 = index u8 %t122, 64
+    %t124 = addr $s11
+    copyobj 16x16 %t124, %t123
+    %t125 = load ptr $s0
+    %t126 = addr $s12
+    copyobj 80x16 %t126, %t125
+    return void
+}
+function @rg_float_math_lanes(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup], %p2 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x4>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  slot $s7 : obj<16x16>
+  slot $s8 : obj<16x16>
+  slot $s9 : obj<16x16>
+  slot $s10 : obj<16x16>
+  slot $s11 : obj<16x16>
+  slot $s12 : obj<16x4>
+  slot $s13 : obj<16x16>
+  slot $s14 : obj<16x16>
+  slot $s15 : obj<16x4>
+  slot $s16 : obj<16x16>
+  slot $s17 : obj<16x16>
+  slot $s18 : obj<16x16>
+  slot $s19 : obj<16x16>
+  slot $s20 : obj<16x4>
+  slot $s21 : obj<16x16>
+  slot $s22 : obj<16x16>
+  slot $s23 : obj<128x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = addr $s2
+    copyobj 16x16 %p2, %t1
+    store f32 4.00000000000000000e0, $s3
+    %t2 = addr $s3
+    %t3 = index u8 %t2, 4
+    store f32 9.00000000000000000e0, %t3
+    %t4 = addr $s3
+    %t5 = index u8 %t4, 8
+    store f32 1.60000000000000000e1, %t5
+    %t6 = addr $s3
+    %t7 = index u8 %t6, 12
+    store f32 2.50000000000000000e1, %t7
+    %t8 = addr $s4
+    %t9 = addr $s3
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.31(%t8, %t9)
+    %t10 = load f32 $s4
+    %t11 = call f32 @sqrtf(%t10)
+    store f32 %t11, $s5
+    %t12 = addr $s4
+    %t13 = index u8 %t12, 4
+    %t14 = load f32 %t13
+    %t15 = call f32 @sqrtf(%t14)
+    %t16 = addr $s5
+    %t17 = index u8 %t16, 4
+    store f32 %t15, %t17
+    %t18 = addr $s4
+    %t19 = index u8 %t18, 8
+    %t20 = load f32 %t19
+    %t21 = call f32 @sqrtf(%t20)
+    %t22 = addr $s5
+    %t23 = index u8 %t22, 8
+    store f32 %t21, %t23
+    %t24 = addr $s4
+    %t25 = index u8 %t24, 12
+    %t26 = load f32 %t25
+    %t27 = call f32 @sqrtf(%t26)
+    %t28 = addr $s5
+    %t29 = index u8 %t28, 12
+    store f32 %t27, %t29
+    %t30 = addr $s1
+    %t31 = addr $s6
+    copyobj 16x16 %t30, %t31
+    %t32 = load f32 $s6
+    %t33 = call f32 @sinf(%t32)
+    store f32 %t33, $s7
+    %t34 = addr $s6
+    %t35 = index u8 %t34, 4
+    %t36 = load f32 %t35
+    %t37 = call f32 @sinf(%t36)
+    %t38 = addr $s7
+    %t39 = index u8 %t38, 4
+    store f32 %t37, %t39
+    %t40 = addr $s6
+    %t41 = index u8 %t40, 8
+    %t42 = load f32 %t41
+    %t43 = call f32 @sinf(%t42)
+    %t44 = addr $s7
+    %t45 = index u8 %t44, 8
+    store f32 %t43, %t45
+    %t46 = addr $s6
+    %t47 = index u8 %t46, 12
+    %t48 = load f32 %t47
+    %t49 = call f32 @sinf(%t48)
+    %t50 = addr $s7
+    %t51 = index u8 %t50, 12
+    store f32 %t49, %t51
+    %t52 = addr $s1
+    %t53 = addr $s8
+    copyobj 16x16 %t52, %t53
+    %t54 = load f32 $s8
+    %t55 = call f32 @cosf(%t54)
+    store f32 %t55, $s9
+    %t56 = addr $s8
+    %t57 = index u8 %t56, 4
+    %t58 = load f32 %t57
+    %t59 = call f32 @cosf(%t58)
+    %t60 = addr $s9
+    %t61 = index u8 %t60, 4
+    store f32 %t59, %t61
+    %t62 = addr $s8
+    %t63 = index u8 %t62, 8
+    %t64 = load f32 %t63
+    %t65 = call f32 @cosf(%t64)
+    %t66 = addr $s9
+    %t67 = index u8 %t66, 8
+    store f32 %t65, %t67
+    %t68 = addr $s8
+    %t69 = index u8 %t68, 12
+    %t70 = load f32 %t69
+    %t71 = call f32 @cosf(%t70)
+    %t72 = addr $s9
+    %t73 = index u8 %t72, 12
+    store f32 %t71, %t73
+    %t74 = addr $s1
+    %t75 = addr $s10
+    copyobj 16x16 %t74, %t75
+    %t76 = load f32 $s10
+    %t77 = call f32 @expf(%t76)
+    store f32 %t77, $s11
+    %t78 = addr $s10
+    %t79 = index u8 %t78, 4
+    %t80 = load f32 %t79
+    %t81 = call f32 @expf(%t80)
+    %t82 = addr $s11
+    %t83 = index u8 %t82, 4
+    store f32 %t81, %t83
+    %t84 = addr $s10
+    %t85 = index u8 %t84, 8
+    %t86 = load f32 %t85
+    %t87 = call f32 @expf(%t86)
+    %t88 = addr $s11
+    %t89 = index u8 %t88, 8
+    store f32 %t87, %t89
+    %t90 = addr $s10
+    %t91 = index u8 %t90, 12
+    %t92 = load f32 %t91
+    %t93 = call f32 @expf(%t92)
+    %t94 = addr $s11
+    %t95 = index u8 %t94, 12
+    store f32 %t93, %t95
+    store f32 0.00000000000000000e0, $s12
+    %t96 = addr $s12
+    %t97 = index u8 %t96, 4
+    store f32 1.00000000000000000e0, %t97
+    %t98 = addr $s12
+    %t99 = index u8 %t98, 8
+    store f32 2.00000000000000000e0, %t99
+    %t100 = addr $s12
+    %t101 = index u8 %t100, 12
+    store f32 4.00000000000000000e0, %t101
+    %t102 = addr $s13
+    %t103 = addr $s12
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.31(%t102, %t103)
+    %t104 = load f32 $s13
+    %t105 = call f32 @exp2f(%t104)
+    store f32 %t105, $s14
+    %t106 = addr $s13
+    %t107 = index u8 %t106, 4
+    %t108 = load f32 %t107
+    %t109 = call f32 @exp2f(%t108)
+    %t110 = addr $s14
+    %t111 = index u8 %t110, 4
+    store f32 %t109, %t111
+    %t112 = addr $s13
+    %t113 = index u8 %t112, 8
+    %t114 = load f32 %t113
+    %t115 = call f32 @exp2f(%t114)
+    %t116 = addr $s14
+    %t117 = index u8 %t116, 8
+    store f32 %t115, %t117
+    %t118 = addr $s13
+    %t119 = index u8 %t118, 12
+    %t120 = load f32 %t119
+    %t121 = call f32 @exp2f(%t120)
+    %t122 = addr $s14
+    %t123 = index u8 %t122, 12
+    store f32 %t121, %t123
+    store f32 1.00000000000000000e0, $s15
+    %t124 = addr $s15
+    %t125 = index u8 %t124, 4
+    store f32 1.00000000000000000e0, %t125
+    %t126 = addr $s15
+    %t127 = index u8 %t126, 8
+    store f32 1.00000000000000000e0, %t127
+    %t128 = addr $s15
+    %t129 = index u8 %t128, 12
+    store f32 1.00000000000000000e0, %t129
+    %t130 = addr $s16
+    %t131 = addr $s15
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.31(%t130, %t131)
+    %t132 = load f32 $s16
+    %t133 = call f32 @logf(%t132)
+    store f32 %t133, $s17
+    %t134 = addr $s16
+    %t135 = index u8 %t134, 4
+    %t136 = load f32 %t135
+    %t137 = call f32 @logf(%t136)
+    %t138 = addr $s17
+    %t139 = index u8 %t138, 4
+    store f32 %t137, %t139
+    %t140 = addr $s16
+    %t141 = index u8 %t140, 8
+    %t142 = load f32 %t141
+    %t143 = call f32 @logf(%t142)
+    %t144 = addr $s17
+    %t145 = index u8 %t144, 8
+    store f32 %t143, %t145
+    %t146 = addr $s16
+    %t147 = index u8 %t146, 12
+    %t148 = load f32 %t147
+    %t149 = call f32 @logf(%t148)
+    %t150 = addr $s17
+    %t151 = index u8 %t150, 12
+    store f32 %t149, %t151
+    %t152 = addr $s2
+    %t153 = addr $s18
+    copyobj 16x16 %t152, %t153
+    %t154 = load f32 $s18
+    %t155 = call f32 @log2f(%t154)
+    store f32 %t155, $s19
+    %t156 = addr $s18
+    %t157 = index u8 %t156, 4
+    %t158 = load f32 %t157
+    %t159 = call f32 @log2f(%t158)
+    %t160 = addr $s19
+    %t161 = index u8 %t160, 4
+    store f32 %t159, %t161
+    %t162 = addr $s18
+    %t163 = index u8 %t162, 8
+    %t164 = load f32 %t163
+    %t165 = call f32 @log2f(%t164)
+    %t166 = addr $s19
+    %t167 = index u8 %t166, 8
+    store f32 %t165, %t167
+    %t168 = addr $s18
+    %t169 = index u8 %t168, 12
+    %t170 = load f32 %t169
+    %t171 = call f32 @log2f(%t170)
+    %t172 = addr $s19
+    %t173 = index u8 %t172, 12
+    store f32 %t171, %t173
+    store f32 1.00000000000000000e0, $s20
+    %t174 = addr $s20
+    %t175 = index u8 %t174, 4
+    store f32 1.00000000000000000e1, %t175
+    %t176 = addr $s20
+    %t177 = index u8 %t176, 8
+    store f32 1.00000000000000000e2, %t177
+    %t178 = addr $s20
+    %t179 = index u8 %t178, 12
+    store f32 1.00000000000000000e3, %t179
+    %t180 = addr $s21
+    %t181 = addr $s20
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.31(%t180, %t181)
+    %t182 = load f32 $s21
+    %t183 = call f32 @log10f(%t182)
+    store f32 %t183, $s22
+    %t184 = addr $s21
+    %t185 = index u8 %t184, 4
+    %t186 = load f32 %t185
+    %t187 = call f32 @log10f(%t186)
+    %t188 = addr $s22
+    %t189 = index u8 %t188, 4
+    store f32 %t187, %t189
+    %t190 = addr $s21
+    %t191 = index u8 %t190, 8
+    %t192 = load f32 %t191
+    %t193 = call f32 @log10f(%t192)
+    %t194 = addr $s22
+    %t195 = index u8 %t194, 8
+    store f32 %t193, %t195
+    %t196 = addr $s21
+    %t197 = index u8 %t196, 12
+    %t198 = load f32 %t197
+    %t199 = call f32 @log10f(%t198)
+    %t200 = addr $s22
+    %t201 = index u8 %t200, 12
+    store f32 %t199, %t201
+    %t202 = addr $s5
+    %t203 = addr $s23
+    copyobj 16x16 %t202, %t203
+    %t204 = addr $s23
+    %t205 = index u8 %t204, 16
+    %t206 = addr $s7
+    copyobj 16x16 %t206, %t205
+    %t207 = addr $s23
+    %t208 = index u8 %t207, 32
+    %t209 = addr $s9
+    copyobj 16x16 %t209, %t208
+    %t210 = addr $s23
+    %t211 = index u8 %t210, 48
+    %t212 = addr $s11
+    copyobj 16x16 %t212, %t211
+    %t213 = addr $s23
+    %t214 = index u8 %t213, 64
+    %t215 = addr $s14
+    copyobj 16x16 %t215, %t214
+    %t216 = addr $s23
+    %t217 = index u8 %t216, 80
+    %t218 = addr $s17
+    copyobj 16x16 %t218, %t217
+    %t219 = addr $s23
+    %t220 = index u8 %t219, 96
+    %t221 = addr $s19
+    copyobj 16x16 %t221, %t220
+    %t222 = addr $s23
+    %t223 = index u8 %t222, 112
+    %t224 = addr $s22
+    copyobj 16x16 %t224, %t223
+    %t225 = load ptr $s0
+    %t226 = addr $s23
+    copyobj 128x16 %t226, %t225
+    return void
+}
+function @rg_fused_lanes(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup], %p2 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s2
+    copyobj 16x16 %p2, %t2
+    %t3 = addr $s0
+    %t4 = addr $s3
+    copyobj 16x16 %t3, %t4
+    %t5 = addr $s1
+    %t6 = addr $s4
+    copyobj 16x16 %t5, %t6
+    %t7 = addr $s2
+    %t8 = addr $s5
+    copyobj 16x16 %t7, %t8
+    %t9 = load f32 $s3
+    %t10 = load f32 $s4
+    %t11 = load f32 $s5
+    %t12 = call f32 @fmaf(%t9, %t10, %t11)
+    store f32 %t12, $s6
+    %t13 = addr $s3
+    %t14 = index u8 %t13, 4
+    %t15 = load f32 %t14
+    %t16 = addr $s4
+    %t17 = index u8 %t16, 4
+    %t18 = load f32 %t17
+    %t19 = addr $s5
+    %t20 = index u8 %t19, 4
+    %t21 = load f32 %t20
+    %t22 = call f32 @fmaf(%t15, %t18, %t21)
+    %t23 = addr $s6
+    %t24 = index u8 %t23, 4
+    store f32 %t22, %t24
+    %t25 = addr $s3
+    %t26 = index u8 %t25, 8
+    %t27 = load f32 %t26
+    %t28 = addr $s4
+    %t29 = index u8 %t28, 8
+    %t30 = load f32 %t29
+    %t31 = addr $s5
+    %t32 = index u8 %t31, 8
+    %t33 = load f32 %t32
+    %t34 = call f32 @fmaf(%t27, %t30, %t33)
+    %t35 = addr $s6
+    %t36 = index u8 %t35, 8
+    store f32 %t34, %t36
+    %t37 = addr $s3
+    %t38 = index u8 %t37, 12
+    %t39 = load f32 %t38
+    %t40 = addr $s4
+    %t41 = index u8 %t40, 12
+    %t42 = load f32 %t41
+    %t43 = addr $s5
+    %t44 = index u8 %t43, 12
+    %t45 = load f32 %t44
+    %t46 = call f32 @fmaf(%t39, %t42, %t45)
+    %t47 = addr $s6
+    %t48 = index u8 %t47, 12
+    store f32 %t46, %t48
+    return obj<16x16> $s6
+}
+function @rg_const_round_lanes() -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.27
+    %t1 = addr $s0
+    copyobj 16x16 %t0, %t1
+    return obj<16x16> $s0
+}
 function @rg_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse] {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
@@ -5167,7 +5751,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     %t4 = addr $s1
     %t5 = addr $s3
     copyobj 16x16 %t4, %t5
-    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.27
+    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.28
     %t7 = addr $s4
     copyobj 16x16 %t6, %t7
     %t8 = addr $s2
@@ -5373,7 +5957,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i159(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i165(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -5462,7 +6046,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t60, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i160(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i166(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -5788,9 +6372,40 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     %t64 = load f32 $s4
     return f32 %t64
 }
+declare function @ceilf(%p0 : f32) -> f32
+declare function @floorf(%p0 : f32) -> f32
+declare function @roundf(%p0 : f32) -> f32
+declare function @roundevenf(%p0 : f32) -> f32
+declare function @truncf(%p0 : f32) -> f32
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.31(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x4>
+  slot $s1 : obj<16x4>
+  slot $s2 : obj<16x16>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x4 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x4 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x4 %t3, %t4
+    %t5 = addr $s2
+    copyobj 16x16 %t5, %p0
+    return void
+}
+declare function @sqrtf(%p0 : f32) -> f32
+declare function @sinf(%p0 : f32) -> f32
+declare function @cosf(%p0 : f32) -> f32
+declare function @expf(%p0 : f32) -> f32
+declare function @exp2f(%p0 : f32) -> f32
+declare function @logf(%p0 : f32) -> f32
+declare function @log2f(%p0 : f32) -> f32
+declare function @log10f(%p0 : f32) -> f32
+declare function @fmaf(%p0 : f32, %p1 : f32, %p2 : f32) -> f32
 declare function @host_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse]
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.281()
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.302()
     return i64 0
 }

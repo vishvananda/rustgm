@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     lowir::vocabulary::{Binary, Convert, Predicate, Unary},
-    sema::compiler_items::LaneReduction,
+    sema::compiler_items::{FloatLaneMath, LaneReduction},
 };
 
 pub(super) struct ScalarLanes {
@@ -141,6 +141,9 @@ impl Lower<'_, '_, '_> {
         inputs @ [first, second, _]: [ir::ValueId; 3],
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
+            SimdOperation::FloatMath(operation) => {
+                return self.floating_lanes(output, lanes, inputs, operation);
+            }
             SimdOperation::Funnel { right } => {
                 return self.funnel_lanes(output, lanes, inputs, right);
             }
@@ -161,6 +164,36 @@ impl Lower<'_, '_, '_> {
             _ => return Err("source SIMD operation has no scalar lane lowering"),
         };
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
+    }
+
+    fn floating_lanes(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        inputs: [ir::ValueId; 3],
+        operation: FloatLaneMath,
+    ) -> Result<Selected, &'static str> {
+        let first = self.scalar_vector(inputs[0], lanes)?;
+        let mut sources = [first; 3];
+        let arity = operation.arity();
+        for (source, input) in sources[1..arity].iter_mut().zip(&inputs[1..arity]) {
+            *source = self.scalar_vector(*input, lanes)?;
+        }
+        let destination = self.scalar_result(output, lanes)?;
+        let call = self.simd_libm(operation, lanes.ty)?;
+        for lane in 0..lanes.count {
+            let offset = lane * lanes.stride();
+            let first = self.offset(first, offset)?;
+            let mut arguments = [self.builder.load(lanes.ty, first.operand)?; 3];
+            for (argument, source) in arguments[1..arity].iter_mut().zip(&sources[1..arity]) {
+                let location = self.offset(*source, offset)?;
+                *argument = self.builder.load(lanes.ty, location.operand)?;
+            }
+            let result = call.emit(&mut self.builder, &arguments[..arity])?;
+            let target = self.offset(destination, offset)?;
+            self.builder.store(result, target.operand)?;
+        }
+        Ok(Selected::Object(destination))
     }
 
     fn funnel_lanes(

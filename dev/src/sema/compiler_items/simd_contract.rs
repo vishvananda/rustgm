@@ -15,7 +15,9 @@ use crate::{
 
 use super::bit_counts::Effect;
 
+mod math;
 mod reduction;
+pub(crate) use math::FloatLaneMath;
 pub(crate) use reduction::LaneReduction;
 
 pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
@@ -75,6 +77,7 @@ pub(crate) fn checked_lane_index(bits: u128, count: u64) -> Result<u64, &'static
 /// The SIMD intrinsics with a typed runtime lowering.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SimdOperation {
+    FloatMath(FloatLaneMath),
     Add,
     Sub,
     Mul,
@@ -125,6 +128,20 @@ impl SimdOperation {
             "simd_funnel_shr" => Self::Funnel { right: true },
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
+            "simd_ceil" => Self::FloatMath(FloatLaneMath::Ceil),
+            "simd_floor" => Self::FloatMath(FloatLaneMath::Floor),
+            "simd_round" => Self::FloatMath(FloatLaneMath::Round),
+            "simd_round_ties_even" => Self::FloatMath(FloatLaneMath::RoundTiesEven),
+            "simd_trunc" => Self::FloatMath(FloatLaneMath::Trunc),
+            "simd_fsqrt" => Self::FloatMath(FloatLaneMath::Sqrt),
+            "simd_fsin" => Self::FloatMath(FloatLaneMath::Sin),
+            "simd_fcos" => Self::FloatMath(FloatLaneMath::Cos),
+            "simd_fexp" => Self::FloatMath(FloatLaneMath::Exp),
+            "simd_fexp2" => Self::FloatMath(FloatLaneMath::Exp2),
+            "simd_flog" => Self::FloatMath(FloatLaneMath::Ln),
+            "simd_flog2" => Self::FloatMath(FloatLaneMath::Log2),
+            "simd_flog10" => Self::FloatMath(FloatLaneMath::Log10),
+            "simd_fma" | "simd_relaxed_fma" => Self::FloatMath(FloatLaneMath::Fma),
             "simd_as" => Self::Cast { saturating: true },
             "simd_cast" => Self::Cast { saturating: false },
             "simd_eq" => Self::Eq,
@@ -169,6 +186,7 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
+            Self::FloatMath(operation) => operation.arity(),
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask
             | Self::Bits(_)
@@ -252,6 +270,9 @@ impl SimdOperation {
     pub(crate) const fn const_executable(self) -> bool {
         if let Self::ReduceLanes(reduction) = self {
             return reduction.const_executable();
+        }
+        if let Self::FloatMath(operation) = self {
+            return operation.const_executable();
         }
         matches!(
             self,
@@ -430,6 +451,13 @@ impl SimdSelection {
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
+            }
+            kind if matches!(self.operation, SimdOperation::FloatMath(_))
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
+            {
+                Err(
+                    "invalid monomorphization of SIMD float operation: expected floating-point elements",
+                )
             }
             kind if matches!(self.operation, SimdOperation::Bits(_))
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>

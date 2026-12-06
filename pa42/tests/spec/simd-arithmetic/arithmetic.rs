@@ -1029,6 +1029,112 @@ const FUNNEL_SHIFTED: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_funnel_shifted() -> Words { FUNNEL_SHIFTED }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ceil<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_floor<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_round<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_round_ties_even<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_trunc<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fsqrt<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fsin<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fcos<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fexp<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_fexp2<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog2<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_flog10<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_fma<T>(left: T, right: T, addend: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_relaxed_fma<T>(left: T, right: T, addend: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_round_lanes(out: *mut [__m128; 5], value: __m128) {
+    unsafe {
+        *out = [
+            simd_ceil(value),
+            simd_floor(value),
+            simd_round(value),
+            simd_round_ties_even(value),
+            simd_trunc(value),
+        ];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_math_lanes(out: *mut [__m128; 8], zero: __m128, powers: __m128) {
+    unsafe {
+        *out = [
+            simd_fsqrt(__m128([4.0, 9.0, 16.0, 25.0])),
+            simd_fsin(zero),
+            simd_fcos(zero),
+            simd_fexp(zero),
+            simd_fexp2(__m128([0.0, 1.0, 2.0, 4.0])),
+            simd_flog(__m128([1.0, 1.0, 1.0, 1.0])),
+            simd_flog2(powers),
+            simd_flog10(__m128([1.0, 10.0, 100.0, 1000.0])),
+        ];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fused_lanes(left: __m128, right: __m128, addend: __m128) -> __m128 {
+    unsafe { simd_fma(left, right, addend) }
+}
+
+const CONST_EVEN: __m128 = unsafe {
+    let halves = simd_cast::<Words, __m128>(Words([2, 2, 0, 0]));
+    simd_round_ties_even(simd_fma(halves, __m128([1.0, 1.0, 1.0, 1.0]), __m128([0.5, 1.5, 0.5, 1.5])))
+};
+
+const CONST_MUL_ADD: __m128 = unsafe {
+    simd_relaxed_fma(__m128([1.0, 2.0, 3.0, 4.0]), __m128([2.0, 2.0, 2.0, 2.0]), CONST_EVEN)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_round_lanes() -> __m128 { CONST_MUL_ADD }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }

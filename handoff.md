@@ -196,6 +196,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Integer division and remainder preserve signed and unsigned lane semantics.
   Floating remainder reuses the scalar implementation, including signed zero.
   SIMD bit counts and permutations run per lane in native code and CTFE.
+  Rounding, fused multiply-add, roots and transcendental functions use the
+  scalar libm boundary in native code. Constant rounding and fused
+  multiply-add preserve lane precision.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
