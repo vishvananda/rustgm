@@ -8,21 +8,32 @@
       "input": "clobber-class-control.rs",
       "cfg": ["x87_clobber"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "the pinned backend does not represent x87 register clobbers"
+      "lowir": ["clobber st(0)", "clobber st(7)"],
+      "native": true
     },
     {
       "name": "mmx-clobber",
       "input": "clobber-class-control.rs",
       "cfg": ["mmx_clobber"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "the pinned backend does not represent MMX register clobbers"
+      "lowir": ["clobber mm7"],
+      "native": true
     },
     {
       "name": "tile-clobber",
       "input": "clobber-class-control.rs",
       "cfg": ["tile_clobber"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "the pinned backend does not represent tile register clobbers"
+      "lowir": ["clobber tmm7"],
+      "native": true
+    },
+    {
+      "name": "mixed-clobber",
+      "input": "clobber-class-control.rs",
+      "cfg": ["mixed_clobber"],
+      "rustc_status": 0,
+      "lowir": ["clobber st(0)", "clobber mm0", "clobber tmm7", "use 0 0 32 0"],
+      "native": true
     },
     {
       "name": "generic-clobber",

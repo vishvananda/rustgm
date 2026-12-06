@@ -119,6 +119,12 @@ fn checked(
             continue;
         }
         let register = operand.register()?;
+        if profile == Some(Profile::Native)
+            && operand.discarded_output
+            && register.fixed_clobber().is_some()
+        {
+            continue;
+        }
         if !(profile.is_some()
             && matches!(
                 register,
