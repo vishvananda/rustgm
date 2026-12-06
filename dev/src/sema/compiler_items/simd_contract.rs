@@ -13,6 +13,9 @@ use crate::{
     },
 };
 
+mod reduction;
+pub(crate) use reduction::LaneReduction;
+
 pub(crate) const SIMD_VECTOR_REQUIRED: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
 pub(crate) const SIMD_RETURN_LENGTH: &str =
     "invalid monomorphization of a SIMD intrinsic: expected a return type with the input's length";
@@ -86,6 +89,7 @@ pub(crate) enum SimdOperation {
     Xor,
     Bitmask,
     Reduce { all: bool },
+    ReduceLanes(LaneReduction),
     Select,
     SelectBitmask,
     Shuffle,
@@ -116,6 +120,11 @@ impl SimdOperation {
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::Reduce { all: true },
             "simd_reduce_any" => Self::Reduce { all: false },
+            "simd_reduce_add_ordered" => Self::ReduceLanes(LaneReduction::Add),
+            "simd_reduce_mul_ordered" => Self::ReduceLanes(LaneReduction::Mul),
+            "simd_reduce_and" => Self::ReduceLanes(LaneReduction::And),
+            "simd_reduce_or" => Self::ReduceLanes(LaneReduction::Or),
+            "simd_reduce_xor" => Self::ReduceLanes(LaneReduction::Xor),
             "simd_select" => Self::Select,
             "simd_select_bitmask" => Self::SelectBitmask,
             "simd_shuffle" => Self::Shuffle,
@@ -130,6 +139,7 @@ impl SimdOperation {
     /// The number of values the declaration takes.
     const fn arity(self) -> usize {
         match self {
+            Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask | Self::Neg | Self::Abs | Self::Reduce { .. } | Self::Splat => 1,
             Self::Add
             | Self::Sub
@@ -202,6 +212,7 @@ impl SimdOperation {
                 | Self::SelectBitmask
                 | Self::Shuffle
                 | Self::Reduce { .. }
+                | Self::ReduceLanes(_)
                 | Self::Extract { .. }
                 | Self::Insert { .. }
         ) || self.arithmetic().is_some()

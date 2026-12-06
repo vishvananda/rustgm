@@ -78,6 +78,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Xor => "simd_xor scalar lowering covers up to 128 integer lanes",
         SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
         SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
+        SimdOperation::ReduceLanes(_) => {
+            "SIMD lane reduction covers up to 128 integer, f32 or f64 lanes"
+        }
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
@@ -210,6 +213,12 @@ impl Lower<'_, '_, '_> {
             SimdOperation::Reduce { .. } => {
                 let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
                 ScalarLanes::with_byte_vector(count, bits, bits)
+            }
+            SimdOperation::ReduceLanes(operation) => {
+                let (lane, count) = selected.reduction_lanes(self.context.ledger, operation)?;
+                let ty = crate::lower::context::representation(self.context.types, lane)
+                    .map_err(|_| Refusal::Fenced)?;
+                ScalarLanes::reduction_plan(count, ty)
             }
             SimdOperation::Select => {
                 let (lane, mask, count) = selected.selection_lanes(self.context.ledger)?;

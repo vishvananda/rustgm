@@ -193,6 +193,26 @@ pub const unsafe fn simd_bitmask<T, U>(x: T) -> U;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
+pub const unsafe fn simd_reduce_add_ordered<T, U>(x: T, y: U) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_mul_ordered<T, U>(x: T, y: U) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_and<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_or<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_xor<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
 pub const unsafe fn simd_reduce_all<T>(x: T) -> bool;
 
 #[rustc_intrinsic]
@@ -594,6 +614,58 @@ pub extern "C" fn rg_const_splat() -> __m128 { SPLATTED_ZERO }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_abs() -> Doubles { ABS_DOUBLES }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_bits(input: Words) -> Words {
+    unsafe {
+        Words([
+            simd_reduce_and(input),
+            simd_reduce_or(input),
+            simd_reduce_xor(input),
+            0,
+        ])
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_integer_sum(input: Words, seed: i32) -> i32 {
+    unsafe { simd_reduce_add_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_integer_product(input: Words, seed: i32) -> i32 {
+    unsafe { simd_reduce_mul_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_float_sum(input: __m128, seed: f32) -> f32 {
+    unsafe { simd_reduce_add_ordered(input, seed) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fold_double_product(input: Doubles, seed: f64) -> f64 {
+    unsafe { simd_reduce_mul_ordered(input, seed) }
+}
+
+const REDUCED_BITS: Words = unsafe {
+    Words([
+        simd_reduce_and(Words([15, 14, 10, 6])),
+        simd_reduce_or(Words([15, 14, 10, 6])),
+        simd_reduce_xor(Words([15, 14, 10, 6])),
+        simd_reduce_mul_ordered(Words([2147483647, 2, 3, 1]), 5),
+    ])
+};
+const REDUCED_FLOAT: f32 = unsafe { simd_reduce_add_ordered(__m128([1.0e20, 1.0, transmute::<u32, f32>(0xe0ad_78ec), 3.0]), 2.0) };
+const REDUCED_DOUBLE: f64 = unsafe { simd_reduce_mul_ordered(Doubles([0.5, 4.0]), 2.0) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_bits() -> Words { REDUCED_BITS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_float() -> f32 { REDUCED_FLOAT }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_fold_double() -> f64 { REDUCED_DOUBLE }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

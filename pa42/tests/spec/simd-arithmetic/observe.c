@@ -55,6 +55,14 @@ extern Floats rg_abs_floats(Floats);
 extern Doubles rg_abs_doubles(Doubles);
 extern Floats rg_const_splat(void);
 extern Doubles rg_const_abs(void);
+extern Words rg_fold_bits(Words);
+extern int32_t rg_fold_integer_sum(Words, int32_t);
+extern int32_t rg_fold_integer_product(Words, int32_t);
+extern float rg_fold_float_sum(Floats, float);
+extern double rg_fold_double_product(Doubles, double);
+extern Words rg_const_fold_bits(void);
+extern float rg_const_fold_float(void);
+extern double rg_const_fold_double(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -230,6 +238,17 @@ static void floating_unary_lanes(void) {
     double_bits(rg_const_abs());
 }
 
+static void reduced_lanes(void) {
+    words(rg_fold_bits((Words){15, 14, 10, 6}));
+    printf("%" PRId32 " %" PRId32 "\n",
+           rg_fold_integer_sum((Words){INT32_MAX, 1, 5, -2}, 7),
+           rg_fold_integer_product((Words){INT32_MAX, 2, 3, 1}, 5));
+    printf("%.2f %.2f\n", (double)rg_fold_float_sum((Floats){1e20f, 1, -1e20f, 3}, 2),
+           rg_fold_double_product((Doubles){0.5, 4}, 2));
+    words(rg_const_fold_bits());
+    printf("%.2f %.2f\n", (double)rg_const_fold_float(), rg_const_fold_double());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -253,6 +272,7 @@ void rg_observe_arithmetic(void) {
     negated_lanes();
     double_bits(rg_const_negate_doubles());
     floating_unary_lanes();
+    reduced_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

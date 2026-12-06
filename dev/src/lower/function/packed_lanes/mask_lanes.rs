@@ -3,7 +3,10 @@ use super::{
     Address, BitmaskCarrier, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type,
     TypeId, Value, ir,
 };
-use crate::lowir::vocabulary::{Binary, Convert, Predicate, Unary};
+use crate::{
+    lowir::vocabulary::{Binary, Convert, Predicate, Unary},
+    sema::compiler_items::LaneReduction,
+};
 
 pub(super) struct ScalarLanes {
     count: u64,
@@ -40,6 +43,10 @@ impl ScalarLanes {
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
         let ty = numeric_lane(primitive)?;
+        Self::new(count, ty, ty).map(Plan::Scalar)
+    }
+
+    pub(super) fn reduction_plan(count: u64, ty: Type) -> Result<Plan, Refusal> {
         Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
@@ -114,6 +121,9 @@ impl Lower<'_, '_, '_> {
             }
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
             SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
+            SimdOperation::ReduceLanes(operation) => {
+                return self.fold_lanes(operation, lanes, first, second);
+            }
             SimdOperation::And => Binary::And,
             SimdOperation::Or => Binary::Or,
             SimdOperation::Xor => Binary::Xor,
@@ -220,6 +230,34 @@ impl Lower<'_, '_, '_> {
         self.builder
             .convert(Convert::Trunc, ty, result)
             .map(Selected::Runtime)
+    }
+
+    fn fold_lanes(
+        &mut self,
+        operation: LaneReduction,
+        lanes: &ScalarLanes,
+        input: ir::ValueId,
+        seed: ir::ValueId,
+    ) -> Result<Selected, &'static str> {
+        let source = self.scalar_vector(input, lanes)?;
+        let mut result = if operation.seeded() {
+            self.value(seed)?.runtime()?
+        } else {
+            self.builder.load(lanes.ty, source.operand)?
+        };
+        let binary = match operation {
+            LaneReduction::Add => Binary::Add,
+            LaneReduction::Mul => Binary::Mul,
+            LaneReduction::And => Binary::And,
+            LaneReduction::Or => Binary::Or,
+            LaneReduction::Xor => Binary::Xor,
+        };
+        for lane in u64::from(!operation.seeded())..lanes.count {
+            let address = self.offset(source, lane * lanes.stride())?;
+            let value = self.builder.load(lanes.ty, address.operand)?;
+            result = self.builder.binary(binary, result, value)?;
+        }
+        Ok(Selected::Runtime(result))
     }
 
     pub(super) fn scalar_lane_select(

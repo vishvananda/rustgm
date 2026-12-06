@@ -5,8 +5,8 @@ use crate::{
     lex::token::Punctuation,
     sema::{
         compiler_items::{
-            SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation, SimdSelection,
-            checked_lane_index,
+            LaneReduction, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX, SimdOperation,
+            SimdSelection, checked_lane_index,
         },
         model::Scalar,
         values::Overflow,
@@ -106,6 +106,9 @@ impl Machine<'_, '_> {
                 return Err("source SIMD mask operation lost its input".into());
             };
             return self.const_simd_mask(selected, Self::value(frame, input)?);
+        }
+        if let SimdOperation::ReduceLanes(operation) = operation {
+            return self.const_simd_fold(frame, selected, operation, inputs);
         }
         let lanes = match (inputs, selected.inputs()) {
             (&[first, second, third], _) => {
@@ -331,6 +334,36 @@ impl Machine<'_, '_> {
             lanes.push(value);
         }
         self.evaluator.fields(&lanes, None)
+    }
+
+    fn const_simd_fold(
+        &mut self,
+        frame: &Frame,
+        selected: &SimdSelection,
+        operation: LaneReduction,
+        inputs: &[ValueId],
+    ) -> Result<Constant, Failure> {
+        let (lane, count) = selected.reduction_lanes(self.evaluator.facts(), operation)?;
+        self.charge(usize::try_from(count).map_err(|_| "SIMD lane count overflow")?)?;
+        let Some((&vector, seed)) = inputs.split_first() else {
+            return Err("source SIMD reduction lost its vector".into());
+        };
+        let vector = self.evaluator.field(Self::value(frame, vector)?, 0)?;
+        let mut result = match seed {
+            [seed] if operation.seeded() => Self::value(frame, *seed)?,
+            [] if !operation.seeded() => self.evaluator.field(vector, 0)?,
+            _ => return Err("source SIMD reduction changed its seed".into()),
+        };
+        for index in u64::from(!operation.seeded())..count {
+            result = self.evaluator.binary(
+                operation.operator(),
+                lane,
+                result,
+                self.evaluator.field(vector, index)?,
+                Overflow::Wrapping,
+            )?;
+        }
+        Ok(result)
     }
 
     fn const_simd_pairs(

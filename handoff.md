@@ -178,6 +178,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   at the lane width. Float negation preserves every bit except the sign.
   Both operations run in native code and constant evaluation. Floating-point
   splat and absolute value preserve NaN payloads and subnormal bits in both modes.
+  Ordered sum and product use the supplied seed and lane order. Bitwise
+  reductions return the lane type. The native and constant checks cover
+  integer wraparound, an order-sensitive floating sum and a seeded product.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
   classification in both call directions. The C++ observer checks 256-bit
   arguments and results, including a nested lone vector and a tagged wrapper,
