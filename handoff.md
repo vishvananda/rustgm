@@ -201,6 +201,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   multiply-add preserve lane precision.
   Numeric minima and maxima select the numeric lane when paired with a NaN.
   Carryless multiplication combines the low product bits with XOR.
+  Pointer lanes support signed and unsigned wrapping offsets, pointer casts
+  and address round trips. Constant casts and offsets preserve provenance.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum

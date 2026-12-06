@@ -424,6 +424,15 @@ static void numeric_extrema_lanes(void) {
     words(rg_carryless_words((Words){-1, 0, 3, 8}, (Words){3, -1, 7, INT32_MIN}));
 }
 
+extern Words rg_offset_addresses(const int32_t *);
+extern Words rg_const_offset_addresses(void);
+
+static void address_lanes(void) {
+    const int32_t values[] = {13, 23, 29, 31};
+    words(rg_offset_addresses(&values[1]));
+    words(rg_const_offset_addresses());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -458,6 +467,7 @@ void rg_observe_arithmetic(void) {
     funnel_lanes();
     floating_math_lanes();
     numeric_extrema_lanes();
+    address_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

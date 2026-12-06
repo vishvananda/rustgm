@@ -60,6 +60,7 @@ pub trait Copy: Clone {}
 #[lang="destruct"]#[rustc_deny_explicit_impl]#[rustc_dyn_incompatible_trait]
 pub const trait Destruct:PointeeSized{}
 impl<T> Clone for *mut T{fn clone(&self)->Self{*self}}impl<T> Copy for *mut T{}
+impl<T> Clone for *const T{fn clone(&self)->Self{*self}}impl<T> Copy for *const T{}
 impl Clone for f32{fn clone(&self)->Self{*self}}impl Copy for f32{}
 // The source-owned `core::arch::asm` declaration and the builtin `concat!`.
 pub mod arch {
@@ -1172,6 +1173,63 @@ const NUMERIC_EXTREMA: Doubles = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_numeric_extrema() -> Doubles { NUMERIC_EXTREMA }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_arith_offset<T, U>(pointers: T, displacements: U) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cast_ptr<T, U>(pointers: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_expose_provenance<T, U>(pointers: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_with_exposed_provenance<T, U>(addresses: T) -> U;
+
+#[repr(simd)]
+struct BytePointers([*const u8; 4]);
+
+#[repr(simd)]
+struct UnsignedOffsets([usize; 4]);
+
+#[repr(simd)]
+struct SignedOffsets([isize; 4]);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_offset_addresses(base: *const i32) -> Words {
+    unsafe {
+        let moved = simd_arith_offset(
+            GatherPointers([base, base, base, base]),
+            SignedOffsets([2, 0xffff_ffff_ffff_ffff_u64 as isize, 0, 1]),
+        );
+        let exposed: UnsignedOffsets = simd_expose_provenance(moved);
+        let recovered: GatherPointers = simd_with_exposed_provenance(exposed);
+        let bytes: BytePointers = simd_cast_ptr(recovered);
+        let words: GatherPointers = simd_cast_ptr(bytes);
+        simd_gather(Words([0, 0, 0, 0]), words, Words([SET, SET, SET, SET]))
+    }
+}
+
+const CONST_OFFSET_ADDRESSES: Words = unsafe {
+    let data = [17i32, 19, 23, 29];
+    let base = (&raw const data) as *const i32;
+    let moved = simd_arith_offset(
+        GatherPointers([base, base, base, base]),
+        UnsignedOffsets([3, 1, 0, 2]),
+    );
+    let bytes: BytePointers = simd_cast_ptr(moved);
+    let words: GatherPointers = simd_cast_ptr(bytes);
+    let null: GatherPointers = simd_with_exposed_provenance(UnsignedOffsets([0, 0, 0, 0]));
+    let fallback = simd_gather(Words([41, 43, 47, 53]), null, Words([0, 0, 0, 0]));
+    simd_gather(fallback, words, Words([SET, SET, SET, SET]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_offset_addresses() -> Words { CONST_OFFSET_ADDRESSES }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

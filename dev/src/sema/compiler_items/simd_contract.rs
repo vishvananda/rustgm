@@ -15,8 +15,10 @@ use crate::{
 
 use super::bit_counts::Effect;
 
+mod addresses;
 mod math;
 mod reduction;
+pub(crate) use addresses::{AddressLanes, AddressOperation};
 pub(crate) use math::FloatLaneMath;
 pub(crate) use reduction::LaneReduction;
 
@@ -105,6 +107,7 @@ pub(crate) enum SimdOperation {
     Select,
     SelectBitmask,
     MaskedMemory { store: bool },
+    Addresses(AddressOperation),
     Shuffle,
     Splat,
     Extract { immediate: bool },
@@ -182,6 +185,10 @@ impl SimdOperation {
             "simd_select_bitmask" => Self::SelectBitmask,
             "simd_gather" => Self::MaskedMemory { store: false },
             "simd_scatter" => Self::MaskedMemory { store: true },
+            "simd_arith_offset" => Self::Addresses(AddressOperation::Offset),
+            "simd_cast_ptr" => Self::Addresses(AddressOperation::Cast),
+            "simd_expose_provenance" => Self::Addresses(AddressOperation::Expose),
+            "simd_with_exposed_provenance" => Self::Addresses(AddressOperation::Recover),
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
             "simd_extract" => Self::Extract { immediate: true },
@@ -195,6 +202,7 @@ impl SimdOperation {
     const fn arity(self) -> usize {
         match self {
             Self::FloatMath(operation) => operation.arity(),
+            Self::Addresses(operation) => operation.arity(),
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask
             | Self::Bits(_)
@@ -282,6 +290,9 @@ impl SimdOperation {
         }
         if let Self::FloatMath(operation) = self {
             return operation.const_executable();
+        }
+        if let Self::Addresses(operation) = self {
+            return !matches!(operation, AddressOperation::Expose);
         }
         matches!(
             self,
