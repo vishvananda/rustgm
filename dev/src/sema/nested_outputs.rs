@@ -32,6 +32,7 @@ pub(crate) struct GeneratorBlock {
     pub root: super::inline_constants::RootFacts,
     pub protocol: GeneratorProtocol,
     pub inputs: Box<[BlockInput]>,
+    pub environment: Option<Box<super::closures::Environment>>,
 }
 
 #[derive(Clone, Copy)]
@@ -47,6 +48,29 @@ pub(crate) enum GeneratorProtocol {
 }
 
 impl GeneratorBlock {
+    pub(crate) fn capture_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.inputs.iter().map(|input| input.ty).chain(
+            self.environment
+                .iter()
+                .flat_map(|environment| environment.field_types.iter().copied()),
+        )
+    }
+
+    pub(crate) fn capture_type(&self, index: usize) -> Option<TypeId> {
+        self.environment.as_ref().map_or_else(
+            || self.inputs.get(index).map(|input| input.ty),
+            |environment| environment.field_types.get(index).copied(),
+        )
+    }
+
+    pub(crate) fn capture_count(&self) -> usize {
+        self.environment
+            .as_ref()
+            .map_or(self.inputs.len(), |environment| {
+                environment.field_types.len()
+            })
+    }
+
     pub(crate) const fn iteration(
         &self,
     ) -> Option<super::compiler_items::for_roles::GeneratorOutput> {

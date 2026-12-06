@@ -74,6 +74,13 @@ also exercises original std with an owned capture, dormant construction,
 and repeated exhaustion. Borrowed captures, general capture types, and
 generator paths with cleanup remain open.
 
+The [aggregate storage fixture](tests/hosted-generator-storage.json) reads
+and changes a nested field across successive yields. The
+[field capture fixture](tests/hosted-generator-field-captures.json) captures
+two fields by value and checks that their original values survive later
+writes. The caller also moves a non-`Copy` sibling out of the original
+aggregate after creating the generator.
+
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.
 Run `scripts/check_hosted_fixture.py` with the optimized compiler and the

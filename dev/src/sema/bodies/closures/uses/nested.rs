@@ -3,7 +3,7 @@ use super::{Captures, Checker, Collector, Error, HashMap, Mode, NodeId, PathId};
 use crate::sema::bodies::closures::{Entry, places::Place};
 use crate::types::closure::CallKind;
 
-pub(in crate::sema::bodies::closures) fn children<'a>(
+pub(in crate::sema::bodies) fn children<'a>(
     descendants: &'a [Entry],
     offset: usize,
     indices: &[usize],
