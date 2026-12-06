@@ -66,7 +66,9 @@ pub(super) struct Shape {
 #[derive(Clone, Copy)]
 enum Frame {
     Pending,
-    Captures,
+    Captures {
+        checked: bool,
+    },
     Suspension(ListId),
     /// State field followed by the spills in the defining capture frame.
     GenericSuspension(ListId),
@@ -172,16 +174,20 @@ impl Store {
             },
             &|steps, bytes| budget.charge(steps, bytes),
         )?;
+        let captures = self
+            .list(parameters)
+            .ok_or("future shape lost its actual constructor parameters")?;
+        let pending = authored_await || self.requires_checked_capture_layout(captures);
         let shape = Shape {
             application,
             signature,
             body_signature,
             output,
             authored_await,
-            frame: if authored_await {
+            frame: if pending {
                 Frame::Pending
             } else {
-                Frame::Captures
+                Frame::Captures { checked: false }
             },
             applications: HashMap::default(),
             budget: Rc::new(budget),
@@ -307,7 +313,7 @@ impl Store {
     pub(crate) fn cleanup_free_frame_captures(&self, ty: TypeId) -> Option<&[TypeId]> {
         let (_, arguments, shape) = self.frame_shape(ty)?;
         if matches!(shape.frame, Frame::Pending)
-            || matches!(shape.frame, Frame::Captures) && shape.authored_await
+            || matches!(shape.frame, Frame::Captures { checked: false }) && shape.authored_await
         {
             return None;
         }
@@ -324,6 +330,20 @@ impl Store {
         self.pending_child_frame(future)
     }
 
+    pub(crate) fn requires_checked_capture_layout(&self, captures: &[TypeId]) -> bool {
+        captures.iter().any(|&ty| {
+            matches!(
+                self.kind(ty),
+                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. })
+            )
+        }) && captures.iter().all(|&ty| {
+            self.is_sized(ty) == Some(true)
+                && self.contains_projections(ty) == Some(false)
+                && self.contains_parameters(ty) == Some(false)
+                && self.contains_regions(ty) == Some(false)
+        })
+    }
+
     pub(crate) fn pending_child_frame(&self, future: TypeId) -> Option<OpaqueId> {
         let (identity, _, shape) = self.frame_shape(future)?;
         matches!(shape.frame, Frame::Pending).then_some(identity)
@@ -335,6 +355,11 @@ impl Store {
             .and_then(|rows| rows.get(identity.0 as usize))
             .and_then(|entry| entry.future.as_deref())
             .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_) | Frame::GenericSuspension(_))))
+    }
+
+    pub(crate) fn has_checked_capture_frame(&self, future: TypeId) -> bool {
+        self.frame_shape(future)
+            .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
     }
 
     pub(crate) fn future_storage(
@@ -350,7 +375,7 @@ impl Store {
             .ok_or("future storage requires its genuine authored shape")?;
         match shape.frame {
             Frame::Pending => Err(PENDING_FRAME),
-            Frame::Captures | Frame::GenericSuspension(_) => {
+            Frame::Captures { .. } | Frame::GenericSuspension(_) => {
                 Ok(self.future_application(identity, arguments)?.storage)
             }
             Frame::Suspension(fields) => match shape.applications.get(&arguments) {
@@ -364,8 +389,9 @@ impl Store {
         &mut self,
         identity: OpaqueId,
         arena: &super::arena::Identity,
+        checked: bool,
     ) -> Result<(), &'static str> {
-        self.seal_frame(identity, arena, Frame::Captures)
+        self.seal_frame(identity, arena, Frame::Captures { checked })
     }
 
     pub(crate) fn seal_suspension_frame(

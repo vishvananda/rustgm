@@ -202,6 +202,7 @@ pub(crate) fn future_poll(
                 materialized.body.source.root_site(),
             )?;
             if awaits.is_empty()
+                && !facts.types.has_checked_capture_frame(method.key().future)
                 && arguments == crate::types::GenericArgs::EMPTY
                 && coroutines::uses_scalar_poll(&facts.types, &materialized.body)
             {

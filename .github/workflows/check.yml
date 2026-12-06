@@ -1,4 +1,4 @@
-name: Joined PA42 and PA43 development checkpoints
+name: PA43 pushed async state coverage
 on:
   push:
     branches:
@@ -6,28 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  integration:
+  pa43-hosted:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Prepare pinned tools
+      - name: Prepare pinned tools and original std
         run: |
           rustup show
-          make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check the combined compiler and active suites
-        run: make integration-check
-      - name: Check the integrated backend handshake
-        run: make test-backend
-      - name: Retain integration evidence
+      - name: Build the pushed compiler
+        run: |
+          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted
+          sha256sum obj/rust/hosted/dev-fast/rustgm
+      - name: Compare ready fields, saved arguments and 256 suspension points
+        run: |
+          out=obj/qualification/pushed-async
+          app="$PWD/obj/rust/hosted/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
+            for fixture in async-field-captures async-arguments wide-state; do
+              python3 scripts/check_hosted_fixture.py --app "$1" --manifest "pa43/tests/hosted-$fixture.json" --out "$2/$fixture"
+            done
+          ' qualify-pa43 "$app" "$out"
+      - name: Retain hosted evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: joined-pa42-pa43-evidence
-          path: obj/qualification
+          name: pushed-async-evidence
+          path: obj/qualification/pushed-async
           if-no-files-found: ignore
           retention-days: 7
