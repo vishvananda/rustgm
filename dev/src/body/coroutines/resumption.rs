@@ -27,7 +27,7 @@ pub(crate) fn build(
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     entry.method.validate(facts)?;
-    let (_, _, source) = super::creation::constructor_family(facts, entry.method.key().future)?;
+    let (_, source) = super::creation::origin(facts, entry.method.key().future)?;
     let (mut body, mut contract) = application.into_empty_async_parts()?;
     let output = scalar_output(&facts.types, entry.method.key().future)?;
     let segment = require_source(&body)?;
@@ -662,9 +662,6 @@ fn scalar_output(types: &Store, future: TypeId) -> Result<TypeId, &'static str> 
     else {
         return Err("scalar poll requires its actual full future application");
     };
-    if arguments != crate::types::GenericArgs::EMPTY {
-        return Err("scalar poll requires its genuine nongeneric state storage");
-    }
     let family = types.future_application(identity, arguments)?;
     if super::framing::native_scalar(types, family.output) {
         Ok(family.output)

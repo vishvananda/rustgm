@@ -226,11 +226,19 @@ fn future_family(
     let (template, input, regions) = templates
         .async_body(identity)
         .ok_or("future operation lacks its actual checked deferred family")?;
-    if template.body.source != future.source().into()
+    let Some((formal, _, _, _)) = types.authored_future_template(identity)? else {
+        return Err("future permit lost its actual defining capture frame");
+    };
+    let Some(Kind::Opaque(actual, captures)) = types.kind(formal) else {
+        return Err("future permit lost its formal opaque application");
+    };
+    if actual != identity
+        || template.body.source != future.source().into()
         || input.key != template.body.key()
         || regions.key != input.key
         || regions.source != template.body.source
-        || !matches!(template.body.owner, Owner::AsyncBody { identity:actual, future:selected, .. } if actual==identity && selected==future.future())
+        || !matches!(template.body.owner, Owner::AsyncBody { identity:actual, future:selected, .. }
+            if actual == identity && types.kind(selected) == Some(Kind::Future { identity, arguments: captures }))
     {
         return Err("future permit changed its actual checked source family");
     }

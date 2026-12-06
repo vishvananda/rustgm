@@ -685,8 +685,16 @@ pub(in crate::body::coroutines) fn require_original(
     if original.blocks.len() != graph.blocks as usize {
         return Err("suspending poll changed its authored block inventory");
     }
-    let mut inventory = await_source::Inventory::new(original)?;
-    if inventory.captures != graph.captures {
+    // Only an actual await needs a source storage inventory. A generic
+    // original can still have ownership bookkeeping removed at specialization.
+    let mut inventory = (!graph.sites.is_empty())
+        .then(|| await_source::Inventory::new(original))
+        .transpose()?;
+    let captures = match &inventory {
+        Some(inventory) => inventory.captures,
+        None => await_source::capture_count(original)?,
+    };
+    if captures != graph.captures {
         return Err("generated poll changed its authored capture inventory");
     }
     let mut remaining = graph.sites.iter().peekable();
@@ -704,7 +712,10 @@ pub(in crate::body::coroutines) fn require_original(
                 .ok_or("suspending poll lost an authored suspension")?;
             let suspension = site.suspension;
             let at = suspension.source_end + 1;
-            let actual = inventory.next(source_block, suspension.awaited, at)?;
+            let actual = inventory
+                .as_mut()
+                .ok_or("generated poll lost its authored suspension inventory")?
+                .next(source_block, suspension.awaited, at)?;
             if !same_source(actual, suspension)
                 || site.source_start != start
                 || site.entry != generated

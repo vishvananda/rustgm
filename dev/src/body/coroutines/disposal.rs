@@ -7,7 +7,6 @@ use crate::{
             Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Statement, Terminator,
             Value, ValueId,
         },
-        regions::Contract,
         scopes, storage,
     },
     lex::token::Punctuation,
@@ -20,7 +19,7 @@ use crate::{
 };
 
 pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
-    let (_, _, source) = super::creation::constructor_family(facts, future)?;
+    let (_, source) = super::creation::origin(facts, future)?;
     facts.charge_caller_inputs(
         512,
         size_of::<Constructed>()
@@ -55,20 +54,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
     frame(&mut body, reference, future, region);
     values(&mut body, completion(&facts.types, future));
     flow(&mut body)?;
-    let contract = Contract {
-        key: body.key(),
-        source: body.source,
-        signature: Some(signature),
-        universals: 1,
-        assumptions: Vec::new(),
-        parameters: Vec::new(),
-        type_assumptions: Vec::new(),
-        obligations: Vec::new(),
-        proofs: Vec::new(),
-        builtins: None,
-        output: None,
-        require_result_formation: false,
-    };
+    let contract = super::entry_contract(&body, signature, 1);
     let permit = Permit {
         identity: Identity::Drop,
         future,

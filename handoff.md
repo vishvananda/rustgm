@@ -226,7 +226,9 @@ owned argument captured during construction. The [hosted fixture](pa43/tests/hos
 compiles original std and checks both fields and the result after two pending polls.
 It also checks both branches of an async body that returns an aggregate on its
 first poll and calls a manual `Coroutine` implementation through the original
-trait, observing its yielded and completed values.
+trait, observing its yielded and completed values. Two concrete generic
+no-await futures preserve their distinct captured values and const arguments
+through construction, polling and cleanup.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

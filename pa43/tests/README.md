@@ -36,7 +36,9 @@ The observer reads both fields and the child's result after resumption.
 An additional case moves the same type into the constructor and restores
 both captured fields after suspension.
 A future with no await returns a two-field result on its first poll. The
-observer checks both branches of its authored body.
+observer checks both branches of its authored body. A generic no-await
+future returns its captured value and const parameter on the first poll. The
+observer checks two concrete types and drops a third instance before polling.
 
 The unwind-profile case links the same C++ observer with each compiler.
 It checks normal completion, an exception during conversion, and a distinct
@@ -49,7 +51,8 @@ declarations. The child suspends twice and the final poll returns its result
 and the two fields of an owned capture. The fixture checks both branches of
 an immediate aggregate result and calls the original `Coroutine::resume`
 trait on a manual implementation that yields once and returns on its second
-resume. Run the comparison with `make test-hosted-pa43`.
+resume. It also checks the two concrete generic futures. Run the comparison
+with `make test-hosted-pa43`.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed

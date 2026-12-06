@@ -104,7 +104,11 @@ pub(crate) fn future_poll(
     >,
 ) -> Result<coroutines::Constructed, String> {
     method.validate(facts)?;
-    let Some(Kind::Future { identity, .. }) = facts.types.kind(method.key().future) else {
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = facts.types.kind(method.key().future)
+    else {
         return Err("poll requires its actual future type".into());
     };
     let awaits = checked
@@ -136,7 +140,10 @@ pub(crate) fn future_poll(
                 facts,
                 materialized.body.source.root_site(),
             )?;
-            if awaits.is_empty() && coroutines::uses_scalar_poll(&facts.types, &materialized.body) {
+            if awaits.is_empty()
+                && arguments == crate::types::GenericArgs::EMPTY
+                && coroutines::uses_scalar_poll(&facts.types, &materialized.body)
+            {
                 coroutines::poll_entry(facts, materialized, &entry, guards)
             } else {
                 coroutines::cfg_poll_entry(facts, materialized, &entry, awaits, guards)
@@ -178,13 +185,20 @@ pub(crate) fn future_constructor(
     }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
-    let mut fold = crate::types::substitute::Bound::new(Vec::new());
-    let formation = facts.authored_future_requirements(actual.future, &mut fold, 0)?;
-    if !formation.is_empty() {
-        return Err("future constructor requires its actual caller formation witnesses".into());
-    }
     facts.prepare_opaque_storage()?;
-    coroutines::constructor(facts, instance, actual.future).map_err(String::from)
+    let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(instance.ty()) else {
+        return Err("future constructor lost its actual selected item".into());
+    };
+    let Some(Kind::Function { result, .. }) = facts.types.kind(signature) else {
+        return Err("future constructor lost its actual selected signature".into());
+    };
+    let future = facts.types.storage_head(result)?;
+    if !matches!(facts.types.kind(future), Some(Kind::Future { identity, .. }) if identity == actual.identity)
+    {
+        return Err("future constructor changed its actual defining capture family".into());
+    }
+    facts.require_closed_future_formation(future)?;
+    coroutines::constructor(facts, instance, future).map_err(String::from)
 }
 
 /// A cleanup demand selects the real checked family, never a source destructor Instance.
@@ -213,11 +227,7 @@ pub(crate) fn future_drop(
     }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
-    let mut fold = crate::types::substitute::Bound::new(Vec::new());
-    let formation = facts.authored_future_requirements(future, &mut fold, 0)?;
-    if !formation.is_empty() {
-        return Err("future Drop requires its actual closed formation proof".into());
-    }
+    facts.require_closed_future_formation(future)?;
     facts.prepare_opaque_storage()?;
     coroutines::drop_entry(facts, future).map_err(String::from)
 }

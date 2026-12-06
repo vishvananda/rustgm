@@ -168,7 +168,7 @@ mod provider {
     }
 }
 #[cfg(not(rustc_oracle))]
-use provider::{Context, Future, IntoFuture, Pin, Poll, context};
+use provider::{Context, Copy, Future, IntoFuture, Pin, Poll, context};
 
 #[cfg(rustc_oracle)]
 use std::{
@@ -457,6 +457,7 @@ unsafe extern "C" {
     fn rg_observe_ready();
     safe fn rg_record_dormant_event(event: u8);
     safe fn rg_record_suspend_event(event: u8);
+    safe fn rg_report_generic_ready(small: u8, tag: u8, wide: u32, other: u8);
 }
 
 async fn select_child(result: u8, direct: bool) -> u8 {
@@ -643,6 +644,25 @@ pub extern "C" fn rg_poll_branched_ready(choose: bool, first: u8, second: u8) {
             rg_record_suspend_event(second);
         }
         Poll::Pending => rg_record_suspend_event(250),
+    }
+}
+
+async fn generic_ready<T: Copy, const N: u8>(capture: T) -> (T, u8) {
+    (capture, N)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_generic_ready(small: u8, wide: u32) {
+    let _unpolled = generic_ready::<u8, 9>(small);
+    let mut narrow = generic_ready::<u8, 5>(small);
+    let mut wide = generic_ready::<u32, 7>(wide);
+    let mut cx = context();
+    match (
+        Future::poll(unsafe { Pin::new_unchecked(&mut narrow) }, &mut cx),
+        Future::poll(unsafe { Pin::new_unchecked(&mut wide) }, &mut cx),
+    ) {
+        (Poll::Ready((a, b)), Poll::Ready((c, d))) => rg_report_generic_ready(a, b, c, d),
+        _ => rg_record_suspend_event(250),
     }
 }
 

@@ -22,6 +22,27 @@ pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::build as cfg_poll_entry;
 
+fn entry_contract(
+    body: &Body,
+    signature: crate::types::TypeId,
+    universals: u32,
+) -> super::regions::Contract {
+    super::regions::Contract {
+        key: body.key(),
+        source: body.source,
+        signature: Some(signature),
+        universals,
+        assumptions: Vec::new(),
+        parameters: Vec::new(),
+        type_assumptions: Vec::new(),
+        obligations: Vec::new(),
+        proofs: Vec::new(),
+        builtins: None,
+        output: None,
+        require_result_formation: false,
+    }
+}
+
 /// A reachable suspension, its converted child and the places used after resume.
 #[derive(Debug)]
 pub struct AwaitPoint {

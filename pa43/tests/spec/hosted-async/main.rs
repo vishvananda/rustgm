@@ -66,6 +66,22 @@ fn check_immediate(choose: bool) {
     }
 }
 
+async fn generic<T: Copy, const N: u8>(capture: T) -> (T, u8) {
+    (capture, N)
+}
+
+fn check_generic() {
+    let mut small = generic::<u8, 5>(17);
+    let mut wide = generic::<u32, 7>(258);
+    let mut context = Context::from_waker(Waker::noop());
+    let small = unsafe { Pin::new_unchecked(&mut small) };
+    let wide = unsafe { Pin::new_unchecked(&mut wide) };
+    match (small.poll(&mut context), wide.poll(&mut context)) {
+        (Poll::Ready((a, b)), Poll::Ready((c, d))) => println!("generic {a} {b} {c} {d}"),
+        _ => panic!("pending in a generic body without an await"),
+    }
+}
+
 struct Manual {
     seen: bool,
 }
@@ -117,4 +133,5 @@ fn main() {
     check_immediate(true);
     check_immediate(false);
     check_manual();
+    check_generic();
 }

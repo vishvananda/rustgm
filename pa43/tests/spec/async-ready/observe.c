@@ -26,6 +26,7 @@ extern void rg_resume_with_saved_pair(uint8_t, uint8_t, uint8_t);
 extern void rg_resume_with_owned_capture(uint8_t, uint8_t, uint8_t);
 extern void rg_poll_branched_ready(_Bool, uint8_t, uint8_t);
 extern void rg_repoll_finished(void);
+extern void rg_poll_generic_ready(uint8_t, uint32_t);
 
 void rg_record_dormant_event(uint8_t event) {
     printf("dormant %" PRIu8 "\n", event);
@@ -33,6 +34,10 @@ void rg_record_dormant_event(uint8_t event) {
 
 void rg_record_suspend_event(uint8_t event) {
     printf("suspend %" PRIu8 "\n", event);
+}
+
+void rg_report_generic_ready(uint8_t small, uint8_t tag, uint32_t wide, uint8_t other) {
+    printf("generic %" PRIu8 " %" PRIu8 " %" PRIu32 " %" PRIu8 "\n", small, tag, wide, other);
 }
 
 void rg_check_future_caller(uint32_t line) {
@@ -90,6 +95,7 @@ void rg_observe_ready(void) {
     rg_resume_with_owned_capture(UINT8_C(58), UINT8_C(17), UINT8_C(62));
     rg_poll_branched_ready(1, UINT8_C(60), UINT8_C(12));
     rg_poll_branched_ready(0, UINT8_C(60), UINT8_C(12));
+    rg_poll_generic_ready(UINT8_C(17), UINT32_C(258));
     observe_repoll();
 }
 

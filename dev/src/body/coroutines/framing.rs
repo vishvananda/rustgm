@@ -3,7 +3,7 @@ use crate::{
     body::ir::{
         Body, LocalId, LocalKind, Owner, Place, Projection, ProjectionId, ProjectionKind, Rvalue,
     },
-    types::{GenericArgs, Kind, Primitive, Store, TypeId},
+    types::{Kind, Primitive, Store, TypeId},
 };
 
 pub(super) fn offset_value_locals(value: &mut Rvalue, offset: u32) {
@@ -31,16 +31,16 @@ pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
 pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
     let Some(Kind::Future {
         identity,
-        arguments: GenericArgs::EMPTY,
+        arguments,
     }) = types.kind(future)
     else {
-        return Err("future requires its actual nongeneric capture family");
+        return Err("future requires its actual complete capture family");
     };
-    let application = types.future_application(identity, GenericArgs::EMPTY)?;
+    let application = types.future_application(identity, arguments)?;
     let captures = types
         .list(application.captures)
         .ok_or("future lost its checked inputs")?;
-    let storage = types.future_storage(identity, GenericArgs::EMPTY)?;
+    let storage = types.future_storage(identity, arguments)?;
     let Some((state, fields)) = types.list(storage).and_then(<[_]>::split_first) else {
         return Err("future lost its actual state and capture storage");
     };

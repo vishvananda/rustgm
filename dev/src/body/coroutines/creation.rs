@@ -12,7 +12,7 @@ use crate::{
     },
     resolve::{model::DefId, unit::NodeKey},
     sema::model::{Declarations, Scalar},
-    types::{GenericArgs, Kind, Primitive, TypeId, instance::Instance},
+    types::{Kind, Primitive, TypeId, instance::Instance},
 };
 
 pub(crate) struct Constructed {
@@ -66,8 +66,6 @@ pub(crate) fn constructor(
                     + 2 * size_of::<Statement>()
                     + size_of::<ValueId>()),
     )?;
-    let contract =
-        crate::body::regions::callable(facts, definition, definition, source, execution)?;
     let mut body = Body::new(
         Owner::Function {
             definition,
@@ -78,6 +76,7 @@ pub(crate) fn constructor(
         future,
     );
     body.instance = Some(instance);
+    let contract = super::entry_contract(&body, execution, 0);
     body.storage = Some(crate::body::storage::Facts::new(
         crate::body::scopes::Facts::synthetic(source.node),
     ));
@@ -293,57 +292,46 @@ fn inputs(
     instance: Instance,
     future: TypeId,
 ) -> Result<(DefId, TypeId, NodeKey), &'static str> {
-    let (definition, public, source) = constructor_family(facts, future)?;
-    if !matches!(facts.types.kind(instance.ty()), Some(Kind::FunctionItem { item, signature, arguments: GenericArgs::EMPTY }) if item.0 == definition.0 && signature == public)
-    {
-        return Err("future constructor differs from its actual full public item");
-    }
-    Ok((definition, public, source))
-}
-
-pub(super) fn constructor_family(
-    facts: &Declarations,
-    future: TypeId,
-) -> Result<(DefId, TypeId, NodeKey), &'static str> {
-    let definition = facts.checked_future_definition(future)?;
-    let function = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("future construction lost its actual function ordinal")?;
-    let signature = function.signature;
-    let Some(Kind::Future {
-        arguments: GenericArgs::EMPTY,
-        ..
-    }) = facts.types.kind(future)
+    let (definition, source) = origin(facts, future)?;
+    let Some(Kind::FunctionItem {
+        item, signature, ..
+    }) = facts.types.kind(instance.ty())
     else {
-        return Err("future constructor generic capture formation is not implemented");
+        return Err("future constructor requires its actual function item");
     };
     let Some(Kind::Function {
         parameters,
+        result,
         bound_regions: 0,
         ..
     }) = facts.types.kind(signature)
     else {
         return Err("future constructor binder transport is not implemented");
     };
-    let captures = super::framing::capture_types(&facts.types, future)?;
-    if facts.types.list(parameters) != Some(captures) {
-        return Err("future constructor captures differ from its actual inputs");
+    if item.0 != definition.0
+        || facts.types.contains_parameters(instance.ty()) != Some(false)
+        || facts.types.contains_projections(instance.ty()) != Some(false)
+        || facts.types.storage_head(result)? != future
+        || facts.types.list(parameters)
+            != Some(super::framing::capture_types(&facts.types, future)?)
+    {
+        return Err("future constructor differs from its actual full public item and captures");
     }
-    let body = facts
-        .authored_async_body(function)?
-        .ok_or("future construction has no actual authored source contract")?;
-    if body.future != future {
-        return Err("future construction differs from its actual primary application");
-    }
-    Ok((
-        definition,
-        signature,
-        function
-            .body
-            .ok_or("future construction has no actual source body")?,
-    ))
+    Ok((definition, signature, source))
+}
+
+pub(super) fn origin(
+    facts: &Declarations,
+    future: TypeId,
+) -> Result<(DefId, NodeKey), &'static str> {
+    let definition = facts.checked_future_definition(future)?;
+    let source = facts
+        .function_indices
+        .get(&definition)
+        .and_then(|&index| facts.functions.get(index))
+        .and_then(|function| function.body)
+        .ok_or("future construction lost its actual source body")?;
+    Ok((definition, source))
 }
 
 pub(super) fn validate(

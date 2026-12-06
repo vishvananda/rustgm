@@ -137,7 +137,7 @@ impl<'a> Inventory<'a> {
     }
 }
 
-fn check_locals(body: &Body) -> Result<u32, &'static str> {
+pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
     let captures = body
         .locals
         .iter()
@@ -147,23 +147,14 @@ fn check_locals(body: &Body) -> Result<u32, &'static str> {
         .blocks
         .first()
         .is_none_or(|block| block.start != 0 || (block.end as usize) < captures)
-        || !body.projections.is_empty()
-        || !body.temporaries.is_empty()
-        || body.owned.is_some()
-        || !body.guards.is_empty()
-        || !body.guard_places.is_empty()
-        || body.assembly.is_some()
-        || body.locals[captures..]
-            .iter()
-            .any(|local| !matches!(local.kind, LocalKind::Binding | LocalKind::Merge))
     {
-        return Err("suspending poll requires cleanup-free local storage");
+        return Err("suspending poll lost its authored capture entry");
     }
-    for (ordinal, (local, statement)) in (0..).zip(
-        body.locals[..captures]
-            .iter()
-            .zip(&body.statements[..captures]),
-    ) {
+    let transfers = body
+        .statements
+        .get(..captures)
+        .ok_or("suspending poll lost its capture transfers")?;
+    for (ordinal, (local, statement)) in (0..).zip(body.locals.iter().zip(transfers)) {
         if local.kind != LocalKind::Parameter(ordinal)
             || statement.action != Action::StorageLive(LocalId(ordinal))
         {
@@ -171,6 +162,23 @@ fn check_locals(body: &Body) -> Result<u32, &'static str> {
         }
     }
     index(captures)
+}
+
+fn check_locals(body: &Body) -> Result<u32, &'static str> {
+    let captures = capture_count(body)?;
+    if !body.projections.is_empty()
+        || !body.temporaries.is_empty()
+        || body.owned.is_some()
+        || !body.guards.is_empty()
+        || !body.guard_places.is_empty()
+        || body.assembly.is_some()
+        || body.locals[captures as usize..]
+            .iter()
+            .any(|local| !matches!(local.kind, LocalKind::Binding | LocalKind::Merge))
+    {
+        return Err("suspending poll requires cleanup-free local storage");
+    }
+    Ok(captures)
 }
 
 fn storage_roots(body: &Body) -> Result<Vec<LocalId>, &'static str> {
