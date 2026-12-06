@@ -70,21 +70,20 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Add
         | SimdOperation::Sub
         | SimdOperation::Mul
-        | SimdOperation::Divide { .. }
-        | SimdOperation::Neg => {
-            "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
+        | SimdOperation::Divide { .. } => {
+            "SIMD arithmetic requires native integer, f32 or f64 lanes"
         }
+        SimdOperation::Neg => "SIMD negation covers up to 128 integer, f32 or f64 lanes",
         SimdOperation::Bits(_) => "SIMD bit lowering covers up to 128 integer lanes",
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
         SimdOperation::FloatMath(_) => "SIMD float lowering covers up to 128 f32 or f64 lanes",
-        SimdOperation::Shift { .. } | SimdOperation::Funnel { .. } => {
-            "SIMD shift lowering covers up to 128 integer lanes"
-        }
+        SimdOperation::Shift { .. } => "SIMD shift lowering requires native integer lanes",
+        SimdOperation::Funnel { .. } => "SIMD shift lowering covers up to 128 integer lanes",
         SimdOperation::CarrylessProduct => {
-            "SIMD carryless multiplication covers up to 128 integer lanes"
+            "SIMD carryless multiplication requires native integer lanes"
         }
         SimdOperation::Saturate { .. } => {
-            "saturating SIMD arithmetic covers up to 128 integer lanes"
+            "saturating SIMD arithmetic requires native integer lanes"
         }
         SimdOperation::Cast { .. } => {
             "SIMD cast lowering covers up to 128 integer, f32 or f64 lanes"
@@ -94,9 +93,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         | SimdOperation::Lt
         | SimdOperation::Le
         | SimdOperation::Gt
-        | SimdOperation::Ge => {
-            "SIMD comparison lowering covers up to 128 integer, f32 or f64 lanes"
-        }
+        | SimdOperation::Ge => "SIMD comparison requires native integer, f32 or f64 lanes",
         SimdOperation::And => "simd_and scalar lowering covers up to 128 integer lanes",
         SimdOperation::Or => "simd_or scalar lowering covers up to 128 integer lanes",
         SimdOperation::Xor => "simd_xor scalar lowering covers up to 128 integer lanes",
@@ -216,10 +213,7 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
-            SimdOperation::Add
-            | SimdOperation::Sub
-            | SimdOperation::Mul
-            | SimdOperation::Neg
+            SimdOperation::Neg
             | SimdOperation::Bits(_)
             | SimdOperation::Funnel { .. }
             | SimdOperation::FloatMath(_)
@@ -227,7 +221,10 @@ impl Lower<'_, '_, '_> {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
-            SimdOperation::Shift { .. }
+            SimdOperation::Add
+            | SimdOperation::Sub
+            | SimdOperation::Mul
+            | SimdOperation::Shift { .. }
             | SimdOperation::CarrylessProduct
             | SimdOperation::Saturate { .. }
             | SimdOperation::Divide { .. } => {

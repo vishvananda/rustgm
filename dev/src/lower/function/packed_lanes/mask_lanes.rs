@@ -4,7 +4,10 @@ use super::{
     TypeId, Value, ir,
 };
 use crate::{
-    lowir::vocabulary::{Binary, Convert, Predicate, Unary},
+    lowir::{
+        program::{Operand, Terminator},
+        vocabulary::{Binary, Convert, Predicate, Unary},
+    },
     sema::compiler_items::{FloatLaneMath, LaneReduction},
 };
 
@@ -61,6 +64,9 @@ impl ScalarLanes {
         let ty = numeric_lane(primitive)?;
         let signed = primitive.integer().is_some_and(|(signed, _)| signed);
         let pair = match operation {
+            SimdOperation::Add => Pair::Binary(Binary::Add),
+            SimdOperation::Sub => Pair::Binary(Binary::Sub),
+            SimdOperation::Mul => Pair::Binary(Binary::Mul),
             SimdOperation::Shift { right: false } => Pair::Binary(Binary::Shl),
             SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
             SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
@@ -75,7 +81,14 @@ impl ScalarLanes {
             SimdOperation::Divide { remainder: false } => Pair::Binary(Binary::Udiv),
             _ => return Err("SIMD arithmetic pair plan received a different operation".into()),
         };
-        Self::new(count, ty, ty).map(|lanes| Plan::Pairs(lanes, pair))
+        Ok(Plan::Pairs(
+            Self {
+                count,
+                ty,
+                result: ty,
+            },
+            pair,
+        ))
     }
 
     pub(super) fn comparison_plan(
@@ -84,8 +97,12 @@ impl ScalarLanes {
         result_bits: u16,
         predicate: Predicate,
     ) -> Result<Plan, Refusal> {
-        Self::new(count, numeric_lane(primitive)?, integer_lane(result_bits)?)
-            .map(|lanes| Plan::Pairs(lanes, Pair::Compare(predicate)))
+        let ty = numeric_lane(primitive)?;
+        let result = integer_lane(result_bits)?;
+        Ok(Plan::Pairs(
+            Self { count, ty, result },
+            Pair::Compare(predicate),
+        ))
     }
 
     fn new(count: u64, ty: Type, result: Type) -> Result<Self, Refusal> {
@@ -160,9 +177,6 @@ impl Lower<'_, '_, '_> {
             SimdOperation::And => Binary::And,
             SimdOperation::Or => Binary::Or,
             SimdOperation::Xor => Binary::Xor,
-            SimdOperation::Add => Binary::Add,
-            SimdOperation::Sub => Binary::Sub,
-            SimdOperation::Mul => Binary::Mul,
             _ => return Err("source SIMD operation has no scalar lane lowering"),
         };
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
@@ -529,40 +543,89 @@ impl Lower<'_, '_, '_> {
         let first = self.scalar_vector(first, lanes)?;
         let second = self.scalar_vector(second, lanes)?;
         let destination = self.scalar_result(output, lanes)?;
+        if lanes.count > 128 {
+            self.loop_lane_pairs(operation, lanes, [first, second, destination])?;
+            return Ok(Selected::Object(destination));
+        }
         for lane in 0..lanes.count {
             let offset = lane * lanes.stride();
             let left = self.offset(first, offset)?;
             let right = self.offset(second, offset)?;
             let left = self.builder.load(lanes.ty, left.operand)?;
             let right = self.builder.load(lanes.ty, right.operand)?;
-            let value = match operation {
-                Pair::Compare(predicate) => {
-                    let compared = self.builder.compare(predicate, left, right)?;
-                    let bit = crate::lower::casts::integer(
-                        &mut self.builder,
-                        compared,
-                        lanes.result,
-                        false,
-                    )?;
-                    self.builder.unary(Unary::Neg, bit)?
-                }
-                Pair::Binary(op) => self.builder.binary(op, left, right)?,
-                Pair::FloatingRemainder => self.floating_remainder(left, right)?,
-                Pair::CarrylessProduct => {
-                    super::super::super::bit_kernels::carryless(&mut self.builder, left, right)?
-                }
-                Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
-                    let (wrapped, overflow) = if subtract {
-                        arithmetic.subtract_overflow(signed, left, right)?
-                    } else {
-                        arithmetic.add_overflow(signed, left, right)?
-                    };
-                    arithmetic.saturate(subtract, signed, left, wrapped, overflow)
-                })?,
-            };
+            let value = self.pair_value(operation, lanes.result, left, right)?;
             let location = self.offset(destination, lane * lanes.result_stride())?;
             self.builder.store(value, location.operand)?;
         }
         Ok(Selected::Object(destination))
+    }
+
+    fn loop_lane_pairs(
+        &mut self,
+        operation: Pair,
+        lanes: &ScalarLanes,
+        [first, second, destination]: [Address; 3],
+    ) -> Result<(), &'static str> {
+        let first = first.pointer(&mut self.builder)?;
+        let second = second.pointer(&mut self.builder)?;
+        let destination = destination.pointer(&mut self.builder)?;
+        let cursor = Operand::Slot(self.builder.slot(Type::I64)?);
+        let zero = self.builder.integer(Type::I64, 0)?;
+        let count = self.builder.integer(Type::I64, u128::from(lanes.count))?;
+        let one = self.builder.integer(Type::I64, 1)?;
+        self.builder.store(zero, cursor)?;
+        let header = self.builder.block()?;
+        let body = self.builder.block()?;
+        let done = self.builder.block()?;
+        self.builder.terminate(Terminator::Jump(header))?;
+        self.builder.enter(header)?;
+        let index = self.builder.load(Type::I64, cursor)?;
+        let active = self.builder.compare(Predicate::Ult, index, count)?;
+        self.builder.terminate(Terminator::Branch {
+            condition: active.operand,
+            yes: body,
+            no: done,
+        })?;
+        self.builder.enter(body)?;
+        let left = self.builder.index(lanes.ty, first, index)?;
+        let right = self.builder.index(lanes.ty, second, index)?;
+        let left = self.builder.load(lanes.ty, left.operand)?;
+        let right = self.builder.load(lanes.ty, right.operand)?;
+        let value = self.pair_value(operation, lanes.result, left, right)?;
+        let target = self.builder.index(lanes.result, destination, index)?;
+        self.builder.store(value, target.operand)?;
+        let next = self.builder.binary(Binary::Add, index, one)?;
+        self.builder.store(next, cursor)?;
+        self.builder.terminate(Terminator::Jump(header))?;
+        self.builder.enter(done)
+    }
+
+    fn pair_value(
+        &mut self,
+        operation: Pair,
+        result: Type,
+        left: Value,
+        right: Value,
+    ) -> Result<Value, &'static str> {
+        match operation {
+            Pair::Compare(predicate) => {
+                let compared = self.builder.compare(predicate, left, right)?;
+                let bit = crate::lower::casts::integer(&mut self.builder, compared, result, false)?;
+                self.builder.unary(Unary::Neg, bit)
+            }
+            Pair::Binary(op) => self.builder.binary(op, left, right),
+            Pair::FloatingRemainder => self.floating_remainder(left, right),
+            Pair::CarrylessProduct => {
+                super::super::super::bit_kernels::carryless(&mut self.builder, left, right)
+            }
+            Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
+                let (wrapped, overflow) = if subtract {
+                    arithmetic.subtract_overflow(signed, left, right)?
+                } else {
+                    arithmetic.add_overflow(signed, left, right)?
+                };
+                arithmetic.saturate(subtract, signed, left, wrapped, overflow)
+            }),
+        }
     }
 }
