@@ -66,7 +66,6 @@ pub(crate) enum Consumer {
     NonConstTraitMethod,
     ThreadLocal,
     CrateArtifacts,
-    CoroutineMarker,
 }
 impl Consumer {
     pub(crate) fn tool_member(tool: &str, name: &str) -> Option<Self> {
@@ -134,7 +133,6 @@ impl Consumer {
             "rustc_lint_query_instability" => Self::QueryInstabilityAdvisory,
             "rustc_deprecated_safe_2024" => Self::DeprecatedSafe2024,
             "cold" => Self::ColdAdvisory,
-            "coroutine" => Self::CoroutineMarker,
             "prelude_import" => Self::PreludeImport,
             "rustc_pub_transparent" => Self::PublicTransparency,
             "rustc_pass_indirectly_in_non_rustic_abis" => Self::IndirectArguments,

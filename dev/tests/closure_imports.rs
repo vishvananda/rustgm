@@ -2,7 +2,7 @@
 use crate::qualify as rustc;
 use crate::semantic;
 use rustgm::{
-    resolve::model::{DefId, Resolution, Scope, ScopeDeclaration, ScopeId},
+    resolve::model::{DefId, Resolution, Scope, ScopeId},
     sema::closures::imports::Imports,
 };
 
@@ -137,7 +137,7 @@ fn scope(parent: Option<ScopeId>, closure: bool) -> Scope {
         barrier: false,
         associated: false,
         trait_access: None,
-        declaration: ScopeDeclaration::None,
+        nominal_self: None,
         label_barrier: closure,
     }
 }
