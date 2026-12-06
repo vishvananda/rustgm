@@ -28,6 +28,7 @@ pub enum Operation {
         subtract: bool,
         wide: bool,
     },
+    PackedCrypto(PackedCrypto),
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
@@ -78,6 +79,17 @@ pub enum BitManipulation {
     ZeroHigh,
     Deposit,
     ExtractMasked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackedCrypto {
+    Encrypt,
+    EncryptLast,
+    Decrypt,
+    DecryptLast,
+    InverseMix,
+    KeyAssist,
+    CarrylessMultiply,
 }
 
 impl BitManipulation {
@@ -653,6 +665,13 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "xgetbv" => Some(Operation::ReadXcr),
+        "aesni.aesenc" => Some(Operation::PackedCrypto(PackedCrypto::Encrypt)),
+        "aesni.aesenclast" => Some(Operation::PackedCrypto(PackedCrypto::EncryptLast)),
+        "aesni.aesdec" => Some(Operation::PackedCrypto(PackedCrypto::Decrypt)),
+        "aesni.aesdeclast" => Some(Operation::PackedCrypto(PackedCrypto::DecryptLast)),
+        "aesni.aesimc" => Some(Operation::PackedCrypto(PackedCrypto::InverseMix)),
+        "aesni.aeskeygenassist" => Some(Operation::PackedCrypto(PackedCrypto::KeyAssist)),
+        "pclmulqdq" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply)),
         "addcarry.32" => Some(Operation::Carry {
             subtract: false,
             wide: false,

@@ -111,6 +111,10 @@ The [hosted carry fixture](tests/hosted-carry.json) checks original stdarch's
 It observes the written result and returned flag separately, and checks a
 nonzero input flag whose low bit is clear.
 
+The [hosted AES and carryless multiplication fixture](tests/hosted-crypto.json)
+checks every result bit of all six original AES operations. It also exercises
+all four carryless multiplication selectors and the ignored immediate bits.
+
 The [hosted packed string fixture](tests/hosted-packed-strings.json) checks
 all 14 SSE4.2 declarations with implicit or explicit lengths. It observes
 all five selected flags, both index directions, byte and word masks,

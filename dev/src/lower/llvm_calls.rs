@@ -69,6 +69,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::Carry { .. }) {
             return Err("LLVM x86 carry arithmetic requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::PackedCrypto(_)) {
+            return Err("LLVM x86 packed cryptography requires its actual direct call");
+        }
         if let Operation::X86Control(control) = intrinsic.operation {
             return self.demand_x86_control(instance, function, control);
         }

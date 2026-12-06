@@ -3,6 +3,7 @@ mod bit_manipulation;
 mod carry;
 mod comi;
 mod crc32;
+mod crypto;
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
@@ -96,6 +97,9 @@ impl Lower<'_, '_, '_> {
             Operation::Carry { subtract, wide } => {
                 self.x86_carry(subtract, wide, parameters, inputs, result)
             }
+            Operation::PackedCrypto(operation) => {
+                self.packed_crypto(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -174,6 +178,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::ReadXcr
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
+                | Operation::PackedCrypto(_)
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
