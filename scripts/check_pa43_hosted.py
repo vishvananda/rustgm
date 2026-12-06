@@ -16,7 +16,14 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "obj/pa43-hosted-async" / str(time.time_ns()))
     args = parser.parse_args()
     try:
-        for fixture in ("hosted-async", "hosted-generator-captures", "hosted-generated-coroutine"):
+        for fixture in (
+            "hosted-async",
+            "hosted-generator-captures",
+            "hosted-generator-storage",
+            "hosted-generator-field-captures",
+            "hosted-generated-coroutine",
+            "hosted-coroutine-field-captures",
+        ):
             qualify(args.app, ROOT / "pa43/tests" / f"{fixture}.json", args.out / fixture)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"FAIL: PA43 hosted {fixture}: {error}", file=sys.stderr)
