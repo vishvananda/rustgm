@@ -96,3 +96,8 @@ The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.
 Run `scripts/check_hosted_fixture.py` with the optimized compiler and the
 [wide-state manifest](tests/hosted-wide-state.json).
+
+The [separate crate fixture](tests/spec/source-generated-transport/outcomes.json)
+polls two generic future instances from a separately compiled provider
+with the pinned Rust oracle. The v14 export check reaches the authored
+future ownership boundary and verifies that the compiler emits no packet.

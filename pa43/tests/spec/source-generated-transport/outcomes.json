@@ -1,0 +1,10 @@
+{
+  "provider": "ready.rs",
+  "consumer": "client.rs",
+  "sha256": {
+    "ready.rs": "529b1089ba7a399663353a87f79d12451e10e5f7fde6016f7453e6666a57151e",
+    "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce"
+  },
+  "legacy_diagnostic": "authored async state-machine construction/storage export requires its complete typed ownership profile",
+  "stdout": "separate client polled both generated future instances\n"
+}
