@@ -104,22 +104,22 @@ impl Declarations {
         &self,
         owner: DefId,
     ) -> Result<Option<AuthoredBody>, &'static str> {
-        if !self.opaques.owners.contains_key(&owner) {
-            return Ok(None);
-        }
-        let Some(header) = self.function_header(owner)? else {
-            return Ok(None);
-        };
-        let Some(Kind::Function { result, .. }) = self.types.kind(header.signature) else {
-            return Err("async body lost its actual constructor signature");
-        };
-        let Some(Kind::Opaque(identity, arguments)) = self.types.kind(result) else {
+        let Some(&identity) = self.opaques.owners.get(&owner).and_then(|ids| ids.last()) else {
             return Ok(None);
         };
         let Some((application, constructor, signature, declared_output)) =
             self.types.authored_future_template(identity)?
         else {
             return Ok(None);
+        };
+        let header = self
+            .function_header(owner)?
+            .ok_or("async body lost its actual callable header")?;
+        let Some(Kind::Function { result, .. }) = self.types.kind(header.signature) else {
+            return Err("async body lost its actual constructor signature");
+        };
+        let Some(Kind::Opaque(actual, arguments)) = self.types.kind(result) else {
+            return Err("async body lost its actual opaque result");
         };
         let declaration = self
             .opaques
@@ -164,11 +164,11 @@ impl Declarations {
             }
             _ => false,
         };
-        if application != result
+        if actual != identity
+            || application != result
             || declaration.application != result
             || declaration.owner != owner
             || declaration.origin != header.declaration
-            || self.opaques.owners.get(&owner).and_then(|ids| ids.last()) != Some(&identity)
             || !typed_owner
             || header.signature != constructor
             || self.opaques.body_results.get(&owner) != Some(&output)

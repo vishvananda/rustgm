@@ -170,8 +170,9 @@ impl OrdinaryRecords {
         let Some(owner) = rows.body_owners().get(body.0 as usize) else {
             return Ok(None);
         };
+        use crate::support::crates::owner_catalog::BodyKind;
         let record = match owner.kind {
-            crate::support::crates::owner_catalog::BodyKind::Function => {
+            BodyKind::Function => {
                 if let Some(s::HeaderRef::Function(index)) =
                     rows.header(owner.declaration).map_err(error)?
                 {
@@ -184,16 +185,15 @@ impl OrdinaryRecords {
                     None
                 }
             }
-            crate::support::crates::owner_catalog::BodyKind::Constant => {
-                self.initializers.get(&body).cloned()
+            BodyKind::Constant => self.initializers.get(&body).cloned(),
+            BodyKind::Closure => self.closures.get(&body).cloned(),
+            BodyKind::Anonymous => self.anonymous.get(&body).cloned(),
+            BodyKind::Static => None,
+            BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
+                return Err(error(
+                    "generated original requires its own authenticated numbering domain",
+                ));
             }
-            crate::support::crates::owner_catalog::BodyKind::Closure => {
-                self.closures.get(&body).cloned()
-            }
-            crate::support::crates::owner_catalog::BodyKind::Anonymous => {
-                self.anonymous.get(&body).cloned()
-            }
-            crate::support::crates::owner_catalog::BodyKind::Static => None,
         };
         Ok(record.map(|record| OrdinaryDomain { record }))
     }
