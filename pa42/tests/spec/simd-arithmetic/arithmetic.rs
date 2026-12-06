@@ -1350,3 +1350,22 @@ pub unsafe extern "C" fn rg_long_lanes(output: *mut LongWords, a: *const LongWor
 pub unsafe extern "C" fn rg_long_bits(output: *mut LongWords, input: *const LongWords, bits: i32) {
     unsafe { *output = simd_xor(simd_neg(*input), simd_splat(bits)) }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_select(
+    selected: *mut LongWords,
+    selected_packed: *mut LongWords,
+    packed: *mut [u8; 32],
+    first: *const LongWords,
+    second: *const LongWords,
+) {
+    unsafe {
+        let first = *first;
+        let second = *second;
+        let mask: LongWords = simd_lt(first, second);
+        let bits: [u8; 32] = simd_bitmask(mask);
+        *selected = simd_select(mask, first, second);
+        *selected_packed = simd_select_bitmask(bits, first, second);
+        *packed = bits;
+    }
+}

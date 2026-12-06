@@ -202,7 +202,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Floating remainder reuses the scalar implementation, including signed zero.
   Large arithmetic, comparisons, bitwise operations and splats use counted
   native lane loops. The C observer checks wrapping addition and negation
-  followed by XOR with a splatted value across all 256 lanes.
+  followed by XOR with a splatted value across all 256 lanes. Large masks
+  pack bytes and drive both kinds of lane selection with counted loops.
+  A 257-lane probe checks the final partial byte against optimized pinned Rust.
   SIMD bit counts and permutations run per lane in native code and CTFE.
   Rounding, fused multiply-add, roots and transcendental functions use the
   scalar libm boundary in native code. Constant rounding and fused

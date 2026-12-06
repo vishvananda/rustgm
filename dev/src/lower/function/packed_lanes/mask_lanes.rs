@@ -11,7 +11,7 @@ use crate::{
     sema::compiler_items::{FloatLaneMath, LaneReduction},
 };
 
-const UNROLL_LIMIT: u64 = 128;
+pub(super) const UNROLL_LIMIT: u64 = 128;
 
 pub(super) struct ScalarLanes {
     count: u64,
@@ -37,7 +37,11 @@ impl ScalarLanes {
         mask_bits: u16,
         result_bits: u16,
     ) -> Result<Plan, Refusal> {
-        Self::new(count, integer_lane(mask_bits)?, integer_lane(result_bits)?).map(Plan::Select)
+        Ok(Plan::Select(Self {
+            count,
+            ty: integer_lane(mask_bits)?,
+            result: integer_lane(result_bits)?,
+        }))
     }
 
     pub(super) fn packed_selection_plan(
@@ -45,8 +49,14 @@ impl ScalarLanes {
         result_bits: u16,
         carrier: BitmaskCarrier,
     ) -> Result<Plan, Refusal> {
-        Self::new(count, Type::U8, integer_lane(result_bits)?)
-            .map(|lanes| Plan::PackedSelect(lanes, carrier))
+        Ok(Plan::PackedSelect(
+            Self {
+                count,
+                ty: Type::U8,
+                result: integer_lane(result_bits)?,
+            },
+            carrier,
+        ))
     }
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
@@ -511,6 +521,10 @@ impl Lower<'_, '_, '_> {
         let mask = self.scalar_vector(mask, lanes)?;
         let inputs = [self.vector_address(yes)?, self.vector_address(no)?];
         let destination = self.scalar_result(output, lanes)?;
+        if lanes.count > UNROLL_LIMIT {
+            self.loop_lane_select(lanes, mask, inputs, destination, false)?;
+            return Ok(Selected::Object(destination));
+        }
         for lane in 0..lanes.count {
             let source = self.offset(mask, lane * lanes.stride())?;
             let mask = self.builder.load(lanes.ty, source.operand)?;
@@ -540,6 +554,10 @@ impl Lower<'_, '_, '_> {
             }
             BitmaskCarrier::Bytes => {
                 let bytes = self.vector_address(mask)?;
+                if lanes.count > UNROLL_LIMIT {
+                    self.loop_lane_select(lanes, bytes, inputs, destination, true)?;
+                    return Ok(Selected::Object(destination));
+                }
                 // On x86-64 the first byte supplies lanes 0 through 7.
                 for byte in 0..lanes.count.div_ceil(8) {
                     let address = self.offset(bytes, byte)?;
@@ -553,6 +571,56 @@ impl Lower<'_, '_, '_> {
             }
         }
         Ok(Selected::Object(destination))
+    }
+
+    fn loop_lane_select(
+        &mut self,
+        lanes: &ScalarLanes,
+        mask: Address,
+        [yes, no]: [Address; 2],
+        destination: Address,
+        packed: bool,
+    ) -> Result<(), &'static str> {
+        let mask = mask.pointer(&mut self.builder)?;
+        let yes = yes.pointer(&mut self.builder)?;
+        let no = no.pointer(&mut self.builder)?;
+        let destination = destination.pointer(&mut self.builder)?;
+        self.loop_lanes(lanes.count, |lower, index| {
+            let mask = if packed {
+                lower.packed_lane_mask(mask, index, lanes.result)?
+            } else {
+                let source = lower.builder.index(lanes.ty, mask, index)?;
+                let value = lower.builder.load(lanes.ty, source.operand)?;
+                crate::lower::casts::integer(&mut lower.builder, value, lanes.result, true)?
+            };
+            let yes = lower.builder.index(lanes.result, yes, index)?;
+            let no = lower.builder.index(lanes.result, no, index)?;
+            let yes = lower.builder.load(lanes.result, yes.operand)?;
+            let no = lower.builder.load(lanes.result, no.operand)?;
+            let value = lower.select_masked_value(yes, no, mask)?;
+            let target = lower.builder.index(lanes.result, destination, index)?;
+            lower.builder.store(value, target.operand)
+        })
+    }
+
+    fn packed_lane_mask(
+        &mut self,
+        mask: Value,
+        lane: Value,
+        result: Type,
+    ) -> Result<Value, &'static str> {
+        let shift = self.builder.integer(Type::I64, 3)?;
+        let within_byte = self.builder.integer(Type::I64, 7)?;
+        let one = self.builder.integer(Type::U8, 1)?;
+        let byte = self.builder.binary(Binary::Ushr, lane, shift)?;
+        let address = self.builder.index(Type::U8, mask, byte)?;
+        let bits = self.builder.load(Type::U8, address.operand)?;
+        let bit = self.builder.binary(Binary::And, lane, within_byte)?;
+        let bit = self.builder.convert(Convert::Trunc, Type::U8, bit)?;
+        let bits = self.builder.binary(Binary::Ushr, bits, bit)?;
+        let set = self.builder.binary(Binary::And, bits, one)?;
+        let set = crate::lower::casts::integer(&mut self.builder, set, result, false)?;
+        self.builder.unary(Unary::Neg, set)
     }
 
     fn expand_mask_bit(
@@ -644,7 +712,7 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    fn loop_lanes(
+    pub(super) fn loop_lanes(
         &mut self,
         count: u64,
         emit: impl FnOnce(&mut Self, Value) -> Result<(), &'static str>,
