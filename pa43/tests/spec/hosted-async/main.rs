@@ -145,6 +145,27 @@ fn check_authored_child() {
     }
 }
 
+async fn await_suspending_child(input: u8) -> u8 {
+    suspending_child(input).await ^ 5
+}
+
+async fn suspending_child(input: u8) -> u8 {
+    Start(input).await
+}
+
+fn check_suspending_child() {
+    let mut future = await_suspending_child(47);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut receiver = unsafe { Pin::new_unchecked(&mut future) };
+    let first = receiver.as_mut().poll(&mut context);
+    let second = receiver.as_mut().poll(&mut context);
+    let third = receiver.poll(&mut context);
+    match (first, second, third) {
+        (Poll::Pending, Poll::Pending, Poll::Ready(result)) => println!("child resume {result}"),
+        _ => panic!("unexpected poll sequence for a suspending child"),
+    }
+}
+
 struct Manual {
     seen: bool,
 }
@@ -201,4 +222,5 @@ fn main() {
     check_const_suspension::<7>(47);
     check_type_suspension();
     check_authored_child();
+    check_suspending_child();
 }
