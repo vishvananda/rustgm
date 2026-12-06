@@ -207,6 +207,7 @@ The development checkpoints are on `origin/pa42-target-closure`.
   A 257-lane probe checks the final partial byte against optimized pinned Rust.
   Funnel shifts and scalar floating math use the same counted path for large
   vectors. The C observer checks all 256 square roots and every shift count.
+  Large reductions preserve their seed, lane order and mask sign bits.
   SIMD bit counts and permutations run per lane in native code and CTFE.
   Rounding, fused multiply-add, roots and transcendental functions use the
   scalar libm boundary in native code. Constant rounding and fused

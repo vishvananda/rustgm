@@ -449,6 +449,7 @@ extern void rg_long_bits(uint32_t *, const uint32_t *, int32_t);
 extern void rg_long_select(uint32_t *, uint32_t *, uint8_t *, const uint32_t *, const uint32_t *);
 extern void rg_long_sqrt(float *, const float *);
 extern void rg_long_funnel(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *);
+extern void rg_long_reduce(int32_t *, const int32_t *);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -513,6 +514,17 @@ static void long_arithmetic(void) {
     printf("%.0f %.0f %.0f %u\n", roots[0], roots[128], roots[255], roots_match);
 }
 
+static void long_reductions(void) {
+    _Alignas(1024) int32_t input[256];
+    int32_t output[6];
+    for (int32_t i = 0; i < 256; ++i) {
+        input[i] = i;
+    }
+    rg_long_reduce(output, input);
+    printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 "\n",
+           output[0], output[1], output[2], output[3], output[4], output[5]);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -552,6 +564,7 @@ void rg_observe_arithmetic(void) {
     long_lanes();
     long_masks();
     long_arithmetic();
+    long_reductions();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

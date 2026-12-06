@@ -98,10 +98,8 @@ const fn fence(operation: SimdOperation) -> &'static str {
             "SIMD bitwise operations require native integer lanes"
         }
         SimdOperation::Bitmask => "simd_bitmask requires native integer lanes",
-        SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
-        SimdOperation::ReduceLanes(_) => {
-            "SIMD lane reduction covers up to 128 integer, f32 or f64 lanes"
-        }
+        SimdOperation::Reduce { .. } => "SIMD mask reduction requires native integer lanes",
+        SimdOperation::ReduceLanes(_) => "SIMD lane reduction requires integer, f32 or f64 lanes",
         SimdOperation::Select => "simd_select requires native fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires native fixed-width lanes",
         SimdOperation::MaskedMemory(_) => {
@@ -258,13 +256,13 @@ impl Lower<'_, '_, '_> {
             SimdOperation::Bitmask => self.bitmask_plan(selected),
             SimdOperation::Reduce { .. } => {
                 let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
-                ScalarLanes::with_byte_vector(count, bits, bits)
+                ScalarLanes::mask_reduction_plan(count, bits)
             }
             SimdOperation::ReduceLanes(operation) => {
                 let (lane, count) = selected.reduction_lanes(self.context.ledger, operation)?;
                 let ty = crate::lower::context::representation(self.context.types, lane)
                     .map_err(|_| Refusal::Fenced)?;
-                ScalarLanes::reduction_plan(count, ty)
+                Ok(ScalarLanes::reduction_plan(count, ty))
             }
             SimdOperation::Select => {
                 let (lane, mask, count) = selected.selection_lanes(self.context.ledger)?;

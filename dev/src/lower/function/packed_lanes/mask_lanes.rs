@@ -28,10 +28,6 @@ pub(super) enum Pair {
 }
 
 impl ScalarLanes {
-    pub(super) fn plan(count: u64, bits: u16, result_bits: u16) -> Result<Plan, Refusal> {
-        Self::new(count, integer_lane(bits)?, integer_lane(result_bits)?).map(Plan::Scalar)
-    }
-
     pub(super) fn selection_plan(
         count: u64,
         mask_bits: u16,
@@ -97,8 +93,12 @@ impl ScalarLanes {
         ))
     }
 
-    pub(super) fn reduction_plan(count: u64, ty: Type) -> Result<Plan, Refusal> {
-        Self::new(count, ty, ty).map(Plan::Scalar)
+    pub(super) fn reduction_plan(count: u64, ty: Type) -> Plan {
+        Plan::Scalar(Self {
+            count,
+            ty,
+            result: ty,
+        })
     }
 
     pub(super) fn arithmetic_pair_plan(
@@ -150,22 +150,11 @@ impl ScalarLanes {
         ))
     }
 
-    fn new(count: u64, ty: Type, result: Type) -> Result<Self, Refusal> {
-        if count > UNROLL_LIMIT {
-            return Err(Refusal::Fenced);
-        }
-        Ok(Self { count, ty, result })
-    }
-
-    pub(super) fn with_byte_vector(
-        count: u64,
-        bits: u16,
-        result_bits: u16,
-    ) -> Result<Plan, Refusal> {
-        if count == 16 && bits == 8 && result_bits == 8 {
+    pub(super) fn mask_reduction_plan(count: u64, bits: u16) -> Result<Plan, Refusal> {
+        if count == 16 && bits == 8 {
             return Ok(Plan::Vector);
         }
-        Self::plan(count, bits, result_bits)
+        Ok(Self::reduction_plan(count, integer_lane(bits)?))
     }
 
     fn stride(&self) -> u64 {
@@ -476,12 +465,19 @@ impl Lower<'_, '_, '_> {
         let zero = self.builder.integer(lanes.ty, 0)?;
         let mut result = self.builder.integer(Type::I64, u128::from(all))?;
         let combine = if all { Binary::And } else { Binary::Or };
-        for lane in 0..lanes.count {
-            let from = self.offset(source, lane * lanes.stride())?;
-            let value = self.builder.load(lanes.ty, from.operand)?;
+        let fold = |lower: &mut Self, prior, value| {
             // As with pmovmskb, the sign bit expresses the mask truth value.
-            let sign = self.builder.compare(Predicate::Lt, value, zero)?;
-            result = self.builder.binary(combine, result, sign)?;
+            let sign = lower.builder.compare(Predicate::Lt, value, zero)?;
+            lower.builder.binary(combine, prior, sign)
+        };
+        if lanes.count > UNROLL_LIMIT {
+            result = self.loop_fold_lanes(lanes, source, 0, result, fold)?;
+        } else {
+            for lane in 0..lanes.count {
+                let from = self.offset(source, lane * lanes.stride())?;
+                let value = self.builder.load(lanes.ty, from.operand)?;
+                result = fold(self, result, value)?;
+            }
         }
         let ty = self.context.representation(output)?.result();
         self.builder
@@ -504,24 +500,63 @@ impl Lower<'_, '_, '_> {
             self.builder.load(lanes.ty, source.operand)?
         };
         let combine = self.reduction_operator(operation, output)?;
-        for lane in u64::from(!operation.seeded())..lanes.count {
+        let start = u64::from(!operation.seeded());
+        if lanes.count > UNROLL_LIMIT {
+            let result =
+                self.loop_fold_lanes(lanes, source, start, result, |lower, prior, value| {
+                    lower.fold_lane(combine, lanes.ty, prior, value)
+                })?;
+            return Ok(Selected::Runtime(result));
+        }
+        for lane in start..lanes.count {
             let address = self.offset(source, lane * lanes.stride())?;
             let value = self.builder.load(lanes.ty, address.operand)?;
-            result = match combine {
-                Pair::Binary(binary) => self.builder.binary(binary, result, value)?,
-                Pair::Compare(predicate) => {
-                    let choose = self.builder.compare(predicate, value, result)?;
-                    let choose =
-                        crate::lower::casts::integer(&mut self.builder, choose, lanes.ty, false)?;
-                    let mask = self.builder.unary(Unary::Neg, choose)?;
-                    self.select_masked_value(value, result, mask)?
-                }
-                Pair::Saturate { .. } | Pair::FloatingRemainder | Pair::CarrylessProduct => {
-                    return Err("SIMD reduction selected an unsupported lane operation");
-                }
-            };
+            result = self.fold_lane(combine, lanes.ty, result, value)?;
         }
         Ok(Selected::Runtime(result))
+    }
+
+    fn loop_fold_lanes(
+        &mut self,
+        lanes: &ScalarLanes,
+        source: Address,
+        start: u64,
+        initial: Value,
+        fold: impl FnOnce(&mut Self, Value, Value) -> Result<Value, &'static str>,
+    ) -> Result<Value, &'static str> {
+        let base = self.offset(source, start * lanes.stride())?;
+        let base = base.pointer(&mut self.builder)?;
+        let accumulator = Operand::Slot(self.builder.slot(initial.ty)?);
+        self.builder.store(initial, accumulator)?;
+        self.loop_lanes(lanes.count - start, |lower, index| {
+            let address = lower.builder.index(lanes.ty, base, index)?;
+            let value = lower.builder.load(lanes.ty, address.operand)?;
+            let prior = lower.builder.load(initial.ty, accumulator)?;
+            let updated = fold(lower, prior, value)?;
+            lower.builder.store(updated, accumulator)
+        })?;
+        self.builder.load(initial.ty, accumulator)
+    }
+
+    fn fold_lane(
+        &mut self,
+        combine: Pair,
+        ty: Type,
+        prior: Value,
+        value: Value,
+    ) -> Result<Value, &'static str> {
+        match combine {
+            Pair::Binary(binary) => self.builder.binary(binary, prior, value),
+            Pair::Compare(predicate) => {
+                let choose = self.builder.compare(predicate, value, prior)?;
+                let choose = crate::lower::casts::integer(&mut self.builder, choose, ty, false)?;
+                let mask = self.builder.unary(Unary::Neg, choose)?;
+                self.select_masked_value(value, prior, mask)
+            }
+            Pair::Saturate { .. } | Pair::FloatingRemainder | Pair::CarrylessProduct => {
+                Err("SIMD reduction selected an unsupported lane operation")
+            }
+        }
     }
 
     fn reduction_operator(
