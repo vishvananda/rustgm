@@ -130,6 +130,13 @@ mod provider {
     }
     impl Copy for usize {}
 
+    impl<T: PointeeSized> Clone for *mut T {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl<T: PointeeSized> Copy for *mut T {}
+
     #[lang = "index"]
     pub const trait Index<Idx: ?Sized> {
         #[rustc_diagnostic_item = "IndexOutput"]
@@ -825,6 +832,25 @@ pub extern "C" fn rg_poll_saved_index(index: u8) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 120);
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 121);
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 122);
+}
+
+async unsafe fn update_after_await(target: *mut u8, value: u8) -> u8 {
+    let ready = StartPoll(value).await;
+    unsafe {
+        *target = *target ^ ready;
+        *target
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_poll_saved_pointer(target: *mut u8, value: u8) {
+    let mut future = unsafe { update_after_await(target, value) };
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 130);
+    rg_record_suspend_event(unsafe { *target });
+    unsafe { *target = 58; }
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 131);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 132);
 }
 
 async fn generic_suspending<T: Copy>(capture: T, result: u8) -> (T, u8) {

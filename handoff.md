@@ -289,6 +289,8 @@ binding and saves it across that arm's suspension. The observer exercises
 both variants. A loop suspends twice at the same await site and destructures
 a saved array after the second child completes. Another observer updates a
 saved array at a runtime index after resumption and checks the bounds abort.
+A native observer passes a raw pointer by value, changes the pointed byte
+while the future is pending and verifies the resumed load and store.
 The wide-state hosted fixture passes 256 distinct await sites and reaches
 completion after 256 pending polls. The frame uses a wider state field when
 the authored site count requires it.

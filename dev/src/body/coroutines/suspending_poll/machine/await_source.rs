@@ -183,6 +183,7 @@ fn local_selections(body: &Body) -> bool {
                 ProjectionKind::Field(_)
                     | ProjectionKind::ConstantIndex(_)
                     | ProjectionKind::Index { .. }
+                    | ProjectionKind::RawDereference { .. }
             ) && match projection.base {
                 Place::Local(id) => (id.0 as usize) < body.locals.len(),
                 Place::Projection(id) => (id.0 as usize) < ordinal,
@@ -580,6 +581,10 @@ pub(super) fn require_selections(
                     length: actual_length,
                 },
             ) => index == actual_index && length == actual_length,
+            (
+                ProjectionKind::RawDereference { mutable },
+                ProjectionKind::RawDereference { mutable: actual },
+            ) => mutable == actual,
             _ => false,
         };
         if target.base != relocate_place(source.base, offset) || !same_selection {
