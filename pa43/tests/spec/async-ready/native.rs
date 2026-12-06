@@ -163,6 +163,11 @@ mod provider {
         #[lang = "into_future"]
         fn into_future(self) -> Self::IntoFuture;
     }
+    impl<F: Future> IntoFuture for F {
+        type Output = F::Output;
+        type IntoFuture = F;
+        fn into_future(self) -> Self { self }
+    }
     pub fn context() -> Context<'static> {
         Context { token: &() }
     }
@@ -782,6 +787,24 @@ pub extern "C" fn rg_poll_generic_suspending(small: u8, wide: u32) {
         (Poll::Ready((a, b)), Poll::Ready((c, d))) => rg_report_generic_ready(a, b, c, d),
         _ => rg_record_suspend_event(250),
     }
+}
+
+async fn immediate_child(input: u8) -> u8 {
+    rg_record_suspend_event(112);
+    input ^ 7
+}
+
+async fn poll_an_authored_child(input: u8) -> u8 {
+    let ready = immediate_child(input).await;
+    ready ^ 5
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_authored_child(input: u8) {
+    let _unpolled = poll_an_authored_child(input);
+    let mut future = poll_an_authored_child(input);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 113);
 }
 
 static mut UNRELATED: u8 = 0;

@@ -54,6 +54,38 @@ pub(super) struct GraphEvidence {
     captures: u32,
 }
 
+impl GraphEvidence {
+    pub(super) fn initializes_child(
+        &self,
+        body: &Body,
+        place: Place,
+        location: crate::body::storage::Location,
+    ) -> bool {
+        let (Place::Projection(child), crate::body::storage::Location::At { block, before }) =
+            (place, location)
+        else {
+            return false;
+        };
+        // Frame projections are allocated in suspension order. The initial
+        // path writes the child, and the pending path jumps directly to poll.
+        let Ok(index) = self
+            .sites
+            .binary_search_by_key(&child.0, |site| site.child.0)
+        else {
+            return false;
+        };
+        let site = self.sites[index];
+        block == site.entry
+            && body.statements.get(before as usize).is_some_and(|stmt| {
+                stmt.action
+                    == Action::Store {
+                        place,
+                        value: site.suspension.converted,
+                    }
+            })
+    }
+}
+
 fn checked_application(
     facts: &mut Declarations,
     application: Materialized,

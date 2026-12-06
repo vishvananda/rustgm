@@ -270,6 +270,31 @@ impl Store {
             None => Err("future application requires its prepared complete captures"),
         }
     }
+    /// A future with no authored suspension can own only its captures when dropped.
+    pub(crate) fn capture_only_frame(&self, ty: TypeId) -> Option<&[TypeId]> {
+        let (Kind::Opaque(identity, arguments)
+        | Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(ty)?
+        else {
+            return None;
+        };
+        let shape = self
+            .opaques
+            .as_ref()?
+            .get(identity.0 as usize)?
+            .future
+            .as_deref()?;
+        if shape.authored_await || !matches!(shape.frame, Frame::Captures) {
+            return None;
+        }
+        let Cached::Ready(application) = shape.applications.get(&arguments)? else {
+            return None;
+        };
+        self.list(application.captures)
+    }
+
     pub(crate) fn pending_future_frame(&self, future: TypeId) -> Option<OpaqueId> {
         let Kind::Future { identity, .. } = self.kind(future)? else {
             return None;

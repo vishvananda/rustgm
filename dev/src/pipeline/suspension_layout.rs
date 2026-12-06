@@ -137,7 +137,10 @@ fn cleanup_free(
     // completed proof and preserve every remaining cleanup requirement.
     requirements.settle_copied(body, &mut needed)?;
     for (ty, &candidate) in candidates {
-        if candidate && needed.demand(&facts.types, &facts.aggregates, ty)? {
+        if candidate
+            && !needed.settle_capture_only_child(&facts.types, &facts.aggregates, ty)?
+            && needed.demand(&facts.types, &facts.aggregates, ty)?
+        {
             facts.charge_caller_inputs(needed.steps, 0)?;
             return Ok(false);
         }

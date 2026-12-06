@@ -415,6 +415,9 @@ fn materialized_destruction(
         };
         &mut fresh.needed
     };
+    if matches!(body.owner, crate::body::ir::Owner::AsyncApplication { .. }) {
+        drops::settle_capture_only_children(facts, body, needed)?;
+    }
     if let Some(owned) = &source.owned {
         let mut concrete = Box::<drops::values::Facts>::default();
         for &temporary in &owned.created {

@@ -114,11 +114,33 @@ impl NeedsDrop {
     /// Settle a type whose reads its body's own Copy proof selected as copies:
     /// a Copy value owns no destructor, whatever its unnormalized head names.
     pub(crate) fn settle_copied(&mut self, ty: TypeId) -> Result<(), &'static str> {
+        self.settle_no_cleanup(ty)
+    }
+    /// A capture-only child with no destructor-bearing fields has no observable
+    /// cleanup. Use this fact only in a generated poll's own cleanup query.
+    pub(crate) fn settle_capture_only_child(
+        &mut self,
+        types: &Store,
+        definitions: &Definitions,
+        ty: TypeId,
+    ) -> Result<bool, &'static str> {
+        let Some(captures) = types.capture_only_frame(ty) else {
+            return Ok(false);
+        };
+        for &capture in captures {
+            if self.demand(types, definitions, capture)? {
+                return Ok(false);
+            }
+        }
+        self.settle_no_cleanup(ty)?;
+        Ok(true)
+    }
+    fn settle_no_cleanup(&mut self, ty: TypeId) -> Result<(), &'static str> {
         self.charge::<false>()?;
         let scope = self
             .scope
             .as_mut()
-            .ok_or("copied destruction answers require a scoped query")?;
+            .ok_or("body-local destruction answers require a scoped query")?;
         scope.states.insert(ty, State::Ready(false));
         Ok(())
     }
