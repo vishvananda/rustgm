@@ -241,7 +241,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   remain open. The [hosted stdarch fixture](pa42/tests/hosted-stdarch.json)
   exercises SSE and AVX2 through original std. The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
-  library.
+  library. It also checks accepted and declined `AtomicU32::try_update`,
+  `update`, exclusive access, raw-pointer access and ownership extraction.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership

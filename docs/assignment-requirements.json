@@ -703,8 +703,8 @@
       "id": "28.2",
       "contract": "Scalar/thin-value volatile operations",
       "implementation": "implemented_component",
-      "implemented": "Qualified scalar8..128/floats/thin values and runtime-only permission, ignored-read effects and reification",
-      "remaining": "Aggregate/ZST/wide-pointer volatility still unsupported; normal copies cannot substitute",
+      "implemented": "Qualified scalar8..128/floats/thin values and runtime-only permission, ignored-read effects and reification. The intrinsic-closure draft also checks aggregate, zero-sized and wide-pointer transfers",
+      "remaining": "The wider volatility draft awaits intrinsic-closure publication",
       "source": [
         "dev/src/lower/intrinsics.rs",
         "dev/src/lower/intrinsics/memory.rs"
@@ -751,8 +751,8 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs",
-      "remaining": "Remaining accessors and update/control APIs, numeric/bit/u128 intrinsic surface and broader concurrency",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner",
+      "remaining": "Remaining accessor and update variants, numeric/bit/u128 intrinsic surface and concurrent retry coverage",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
