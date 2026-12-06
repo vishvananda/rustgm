@@ -51,15 +51,23 @@ impl ScalarLanes {
         Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
-    pub(super) fn saturation_plan(
+    pub(super) fn integer_arithmetic_plan(
         count: u64,
-        bits: u16,
-        subtract: bool,
-        signed: bool,
+        primitive: Primitive,
+        operation: SimdOperation,
     ) -> Result<Plan, Refusal> {
+        let (signed, bits) = primitive
+            .integer()
+            .ok_or("SIMD arithmetic lost its integer lane")?;
         let ty = integer_lane(bits)?;
-        Self::new(count, ty, ty)
-            .map(|lanes| Plan::Pairs(lanes, Pair::Saturate { subtract, signed }))
+        let pair = match operation {
+            SimdOperation::Shift { right: false } => Pair::Binary(Binary::Shl),
+            SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
+            SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
+            SimdOperation::Saturate { subtract } => Pair::Saturate { subtract, signed },
+            _ => return Err("SIMD integer arithmetic plan received a different operation".into()),
+        };
+        Self::new(count, ty, ty).map(|lanes| Plan::Pairs(lanes, pair))
     }
 
     pub(super) fn comparison_plan(

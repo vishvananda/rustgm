@@ -308,6 +308,20 @@ static void masked_memory_lanes(void) {
     words(rg_const_masked_memory());
 }
 
+extern Words rg_shift_left(Words, Words);
+extern Words rg_shift_signed_right(Words, Words);
+extern Words rg_shift_unsigned_right(Words, Words);
+extern Words rg_const_shifted_words(void);
+
+static void shifted_lanes(void) {
+    const Words values = {-8, -1, 8, INT32_MIN};
+    const Words counts = {1, 31, 3, 31};
+    words(rg_shift_left((Words){1, INT32_MAX, 1, 1}, (Words){1, 1, 3, 31}));
+    words(rg_shift_signed_right(values, counts));
+    words(rg_shift_unsigned_right(values, counts));
+    words(rg_const_shifted_words());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -336,6 +350,7 @@ void rg_observe_arithmetic(void) {
     extrema_and_unordered_lanes();
     saturating_lanes();
     masked_memory_lanes();
+    shifted_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

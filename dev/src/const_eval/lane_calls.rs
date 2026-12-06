@@ -434,6 +434,11 @@ impl Machine<'_, '_> {
         self.charge(capacity)?;
         let left = self.evaluator.field(left, 0)?;
         let right = self.evaluator.field(right, 0)?;
+        let overflow = if matches!(operator, Punctuation::ShiftLeft | Punctuation::ShiftRight) {
+            Overflow::Checked
+        } else {
+            Overflow::Wrapping
+        };
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
             let a = self.evaluator.field(left, index)?;
@@ -441,8 +446,7 @@ impl Machine<'_, '_> {
             let value = if saturating {
                 self.evaluator.saturating_integer(operator, lane, a, b)?
             } else {
-                self.evaluator
-                    .binary(operator, lane, a, b, Overflow::Wrapping)?
+                self.evaluator.binary(operator, lane, a, b, overflow)?
             };
             let value = if let Some(mask) = mask {
                 let Scalar::Boolean(condition) = value.as_scalar()? else {

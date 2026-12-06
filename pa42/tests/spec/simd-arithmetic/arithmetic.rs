@@ -876,6 +876,37 @@ const MASKED_MEMORY: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_masked_memory() -> Words { MASKED_MEMORY }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shl<T>(values: T, counts: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shr<T>(values: T, counts: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_left(values: Words, counts: Words) -> Words {
+    unsafe { simd_shl(values, counts) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_signed_right(values: Words, counts: Words) -> Words {
+    unsafe { simd_shr(values, counts) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_unsigned_right(values: Words, counts: Words) -> Words {
+    unsafe { simd_cast(simd_shr::<UnsignedWords>(simd_cast(values), simd_cast(counts))) }
+}
+
+const SHIFTED_WORDS: Words = unsafe {
+    let counts = Words([1, 1, 3, 31]);
+    simd_shr(simd_shl(Words([1, 2147483647, 1, 1]), counts), counts)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_shifted_words() -> Words { SHIFTED_WORDS }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }

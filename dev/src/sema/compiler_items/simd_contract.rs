@@ -77,6 +77,7 @@ pub(crate) enum SimdOperation {
     Sub,
     Mul,
     Saturate { subtract: bool },
+    Shift { right: bool },
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -111,6 +112,8 @@ impl SimdOperation {
             "simd_mul" => Self::Mul,
             "simd_saturating_add" => Self::Saturate { subtract: false },
             "simd_saturating_sub" => Self::Saturate { subtract: true },
+            "simd_shl" => Self::Shift { right: false },
+            "simd_shr" => Self::Shift { right: true },
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
             "simd_as" => Self::Cast { saturating: true },
@@ -163,6 +166,7 @@ impl SimdOperation {
             | Self::Sub
             | Self::Mul
             | Self::Saturate { .. }
+            | Self::Shift { .. }
             | Self::Eq
             | Self::Ne
             | Self::Lt
@@ -197,6 +201,8 @@ impl SimdOperation {
             Self::Add | Self::Saturate { subtract: false } => Some(Punctuation::Plus),
             Self::Sub | Self::Saturate { subtract: true } => Some(Punctuation::Minus),
             Self::Mul => Some(Punctuation::Star),
+            Self::Shift { right: false } => Some(Punctuation::ShiftLeft),
+            Self::Shift { right: true } => Some(Punctuation::ShiftRight),
             _ => None,
         }
     }
@@ -410,6 +416,11 @@ impl SimdSelection {
                 Err(
                     "invalid monomorphization of saturating SIMD arithmetic: expected integer elements",
                 )
+            }
+            kind if matches!(self.operation, SimdOperation::Shift { .. })
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err("invalid monomorphization of SIMD shift: expected integer elements")
             }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg
