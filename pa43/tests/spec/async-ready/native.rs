@@ -700,6 +700,31 @@ pub extern "C" fn rg_poll_saved_fields(first: u8, second: u8) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 82);
 }
 
+enum SavedChoice {
+    Pair(SavedPair),
+    Value(u8),
+}
+
+async fn match_saved_choice(saved: SavedChoice) -> u8 {
+    match saved {
+        SavedChoice::Pair(pair) => {
+            let ready = StartPoll(pair.0).await;
+            pair.1 ^ ready
+        }
+        SavedChoice::Value(value) => StartPoll(value).await,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_saved_choice(first: u8, second: u8, pair: bool) {
+    let choice = if pair { SavedChoice::Pair(SavedPair(first, second)) } else { SavedChoice::Value(first) };
+    let mut future = match_saved_choice(choice);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 90);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 91);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 92);
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

@@ -236,7 +236,9 @@ A native poll also moves a cleanup-free, non-`Copy` aggregate through its frame
 and returns both saved fields with the child result. This also works for an
 owned argument captured during construction. A separate program reads a field
 before suspension, then reads and updates fields of the restored owned value
-after resumption. The [hosted fixture](pa43/tests/hosted-async.json)
+after resumption. An enum match moves the selected payload into an arm-local
+binding and saves it across that arm's suspension. The observer exercises
+both variants. The [hosted fixture](pa43/tests/hosted-async.json)
 compiles original std and checks both fields and the result after two pending polls.
 It also checks both branches of an async body that returns an aggregate on its
 first poll and calls a manual `Coroutine` implementation through the original

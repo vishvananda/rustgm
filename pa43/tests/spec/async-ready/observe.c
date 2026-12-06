@@ -29,6 +29,7 @@ extern void rg_repoll_finished(void);
 extern void rg_poll_generic_ready(uint8_t, uint32_t);
 extern void rg_poll_const_specializations(uint8_t);
 extern void rg_poll_saved_fields(uint8_t, uint8_t);
+extern void rg_poll_saved_choice(uint8_t, uint8_t, bool);
 
 void rg_record_dormant_event(uint8_t event) {
     printf("dormant %" PRIu8 "\n", event);
@@ -100,6 +101,8 @@ void rg_observe_ready(void) {
     rg_poll_generic_ready(UINT8_C(17), UINT32_C(258));
     rg_poll_const_specializations(UINT8_C(47));
     rg_poll_saved_fields(UINT8_C(47), UINT8_C(83));
+    rg_poll_saved_choice(UINT8_C(47), UINT8_C(83), true);
+    rg_poll_saved_choice(UINT8_C(47), UINT8_C(83), false);
     observe_repoll();
 }
 

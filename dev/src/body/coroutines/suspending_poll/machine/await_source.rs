@@ -1,4 +1,5 @@
 //! Authored blocks keep their execution edges and lexical scope exits.
+use super::super::super::framing::relocate_place;
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
     ir::{
@@ -271,6 +272,9 @@ fn advance_local(
         Action::StorageEnd { first, last } if top == Some(last) => parent(first),
         Action::Evaluate(_)
         | Action::Project(_)
+        | Action::Select { .. }
+        | Action::CheckInitialized(_)
+        | Action::Mention(_)
         | Action::Store {
             place: Place::Local(_) | Place::Projection(_),
             ..
@@ -500,11 +504,19 @@ fn shift_action(action: Action, projections: u32) -> Result<Action, &'static str
             Action::end_storage(shift_local(first), shift_local(last))
         }
         Action::Project(id) => Action::Project(ProjectionId(id.0 + projections)),
+        Action::Select { projection, anchor } => Action::Select {
+            projection: ProjectionId(projection.0 + projections),
+            anchor: relocate_place(anchor, projections),
+        },
+        Action::CheckInitialized(place) => {
+            Action::CheckInitialized(relocate_place(place, projections))
+        }
+        Action::Mention(place) => Action::Mention(relocate_place(place, projections)),
         Action::Store {
             place: place @ (Place::Local(_) | Place::Projection(_)),
             value,
         } => Action::Store {
-            place: super::super::super::framing::relocate_place(place, projections),
+            place: relocate_place(place, projections),
             value,
         },
         Action::Evaluate(_) => action,
@@ -548,7 +560,7 @@ pub(super) fn require_fields(
         .get(start..start + original.projections.len())
         .ok_or("suspending poll lost its authored field projections")?;
     for (source, target) in original.projections.iter().zip(relocated) {
-        if target.base != super::super::super::framing::relocate_place(source.base, offset)
+        if target.base != relocate_place(source.base, offset)
             || !matches!((source.kind, target.kind),
                 (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) if expected == actual)
         {
