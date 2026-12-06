@@ -860,6 +860,7 @@
         "pa43/tests/hosted-generated-coroutine.json",
         "pa43/tests/hosted-coroutine-field-captures.json",
         "pa43/tests/generated-export-census.json",
+        "pa43/tests/spec/source-generated-transport/outcomes.json",
         "pa43/tests/spec/generator-resume/native.rs"
       ],
       "exit": "Execute actual future/state-machine source and native controls."
