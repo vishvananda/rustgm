@@ -1353,6 +1353,24 @@
       "adaptation": "none; selected declarations or functions appear byte for byte in the SIMD arithmetic fixture",
       "oracle": "source-fragment",
       "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/stdarch/crates/core_arch/src/simd.rs",
+      "destination": "pa42/tests/upstream/rust/stdarch_simd.rs",
+      "sha256": "e015a74955dff1f3a989387937ec1cd25934e533600bd6858f0887c2255b0e94",
+      "adaptation": "none; original SIMD minimum and maximum helpers appear byte for byte in the SIMD arithmetic fixture",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
+    },
+    {
+      "repository": "rust",
+      "path": "library/stdarch/crates/core_arch/src/macros.rs",
+      "destination": "pa42/tests/upstream/rust/core_arch_macros.rs",
+      "sha256": "1dbdf5eb7d56f5a5765aae6d616d04bdad7bbfd465d891f94b8779afe808d723",
+      "adaptation": "none; the original SIMD shuffle type and macro appear byte for byte in the SIMD arithmetic fixture",
+      "oracle": "source-fragment",
+      "owning_assignment": "pa42"
     }
   ]
 }

@@ -28,7 +28,7 @@ impl Query<'_> {
                     let children = match &node.kind {
                         Kind::Scalar(_) | Kind::Vector => Vec::new(),
                         Kind::Array { element, .. } => vec![*element],
-                        Kind::Struct(fields) => fields.iter().map(|field| field.ty).collect(),
+                        Kind::Fields(fields) => fields.iter().map(|field| field.ty).collect(),
                     };
                     work.push(Work::Finish(ty, node));
                     work.extend(children.into_iter().rev().map(Work::Enter));
@@ -79,9 +79,10 @@ impl Query<'_> {
                 }
                 Kind::Vector
             } else {
-                if definition.kind != crate::types::aggregate::Kind::Struct
-                    || definition.repr.representation != Representation::C
-                    || definition.repr.packed.is_some()
+                if !matches!(
+                    definition.kind,
+                    crate::types::aggregate::Kind::Struct | crate::types::aggregate::Kind::Union
+                ) || definition.repr.representation != Representation::C
                     || layout.size == 0
                 {
                     return Err("C aggregate ABI profile requires nonempty aligned repr(C) fields");
@@ -93,6 +94,7 @@ impl Query<'_> {
         };
         Ok(Node {
             bytes: layout.size,
+            align: layout.align,
             kind,
         })
     }
@@ -191,19 +193,13 @@ impl Query<'_> {
                 children.push(Field { ty, offset });
             }
         }
-        Ok(Kind::Struct(children.into_boxed_slice()))
+        Ok(Kind::Fields(children.into_boxed_slice()))
     }
     fn field(&self, parent: Layout, ty: TypeId, offset: u64) -> Result<Layout, &'static str> {
         let child = self
             .layouts
             .get(ty)
             .ok_or("missing nested C field layout")?;
-        if !child.align.is_power_of_two()
-            || !parent.align.is_multiple_of(child.align)
-            || !offset.is_multiple_of(u64::from(child.align))
-        {
-            return Err("C aggregate ABI field is not naturally aligned");
-        }
         if offset
             .checked_add(child.size)
             .is_none_or(|end| end > parent.size)

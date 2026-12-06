@@ -19,8 +19,8 @@ const CASES: &[(&str, bool, bool)] = &[
     ("tests/spec/linkage/both-export.rs", true, true),
     ("tests/spec/linkage/wrong-owner.rs", true, true),
     ("tests/spec/linkage/foreign-export.rs", false, false),
-    ("tests/spec/linkage/helper-first.rs", true, false),
-    ("tests/spec/linkage/export-first.rs", true, false),
+    ("tests/spec/linkage/helper-first.rs", true, true),
+    ("tests/spec/linkage/export-first.rs", true, true),
     ("tests/spec/linkage/exports.rs", true, true),
     ("tests/spec/linkage/import-alias.rs", true, true),
 ];
@@ -78,11 +78,7 @@ fn linkage_outcomes_distinguish_language_and_backend_boundaries()
         if language && !accepted {
             let diagnostic = result.err().ok_or("expected backend boundary")?;
             assert!(
-                diagnostic.contains(if matches!(name, "unicode" | "unsupported-byte") {
-                    "pinned LowIR vocabulary"
-                } else {
-                    "multiple function definitions"
-                }),
+                diagnostic.contains("pinned LowIR vocabulary"),
                 "{name}: {diagnostic}"
             );
         }

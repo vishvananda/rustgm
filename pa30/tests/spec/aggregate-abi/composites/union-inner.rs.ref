@@ -1,0 +1,30 @@
+function @rg.16() -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  slot $s2 : obj<8x8>
+  block ^b0:
+    store i64 7, $s0
+    %t0 = addr $s0
+    %t1 = addr $s1
+    copyobj 8x8 %t0, %t1
+    %o0 = call obj<8x8> @rg.15($s1)
+    %t2 = addr $s2
+    copyobj 8x8 %o0, %t2
+    return void
+}
+function @rg.15(%p0 : obj<8x8> [classes=integer]) -> obj<8x8> [result_classes=integer] {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 8x8 %t1, %t2
+    return obj<8x8> $s1
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

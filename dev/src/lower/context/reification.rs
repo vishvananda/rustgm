@@ -89,7 +89,7 @@ impl Context<'_> {
         } else {
             Terminator::Return(value)
         })?;
-        let name = self.internal_name(format!("rg.reified.{}", self.reified_symbols.len()));
+        let name = self.internal_name(format!("rg.reified.{}", self.reified_symbols.len()))?;
         let symbol = self.output.declare(name, entry, false)?;
         self.output.define(symbol, builder.finish()?)?;
         self.reified_symbols.insert(instance, symbol);

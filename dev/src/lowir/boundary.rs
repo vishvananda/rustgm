@@ -26,6 +26,8 @@ impl Class {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Classes {
     Eightbytes { first: Class, second: Option<Class> },
+    Sse256,
+    Sse512,
     Memory,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -34,9 +36,15 @@ pub struct Object {
     pub classes: Classes,
 }
 impl Object {
+    /// Smaller object classes and wide register classes must be written explicitly.
+    #[must_use]
+    pub fn states_classes(self) -> bool {
+        self.span.bytes <= 16 || self.classes != Classes::Memory
+    }
+
     /// # Errors
-    /// Rejects invalid object spans and incompatible eightbyte/result classes.
-    pub fn validate(self, result: bool) -> Result<(), &'static str> {
+    /// Rejects invalid object spans and incompatible eightbyte classes.
+    pub fn validate(self) -> Result<(), &'static str> {
         if self.span.bytes == 0
             || self.span.bytes > i64::MAX as u64
             || !self.span.align.is_power_of_two()
@@ -53,8 +61,10 @@ impl Object {
             {
                 Ok(())
             }
-            Classes::Memory if self.span.bytes > 16 || !result => Ok(()),
-            _ => Err("LowIR object classes disagree with boundary span or result"),
+            Classes::Sse256 if (self.span.bytes, self.span.align) == (32, 32) => Ok(()),
+            Classes::Sse512 if (self.span.bytes, self.span.align) == (64, 64) => Ok(()),
+            Classes::Memory => Ok(()),
+            _ => Err("LowIR object classes disagree with boundary span"),
         }
     }
 }
@@ -81,13 +91,13 @@ impl Signature {
                 Type::Scalar(Scalar::Void) => return Err("void LowIR boundary parameter"),
                 Type::Scalar(_) => {}
                 Type::Object(value) => {
-                    value.validate(false)?;
+                    value.validate()?;
                     object = true;
                 }
             }
         }
         if let Type::Object(value) = self.result {
-            value.validate(true)?;
+            value.validate()?;
             object = true;
         }
         if !object {

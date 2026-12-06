@@ -1,6 +1,6 @@
-//! Strict declaration export diagnostics live at the filesystem boundary.
+//! Strict source export diagnostics live at the filesystem boundary.
 use rustgm::{
-    lower::instances::{DeclCensus, inspect_declaration_exports},
+    lower::instances::{ExportCensus, inspect_declaration_exports},
     pipeline::Prepared,
     resolve::{
         expansion::Report,
@@ -27,20 +27,28 @@ pub(super) fn run(
         .map_err(|error| error.to_string())?;
     write(report, path, &census).map_err(|error| format!("export census {path}: {error}"))?;
     Err(format!(
-        "analysis-only declaration export census written to {path}; no artifacts produced"
+        "analysis-only export census written to {path}; no artifacts produced"
     ))
 }
 
-fn write(report: &Report, path: &str, census: &DeclCensus) -> io::Result<()> {
+fn write(report: &Report, path: &str, census: &ExportCensus) -> io::Result<()> {
     use crate::census::field;
     let mut output =
         io::BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
-    let schema = if census.preflight.is_empty() { 1 } else { 2 };
+    let declarations = &census.declarations;
+    let assembly = &census.assembly;
+    let (schema, scope) = if assembly.bodies != 0 {
+        (3, "declaration-and-inline-assembly-admission")
+    } else if declarations.preflight.is_empty() {
+        (1, "declaration-admission")
+    } else {
+        (2, "declaration-admission")
+    };
     writeln!(
         output,
-        "rustgm-export-census\t{schema}\tdeclaration-admission\tanalysis-only"
+        "rustgm-export-census\t{schema}\t{scope}\tanalysis-only"
     )?;
-    for error in &census.preflight {
+    for error in &declarations.preflight {
         writeln!(
             output,
             "preflight\t{}\t{}",
@@ -48,7 +56,7 @@ fn write(report: &Report, path: &str, census: &DeclCensus) -> io::Result<()> {
             field(&error.message)
         )?;
     }
-    for failure in &census.refused {
+    for failure in &declarations.refused {
         let error = &failure.diagnostic;
         writeln!(
             output,
@@ -60,11 +68,28 @@ fn write(report: &Report, path: &str, census: &DeclCensus) -> io::Result<()> {
             field(&error.message)
         )?;
     }
+    if assembly.bodies != 0 {
+        for error in &assembly.refused {
+            writeln!(
+                output,
+                "assembly-failed\t{}\t{}",
+                field(location(report, error).as_deref().unwrap_or("unlocated")),
+                field(&error.message)
+            )?;
+        }
+        writeln!(
+            output,
+            "assembly-summary\tbodies\t{}\tchecked\t{}\tfailed\t{}",
+            assembly.bodies,
+            assembly.checked,
+            assembly.refused.len()
+        )?;
+    }
     writeln!(
         output,
         "summary\tchecked\t{}\tfailed\t{}",
-        census.checked,
-        census.refused.len()
+        declarations.checked,
+        declarations.refused.len()
     )?;
     output.flush()
 }

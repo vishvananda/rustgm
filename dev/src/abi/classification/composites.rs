@@ -17,10 +17,11 @@ enum Kind {
         stride: u64,
         length: u64,
     },
-    Struct(Box<[Field]>),
+    Fields(Box<[Field]>),
 }
 struct Node {
     bytes: u64,
+    align: u32,
     kind: Kind,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,10 +29,12 @@ struct Key {
     ty: TypeId,
     phase: u8,
 }
+type Placed = Option<[Class; 2]>;
+
 #[derive(Default)]
 pub(super) struct Cache {
     nodes: HashMap<TypeId, Node>,
-    classes: HashMap<Key, [Class; 2]>,
+    classes: HashMap<Key, Placed>,
     indirect: HashMap<TypeId, Result<bool, &'static str>>,
 }
 struct Query<'a> {
@@ -75,11 +78,21 @@ impl Cache {
         if bytes > 16 {
             return Ok(Classes::Memory);
         }
-        let classes = query.placed(Key { ty, phase: 0 })?;
-        Ok(Classes::Eightbytes {
-            first: classes[0],
-            second: (bytes > 8).then_some(classes[1]),
-        })
+        Ok(query
+            .placed(Key { ty, phase: 0 })?
+            .map_or(Classes::Memory, |[first, second]| {
+                // A union member can replace the lower half of a vector with
+                // an INTEGER class. Its upper half then takes a separate SSE register.
+                let second = if second == Class::SseUp && first != Class::Sse {
+                    Class::Sse
+                } else {
+                    second
+                };
+                Classes::Eightbytes {
+                    first,
+                    second: (bytes > 8).then_some(second),
+                }
+            }))
     }
 }
 impl Query<'_> {

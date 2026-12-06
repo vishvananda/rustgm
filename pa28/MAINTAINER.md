@@ -52,7 +52,9 @@ needs stays required through PA32–PA37 and PA45.
 The authenticated source `simd_add`, `simd_sub` and `simd_mul` declarations
 now execute with wrapping integer lanes and native `f32`/`f64` lanes.
 The PA42 [SIMD arithmetic fixture](../pa42/tests/spec/simd-arithmetic/arithmetic.rs)
-checks reached runtime calls and constant evaluation.
+checks reached runtime calls and constant evaluation. It also checks
+`simd_splat` and `simd_fabs` on floating lanes, including NaN payloads,
+signed zero and the least subnormal.
 
 ## Required implementation
 

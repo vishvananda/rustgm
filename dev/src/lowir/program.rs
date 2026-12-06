@@ -260,10 +260,15 @@ pub struct Symbol {
     pub entry: bool,
     pub binding: Binding,
     /// The definition executes assembly directly at the ABI entry.
-    pub(super) naked: bool,
+    naked: bool,
     pub body: Option<Function>,
 }
 impl Symbol {
+    #[must_use]
+    pub const fn is_naked(&self) -> bool {
+        self.naked
+    }
+
     #[must_use]
     pub fn native_binding(&self) -> Binding {
         if self.body.is_none() && !self.entry && self.binding == Binding::Weak {

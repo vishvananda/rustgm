@@ -83,7 +83,7 @@ impl Context<'_> {
         let signature = self.signature(signature)?;
         let symbol = self
             .output
-            .declare(self.internal_name(name), signature, false)?;
+            .declare(self.internal_name(name)?, signature, false)?;
         self.output.define(symbol, body)?;
         self.intrinsic_symbols.insert(instance, symbol);
         Ok(symbol)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check declaration export observation against a prebuilt RustGM."""
+"""Check strict source export observation against a prebuilt RustGM."""
 import argparse
 import json
 from pathlib import Path
@@ -13,6 +13,7 @@ COMMAND = ["--emit-lowir", "--edition=2024", "--crate-type=lib", "--crate-name",
            "--source-profile", "module-body-operations-v14"]
 HEADER = "rustgm-export-census\t1\tdeclaration-admission\tanalysis-only"
 PREFLIGHT_HEADER = "rustgm-export-census\t2\tdeclaration-admission\tanalysis-only"
+ASSEMBLY_HEADER = "rustgm-export-census\t3\tdeclaration-and-inline-assembly-admission\tanalysis-only"
 
 
 def observe(app, out, source, expected, guest=None, preflight=()):
@@ -76,6 +77,39 @@ def run(app, out):
     observe(app, out / "guest", source, expected + guest_expected, guest, contract["guest"]["preflight"])
 
 
+def assembly(app, out, rustc):
+    """Observe the original CPUID and discarded-write templates alongside a refusal."""
+    from check_source_artifact_clients import assemble_provider
+    from crate_qualification import Check
+
+    fixture = ROOT / "pa42/tests/spec/source-fixed-registers"
+    contract = json.loads((fixture / "outcomes.json").read_text())
+    refusal = contract["census_refusal"]
+    check = Check(app, out)
+    source = assemble_provider(check, fixture, contract)
+    fragment = (fixture / refusal["source"]).read_bytes()
+    source.write_bytes(b"\n".join([source.read_bytes(), fragment]))
+    check.run("pinned-rust", [rustc, "--edition=2024", "--crate-type=lib", "--crate-name=base",
+                              "--emit=metadata", "-o", out / "pinned.rmeta", source],
+              timeout=30, environment={"RUSTC_BOOTSTRAP": "1"})
+    census = out / "census.tsv"
+    result = check.run("census", [app, *COMMAND, "--export-census", census, source],
+                       expected=1, timeout=60)
+    lines = census.read_text().splitlines()
+    if result.stdout or len(lines) < 3 or lines[0] != ASSEMBLY_HEADER:
+        raise ValueError("assembly census did not exclusively produce an analysis report")
+    # The nongeneric stream-store is an ordinary body, outside the template scan.
+    summary = f"assembly-summary\tbodies\t{refusal['bodies']}\tchecked\t{refusal['instructions']}\tfailed\t1"
+    if lines[-2] != summary:
+        raise ValueError(f"incorrect assembly census summary: {lines[-2]}")
+    rows = [line.split("\t") for line in lines[1:-2] if line.startswith("assembly-failed\t")]
+    if len(rows) != 1 or rows[0][-1] != refusal["diagnostic"]:
+        raise ValueError(f"incorrect assembly refusal: {rows}")
+    invocation = next(line.strip().decode() for line in fragment.splitlines() if b"asm!(" in line)
+    check_site(rows[0][1], source, source.read_text().splitlines(), invocation)
+    print(f"Export census checked {refusal['instructions']} template instructions and located the unwind refusal")
+
+
 def hosted(app, out, scope):
     """Use the qualified hosted configuration to observe the original library graph."""
     from grade_consumers import CORE_DISAMBIGUATOR, CORE_IDENTITY, SOURCE_LIMITS, whole_graph_guests
@@ -99,8 +133,12 @@ def hosted(app, out, scope):
     if result.returncode != 1 or result.stdout or not census.is_file():
         raise ValueError(f"{scope} census produced no analysis report: {result.stderr.decode(errors='replace')}")
     lines = census.read_text().splitlines()
-    if not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER) or not lines[-1].startswith("summary\t"):
-        raise ValueError(f"{scope} declaration census is incomplete")
+    if not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER, ASSEMBLY_HEADER) or not lines[-1].startswith("summary\t"):
+        raise ValueError(f"{scope} export census is incomplete")
+    if lines[0] == ASSEMBLY_HEADER:
+        if not lines[-2].startswith("assembly-summary\t"):
+            raise ValueError(f"{scope} assembly census is incomplete")
+        print(lines[-2])
     print(lines[-1])
     print(f"Analysis report: {census}")
 
@@ -109,13 +147,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
+    mode.add_argument("--assembly", action="store_true", help="observe the checked assembly controls")
+    parser.add_argument("--rustc", type=Path, help="pinned compiler for the assembly control")
     args = parser.parse_args()
+    if args.assembly and args.rustc is None:
+        parser.error("--assembly requires --rustc")
     app = args.app.resolve(strict=True)
     out = args.out.resolve()
     try:
         if args.hosted:
             hosted(app, out, args.hosted)
+        elif args.assembly:
+            assembly(app, out, args.rustc.resolve(strict=True))
         else:
             run(app, out)
     except (ValueError, OSError, subprocess.SubprocessError) as error:

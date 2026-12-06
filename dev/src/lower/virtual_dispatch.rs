@@ -93,7 +93,7 @@ impl Context<'_> {
         let signature = self.caller_signature(signature, tracked)?;
         let symbol = self
             .output
-            .declare(self.internal_name(name), signature, false)?;
+            .declare(self.internal_name(name)?, signature, false)?;
         let mut builder = Builder::default();
         let entry = builder.block()?;
         builder.enter(entry)?;

@@ -184,12 +184,9 @@ impl Checker<'_> {
                 self.assignment_target(node, out)?;
             }
             if let (Some(input), Some(output)) = (input, output)
-                && !self.compatible_tied_assembly_types(self.ty(input)?, self.ty(output)?)
+                && !compatible_tied_types(&self.facts.types, self.ty(input)?, self.ty(output)?)
             {
-                return Err(self.error(
-                    arg,
-                    "assembly tied input and output must have the same type or be same-size integers or pointers",
-                ));
+                return Err(self.error(arg, crate::support::initial_assembly::TIED_TYPE));
             }
             if direction == Direction::Label {
                 classes.push(None);
@@ -241,17 +238,6 @@ impl Checker<'_> {
             classes.push(Some(bank));
         }
         self.assembly_modifiers(args, &classes)
-    }
-    fn compatible_tied_assembly_types(&self, input: TypeId, output: TypeId) -> bool {
-        if input == output {
-            return true;
-        }
-        let integer_width = |ty| match self.facts.types.kind(ty) {
-            Some(Type::Primitive(primitive)) => primitive.integer().map(|(_, bits)| bits),
-            Some(Type::Function { .. } | Type::Pointer { .. }) => Some(64),
-            _ => None,
-        };
-        integer_width(input).is_some_and(|bits| integer_width(output) == Some(bits))
     }
     fn check_assembly_bank(
         &self,
@@ -476,6 +462,22 @@ impl Checker<'_> {
 }
 /// An `xmm_reg` vector: exactly 128 bits of supported numeric lanes. The
 /// local checker and every imported body's re-proof share this one check.
+pub(crate) fn compatible_tied_types(
+    types: &crate::types::Store,
+    input: TypeId,
+    output: TypeId,
+) -> bool {
+    if input == output {
+        return true;
+    }
+    let integer_width = |ty| match types.kind(ty) {
+        Some(Type::Primitive(primitive)) => primitive.integer().map(|(_, bits)| bits),
+        Some(Type::Function { .. } | Type::Pointer { .. }) => Some(64),
+        _ => None,
+    };
+    integer_width(input).is_some_and(|bits| integer_width(output) == Some(bits))
+}
+
 pub(crate) fn simd_operand(
     facts: &crate::sema::model::Declarations,
     ty: TypeId,

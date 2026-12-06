@@ -1,0 +1,158 @@
+function @rg.28() -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<24x8>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<8x8>
+  slot $s6 : obj<8x8>
+  slot $s7 : obj<8x8>
+  slot $s8 : obj<8x8>
+  slot $s9 : obj<16x8>
+  slot $s10 : obj<16x8>
+  slot $s11 : obj<24x8>
+  slot $s12 : obj<24x8>
+  slot $s13 : obj<24x8>
+  block ^b0:
+    store i64 100, $s4
+    %o0 = call obj<8x8> @host_mixed($s4, 8)
+    %t0 = addr $s5
+    copyobj 8x8 %o0, %t0
+    %t1 = addr $s5
+    %t2 = addr $s0
+    copyobj 8x8 %t1, %t2
+    store f64 3.50000000000000000e0, $s6
+    %o1 = call obj<8x8> @host_floating($s6)
+    %t3 = addr $s7
+    copyobj 8x8 %o1, %t3
+    %t4 = addr $s7
+    %t5 = addr $s1
+    copyobj 8x8 %t4, %t5
+    store i64 200, $s8
+    %t6 = addr $s8
+    %t7 = addr $s9
+    copyobj 8x8 %t6, %t7
+    %t8 = addr $s9
+    %t9 = index u8 %t8, 8
+    store f64 2.50000000000000000e0, %t9
+    %o2 = call obj<16x8> @host_wrapped($s9)
+    %t10 = addr $s10
+    copyobj 16x8 %o2, %t10
+    %t11 = addr $s10
+    %t12 = addr $s2
+    copyobj 16x8 %t11, %t12
+    store i64 1, $s11
+    %t13 = addr $s11
+    %t14 = index u8 %t13, 8
+    store i64 2, %t14
+    %t15 = addr $s11
+    %t16 = index u8 %t15, 16
+    store i64 300, %t16
+    %t17 = addr $s11
+    %t18 = addr $s12
+    copyobj 24x8 %t17, %t18
+    %o3 = call obj<24x8> @host_wide($s12)
+    %t19 = addr $s13
+    copyobj 24x8 %o3, %t19
+    %t20 = addr $s13
+    %t21 = addr $s3
+    copyobj 24x8 %t20, %t21
+    %t22 = load i64 $s0
+    %t23 = load f64 $s1
+    %t24 = load i64 $s2
+    %t25 = addr $s2
+    %t26 = index u8 %t25, 8
+    %t27 = load f64 %t26
+    %t28 = cmp uge i64 2, 3
+    branch %t28, ^b1, ^b2
+  block ^b2:
+    %t29 = binary mul i64 2, 8
+    %t30 = addr $s3
+    %t31 = index u8 %t30, %t29
+    %t32 = load i64 %t31
+    call void @print_union_imports(%t22, %t23, %t24, %t27, %t32)
+    call void @check_union_exports()
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rust_mixed(%p0 : obj<8x8> [classes=integer], %p1 : i64) -> obj<8x8> [result_classes=integer] {
+  slot $s0 : obj<8x8>
+  slot $s1 : i64
+  slot $s2 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    store i64 %p1, $s1
+    %t1 = load i64 $s0
+    %t2 = load i64 $s1
+    %t3 = binary add i64 %t1, %t2
+    %t4 = cmp ult i64 %t3, %t1
+    branch %t4, ^b1, ^b2
+  block ^b2:
+    store i64 %t3, $s2
+    return obj<8x8> $s2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rust_floating(%p0 : obj<8x8> [classes=sse]) -> obj<8x8> [result_classes=sse] {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 8x8 %t1, %t2
+    return obj<8x8> $s1
+}
+function @rust_wrapped(%p0 : obj<16x8> [classes=integer_sse]) -> obj<16x8> [result_classes=integer_sse] {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load i64 $s0
+    %t2 = binary add i64 %t1, 6
+    %t3 = cmp ult i64 %t2, %t1
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    store i64 %t2, $s0
+    %t4 = addr $s0
+    %t5 = index u8 %t4, 8
+    %t6 = load f64 %t5
+    %t7 = binary add f64 %t6, 3.00000000000000000e0
+    store f64 %t7, %t5
+    %t8 = addr $s0
+    %t9 = addr $s1
+    copyobj 16x8 %t8, %t9
+    return obj<16x8> $s1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rust_wide(%p0 : obj<24x8>) -> obj<24x8> {
+  slot $s0 : obj<24x8>
+  slot $s1 : obj<24x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 24x8 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 24x8 %t1, %t2
+    return obj<24x8> $s1
+}
+declare function @host_mixed(%p0 : obj<8x8> [classes=integer], %p1 : i64) -> obj<8x8> [result_classes=integer]
+declare function @host_floating(%p0 : obj<8x8> [classes=sse]) -> obj<8x8> [result_classes=sse]
+declare function @host_wrapped(%p0 : obj<16x8> [classes=integer_sse]) -> obj<16x8> [result_classes=integer_sse]
+declare function @host_wide(%p0 : obj<24x8>) -> obj<24x8>
+declare function @print_union_imports(%p0 : i64, %p1 : f64, %p2 : i64, %p3 : f64, %p4 : i64) -> void
+declare function @check_union_exports() -> void
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.28()
+    return i64 0
+}

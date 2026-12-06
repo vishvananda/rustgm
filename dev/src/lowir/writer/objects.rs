@@ -16,6 +16,8 @@ pub(super) fn ty(ty: boundary::Type, out: &mut impl Write) -> io::Result<()> {
 fn classes(value: boundary::Classes, out: &mut impl Write) -> io::Result<()> {
     match value {
         boundary::Classes::Memory => write!(out, "memory"),
+        boundary::Classes::Sse256 => write!(out, "sse256"),
+        boundary::Classes::Sse512 => write!(out, "sse512"),
         boundary::Classes::Eightbytes { first, second } => {
             write!(out, "{}", first.name())?;
             if let Some(second) = second {
@@ -53,7 +55,7 @@ pub(super) fn result_metadata(
         .object_boundary(id)
         .map_err(io::Error::other)?
         .result
-        && object.span.bytes <= 16
+        && object.states_classes()
     {
         write!(out, " [result_classes=")?;
         classes(object.classes, out)?;
@@ -98,7 +100,7 @@ pub(super) fn parameters(
             }
             ty(parameter, out)?;
             if let boundary::Type::Object(object) = parameter
-                && object.span.bytes <= 16
+                && object.states_classes()
             {
                 write!(out, " [classes=")?;
                 classes(object.classes, out)?;

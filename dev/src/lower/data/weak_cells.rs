@@ -28,7 +28,7 @@ impl Context<'_> {
         self.data.charge(4)?;
         let name = self.data_name(Key::Definition(id))?;
         let target = self.weak_address_target(name, &layout, ty, weak)?;
-        let cell = self.internal_name(format!("rg.weak.storage.{}", id.0));
+        let cell = self.internal_name(format!("rg.weak.storage.{}", id.0))?;
         let global = self
             .output
             .internal_global(cell, POINTER, GlobalStorage::Readonly)?;

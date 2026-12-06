@@ -47,6 +47,20 @@ fn stage(
         work,
     ))
 }
+fn v14_error(interface: &crates::Interface, rows: s::SourceRows) -> Result<Option<&'static str>> {
+    let (_, attributes, modules) = raw(interface)?;
+    let descriptor = interface.source_descriptor().ok_or("actual descriptor")?;
+    Ok(g::Payload::from_source_module_body_operations(
+        interface.identity(),
+        rows,
+        attributes,
+        modules,
+        descriptor.availability()?.clone(),
+        0,
+        &mut g::Work::default(),
+    )
+    .err())
+}
 fn decoded(source: &str, tag: &str) -> Result<(crates::Interface, usize)> {
     let interface = exported_profile(source, SourcePublication::ModuleBodies, tag)?;
     let bytes = crates::encode(&interface)?;
@@ -188,7 +202,7 @@ const FORGED: [(&str, Forgery, &str); 15] = [
         |rows, store, _| {
             let original = &mut rows.originals[store];
             let result = original.result;
-            columns(original).operands[0].ty = result;
+            columns(original).operands[0].ty = Some(result);
             Some(())
         },
         "assembly input type differs from retained operand",
@@ -348,7 +362,7 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
     let foundation = crate::test_source::fixture(PROVIDER)?;
     let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;
     let source = format!(
-        "{foundation} impl Clone for u64{{fn clone(&self)->Self{{*self}}}}impl Copy for u64{{}} pub fn integer<T>(mut value:u64)->u64{{unsafe{{crate::arch::asm!(\"add {{value}}, 1\",value=inout(reg)value,options(nomem,nostack));}}value}}"
+        "{foundation} impl Clone for u64{{fn clone(&self)->Self{{*self}}}}impl Copy for u64{{}} pub fn integer<T>(mut value:u64)->u64{{unsafe{{crate::arch::asm!(\"add {{value}}, 1\",value=inout(reg)value,options(nomem,nostack));}}value}} pub fn returns<T>(){{unsafe{{crate::arch::asm!(\"nop\");}}}}"
     );
     let interface = exported_profile(
         &source,
@@ -369,14 +383,18 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
     assert!(
         body.assembly.as_deref().ok_or("actual assembly")?.operands[0]
             .output
+            .place()
             .is_some()
     );
-    for forge in 0..5 {
+    for forge in 0..11 {
         let mut forged = rows.clone();
         let body = &mut forged.originals[index];
         match forge {
-            0 => columns(body).operands[0].output = None,
-            1 => columns(body).operands[0].output = Some(s::Place::Local(u32::MAX)),
+            0 => columns(body).operands[0].output = s::AssemblyDestination::None,
+            1 => {
+                columns(body).operands[0].output =
+                    s::AssemblyDestination::Place(s::Place::Local(u32::MAX));
+            }
             2 => {
                 body.values[output].kind = s::ValueKind::AssemblyOutput {
                     effect: 0,
@@ -384,30 +402,86 @@ fn integer_outputs_keep_exact_effect_place_type_and_version_boundaries() -> Resu
                 }
             }
             3 => body.values[output].ty = g::TypeRef(u32::MAX),
-            _ => body.values[output].kind = s::ValueKind::Unit,
+            4 => body.values[output].kind = s::ValueKind::Unit,
+            5 => columns(body).operands[0].output = s::AssemblyDestination::Discard,
+            6 => columns(body).instructions[0].options |= profile::RAW,
+            7 | 8 => {
+                let operand = &mut columns(body).operands[0];
+                operand.class = if forge == 7 {
+                    s::AssemblyClass::Immediate
+                } else {
+                    s::AssemblyClass::FunctionSymbol
+                };
+                operand.output = s::AssemblyDestination::None;
+            }
+            9 => columns(body).instructions[0].options |= profile::CLOBBER_SYSV,
+            _ => columns(body).operands[0].ty = None,
         }
-        let (_, attributes, modules) = raw(&decoded)?;
-        let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
-        assert!(
-            g::Payload::from_source_module_body_operations(
-                decoded.identity(),
-                forged,
-                attributes,
-                modules,
-                descriptor.availability()?.clone(),
-                0,
-                &mut g::Work::default()
-            )
-            .is_err(),
-            "forgery {forge}"
-        );
+        let error = v14_error(&decoded, forged)?;
+        match forge {
+            7 => assert_eq!(
+                error,
+                Some("source assembly const operand requires an actual integer constant")
+            ),
+            8 => assert_eq!(
+                error,
+                Some("source assembly sym operand requires its actual function item")
+            ),
+            9 => assert_eq!(
+                error,
+                Some("clobber_abi requires explicit register outputs")
+            ),
+            10 => assert_eq!(
+                error,
+                Some("source assembly operand has an invalid type for its destination")
+            ),
+            _ => assert!(error.is_some(), "forgery {forge}"),
+        }
     }
+    let mut forged = rows.clone();
+    let returning = original(&rows, "nop")?;
+    columns(&mut forged.originals[returning]).instructions[0].options |= profile::NORETURN;
+    assert_eq!(
+        v14_error(&decoded, forged)?,
+        Some("source noreturn assembly does not end its block")
+    );
     let old = exported_profile(&source, SourcePublication::ModuleBodies, "integer_old");
     assert!(
         old.err()
             .ok_or("v13 must refuse")?
             .to_string()
             .contains("nomem option")
+    );
+    Ok(())
+}
+
+#[test]
+fn assembly_labels_keep_their_actual_selector_dispatch() -> Result {
+    let foundation = crate::test_source::fixture(PROVIDER)?;
+    let (foundation, _) = foundation.split_once(MARKER).ok_or("assembly foundation")?;
+    let labels = crate::test_source::fixture("pa42/tests/spec/source-fixed-registers/labels.rs")?;
+    let source = format!(
+        "#![feature(asm_goto_with_outputs)]\n{foundation}\nimpl Clone for u32{{fn clone(&self)->Self{{*self}}}}impl Copy for u32{{}}\n{labels}"
+    );
+    let interface = exported_profile(&source, SourcePublication::ModuleBodyOperations, "labels")?;
+    let decoded = crates::decode(&crates::encode(&interface)?)?;
+    let (mut rows, _, _) = raw(&decoded)?;
+    let index = original(&rows, "cmp {value:e}, 23")?;
+    let body = &mut rows.originals[index];
+    let comparison = body
+        .values
+        .iter_mut()
+        .find_map(|value| match &mut value.kind {
+            s::ValueKind::Binary { operator, .. } if *operator == s::BinaryOperator::Equal => {
+                Some(operator)
+            }
+            _ => None,
+        })
+        .ok_or("actual label comparison")?;
+    *comparison = s::BinaryOperator::NotEqual;
+    assert_eq!(
+        v14_error(&decoded, rows)?,
+        Some("source assembly label has no matching control edge")
     );
     Ok(())
 }
@@ -479,7 +553,7 @@ const FIXED_FORGED: [(&str, FixedForgery, &str); 8] = [
     ),
     (
         "unknown view",
-        |body| columns(body).pieces[0].modifier = b'x',
+        |body| columns(body).pieces[0].modifier = b'h',
         profile::MODIFIER,
     ),
     (
@@ -572,6 +646,114 @@ fn fixed_registers_keep_their_width_alias_and_view_in_fresh_rows() -> Result {
     Ok(())
 }
 
+#[test]
+fn tied_scalar_assembly_keeps_separate_input_and_destination_types() -> Result {
+    let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
+    let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
+    let folder = "pa42/tests/spec/source-fixed-registers";
+    let aliases = crate::test_source::fixture(&format!("{folder}/alias-operands.rs"))?;
+    let payloads = crate::test_source::fixture(&format!("{folder}/scalar-payloads.rs"))?;
+    let interface = exported_profile(
+        &format!("{foundation}\nuse crate::arch::asm;\n{aliases}\n{payloads}"),
+        SourcePublication::ModuleBodyOperations,
+        "tied_scalar_assembly",
+    )?;
+    let bytes = crates::encode(&interface)?;
+    let decoded = crates::decode(&bytes)?;
+    assert_eq!(crates::encode(&decoded)?, bytes);
+    let (rows, _, _) = raw(&decoded)?;
+    let pointer = original(&rows, "mov {value:r}, {value:r}")?;
+    let float = original(&rows, "not {value:e}")?;
+    let [input] = rows.originals[pointer]
+        .assembly
+        .as_deref()
+        .ok_or("pointer operands")?
+        .operands
+        .as_slice()
+    else {
+        return Err("expected one tied pointer operand".into());
+    };
+    let s::AssemblyDestination::Place(s::Place::Local(destination)) = input.output else {
+        return Err("expected a local pointer destination".into());
+    };
+    let input_type = input.ty.ok_or("tied input type")?;
+    let float_type = rows.originals[float]
+        .assembly
+        .as_deref()
+        .and_then(|rows| rows.operands.first())
+        .and_then(|operand| operand.ty)
+        .ok_or("floating register type")?;
+    let output = rows.originals[pointer]
+        .values
+        .iter()
+        .position(|value| matches!(value.kind, s::ValueKind::AssemblyOutput { .. }))
+        .ok_or("tied output value")?;
+    let place_type = rows.originals[pointer].locals[destination as usize].ty;
+    assert_eq!(rows.originals[pointer].values[output].ty, place_type);
+    assert_ne!(input_type, place_type);
+    let mut forged = rows.clone();
+    forged.originals[pointer].values[output].ty = input_type;
+    assert_eq!(
+        v14_error(&decoded, forged)?,
+        Some("assembly output differs from its retained typed place")
+    );
+    let mut forged = rows;
+    forged.originals[pointer].values[output].ty = float_type;
+    forged.originals[pointer].locals[destination as usize].ty = float_type;
+    assert_eq!(v14_error(&decoded, forged)?, Some(profile::TIED_TYPE));
+    Ok(())
+}
+
+#[test]
+fn fixed_mask_registers_keep_their_bank_and_clobber_only_zero() -> Result {
+    let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
+    let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
+    let mask =
+        crate::test_source::fixture("pa42/tests/spec/source-wide-registers/mask-operands.rs")?;
+    let interface = exported_profile(
+        &format!("{foundation}\nuse crate::arch::asm;\n{mask}"),
+        SourcePublication::ModuleBodyOperations,
+        "fixed_masks",
+    )?;
+    let bytes = crates::encode(&interface)?;
+    let decoded = crates::decode(&bytes)?;
+    assert_eq!(crates::encode(&decoded)?, bytes);
+    let (rows, _, _) = raw(&decoded)?;
+    let fixed = original(&rows, "kmovq k2, k1")?;
+    let clobber = original(&rows, "kmovw k0, eax")?;
+    let operands = |index: usize| {
+        rows.originals[index]
+            .assembly
+            .as_deref()
+            .map(|assembly| assembly.operands.as_slice())
+    };
+    let fixed_operands = operands(fixed).ok_or("fixed mask operands")?;
+    assert_eq!(fixed_operands[0].class, s::AssemblyClass::ExplicitMask(1));
+    assert_eq!(fixed_operands[1].class, s::AssemblyClass::ExplicitMask(2));
+    let clobbers = operands(clobber).ok_or("clobbered masks")?;
+    assert_eq!(clobbers[0].class, s::AssemblyClass::Kreg);
+    assert_eq!(clobbers[1].class, s::AssemblyClass::ExplicitMask(0));
+    assert!(clobbers[..2].iter().all(s::AssemblyOperand::untyped_output));
+    for (number, expected) in [
+        (0, "assembly register k0 can only be clobbered"),
+        (8, "source assembly fixed mask register is outside its bank"),
+    ] {
+        let mut forged = rows.clone();
+        columns(&mut forged.originals[fixed]).operands[0].class =
+            s::AssemblyClass::ExplicitMask(number);
+        assert_eq!(v14_error(&decoded, forged)?, Some(expected));
+    }
+    let mut forged = rows.clone();
+    let operand = &mut columns(&mut forged.originals[fixed]).operands[1];
+    operand.class = s::AssemblyClass::ExplicitMask(1);
+    operand.late = false;
+    assert_eq!(
+        v14_error(&decoded, forged)?,
+        Some("source assembly operands overlap the same explicit register")
+    );
+    Ok(())
+}
+
 fn memory_provider() -> Result<crates::Interface> {
     let foundation = crate::test_source::fixture("pa42/tests/spec/asm-native/native.rs")?;
     let (foundation, _) = foundation.split_once("#[repr(simd)]").ok_or("foundation")?;
@@ -605,7 +787,7 @@ fn pure_vector_outputs_require_their_exact_memory_and_result_contract() -> Resul
         .as_deref()
         .ok_or("actual vector load")?;
     assert_eq!(actual.operands[0].class, s::AssemblyClass::Vector);
-    assert!(actual.operands[0].output.is_some());
+    assert!(actual.operands[0].output.place().is_some());
     assert_eq!(
         actual.instructions[0].options,
         profile::PURE | profile::READONLY | profile::NOSTACK | profile::PRESERVES_FLAGS
@@ -626,7 +808,7 @@ fn pure_vector_outputs_require_their_exact_memory_and_result_contract() -> Resul
         match forgery {
             0 => assembly.instructions[0].options &= !profile::READONLY,
             1 => assembly.instructions[0].options |= profile::NOMEM,
-            _ => assembly.operands[0].output = None,
+            _ => assembly.operands[0].output = s::AssemblyDestination::None,
         }
         let (_, attributes, modules) = raw(&decoded)?;
         let descriptor = decoded.source_descriptor().ok_or("actual descriptor")?;
@@ -696,6 +878,7 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
     assert_eq!(crates::encode(&decoded)?, bytes);
     let (rows, _, _) = raw(&decoded)?;
     let mut seen = [0_usize; 4];
+    let mut views = [0_usize; 2];
     let mut payloads = [
         std::collections::BTreeSet::new(),
         std::collections::BTreeSet::new(),
@@ -711,9 +894,9 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
                 _ => continue,
             };
             seen[class] += 1;
-            seen[2 + class] += usize::from(operand.output.is_some());
-            let Some(s::Type::Nominal { declaration, .. }) = rows.types.get(operand.ty.0 as usize)
-            else {
+            seen[2 + class] += usize::from(operand.output.place().is_some());
+            let ty = operand.ty.and_then(|ty| rows.types.get(ty.0 as usize));
+            let Some(s::Type::Nominal { declaration, .. }) = ty else {
                 return Err("vector payload lost its nominal type".into());
             };
             assert_eq!(declaration.artifact.0, 0);
@@ -724,9 +907,17 @@ fn wider_register_classes_round_trip_without_erasing_narrow_payload_types() -> R
                 .ok_or("payload name")?;
             payloads[class].insert(name);
         }
-        assert!(assembly.pieces.iter().all(|piece| piece.modifier == 0));
+        for piece in &assembly.pieces {
+            match piece.modifier {
+                0 => {}
+                b'y' => views[0] += 1,
+                b'z' => views[1] += 1,
+                _ => return Err("unexpected vector view".into()),
+            }
+        }
     }
     assert!(seen.into_iter().all(|count| count > 0), "{seen:?}");
+    assert_eq!(views, [2, 2]);
     for (class, names) in [
         (0, &["Narrow128", "__m256i"][..]),
         (1, &["Narrow128", "__m256i", "__m512i"][..]),

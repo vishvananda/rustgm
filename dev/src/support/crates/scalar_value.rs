@@ -2,6 +2,24 @@
 use super::{ExternalDef, ExternalKind, Scalar};
 
 impl Scalar {
+    pub(crate) const fn is_integer(self) -> bool {
+        matches!(
+            self,
+            Self::U8
+                | Self::U16
+                | Self::U32
+                | Self::U64
+                | Self::U128
+                | Self::Usize
+                | Self::I8
+                | Self::I16
+                | Self::I32
+                | Self::I64
+                | Self::I128
+                | Self::Isize
+        )
+    }
+
     pub(crate) const fn bit_width(self) -> u32 {
         match self {
             Self::Unit => 0,

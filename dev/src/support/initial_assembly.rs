@@ -11,8 +11,11 @@ pub const NORETURN: u16 = 16;
 pub const NOSTACK: u16 = 32;
 pub const ATT_SYNTAX: u16 = 64;
 pub const RAW: u16 = 128;
-/// Every option bit the syntax defines; no other bit has a meaning.
+/// Every option bit in the original assembly profile.
 pub const KNOWN: u16 = 0xff;
+pub const CLOBBER_SYSV: u16 = 1 << 8;
+pub const CLOBBER_WIN64: u16 = 1 << 9;
+pub const CLOBBER_ABIS: u16 = CLOBBER_SYSV | CLOBBER_WIN64;
 
 /// The defined options outside the profile, reported in bit order before any
 /// operand.
@@ -53,10 +56,19 @@ pub const XMM: &str = "inline assembly xmm_reg input other than a 128-bit vector
 pub const YMM: &str = "inline assembly ymm_reg operand is outside the initial assembly profile";
 pub const ZMM: &str = "inline assembly zmm_reg operand is outside the initial assembly profile";
 pub const KREG: &str = "inline assembly kreg operand is outside the initial assembly profile";
+pub(crate) const TIED_TYPE: &str =
+    "assembly tied input and output must have the same type or be same-size integers or pointers";
+pub(crate) const FIXED_TYPE: &str =
+    "assembly fixed register width differs from its integer operand";
+pub const CONST_OPERAND: &str = "assembly const operand is outside this source profile";
+pub const SYM_OPERAND: &str = "assembly sym operand is outside this source profile";
+pub const LABEL_OPERAND: &str = "assembly label operand is outside this source profile";
 pub const MODIFIER: &str =
     "inline assembly template modifier is outside the initial assembly profile";
-/// `/* */` and `//`, which the pinned backend's assembler lacks: it reads `#`
-/// line comments only. Checked last, after the modifiers.
+pub const GPR_VIEWS: &[u8] = b"lxer";
+pub const ABCD_VIEWS: &[u8] = b"lhxer";
+pub const VECTOR_VIEWS: &[u8] = b"xyz";
+/// The original profile refuses `/* */` and `//` after checking the modifiers.
 pub const COMMENT: &str =
     "inline assembly comments other than # are outside the initial assembly profile";
 /// B1's constant-context text, shared by the local checker and every reader.
@@ -73,13 +85,32 @@ pub fn option(options: u16) -> Result<(), &'static str> {
     }
 }
 
-/// The extended profile preserves pure, readonly and memory-free effects,
-/// alongside AT&T templates.
+/// The extended profile preserves memory effects, raw templates, AT&T syntax
+/// and terminating invocations.
 /// Other options retain their original diagnostic order.
 /// # Errors
 /// Returns the first option outside the flags extension.
 pub fn flags_option(options: u16) -> Result<(), &'static str> {
-    option(options & !(PURE | NOMEM | READONLY | ATT_SYNTAX))
+    option(options & !(PURE | NOMEM | READONLY | ATT_SYNTAX | RAW | NORETURN))
+}
+
+/// Validate the options of an assembly row under its source artifact profile.
+/// # Errors
+/// Refuses unassigned bits and options outside the selected profile.
+pub fn source_options(options: u16, extended: bool) -> Result<(), &'static str> {
+    let admitted = if extended {
+        KNOWN | CLOBBER_ABIS
+    } else {
+        KNOWN
+    };
+    if options & !admitted != 0 {
+        return Err("unknown source assembly option");
+    }
+    if extended {
+        flags_option(options)
+    } else {
+        option(options)
+    }
 }
 
 /// Check the memory and output promises of an admitted extended instruction.
@@ -98,18 +129,36 @@ pub fn effects(options: u16, output: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The finite fixed-GPR forms carried by the version-fourteen extension.
+/// The fixed register aliases carried by the version-fourteen extension.
 /// # Errors
-/// Refuses reserved registers, unsupported widths and vector aliases.
+/// Refuses reserved registers and invalid widths for the selected bank.
 pub fn fixed_register(base: u8, bytes: u8, xmm: bool) -> Result<(), &'static str> {
-    if !xmm && matches!(base, 0..=2 | 6..=15) && matches!(bytes, 4 | 8) {
+    let valid = if xmm {
+        base < 16 && matches!(bytes, 16 | 32 | 64) || base < 32 && bytes == 64
+    } else {
+        matches!(base, 0..=2 | 6..=15) && matches!(bytes, 1 | 2 | 4 | 8)
+    };
+    if valid {
         Ok(())
     } else {
         Err("source assembly fixed register is reserved or outside the profile")
     }
 }
 
-/// Where the pinned assembler's reading of an instruction's text stands.
+/// The physical mask bank permits k0 exclusively as a discarded clobber.
+/// # Errors
+/// Refuses an invalid register number or a typed k0 operand.
+pub fn fixed_mask(number: u8, typed: bool) -> Result<(), &'static str> {
+    if number >= 8 {
+        return Err("source assembly fixed mask register is outside its bank");
+    }
+    if typed && number == 0 {
+        return Err("assembly register k0 can only be clobbered");
+    }
+    Ok(())
+}
+
+/// The current lexical position in a template under the original profile.
 #[derive(Clone, Copy, Default)]
 enum Lexeme {
     #[default]
@@ -146,11 +195,10 @@ impl Lexeme {
         }
     }
 }
-/// One instruction's templates, fed in order, as the pinned assembler reads
-/// the text rustc joins with newlines: a double-quoted string with backslash
-/// escapes holds no comment, and outside one `#` starts a comment that a
-/// newline ends. Any other `/*` or `//` is a comment form outside the
-/// profile. The scan is lexical and linear in the template bytes.
+/// The original profile joins the instruction's templates with newlines.
+/// A double-quoted string with backslash escapes can contain comment markers.
+/// Outside a string, a newline ends a `#` comment. The profile refuses
+/// `/*` and `//` outside those contexts. The scan is linear in the template bytes.
 #[derive(Default)]
 pub struct Comments {
     lexeme: Lexeme,

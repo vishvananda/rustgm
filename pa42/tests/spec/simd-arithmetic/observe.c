@@ -1,16 +1,70 @@
 #include <inttypes.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef float Floats __attribute__((vector_size(16)));
 typedef int32_t Words __attribute__((vector_size(16)));
+typedef double Doubles __attribute__((vector_size(16)));
+typedef int64_t DoubleWords __attribute__((vector_size(16)));
+typedef int8_t ByteFlags __attribute__((vector_size(16)));
+typedef union { Floats vector; uint64_t integer; } VectorUnion;
+
+_Static_assert(sizeof(VectorUnion) == 16 && _Alignof(VectorUnion) == 16, "vector union layout");
 
 extern Floats rg_float_arithmetic(Floats, Floats, Floats);
 extern Words rg_wrapped_arithmetic(Words, Words, Words);
 extern Words rg_const_words(void);
 extern Floats rg_const_floats(void);
 extern void rg_wide_sums(uint64_t *, const uint64_t *, const uint64_t *);
+extern void rg_float_masks(Floats, Floats, Words (*)[6]);
+extern DoubleWords rg_double_mask(Doubles, Doubles);
+extern Words rg_signed_mask(Words, Words);
+extern void rg_unsigned_mask(uint64_t *, const uint64_t *, const uint64_t *);
+extern Words rg_const_mask(void);
+extern Floats rg_float_shuffle(Floats, Floats);
+extern Doubles rg_double_shuffle(Doubles, Doubles);
+extern Floats rg_const_shuffle(void);
+extern VectorUnion rg_rotate_vector_union(VectorUnion);
+extern Doubles rg_replace_low(Doubles, Doubles);
+extern int32_t rg_fixed_lane(Words);
+extern Words rg_replace_word(Words, uint32_t, int32_t);
+extern int32_t rg_get_word(Words, uint32_t);
+extern int32_t rg_const_lane(void);
+extern Floats rg_select_floats(Words, Floats, Floats);
+extern Floats rg_select_with_byte_mask(const uint8_t *, Floats, Floats);
+extern Words rg_select_max(Words, Words);
+extern Words rg_select_min(Words, Words);
+extern Words rg_const_select(void);
+extern Words rg_const_min(void);
+extern Floats rg_select_packed_floats(int8_t, Floats, Floats);
+extern void rg_select_packed_array(int32_t *, const uint8_t *, const int32_t *, const int32_t *);
+extern Words rg_const_select_packed(void);
+extern Words rg_const_select_packed_array(void);
+extern Floats rg_xor_floats(Floats, Floats);
+extern Words rg_const_xor(void);
+extern Words rg_negate_words(Words);
+extern Words rg_const_negate_words(void);
+extern Floats rg_negate_floats(Floats);
+extern Doubles rg_const_negate_doubles(void);
+extern Floats rg_splat_float(float);
+extern Doubles rg_splat_double(double);
+extern Floats rg_abs_floats(Floats);
+extern Doubles rg_abs_doubles(Doubles);
+extern Floats rg_const_splat(void);
+extern Doubles rg_const_abs(void);
+extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
+extern bool rg_reduce_words(Words, Words);
+extern bool rg_const_mask_checks(void);
+extern uint16_t rg_pack_mask(const int32_t *);
+extern uint32_t rg_pack_constant_mask(uint8_t (*)[2]);
+
+VectorUnion host_rotate_vector_union(VectorUnion value) {
+    Floats lanes = value.vector;
+    return (VectorUnion){.vector = {lanes[3], lanes[2], lanes[1], lanes[0]}};
+}
 
 static void floats(Floats lanes) {
     printf("%.2f %.2f %.2f %.2f\n", (double)lanes[0], (double)lanes[1],
@@ -20,6 +74,160 @@ static void floats(Floats lanes) {
 static void words(Words lanes) {
     printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 "\n",
            lanes[0], lanes[1], lanes[2], lanes[3]);
+}
+
+static void float_bits(Floats lanes) {
+    uint32_t bits[4];
+    memcpy(bits, &lanes, sizeof bits);
+    printf("%08" PRIx32 " %08" PRIx32 " %08" PRIx32 " %08" PRIx32 "\n",
+           bits[0], bits[1], bits[2], bits[3]);
+}
+
+static void masks(const uint64_t *a, const uint64_t *b) {
+    Words lanes[6];
+    rg_float_masks((Floats){__builtin_nanf(""), -0.0f, 1.0f, -2.0f},
+                   (Floats){1.0f, 0.0f, 2.0f, -3.0f}, &lanes);
+    for (unsigned i = 0; i < 6; ++i)
+        words(lanes[i]);
+    DoubleWords doubles = rg_double_mask((Doubles){__builtin_nan(""), -0.0},
+                                         (Doubles){1.0, 0.0});
+    printf("%" PRId64 " %" PRId64 "\n", doubles[0], doubles[1]);
+    words(rg_signed_mask((Words){-1, 0, INT32_MIN, 1}, (Words){0, -1, 0, 1}));
+    _Alignas(32) uint64_t unsigned_lanes[4];
+    rg_unsigned_mask(unsigned_lanes, a, b);
+    printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
+           unsigned_lanes[0], unsigned_lanes[1], unsigned_lanes[2], unsigned_lanes[3]);
+    words(rg_const_mask());
+}
+
+static void shuffles(void) {
+    const uint32_t left[4] = {0x3f800000, 0x40a00000, 0x7fc12345, 0x80000000};
+    const uint32_t right[4] = {0x40000000, 0x40400000, 0x7f800000, 0x00000001};
+    Floats a, b, shuffled;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    shuffled = rg_float_shuffle(a, b);
+    float_bits(shuffled);
+
+    const uint64_t double_left[2] = {UINT64_C(0x8000000000000000), 0};
+    const uint64_t double_right[2] = {0, UINT64_C(0x7ff8000000000123)};
+    Doubles x, y, mixed;
+    memcpy(&x, double_left, sizeof x);
+    memcpy(&y, double_right, sizeof y);
+    mixed = rg_double_shuffle(x, y);
+    uint64_t double_bits[2];
+    memcpy(double_bits, &mixed, sizeof double_bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", double_bits[0], double_bits[1]);
+    floats(rg_const_shuffle());
+}
+
+static void indexed_lanes(void) {
+    const uint64_t left[2] = {0, UINT64_C(0x8000000000000000)};
+    const uint64_t right[2] = {UINT64_C(0x7ff800000000abc9), UINT64_MAX};
+    Doubles a, b;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    Doubles replaced = rg_replace_low(a, b);
+    uint64_t bits[2];
+    memcpy(bits, &replaced, sizeof bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", bits[0], bits[1]);
+    const Words words_in = {10, -20, 30, 40};
+    Words observed;
+    for (uint32_t index = 0; index < 4; ++index) {
+        Words updated = rg_replace_word(words_in, index, (int32_t)index - 100);
+        Words expected = words_in;
+        expected[index] = (int32_t)index - 100;
+        observed[index] = memcmp(&updated, &expected, sizeof updated) == 0
+                            ? rg_get_word(updated, index) : INT32_MAX;
+    }
+    words(observed);
+    printf("%" PRId32 " %" PRId32 "\n", rg_fixed_lane(words_in), rg_const_lane());
+}
+
+static void selected_lanes(void) {
+    const uint32_t first[4] = {0x7fc0abcd, 0x3f800000, 0x80000000, 0x40000000};
+    const uint32_t second[4] = {0, 0x7fc01234, 1, 0xff800000};
+    const _Alignas(4) uint8_t bytes[4] = {0, UINT8_MAX, 0, UINT8_MAX};
+    Floats yes, no;
+    memcpy(&yes, first, sizeof yes);
+    memcpy(&no, second, sizeof no);
+    float_bits(rg_select_floats((Words){-1, 0, -1, 0}, yes, no));
+    float_bits(rg_select_with_byte_mask(bytes, yes, no));
+    const Words a = {INT32_MIN, -1, 4, 0};
+    const Words b = {0, -2, 3, 0};
+    words(rg_select_max(a, b));
+    words(rg_select_min(a, b));
+    words(rg_const_select());
+    words(rg_const_min());
+    float_bits(rg_select_packed_floats(-11, yes, no));
+    words(rg_const_select_packed());
+    words(rg_const_select_packed_array());
+    const uint8_t packed[2] = {0xa5, 0xf2};
+    _Alignas(64) const int32_t left[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    _Alignas(64) const int32_t right[16] = {100, 101, 102, 103, 104, 105, 106, 107, 108, 109};
+    _Alignas(64) int32_t out[16];
+    rg_select_packed_array(out, packed, left, right);
+    for (unsigned i = 0; i < 10; ++i)
+        printf("%s%" PRId32, i == 0 ? "" : " ", out[i]);
+    puts("");
+}
+
+static void bitwise_lanes(void) {
+    const uint32_t left[4] = {0x7fc0abcd, 0x80000000, 0, 0xff800000};
+    const uint32_t right[4] = {0x80000000, 0, 1, 0x80000000};
+    Floats a, b;
+    memcpy(&a, left, sizeof a);
+    memcpy(&b, right, sizeof b);
+    float_bits(rg_xor_floats(a, b));
+    words(rg_const_xor());
+
+    const ByteFlags bytes_full = {-1, -1, -1, -1, -1, -1, -1, -1,
+                                 -1, -1, -1, -1, -1, -1, -1, -1};
+    const ByteFlags bytes_mixed = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1};
+    const Words words_full = {-1, -1, -1, -1};
+    const Words words_mixed = {0, 0, 0, -1};
+    printf("%d %d %d\n", rg_reduce_bytes(bytes_mixed, bytes_full),
+           rg_reduce_bytes((ByteFlags){0}, bytes_full), rg_reduce_bytes(bytes_mixed, bytes_mixed));
+    printf("%d %d %d %d\n", rg_reduce_words(words_mixed, words_full),
+           rg_reduce_words((Words){0}, words_full), rg_reduce_words(words_mixed, words_mixed),
+           rg_const_mask_checks());
+    const _Alignas(64) int32_t mask[16] = {-1, 0, -1, 0, 0, 0, 0, -1, -1, 0};
+    uint8_t packed[2];
+    const uint32_t widened = rg_pack_constant_mask(&packed);
+    printf("%" PRIu16 " %" PRIu32 " %u %u\n", rg_pack_mask(mask), widened,
+           (unsigned)packed[0], (unsigned)packed[1]);
+}
+
+static void negated_lanes(void) {
+    words(rg_negate_words((Words){INT32_MIN, 5, -4, 0}));
+    words(rg_const_negate_words());
+    const uint32_t input[4] = {0x7fc0abcd, 0x80000000, 1, 0xff800000};
+    Floats floats_in;
+    memcpy(&floats_in, input, sizeof floats_in);
+    float_bits(rg_negate_floats(floats_in));
+}
+
+static void double_bits(Doubles doubles) {
+    uint64_t bits[2];
+    memcpy(bits, &doubles, sizeof bits);
+    printf("%016" PRIx64 " %016" PRIx64 "\n", bits[0], bits[1]);
+}
+
+static void floating_unary_lanes(void) {
+    const uint32_t bits[4] = {0xffc0abcd, 0x80000000, 0x80000001, 0xff800000};
+    Floats input;
+    float negative_nan;
+    memcpy(&input, bits, sizeof input);
+    memcpy(&negative_nan, bits, sizeof negative_nan);
+    float_bits(rg_splat_float(negative_nan));
+    double_bits(rg_splat_double(-0.0));
+    float_bits(rg_abs_floats(input));
+    const uint64_t double_input[2] = {UINT64_C(0xfff800000000abcd), UINT64_C(0x8000000000000001)};
+    Doubles doubles;
+    memcpy(&doubles, double_input, sizeof doubles);
+    double_bits(rg_abs_doubles(doubles));
+    float_bits(rg_const_splat());
+    double_bits(rg_const_abs());
 }
 
 void rg_observe_arithmetic(void) {
@@ -36,6 +244,15 @@ void rg_observe_arithmetic(void) {
     rg_wide_sums(out, a, b);
     printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",
            out[0], out[1], out[2], out[3]);
+    masks(a, b);
+    shuffles();
+    floats(rg_rotate_vector_union((VectorUnion){.vector = {1.0f, 2.0f, 3.0f, 4.0f}}).vector);
+    indexed_lanes();
+    selected_lanes();
+    bitwise_lanes();
+    negated_lanes();
+    double_bits(rg_const_negate_doubles());
+    floating_unary_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

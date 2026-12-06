@@ -8,14 +8,18 @@ use crate::{
         vocabulary::{Binary, Convert, Predicate, Type, Vector},
     },
     sema::{
-        compiler_items::{SimdOperation, SimdSelection},
+        compiler_items::{
+            BitmaskCarrier, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SIMD_VECTOR_REQUIRED as NOT_VECTOR,
+            SimdOperation, SimdSelection, bitmask_carrier,
+        },
         model::Scalar,
         values::View,
     },
-    types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance, length::Length},
+    types::{Kind, Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
+mod lane_access;
 mod mask_lanes;
-use mask_lanes::ScalarLanes;
+use mask_lanes::{Pair, ScalarLanes};
 
 /// The lanes of a closed `repr(simd)` type.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,8 +31,15 @@ struct Lanes {
 enum Plan {
     Mask(Mask),
     Scalar(ScalarLanes),
+    Comparison(ScalarLanes, Predicate),
+    Select(ScalarLanes),
+    PackedSelect(ScalarLanes, BitmaskCarrier),
     /// One SSE2 sequence over the whole `v128`.
     Vector,
+    Indexed {
+        lane: TypeId,
+        count: u64,
+    },
     /// Lanes of `bytes` each, copied by constant index.
     Copy {
         bytes: u64,
@@ -43,38 +54,37 @@ struct Mask {
     array: bool,
 }
 
-const NOT_VECTOR: &str = "invalid monomorphization of a SIMD intrinsic: expected a SIMD vector type, found a non-SIMD type";
-const LENGTH: &str =
-    "invalid monomorphization of a SIMD intrinsic: expected a return type with the input's length";
-const INTEGER_RESULT: &str =
-    "invalid monomorphization of a SIMD intrinsic: expected a return type with integer elements";
-const INTEGER_INPUT: &str = "invalid monomorphization of a SIMD intrinsic: unsupported operation on a vector of non-integer elements";
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
+const PACKED_SELECT: &str = "invalid monomorphization of simd_select_bitmask: expected a fixed-width integer mask or its byte array";
 const SPLAT: &str =
     "invalid monomorphization of simd_splat: the value's type is not the vector's element type";
-const SHUFFLE_INDEX: &str =
-    "invalid monomorphization of simd_shuffle: the index must be a SIMD vector of `u32`";
-const SHUFFLE_ELEMENT: &str = "invalid monomorphization of simd_shuffle: expected the input's element type in the return type";
-const SHUFFLE_BOUND: &str =
-    "invalid monomorphization of simd_shuffle: a shuffle index is out of bounds";
-const SHUFFLE_CONSTANT: &str = "3rd argument of `simd_shuffle` is required to be a `const` item";
 /// The named fence of each operation outside the 16-byte lowering.
 const fn fence(operation: SimdOperation) -> &'static str {
     match operation {
-        SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul => {
+        SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul | SimdOperation::Neg => {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
-        SimdOperation::Eq => "simd_eq scalar lowering covers up to 128 integer lanes",
-        SimdOperation::Gt => "simd_gt lowering covers sixteen signed 8-bit lanes",
-        SimdOperation::Lt => "simd_lt lowering covers sixteen signed 8-bit lanes",
+        SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::Eq
+        | SimdOperation::Ne
+        | SimdOperation::Lt
+        | SimdOperation::Le
+        | SimdOperation::Gt
+        | SimdOperation::Ge => {
+            "SIMD comparison lowering covers up to 128 integer, f32 or f64 lanes"
+        }
         SimdOperation::And => "simd_and scalar lowering covers up to 128 integer lanes",
         SimdOperation::Or => "simd_or scalar lowering covers up to 128 integer lanes",
+        SimdOperation::Xor => "simd_xor scalar lowering covers up to 128 integer lanes",
         SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
-        SimdOperation::ReduceAll => {
-            "simd_reduce_all scalar lowering covers up to 128 integer lanes"
+        SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
+        SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
+        SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
+        SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
+        SimdOperation::Splat => "simd_splat lowering covers up to 128 integer, f32 or f64 lanes",
+        SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
+            "SIMD lane access requires a native scalar element"
         }
-        SimdOperation::Shuffle => "simd_shuffle lowering covers integer lanes",
-        SimdOperation::Splat => "simd_splat scalar lowering covers up to 128 integer lanes",
     }
 }
 /// The rejected and fenced outcomes of one instance.
@@ -168,17 +178,6 @@ impl Lower<'_, '_, '_> {
             })),
         }
     }
-    fn integer_lanes(&self, ty: TypeId) -> Result<Option<(Lanes, bool, u16)>, &'static str> {
-        let Some(lanes) = self.simd_lanes(ty)? else {
-            return Ok(None);
-        };
-        Ok(match self.context.types.kind(lanes.element) {
-            Some(Kind::Primitive(primitive)) => primitive
-                .integer()
-                .map(|(signed, bits)| (lanes, signed, bits)),
-            _ => None,
-        })
-    }
     /// rustc's monomorphization checks, then the shape this lowering covers.
     fn lane_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
         let [input, ..] = *selected.inputs() else {
@@ -186,119 +185,121 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
-            SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul => {
+            SimdOperation::Add
+            | SimdOperation::Sub
+            | SimdOperation::Mul
+            | SimdOperation::Neg
+            | SimdOperation::Abs => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
-            SimdOperation::Eq | SimdOperation::Gt | SimdOperation::Lt => {
-                let source = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let result = self.simd_lanes(output)?.ok_or(NOT_VECTOR)?;
-                if result.count != source.count {
-                    return Err(LENGTH.into());
-                }
-                let Some((_, _, result_bits)) = self.integer_lanes(output)? else {
-                    return Err(INTEGER_RESULT.into());
-                };
-                let Some((_, signed, bits)) = self.integer_lanes(input)? else {
-                    return Err(Refusal::Fenced);
-                };
-                match selected.operation {
-                    SimdOperation::Eq => {
-                        ScalarLanes::with_byte_vector(source.count, bits, result_bits)
-                    }
-                    _ if source.count == 16 && bits == 8 && result_bits == 8 && signed => {
-                        Ok(Plan::Vector)
-                    }
-                    _ => Err(Refusal::Fenced),
-                }
-            }
-            SimdOperation::And | SimdOperation::Or => {
-                self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-                if lanes.count * u64::from(bits) == 128 {
+            SimdOperation::Eq
+            | SimdOperation::Ne
+            | SimdOperation::Lt
+            | SimdOperation::Le
+            | SimdOperation::Gt
+            | SimdOperation::Ge => self.comparison_plan(selected),
+            SimdOperation::And | SimdOperation::Or | SimdOperation::Xor => {
+                let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+                if selected.operation != SimdOperation::Xor && count * u64::from(bits) == 128 {
                     return Ok(Plan::Vector);
                 }
-                ScalarLanes::plan(lanes.count, bits, bits)
+                ScalarLanes::plan(count, bits, bits)
             }
-            SimdOperation::Bitmask => self.bitmask_plan(input, output),
-            SimdOperation::ReduceAll => {
-                self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-                let (lanes, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-                ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+            SimdOperation::Bitmask => self.bitmask_plan(selected),
+            SimdOperation::Reduce { .. } => {
+                let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+                ScalarLanes::with_byte_vector(count, bits, bits)
+            }
+            SimdOperation::Select => {
+                let (lane, mask, count) = selected.selection_lanes(self.context.ledger)?;
+                let result = self.lane_bits(lane)?;
+                if result == mask && count.saturating_mul(u64::from(mask)) == 128 {
+                    return Ok(Plan::Vector);
+                }
+                ScalarLanes::selection_plan(count, mask, result)
+            }
+            SimdOperation::SelectBitmask => {
+                let (mask, lane, count) = selected.selection_data(self.context.ledger)?;
+                let carrier =
+                    bitmask_carrier(self.context.types, mask, count, true)?.ok_or(PACKED_SELECT)?;
+                ScalarLanes::packed_selection_plan(count, self.lane_bits(lane)?, carrier)
             }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
+            SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
+                let (lane, count) = selected.accessed_lanes(self.context.ledger)?;
+                Ok(Plan::Indexed { lane, count })
+            }
             SimdOperation::Splat => {
                 let lanes = self.simd_lanes(output)?.ok_or(NOT_VECTOR)?;
                 if lanes.element != input {
                     return Err(SPLAT.into());
                 }
-                let (_, _, bits) = self.integer_lanes(output)?.ok_or(Refusal::Fenced)?;
-                ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+                let Some(Kind::Primitive(primitive)) = self.context.types.kind(input) else {
+                    return Err(Refusal::Fenced);
+                };
+                if let Some((_, bits)) = primitive.integer() {
+                    ScalarLanes::with_byte_vector(lanes.count, bits, bits)
+                } else {
+                    ScalarLanes::arithmetic_plan(lanes.count, primitive)
+                }
             }
         }
     }
-    fn bitmask_plan(&self, input: TypeId, output: TypeId) -> Result<Plan, Refusal> {
-        let lanes = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-        let (_, _, bits) = self.integer_lanes(input)?.ok_or(INTEGER_INPUT)?;
-        let width = lanes
-            .count
-            .max(8)
-            .checked_next_power_of_two()
-            .ok_or(BITMASK)?;
-        let array = match self.context.types.kind(output) {
-            Some(Kind::Primitive(primitive))
-                if primitive
-                    .integer()
-                    .is_some_and(|(signed, bits)| !signed && u64::from(bits) == width) =>
-            {
-                false
-            }
-            Some(Kind::Array { element, .. } | Kind::ArrayTerm { element, .. })
-                if element == TypeId::primitive(Primitive::U8)
-                    && Length::of(self.context.types, output)?.known()
-                        == Some(lanes.count.div_ceil(8)) =>
-            {
-                true
-            }
-            _ => return Err(BITMASK.into()),
-        };
-        if lanes.count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
+    fn comparison_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
+        let (_, input, result_bits, count) = selected.comparison_lanes(self.context.ledger)?;
+        let operator = selected.operation;
+        if count == 16
+            && result_bits == 8
+            && (operator == SimdOperation::Eq && matches!(input, Primitive::I8 | Primitive::U8)
+                || matches!(operator, SimdOperation::Gt | SimdOperation::Lt)
+                    && input == Primitive::I8)
+        {
+            return Ok(Plan::Vector);
+        }
+        let ordered = input.is_float() || input.integer().is_some_and(|(signed, _)| signed);
+        let predicate = operator
+            .comparison()
+            .and_then(|operator| crate::lower::arithmetic::comparison(operator, ordered))
+            .ok_or("source SIMD comparison lost its predicate")?;
+        ScalarLanes::comparison_plan(count, input, result_bits, predicate)
+    }
+    fn bitmask_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
+        let output = selected.output;
+        let (_, bits, count) = selected.integer_lanes(self.context.ledger)?;
+        let carrier = bitmask_carrier(self.context.types, output, count, false)?.ok_or(BITMASK)?;
+        if count == 16 && bits == 8 && output == TypeId::primitive(Primitive::U16) {
             return Ok(Plan::Vector);
         }
         // Bounded straight-line extraction covers the integer carriers and
         // the portable SIMD mask sizes. Larger byte arrays need a loop.
-        if lanes.count > 128 {
+        if count > 128 {
             return Err(Refusal::Fenced);
         }
         Ok(Plan::Mask(Mask {
-            lanes: lanes.count,
+            lanes: count,
             stride: u64::from(bits / 8),
-            array,
+            array: matches!(carrier, BitmaskCarrier::Bytes),
         }))
     }
     fn shuffle_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
-        let [input, _, index] = *selected.inputs() else {
-            return Err("source simd_shuffle lost its index".into());
-        };
-        let source = self.simd_lanes(input)?.ok_or(NOT_VECTOR)?;
-        let indices = self
-            .simd_lanes(index)?
-            .filter(|lanes| lanes.element == TypeId::primitive(Primitive::U32))
-            .ok_or(SHUFFLE_INDEX)?;
-        let result = self.simd_lanes(selected.output)?.ok_or(NOT_VECTOR)?;
-        if result.count != indices.count {
-            return Err(LENGTH.into());
-        }
-        if result.element != source.element {
-            return Err(SHUFFLE_ELEMENT.into());
-        }
-        let Some((_, _, bits)) = self.integer_lanes(input)? else {
-            return Err(Refusal::Fenced);
-        };
+        let (element, inputs, outputs) = selected.shuffle_lanes(self.context.ledger)?;
+        let bits = self.lane_bits(element)?;
         Ok(Plan::Copy {
             bytes: u64::from(bits / 8),
-            inputs: source.count,
-            outputs: result.count,
+            inputs,
+            outputs,
+        })
+    }
+
+    fn lane_bits(&self, element: TypeId) -> Result<u16, Refusal> {
+        Ok(match self.context.types.kind(element) {
+            Some(Kind::Primitive(Primitive::F16)) => 16,
+            Some(Kind::Primitive(Primitive::F32)) => 32,
+            Some(Kind::Primitive(Primitive::F64)) => 64,
+            Some(Kind::Primitive(Primitive::F128)) => 128,
+            Some(Kind::Primitive(primitive)) => primitive.integer().ok_or(Refusal::Fenced)?.1,
+            _ => return Err(Refusal::Fenced),
         })
     }
     fn lanes_operation(
@@ -309,8 +310,23 @@ impl Lower<'_, '_, '_> {
     ) -> Result<Selected, &'static str> {
         let output = selected.output;
         match (selected.operation, plan) {
+            (_, Plan::Indexed { lane, count }) => {
+                self.indexed_lane(selected, [first, second, third], lane, count)
+            }
             (operation, Plan::Scalar(lanes)) => {
                 self.scalar_lanes(operation, output, &lanes, first, second)
+            }
+            (_, Plan::Comparison(lanes, predicate)) => {
+                self.scalar_lane_pairs(Pair::Compare(predicate), output, &lanes, [first, second])
+            }
+            (_, Plan::Select(lanes)) => {
+                self.scalar_lane_select(output, &lanes, [first, second, third])
+            }
+            (_, Plan::PackedSelect(lanes, carrier)) => {
+                self.scalar_bit_select(output, &lanes, carrier, [first, second, third])
+            }
+            (SimdOperation::Select, Plan::Vector) => {
+                self.vector_select(output, [first, second, third])
             }
             (SimdOperation::Splat, _) => {
                 let lane = self.value(first)?.runtime()?;
@@ -337,14 +353,19 @@ impl Lower<'_, '_, '_> {
                     .convert(Convert::Trunc, ty, mask)
                     .map(Selected::Runtime)
             }
-            (SimdOperation::ReduceAll, _) => {
+            (SimdOperation::Reduce { all }, Plan::Vector) => {
                 // rustc 1.98.0 reads each lane's sign bit.
                 let mask = self.vector_input(first, Vector::Pmovmskb, None)?;
-                let all = self.builder.integer(Type::I32, 0xFFFF)?;
-                let equal = self.builder.compare(Predicate::Eq, mask, all)?;
+                let (predicate, bits) = if all {
+                    (Predicate::Eq, 0xffff)
+                } else {
+                    (Predicate::Ne, 0)
+                };
+                let limit = self.builder.integer(Type::I32, bits)?;
+                let result = self.builder.compare(predicate, mask, limit)?;
                 let ty = self.context.representation(output)?.result();
                 self.builder
-                    .convert(Convert::Trunc, ty, equal)
+                    .convert(Convert::Trunc, ty, result)
                     .map(Selected::Runtime)
             }
             (operation, _) => {
@@ -450,6 +471,23 @@ impl Lower<'_, '_, '_> {
         self.builder.store(value, destination.operand)?;
         Ok(Selected::Object(destination))
     }
+
+    fn vector_select(
+        &mut self,
+        output: TypeId,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let mask = self.vector_operand(mask)?;
+        let yes = self.vector_operand(yes)?;
+        let no = self.vector_operand(no)?;
+        let zero = self.builder.integer(Type::I32, 0)?;
+        let zero = self.builder.vector(Vector::FromI32, zero, None, 0)?;
+        let inverse = self.builder.vector(Vector::Pcmpeqb, mask, Some(zero), 0)?;
+        let yes = self.builder.vector(Vector::Pand, yes, Some(mask), 0)?;
+        let no = self.builder.vector(Vector::Pand, no, Some(inverse), 0)?;
+        let value = self.builder.vector(Vector::Por, yes, Some(no), 0)?;
+        self.vector_result(value, output)
+    }
     /// Output lane `i` is lane `index[i]` of the two inputs placed end to
     /// end; the indices are the constant rustc requires.
     fn shuffle(
@@ -474,7 +512,7 @@ impl Lower<'_, '_, '_> {
             4 => Type::U32,
             8 => Type::I64,
             16 => Type::I128,
-            _ => return Err("source simd_shuffle lane width is not an integer width"),
+            _ => return Err("source simd_shuffle lane width has no bitwise copy carrier"),
         };
         for (position, lane) in (0_u64..).zip(indices) {
             let lane = u64::from(lane);
@@ -492,20 +530,8 @@ impl Lower<'_, '_, '_> {
     }
     /// The evaluated constant index vector of a shuffle.
     fn shuffle_indices(&self, index: ir::ValueId, count: u64) -> Result<Vec<u32>, &'static str> {
-        let value = self
-            .body
-            .values
-            .get(index.0 as usize)
-            .ok_or("source simd_shuffle index disappeared")?;
         let constants = self.context.constants;
-        let constant = match value.kind {
-            ir::Rvalue::InlineConstant(source) => constants.inline(source),
-            ir::Rvalue::InlineInstance(instance) => constants.inline_instance(instance, value.ty),
-            ir::Rvalue::Constant(definition) => constants.definition(definition),
-            ir::Rvalue::AssociatedConstant(instance) => constants.associated(instance),
-            _ => return Err(SHUFFLE_CONSTANT),
-        }
-        .ok_or("source simd_shuffle index constant was not evaluated")?;
+        let constant = self.index_constant(index, SHUFFLE_CONSTANT)?;
         let array = constants.field(constant, 0)?;
         let mut indices = Vec::new();
         indices

@@ -22,11 +22,38 @@ entry adaptation and remaining library-mode rejection are recorded in
 [source-simd-layout-checkpoint.md](../../docs/source-simd-layout-checkpoint.md).
 
 The draft [target-closure manifest](units/target-closure.json) checks
-elementwise SIMD add, subtract and multiply. The arithmetic fixture retains
+elementwise SIMD add, subtract, multiply, comparisons and shuffles. The fixture retains
 the original [core declarations](upstream/rust/simd_intrinsics.rs#L67) and
 [stdarch SSE bodies](upstream/rust/sse.rs#L30). The C observer checks wrapping
 integer lanes, floating-point results, constant values and 256-bit storage
-passed by address.
+passed by address. The shuffle uses the original stdarch macro and
+`_mm_unpackhi_ps` body. Native observers check NaN payloads, signed zero and
+lane order. A constant call checks the same shuffle inside evaluation.
+The original [SSE2 extraction body](upstream/rust/sse2.rs#L2567) and
+[lane macros](upstream/rust/core_arch_macros.rs#L182) check immediate
+extraction and insertion. A C caller checks exact floating-point bit patterns
+and all four positions of dynamic integer extraction and insertion. A constant
+call replaces a named lane and reads the resulting word using a dynamic index.
+The original [stdarch minimum and maximum helpers](upstream/rust/stdarch_simd.rs#L5)
+exercise `simd_select` with masks produced by signed comparisons. The C
+observer checks the selected bits of NaNs, signed zero and infinity with
+32-bit and byte masks. Constant evaluation also selects integer lanes.
+The packed-mask cases check a signed native mask, a two-byte mask over ten
+lanes, and constant selection with an integer mask and a byte array. The
+observer checks that the high padding bits leave the selected lanes unchanged.
+The original [SSE XOR function](upstream/rust/sse.rs#L319) checks native
+floating-point bit patterns, including a NaN payload and signed zero. The
+observer also reads a constant integer XOR and checks `simd_reduce_any` and
+`simd_reduce_all` on byte and word masks. The fixture evaluates both mask
+reductions in constants.
+The same ten-lane mask packs to a native `u16`, a constant `u32`, and a
+constant byte array. The C observer checks lane order and zero padding in
+all three results. SIMD negation covers signed wraparound, signed zero,
+infinity, subnormals and NaN sign and payload. Constant calls check the
+signed minimum and exact double-precision result bits.
+Floating splats preserve NaN payloads and signed zero across all lanes.
+Floating absolute value clears only the sign bit. Both operations also
+run in constant evaluation.
 
 `spec/asm-transport/` holds B2 slice A's module-body packet: a provider
 whose first 69 lines are `spec/asm-native/native.rs` before `#[repr(simd)]`,
@@ -80,6 +107,32 @@ The fixed-register fixture also retains the original `_mm_stream_si32` and its
 32-bit `e` register view. Five native integer inouts check zero extension after a 32-bit register write.
 The original `movnti` runtime checks all four writes, their adjacent sentinels,
 and the emitted instruction.
+The same native client checks discarded writes in a fixed register and in a
+general register carrying a pointer. Both original input values survive. The
+v14 artifact preserves the write effect, and the v13 producer rejects both
+fixtures.
+Untyped output-only writes also take part in register allocation and overlap
+checks. The v14 client checks fixed GPR and generic writes and an explicit
+input sharing a register with a late discarded write.
+The alias controls check fixed byte and word updates, an XMM operand sharing
+its register number with a GPR, a fixed XMM discard, and a generic XMM scalar.
+The view controls check the `reg_abcd` high byte, general register word and
+low-byte writes, and explicit XMM, YMM and ZMM template views. The AVX-512
+client qualifies through object generation.
+The label controls check two taken exits, ordinary fallthrough, a
+`noreturn` invocation that exits through its labels, and a typed output
+available on both a label and the fallthrough path.
+The comment control runs both C-style comment forms through the v14 client
+and checks the resulting arithmetic against pinned Rust.
+The v14 client also executes a raw template with literal braces and exits
+through a `noreturn` system call after flushing the observer's output.
+A const-generic operand crosses the same artifact and becomes the observed
+native immediate in the fresh client.
+The C observer also compares a transported `sym` function address with the
+provider symbol and checks a load through a transported immutable-static `sym`.
+The ABI-clobber templates overwrite a caller register under each of the SysV64
+and Win64 contracts, produce a checked explicit output, and return the original
+live value through the artifact client.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
 assembly, full 128-bit output snapshots, aliased stores and memory dependencies.

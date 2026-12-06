@@ -32,11 +32,18 @@ def diagnostics(check, args, contract):
             "-o", check.folder / (name + ".rmeta"), source
         ], case["rustc_status"], case.get("rustc_diagnostics", ()), timeout=30,
                   environment={"RUSTC_BOOTSTRAP": "1"})
+        lowir = check.folder / (name + ".lowir")
+        error = case.get("rustgm_diagnostic")
         check.run(name + "-rustgm", [
             check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
             "--crate-name", "control", "--crate-disambiguator", "asm_native",
-            "-o", check.folder / (name + ".lowir"), source
-        ], 1, (case["rustgm_diagnostic"],), timeout=30)
+            "-o", lowir, source
+        ], int(error is not None), (error,) if error else (), timeout=30)
+        if error is None:
+            actual = lowir.read_text()
+            for fragment in case["lowir"]:
+                if fragment not in actual:
+                    raise ValueError(f"{name}: LowIR lost {fragment!r}")
 
 
 def rustc_object(check, args, contract, source, cfg):
@@ -66,13 +73,47 @@ def object_control(check, args, contract):
         check_instructions(check, obj, contract["required_instructions"])
 
 
+def backend_gaps(check, args, contract):
+    _, body, observer = contract["inputs"]
+    source = check.folder / "control.rs"
+    source.write_bytes(source_bytes(contract, body, contract["features"]))
+    check.run("rustc-metadata", [args.rustc.resolve(strict=True), "--edition=2024", "--crate-type=lib",
+                                 "--target", contract["target"], "--cap-lints=allow", "--emit=metadata",
+                                 "-o", check.folder / "control.rmeta", source], timeout=30,
+              environment={"RUSTC_BOOTSTRAP": "1"})
+    frontend = ["--edition=2024", "--cap-lints=allow", "--panic=unwind", "--source-core", "control@asm_native",
+                "--crate-name", "control", "--crate-disambiguator", "asm_native"]
+    lowir = check.folder / "control.lowir"
+    check.run("rustgm", [check.app, "--emit-lowir", *frontend, "-o", lowir, source], timeout=30)
+    text = lowir.read_text()
+    for fragment in contract["required_lowir"]:
+        if fragment not in text:
+            raise ValueError(f"the RustGM control lost {fragment!r}")
+    obj = check.folder / "rustgm.o"
+    backend.emit_object(lowir, obj, backend.load_tools(("cppgm",)),
+                        run=lambda cmd: check.run("cppgm", cmd, timeout=30))
+    check_instructions(check, obj, contract["required_instructions"])
+    candidate = check.folder / "observe"
+    check.run("link", ["c++", "-O2", "-no-pie", "-o", candidate, SPEC / observer, obj], timeout=15)
+    result = check.run("execute", [candidate], timeout=15)
+    if result.stdout or result.stderr:
+        raise ValueError("the C++ observer wrote unexpected output")
+    if args.inprocess:
+        bridged = check.folder / "inprocess.o"
+        result = check.run("inprocess", [args.inprocess.resolve(strict=True), "--emit-object", *frontend,
+                                         "-o", bridged, source], timeout=30)
+        if result.stderr or bridged.read_bytes() != obj.read_bytes():
+            raise ValueError("the in-process bridge did not emit the same object directly")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--inprocess", type=Path, help="also qualify the in-process bridge for backend-gaps")
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
-                                           "register-control", "label-control", "unwind-control",
+                                           "register-control", "label-control", "unwind-control", "backend-gaps",
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
                                            "custom-abi-errors", "fp16-control", "tied-control",
@@ -82,9 +123,13 @@ def main():
     args = parser.parse_args()
     check = Check(args.app, args.out)
     contract = json.loads((SPEC / (args.case + ".json")).read_text())
+    if args.case == "backend-gaps":
+        backend_gaps(check, args, contract)
+        print("PASS: the C++ observer checks the RustGM vector ABI and assembly cleanup")
+        return
     if "diagnostics" in contract:
         diagnostics(check, args, contract)
-        print(f"PASS: {args.case} distinguishes Rust errors from backend limits")
+        print(f"PASS: {args.case} checks Rust diagnostics and retained LowIR facts")
         return
     if contract.get("object_only"):
         object_control(check, args, contract)

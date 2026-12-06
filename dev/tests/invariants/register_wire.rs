@@ -130,6 +130,25 @@ fn forged_store_columns_reject_by_profile_text_at_decode() -> Result {
         (5, None, "unknown source assembly register class"),
         (6, None, "unknown source assembly register class"),
         (7, None, "unknown source assembly register class"),
+        (8, Some(s::AssemblyClass::Immediate), profile::CONST_OPERAND),
+        (
+            9,
+            Some(s::AssemblyClass::FunctionSymbol),
+            profile::SYM_OPERAND,
+        ),
+        (
+            10,
+            Some(s::AssemblyClass::StaticSymbol(
+                crates::owner_catalog::DeclarationRef(0),
+            )),
+            profile::SYM_OPERAND,
+        ),
+        (11, Some(s::AssemblyClass::Label), profile::LABEL_OPERAND),
+        (
+            12,
+            Some(s::AssemblyClass::ExplicitMask(1)),
+            profile::EXPLICIT,
+        ),
     ] {
         let mut bytes = honest.clone();
         bytes[at] = tag;
@@ -156,10 +175,13 @@ fn forged_store_columns_reject_by_profile_text_at_decode() -> Result {
     // Row 7: an output flag; no output place is read.
     assert_eq!(
         forged(&rows, |rows| rows.operands[0].output =
-            Some(s::Place::Local(0)))?
+            s::AssemblyDestination::Place(s::Place::Local(0)))?
         .err(),
         Some(profile::OUTPUT)
     );
+    let mut discarded = honest.clone();
+    discarded[at + 1 + 5] = 2;
+    assert_eq!(read(&discarded).err(), Some(profile::OUTPUT));
     // Row 9 and the unallocated safety tags.
     assert_eq!(
         forged(&rows, |rows| rows.instructions[0].safety =

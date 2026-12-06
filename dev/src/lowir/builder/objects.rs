@@ -59,7 +59,7 @@ impl Builder {
                 (boundary::Value::Object(value), boundary::Type::Object(expected))
                     if value.span == expected.span =>
                 {
-                    expected.validate(false)?;
+                    expected.validate()?;
                     super::super::validation::object_operand(program, &self.function, None, value)?;
                     BoundaryArgument::Object {
                         operand: value.operand,

@@ -94,7 +94,7 @@ impl Context<'_> {
             .as_ref()
             .map_or(0, |s| s.entries.len());
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.callable.target.{index}")),
+            self.internal_name(format!("rg.callable.target.{index}"))?,
             entry,
             false,
         )?;
@@ -195,7 +195,7 @@ impl Context<'_> {
             .as_ref()
             .map_or(0, |s| s.once_entries.len());
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.callable.once.{index}")),
+            self.internal_name(format!("rg.callable.once.{index}"))?,
             slot_sig,
             false,
         )?;

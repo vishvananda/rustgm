@@ -162,17 +162,23 @@ fn c_vectors_use_sseup_and_large_nested_vectors_cannot_hide_in_memory() -> TestR
         matches!(passing, Passing::Object(object) if object.classes == Classes::Eightbytes { first: Class::Sse, second: Some(Class::SseUp) })
     );
     let (report, Analysis { mut facts, .. }) = analyze(
-        "#![feature(repr_simd)]#[repr(simd)]struct V([f32;8]);#[repr(C)]struct W{v:V}extern \"C\" fn f(x:W)->W{x}fn main(){}",
+        "#![feature(repr_simd)]#[repr(simd)]struct V([f32;8]);#[repr(simd)]struct Z([i64;8]);#[repr(C)]struct W{v:V}fn main(){}",
     )?;
-    for name in ["V", "W"] {
+    let mut plans = Plans::default();
+    for (name, expected, bytes) in [("V", Classes::Sse256, 32), ("Z", Classes::Sse512, 64)] {
         let ty = nominal(&report, &facts, name)?;
-        assert_eq!(
-            Plans::default()
-                .passing(&facts.types, &facts.aggregates, &mut facts.layouts, ty)
-                .err(),
-            Some("C SIMD boundary supports only aligned 128-bit vectors")
+        let passing = plans.passing(&facts.types, &facts.aggregates, &mut facts.layouts, ty)?;
+        assert!(
+            matches!(passing, Passing::Object(value) if value.classes == expected && value.bytes == bytes)
         );
     }
+    let ty = nominal(&report, &facts, "W")?;
+    assert_eq!(
+        plans
+            .passing(&facts.types, &facts.aggregates, &mut facts.layouts, ty)
+            .err(),
+        Some("C SIMD boundary supports only aligned 128-bit vectors")
+    );
     let (report, Analysis { facts, .. }) =
         analyze("#![feature(repr_simd)]#[repr(simd)]struct V([f32;4]);fn main(){}")?;
     let ty = nominal(&report, &facts, "V")?;
@@ -209,7 +215,7 @@ fn c_vectors_use_sseup_and_large_nested_vectors_cannot_hide_in_memory() -> TestR
     };
     assert!(
         crate::lowir::boundary::Object { span, classes }
-            .validate(false)
+            .validate()
             .is_err()
     );
     Ok(())

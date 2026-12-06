@@ -1,5 +1,5 @@
 //! Offset phase preserves mixed nested fields crossing an outer eightbyte boundary.
-use super::{Class, Key, Kind, Node, Query};
+use super::{Class, Key, Kind, Node, Placed, Query};
 struct Child {
     key: Key,
     word: usize,
@@ -9,7 +9,7 @@ enum Work {
     Finish(Key, Vec<Child>),
 }
 impl Query<'_> {
-    pub(super) fn placed(&mut self, root: Key) -> Result<[Class; 2], &'static str> {
+    pub(super) fn placed(&mut self, root: Key) -> Result<Placed, &'static str> {
         let mut work = vec![Work::Enter(root)];
         while let Some(next) = work.pop() {
             self.charge(1)?;
@@ -30,11 +30,12 @@ impl Query<'_> {
                     {
                         return Err("placed C field exceeds two eightbytes");
                     }
-                    if matches!(node.kind, Kind::Vector) {
-                        if key.phase != 0 {
-                            return Err("C SIMD field is not aligned to its vector boundary");
-                        }
-                        self.publish(key, [Class::Sse, Class::SseUp])?;
+                    // A field aligned beyond eight bytes is at least sixteen
+                    // bytes wide, so it fits only at offset zero.
+                    if !u32::from(key.phase).is_multiple_of(node.align.min(8)) {
+                        self.publish(key, None)?;
+                    } else if matches!(node.kind, Kind::Vector) {
+                        self.publish(key, Some([Class::Sse, Class::SseUp]))?;
                     } else if let Kind::Scalar(class) = node.kind {
                         let mut classes = [Class::None; 2];
                         if node.bytes != 0 {
@@ -45,7 +46,7 @@ impl Query<'_> {
                                 *slot = class;
                             }
                         }
-                        self.publish(key, classes)?;
+                        self.publish(key, Some(classes))?;
                     } else {
                         let children = children(node, key.phase)?;
                         self.charge(children.len())?;
@@ -59,28 +60,7 @@ impl Query<'_> {
                     }
                 }
                 Work::Finish(key, children) => {
-                    let mut classes = [Class::None; 2];
-                    for child in children {
-                        self.charge(1)?;
-                        let summary = self
-                            .cache
-                            .classes
-                            .get(&child.key)
-                            .ok_or("missing placed C child classes")?;
-                        for (index, class) in summary.iter().copied().enumerate() {
-                            if class == Class::None {
-                                continue;
-                            }
-                            let slot = classes
-                                .get_mut(child.word + index)
-                                .ok_or("nested C class exceeds object span")?;
-                            *slot = match (*slot, class) {
-                                (Class::Integer, _) | (_, Class::Integer) => Class::Integer,
-                                (Class::Sse, _) | (_, Class::Sse) => Class::Sse,
-                                _ => class,
-                            };
-                        }
-                    }
+                    let classes = self.merge(children)?;
                     self.publish(key, classes)?;
                 }
             }
@@ -91,8 +71,36 @@ impl Query<'_> {
             .copied()
             .ok_or("missing C object classes")
     }
-    fn publish(&mut self, key: Key, classes: [Class; 2]) -> Result<(), &'static str> {
-        self.retain(size_of::<Key>() + size_of::<[Class; 2]>() + 48)?;
+    fn merge(&mut self, children: Vec<Child>) -> Result<Placed, &'static str> {
+        let mut classes = [Class::None; 2];
+        for child in children {
+            self.charge(1)?;
+            let Some(summary) = self
+                .cache
+                .classes
+                .get(&child.key)
+                .ok_or("missing placed C child classes")?
+            else {
+                return Ok(None);
+            };
+            for (index, class) in summary.iter().copied().enumerate() {
+                if class == Class::None {
+                    continue;
+                }
+                let slot = classes
+                    .get_mut(child.word + index)
+                    .ok_or("nested C class exceeds object span")?;
+                *slot = match (*slot, class) {
+                    (Class::Integer, _) | (_, Class::Integer) => Class::Integer,
+                    (Class::Sse, _) | (_, Class::Sse) => Class::Sse,
+                    _ => class,
+                };
+            }
+        }
+        Ok(Some(classes))
+    }
+    fn publish(&mut self, key: Key, classes: Placed) -> Result<(), &'static str> {
+        self.retain(size_of::<Key>() + size_of::<Placed>() + 48)?;
         self.cache.classes.insert(key, classes);
         Ok(())
     }
@@ -114,7 +122,7 @@ fn children(node: &Node, phase: u8) -> Result<Vec<Child>, &'static str> {
     };
     match &node.kind {
         Kind::Scalar(_) | Kind::Vector => return Err("scalar C field has no children"),
-        Kind::Struct(fields) => {
+        Kind::Fields(fields) => {
             for field in fields {
                 push(field.ty, field.offset)?;
             }

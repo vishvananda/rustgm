@@ -2,6 +2,7 @@
 //! carries integer outputs, exact fixed GPR aliases and full-register views.
 use super::{Input, Writer, crates, id, option, range, s, write};
 use crate::support::initial_assembly as profile;
+const UNTYPED: u32 = u32::MAX;
 
 pub(super) fn assembly_write(
     out: &mut Writer,
@@ -58,14 +59,7 @@ fn instruction_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyInstruction, 
     let templates = read.range()?;
     let operands = read.range()?;
     let options = read.reader.u16()?;
-    if options & !profile::KNOWN != 0 {
-        return Err("unknown source assembly option");
-    }
-    if read.profile.declaration_policies() {
-        profile::flags_option(options)?;
-    } else {
-        profile::option(options)?;
-    }
+    profile::source_options(options, read.profile.declaration_policies())?;
     let safety = match read.reader.u8()? {
         0 => return Err("source inline assembly has no unsafe context"),
         1 => s::CallSafety::ExplicitUnsafeBlock,
@@ -83,7 +77,11 @@ fn instruction_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyInstruction, 
 fn piece_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyPiece, &'static str> {
     let (start, end, operand) = (read.id()?, read.id()?, read.id()?);
     let modifier = read.reader.u8()?;
-    if modifier != 0 && !(matches!(modifier, b'e' | b'r') && read.profile.declaration_policies()) {
+    if modifier != 0
+        && !(read.profile.declaration_policies()
+            && (profile::ABCD_VIEWS.contains(&modifier)
+                || profile::VECTOR_VIEWS.contains(&modifier)))
+    {
         return Err(profile::MODIFIER);
     }
     Ok(s::AssemblyPiece {
@@ -101,6 +99,7 @@ fn operand_write(
     // Tag four has an exact fixed-register payload only in version fourteen.
     let tag = match row.class {
         s::AssemblyClass::General => 0,
+        s::AssemblyClass::Abcd if policies => 1,
         s::AssemblyClass::Abcd => return Err(profile::ABCD),
         s::AssemblyClass::Byte if policies => 2,
         s::AssemblyClass::Byte => return Err(profile::BYTE),
@@ -109,6 +108,17 @@ fn operand_write(
         s::AssemblyClass::Ymm => 5,
         s::AssemblyClass::Zmm => 6,
         s::AssemblyClass::Kreg => 7,
+        s::AssemblyClass::Immediate if policies => 8,
+        s::AssemblyClass::Immediate => return Err(profile::CONST_OPERAND),
+        s::AssemblyClass::FunctionSymbol if policies => 9,
+        s::AssemblyClass::StaticSymbol(_) if policies => 10,
+        s::AssemblyClass::FunctionSymbol | s::AssemblyClass::StaticSymbol(_) => {
+            return Err(profile::SYM_OPERAND);
+        }
+        s::AssemblyClass::Label if policies => 11,
+        s::AssemblyClass::Label => return Err(profile::LABEL_OPERAND),
+        s::AssemblyClass::ExplicitMask(_) if policies => 12,
+        s::AssemblyClass::ExplicitMask(_) => return Err(profile::EXPLICIT),
     };
     out.u8(tag)?;
     if let s::AssemblyClass::Explicit { base, bytes, xmm } = row.class {
@@ -116,17 +126,34 @@ fn operand_write(
         out.u8(bytes)?;
         out.u8(u8::from(xmm))?;
     }
-    option(out, row.input)?;
-    out.u8(u8::from(row.output.is_some()))?;
-    if let Some(place) = row.output {
-        super::ir_nodes::place_write(out, place)?;
+    if let s::AssemblyClass::StaticSymbol(declaration) = row.class {
+        id(out, declaration.0)?;
     }
-    id(out, row.ty.0)?;
+    if let s::AssemblyClass::ExplicitMask(number) = row.class {
+        out.u8(number)?;
+    }
+    option(out, row.input)?;
+    match row.output {
+        s::AssemblyDestination::None => out.u8(0)?,
+        s::AssemblyDestination::Place(place) => {
+            out.u8(1)?;
+            super::ir_nodes::place_write(out, place)?;
+        }
+        s::AssemblyDestination::Discard if policies => out.u8(2)?,
+        s::AssemblyDestination::Discard => return Err(profile::OUTPUT),
+    }
+    let ty = match row.ty {
+        Some(ty) => ty.0,
+        None if policies && row.untyped() => UNTYPED,
+        None => return Err("source assembly operand has no type"),
+    };
+    id(out, ty)?;
     out.u8(u8::from(row.late))
 }
 fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static str> {
     let class = match read.reader.u8()? {
         0 => s::AssemblyClass::General,
+        1 if read.profile.declaration_policies() => s::AssemblyClass::Abcd,
         1 => return Err(profile::ABCD),
         2 if read.profile.declaration_policies() => s::AssemblyClass::Byte,
         2 => return Err(profile::BYTE),
@@ -136,23 +163,43 @@ fn operand_read(read: &mut Input<'_, '_>) -> Result<s::AssemblyOperand, &'static
             bytes: read.reader.u8()?,
             xmm: read.boolean()?,
         },
-        4 => return Err(profile::EXPLICIT),
         5 if read.profile.declaration_policies() => s::AssemblyClass::Ymm,
         6 if read.profile.declaration_policies() => s::AssemblyClass::Zmm,
         7 if read.profile.declaration_policies() => s::AssemblyClass::Kreg,
+        8 if read.profile.declaration_policies() => s::AssemblyClass::Immediate,
+        8 => return Err(profile::CONST_OPERAND),
+        9 if read.profile.declaration_policies() => s::AssemblyClass::FunctionSymbol,
+        10 if read.profile.declaration_policies() => {
+            s::AssemblyClass::StaticSymbol(crates::owner_catalog::DeclarationRef(read.id()?))
+        }
+        9 | 10 => return Err(profile::SYM_OPERAND),
+        11 if read.profile.declaration_policies() => s::AssemblyClass::Label,
+        11 => return Err(profile::LABEL_OPERAND),
+        12 if read.profile.declaration_policies() => {
+            s::AssemblyClass::ExplicitMask(read.reader.u8()?)
+        }
+        4 | 12 => return Err(profile::EXPLICIT),
         _ => return Err("unknown source assembly register class"),
     };
     let input = read.option()?;
     let output = match read.reader.u8()? {
-        0 => None,
-        1 if read.profile.declaration_policies() => Some(super::ir_nodes::place_read(read)?),
+        0 => s::AssemblyDestination::None,
+        1 if read.profile.declaration_policies() => {
+            s::AssemblyDestination::Place(super::ir_nodes::place_read(read)?)
+        }
+        2 if read.profile.declaration_policies() => s::AssemblyDestination::Discard,
         _ => return Err(profile::OUTPUT),
     };
-    Ok(s::AssemblyOperand {
+    let ty = read.id()?;
+    let row = s::AssemblyOperand {
         class,
         input,
         output,
-        ty: super::g::TypeRef(read.id()?),
+        ty: (ty != UNTYPED).then_some(super::g::TypeRef(ty)),
         late: read.boolean()?,
-    })
+    };
+    if row.ty.is_none() && (!read.profile.declaration_policies() || !row.untyped()) {
+        return Err("source assembly operand has no type");
+    }
+    Ok(row)
 }

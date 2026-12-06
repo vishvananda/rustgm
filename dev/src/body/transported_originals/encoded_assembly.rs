@@ -13,10 +13,7 @@ use crate::{
         model::Declarations,
         target_features::FeatureSet,
     },
-    support::{
-        crates::generics::source as s,
-        initial_assembly::{ABCD, CONSTANT},
-    },
+    support::{crates::generics::source as s, initial_assembly::CONSTANT},
     syntax::{assembly::Register, ast::List},
 };
 
@@ -129,27 +126,38 @@ fn operand(
     row: &s::AssemblyOperand,
     steps: &mut usize,
 ) -> Result<Operand, &'static str> {
+    let class = match row.class {
+        s::AssemblyClass::Immediate => OperandClass::Immediate,
+        s::AssemblyClass::FunctionSymbol => OperandClass::FunctionSymbol,
+        s::AssemblyClass::StaticSymbol(declaration) => {
+            OperandClass::StaticSymbol(view.declaration(declaration, steps)?)
+        }
+        s::AssemblyClass::Label => OperandClass::Label,
+        s::AssemblyClass::General => OperandClass::Register(Register::General),
+        s::AssemblyClass::Vector => OperandClass::Register(Register::Xmm),
+        s::AssemblyClass::Ymm => OperandClass::Register(Register::Ymm),
+        s::AssemblyClass::Zmm => OperandClass::Register(Register::Zmm),
+        s::AssemblyClass::Kreg => OperandClass::Register(Register::Kreg),
+        s::AssemblyClass::ExplicitMask(number) => {
+            OperandClass::Register(Register::ExplicitMask(number))
+        }
+        s::AssemblyClass::Abcd => OperandClass::Register(Register::Abcd),
+        s::AssemblyClass::Byte => OperandClass::Register(Register::Byte),
+        s::AssemblyClass::Explicit { base, bytes, xmm } => {
+            OperandClass::Register(Register::Explicit { base, bytes, xmm })
+        }
+    };
     Ok(Operand {
-        class: OperandClass::Register(match row.class {
-            s::AssemblyClass::General => Register::General,
-            s::AssemblyClass::Vector => Register::Xmm,
-            s::AssemblyClass::Ymm => Register::Ymm,
-            s::AssemblyClass::Zmm => Register::Zmm,
-            s::AssemblyClass::Kreg => Register::Kreg,
-            s::AssemblyClass::Abcd => return Err(ABCD),
-            s::AssemblyClass::Byte => Register::Byte,
-            s::AssemblyClass::Explicit { base, bytes, xmm } => {
-                Register::Explicit { base, bytes, xmm }
-            }
-        }),
+        class,
         input: row.input.map(ValueId),
         output: row
             .output
+            .place()
             .map(|place| super::regional_records::place(view, place, steps))
             .transpose()?,
-        ty: Some(view.ty(row.ty, steps)?),
+        ty: row.ty.map(|ty| view.ty(ty, steps)).transpose()?,
         late: row.late,
-        discarded_output: false,
+        discarded_output: row.output == s::AssemblyDestination::Discard,
     })
 }
 const fn piece(row: &s::AssemblyPiece) -> Piece {
@@ -245,9 +253,8 @@ pub(super) fn validate(
     *steps = steps.saturating_add(rows.instructions.len().saturating_add(rows.operands.len()));
     Ok(())
 }
-/// Each vector or mask operand is re-proved against the consumer's own type
-/// facts, under its target baseline plus the owning function's imported
-/// declared feature closure. The register class and payload width stay distinct.
+/// Re-prove layout-dependent register operands against the consumer's types
+/// and the defining function's feature closure.
 pub(super) fn check(
     facts: &Declarations,
     view: &SourceOriginal<'_>,
@@ -260,14 +267,20 @@ pub(super) fn check(
     work.charge(data.operands.len())?;
     let mut available = None;
     for operand in &data.operands {
-        let register = operand.register()?;
+        let OperandClass::Register(register) = operand.class else {
+            continue;
+        };
+        check_pointer_width(facts, body, operand)?;
+        if operand.ty.is_none() && operand.discarded_output && register != Register::Kreg {
+            continue;
+        }
+        let register = register.class();
         if !matches!(
             register,
             Register::Xmm | Register::Ymm | Register::Zmm | Register::Kreg
         ) {
             continue;
         }
-        let ty = operand.ty.ok_or("source assembly operand lost its type")?;
         let (baseline, imported) = match available {
             Some(features) => features,
             None => *available.insert((
@@ -276,22 +289,49 @@ pub(super) fn check(
                     .unwrap_or_default(),
             )),
         };
-        match register {
-            Register::Xmm => simd_operand(facts, ty),
-            Register::Ymm => ymm_operand(facts, ty),
-            Register::Zmm => zmm_operand(facts, ty),
-            Register::Kreg => {
-                let Some(crate::types::Kind::Primitive(primitive)) = facts.types.kind(ty) else {
-                    return Err(crate::support::initial_assembly::KREG);
-                };
-                let bytes = crate::body::assembly::profile::mask_bytes(primitive)
-                    .ok_or(crate::support::initial_assembly::KREG)?;
-                baseline.admit_imported_mask(imported, bytes)?;
-                continue;
-            }
-            _ => return Err("source assembly operand lost its checked register"),
-        }?;
+        let primitive = match operand.ty.and_then(|ty| facts.types.kind(ty)) {
+            Some(crate::types::Kind::Primitive(primitive)) => Some(primitive),
+            _ => None,
+        };
+        if register == Register::Kreg {
+            let bytes = if operand.ty.is_none() {
+                // An untyped generic mask allocation still needs the mask bank.
+                2
+            } else {
+                primitive
+                    .and_then(crate::body::assembly::profile::mask_bytes)
+                    .ok_or(crate::support::initial_assembly::KREG)?
+            };
+            baseline.admit_imported_mask(imported, bytes)?;
+            continue;
+        }
+        let ty = operand.ty.ok_or("source assembly operand lost its type")?;
+        if !crate::body::assembly::profile::vector_scalar(&facts.types, ty) {
+            match register {
+                Register::Xmm => simd_operand(facts, ty),
+                Register::Ymm => ymm_operand(facts, ty),
+                Register::Zmm => zmm_operand(facts, ty),
+                _ => Err("source assembly operand lost its checked register"),
+            }?;
+        }
         baseline.admit_imported_vector(imported, register)?;
+    }
+    Ok(())
+}
+
+fn check_pointer_width(
+    facts: &Declarations,
+    body: &Body,
+    operand: &Operand,
+) -> Result<(), &'static str> {
+    for ty in operand.register_types(body) {
+        if matches!(
+            facts.types.kind(ty),
+            Some(crate::types::Kind::Pointer { .. })
+        ) && !crate::body::assembly::profile::thin_pointer(&facts.types, ty)
+        {
+            return Err("source assembly pointer operand requires a sized pointee");
+        }
     }
     Ok(())
 }

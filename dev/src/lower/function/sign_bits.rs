@@ -97,11 +97,7 @@ impl Lower<'_, '_, '_> {
         magnitude: Value,
         sign: Option<Value>,
     ) -> Result<Value, &'static str> {
-        let (carrier, top) = if magnitude.ty == Type::F32 {
-            (Type::U32, 1_u128 << 31)
-        } else {
-            (Type::I64, 1_u128 << 63)
-        };
+        let (carrier, top) = float_sign_carrier(magnitude.ty)?;
         let builder = &mut self.builder;
         // A shared stack slot transfers the exact bit image across register classes.
         let slot = Operand::Slot(builder.slot(magnitude.ty)?);
@@ -118,6 +114,14 @@ impl Lower<'_, '_, '_> {
         }
         builder.store(bits, slot)?;
         builder.load(magnitude.ty, slot)
+    }
+}
+
+pub(super) fn float_sign_carrier(ty: Type) -> Result<(Type, u128), &'static str> {
+    match ty {
+        Type::F32 => Ok((Type::U32, 1_u128 << 31)),
+        Type::F64 => Ok((Type::I64, 1_u128 << 63)),
+        _ => Err("floating sign bits require an f32 or f64 representation"),
     }
 }
 

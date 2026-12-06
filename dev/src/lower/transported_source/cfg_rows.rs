@@ -3,6 +3,7 @@ mod instruction_rows;
 mod lexical_rows;
 mod value_rows;
 use super::{Body, Context, Declarations, Owner, Stage, g, ir, locations, s};
+pub(in crate::lower) use instruction_rows::visit_assembly_admission;
 use locations::Sites;
 
 pub(super) fn emit(

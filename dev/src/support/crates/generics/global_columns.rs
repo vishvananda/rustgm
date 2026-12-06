@@ -343,6 +343,15 @@ impl super::Original {
             .guards
             .iter()
             .flat_map(|guards| guards.places.iter().copied());
+        let symbols = self.assembly.iter().flat_map(|assembly| {
+            assembly
+                .operands
+                .iter()
+                .filter_map(|operand| match operand.class {
+                    super::AssemblyClass::StaticSymbol(declaration) => Some(declaration),
+                    _ => None,
+                })
+        });
         projections
             .chain(values)
             .chain(statements)
@@ -354,5 +363,6 @@ impl super::Original {
                     None
                 }
             })
+            .chain(symbols)
     }
 }

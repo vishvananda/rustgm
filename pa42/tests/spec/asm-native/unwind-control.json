@@ -8,7 +8,7 @@
       "input": "unwind.rs",
       "features": ["asm_unwind"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "the pinned backend does not support unwinding inline assembly"
+      "lowir": [" intel readwrite 29 ", "    asm @"]
     },
     {
       "name": "missing-feature",

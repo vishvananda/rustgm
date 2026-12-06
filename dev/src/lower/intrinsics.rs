@@ -171,7 +171,7 @@ impl Context<'_> {
                 "rg.intrinsic.{}.t{}",
                 intrinsic.name(),
                 instance.ty().0
-            )),
+            ))?,
             signature,
             false,
         )?;

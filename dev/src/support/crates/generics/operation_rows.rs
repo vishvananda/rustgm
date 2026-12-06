@@ -331,10 +331,7 @@ impl Value {
                 ScalarType::Primitive(Scalar::Unit | Scalar::Bool | Scalar::Char)
             )
         };
-        let integer = |ty| {
-            matches!(ty, ScalarType::Primitive(value)
-            if number(ty) && !matches!(value, Scalar::F32 | Scalar::F64))
-        };
+        let integer = |ty| matches!(ty, ScalarType::Primitive(value) if value.is_integer());
         if !(number(from) && number(to)
             || matches!(from, ScalarType::Primitive(Scalar::Bool | Scalar::Char)) && integer(to)
             || from == ScalarType::Primitive(Scalar::U8)
@@ -651,16 +648,58 @@ pub enum AssemblyClass {
     Ymm,
     Zmm,
     Kreg,
+    Immediate,
+    FunctionSymbol,
+    StaticSymbol(DeclarationRef),
+    Label,
     Explicit { base: u8, bytes: u8, xmm: bool },
+    ExplicitMask(u8),
+}
+impl AssemblyClass {
+    pub(crate) const fn is_fixed(self) -> bool {
+        matches!(self, Self::Explicit { .. } | Self::ExplicitMask(_))
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AssemblyOperand {
     pub class: AssemblyClass,
     pub input: Option<u32>,
-    /// Version fourteen retains the actual destination of each ordered output.
-    pub output: Option<Place>,
-    pub ty: TypeRef,
+    pub output: AssemblyDestination,
+    /// Absent for a label or a register write with neither an input nor a place.
+    pub ty: Option<TypeRef>,
     pub late: bool,
+}
+impl AssemblyOperand {
+    pub(crate) fn untyped_output(&self) -> bool {
+        self.input.is_none() && self.output == AssemblyDestination::Discard
+    }
+    pub(crate) fn untyped_label(&self) -> bool {
+        self.class == AssemblyClass::Label
+            && self.input.is_none()
+            && self.output == AssemblyDestination::None
+            && !self.late
+    }
+    pub(crate) fn untyped(&self) -> bool {
+        self.untyped_output() || self.untyped_label()
+    }
+}
+/// Version fourteen preserves writes even when the invocation discards the result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssemblyDestination {
+    None,
+    Place(Place),
+    Discard,
+}
+impl AssemblyDestination {
+    pub(crate) const fn place(self) -> Option<Place> {
+        match self {
+            Self::Place(place) => Some(place),
+            Self::None | Self::Discard => None,
+        }
+    }
+    pub(crate) const fn writes(self) -> bool {
+        !matches!(self, Self::None)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Statement {

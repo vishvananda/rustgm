@@ -32,6 +32,7 @@ use crate::{
     },
     types::{ItemId, RegionId},
 };
+pub(super) use cfg_rows::visit_assembly_admission;
 pub(crate) use trait_inputs::TraitInspection;
 
 pub(super) struct Source {

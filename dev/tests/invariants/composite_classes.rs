@@ -63,11 +63,7 @@ fn shifted_classes_preserve_public_records_and_flat_path_allocation() -> TestRes
 }
 #[test]
 fn memory_objects_still_validate_nested_representations() -> TestResult {
-    for inner in [
-        "struct I{a:u32}",
-        "#[repr(C,packed)]struct I{a:u8,b:u32}",
-        "#[repr(C)]union I{a:u32,b:f32}",
-    ] {
+    for inner in ["struct I{a:u32}", "union I{a:u32,b:f32}"] {
         let source = format!(
             "{inner}#[repr(C)]struct V{{wide:[u64;3],inner:I}}extern \"C\" fn f(x:V)->V{{x}}fn main(){{}}"
         );

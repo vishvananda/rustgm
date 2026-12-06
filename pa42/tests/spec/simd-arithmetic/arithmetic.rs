@@ -83,8 +83,17 @@ where
 #[repr(simd)]
 pub struct __m128([f32; 4]);
 
+#[repr(C)]
+pub union VectorUnion {
+    vector: __m128,
+    integer: u64,
+}
+
 #[repr(simd)]
 pub struct Words([i32; 4]);
+
+#[allow(non_camel_case_types)]
+pub type __m128i = Words;
 
 impl Clone for i32 {
     fn clone(&self) -> Self { *self }
@@ -93,6 +102,24 @@ impl Copy for i32 {}
 
 #[repr(simd)]
 pub struct Wide([u64; 4]);
+
+#[repr(simd)]
+pub struct Doubles([f64; 2]);
+
+#[allow(non_camel_case_types)]
+pub type __m128d = Doubles;
+
+#[repr(simd)]
+pub struct DoubleWords([i64; 2]);
+
+#[repr(simd)]
+pub struct ByteMask([u8; 4]);
+
+#[repr(simd)]
+pub struct ByteFlags([i8; 16]);
+
+#[repr(simd)]
+pub struct TenWords([i32; 10]);
 
 impl Clone for u64 {
     fn clone(&self) -> Self { *self }
@@ -111,6 +138,87 @@ pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
 #[rustc_intrinsic]
 #[rustc_nounwind]
 pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_splat<T, U>(value: U) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_neg<T>(x: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_fabs<T>(x: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_eq<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ne<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_lt<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_le<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_gt<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ge<T, U>(x: T, y: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_select<M, T>(mask: M, if_true: T, if_false: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_select_bitmask<M, T>(m: M, yes: T, no: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_xor<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_bitmask<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_all<T>(x: T) -> bool;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_any<T>(x: T) -> bool;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn transmute<Src, Dst>(src: Src) -> Dst;
+
+mod mem { pub use crate::transmute; }
+
+// Original stdarch internal helpers.
+#[inline(always)]
+#[rustc_const_unstable(feature = "stdarch_const_helpers", issue = "none")]
+pub(crate) const unsafe fn simd_imax<T: Copy>(a: T, b: T) -> T {
+    let mask: T = crate::intrinsics::simd::simd_gt(a, b);
+    crate::intrinsics::simd::simd_select(mask, a, b)
+}
+
+#[inline(always)]
+#[rustc_const_unstable(feature = "stdarch_const_helpers", issue = "none")]
+pub(crate) const unsafe fn simd_imin<T: Copy>(a: T, b: T) -> T {
+    let mask: T = crate::intrinsics::simd::simd_lt(a, b);
+    crate::intrinsics::simd::simd_select(mask, a, b)
+}
 
 // Original stdarch SSE arithmetic bodies.
 #[inline]
@@ -139,6 +247,148 @@ pub const fn _mm_sub_ps(a: __m128, b: __m128) -> __m128 {
 pub const fn _mm_mul_ps(a: __m128, b: __m128) -> __m128 {
     unsafe { simd_mul(a, b) }
 }
+
+#[inline]
+#[target_feature(enable = "sse")]
+// i586 only seems to generate plain `xor` instructions, so we ignore it.
+#[cfg_attr(
+    all(test, any(target_arch = "x86_64", target_feature = "sse2")),
+    assert_instr(xorps)
+)]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_xor_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe {
+        let a: __m128i = mem::transmute(a);
+        let b: __m128i = mem::transmute(b);
+        mem::transmute(simd_xor(a, b))
+    }
+}
+
+// Original shuffle declaration, stdarch macro and SSE function.
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shuffle<T, U, V>(x: T, y: T, idx: U) -> V;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_insert<T, U>(x: T, idx: u32, val: U) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_extract<T, U>(x: T, idx: u32) -> U;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_insert_dyn<T, U>(x: T, idx: u32, val: U) -> T;
+
+#[rustc_nounwind]
+#[rustc_intrinsic]
+pub const unsafe fn simd_extract_dyn<T, U>(x: T, idx: u32) -> U;
+
+pub mod intrinsics {
+    pub mod simd {
+        pub use crate::{simd_extract, simd_gt, simd_insert, simd_lt, simd_select, simd_shuffle};
+    }
+}
+
+pub mod core_arch {
+    pub mod macros {
+#[allow(unused)]
+#[repr(simd)]
+pub(crate) struct SimdShuffleIdx<const LEN: usize>(pub(crate) [u32; LEN]);
+    }
+}
+
+#[allow(unused)]
+macro_rules! simd_shuffle {
+    ($x:expr, $y:expr, $idx:expr $(,)?) => {{
+        $crate::intrinsics::simd::simd_shuffle(
+            $x,
+            $y,
+            const { $crate::core_arch::macros::SimdShuffleIdx($idx) },
+        )
+    }};
+}
+
+#[allow(unused)]
+macro_rules! simd_insert {
+    ($x:expr, $idx:expr, $val:expr $(,)?) => {{ $crate::intrinsics::simd::simd_insert($x, const { $idx }, $val) }};
+}
+
+#[allow(unused)]
+macro_rules! simd_extract {
+    ($x:expr, $idx:expr $(,)?) => {{ $crate::intrinsics::simd::simd_extract($x, const { $idx }) }};
+    ($x:expr, $idx:expr, $ty:ty $(,)?) => {{ $crate::intrinsics::simd::simd_extract::<_, $ty>($x, const { $idx }) }};
+}
+
+#[inline]
+#[target_feature(enable = "sse")]
+#[cfg_attr(test, assert_instr(unpckhps))]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_unpackhi_ps(a: __m128, b: __m128) -> __m128 {
+    unsafe { simd_shuffle!(a, b, [2, 6, 3, 7]) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_shuffle(a: __m128, b: __m128) -> __m128 {
+    unsafe { _mm_unpackhi_ps(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_double_shuffle(a: Doubles, b: Doubles) -> Doubles {
+    unsafe { simd_shuffle!(a, b, [3, 0]) }
+}
+
+const CONSTANT_SHUFFLE: __m128 = unsafe {
+    _mm_unpackhi_ps(__m128([0.5, 1.0, 2.0, 4.0]), __m128([8.0, 16.0, 32.0, 64.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_shuffle() -> __m128 { CONSTANT_SHUFFLE }
+
+#[inline]
+#[target_feature(enable = "sse2")]
+#[stable(feature = "simd_x86", since = "1.27.0")]
+#[rustc_const_unstable(feature = "stdarch_const_x86", issue = "149298")]
+pub const fn _mm_cvtsd_f64(a: __m128d) -> f64 {
+    unsafe { simd_extract!(a, 0) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_replace_low(a: Doubles, b: Doubles) -> Doubles {
+    unsafe { simd_insert!(a, 0, _mm_cvtsd_f64(b)) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_fixed_lane(a: Words) -> i32 {
+    unsafe { simd_extract(a, 1) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_replace_word(a: Words, index: u32, word: i32) -> Words {
+    unsafe { simd_insert_dyn(a, index, word) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_get_word(a: Words, index: u32) -> i32 {
+    unsafe { simd_extract_dyn(a, index) }
+}
+
+const REPLACED_LANE: u32 = 2;
+#[rustc_const_unstable(feature = "asm_native_fixture", issue = "none")]
+const fn replace_constant_word(index: u32) -> i32 {
+    unsafe {
+        let a = simd_insert(Words([11, 22, 33, 44]), REPLACED_LANE, 12345);
+        simd_extract_dyn(a, index)
+    }
+}
+
+const REPLACED_WORD: i32 = replace_constant_word(REPLACED_LANE);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_lane() -> i32 { REPLACED_WORD }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_float_arithmetic(a: __m128, b: __m128, c: __m128) -> __m128 {
@@ -169,6 +419,182 @@ pub unsafe extern "C" fn rg_wide_sums(out: *mut Wide, a: *const Wide, b: *const 
     unsafe { *out = simd_add(*a, *b) }
 }
 
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_float_masks(a: __m128, b: __m128, out: *mut [Words; 6]) {
+    unsafe {
+        *out = [simd_eq(a, b), simd_ne(a, b), simd_lt(a, b),
+                simd_le(a, b), simd_gt(a, b), simd_ge(a, b)];
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_double_mask(a: Doubles, b: Doubles) -> DoubleWords {
+    unsafe { simd_le(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_signed_mask(a: Words, b: Words) -> Words {
+    unsafe { simd_lt(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_unsigned_mask(out: *mut Wide, a: *const Wide, b: *const Wide) {
+    unsafe { *out = simd_gt(*a, *b) }
+}
+
+const CONSTANT_MASK: Words = unsafe {
+    simd_ne(__m128([1.0, 0.0, 4.0, 6.0]), __m128([0.0, 0.0, 4.0, 7.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_mask() -> Words { CONSTANT_MASK }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_floats(mask: Words, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select(mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_with_byte_mask(mask: *const ByteMask, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select(*mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_max(a: Words, b: Words) -> Words {
+    unsafe { simd_imax(a, b) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_min(a: Words, b: Words) -> Words {
+    unsafe { simd_imin(a, b) }
+}
+
+const SELECTED_WORDS: Words = unsafe {
+    simd_select(ByteMask([255, 0, 0, 255]), Words([11, 22, 33, 44]), Words([55, 66, 77, 88]))
+};
+
+const MINIMUM_WORDS: Words = unsafe { simd_imin(Words([1, 22, 0, 8]), Words([4, 9, 1, 5])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select() -> Words { SELECTED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_min() -> Words { MINIMUM_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_select_packed_floats(mask: i8, yes: __m128, no: __m128) -> __m128 {
+    unsafe { simd_select_bitmask(mask, yes, no) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_select_packed_array(
+    out: *mut TenWords, mask: *const [u8; 2], yes: *const TenWords, no: *const TenWords,
+) {
+    unsafe { *out = simd_select_bitmask(*mask, *yes, *no) }
+}
+
+const PACKED_WORDS: Words = unsafe {
+    simd_select_bitmask(0xfff5_u16, Words([1, 2, 3, 4]), Words([11, 12, 13, 14]))
+};
+
+const ARRAY_PACKED_WORDS: Words = unsafe {
+    simd_select_bitmask([0xfa_u8], Words([1, 2, 3, 4]), Words([11, 12, 13, 14]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select_packed() -> Words { PACKED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_select_packed_array() -> Words { ARRAY_PACKED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_xor_floats(a: __m128, b: __m128) -> __m128 {
+    unsafe { _mm_xor_ps(a, b) }
+}
+
+const SET: i32 = 0xffff_ffff_u32 as i32;
+const XOR_WORDS: Words = unsafe {
+    simd_xor(Words([0, SET, 123, 0xffff_ff00_u32 as i32]), Words([SET, 1, 7, 255]))
+};
+const MASK_ANY: bool = unsafe { simd_reduce_any(ByteMask([0, 0, 0, 255])) };
+const MASK_ALL: bool = unsafe { simd_reduce_all(Words([SET, SET, SET, 0])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_xor() -> Words { XOR_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_reduce_bytes(mask: ByteFlags, full: ByteFlags) -> bool {
+    unsafe { simd_reduce_any(mask) && simd_reduce_all(full) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_reduce_words(mask: Words, full: Words) -> bool {
+    unsafe { simd_reduce_any(mask) && simd_reduce_all(full) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_mask_checks() -> bool {
+    if MASK_ALL { false } else { MASK_ANY }
+}
+
+const TEN_FLAGS: TenWords = TenWords([SET, 0, SET, 0, 0, 0, 0, SET, SET, 0]);
+const WIDE_PACKED_MASK: u32 = unsafe { simd_bitmask(TEN_FLAGS) };
+const ARRAY_PACKED_MASK: [u8; 2] = unsafe { simd_bitmask(TEN_FLAGS) };
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_pack_mask(mask: *const TenWords) -> u16 {
+    unsafe { simd_bitmask(*mask) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_pack_constant_mask(out: *mut [u8; 2]) -> u32 {
+    unsafe { *out = ARRAY_PACKED_MASK };
+    WIDE_PACKED_MASK
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_negate_words(value: Words) -> Words {
+    unsafe { simd_neg(value) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_negate_floats(value: __m128) -> __m128 {
+    unsafe { simd_neg(value) }
+}
+
+const NEGATED_WORDS: Words = unsafe {
+    simd_neg(Words([0x8000_0000_u32 as i32, 5, 0xffff_fffc_u32 as i32, 0]))
+};
+
+const NEGATED_DOUBLES: Doubles = unsafe { simd_neg(Doubles([0.0, 1.5])) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_negate_words() -> Words { NEGATED_WORDS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_negate_doubles() -> Doubles { NEGATED_DOUBLES }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_splat_float(value: f32) -> __m128 { unsafe { simd_splat(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_splat_double(value: f64) -> Doubles { unsafe { simd_splat(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_abs_floats(value: __m128) -> __m128 { unsafe { simd_fabs(value) } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_abs_doubles(value: Doubles) -> Doubles { unsafe { simd_fabs(value) } }
+
+const SPLATTED_ZERO: __m128 = unsafe { simd_splat(transmute::<u32, f32>(0x8000_0000)) };
+const ABS_DOUBLES: Doubles = unsafe { simd_fabs(simd_neg(Doubles([0.0, 1.5]))) };
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_splat() -> __m128 { SPLATTED_ZERO }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_abs() -> Doubles { ABS_DOUBLES }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
@@ -179,9 +605,21 @@ impl Clone for Words { fn clone(&self) -> Self { *self } }
 impl Copy for Words {}
 impl Clone for Wide { fn clone(&self) -> Self { *self } }
 impl Copy for Wide {}
+impl Clone for u8 { fn clone(&self) -> Self { *self } }
+impl Copy for u8 {}
+impl Clone for ByteMask { fn clone(&self) -> Self { *self } }
+impl Copy for ByteMask {}
+impl Clone for TenWords { fn clone(&self) -> Self { *self } }
+impl Copy for TenWords {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();
+    safe fn host_rotate_vector_union(value: VectorUnion) -> VectorUnion;
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_rotate_vector_union(value: VectorUnion) -> VectorUnion {
+    host_rotate_vector_union(value)
 }
 
 fn main() {

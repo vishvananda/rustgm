@@ -1,5 +1,8 @@
 //! Emit fixed-width lanes with the established scalar `LowIR` operations.
-use super::{Address, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type, TypeId, ir};
+use super::{
+    Address, BitmaskCarrier, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type,
+    TypeId, Value, ir,
+};
 use crate::lowir::vocabulary::{Binary, Convert, Predicate, Unary};
 
 pub(super) struct ScalarLanes {
@@ -7,26 +10,54 @@ pub(super) struct ScalarLanes {
     ty: Type,
     result: Type,
 }
+#[derive(Clone, Copy)]
+pub(super) enum Pair {
+    Binary(Binary),
+    Compare(Predicate),
+}
 
 impl ScalarLanes {
     pub(super) fn plan(count: u64, bits: u16, result_bits: u16) -> Result<Plan, Refusal> {
-        Self::representation(count, integer_lane(bits)?, integer_lane(result_bits)?)
+        Self::new(count, integer_lane(bits)?, integer_lane(result_bits)?).map(Plan::Scalar)
+    }
+
+    pub(super) fn selection_plan(
+        count: u64,
+        mask_bits: u16,
+        result_bits: u16,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, integer_lane(mask_bits)?, integer_lane(result_bits)?).map(Plan::Select)
+    }
+
+    pub(super) fn packed_selection_plan(
+        count: u64,
+        result_bits: u16,
+        carrier: BitmaskCarrier,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, Type::U8, integer_lane(result_bits)?)
+            .map(|lanes| Plan::PackedSelect(lanes, carrier))
     }
 
     pub(super) fn arithmetic_plan(count: u64, primitive: Primitive) -> Result<Plan, Refusal> {
-        let ty = match primitive {
-            Primitive::F32 => Type::F32,
-            Primitive::F64 => Type::F64,
-            _ => integer_lane(primitive.integer().ok_or(Refusal::Fenced)?.1)?,
-        };
-        Self::representation(count, ty, ty)
+        let ty = numeric_lane(primitive)?;
+        Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
-    fn representation(count: u64, ty: Type, result: Type) -> Result<Plan, Refusal> {
+    pub(super) fn comparison_plan(
+        count: u64,
+        primitive: Primitive,
+        result_bits: u16,
+        predicate: Predicate,
+    ) -> Result<Plan, Refusal> {
+        Self::new(count, numeric_lane(primitive)?, integer_lane(result_bits)?)
+            .map(|lanes| Plan::Comparison(lanes, predicate))
+    }
+
+    fn new(count: u64, ty: Type, result: Type) -> Result<Self, Refusal> {
         if count > 128 {
             return Err(Refusal::Fenced);
         }
-        Ok(Plan::Scalar(Self { count, ty, result }))
+        Ok(Self { count, ty, result })
     }
 
     pub(super) fn with_byte_vector(
@@ -46,6 +77,14 @@ impl ScalarLanes {
 
     fn result_stride(&self) -> u64 {
         u64::from(self.result.bits() / 8)
+    }
+}
+
+fn numeric_lane(primitive: Primitive) -> Result<Type, Refusal> {
+    match primitive {
+        Primitive::F32 => Ok(Type::F32),
+        Primitive::F64 => Ok(Type::F64),
+        _ => integer_lane(primitive.integer().ok_or(Refusal::Fenced)?.1),
     }
 }
 
@@ -69,19 +108,51 @@ impl Lower<'_, '_, '_> {
         first: ir::ValueId,
         second: ir::ValueId,
     ) -> Result<Selected, &'static str> {
-        match operation {
-            SimdOperation::Splat => self.scalar_splat(output, lanes, first),
-            SimdOperation::ReduceAll => self.scalar_reduce(output, lanes, first),
-            SimdOperation::Eq
-            | SimdOperation::And
-            | SimdOperation::Or
-            | SimdOperation::Add
-            | SimdOperation::Sub
-            | SimdOperation::Mul => {
-                self.scalar_lane_pairs(operation, output, lanes, [first, second])
+        let operation = match operation {
+            SimdOperation::Neg | SimdOperation::Abs => {
+                return self.unary_lanes(operation, output, lanes, first);
             }
-            _ => Err("source SIMD operation has no scalar lane lowering"),
+            SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
+            SimdOperation::Reduce { all } => return self.scalar_reduce(output, lanes, first, all),
+            SimdOperation::And => Binary::And,
+            SimdOperation::Or => Binary::Or,
+            SimdOperation::Xor => Binary::Xor,
+            SimdOperation::Add => Binary::Add,
+            SimdOperation::Sub => Binary::Sub,
+            SimdOperation::Mul => Binary::Mul,
+            _ => return Err("source SIMD operation has no scalar lane lowering"),
+        };
+        self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
+    }
+
+    fn unary_lanes(
+        &mut self,
+        operation: SimdOperation,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        input: ir::ValueId,
+    ) -> Result<Selected, &'static str> {
+        let source = self.scalar_vector(input, lanes)?;
+        let destination = self.scalar_result(output, lanes)?;
+        let (ty, keep_magnitude) = if operation == SimdOperation::Abs {
+            let (carrier, sign) = super::super::sign_bits::float_sign_carrier(lanes.ty)?;
+            (carrier, Some(self.builder.integer(carrier, sign - 1)?))
+        } else {
+            (lanes.ty, None)
+        };
+        for index in 0..lanes.count {
+            let offset = index * lanes.stride();
+            let source_lane = self.offset(source, offset)?;
+            let target_lane = self.offset(destination, offset)?;
+            let input = self.builder.load(ty, source_lane.operand)?;
+            let value = if let Some(mask) = keep_magnitude {
+                self.builder.binary(Binary::And, input, mask)?
+            } else {
+                self.builder.unary(Unary::Neg, input)?
+            };
+            self.builder.store(value, target_lane.operand)?;
         }
+        Ok(Selected::Object(destination))
     }
 
     fn scalar_vector(
@@ -114,8 +185,10 @@ impl Lower<'_, '_, '_> {
         input: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let value = self.value(input)?.runtime()?;
-        if value.ty.bits() != lanes.ty.bits() || !value.ty.is_integer() {
-            return Err("source SIMD splat input differs from its integer lane");
+        let same_integer_width =
+            value.ty.is_integer() && lanes.ty.is_integer() && value.ty.bits() == lanes.ty.bits();
+        if value.ty != lanes.ty && !same_integer_width {
+            return Err("source SIMD splat input differs from its native lane");
         }
         let destination = self.scalar_result(output, lanes)?;
         for lane in 0..lanes.count {
@@ -130,26 +203,114 @@ impl Lower<'_, '_, '_> {
         output: TypeId,
         lanes: &ScalarLanes,
         input: ir::ValueId,
+        all: bool,
     ) -> Result<Selected, &'static str> {
         let source = self.scalar_vector(input, lanes)?;
         let zero = self.builder.integer(lanes.ty, 0)?;
-        let mut all = self.builder.integer(Type::I64, 1)?;
+        let mut result = self.builder.integer(Type::I64, u128::from(all))?;
+        let combine = if all { Binary::And } else { Binary::Or };
         for lane in 0..lanes.count {
             let from = self.offset(source, lane * lanes.stride())?;
             let value = self.builder.load(lanes.ty, from.operand)?;
             // As with pmovmskb, the sign bit expresses the mask truth value.
             let sign = self.builder.compare(Predicate::Lt, value, zero)?;
-            all = self.builder.binary(Binary::And, all, sign)?;
+            result = self.builder.binary(combine, result, sign)?;
         }
         let ty = self.context.representation(output)?.result();
         self.builder
-            .convert(Convert::Trunc, ty, all)
+            .convert(Convert::Trunc, ty, result)
             .map(Selected::Runtime)
     }
 
-    fn scalar_lane_pairs(
+    pub(super) fn scalar_lane_select(
         &mut self,
-        operation: SimdOperation,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let mask = self.scalar_vector(mask, lanes)?;
+        let inputs = [self.vector_address(yes)?, self.vector_address(no)?];
+        let destination = self.scalar_result(output, lanes)?;
+        for lane in 0..lanes.count {
+            let source = self.offset(mask, lane * lanes.stride())?;
+            let mask = self.builder.load(lanes.ty, source.operand)?;
+            // The unsafe caller supplies zero or all ones in each mask lane.
+            let mask = crate::lower::casts::integer(&mut self.builder, mask, lanes.result, true)?;
+            self.select_lane(inputs, destination, lane, mask)?;
+        }
+        Ok(Selected::Object(destination))
+    }
+
+    pub(super) fn scalar_bit_select(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        carrier: BitmaskCarrier,
+        [mask, yes, no]: [ir::ValueId; 3],
+    ) -> Result<Selected, &'static str> {
+        let inputs = [self.vector_address(yes)?, self.vector_address(no)?];
+        let destination = self.scalar_result(output, lanes)?;
+        match carrier {
+            BitmaskCarrier::Integer => {
+                let bits = self.value(mask)?.runtime()?;
+                for lane in 0..lanes.count {
+                    let mask = self.expand_mask_bit(bits, lane, lanes.result)?;
+                    self.select_lane(inputs, destination, lane, mask)?;
+                }
+            }
+            BitmaskCarrier::Bytes => {
+                let bytes = self.vector_address(mask)?;
+                // On x86-64 the first byte supplies lanes 0 through 7.
+                for byte in 0..lanes.count.div_ceil(8) {
+                    let address = self.offset(bytes, byte)?;
+                    let bits = self.builder.load(Type::U8, address.operand)?;
+                    let first = byte * 8;
+                    for lane in first..lanes.count.min(first + 8) {
+                        let mask = self.expand_mask_bit(bits, lane - first, lanes.result)?;
+                        self.select_lane(inputs, destination, lane, mask)?;
+                    }
+                }
+            }
+        }
+        Ok(Selected::Object(destination))
+    }
+
+    fn expand_mask_bit(
+        &mut self,
+        bits: Value,
+        index: u64,
+        lane: Type,
+    ) -> Result<Value, &'static str> {
+        let bit = self.builder.integer(bits.ty, 1u128 << index)?;
+        let masked = self.builder.binary(Binary::And, bits, bit)?;
+        let zero = self.builder.integer(bits.ty, 0)?;
+        let set = self.builder.compare(Predicate::Ne, masked, zero)?;
+        let set = crate::lower::casts::integer(&mut self.builder, set, lane, false)?;
+        self.builder.unary(Unary::Neg, set)
+    }
+
+    fn select_lane(
+        &mut self,
+        [yes, no]: [Address; 2],
+        destination: Address,
+        lane: u64,
+        mask: Value,
+    ) -> Result<(), &'static str> {
+        let offset = lane * u64::from(mask.ty.bits() / 8);
+        let yes = self.offset(yes, offset)?;
+        let no = self.offset(no, offset)?;
+        let yes = self.builder.load(mask.ty, yes.operand)?;
+        let no = self.builder.load(mask.ty, no.operand)?;
+        let difference = self.builder.binary(Binary::Xor, yes, no)?;
+        let selected = self.builder.binary(Binary::And, difference, mask)?;
+        let result = self.builder.binary(Binary::Xor, no, selected)?;
+        let target = self.offset(destination, offset)?;
+        self.builder.store(result, target.operand)
+    }
+
+    pub(super) fn scalar_lane_pairs(
+        &mut self,
+        operation: Pair,
         output: TypeId,
         lanes: &ScalarLanes,
         [first, second]: [ir::ValueId; 2],
@@ -164,22 +325,17 @@ impl Lower<'_, '_, '_> {
             let left = self.builder.load(lanes.ty, left.operand)?;
             let right = self.builder.load(lanes.ty, right.operand)?;
             let value = match operation {
-                SimdOperation::Eq => {
-                    let equal = self.builder.compare(Predicate::Eq, left, right)?;
+                Pair::Compare(predicate) => {
+                    let compared = self.builder.compare(predicate, left, right)?;
                     let bit = crate::lower::casts::integer(
                         &mut self.builder,
-                        equal,
+                        compared,
                         lanes.result,
                         false,
                     )?;
                     self.builder.unary(Unary::Neg, bit)?
                 }
-                SimdOperation::And => self.builder.binary(Binary::And, left, right)?,
-                SimdOperation::Or => self.builder.binary(Binary::Or, left, right)?,
-                SimdOperation::Add => self.builder.binary(Binary::Add, left, right)?,
-                SimdOperation::Sub => self.builder.binary(Binary::Sub, left, right)?,
-                SimdOperation::Mul => self.builder.binary(Binary::Mul, left, right)?,
-                _ => return Err("source SIMD lane pair has no scalar operation"),
+                Pair::Binary(op) => self.builder.binary(op, left, right)?,
             };
             let location = self.offset(destination, lane * lanes.result_stride())?;
             self.builder.store(value, location.operand)?;

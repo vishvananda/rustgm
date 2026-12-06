@@ -1,4 +1,4 @@
-# RustGM handoff · 2026-12-05
+# RustGM handoff · 2026-12-06
 
 ## Where things stand
 
@@ -36,10 +36,9 @@ handoff, with the November lane history, is
   [PA41 handout](pa41/README.md).
 - **PA42–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
-- **Backend.** CPPGM v0.13.1 is pinned in `backend.lock.json` (2026-12-05).
-  It fixes v0.12.0's `-O1` miscompile of an `f32` constant reloaded as an
-  integer (`~/floatbug.md`), which had made a stage-1 compiler emit 0.0 for
-  its `powi::<f32>` shim's 1.0. The pin moves only when the user asks.
+- **Backend.** CPPGM v0.13.2 is pinned in `backend.lock.json`. It adds
+  SysV wide-vector argument and result classes and support for inline
+  assembly that can unwind. The pin moves only when the user asks.
 
 ## Remaining work through PA45
 
@@ -61,8 +60,11 @@ The declaration export census now runs on the pinned alloc and std graphs
 through `scripts/check_export_census.py --hosted`. The alloc graph checked
 133,157 declarations and found three language-role refusals. The std graph
 checked 169,408 declarations and found 50 refusals, including 29 static storage
-rows, and a deprecation preflight failure. Body transport still needs a
-census. Each host tool and stage uses one whole-graph session. Consumer instance names
+rows, and a deprecation preflight failure. The assembly census applies the
+v14 admission checks to checked templates. Its PA42 control checks 35
+instructions and locates an unwind refusal. Ordinary body and
+instance transport still need a census. Each host tool and stage uses one
+whole-graph session. Consumer instance names
 (`{providerSymbol}.i{index}`, `dev/src/lower/linkage.rs`) can collide with a
 provider's own instances, and no test checks that.
 
@@ -85,7 +87,29 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `movntps`. On CPPGM v0.13.1 the v14 artifact cases also execute the original
   flags, SSE2 and SSE4.1 stream, and AVX2 stream templates against pinned Rust.
   The AVX-512 cases qualify through object generation on this host.
-  Discarded inouts lower locally as register writes without an output snapshot.
+  Discarded inouts preserve their register writes in local code and v14 source
+  artifacts. A fresh native client checks fixed and general registers and the
+  original input values that survive both writes.
+  Output-only GPR writes retain their destination and alias timing through
+  v14, including a late discard that shares its register with an explicit
+  input. The fresh client observes the original value after the writes.
+  The same client checks byte and word GPR aliases, fixed XMM operands and
+  discards, and a scalar in a generic XMM register. The reader tracks GPR
+  and vector aliases independently.
+  The artifact retains `reg_abcd` and general register views. The native
+  observer checks the high byte and the word and low-byte writes. Explicit
+  vector views also qualify through the AVX2 runtime client and AVX-512 object inspection.
+  Label operands preserve the actual control edges in a fresh client. The
+  native observer checks both label targets, ordinary fallthrough, `noreturn`
+  dispatch, and an output read on a label path.
+  The same client executes a template containing C-style block and line
+  comments. The v13 exporter retains its original comment diagnostics.
+  Fresh v14 clients also preserve raw template text and terminate through a
+  `noreturn` system call. The reader checks the effect's terminating CFG edge.
+  Const operands retain their closed inline constant or integer literal. The
+  native client checks an immediate evaluated from its const-generic argument.
+  The same client checks a function address against an independent C symbol
+  reference and reads the value of an immutable static through `sym`.
   Local raw templates, output-only register clobbers and nonreturning assembly
   also pass the native control in `pa42/tests/spec/asm-native/control.json`.
   Local `const` operands use the existing const evaluator, and `sym` operands
@@ -94,14 +118,17 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Local ABI clobbers add late register writes for the selected calling
   convention. The C-call control checks a symbol relocation, an explicit
   output, and a caller value that must survive the call.
+  Fresh v14 clients preserve SysV64 and Win64 clobber selections. The C observer
+  sees the original live inputs after each template overwrites its register.
   The local register control covers default and explicit general-register
   views, including the high byte, and scalar operands in the SSE bank.
   Local `label` operands branch into checked Rust blocks. The native control
   exercises fallthrough, jumps with `noreturn`, and an initialized output on
   a jump edge under `asm_goto_with_outputs`.
   `may_unwind` requires the `asm_unwind` feature and excludes label operands.
-  The checked body keeps its exceptional edge. CPPGM v0.13.1 refuses this
-  operation, so native lowering reports a backend capability error.
+  The checked body keeps its exceptional edge. A linked C++ observer
+  checks that the normal path writes the output and that the exceptional
+  path runs cleanup once, skips the output write and resumes the original exception.
   Local naked functions select the backend's assembly-defined entry form.
   The native C observer checks direct and ordinary Rust calls, a constant
   operand, and a symbol tail jump.
@@ -111,10 +138,15 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Fixed vector and mask registers preserve physical aliases. The native
   control checks SSE and AVX scalar values and the exact bits of a floating
   input bound to a general register. AVX-512 bindings pass object inspection.
+  Source artifacts retain allocated and fixed mask registers, typed outputs
+  and discarded writes, including the clobber-only `k0`. The consumer checks
+  mask widths against the defining function's declared target features.
   Generic `zmm_reg` operands can use all 32 vector registers. The three
   original AVX-512 FP16 masked load and store bodies pass object inspection.
   Native tied operands preserve pointer and integer bits across same-width
   destinations, including when the shared register is an XMM register.
+  A fresh v14 client also checks raw pointer outputs, same-width tied
+  conversions and the exact f32 and f64 bits in allocated and fixed GPRs.
   Experimental 128-bit integer operands use the full vector storage path.
   Typed controls distinguish explicit x87, MMX and tile clobbers from
   unsupported native register constraints. The scalar half and quad float
@@ -126,13 +158,31 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `extern "custom"` entry. A C observer checks short and multi-page requests,
   and the object retains the authored frame rules. Rust calls to custom-ABI
   types are rejected. The native assembler reads line and block comments.
-- `target-closure` is partial. The remaining work includes source artifact
-  transport for the new assembly forms and further operand and register forms.
-  The draft manifest checks the original stdarch packed float add, subtract
-  and multiply bodies, wrapping integer arithmetic, constant evaluation and
-  a 256-bit result passed by address. The locked backend's C ABI object
-  vocabulary has register classes through 128 bits. Wider C boundaries and
-  the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
+- `target-closure` is partial. The draft manifest checks original stdarch
+  packed float add, subtract, multiply and shuffle bodies, wrapping integer
+  arithmetic, constant evaluation and a 256-bit result passed by address.
+  It checks all six lane comparisons, NaN and signed-zero behavior, signed
+  and unsigned integer ordering, and constant masks. The shuffle observer
+  checks native float bits and constant lane order. Lane extraction and
+  insertion preserve untouched lanes and floating-point payloads in native
+  calls. The constant case replaces a named lane and reads it by dynamic
+  index. SIMD mask selection preserves floating-point bits with both
+  same-width and byte masks. The original stdarch integer minimum and
+  maximum helpers run natively, and the minimum and byte-mask selection
+  also run in constant evaluation. Packed selection preserves low-bit-first
+  lane order across integer and byte-array masks in both modes. The original
+  `_mm_xor_ps` preserves lane bit patterns. Integer bitwise operations and
+  the `any` and `all` mask reductions also run in constant evaluation. Mask
+  packing produces the same ten lane bits in a native integer, a widened
+  constant integer, and a constant byte array. Signed SIMD negation wraps
+  at the lane width. Float negation preserves every bit except the sign.
+  Both operations run in native code and constant evaluation. The PA30
+  `ffi-closure` draft checks `repr(C)` union classification in both call
+  directions. The SIMD observer
+  checks a 128-bit vector union with an integer member overlapping its first
+  eightbyte. The C++ observer checks 256-bit arguments and results in both
+  directions, and the 512-bit ABI is checked in the emitted object.
+  The `ffi-closure` and `intrinsic-closure` prerequisites remain open.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership

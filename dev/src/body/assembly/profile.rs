@@ -5,9 +5,10 @@ use super::{Instruction, Operand, OperandClass, Payload, Template};
 use crate::{
     body::ir::ValueId,
     support::initial_assembly::{
-        ABCD, BYTE, Comments, EXPLICIT, KREG, MODIFIER, OUTPUT, YMM, ZMM, option,
+        ABCD, ABCD_VIEWS, BYTE, Comments, EXPLICIT, GPR_VIEWS, KREG, MODIFIER, OUTPUT,
+        VECTOR_VIEWS, YMM, ZMM, option,
     },
-    syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NAKED, NORETURN, RAW, Register},
+    syntax::assembly::{CLOBBER_ABIS, MAY_UNWIND, NAKED, RAW, Register},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -60,12 +61,11 @@ pub(crate) fn flags(
     checked(data, instruction, Some(profile), |value| {
         if value.input.is_none()
             && value.output.is_none()
-            && !(profile == Profile::Native
-                && (value.discarded_output
-                    || matches!(
-                        value.class,
-                        OperandClass::StaticSymbol(_) | OperandClass::Label
-                    )))
+            && !matches!(
+                value.class,
+                OperandClass::StaticSymbol(_) | OperandClass::Label
+            )
+            && !value.discarded_output
         {
             return Err(OUTPUT);
         }
@@ -78,7 +78,7 @@ fn checked(
     profile: Option<Profile>,
     mut check: impl FnMut(&Operand) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    if profile != Some(Profile::Native) && instruction.options & CLOBBER_ABIS != 0 {
+    if profile.is_none() && instruction.options & CLOBBER_ABIS != 0 {
         return Err("assembly clobber ABI is outside this source profile");
     }
     if profile != Some(Profile::Native) && instruction.options & MAY_UNWIND != 0 {
@@ -88,12 +88,7 @@ fn checked(
         return Err("naked assembly is outside this source profile");
     }
     match profile {
-        Some(Profile::Native) => {
-            crate::support::initial_assembly::flags_option(
-                instruction.options & !(RAW | NORETURN),
-            )?;
-        }
-        Some(Profile::Transport) => {
+        Some(_) => {
             crate::support::initial_assembly::flags_option(instruction.options)?;
         }
         None => option(instruction.options)?,
@@ -110,23 +105,27 @@ fn checked(
     }
     for operand in operands {
         check(operand)?;
-        if !matches!(operand.class, OperandClass::Register(_)) && profile == Some(Profile::Native) {
-            continue;
-        }
-        let register = operand.register()?;
-        if profile == Some(Profile::Native)
-            && matches!(
-                register,
-                Register::Abcd | Register::Explicit { xmm: true, .. } | Register::ExplicitMask(_)
-            )
+        if !matches!(operand.class, OperandClass::Register(_))
+            && (profile == Some(Profile::Native)
+                || profile == Some(Profile::Transport)
+                    && matches!(
+                        operand.class,
+                        OperandClass::Immediate
+                            | OperandClass::FunctionSymbol
+                            | OperandClass::StaticSymbol(_)
+                            | OperandClass::Label
+                    ))
         {
             continue;
         }
+        let register = operand.register()?;
         if !(profile.is_some()
             && matches!(
                 register,
-                Register::Explicit { xmm: false, .. }
+                Register::Explicit { .. }
+                    | Register::ExplicitMask(_)
                     | Register::Byte
+                    | Register::Abcd
                     | Register::Ymm
                     | Register::Zmm
                     | Register::Kreg
@@ -150,16 +149,20 @@ fn checked(
             .ok_or("assembly piece range is invalid")
     };
     for template in templates {
-        if pieces(template)?.iter().any(|piece| {
+        let pieces = pieces(template)?;
+        if instruction.options & RAW != 0 && !pieces.is_empty() {
+            return Err("source raw assembly template has parsed placeholders");
+        }
+        if pieces.iter().any(|piece| {
             piece.modifier != 0
                 && !(profile == Some(Profile::Transport)
-                    && matches!(piece.modifier, b'e' | b'r')
-                    && operands.get(piece.operand as usize).is_some_and(|operand| {
-                        operand.class == OperandClass::Register(Register::General)
-                    }))
+                    && source_view(operands.get(piece.operand as usize), piece.modifier))
         }) {
             return Err(MODIFIER);
         }
+    }
+    if profile == Some(Profile::Transport) {
+        return Ok(());
     }
     let mut comments = Comments::default();
     for template in templates {
@@ -169,6 +172,17 @@ fn checked(
         comments.template(&template.text, spans)?;
     }
     Ok(())
+}
+
+fn source_view(operand: Option<&Operand>, modifier: u8) -> bool {
+    match operand.map(|operand| operand.class) {
+        Some(OperandClass::Register(Register::General)) => GPR_VIEWS.contains(&modifier),
+        Some(OperandClass::Register(Register::Abcd)) => ABCD_VIEWS.contains(&modifier),
+        Some(OperandClass::Register(Register::Xmm | Register::Ymm | Register::Zmm)) => {
+            VECTOR_VIEWS.contains(&modifier)
+        }
+        _ => false,
+    }
 }
 
 /// The register class's maximum vector payload width in bytes.
@@ -191,15 +205,66 @@ const fn integer_bytes(primitive: crate::types::Primitive) -> Option<u8> {
     }
 }
 
-pub(crate) const fn register_integer_bytes(
+pub(crate) fn register_word_bytes(
+    types: &crate::types::Store,
     register: Register,
-    primitive: crate::types::Primitive,
+    ty: crate::types::TypeId,
 ) -> Option<u8> {
-    use crate::types::Primitive;
+    use crate::types::{Kind, Primitive};
+    let Some(Kind::Primitive(primitive)) = types.kind(ty) else {
+        return (matches!(
+            register,
+            Register::General | Register::Abcd | Register::Explicit { xmm: false, .. }
+        ) && thin_pointer(types, ty))
+        .then_some(8);
+    };
     match register {
-        Register::Byte if matches!(primitive, Primitive::I8 | Primitive::U8) => Some(1),
-        Register::General | Register::Explicit { xmm: false, .. } => integer_bytes(primitive),
+        Register::Byte
+        | Register::Explicit {
+            bytes: 1,
+            xmm: false,
+            ..
+        } if matches!(primitive, Primitive::I8 | Primitive::U8) => Some(1),
+        Register::Explicit {
+            bytes: 2,
+            xmm: false,
+            ..
+        } if matches!(primitive, Primitive::I16 | Primitive::U16) => Some(2),
+        Register::General | Register::Abcd
+            if matches!(primitive, Primitive::I16 | Primitive::U16) =>
+        {
+            Some(2)
+        }
+        Register::General
+        | Register::Abcd
+        | Register::Explicit {
+            xmm: false,
+            bytes: 2 | 4 | 8,
+            ..
+        } => match primitive {
+            Primitive::F32 => Some(4),
+            Primitive::F64 => Some(8),
+            _ => integer_bytes(primitive),
+        },
         _ => None,
+    }
+}
+
+pub(crate) fn thin_pointer(types: &crate::types::Store, ty: crate::types::TypeId) -> bool {
+    use crate::types::Kind;
+    match types.kind(ty) {
+        Some(Kind::Pointer { pointee, .. }) => types.is_sized(pointee) == Some(true),
+        Some(Kind::Function { .. }) => true,
+        _ => false,
+    }
+}
+
+pub(crate) fn vector_scalar(types: &crate::types::Store, ty: crate::types::TypeId) -> bool {
+    use crate::types::{Kind, Primitive};
+    match types.kind(ty) {
+        Some(Kind::Primitive(Primitive::F32 | Primitive::F64)) => true,
+        Some(Kind::Primitive(primitive)) => integer_bytes(primitive).is_some(),
+        _ => thin_pointer(types, ty),
     }
 }
 

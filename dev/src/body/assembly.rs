@@ -50,11 +50,11 @@ impl Operand {
     pub(crate) fn register(self) -> Result<Register, &'static str> {
         match self.class {
             OperandClass::Register(register) => Ok(register),
-            OperandClass::Immediate => Err("assembly const operand is outside this source profile"),
+            OperandClass::Immediate => Err(crate::support::initial_assembly::CONST_OPERAND),
             OperandClass::FunctionSymbol | OperandClass::StaticSymbol(_) => {
-                Err("assembly sym operand is outside this source profile")
+                Err(crate::support::initial_assembly::SYM_OPERAND)
             }
-            OperandClass::Label => Err("assembly label operand is outside this source profile"),
+            OperandClass::Label => Err(crate::support::initial_assembly::LABEL_OPERAND),
         }
     }
 }

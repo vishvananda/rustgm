@@ -1,0 +1,13 @@
+{
+  "inputs": ["native.rs", "backend-gaps.rs", "backend-gaps-observer.cc"],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "features": ["asm_unwind"],
+  "required_lowir": [
+    "[classes=sse256]) -> obj<32x32> [result_classes=sse256]",
+    "[classes=sse512]) -> obj<64x64> [result_classes=sse512]",
+    "intel readwrite 29 ",
+    "eh_cleanup ^"
+  ],
+  "required_instructions": ["\\bvmovdqu\\s+[^\\n]*\\bymm0\\b", "\\bvmovdqu64\\s+[^\\n]*\\bzmm0\\b"]
+}

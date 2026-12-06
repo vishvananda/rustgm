@@ -215,9 +215,9 @@ source image -> Rust lexer -> token-tree/parser/expansion/resolution worklist
 
 The external LowIR serialization is an authorized temporary backend boundary.
 The [backend lock](backend.lock.json) pins all three CPPGM tools to
-release v0.13.1 (187a6d5ff). Its object profile also records the optional
-`assembly` capability. Rust `asm!` remains fenced until PA42 lowers checked
-assembly bodies to it. The lock also records the release's in-process LowIR
+release v0.13.2 (7168d7432). Its object profile records the optional
+`assembly` capability used by PA42's checked assembly bodies. The lock
+also records the release's in-process LowIR
 library, at interface version 5, as an optional capability
 with its own handshake. The optional crate `dev/backend-bridge`, outside the
 frontend library, states RustGM's LowIR to it in process; the frontend and
@@ -6777,8 +6777,8 @@ ordinary proof opponents, charged-work observations and remaining boundaries.
 
 Assembly argument `cfg` and `cfg_attr` use ordinary configuration before
 template expansion and operand numbering. The pinned native assembler processes
-GAS line and block comments. The legacy source profiles retain their original
-comment grammar. A function defined with `extern "custom"` requires the
+GAS line and block comments in local code and v14 artifacts. The legacy source
+profiles retain their original comment grammar. A function defined with `extern "custom"` requires the
 `abi_custom` feature and a naked body. Its symbol can be referenced from
 assembly. Rust call expressions cannot invoke a function with that convention.
 
@@ -8795,6 +8795,37 @@ retain the representation. The importer stages the limit with the actual
 struct and checks the mapped array field shape before publishing either fact.
 Concrete imports use the same substituted lane and packed layout checks as
 local structs.
+An inline assembly operand's destination tag is zero for a read-only input,
+one for a typed place output, or two for a discarded write. A discarded
+general-register or supported fixed register output with no input uses the absent
+type encoding. A discarded inout keeps the actual input type. Both participate
+in fixed-register overlap checks. Typed place outputs carry the ordered output
+value and store.
+Raw assembly retains literal template bytes and has an empty placeholder
+column. A `noreturn` invocation has a single evaluation, at the end of a CFG
+block with an unreachable terminator. Source artifact validation checks this
+placement before reconstructing the body.
+The immediate operand class carries a typed integer literal or an authenticated
+inline constant. The consumer evaluates the constant under the selected
+arguments before emitting the assembly immediate.
+The function `sym` class carries the actual function item. The static `sym`
+class carries the declaration identity of a supported static and its checked
+type. The consumer resolves both relocations against those original symbols.
+The SysV64 and Win64 clobber selections retain their ABI bits. Each declared
+output still names an explicit register. The consumer supplies the selected
+ABI's implicit late register writes during native lowering.
+Fixed general registers preserve their 8-, 16-, 32- or 64-bit aliases. Fixed
+vector registers preserve their bank, number and alias width. Supported vector
+scalars retain their own types and use the same target-feature requirements as
+the corresponding vectors.
+General register placeholders preserve their low-byte, word, doubleword and
+quadword views. The high-byte view requires `reg_abcd`. Vector placeholders
+preserve their explicit XMM, YMM or ZMM views.
+The label operand records its class, and its assembly effect produces a `u32`
+selector. Each label uses its operand ordinal plus one as its exit tag.
+The consumer verifies the comparisons against those tags and checks the
+fallthrough terminator, including the unreachable fallback of `noreturn`
+assembly. Typed assembly outputs are stored before the label dispatch.
 The consumer validates the defining artifact, owner and record kind before
 retaining any of these promises. A symbolic helper
 has no ordinary executable body. Ordinary originals retain their own parameter,

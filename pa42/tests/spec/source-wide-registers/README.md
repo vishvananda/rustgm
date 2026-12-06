@@ -24,3 +24,10 @@ its argument type.
 The in-process forgery changes the defining body's YMM operands to ZMM while
 keeping its AVX-only header. Fresh import must reject that requirement even
 though the caller declares AVX-512.
+
+The mask client retains the original masked scalar load and imports a
+16-bit allocated mask output, a fixed 64-bit mask copy, and discarded
+allocated and `k0` writes. Its object checks the authored mask instructions.
+The transport checks reject values bound to `k0`, out-of-bank mask
+numbers, conflicting fixed aliases, and 64-bit operands whose defining
+function lacks AVX-512BW.

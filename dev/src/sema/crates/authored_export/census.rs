@@ -24,7 +24,7 @@ impl DeclCensus {
         facts: &Declarations,
         identity: &CrateIdentity,
         mut preflight: Vec<Error>,
-    ) -> Result<Self, &'static str> {
+    ) -> Result<(Self, Stage), &'static str> {
         let mode = ExportMode::CompilerOperations;
         let mut stage = if report.package.has_guests() {
             super::require_provider_identity(report, identity)?;
@@ -85,7 +85,7 @@ impl DeclCensus {
                 census.refuse(&mut stage, refusal)?;
             }
         }
-        Ok(census)
+        Ok((census, stage))
     }
     fn refuse(&mut self, stage: &mut Stage, failure: DeclFailure) -> Result<(), &'static str> {
         let bytes = failure

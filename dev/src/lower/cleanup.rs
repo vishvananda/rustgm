@@ -76,7 +76,7 @@ impl Context<'_> {
             None => self.output.signature(&[Type::Ptr], Type::Void, false)?,
         };
         let symbol = self.output.declare(
-            self.internal_name(format!("rg.drop.{}", id.0)),
+            self.internal_name(format!("rg.drop.{}", id.0))?,
             signature,
             false,
         )?;

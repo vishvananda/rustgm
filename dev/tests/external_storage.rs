@@ -24,13 +24,13 @@ const CASES: &[(&str, bool, i32)] = &[
     ("const-address", true, 0),
     ("ordinary-safe", false, 1),
     ("ordinary-unsafe", false, 1),
-    ("generated-collision", false, 0),
+    ("generated-collision", true, 0),
     ("exact-kind-collision", false, 1),
     ("safe-mutable-use", false, 1),
     ("safe-immutable-reference", true, 0),
     ("unsafe-raw-dereference", false, 1),
     ("safe-mutable-reference", false, 1),
-    ("generated-import-collision", false, 0),
+    ("generated-import-collision", true, 0),
     ("imports", true, 0),
     ("exports", true, 0),
     ("alias", true, 0),
@@ -85,14 +85,6 @@ fn foreign_static_outcomes_preserve_independent_safety_rules()
             "{name}: {:?}",
             result.as_ref().err()
         );
-        if status == 0 && !accepted {
-            assert!(
-                result
-                    .err()
-                    .is_some_and(|e| e.contains("LowIR symbol kind")),
-                "{name}"
-            );
-        }
     }
     Ok(())
 }

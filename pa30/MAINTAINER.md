@@ -25,7 +25,22 @@ From the repository root, `python3 scripts/course.py pa30 --app BIN` runs the wh
 contract and `--unit c-abi` selects one component. `make test`,
 `make test-rustc` and `make test-native` include PA30.
 
-Not released: `ffi-closure` is partial.
+The partial [`ffi-closure` draft](tests/units/ffi-closure.json) includes five
+native exact-linkage cases. C imports and exports keep their declared spelling
+when it coincides with a generated arithmetic helper or initializer storage.
+The generated name stays distinct even when the source reserves its first
+fallback spelling.
+
+Three additional draft cases cover packed C records. Fields at naturally
+aligned offsets retain their register classes. Unaligned fields put the record
+in the SysV MEMORY class for arguments and results, including small records.
+The C observer calls in both directions and places the same packed field at
+aligned and unaligned offsets.
+
+The union controls cover mixed integer and floating fields, a floating-only
+union, a nested union with a separate SSE field, and a memory-class union.
+Their C observer calls in both directions. The PA42 SIMD fixture also checks
+a vector union whose lower eightbyte overlaps an integer field.
 
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their

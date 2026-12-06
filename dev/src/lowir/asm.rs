@@ -29,6 +29,8 @@ pub const DUPLICABLE: u8 = 2;
 pub const STACK: u8 = 4;
 /// Property bit: the assembly may write the red zone.
 pub const RED_ZONE: u8 = 8;
+/// Property bit: a call within the template can unwind to an enclosing cleanup.
+pub const UNWIND: u8 = 16;
 /// Property bit: control never resumes after the invocation.
 pub const NORETURN: u8 = 32;
 /// State bit: the x86 status flags in `EFLAGS` (CF, PF, AF, ZF, SF, OF).

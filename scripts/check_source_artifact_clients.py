@@ -37,7 +37,9 @@ def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
         if tail.count(marker) != 1:
             raise ValueError(f"{fixture.name}: expected one original source marker")
         tail = tail.replace(marker, text)
-    source.write_bytes(b"".join(parts) + tail)
+    appended = b"".join(b"\n" + (fixture / name).read_bytes()
+                        for name in contract.get("append_sources", ()))
+    source.write_bytes(b"".join(parts) + tail + appended)
     return source
 
 
