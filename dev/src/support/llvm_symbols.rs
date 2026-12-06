@@ -279,6 +279,7 @@ pub enum PackedShuffle {
     Bytes256,
     Integers256,
     Floats256,
+    FloatsInHalves { doubles: bool, wide: bool },
 }
 
 impl PackedShuffle {
@@ -288,6 +289,22 @@ impl PackedShuffle {
             "x86.avx2.pshuf.b" => Self::Bytes256,
             "x86.avx2.permd" => Self::Integers256,
             "x86.avx2.permps" => Self::Floats256,
+            "x86.avx.vpermilvar.ps" => Self::FloatsInHalves {
+                doubles: false,
+                wide: false,
+            },
+            "x86.avx.vpermilvar.ps.256" => Self::FloatsInHalves {
+                doubles: false,
+                wide: true,
+            },
+            "x86.avx.vpermilvar.pd" => Self::FloatsInHalves {
+                doubles: true,
+                wide: false,
+            },
+            "x86.avx.vpermilvar.pd.256" => Self::FloatsInHalves {
+                doubles: true,
+                wide: true,
+            },
             _ => return None,
         })
     }

@@ -26,10 +26,11 @@ width and counts with bit 32 set. The upper half of the count register
 does not affect the result.
 
 The [hosted packed shuffles fixture](tests/hosted-packed-shuffles.json) checks
-SSSE3 and AVX2 byte shuffles and the AVX2 integer and floating-point
-permutations. The byte tests check selection within each 128-bit half and
-zeroing from the mask sign bit. The permutations check ignored index bits,
-signed zero, and NaN payloads. Disassembly checks the byte shuffle
+SSSE3 and AVX2 byte shuffles, four AVX floating-point permutations within
+128-bit halves, and the AVX2 whole-vector permutations. The byte tests check
+selection within each 128-bit half and zeroing from the mask sign bit. The
+floating-point cases verify ignored control bits, bit 1 selection for double
+lanes, signed zero, and exact NaN payloads. Disassembly checks the byte shuffle
 instructions with XMM and YMM operands.
 
 The [hosted AVX2 integer fixture](tests/hosted-avx2-integers.json) checks
