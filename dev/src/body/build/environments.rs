@@ -31,6 +31,7 @@ impl<'a> Builder<'a> {
                 .generator_block(self.source)?
                 .environment
                 .as_deref(),
+            Owner::AsyncBody { .. } => self.facts.async_block(self.source)?.environment.as_deref(),
             _ => None,
         }
     }
@@ -130,7 +131,7 @@ impl<'a> Builder<'a> {
         }));
         Ok(())
     }
-    pub(super) fn prepare_generator_captures(
+    pub(super) fn prepare_resumable_captures(
         &mut self,
         environment: &Environment,
     ) -> Result<(), Error> {

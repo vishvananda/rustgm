@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-field-captures/main.rs",
+  "source_sha256": "dc7b29b571b6f51bb6f9c57d616876ce1cb1ec3b58b23ff259dba87d896a3074",
+  "stdout": "async block returned 11 and 23; sibling remained 61\n"
+}
