@@ -109,15 +109,7 @@ fn fresh_client_reconstructs_the_real_deferred_async_body() -> Result {
         ),
     )?;
     let mut facts = analysis.facts;
-    let definition = report
-        .resolution
-        .definitions
-        .iter()
-        .enumerate()
-        .find(|(_, row)| row.node.is_none() && report.package.names.get(row.name) == "ready")
-        .map(|(index, _)| u32::try_from(index).map(crate::resolve::model::DefId))
-        .transpose()?
-        .ok_or("actual imported async declaration")?;
+    let definition = find_definition(&report, "ready", true)?;
     let family = facts
         .authored_async_family(definition)?
         .ok_or("actual imported async shape")?;
@@ -143,6 +135,62 @@ fn fresh_client_reconstructs_the_real_deferred_async_body() -> Result {
     assert_eq!(inputs.source, body.source);
     assert!(facts.checked_future_origin(family.future).is_err());
     Ok(())
+}
+
+#[test]
+fn fresh_client_proves_one_original_and_lowers_two_future_constructors() -> Result {
+    let packet = crates::decode(&crates::encode(&seed()?)?)?;
+    let (report, analysis, _) = crate::source_packets::client_analysis(
+        packet,
+        concat!(
+            "#![feature(no_core)]#![no_core]extern crate base;",
+            "pub fn constructs(word: u32, byte: u8) {",
+            "let _first = base::ready(word); let _second = base::ready(byte); }",
+        ),
+    )?;
+    let mut facts = analysis.facts;
+    let definition = find_definition(&report, "ready", true)?;
+    let family = facts
+        .authored_async_family(definition)?
+        .ok_or("actual imported async shape")?;
+    let symbol = facts
+        .crates
+        .as_deref()
+        .and_then(|linkage| linkage.rust_symbol(definition))
+        .ok_or("actual imported async linkage")?;
+    let prefix = format!("{symbol}.i");
+    let program = crate::lower::instances::build_roots_prepared(
+        &report,
+        &mut facts,
+        crate::lower::Roots {
+            entry: None,
+            exports: &[find_definition(&report, "constructs", false)?],
+        },
+        analysis.prepared,
+    )?;
+    assert_eq!(facts.checked_future_origin(family.future)?.0, definition);
+    let constructors = program
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.name.starts_with(&prefix) && symbol.body.is_some());
+    assert_eq!(constructors.count(), 2);
+    Ok(())
+}
+
+fn find_definition(
+    report: &crate::resolve::expansion::Report,
+    name: &str,
+    imported: bool,
+) -> Result<crate::resolve::model::DefId> {
+    let index = report
+        .resolution
+        .definitions
+        .iter()
+        .position(|row| {
+            row.node.is_none() == imported && report.package.names.get(row.name) == name
+        })
+        .ok_or("actual function declaration")?;
+    Ok(crate::resolve::model::DefId(u32::try_from(index)?))
 }
 
 fn seed() -> Result<crates::Interface> {

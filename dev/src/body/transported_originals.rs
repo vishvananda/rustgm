@@ -34,7 +34,11 @@ use crate::{
     body::{regions::Contract, templates::Template},
     resolve::{expansion::Report, model::DefId, package::Error},
     sema::model::Declarations,
-    support::{crates, hash::HashMap},
+    support::{
+        crates,
+        hash::{HashMap, HashSet},
+    },
+    types::opaque::OpaqueId,
 };
 use std::rc::Rc;
 pub(crate) use versioned_calls::{
@@ -61,6 +65,7 @@ pub(crate) struct ImportedOriginals {
     index: HashMap<DefId, usize>,
     closures: HashMap<crate::types::closure::ClosureId, usize>,
     anonymous: HashMap<crate::resolve::body_origin::ImportedBodyId, usize>,
+    async_bodies: Option<Box<HashSet<OpaqueId>>>,
     steps: usize,
     payload: usize,
 }
@@ -102,6 +107,9 @@ impl ImportedOriginals {
             .saturating_add(crate::support::retained::map(&self.index))
             .saturating_add(crate::support::retained::map(&self.closures))
             .saturating_add(crate::support::retained::map(&self.anonymous))
+            .saturating_add(self.async_bodies.as_ref().map_or(0, |ids| {
+                size_of::<HashSet<OpaqueId>>() + ids.capacity() * size_of::<OpaqueId>()
+            }))
             .saturating_add(self.payload)
     }
     fn charge(&mut self, count: usize) -> Result<(), &'static str> {
@@ -166,6 +174,15 @@ impl ImportedOriginals {
                     return Err("duplicate imported anonymous original");
                 };
                 slot.insert(self.rows.len());
+            }
+            Owner::AsyncBody { identity, .. } => {
+                if !self
+                    .async_bodies
+                    .get_or_insert_with(Default::default)
+                    .insert(identity)
+                {
+                    return Err("duplicate imported deferred async original");
+                }
             }
             _ => {
                 return Err("imported original lost its defining declaration owner");
@@ -379,6 +396,78 @@ pub(crate) fn lazy_source_originals(report: &Report) -> bool {
         })
 }
 
+/// Defer ordinary imports. Generated originals must join the defining proof
+/// batch before executable callers can ask for their future storage.
+pub(crate) fn build_async_originals(
+    report: &Report,
+    facts: &mut Declarations,
+    scratch: &mut crate::body::promote::Scratch,
+) -> Result<Option<Rc<ImportedOriginals>>, Error> {
+    let Some(linkage) = facts.crates.as_deref() else {
+        return Ok(None);
+    };
+    let count = facts.opaques.body_results.len();
+    let pay = |facts: &Declarations, work, bytes| {
+        facts
+            .pay_lowering_growth(work, bytes)
+            .map_err(|e| report.body_optional_error(None, e))
+    };
+    pay(facts, count, count.saturating_mul(4 * size_of::<DefId>()))?;
+    let mut definitions = facts
+        .opaques
+        .body_results
+        .keys()
+        .copied()
+        .filter(|&definition| linkage.original_callable(definition).is_some())
+        .collect::<Vec<_>>();
+    if definitions.is_empty() {
+        return Ok(None);
+    }
+    let count = definitions.len();
+    pay(
+        facts,
+        count.saturating_mul(1 + count.ilog2() as usize),
+        size_of::<ImportedOriginals>().saturating_add(
+            count.saturating_mul(4 * (size_of::<Original>() + size_of::<OpaqueId>())),
+        ),
+    )?;
+    definitions.sort_unstable_by_key(|definition| definition.0);
+    let mut originals = ImportedOriginals::default();
+    for definition in definitions {
+        let row = demand_source_target(
+            report,
+            facts,
+            SourceTarget::Declaration(definition),
+            scratch,
+        )?;
+        let source = row.template.body.source;
+        crate::body::coroutines::original_template(facts, &row.template, &row.contract)
+            .map_err(|e| report.body_error(source, e))?;
+        pay(
+            facts,
+            1,
+            row.template
+                .retained_bytes()
+                .saturating_add(row.contract.retained_bytes()),
+        )?;
+        originals
+            .retain(row)
+            .map_err(|e| report.body_error(source, e))?;
+        if facts
+            .constant_work
+            .template_bytes
+            .saturating_add(originals.retained_bytes())
+            > 64 * 1024 * 1024
+        {
+            return Err(report.body_error(
+                source,
+                "imported async originals exceed aggregate storage budget",
+            ));
+        }
+    }
+    Ok(Some(Rc::new(originals)))
+}
+
 pub(crate) fn build(
     report: &Report,
     facts: &mut Declarations,
@@ -413,14 +502,7 @@ pub(crate) fn build(
             report.body_optional_error(None, "imported header accounting exceeds its budget")
         );
     }
-    let mut originals = ImportedOriginals {
-        rows: Vec::new(),
-        index: HashMap::default(),
-        closures: HashMap::default(),
-        anonymous: HashMap::default(),
-        steps: 0,
-        payload: 0,
-    };
+    let mut originals = ImportedOriginals::default();
     let result = (|| {
         let available = (64_usize * 1024 * 1024).saturating_sub(facts.constant_work.template_bytes);
         for artifact in imported.dependencies().artifacts() {

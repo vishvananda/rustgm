@@ -1060,24 +1060,12 @@ impl Engine {
         let mut contract =
             super::original_contexts::Original::prepare_imported(facts, body, row.contract())
                 .map_err(|e| report.body_error(source, e))?;
-        body::transported_originals::prove_original_calls(
+        super::original_contexts::Original::prove_imported_operations(
             facts,
-            body,
+            row.template(),
             &mut contract,
-            &row.template().environment,
         )
         .map_err(|e| report.body_error(source, e))?;
-        let proof = body::transported_originals::prove_original_types(
-            facts,
-            body,
-            &contract,
-            &row.template().environment,
-        )
-        .map_err(|e| report.body_error(source, e))?;
-        contract.proofs.extend(proof);
-        contract
-            .prepare_outlives(&mut facts.types, &mut facts.lifetimes.nominal_requirements)
-            .map_err(|e| report.body_error(source, e))?;
         let mut queries = crate::types::outlives::Queries::new(
             &facts.types,
             &facts.lifetimes.nominal_requirements,
