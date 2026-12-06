@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-bmi/main.rs",
+  "source_sha256": "a1ca702a3860003b228676eeece6448f6de0e2500f20035cdba0d76853a72494",
+  "required_cpu_features": [
+    "bmi1",
+    "bmi2"
+  ],
+  "stdout": "BMI1 and BMI2 results agree at both register widths\n"
+}

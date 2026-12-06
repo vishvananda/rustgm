@@ -20,6 +20,10 @@ pub enum Operation {
     Sse2MaskedStore,
     CachePrefetch,
     ReadXcr,
+    BitManipulation {
+        instruction: BitManipulation,
+        wide: bool,
+    },
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
@@ -62,6 +66,33 @@ pub enum InputWidth {
     Word,
     Doubleword,
     Quadword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BitManipulation {
+    ExtractRange,
+    ZeroHigh,
+    Deposit,
+    ExtractMasked,
+}
+
+impl BitManipulation {
+    fn named(name: &str) -> Option<Operation> {
+        let (instruction, width) = name.strip_prefix("x86.bmi.")?.rsplit_once('.')?;
+        let wide = match width {
+            "32" => false,
+            "64" => true,
+            _ => return None,
+        };
+        let instruction = match instruction {
+            "bextr" => Self::ExtractRange,
+            "bzhi" => Self::ZeroHigh,
+            "pdep" => Self::Deposit,
+            "pext" => Self::ExtractMasked,
+            _ => return None,
+        };
+        Some(Operation::BitManipulation { instruction, wide })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -634,6 +665,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .strip_prefix("x86.avx2.gather.")
             .and_then(Gather::named)
             .map(Operation::Avx2Gather)
+            .or_else(|| BitManipulation::named(name))
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
             .or_else(|| PackedStrings::named(name).map(Operation::StringCompare))
             .or_else(|| {

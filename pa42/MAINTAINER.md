@@ -101,6 +101,11 @@ checks a 16-byte `lddqu` spanning a cache line and all four SSE4.2 CRC32C
 input widths. The 64-bit form ignores the high half of the initial
 remainder and zero-extends the result.
 
+The [hosted BMI fixture](tests/hosted-bmi.json) checks the original 32-bit
+and 64-bit bit-field extraction, high-bit zeroing, masked deposit and
+masked extraction. It exercises control truncation, out-of-range fields,
+and masks spanning the low and high register bits.
+
 The [hosted packed string fixture](tests/hosted-packed-strings.json) checks
 all 14 SSE4.2 declarations with implicit or explicit lengths. It observes
 all five selected flags, both index directions, byte and word masks,

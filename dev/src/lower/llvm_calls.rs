@@ -63,6 +63,9 @@ impl Context<'_> {
         if intrinsic.operation == Operation::ReadXcr {
             return Err("LLVM XGETBV requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::BitManipulation { .. }) {
+            return Err("LLVM x86 bit manipulation requires its actual direct call");
+        }
         if let Operation::X86Control(control) = intrinsic.operation {
             return self.demand_x86_control(instance, function, control);
         }

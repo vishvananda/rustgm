@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod bit_manipulation;
 mod comi;
 mod crc32;
 mod extrema;
@@ -88,6 +89,9 @@ impl Lower<'_, '_, '_> {
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
             Operation::CachePrefetch => self.prefetch(parameters, inputs, result),
             Operation::ReadXcr => self.read_xcr(parameters, inputs, result),
+            Operation::BitManipulation { instruction, wide } => {
+                self.bit_manipulation(instruction, wide, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -164,6 +168,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Sse2MaskedStore
                 | Operation::CachePrefetch
                 | Operation::ReadXcr
+                | Operation::BitManipulation { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
