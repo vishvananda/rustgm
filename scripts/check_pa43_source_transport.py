@@ -31,13 +31,13 @@ def legacy(check, provider, expected):
     root.write_bytes(root.read_bytes() + b"\n" + provider.read_bytes())
     packet = check.folder / "base.rgcrate"
     lowir = check.folder / "base.lowir"
-    check.run("export", [
+    result = check.run("export", [
         check.app, *RUSTGM, "--crate-type=lib", "--crate-name", "base",
         "--crate-disambiguator", "pa43_generated", "--source-core", "base@pa43_generated",
         "--source-profile", "module-body-operations-v14",
         "--metadata-output", packet, "-o", lowir, root,
     ], 1, [expected], timeout=30)
-    if packet.exists() or lowir.exists():
+    if packet.exists() or result.stdout or (lowir.exists() and lowir.stat().st_size):
         raise ValueError("version fourteen published part of a generated future artifact")
 
 
