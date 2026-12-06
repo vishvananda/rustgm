@@ -672,6 +672,11 @@ impl Builder<'_, '_> {
         if signature.convention == g::Convention::CUnwind && !self.profile.declaration_policies() {
             return Err("source C-unwind function types require version fourteen");
         }
+        if signature.variadic
+            && !(self.profile.declaration_policies() && signature.convention == g::Convention::C)
+        {
+            return Err("source variadic function types require the version-fourteen C profile");
+        }
         let rows = self.headers.rows();
         work.charge(1)?;
         let frame = rows
