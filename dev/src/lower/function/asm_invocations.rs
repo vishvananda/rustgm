@@ -29,9 +29,6 @@ impl Lower<'_, '_, '_> {
     pub(super) fn assembly(&mut self, id: u32) -> Result<Selected, &'static str> {
         let body = self.body;
         let instruction = assembly::instruction(body, id)?;
-        if instruction.options & syntax::MAY_UNWIND != 0 {
-            return Err("the pinned backend does not support unwinding inline assembly");
-        }
         let data = body
             .assembly
             .as_deref()
@@ -381,6 +378,9 @@ fn finish_template(draft: Draft<'_>, options: u16) -> Result<lowir::AssemblyId, 
     };
     if options & syntax::NOSTACK == 0 {
         properties |= lowir::STACK | lowir::RED_ZONE;
+    }
+    if options & syntax::MAY_UNWIND != 0 {
+        properties |= lowir::UNWIND;
     }
     if options & syntax::NORETURN != 0 {
         properties |= lowir::NORETURN;

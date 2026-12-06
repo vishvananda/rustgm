@@ -13,12 +13,12 @@ use crate::{
         ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_VECTOR, ASM_MEMORY_NONE,
         ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT, AsmAlternative,
         AsmGroup, AsmOperand, AsmPiece, AsmRegister, BINDING_INTERNAL, BINDING_WEAK, Boundary,
-        CLASS_MEMORY, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO, DataItem,
-        EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING,
-        KEY_LINKAGE, KEY_ROLE, LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN,
-        ROLE_EH_PERSONALITY, ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL,
-        TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR,
-        TYPE_U8, TYPE_U16, TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
+        CLASS_MEMORY, CLASS_SSE256, CLASS_SSE512, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR,
+        DATA_ZERO, DataItem, EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP,
+        KEY_BINDING, KEY_LINKAGE, KEY_ROLE, LINKAGE_DEFAULT, Literal, NO_ID, Parameter,
+        RETURN_NORETURN, ROLE_EH_PERSONALITY, ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY,
+        STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
+        TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16, TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
     },
 };
 use rustgm::lowir::{
@@ -78,6 +78,8 @@ pub(crate) fn classes(value: Classes) -> u8 {
     };
     match value {
         Classes::Memory => CLASS_STATED | CLASS_MEMORY,
+        Classes::Sse256 => CLASS_SSE256,
+        Classes::Sse512 => CLASS_SSE512,
         Classes::Eightbytes { first, second } => {
             CLASS_STATED | eightbyte(first) | (eightbyte(second.unwrap_or(Class::None)) << 2)
         }
@@ -182,8 +184,7 @@ impl<'p> Stater<'p> {
         match ty {
             boundary::Type::Scalar(ty) => (scalar(ty), 0),
             boundary::Type::Object(value) => {
-                // The text states classes of a direct object of at most 16 bytes.
-                let stated = if value.span.bytes <= 16 {
+                let stated = if value.states_classes() {
                     classes(value.classes)
                 } else {
                     0

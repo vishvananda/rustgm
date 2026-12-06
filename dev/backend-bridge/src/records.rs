@@ -153,6 +153,8 @@ pub const RETURN_NORETURN: u8 = 1;
 /// `CPPGM_CLASS_STATED`: the classes of a direct object are stated.
 pub const CLASS_STATED: u8 = 128;
 pub const CLASS_MEMORY: u8 = 16;
+pub const CLASS_SSE256: u8 = 0x83;
+pub const CLASS_SSE512: u8 = 0x87;
 pub const EIGHTBYTE_NONE: u8 = 0;
 pub const EIGHTBYTE_INTEGER: u8 = 1;
 pub const EIGHTBYTE_SSE: u8 = 2;

@@ -190,9 +190,8 @@ initialization and return rules apply.
 
 `unwind-control.json` checks the feature gate and the incompatibility
 between `may_unwind` and label operands. The valid source retains an
-exceptional successor for scope cleanup. Native lowering reports the
-pinned CPPGM backend's lack of support for unwinding inline assembly
-separately from either Rust validity error.
+exceptional successor for scope cleanup. LowIR lowering records permission
+to unwind in the inline assembly template.
 
 ## Naked function entries
 

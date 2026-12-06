@@ -78,6 +78,31 @@ fn canonical_object_boundaries_preserve_classes_and_reject_incompatible_aliases(
     Ok(())
 }
 #[test]
+fn wide_vector_classes_are_spelled_on_parameters_and_results() -> TestResult {
+    let mut program = Program::default();
+    for (classes, width, spelling) in [
+        (Classes::Sse256, 32, "sse256"),
+        (Classes::Sse512, 64, "sse512"),
+    ] {
+        let object = Type::Object(Object {
+            span: MemorySpan {
+                bytes: u64::from(width),
+                align: width,
+            },
+            classes,
+        });
+        let signature = program.object_signature(&[object], object, false)?;
+        program.declare(format!("vector_{width}"), signature, false)?;
+        let mut text = Vec::new();
+        crate::lowir::writer::write(&program, &mut text)?;
+        let text = String::from_utf8(text)?;
+        assert!(text.contains(&format!("obj<{width}x{width}> [classes={spelling}]")));
+        assert!(text.contains(&format!("obj<{width}x{width}> [result_classes={spelling}]")));
+    }
+    Ok(())
+}
+
+#[test]
 fn sparse_object_calls_reject_invalid_ids_spans_and_cross_kind_results() -> TestResult {
     let (mut program, signature) = identity()?;
     let target = SymbolId(0);

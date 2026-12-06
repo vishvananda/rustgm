@@ -32,11 +32,18 @@ def diagnostics(check, args, contract):
             "-o", check.folder / (name + ".rmeta"), source
         ], case["rustc_status"], case.get("rustc_diagnostics", ()), timeout=30,
                   environment={"RUSTC_BOOTSTRAP": "1"})
+        lowir = check.folder / (name + ".lowir")
+        error = case.get("rustgm_diagnostic")
         check.run(name + "-rustgm", [
             check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
             "--crate-name", "control", "--crate-disambiguator", "asm_native",
-            "-o", check.folder / (name + ".lowir"), source
-        ], 1, (case["rustgm_diagnostic"],), timeout=30)
+            "-o", lowir, source
+        ], int(error is not None), (error,) if error else (), timeout=30)
+        if error is None:
+            actual = lowir.read_text()
+            for fragment in case["lowir"]:
+                if fragment not in actual:
+                    raise ValueError(f"{name}: LowIR lost {fragment!r}")
 
 
 def rustc_object(check, args, contract, source, cfg):
@@ -84,7 +91,7 @@ def main():
     contract = json.loads((SPEC / (args.case + ".json")).read_text())
     if "diagnostics" in contract:
         diagnostics(check, args, contract)
-        print(f"PASS: {args.case} distinguishes Rust errors from backend limits")
+        print(f"PASS: {args.case} checks Rust diagnostics and retained LowIR facts")
         return
     if contract.get("object_only"):
         object_control(check, args, contract)

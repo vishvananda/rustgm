@@ -26,6 +26,8 @@ impl Class {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Classes {
     Eightbytes { first: Class, second: Option<Class> },
+    Sse256,
+    Sse512,
     Memory,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -34,6 +36,12 @@ pub struct Object {
     pub classes: Classes,
 }
 impl Object {
+    /// Smaller object classes and wide register classes must be written explicitly.
+    #[must_use]
+    pub fn states_classes(self) -> bool {
+        self.span.bytes <= 16 || self.classes != Classes::Memory
+    }
+
     /// # Errors
     /// Rejects invalid object spans and incompatible eightbyte classes.
     pub fn validate(self) -> Result<(), &'static str> {
@@ -53,8 +61,10 @@ impl Object {
             {
                 Ok(())
             }
+            Classes::Sse256 if (self.span.bytes, self.span.align) == (32, 32) => Ok(()),
+            Classes::Sse512 if (self.span.bytes, self.span.align) == (64, 64) => Ok(()),
             Classes::Memory => Ok(()),
-            Classes::Eightbytes { .. } => Err("LowIR object classes disagree with boundary span"),
+            _ => Err("LowIR object classes disagree with boundary span"),
         }
     }
 }

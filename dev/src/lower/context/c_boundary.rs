@@ -140,6 +140,8 @@ impl Context<'_> {
                 },
                 classes: match object.classes {
                     classification::Classes::Memory => boundary::Classes::Memory,
+                    classification::Classes::Sse256 => boundary::Classes::Sse256,
+                    classification::Classes::Sse512 => boundary::Classes::Sse512,
                     classification::Classes::Eightbytes { first, second } => {
                         boundary::Classes::Eightbytes {
                             first: class(first),
