@@ -32,7 +32,7 @@ fn prepared_imported_contracts_preserve_raw_requests_and_reject_foreign_owner_ar
     let prepared = crate::body::copy_requirements::ImportedInputs::build(
         &mut facts,
         std::rc::Rc::clone(&originals),
-        pipeline::OriginalInput::prepare_imported,
+        pipeline::OriginalInput::prepare_imported_template,
     )?;
     let inputs = prepared.inputs(&facts.types, Some(&originals))?;
     assert_eq!(inputs.len(), originals.len());
@@ -111,7 +111,7 @@ fn prepared_imported_contracts_scale_with_originals_and_borrow_repeatedly() -> R
         let prepared = crate::body::copy_requirements::ImportedInputs::build(
             &mut facts,
             std::rc::Rc::clone(&originals),
-            pipeline::OriginalInput::prepare_imported,
+            pipeline::OriginalInput::prepare_imported_template,
         )?;
         let work = facts.body_work.canonical_steps - before;
         let before = facts.body_work.canonical_steps;

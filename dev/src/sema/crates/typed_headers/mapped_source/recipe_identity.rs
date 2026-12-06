@@ -618,8 +618,7 @@ impl Graph {
             || schema.trait_result != future.trait_result
             || !schema.sized
             || schema.copies != copy::Properties::default()
-            || declaration.hidden.is_some()
-            || declaration.inferred.is_some()
+            || !matches_future_storage(facts, declaration, id, function.body)
             || !declaration.free_regions.is_empty()
         {
             return Err(
@@ -732,6 +731,28 @@ impl Graph {
             .ok_or("imported opaque lost its canonical header owner")?;
         self.readiness(&self.origins, facts, headers, expected_output, &mut 0)?;
         Ok((expected_future, expected_output))
+    }
+}
+
+fn matches_future_storage(
+    facts: &Declarations,
+    declaration: &Declaration,
+    id: opaque::OpaqueId,
+    body: s::FunctionBody,
+) -> bool {
+    match (declaration.hidden, declaration.inferred) {
+        (None, None) => true,
+        (Some(hidden), Some(inferred)) if hidden == inferred => {
+            matches!(body, s::FunctionBody::GeneratedAsync(_))
+                && matches!(
+                    (facts.types.kind(declaration.application), facts.types.kind(hidden)),
+                    (
+                        Some(Kind::Opaque(opaque, arguments)),
+                        Some(Kind::Future { identity, arguments: actual }),
+                    ) if opaque == id && identity == id && actual == arguments
+                )
+        }
+        _ => false,
     }
 }
 
