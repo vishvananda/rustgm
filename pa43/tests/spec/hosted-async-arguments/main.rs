@@ -1,5 +1,6 @@
 use std::{
     future::Future,
+    ops::Range,
     pin::Pin,
     task::{Context, Poll, Waker},
 };
@@ -55,6 +56,10 @@ async unsafe fn evaluate_fields(source: *mut u8) -> Readings {
     }
 }
 
+async unsafe fn evaluate_range(source: *mut u8) -> Range<u8> {
+    (unsafe { *source })..Pause(1).await
+}
+
 fn check_aggregates() {
     let mut byte = 14;
     let source = &raw mut byte;
@@ -94,7 +99,20 @@ fn check_aggregates() {
         }
         Poll::Pending => panic!("fields unexpectedly suspended twice"),
     }
-    println!("aggregate operands retained their source order");
+
+    unsafe { *source = 17 };
+    let mut range = unsafe { evaluate_range(source) };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut range) };
+    assert!(matches!(
+        receiver.as_mut().poll(&mut context),
+        Poll::Pending
+    ));
+    unsafe { *source = 93 };
+    match receiver.poll(&mut context) {
+        Poll::Ready(bounds) => assert_eq!((bounds.start, bounds.end), (17, 47)),
+        Poll::Pending => panic!("range unexpectedly suspended twice"),
+    }
+    println!("aggregate operands and range bounds retained their source order");
 }
 
 fn main() {

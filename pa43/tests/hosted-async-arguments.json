@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-async-arguments/main.rs",
-  "source_sha256": "fc25017b608af5760d89a14beb59817b3ec3ba83960822cac734792916114396",
-  "stdout": "83 47 47 29\n61 47 47 61\naggregate operands retained their source order\n"
+  "source_sha256": "d77d32d47c8bc209f185dafae28e4881f2f0c77afc72b579ac78d33429ffe639",
+  "stdout": "83 47 47 29\n61 47 47 61\naggregate operands and range bounds retained their source order\n"
 }

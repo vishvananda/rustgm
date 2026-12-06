@@ -54,7 +54,7 @@ The scalar captures survive writes to the original fields, and the caller
 can move a non-`Copy` sibling independently.
 The [operand order fixture](tests/hosted-async-arguments.json) changes memory
 between polls and checks the values captured before and after an await in
-call arguments, tuples, arrays, and struct literals.
+call arguments, tuples, arrays, struct literals, and range bounds.
 
 The draft coroutine cases check the `#[coroutine]` marker's placement, input,
 duplicate rule, and feature requests. The

@@ -1749,22 +1749,25 @@ impl<'a> Builder<'a> {
                         } else {
                             self.sequence_operands(
                                 node,
-                                arguments,
+                                self.unit.configured.ast.list(arguments).iter().copied(),
                                 awaiting::Operands::Call(callee),
                             )?;
                             self.scratch.work.push(Work::Enter(callee));
                         }
                     }
                     Kind::Tuple(elements) | Kind::Array(elements) => {
-                        self.sequence_operands(node, elements, awaiting::Operands::Elements)?;
+                        self.sequence_operands(
+                            node,
+                            self.unit.configured.ast.list(elements).iter().copied(),
+                            awaiting::Operands::Elements,
+                        )?;
                     }
                     Kind::Range { start, end, .. } => {
-                        if let Some(end) = end {
-                            self.scratch.work.push(Work::Enter(end));
-                        }
-                        if let Some(start) = start {
-                            self.scratch.work.push(Work::Enter(start));
-                        }
+                        self.sequence_operands(
+                            node,
+                            start.into_iter().chain(end),
+                            awaiting::Operands::Elements,
+                        )?;
                     }
                     Kind::InlineAssembly(args) => self.assembly_children(args)?,
                     Kind::LibraryValue { value, .. } => {
@@ -1774,7 +1777,11 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(Work::Enter(value));
                     }
                     Kind::Struct { fields, base, .. } => {
-                        self.sequence_operands(node, fields, awaiting::Operands::Fields { base })?;
+                        self.sequence_operands(
+                            node,
+                            self.unit.configured.ast.list(fields).iter().copied(),
+                            awaiting::Operands::Fields { base },
+                        )?;
                     }
                     _ => {}
                 }

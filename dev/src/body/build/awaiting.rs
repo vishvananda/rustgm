@@ -7,7 +7,7 @@ use crate::{
     resolve::unit::Unit,
     sema::protocol_plans::{self, Kind},
     support::hash::HashMap,
-    syntax::ast::{BlockFlavor, List},
+    syntax::ast::BlockFlavor,
 };
 
 #[derive(Default)]
@@ -104,7 +104,7 @@ impl Builder<'_> {
     pub(super) fn sequence_operands(
         &mut self,
         owner: NodeId,
-        operands: List,
+        operands: impl DoubleEndedIterator<Item = NodeId>,
         form: Operands,
     ) -> Result<(), Error> {
         let base = match form {
@@ -114,12 +114,11 @@ impl Builder<'_> {
         let restore = self.scratch.work.len();
         self.scratch.work.extend(base.map(Work::Place));
         if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
-            self.children(operands);
+            self.scratch.work.extend(operands.rev().map(Work::Enter));
             return Ok(());
         }
         let mut later_await = base.is_some_and(|base| self.reaches_await(base));
-        let unit = self.unit;
-        for &entry in unit.configured.ast.list(operands).iter().rev() {
+        for entry in operands.rev() {
             if !self.active(entry) {
                 continue;
             }
