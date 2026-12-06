@@ -31,6 +31,7 @@ extern void rg_poll_const_specializations(uint8_t);
 extern void rg_poll_saved_fields(uint8_t, uint8_t);
 extern void rg_poll_saved_choice(uint8_t, uint8_t, bool);
 extern void rg_poll_repeated_site(uint8_t, uint8_t, uint8_t);
+extern void rg_poll_saved_index(uint8_t);
 extern void rg_poll_generic_suspending(uint8_t, uint32_t);
 extern void rg_poll_authored_child(uint8_t);
 extern void rg_poll_authored_suspension(uint8_t);
@@ -57,7 +58,7 @@ static void record_abort(int signal_number) {
     _Exit(signal_number == SIGABRT ? 17 : 18);
 }
 
-static void observe_repoll(void) {
+static void check_aborts(void (*operation)(void)) {
     const pid_t child = fork();
     if (child < 0) {
         exit(EXIT_FAILURE);
@@ -67,14 +68,17 @@ static void observe_repoll(void) {
             signal(SIGABRT, record_abort) == SIG_ERR) {
             _Exit(18);
         }
-        rg_repoll_finished();
+        operation();
         _Exit(19);
     }
     int status;
     if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 17) {
         exit(EXIT_FAILURE);
     }
-    puts("repoll abort");
+}
+
+static void poll_bad_index(void) {
+    rg_poll_saved_index(UINT8_C(3));
 }
 
 void rg_observe_ready(void) {
@@ -111,7 +115,12 @@ void rg_observe_ready(void) {
     rg_poll_generic_suspending(UINT8_C(17), UINT32_C(258));
     rg_poll_authored_child(UINT8_C(47));
     rg_poll_authored_suspension(UINT8_C(47));
-    observe_repoll();
+    rg_poll_saved_index(UINT8_C(0));
+    rg_poll_saved_index(UINT8_C(2));
+    check_aborts(poll_bad_index);
+    puts("bounds abort");
+    check_aborts(rg_repoll_finished);
+    puts("repoll abort");
 }
 
 __attribute__((weak)) int main(void) {

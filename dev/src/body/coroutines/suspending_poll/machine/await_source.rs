@@ -173,14 +173,16 @@ pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
     index(captures)
 }
 
-fn static_selections(body: &Body) -> bool {
+fn local_selections(body: &Body) -> bool {
     body.projections
         .iter()
         .enumerate()
         .all(|(ordinal, projection)| {
             matches!(
                 projection.kind,
-                ProjectionKind::Field(_) | ProjectionKind::ConstantIndex(_)
+                ProjectionKind::Field(_)
+                    | ProjectionKind::ConstantIndex(_)
+                    | ProjectionKind::Index { .. }
             ) && match projection.base {
                 Place::Local(id) => (id.0 as usize) < body.locals.len(),
                 Place::Projection(id) => (id.0 as usize) < ordinal,
@@ -191,7 +193,7 @@ fn static_selections(body: &Body) -> bool {
 
 fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
-    if !static_selections(body)
+    if !local_selections(body)
         || !body.temporaries.is_empty()
         || !body.guards.is_empty()
         || !body.guard_places.is_empty()
@@ -550,15 +552,15 @@ pub(super) fn require_retained(
     Ok(())
 }
 
-/// Revalidate statically located places against the authored graph. Replay of the
+/// Revalidate local projections against the authored graph. Replay of the
 /// specialized body proves their concrete types, bounds and access permissions.
 pub(super) fn require_selections(
     original: &Body,
     body: &Body,
     offset: u32,
 ) -> Result<(), &'static str> {
-    if !static_selections(original) {
-        return Err("suspending poll requires statically located authored projections");
+    if !local_selections(original) {
+        return Err("suspending poll requires supported authored local projections");
     }
     let start = offset as usize;
     let relocated = body
@@ -571,6 +573,13 @@ pub(super) fn require_selections(
             (ProjectionKind::ConstantIndex(expected), ProjectionKind::ConstantIndex(actual)) => {
                 expected == actual
             }
+            (
+                ProjectionKind::Index { index, length },
+                ProjectionKind::Index {
+                    index: actual_index,
+                    length: actual_length,
+                },
+            ) => index == actual_index && length == actual_length,
             _ => false,
         };
         if target.base != relocate_place(source.base, offset) || !same_selection {

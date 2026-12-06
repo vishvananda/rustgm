@@ -123,6 +123,56 @@ mod provider {
     }
     impl Copy for u32 {}
 
+    impl Clone for usize {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl Copy for usize {}
+
+    #[lang = "index"]
+    pub const trait Index<Idx: ?Sized> {
+        #[rustc_diagnostic_item = "IndexOutput"]
+        type Output: ?Sized;
+
+        #[rustc_no_implicit_autorefs]
+        #[track_caller]
+        fn index(&self, index: Idx) -> &Self::Output;
+    }
+
+    #[lang = "index_mut"]
+    pub const trait IndexMut<Idx: ?Sized>: [const] Index<Idx> {
+        #[rustc_no_implicit_autorefs]
+        #[track_caller]
+        fn index_mut(&mut self, index: Idx) -> &mut Self::Output;
+    }
+
+    impl Index<usize> for [u8; 3] {
+        type Output = u8;
+
+        fn index(&self, index: usize) -> &u8 {
+            let [a, b, c] = self;
+            match index {
+                0 => a,
+                1 => b,
+                2 => c,
+                _ => panic_bounds_check(index, 3),
+            }
+        }
+    }
+
+    impl IndexMut<usize> for [u8; 3] {
+        fn index_mut(&mut self, index: usize) -> &mut u8 {
+            let [a, b, c] = self;
+            match index {
+                0 => a,
+                1 => b,
+                2 => c,
+                _ => panic_bounds_check(index, 3),
+            }
+        }
+    }
+
     unsafe extern "C" {
         safe fn abort() -> !;
         safe fn rg_check_future_caller(line: u32);
@@ -138,6 +188,11 @@ mod provider {
     #[track_caller]
     pub fn poisoned_future() -> ! {
         _Exit(20)
+    }
+    #[lang = "panic_bounds_check"]
+    #[track_caller]
+    pub fn panic_bounds_check(_index: usize, _length: usize) -> ! {
+        abort()
     }
     #[lang = "Poll"]
     pub enum Poll<T> {
@@ -754,6 +809,22 @@ pub extern "C" fn rg_poll_repeated_site(value: u8, first: u8, last: u8) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 102);
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 103);
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 104);
+}
+
+async fn index_saved_array(mut saved: [u8; 3], index: u8) -> u8 {
+    let ready = StartPoll(47).await;
+    let index = index as usize;
+    saved[index] = saved[index] ^ ready;
+    saved[index]
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_saved_index(index: u8) {
+    let mut future = index_saved_array([17, 111, 13], index);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 120);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 121);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 122);
 }
 
 async fn generic_suspending<T: Copy>(capture: T, result: u8) -> (T, u8) {
