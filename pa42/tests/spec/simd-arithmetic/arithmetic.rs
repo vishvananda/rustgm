@@ -1375,6 +1375,20 @@ pub struct LongFloats([f32; 256]);
 impl Clone for LongFloats { fn clone(&self) -> Self { *self } }
 impl Copy for LongFloats {}
 
+#[repr(simd)]
+pub struct LongShorts([i16; 256]);
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_cast(
+    narrow: *mut LongShorts, saturated: *mut LongWords,
+    integers: *const LongWords, floats: *const LongFloats,
+) {
+    unsafe {
+        *narrow = simd_cast(*integers);
+        *saturated = simd_as(*floats);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rg_long_sqrt(output: *mut LongFloats, input: *const LongFloats) {
     unsafe { *output = simd_fsqrt(*input) }
