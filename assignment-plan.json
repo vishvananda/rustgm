@@ -339,7 +339,8 @@
         "runtime-memory",
         "atomic-u32",
         "source-declarations",
-        "const-machine"
+        "const-machine",
+        "c-abi"
       ],
       "scope": "Full selected-source intrinsic signatures/effects/const eligibility, numeric/volatile/atomic width/type/fence/accessor families.",
       "requirements": [
@@ -377,7 +378,8 @@
       "implementation": "implemented",
       "publication": "released",
       "depends_on": [
-        "source-declarations"
+        "source-declarations",
+        "c-abi"
       ],
       "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
