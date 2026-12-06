@@ -32,6 +32,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::PackedShift(_)) {
             return Err("LLVM packed shift requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::PackedShuffle(_)) {
+            return Err("LLVM packed shuffle requires its actual direct call");
+        }
         if intrinsic.operation == Operation::Pause {
             return self.demand_pause(instance, function);
         }

@@ -24,8 +24,15 @@ The [hosted packed shifts fixture](tests/hosted-packed-shifts.json) runs
 logical right, and arithmetic right shifts, including counts at the lane
 width and counts with bit 32 set. The upper half of the count register
 does not affect the result.
-Run it on an AVX2 host with `scripts/check_hosted_fixture.py --app BIN
---manifest pa42/tests/hosted-stdarch.json`.
+
+The [hosted packed shuffles fixture](tests/hosted-packed-shuffles.json) checks
+SSSE3 and AVX2 byte shuffles and the AVX2 integer and floating-point
+permutations. The byte tests check selection within each 128-bit half and
+zeroing from the mask sign bit. The permutations check ignored index bits,
+signed zero, and NaN payloads.
+
+Run these fixtures on an AVX2 host with `scripts/check_hosted_fixture.py`
+and the corresponding manifest.
 
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).

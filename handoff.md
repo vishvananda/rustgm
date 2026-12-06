@@ -250,6 +250,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   all eight SSE2 and all eight AVX2 uniform register-count shifts. It checks
   that the count uses the low 64 bits of the XMM operand and that oversized
   counts zero logical results and sign-fill arithmetic results.
+  The [packed shuffle fixture](pa42/tests/hosted-packed-shuffles.json) checks
+  SSSE3 and AVX2 byte shuffles and AVX2 integer and floating permutations over
+  original std. It covers zeroing masks, the two independent 128-bit halves
+  of the AVX2 byte shuffle, ignored index bits, and exact floating-point bits.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,
