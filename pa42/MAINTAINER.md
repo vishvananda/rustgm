@@ -14,8 +14,10 @@ same component selection in `scripts/check_syntax.py` and
 `scripts/check_native.py`.
 
 The [hosted stdarch fixture](tests/hosted-stdarch.json) compiles original std
-and checks native SSE addition and shuffle, AVX2 addition and shifts, and a
-masked AVX2 gather with signed offsets and inactive lanes.
+and checks native SSE addition and shuffle, AVX2 addition and shifts, and all
+16 masked AVX2 gather forms. The gather cases check signed offsets, inactive
+lanes, floating-point payload bits, and upper-lane clearing in the two-index
+forms.
 Run it on an AVX2 host with `scripts/check_hosted_fixture.py --app BIN
 --manifest pa42/tests/hosted-stdarch.json`.
 

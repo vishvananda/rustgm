@@ -242,8 +242,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
   volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
   remain open. The [hosted stdarch fixture](pa42/tests/hosted-stdarch.json)
-  exercises SSE and AVX2 through original std. Its masked gather checks
-  signed byte offsets, merge values and inactive lanes with invalid indices.
+  exercises SSE and AVX2 through original std. All 16 masked AVX2 gather
+  forms check signed offsets and inactive lanes. The floating-point cases
+  preserve NaN payloads and signed zero, and the two-index dword forms clear
+  their upper lanes.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,

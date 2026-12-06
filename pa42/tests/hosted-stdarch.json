@@ -4,8 +4,8 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-stdarch/main.rs",
-  "source_sha256": "3b1dd043962c352cf880237a1ea2e06480cd9c0d11f6846343de00ce7f0862c1",
-  "stdout": "44 33 22 11\n88 176 264 352 440 528 616 704\n70 1 72 71 4 77 73 7\n",
+  "source_sha256": "46465cf3d3e9a75a2301941071e55c81f8ea7a40760a43f8ef7956ec9dc72aa9",
+  "stdout": "44 33 22 11\n88 176 264 352 440 528 616 704\n70 1 72 71 4 77 73 7\n16 AVX2 gather forms\n",
   "required_cpu_features": [
     "avx2"
   ]

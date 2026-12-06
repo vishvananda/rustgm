@@ -12,8 +12,54 @@ pub enum Operation {
     SwapBytes,
     /// The x86 spin-wait hint.
     Pause,
-    Avx2GatherI32x8,
+    Avx2Gather(Gather),
     Unsupported,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GatherLane {
+    I32,
+    I64,
+    F32,
+    F64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gather {
+    pub lane: GatherLane,
+    pub lanes: u8,
+    pub offset_bits: u8,
+    pub offsets: u8,
+}
+
+impl Gather {
+    fn named(name: &str) -> Option<Self> {
+        let (shape, wide) = name
+            .strip_suffix(".256")
+            .map_or((name, false), |base| (base, true));
+        let (offset, data) = shape.split_once('.')?;
+        let lane = match data {
+            "d" => GatherLane::I32,
+            "q" => GatherLane::I64,
+            "ps" => GatherLane::F32,
+            "pd" => GatherLane::F64,
+            _ => return None,
+        };
+        let wide_lane = matches!(lane, GatherLane::I64 | GatherLane::F64);
+        let (offset_bits, offsets, lanes) = match (offset, wide_lane, wide) {
+            ("d", false, true) => (32, 8, 8),
+            ("d", true, false) => (32, 4, 2),
+            ("d", _, _) => (32, 4, 4),
+            ("q", _, false) => (64, 2, if wide_lane { 2 } else { 4 }),
+            ("q", _, true) => (64, 4, 4),
+            _ => return None,
+        };
+        Some(Self {
+            lane,
+            lanes,
+            offset_bits,
+            offsets,
+        })
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Intrinsic {
@@ -30,10 +76,13 @@ impl Intrinsic {
                 bits: 0,
             });
         }
-        if name == "x86.avx2.gather.d.d.256" {
+        if let Some(gather) = name
+            .strip_prefix("x86.avx2.gather.")
+            .and_then(Gather::named)
+        {
             return Some(Self {
-                operation: Operation::Avx2GatherI32x8,
-                bits: 32,
+                operation: Operation::Avx2Gather(gather),
+                bits: 0,
             });
         }
         let parsed = name.rsplit_once(".i").and_then(|(name, width)| {
