@@ -89,6 +89,11 @@ all eight direct SSE2 and AVX conversions from packed floating-point values
 to signed doublewords. They cover rounding, truncation, invalid values, the
 unused SSE2 double-precision result lanes, and changes to MXCSR.
 
+The [hosted scalar conversions](tests/hosted-scalar-conversions.json) check
+the eight SSE and SSE2 signed integer conversions at both result widths.
+They also check that double-to-single narrowing preserves the three upper
+lanes and follows MXCSR rounding and exception status.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

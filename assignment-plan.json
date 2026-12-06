@@ -826,6 +826,7 @@
         "pa42/tests/hosted-packed-shuffles.json",
         "pa42/tests/hosted-avx-unaligned-load.json",
         "pa42/tests/hosted-packed-conversions.json",
+        "pa42/tests/hosted-scalar-conversions.json",
         "pa42/tests/hosted-sliding-sad.json",
         "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
         "pa42/tests/spec/asm-native/clobber-class-native.json",

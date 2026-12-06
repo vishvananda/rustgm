@@ -1,5 +1,5 @@
 //! Packed float conversions read the floating-point environment in one instruction.
-use super::{FloatingLanes, Lower, Primitive, Selected, SimdShape, TypeId, ir};
+use super::{FloatingLanes, Lower, Primitive, Selected, SimdShape, TypeId, ir, mxcsr_conversion};
 use crate::lowir::asm;
 
 impl Lower<'_, '_, '_> {
@@ -64,13 +64,7 @@ impl Lower<'_, '_, '_> {
         assembly.text(&format!(
             ".byte 0x{first:02x}, 0x{second:02x}, 0x{opcode:02x}, 0xc8"
         ))?;
-        let assembly = assembly.finish_memory(
-            asm::SIDE_EFFECT,
-            asm::MXCSR_CONTROL,
-            asm::MXCSR_STATUS,
-            false,
-            asm::Memory::None,
-        )?;
+        let assembly = mxcsr_conversion(assembly)?;
         self.builder.asm(assembly, &operands)?;
         Ok(Selected::Object(destination))
     }

@@ -4,6 +4,7 @@ mod floating_tests;
 mod immediate_comparisons;
 mod packed_conversions;
 mod packed_integers;
+mod scalar_conversions;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -12,6 +13,7 @@ mod unaligned_load;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
+        asm,
         program::Terminator,
         vocabulary::{Binary, Convert, Predicate},
     },
@@ -23,6 +25,16 @@ use crate::{
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
+
+fn mxcsr_conversion(assembly: asm::Draft<'_>) -> Result<asm::AssemblyId, &'static str> {
+    assembly.finish_memory(
+        asm::SIDE_EFFECT,
+        asm::MXCSR_CONTROL,
+        asm::MXCSR_STATUS,
+        false,
+        asm::Memory::None,
+    )
+}
 
 impl Lower<'_, '_, '_> {
     pub(in crate::lower::function) fn x86_intrinsic(
@@ -63,6 +75,7 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(_)
                 | Operation::AvxUnalignedLoad
                 | Operation::FloatingCompare(_)
+                | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
                 | Operation::FloatingApproximation { .. }
                 | Operation::FloatingExtremum { .. }
@@ -95,6 +108,9 @@ impl Lower<'_, '_, '_> {
             Operation::AvxUnalignedLoad => self.avx_unaligned_load(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
+            }
+            Operation::ScalarConversion(conversion) => {
+                self.scalar_conversion(conversion, parameters, inputs, result)
             }
             Operation::PackedFloatToInteger { lanes, truncate } => {
                 self.packed_float_to_integer(lanes, truncate, parameters, inputs, result)
