@@ -404,6 +404,14 @@ fn packed_vectors(program: &mut Program) -> Result<(), &'static str> {
         Vector::Psignb,
         Vector::Psignw,
         Vector::Psignd,
+        Vector::Minps,
+        Vector::Minpd,
+        Vector::Minss,
+        Vector::Minsd,
+        Vector::Maxps,
+        Vector::Maxpd,
+        Vector::Maxss,
+        Vector::Maxsd,
     ] {
         value = body.vector(operation, value, right, 0)?;
     }

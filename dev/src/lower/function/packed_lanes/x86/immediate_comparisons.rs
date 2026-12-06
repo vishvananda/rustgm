@@ -1,17 +1,17 @@
 //! x86 immediate comparisons preserve NaN predicates and scalar upper lanes.
-use super::{Lower, Primitive, Selected, SimdShape, Type, TypeId, ir};
+use super::{Lower, Primitive, Selected, Type, TypeId, ir};
 use crate::{
     lowir::{
         asm::{self, Kind, Wide},
         vocabulary::Vector,
     },
-    support::llvm_symbols::FloatingCompare,
+    support::llvm_symbols::FloatingLanes,
 };
 
 impl Lower<'_, '_, '_> {
     pub(super) fn floating_compare_call(
         &mut self,
-        compare: FloatingCompare,
+        compare: FloatingLanes,
         parameters: &[TypeId],
         inputs: &[ir::ValueId],
         result: TypeId,
@@ -19,28 +19,15 @@ impl Lower<'_, '_, '_> {
         let (&[left_ty, right_ty, imm_ty], &[left, right, imm]) = (parameters, inputs) else {
             return Err("LLVM floating comparison needs two checked vectors and an immediate");
         };
-        let (lane, count) = if compare.doubles {
-            (Primitive::F64, 2)
-        } else {
-            (Primitive::F32, 4)
-        };
         let immediate_type = if compare.wide {
             Primitive::U8
         } else {
             Primitive::I8
         };
-        let expected = SimdShape::Ready {
-            lane: TypeId::primitive(lane),
-            count: if compare.wide { count * 2 } else { count },
-        };
         if left_ty != result
             || right_ty != result
             || imm_ty != TypeId::primitive(immediate_type)
-            || self
-                .context
-                .aggregates
-                .simd_shape(self.context.types, result)?
-                != expected
+            || !self.matches_floating_lanes(compare, result)?
         {
             return Err("LLVM floating comparison differs from its actual vector signature");
         }

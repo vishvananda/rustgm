@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-float-extrema/main.rs",
+  "source_sha256": "d3f2c1041c56c721ee51c0254170cff72ebdd35795038215ec917a027febd6db",
+  "required_cpu_features": [
+    "avx"
+  ],
+  "stdout": "12 SSE and AVX extrema\n"
+}

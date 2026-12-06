@@ -47,6 +47,11 @@ exercises eight original SSE, SSE2, and AVX comparisons. It checks ordered
 and unordered predicates, including AVX predicates above seven, and checks
 that scalar compares preserve the original upper lanes and their exact bits.
 
+The [hosted floating extrema fixture](tests/hosted-float-extrema.json) runs
+12 original SSE, SSE2, and AVX minima and maxima. It checks second-operand
+selection for NaNs and equal signed zero, plus exact upper-lane preservation
+in the scalar forms. Disassembly checks eight XMM and four YMM instructions.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the
