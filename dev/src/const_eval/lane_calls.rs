@@ -144,6 +144,7 @@ impl Machine<'_, '_> {
                     count,
                     [Self::value(frame, left)?, Self::value(frame, right)?],
                     mask,
+                    matches!(operation, SimdOperation::Saturate { .. }),
                 )?
             }
             _ => return Err("source SIMD call has a different operand count".into()),
@@ -419,6 +420,7 @@ impl Machine<'_, '_> {
         count: u64,
         [left, right]: [Constant; 2],
         mask: Option<u128>,
+        saturating: bool,
     ) -> Result<Constant, Failure> {
         let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
         self.charge(capacity)?;
@@ -426,13 +428,14 @@ impl Machine<'_, '_> {
         let right = self.evaluator.field(right, 0)?;
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
-            let value = self.evaluator.binary(
-                operator,
-                lane,
-                self.evaluator.field(left, index)?,
-                self.evaluator.field(right, index)?,
-                Overflow::Wrapping,
-            )?;
+            let a = self.evaluator.field(left, index)?;
+            let b = self.evaluator.field(right, index)?;
+            let value = if saturating {
+                self.evaluator.saturating_integer(operator, lane, a, b)?
+            } else {
+                self.evaluator
+                    .binary(operator, lane, a, b, Overflow::Wrapping)?
+            };
             let value = if let Some(mask) = mask {
                 let Scalar::Boolean(condition) = value.as_scalar()? else {
                     return Err("source SIMD comparison did not produce a condition".into());

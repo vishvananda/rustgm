@@ -31,7 +31,7 @@ struct Lanes {
 enum Plan {
     Mask(Mask),
     Scalar(ScalarLanes),
-    Comparison(ScalarLanes, Predicate),
+    Pairs(ScalarLanes, Pair),
     Conversion(LaneConversion),
     Select(ScalarLanes),
     PackedSelect(ScalarLanes, BitmaskCarrier),
@@ -66,6 +66,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::Saturate { .. } => {
+            "saturating SIMD arithmetic covers up to 128 integer lanes"
+        }
         SimdOperation::Cast { .. } => {
             "SIMD cast lowering covers up to 128 integer, f32 or f64 lanes"
         }
@@ -199,6 +202,13 @@ impl Lower<'_, '_, '_> {
             | SimdOperation::Abs => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
+            }
+            SimdOperation::Saturate { subtract } => {
+                let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
+                let (signed, bits) = primitive
+                    .integer()
+                    .ok_or("saturating SIMD lost its integer lane")?;
+                ScalarLanes::saturation_plan(count, bits, subtract, signed)
             }
             SimdOperation::Eq
             | SimdOperation::Ne
@@ -343,8 +353,8 @@ impl Lower<'_, '_, '_> {
             (SimdOperation::Cast { saturating }, Plan::Conversion(conversion)) => {
                 self.convert_lanes(output, conversion, first, saturating)
             }
-            (_, Plan::Comparison(lanes, predicate)) => {
-                self.scalar_lane_pairs(Pair::Compare(predicate), output, &lanes, [first, second])
+            (_, Plan::Pairs(lanes, operation)) => {
+                self.scalar_lane_pairs(operation, output, &lanes, [first, second])
             }
             (_, Plan::Select(lanes)) => {
                 self.scalar_lane_select(output, &lanes, [first, second, third])

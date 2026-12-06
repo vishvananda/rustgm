@@ -186,6 +186,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Numeric lane casts preserve signed extension and truncation. The same
   manifest checks saturating float casts for NaN and infinities, valid
   unchecked conversions, and rejection of out-of-range unchecked CTFE.
+  Saturating signed and unsigned lane addition and subtraction share the
+  scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
   classification in both call directions. The C++ observer checks 256-bit
   arguments and results, including a nested lone vector, a tagged wrapper and

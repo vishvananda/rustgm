@@ -153,6 +153,14 @@ pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
 #[rustc_nounwind]
 pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_saturating_add<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_saturating_sub<T>(lhs: T, rhs: T) -> T;
+
 #[rustc_nounwind]
 #[rustc_intrinsic]
 pub const unsafe fn simd_splat<T, U>(value: U) -> T;
@@ -780,6 +788,43 @@ const EXTREMA: Words = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_extrema() -> Words { EXTREMA }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_add(x: Words, y: Words) -> Words {
+    unsafe { simd_saturating_add(x, y) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_sub(x: Words, y: Words) -> Words {
+    unsafe { simd_saturating_sub(x, y) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_unsigned_add(x: Words, y: Words) -> Words {
+    unsafe { simd_cast(simd_saturating_add::<UnsignedWords>(simd_cast(x), simd_cast(y))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_unsigned_sub(x: Words, y: Words) -> Words {
+    unsafe { simd_cast(simd_saturating_sub::<UnsignedWords>(simd_cast(x), simd_cast(y))) }
+}
+
+const SATURATING_SUB: Words = unsafe {
+    simd_saturating_sub(
+        Words([2147483647, 2147483648u32 as i32, 5, 4294967291u32 as i32]),
+        Words([4294967295u32 as i32, 1, 4294967293u32 as i32, 3]),
+    )
+};
+
+const SATURATING_UNSIGNED_ADD: Words = unsafe {
+    simd_cast(simd_saturating_add(UnsignedWords([4294967295, 0, 3, 8]), UnsignedWords([1, 4, 5, 6])))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_sub() -> Words { SATURATING_SUB }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_unsigned_add() -> Words { SATURATING_UNSIGNED_ADD }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

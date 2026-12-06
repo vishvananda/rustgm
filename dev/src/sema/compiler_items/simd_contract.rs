@@ -76,6 +76,7 @@ pub(crate) enum SimdOperation {
     Add,
     Sub,
     Mul,
+    Saturate { subtract: bool },
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -107,6 +108,8 @@ impl SimdOperation {
             "simd_add" => Self::Add,
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
+            "simd_saturating_add" => Self::Saturate { subtract: false },
+            "simd_saturating_sub" => Self::Saturate { subtract: true },
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
             "simd_as" => Self::Cast { saturating: true },
@@ -156,6 +159,7 @@ impl SimdOperation {
             Self::Add
             | Self::Sub
             | Self::Mul
+            | Self::Saturate { .. }
             | Self::Eq
             | Self::Ne
             | Self::Lt
@@ -183,8 +187,8 @@ impl SimdOperation {
     pub(crate) const fn arithmetic(self) -> Option<crate::lex::token::Punctuation> {
         use crate::lex::token::Punctuation;
         match self {
-            Self::Add => Some(Punctuation::Plus),
-            Self::Sub => Some(Punctuation::Minus),
+            Self::Add | Self::Saturate { subtract: false } => Some(Punctuation::Plus),
+            Self::Sub | Self::Saturate { subtract: true } => Some(Punctuation::Minus),
             Self::Mul => Some(Punctuation::Star),
             _ => None,
         }
@@ -391,6 +395,13 @@ impl SimdSelection {
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
+            }
+            kind if matches!(self.operation, SimdOperation::Saturate { .. })
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err(
+                    "invalid monomorphization of saturating SIMD arithmetic: expected integer elements",
+                )
             }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg
