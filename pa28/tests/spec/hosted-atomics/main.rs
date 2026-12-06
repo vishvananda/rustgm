@@ -1,9 +1,11 @@
+use std::hint::spin_loop;
 use std::sync::atomic::{
     AtomicBool, AtomicI16, AtomicI64, AtomicIsize, AtomicPtr, AtomicU8, AtomicU32, AtomicU64,
     AtomicUsize,
     Ordering::{AcqRel, Acquire, Relaxed, Release, SeqCst},
     compiler_fence, fence,
 };
+use std::thread;
 
 fn main() {
     let flag = AtomicBool::new(true);
@@ -52,4 +54,34 @@ fn main() {
     let borrowed = unsafe { AtomicU32::from_ptr(access.as_ptr()) };
     let previous = borrowed.swap(27, Release);
     println!("{accepted} {declined} {updated} {previous} {}", access.into_inner());
+    check_retry();
+}
+
+fn check_retry() {
+    let value = AtomicU32::new(11);
+    let phase = AtomicU32::new(0);
+    let (previous, attempts) = thread::scope(|scope| {
+        scope.spawn(|| {
+            while phase.load(Acquire) != 1 {
+                spin_loop();
+            }
+            value.store(20, Release);
+            phase.store(2, Release);
+        });
+        let mut attempts = 0u32;
+        let previous = value
+            .try_update(AcqRel, Acquire, |observed| {
+                attempts += 1;
+                if observed == 11 {
+                    phase.store(1, Release);
+                    while phase.load(Acquire) != 2 {
+                        spin_loop();
+                    }
+                }
+                Some(observed + 1)
+            })
+            .unwrap_or(0);
+        (previous, attempts)
+    });
+    println!("{previous} {} {}", attempts >= 2, value.load(Relaxed));
 }

@@ -751,8 +751,8 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner",
-      "remaining": "Remaining accessor and update variants, numeric/bit/u128 intrinsic surface and concurrent retry coverage",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner. A second thread forces try_update to retry with the observed replacement value",
+      "remaining": "Remaining accessor and update variants, numeric/bit/u128 intrinsic surface and additional concurrent update variants",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
