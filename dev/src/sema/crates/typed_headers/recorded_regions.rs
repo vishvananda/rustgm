@@ -160,7 +160,7 @@ impl DomainStage {
                 "recorded domain changed its actual callable or scope",
             ));
         }
-        let s::FunctionBody::Original(raw) = expected.header.body else {
+        let Some(raw) = expected.header.body.authored() else {
             return Err(error("recorded domain requires its actual original"));
         };
         let body = view.body(raw, work)?;
