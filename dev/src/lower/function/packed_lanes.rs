@@ -86,7 +86,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
             "saturating SIMD arithmetic requires native integer lanes"
         }
         SimdOperation::Cast { .. } => {
-            "SIMD cast lowering covers up to 128 integer, f32 or f64 lanes"
+            "SIMD cast lowering requires native integer, f32 or f64 lanes"
         }
         SimdOperation::Eq
         | SimdOperation::Ne
@@ -244,10 +244,9 @@ impl Lower<'_, '_, '_> {
             }
             SimdOperation::Cast { .. } => {
                 let conversion = selected.conversion_lanes(self.context.ledger)?;
-                if conversion.count > 128
-                    || [conversion.source, conversion.target]
-                        .iter()
-                        .any(|p| matches!(p, Primitive::F16 | Primitive::F128))
+                if [conversion.source, conversion.target]
+                    .iter()
+                    .any(|p| matches!(p, Primitive::F16 | Primitive::F128))
                 {
                     return Err(Refusal::Fenced);
                 }
@@ -677,42 +676,66 @@ impl Lower<'_, '_, '_> {
         let target_native = self.context.representation(target_type)?.result();
         let source_bytes = u64::from(source_native.bits() / 8);
         let target_bytes = u64::from(target_native.bits() / 8);
-        self.require_lane_storage(input_type, conversion.count * source_bytes)?;
-        self.require_lane_storage(output, conversion.count * target_bytes)?;
+        let lane_extent = |bytes| {
+            conversion
+                .count
+                .checked_mul(bytes)
+                .ok_or("SIMD cast lane extent overflows")
+        };
+        self.require_lane_storage(input_type, lane_extent(source_bytes)?)?;
+        self.require_lane_storage(output, lane_extent(target_bytes)?)?;
         let source = self.vector_address(input)?;
         let destination = self
             .allocate(output)?
             .ok_or("SIMD cast has no result storage")?;
+        if conversion.count > mask_lanes::UNROLL_LIMIT {
+            let base = source.pointer(&mut self.builder)?;
+            let target = destination.pointer(&mut self.builder)?;
+            self.loop_lanes(conversion.count, |lower, index| {
+                let from = lower.builder.index(source_native, base, index)?;
+                let to = lower.builder.index(target_native, target, index)?;
+                let value = lower.builder.load(source_native, from.operand)?;
+                let value = lower.convert_lane(conversion, value, target_native, saturating)?;
+                lower.builder.store(value, to.operand)
+            })?;
+            return Ok(Selected::Object(destination));
+        }
         for lane in 0..conversion.count {
             let from = self.offset(source, lane * source_bytes)?;
             let to = self.offset(destination, lane * target_bytes)?;
             let value = self.builder.load(source_native, from.operand)?;
-            let value = if !saturating && conversion.kind == Cast::FloatToInteger {
-                let signed = conversion
-                    .target
-                    .integer()
-                    .is_some_and(|(signed, _)| signed);
-                self.builder.convert(
-                    if signed {
-                        Convert::Fptosi
-                    } else {
-                        Convert::Fptoui
-                    },
-                    target_native,
-                    value,
-                )?
-            } else {
-                crate::lower::casts::cast(
-                    &mut self.builder,
-                    conversion.kind,
-                    conversion.source,
-                    conversion.target,
-                    value,
-                    target_native,
-                )?
-            };
+            let value = self.convert_lane(conversion, value, target_native, saturating)?;
             self.builder.store(value, to.operand)?;
         }
         Ok(Selected::Object(destination))
+    }
+
+    fn convert_lane(
+        &mut self,
+        conversion: LaneConversion,
+        value: Value,
+        target_native: Type,
+        saturating: bool,
+    ) -> Result<Value, &'static str> {
+        if !saturating && conversion.kind == Cast::FloatToInteger {
+            let signed = conversion
+                .target
+                .integer()
+                .is_some_and(|(signed, _)| signed);
+            let operation = if signed {
+                Convert::Fptosi
+            } else {
+                Convert::Fptoui
+            };
+            return self.builder.convert(operation, target_native, value);
+        }
+        crate::lower::casts::cast(
+            &mut self.builder,
+            conversion.kind,
+            conversion.source,
+            conversion.target,
+            value,
+            target_native,
+        )
     }
 }

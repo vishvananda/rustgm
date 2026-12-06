@@ -1,5 +1,6 @@
 #include <inttypes.h>
 #include <limits.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -450,6 +451,7 @@ extern void rg_long_select(uint32_t *, uint32_t *, uint8_t *, const uint32_t *, 
 extern void rg_long_sqrt(float *, const float *);
 extern void rg_long_funnel(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *);
 extern void rg_long_reduce(int32_t *, const int32_t *);
+extern void rg_long_cast(int16_t *, int32_t *, const int32_t *, const float *);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -525,6 +527,26 @@ static void long_reductions(void) {
            output[0], output[1], output[2], output[3], output[4], output[5]);
 }
 
+static void long_casts(void) {
+    static const float samples[] = {NAN, INFINITY, -INFINITY, -12.75f, 1.0e20f, -1.0e20f, 84.5f};
+    static const int32_t expected[] = {0, INT32_MAX, INT32_MIN, -12, INT32_MAX, INT32_MIN, 84};
+    _Alignas(1024) int32_t integers[256], saturated[256];
+    _Alignas(1024) float floats_in[256];
+    _Alignas(512) int16_t narrow[256];
+    unsigned narrow_ok = 0, saturated_ok = 0;
+    for (int32_t i = 0; i < 256; ++i) {
+        integers[i] = i * 65535 - 100000;
+        floats_in[i] = samples[i % 7];
+    }
+    rg_long_cast(narrow, saturated, integers, floats_in);
+    for (unsigned i = 0; i < 256; ++i) {
+        narrow_ok += (uint16_t)narrow[i] == (uint16_t)integers[i];
+        saturated_ok += saturated[i] == expected[i % 7];
+    }
+    printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 " %u %u\n",
+           saturated[0], saturated[1], saturated[2], saturated[3], narrow_ok, saturated_ok);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -565,6 +587,7 @@ void rg_observe_arithmetic(void) {
     long_masks();
     long_arithmetic();
     long_reductions();
+    long_casts();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
