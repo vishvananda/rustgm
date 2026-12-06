@@ -85,6 +85,16 @@ pub unsafe extern "C" fn rustgm_exhaust_vector_registers(
     unsafe { callback(first, scale, a, b, c, d, e, f, g, h, i, last) }
 }
 
+unsafe extern "C" {
+    fn variadic_wide_peer(fixed: Wide32, tag: i32, ...) -> i32;
+}
+
+#[unsafe(no_mangle)]
+#[target_feature(enable = "avx")]
+pub unsafe extern "C" fn rustgm_variadic_wide(fixed: Wide32, tail: Wide32, scale: f64) -> i32 {
+    unsafe { variadic_wide_peer(fixed, 43, scale, tail) }
+}
+
 struct Guard;
 
 impl Drop for Guard {

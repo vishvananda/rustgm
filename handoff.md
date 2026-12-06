@@ -190,7 +190,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   classification in both call directions. The C++ observer checks 256-bit
   arguments and results, including a nested lone vector, a tagged wrapper and
   a mixed signature that passes wide values on the stack through an indirect
-  call. The 512-bit ABI is checked in the emitted object. The PA28
+  call. A variadic observer checks the unnamed double and stack-passed vector
+  along with a named wide argument. The 512-bit ABI is checked in the emitted object. The PA28
   `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
   volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
   remain open.
