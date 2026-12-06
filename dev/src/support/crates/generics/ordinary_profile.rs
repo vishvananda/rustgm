@@ -762,8 +762,10 @@ fn functions(
             || trait_const
             || (roles.definition_policies != 0 && ordinary_trait_default(headers, header, work)?)
             || associated_method(rows, headers, header, work, profile, roles, bodies)?;
-        if matches!(header.body, FunctionBody::Original(_))
-            && header.parent.is_some()
+        if matches!(
+            header.body,
+            FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
+        ) && header.parent.is_some()
             && !associated
         {
             return Err("source provided associated bodies require a wider explicit profile");
@@ -773,8 +775,10 @@ fn functions(
             && header.regions.captures == 0
             && (roles.definition_policies != 0
                 || header.regions.early.start == header.regions.early.end);
-        if matches!(header.body, FunctionBody::Original(_))
-            && header.regions.total != 0
+        if matches!(
+            header.body,
+            FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
+        ) && header.regions.total != 0
             && !(profile.conversions() && (associated || free_regions))
         {
             return Err("source original region formals require their complete wider body profile");
@@ -807,7 +811,7 @@ fn check_body_owner(
         {
             return Err("source body absence is supported only for actual required trait members");
         }
-        FunctionBody::Original(_)
+        FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
             if parent_kind != super::super::DefinitionKind::Module
                 && !associated
                 && !(bodies

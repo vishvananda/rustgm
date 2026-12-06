@@ -253,6 +253,11 @@ pub(super) fn complete(
         };
         let (reference, original) = match rows.functions[index as usize].body {
             s::FunctionBody::Original(reference) => (reference, true),
+            s::FunctionBody::GeneratedAsync(_) => {
+                return Err(error(
+                    "generated async bodies require their deferred original environment",
+                ));
+            }
             s::FunctionBody::CompilerOperation(reference) => {
                 let operation = rows
                     .compiler_operations

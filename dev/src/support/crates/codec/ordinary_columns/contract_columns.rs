@@ -227,6 +227,10 @@ fn function_write(
             out.u8(1)?;
             id(out, body.0)
         }
+        s::FunctionBody::GeneratedAsync(body) => {
+            out.u8(12)?;
+            id(out, body.0)
+        }
     }
 }
 pub(super) fn function_read(
@@ -310,6 +314,9 @@ pub(super) fn function_read(
                 source_fallback: tag == 11,
             });
             s::FunctionBody::Original(body)
+        }
+        12 if read.profile.generated_bodies() => {
+            s::FunctionBody::GeneratedAsync(BodyRef(read.id()?))
         }
         _ => return Err("invalid source required/provided body tag"),
     };

@@ -95,6 +95,9 @@ fn bodyless_intrinsics(
     work.charge(rows.functions.len())?;
     let mut seen = [false; BodylessIntrinsic::ALL.len()];
     for header in &rows.functions {
+        if !profile.generated_bodies() && matches!(header.body, FunctionBody::GeneratedAsync(_)) {
+            return Err("generated async originals require their version-sixteen profile");
+        }
         let FunctionBody::Intrinsic(operation) = header.body else {
             continue;
         };
@@ -658,6 +661,7 @@ fn opaque_contract(
         return Err("opaque result has no actual function owner");
     };
     let function = &rows.functions[index as usize];
+    let generated = matches!(function.body, FunctionBody::GeneratedAsync(_));
     if opaque.ordinal != 0
         || (opaque.trait_result && !trait_results)
         || opaque.future_trait != role(rows, LangItem::Future)?
@@ -684,11 +688,15 @@ fn opaque_contract(
                 "trait async opaque export requires a required trait method without a body",
             );
         }
-    } else if !matches!(function.body, FunctionBody::CompilerOperation(_)) {
+    } else if !generated && !matches!(function.body, FunctionBody::CompilerOperation(_)) {
         return Err("authored async opaque export requires its real typed body/ownership profile");
     }
-    let Some(Type::OpaqueFuture(canonical)) = rows.types.get(function.original.result.0 as usize)
-    else {
+    let constructor = if generated {
+        function.callable
+    } else {
+        function.original
+    };
+    let Some(Type::OpaqueFuture(canonical)) = rows.types.get(constructor.result.0 as usize) else {
         return Err("opaque owner lost its actual canonical constructor result");
     };
     let canonical = rows
@@ -706,7 +714,29 @@ fn opaque_contract(
             "opaque applications changed their one actual declaration/ordinal Output contract",
         );
     }
-    opaque_captures(rows, headers, function, opaque, work)
+    opaque_captures(rows, headers, function, opaque, generated, work)
+}
+
+pub(super) fn generated_output(
+    rows: &SourceRows,
+    function: &super::FunctionHeader,
+) -> Result<super::TypeRef, &'static str> {
+    let Some(Type::OpaqueFuture(reference)) = rows.types.get(function.callable.result.0 as usize)
+    else {
+        return Err("generated async callable result must name its actual opaque future");
+    };
+    let opaque = rows
+        .opaque_futures
+        .get(reference.0 as usize)
+        .filter(|opaque| opaque.declaration == function.declaration && !opaque.trait_result)
+        .ok_or("generated async callable uses another declaration's opaque future")?;
+    if function.constness != Constness::Ordinary
+        || function.callable.convention != Convention::Rust
+        || function.callable.variadic
+    {
+        return Err("generated async callable requires an ordinary fixed Rust signature");
+    }
+    Ok(opaque.output)
 }
 
 fn opaque_captures(
@@ -714,6 +744,7 @@ fn opaque_captures(
     headers: &HeaderIndex<'_>,
     function: &super::FunctionHeader,
     opaque: &super::OpaqueFuture,
+    generated: bool,
     work: &mut Work,
 ) -> Result<(), &'static str> {
     let captures = opaque.captures.slice(&rows.arguments)?;
@@ -731,14 +762,14 @@ fn opaque_captures(
             Argument::Region(region)
                 if !match rows.regions.get(region.0 as usize) {
                     Some(Region::Bound { depth: 0, .. }) => true,
-                    Some(Region::Parameter { .. }) => opaque.trait_result,
+                    Some(Region::Parameter { .. }) => opaque.trait_result || generated,
                     _ => false,
                 } =>
             {
                 return Err("declared opaque capture lost its exact callable lifetime frame");
             }
             Argument::Const(reference)
-                if !opaque.trait_result
+                if !(opaque.trait_result || generated)
                     || !matches!(
                         rows.consts().get(reference.0 as usize),
                         Some(super::ConstTerm::Parameter(_))

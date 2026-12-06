@@ -893,6 +893,9 @@ impl Graph {
             s::FunctionBody::CompilerOperation(_)
             | s::FunctionBody::Absent
             | s::FunctionBody::Intrinsic(_) => {}
+            s::FunctionBody::GeneratedAsync(_) => {
+                return Err("generated async bodies require their deferred original environment");
+            }
         }
         Ok(())
     }

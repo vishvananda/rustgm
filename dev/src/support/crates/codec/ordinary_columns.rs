@@ -555,7 +555,10 @@ fn encode_profile(
     id(out, rows.policy.provider.0)?;
     range(out, rows.policy.roles)?;
     write(out, &rows.declarations, owner_rows::declaration_write)?;
-    write(out, rows.body_owners(), owner_rows::body_write)?;
+    let profile = rows.descriptor().profile();
+    write(out, rows.body_owners(), |out, row| {
+        owner_rows::body_write(out, row, profile)
+    })?;
     write(out, &rows.slots, owner_rows::slot_write)?;
     write(out, &rows.scopes, owner_rows::scope_write)?;
     write(out, &rows.binders, owner_rows::binder_write)?;

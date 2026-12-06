@@ -372,6 +372,11 @@ fn header_port(
     }
     let body = match raw.body {
         s::FunctionBody::Original(reference) => Some(port.body(reference, work)?),
+        s::FunctionBody::GeneratedAsync(_) => {
+            return Err(error(
+                "generated async signatures require their deferred original import",
+            ));
+        }
         s::FunctionBody::Intrinsic(_) => None,
         s::FunctionBody::CompilerOperation(_) => {
             return Err(error(
