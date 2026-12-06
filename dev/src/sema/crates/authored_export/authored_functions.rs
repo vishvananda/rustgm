@@ -199,8 +199,8 @@ impl Stage {
             body: None,
         };
         let regions = self.declaration_policies().then_some(scheme.total);
-        let (original, context) =
-            self.signature(facts, function.signature, parent, false, regions)?;
+        let (signature, kind) = self.original_shape(facts, function)?;
+        let (original, context) = self.signature(facts, signature, parent, false, regions)?;
         if self.rows.binders[original.binder.0 as usize].count != scheme.total {
             return Err("source original signature differs from its actual lifetime scheme");
         }
@@ -225,7 +225,7 @@ impl Stage {
         let regions = self.function_regions(scheme, context)?;
         let inputs = self.function_inputs(facts, function.definition, context)?;
         let (formals, receiver) = self.formals(report, facts, function, context)?;
-        let body = self.function_body(report, facts, function, context, original.result)?;
+        let body = self.function_body(report, facts, function, context, original.result, kind)?;
         // Lexical containment is already in Declaration.definition.parent.
         // This is the distinct actual associated owner, not the root module.
         let parent = self.associated_parent(facts, function.definition)?;
@@ -422,6 +422,19 @@ impl Stage {
         })
     }
 
+    fn original_shape(
+        &self,
+        facts: &Declarations,
+        function: &crate::sema::model::Function,
+    ) -> Result<(crate::types::TypeId, BodyKind), &'static str> {
+        if self.generated_bodies()
+            && let Some(body) = facts.authored_async_body(function)?
+        {
+            return Ok((body.signature, BodyKind::Async));
+        }
+        Ok((function.signature, BodyKind::Function))
+    }
+
     fn function_body(
         &mut self,
         report: &Report,
@@ -429,6 +442,7 @@ impl Stage {
         function: &crate::sema::model::Function,
         context: Context,
         future: g::TypeRef,
+        kind: BodyKind,
     ) -> Result<s::FunctionBody, &'static str> {
         let Some(source) = function.body else {
             let kind = facts
@@ -449,7 +463,10 @@ impl Stage {
             }
             return Ok(s::FunctionBody::Absent);
         };
-        let body = self.reserve_original(function.definition, context, BodyKind::Function)?;
+        let body = self.reserve_original(function.definition, context, kind)?;
+        if kind == BodyKind::Async {
+            return Ok(s::FunctionBody::GeneratedAsync(body));
+        }
         if self.compiler_operations()
             && let Some(recipe) = crate::sema::compiler_items::async_operation_recipe(
                 report,

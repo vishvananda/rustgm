@@ -316,6 +316,8 @@ pub enum SourcePublication {
     CompilerOperations,
     /// Version fourteen combines node bodies and authenticated symbolic operations.
     ModuleBodyOperations,
+    /// Version sixteen retains a generated async function's distinct authored signature and body.
+    ModuleGeneratedBodies,
     /// The shared typed declaration and body columns under bootstrap bindings.
     BootstrapModuleBodies,
     /// Version twelve: version-ten rows plus explicit Branch/Panic CFG exits.
@@ -355,6 +357,7 @@ pub fn build_source_library_profile(
         profile,
         SourcePublication::CompilerOperations
             | SourcePublication::ModuleBodyOperations
+            | SourcePublication::ModuleGeneratedBodies
             | SourcePublication::BootstrapModuleBodies
     ) {
         Construction::CompilerOperations

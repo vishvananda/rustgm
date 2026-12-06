@@ -152,6 +152,31 @@ impl Payload {
         )
         .map(Self::from)
     }
+    /// Seal authored generated originals with their exact constructor and body signatures.
+    pub(crate) fn from_source_module_generated_bodies(
+        owner: &CrateIdentity,
+        rows: source::SourceRows,
+        attributes: source::HeaderAttributeColumns,
+        modules: source::ModuleContractRows,
+        availability: source::AvailabilityRows,
+        base: usize,
+        work: &mut Work,
+    ) -> Result<Self, &'static str> {
+        let overhead = size_of::<Self>().saturating_sub(size_of::<source::ValidatedRows>());
+        source::ValidatedRows::stage_module_body_operations(
+            owner,
+            rows,
+            attributes,
+            modules,
+            (
+                availability,
+                source::Profile::Source2024ModuleGeneratedBodies,
+            ),
+            base.saturating_add(overhead),
+            work,
+        )
+        .map(Self::from)
+    }
     /// Seal checked declaration and body rows for a crate under bootstrap bindings.
     ///
     /// # Errors

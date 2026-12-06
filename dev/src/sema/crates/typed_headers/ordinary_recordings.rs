@@ -535,6 +535,9 @@ impl OrdinaryDomain {
         };
         match expected.header.body {
             s::FunctionBody::Original(body) => Ok(body),
+            s::FunctionBody::GeneratedAsync(_) => Err(error(
+                "generated async bodies cannot acquire an ordinary recording",
+            )),
             s::FunctionBody::CompilerOperation(_) => Err(error(
                 "compiler-operation execution requires genuine future state ownership",
             )),

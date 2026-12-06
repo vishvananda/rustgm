@@ -601,8 +601,18 @@ pub struct MemberLink {
 pub enum FunctionBody {
     Absent,
     Original(BodyRef),
+    /// The callable returns an opaque future; this authored body returns its Output.
+    GeneratedAsync(BodyRef),
     CompilerOperation(CompilerOperationRef),
     Intrinsic(BodylessIntrinsic),
+}
+impl FunctionBody {
+    pub(crate) const fn authored(self) -> Option<BodyRef> {
+        match self {
+            Self::Original(body) | Self::GeneratedAsync(body) => Some(body),
+            Self::Absent | Self::CompilerOperation(_) | Self::Intrinsic(_) => None,
+        }
+    }
 }
 /// Checked bodyless Rust intrinsics in the version-fourteen profile.
 #[repr(u8)]

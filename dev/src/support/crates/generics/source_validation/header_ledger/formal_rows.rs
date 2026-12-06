@@ -12,6 +12,7 @@ pub(super) fn validate(
     let mut covered = vec![false; rows.formals.len()];
     let mut destructured = vec![false; rows.functions.len()];
     for (fn_index, header) in rows.functions.iter().enumerate() {
+        let body = header.body.authored();
         let formals = header.formals.slice(&rows.formals)?;
         if formals.len() != header.original.parameters.slice(&rows.roots)?.len()
             || formals.len() != header.callable.parameters.slice(&rows.roots)?.len()
@@ -33,7 +34,7 @@ pub(super) fn validate(
                 if row.definition.kind != DefinitionKind::ValueParameter
                     || row.definition.parent != Some(header.declaration)
                     || std::mem::replace(&mut seen[declaration.0 as usize], true)
-                    || !matches!(header.body, s::FunctionBody::Original(_)) && row.local.is_some()
+                    || body.is_none() && row.local.is_some()
                 {
                     return Err(
                         "source formal has duplicate, foreign or fabricated body ownership",
@@ -43,7 +44,7 @@ pub(super) fn validate(
                 destructured[fn_index] = true;
             }
         }
-        if let s::FunctionBody::Original(body) = header.body {
+        if let Some(body) = body {
             bindings(
                 rows,
                 &rows.originals[s::bodymap::original(index, body)?],
@@ -89,10 +90,7 @@ pub(super) fn validate(
             );
         };
         let header = &rows.functions[fn_index as usize];
-        let body_matches = match header.body {
-            s::FunctionBody::Original(body) => row.local.is_some_and(|slot| slot.body == body),
-            _ => row.local.is_none(),
-        };
+        let body_matches = row.local.map(|slot| slot.body) == header.body.authored();
         if !destructured[fn_index as usize] || !body_matches {
             return Err(
                 "source value parameter/formal rows have incomplete actual header coverage",

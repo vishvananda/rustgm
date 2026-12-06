@@ -135,6 +135,11 @@ pub(super) fn header(
             Some(context.catalog.origin(id).map_err(error)?)
         }
         s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => None,
+        s::FunctionBody::GeneratedAsync(_) => {
+            return Err(error(
+                "generated async headers require their deferred original import",
+            ));
+        }
         s::FunctionBody::Original(reference) => {
             let id = context
                 .imported
