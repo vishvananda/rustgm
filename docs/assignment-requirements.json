@@ -386,14 +386,15 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges and explicit selected clone families",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std",
       "remaining": "Owned arrays/collections, other ranges/helpers and all required Clone/iteration forms remain",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
         "pa26/tests/integer-range-outcomes.json",
-        "pa26/tests/shared-iteration-outcomes.json"
+        "pa26/tests/shared-iteration-outcomes.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "docs/pa26-integer-ranges.md"
@@ -409,7 +410,7 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof; native observers qualified",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop",
       "remaining": "Imported protocol transport, heterogeneous inference and broader adapters/const contexts remain",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
@@ -417,7 +418,8 @@
       ],
       "tests": [
         "dev/tests/invariants/residual_protocol.rs",
-        "pa31/tests/spec/source-try-blocks/contract.json"
+        "pa31/tests/spec/source-try-blocks/contract.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "spec.md",
