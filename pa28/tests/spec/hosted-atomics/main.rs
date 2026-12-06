@@ -44,4 +44,12 @@ fn main() {
     println!("{} {}", unsafe { *old_pointer }, unsafe {
         *pointer.load(Acquire)
     });
+    let mut access = AtomicU32::new(9);
+    *access.get_mut() = 13;
+    let accepted = access.try_update(AcqRel, Acquire, |value| Some(value + 5)).unwrap_or(0);
+    let declined = access.try_update(AcqRel, Acquire, |_| None).unwrap_err();
+    let updated = access.update(AcqRel, Relaxed, |value| value ^ 3);
+    let borrowed = unsafe { AtomicU32::from_ptr(access.as_ptr()) };
+    let previous = borrowed.swap(27, Release);
+    println!("{accepted} {declined} {updated} {previous} {}", access.into_inner());
 }
