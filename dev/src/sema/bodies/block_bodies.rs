@@ -276,7 +276,7 @@ impl Checker<'_> {
             ));
         }
         self.state.result = output;
-        self.seal_resumable_captures(source.node, solved, true)
+        self.seal_resumable_captures(source.node, solved)
     }
 
     pub(super) fn publish_async_block(&mut self, owner: DefId) -> Result<(), Error> {

@@ -12,7 +12,7 @@ use crate::{
         nested_outputs::BlockInput,
     },
     support::{hash::HashMap, retained::new_map},
-    types::{Kind, TypeId, infer::Solved},
+    types::{TypeId, infer::Solved},
 };
 
 #[derive(Default)]
@@ -115,7 +115,6 @@ impl Checker<'_> {
         &mut self,
         node: NodeId,
         solved: &Solved,
-        scalar: bool,
     ) -> Result<(), Error> {
         let Some(state) = self.capture_state(node) else {
             return Err(self.error(node, "missing resumable capture owner"));
@@ -150,9 +149,6 @@ impl Checker<'_> {
                     || self.facts.types.contains_regions(ty) != Some(false)
                 {
                     return Err(self.error(node, "capture requires closed owned storage"));
-                }
-                if scalar && !matches!(self.facts.types.kind(ty), Some(Kind::Primitive(_))) {
-                    return Err(self.error(node, "async capture requires checked scalar storage"));
                 }
                 Ok(ty)
             })

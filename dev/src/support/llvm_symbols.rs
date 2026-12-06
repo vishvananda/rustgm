@@ -14,6 +14,10 @@ pub enum Operation {
     Avx2Gather(Gather),
     AvxUnalignedLoad,
     FloatingCompare(FloatingLanes),
+    PackedFloatToInteger {
+        lanes: FloatingLanes,
+        truncate: bool,
+    },
     FloatingApproximation {
         lanes: FloatingLanes,
         square_root: bool,
@@ -132,6 +136,25 @@ impl FloatingTest {
 }
 
 impl FloatingLanes {
+    fn to_packed_integer(name: &str) -> Option<(Self, bool)> {
+        let (family, form) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (doubles, truncate) = match (family, form) {
+            ("sse2", "cvtps2dq") | ("avx", "cvt.ps2dq.256") => (false, false),
+            ("sse2", "cvttps2dq") | ("avx", "cvtt.ps2dq.256") => (false, true),
+            ("sse2", "cvtpd2dq") | ("avx", "cvt.pd2dq.256") => (true, false),
+            ("sse2", "cvttpd2dq") | ("avx", "cvtt.pd2dq.256") => (true, true),
+            _ => return None,
+        };
+        Some((
+            Self {
+                doubles,
+                scalar: false,
+                wide: family == "avx",
+            },
+            truncate,
+        ))
+    }
+
     fn approximation(name: &str) -> Option<(Self, bool)> {
         let (family, operation) = name.strip_prefix("x86.")?.split_once('.')?;
         let (action, shape) = operation.split_once('.')?;
@@ -461,6 +484,10 @@ fn x86_operation(name: &str) -> Option<Operation> {
                     .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
             })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| {
+                FloatingLanes::to_packed_integer(name)
+                    .map(|(lanes, truncate)| Operation::PackedFloatToInteger { lanes, truncate })
+            })
             .or_else(|| {
                 FloatingLanes::approximation(name).map(|(lanes, square_root)| {
                     Operation::FloatingApproximation { lanes, square_root }

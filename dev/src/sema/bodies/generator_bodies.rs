@@ -349,7 +349,7 @@ impl Checker<'_> {
         {
             return Err(self.error(node, "generated body requires sized interface types"));
         }
-        self.seal_resumable_captures(node, solved, false)?;
+        self.seal_resumable_captures(node, solved)?;
         let Some(metadata) = self.current_generator_mut() else {
             return Err(self.error(node, "generator block lost its item type owner"));
         };
