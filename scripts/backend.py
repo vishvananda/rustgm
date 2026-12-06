@@ -51,6 +51,14 @@ BRIDGE_TEXT = (
     "operand obj<64x64>",
     "use 0 0 512 0",
     "    asm @",
+    "vector pmaddwd ",
+    "vector pmaddubsw ",
+    "vector pmulhrsw ",
+    "vector psadbw ",
+    "vector pshufb ",
+    "vector psignb ",
+    "vector psignd ",
+    "vector psignw ",
 )
 # The bridge crate builds apart from the frontend's Cargo cache.
 BRIDGE_TARGET = ROOT / "obj" / "rust" / "bridge"

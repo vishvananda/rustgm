@@ -1,49 +1,70 @@
-//! Two-input AVX2 integer instructions use the actual stdarch lane signatures.
+//! Packed integer instructions use the actual stdarch lane signatures.
 use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir};
 use crate::{
-    lowir::asm::{self, Kind, Wide},
-    support::llvm_symbols::Avx2Integer,
+    lowir::{
+        asm::{self, Kind, Wide},
+        vocabulary::Vector,
+    },
+    support::llvm_symbols::{PackedInteger, PackedIntegerOp},
 };
 
 impl Lower<'_, '_, '_> {
-    pub(super) fn avx2_integer_call(
+    pub(super) fn packed_integer_call(
         &mut self,
-        operation: Avx2Integer,
+        operation: PackedInteger,
         parameters: &[TypeId],
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Selected, &'static str> {
-        use Avx2Integer::{
+        use PackedIntegerOp::{
             MultiplyAddBytes, MultiplyAddWords, RoundedMultiply, SignBytes, SignDoublewords,
             SignWords, SumAbsoluteDifferences,
         };
         use Primitive::{I8, I16, I32, U8, U64};
-        let (instruction, lanes) = match operation {
-            MultiplyAddWords => ("pmaddwd", [I16, I16, I32]),
-            MultiplyAddBytes => ("pmaddubsw", [U8, I8, I16]),
-            RoundedMultiply => ("pmulhrsw", [I16; 3]),
-            SumAbsoluteDifferences => ("psadbw", [U8, U8, U64]),
-            SignBytes => ("psignb", [I8; 3]),
-            SignWords => ("psignw", [I16; 3]),
-            SignDoublewords => ("psignd", [I32; 3]),
+        let (instruction, lanes) = match operation.operation {
+            MultiplyAddWords => (Vector::Pmaddwd, [I16, I16, I32]),
+            MultiplyAddBytes => (Vector::Pmaddubsw, [U8, I8, I16]),
+            RoundedMultiply => (Vector::Pmulhrsw, [I16; 3]),
+            SumAbsoluteDifferences => (Vector::Psadbw, [U8, U8, U64]),
+            SignBytes => (Vector::Psignb, [I8; 3]),
+            SignWords => (Vector::Psignw, [I16; 3]),
+            SignDoublewords => (Vector::Psignd, [I32; 3]),
         };
         let (&[lhs_ty, rhs_ty], &[lhs, rhs]) = (parameters, inputs) else {
-            return Err("LLVM AVX2 integer operation needs its two checked inputs");
+            return Err("LLVM packed integer operation needs its two checked inputs");
         };
+        let width = if operation.wide { 256 } else { 128 };
         for (ty, primitive) in [lhs_ty, rhs_ty, result].into_iter().zip(lanes) {
-            let (_, bits) = primitive.integer().ok_or("invalid AVX2 integer lane")?;
+            let (_, bits) = primitive.integer().ok_or("invalid packed integer lane")?;
             let expected = SimdShape::Ready {
                 lane: TypeId::primitive(primitive),
-                count: 256 / u64::from(bits),
+                count: width / u64::from(bits),
             };
             if self.context.aggregates.simd_shape(self.context.types, ty)? != expected {
-                return Err("LLVM AVX2 integer operation differs from its actual vector signature");
+                return Err(
+                    "LLVM packed integer operation differs from its actual vector signature",
+                );
             }
+        }
+        self.packed_vector([lhs, rhs], result, instruction, operation.wide)
+    }
+
+    pub(super) fn packed_vector(
+        &mut self,
+        [lhs, rhs]: [ir::ValueId; 2],
+        result: TypeId,
+        instruction: Vector,
+        wide: bool,
+    ) -> Result<Selected, &'static str> {
+        if !wide {
+            let right = self.vector_operand(rhs)?;
+            let value = self.vector_input(lhs, instruction, Some(right))?;
+            return self.vector_result(value, result);
         }
         self.packed_binary(
             [lhs, rhs],
             result,
-            instruction,
+            instruction.name(),
             Kind::WideVector(Wide::Ymm),
             Kind::WideVector(Wide::Ymm),
         )

@@ -262,6 +262,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   remaining direct LLVM declaration in the pinned stdarch `avx2.rs` and
   its SSE4.1 counterpart. It checks both independent window selectors, the
   ignored immediate bits, and the maximum sum.
+  The [SSE integer fixture](pa42/tests/hosted-sse-integers.json) checks seven
+  original SSE2 and SSSE3 arithmetic calls with XMM instructions. The byte
+  shuffle fixture confirms the XMM and YMM encodings. The backend handshake
+  compares objects from text and the in-process bridge for these LowIR
+  operations.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,
