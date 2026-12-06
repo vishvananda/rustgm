@@ -1,38 +1,96 @@
 //! Keep the selected conversion and suspension point in the authored async body.
 use super::{
-    Action, Builder, Error, Kind as Syntax, LocalId, LocalKind, NodeId, NodeKey, Operation, Owner,
-    Place, Rvalue, Type, ValueId, Work,
+    Action, Builder, Error, Kind as Syntax, LocalId, LocalKind, NodeFacts, NodeId, NodeKey,
+    Operation, Owner, Place, Rvalue, Type, ValueId, Work,
 };
 use crate::{
+    resolve::unit::Unit,
     sema::protocol_plans::{self, Kind},
-    syntax::ast::Unary,
+    support::hash::HashMap,
+    syntax::ast::BlockFlavor,
 };
+
+#[derive(Default)]
+pub(super) struct Suspensions {
+    nodes: HashMap<NodeId, bool>,
+    children: Vec<NodeId>,
+    pending: Vec<(NodeId, bool)>,
+}
+
+impl Suspensions {
+    /// Record whether an expression reaches an await in this body.
+    fn contains(&mut self, unit: &Unit, facts: &[NodeFacts], root: NodeId) -> bool {
+        self.pending.push((root, false));
+        let ast = &unit.configured.ast;
+        while let Some((node, finish)) = self.pending.pop() {
+            if self.nodes.contains_key(&node) {
+                continue;
+            }
+            let index = node.get() as usize;
+            if !unit.configured.active[index] || deferred(ast.node(node).kind) {
+                self.nodes.insert(node, false);
+                continue;
+            }
+            if matches!(
+                facts.get(index).and_then(|fact| fact.operation),
+                Some(Operation::Await { .. })
+            ) {
+                self.nodes.insert(node, true);
+                continue;
+            }
+            self.children.clear();
+            ast.push_children(node, &mut self.children);
+            if finish {
+                let found = self
+                    .children
+                    .iter()
+                    .any(|child| self.nodes.get(child) == Some(&true));
+                self.nodes.insert(node, found);
+            } else {
+                self.pending.push((node, true));
+                self.pending
+                    .extend(self.children.iter().map(|&child| (child, false)));
+            }
+        }
+        self.nodes.get(&root) == Some(&true)
+    }
+}
+
+const fn deferred(syntax: Syntax) -> bool {
+    matches!(
+        syntax,
+        Syntax::Item(_)
+            | Syntax::Closure { .. }
+            | Syntax::ConstClosure { .. }
+            | Syntax::Block {
+                flavor: BlockFlavor::Const
+                    | BlockFlavor::Async
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
+                ..
+            }
+    )
+}
 
 impl Builder<'_> {
     pub(super) fn binary_awaits(
-        &self,
+        &mut self,
         node: NodeId,
         left: NodeId,
-        mut right: NodeId,
+        right: NodeId,
     ) -> Result<bool, Error> {
-        if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
-            return Ok(false);
-        }
-        while let Syntax::Group(inner) | Syntax::Attributed { value: inner, .. } = self.kind(right)
-        {
-            right = inner;
-        }
-        Ok(matches!(
-            self.kind(right),
-            Syntax::Unary {
-                op: Unary::Await,
-                ..
-            }
-        ) && matches!(self.fact(node)?.operation, Some(Operation::Binary { .. }))
-            && matches!(
+        if !matches!(self.body.owner, Owner::AsyncBody { .. })
+            || !matches!(self.fact(node)?.operation, Some(Operation::Binary { .. }))
+            || !matches!(
                 self.facts.types.kind(self.ty(left)?),
                 Some(Type::Primitive(_))
-            ))
+            )
+        {
+            return Ok(false);
+        }
+        let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
+        Ok(suspensions.contains(self.unit, self.node_facts, right))
     }
 
     pub(super) fn save_binary_left(
@@ -71,13 +129,14 @@ impl Builder<'_> {
             let ty = self.body.locals[saved.0 as usize].ty;
             let value = self.evaluate(left, ty, Rvalue::Read(Place::Local(saved)))?;
             let result = self.binary(node, left, right, Some(value))?;
-            if self.scratch.live.last() != Some(&saved) {
-                return Err(self.error(node, "binary snapshot lost its actual storage endpoint"));
+            if self.scratch.live.last() == Some(&saved) {
+                self.statement(node, Action::StorageDead(saved))?;
+                self.scratch.live.pop();
             }
-            self.statement(node, Action::StorageDead(saved))?;
             self.save(node, result)?;
+        } else {
+            self.scratch.live.truncate(base);
         }
-        self.scratch.live.truncate(base);
         Ok(())
     }
 

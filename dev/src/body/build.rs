@@ -560,6 +560,7 @@ struct Builder<'a> {
     drop_scopes: Vec<bool>,
     scope_plan: scopes::Facts,
     scope_exits: Vec<super::storage::Exit>,
+    suspension_nodes: Option<Box<awaiting::Suspensions>>,
     capture_places: Option<Box<environments::Places>>,
     /// Bring-up profile only: trap after binding parameters.
     stub: bool,
@@ -634,6 +635,7 @@ impl<'a> Builder<'a> {
             drop_scopes: Vec::new(),
             scope_plan,
             scope_exits,
+            suspension_nodes: None,
             capture_places: None,
             stub: false,
         })

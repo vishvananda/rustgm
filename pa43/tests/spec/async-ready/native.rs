@@ -67,6 +67,12 @@ mod provider {
         }
     }
     impl Copy for u8 {}
+    impl Clone for bool {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl Copy for bool {}
     #[lang = "add"]
     pub trait Add<Rhs = Self> {
         type Output;
@@ -972,25 +978,32 @@ pub extern "C" fn rg_poll_guarded_choice(value: u8, left: bool) {
     );
 }
 
-async unsafe fn read_before_await(source: *mut u8) -> u8 {
-    (unsafe { *source }) ^ StartPoll(47).await
+async unsafe fn read_before_await(source: *mut u8, suspend: bool) -> u8 {
+    (unsafe { *source })
+        ^ if suspend {
+            StartPoll(47).await
+        } else {
+            17
+        }
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn rg_poll_saved_snapshot(source: *mut u8) {
-    let mut future = unsafe { read_before_await(source) };
+pub unsafe extern "C" fn rg_poll_saved_snapshot(source: *mut u8, suspend: bool) {
+    let mut future = unsafe { read_before_await(source, suspend) };
     let mut cx = context();
     record_poll(
         Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
         150,
     );
-    unsafe { *source = 58 };
-    record_poll(
-        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
-        151,
-    );
-    record_poll(
-        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
-        152,
-    );
+    if suspend {
+        unsafe { *source = 58 };
+        record_poll(
+            Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+            151,
+        );
+        record_poll(
+            Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+            152,
+        );
+    }
 }
