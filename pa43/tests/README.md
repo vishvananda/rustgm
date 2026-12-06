@@ -67,7 +67,8 @@ both values after template verification.
 The [generator resume case](spec/generator-resume/native.rs) compares the
 generated `Iterator::next` with pinned Rust. The C observer sees zero effects at
 construction, one effect per resume, the restored scalar, and two consecutive
-exhausted results.
+exhausted results. The same observer checks both branch arms, a shared
+continuation, and repeated yields at the same site in a loop.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

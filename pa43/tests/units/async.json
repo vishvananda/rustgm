@@ -81,7 +81,7 @@
     },
     {
       "path": "tests/spec/generator-resume/native.rs",
-      "source_sha256": "5ffa5b0e566859a52b154751946735110a92730db31614593d75842b65665b54",
+      "source_sha256": "7f2abf585f4bca0db14eecae47d125cfd1eea3c500f9b0b831cb1f7d5a4f2e05",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
@@ -106,7 +106,7 @@
       "native": {
         "kind": "execute",
         "outcome": "pass",
-        "stdout": "73 0\n7 1\n11 2\n255 2\n255 2\n",
+        "stdout": "73 0\n7 1\n11 2\n255 2\n255 2\n31 2\n7 2\n255 2\n53 2\n7 2\n255 2\n7 3\n11 4\n255 5\n255 5\n",
         "providers": [
           "tests/spec/generator-resume/observe.c"
         ]

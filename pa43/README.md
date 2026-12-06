@@ -62,8 +62,9 @@ checks a capture-free block whose scalar binding stays live across a yield.
 The C observer confirms that constructing the frame leaves the body dormant.
 The [native resume case](tests/spec/generator-resume/native.rs) drives the
 generated iterator through two yields and checks that it stays exhausted. Its
-second yield uses the scalar saved by the first suspension. Captures and general
-control flow across yields remain open.
+second yield uses the scalar saved by the first suspension. It also checks a
+yield in each branch, a shared continuation, and repeated yields from a loop.
+Captures and generator paths with cleanup remain open.
 
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.

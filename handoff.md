@@ -390,10 +390,10 @@ with scalar live storage gets a physical frame after that proof. The
 initializes the dormant frame and observes zero calls to the body's effect.
 The [native resume case](pa43/tests/spec/generator-resume/native.rs) checks both
 method and UFCS calls to `Iterator::next`, a scalar restored after a yield, and
-fused exhaustion. Native resumption covers straight-line, cleanup-free blocks
-with scalar storage. Capture, general generator control flow and generated
-`Coroutine::resume` remain open. PA44 owns pinning, cancellation with live
-destructors and `AsyncDrop`.
+fused exhaustion. It also exercises both branch arms, a shared continuation,
+stack-only bindings, and repeated suspension at the same site in a loop.
+Captures, cleanup-bearing generator paths and generated `Coroutine::resume`
+remain open. PA44 owns pinning, cancellation with live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

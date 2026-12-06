@@ -87,6 +87,33 @@ fn observe(value: Maybe<u8>) {
     }
 }
 
+unsafe extern "C" {
+    fn rg_generator_set_arm(arm: bool);
+    fn rg_generator_arm() -> bool;
+    fn rg_generator_loop(value: u8) -> bool;
+    fn rg_generator_emit(value: u8) -> bool;
+}
+
+fn branch(arm: bool) {
+    unsafe {
+        rg_generator_set_arm(arm);
+    }
+    let mut stream = gen {
+        let saved = 7u8;
+        if unsafe { rg_generator_arm() } {
+            let first = 31u8;
+            yield first;
+        } else {
+            let first = 53u8;
+            yield first;
+        }
+        yield saved;
+    };
+    observe(stream.next());
+    observe(stream.next());
+    observe(stream.next());
+}
+
 fn main() {
     let mut stream = gen {
         unsafe {
@@ -102,6 +129,24 @@ fn main() {
     }
     observe(stream.next());
     observe(Iterator::next(&mut stream));
+    observe(stream.next());
+    observe(stream.next());
+
+    branch(true);
+    branch(false);
+
+    let mut stream = gen {
+        let mut counter = 3u8;
+        while unsafe { rg_generator_loop(counter) } {
+            let snapshot = counter;
+            if unsafe { rg_generator_emit(snapshot) } {
+                yield snapshot;
+            }
+            counter = unsafe { rg_generator_advance(counter) };
+        }
+    };
+    observe(stream.next());
+    observe(stream.next());
     observe(stream.next());
     observe(stream.next());
 }

@@ -211,7 +211,7 @@ pub(crate) fn build(
 struct Places {
     state: Place,
     state_type: TypeId,
-    saved: Vec<Option<Place>>,
+    locals: Vec<Place>,
 }
 
 impl Places {
@@ -275,10 +275,17 @@ impl Places {
         if slots.next().is_some() {
             return Err("generator next lost the owner of a checked suspended field");
         }
+        let locals = original
+            .locals
+            .iter()
+            .copied()
+            .zip(saved)
+            .map(|(local, field)| field.map_or_else(|| stack_binding(types, body, local), Ok))
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             state,
             state_type,
-            saved,
+            locals,
         })
     }
 
@@ -286,11 +293,70 @@ impl Places {
         let Place::Local(id) = place else {
             return Err("generator next requires checked scalar local access");
         };
-        self.saved
+        self.locals
             .get(id.0 as usize)
             .copied()
-            .flatten()
-            .ok_or("generator next needs stack storage for a binding confined to one resume")
+            .ok_or("generator next lost its checked local storage")
+    }
+}
+
+// These scalars have no destructor, addresses or loan lifetimes. The typed
+// resume graph still proves initialization on each incoming state before a read.
+fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
+    if local.kind != LocalKind::Binding
+        || !matches!(types.kind(local.ty), Some(Kind::Primitive(primitive))
+            if primitive.integer().is_some()
+                || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
+    {
+        return Err("generator next requires cleanup-free scalar stack bindings");
+    }
+    let id = LocalId(number(body.locals.len())?);
+    local.scope = super::scopes::Id(0);
+    local.storage_parent = id.0.checked_sub(1).map(LocalId);
+    // The authored proof already checked each binding. A generated stack slot
+    // can serve successive iterations of that binding in the same call.
+    local.definition = None;
+    local.mutable = true;
+    body.locals.push(local);
+    Ok(Place::Local(id))
+}
+
+/// Every jump enters the first segment of the original block. A suspension
+/// enters the following segment of that same block through the state selector.
+struct Segments {
+    starts: Vec<BlockId>,
+    resume: Vec<BlockId>,
+}
+
+impl Segments {
+    fn new(blocks: usize, points: &[YieldPoint]) -> Result<Self, &'static str> {
+        let mut next = points
+            .len()
+            .checked_add(4)
+            .ok_or("generator block count overflow")?;
+        let mut starts = Vec::with_capacity(blocks);
+        let mut resume = Vec::with_capacity(points.len());
+        let mut points = points.iter().peekable();
+        for index in 0..blocks {
+            let ordinal = BlockId(number(index)?);
+            starts.push(BlockId(number(next)?));
+            next += 1;
+            while points.next_if(|site| site.block == ordinal).is_some() {
+                resume.push(BlockId(number(next)?));
+                next += 1;
+            }
+        }
+        if points.next().is_some() {
+            return Err("generator next lost a checked source block");
+        }
+        Ok(Self { starts, resume })
+    }
+
+    fn block(&self, id: BlockId) -> Result<BlockId, &'static str> {
+        self.starts
+            .get(id.0 as usize)
+            .copied()
+            .ok_or("generator next lost an authored successor")
     }
 }
 
@@ -333,46 +399,83 @@ impl Entry {
     }
 
     fn emit(&mut self, original: &Body, points: &[YieldPoint]) -> Result<(), &'static str> {
-        let [block] = original.blocks.as_slice() else {
-            return Err("generator next requires a checked multi-block resume transform");
-        };
-        let Terminator::Return(result) = block.terminator else {
-            return Err("generator next lost its authored completion");
-        };
-        if !matches!(
-            original.values.get(result.0 as usize),
-            Some(Value {
-                ty: TypeId::UNIT,
-                ..
-            })
-        ) {
-            return Err("generator next completion changed its unit result");
-        }
-        self.dispatch(points.len())?;
-        let mut first = block.start;
-        let mut resumed = None;
-        for (index, point) in points.iter().enumerate() {
-            let start = self.start()?;
-            if point.block != BlockId(0) || point.statement < first || point.statement >= block.end
-            {
-                return Err("generator next lost a checked yield location");
+        let segments = Segments::new(original.blocks.len(), points)?;
+        self.dispatch(&segments)?;
+        let mut yields = points.iter().enumerate().peekable();
+        for (index, block) in original.blocks.iter().enumerate() {
+            let ordinal = BlockId(number(index)?);
+            let mut first = block.start;
+            let mut resumed = None;
+            while let Some((point, site)) = yields.next_if(|(_, site)| site.block == ordinal) {
+                let start = self.segment_start(index, resumed)?;
+                if site.statement < first || site.statement >= block.end {
+                    return Err("generator next lost a checked yield location");
+                }
+                self.copy_statements(original, first..site.statement)?;
+                self.suspend(original, site, number(point)? + FIRST_YIELD)?;
+                let returned = self.returned(Some(site.item))?;
+                super::build::finish_factory_block(&mut self.body, start, returned)?;
+                first = site.statement + 1;
+                resumed = Some(site.result);
             }
-            self.set_state(RUNNING)?;
-            self.resume_value(resumed);
-            self.copy_statements(original, first..point.statement)?;
-            self.suspend(original, point, number(index)? + FIRST_YIELD)?;
-            let returned = self.returned(Some(point.item))?;
-            super::build::finish_factory_block(&mut self.body, start, returned)?;
-            first = point.statement + 1;
-            resumed = Some(point.result);
+            let start = self.segment_start(index, resumed)?;
+            self.copy_statements(original, first..block.end)?;
+            self.complete_block(original, &segments, start, block.terminator)?;
         }
+        Ok(())
+    }
+
+    fn segment_start(
+        &mut self,
+        original: usize,
+        resumed: Option<ValueId>,
+    ) -> Result<u32, &'static str> {
         let start = self.start()?;
-        self.set_state(RUNNING)?;
+        if original == 0 || resumed.is_some() {
+            self.set_state(RUNNING)?;
+        }
         self.resume_value(resumed);
-        self.copy_statements(original, first..block.end)?;
-        self.set_state(EXHAUSTED)?;
-        let none = self.returned(None)?;
-        super::build::finish_factory_block(&mut self.body, start, none)
+        Ok(start)
+    }
+
+    fn complete_block(
+        &mut self,
+        original: &Body,
+        segments: &Segments,
+        start: u32,
+        terminator: Terminator,
+    ) -> Result<(), &'static str> {
+        let terminator = match terminator {
+            Terminator::Return(result) => {
+                if !matches!(
+                    original.values.get(result.0 as usize),
+                    Some(Value {
+                        ty: TypeId::UNIT,
+                        ..
+                    })
+                ) {
+                    return Err("generator next completion changed its unit result");
+                }
+                self.set_state(EXHAUSTED)?;
+                let none = self.returned(None)?;
+                return super::build::finish_factory_block(&mut self.body, start, none);
+            }
+            Terminator::Jump(target) => Terminator::Jump(segments.block(target)?),
+            Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
+                real: segments.block(real)?,
+                imaginary: segments.block(imaginary)?,
+            },
+            Terminator::Branch { condition, yes, no } => Terminator::Branch {
+                condition,
+                yes: segments.block(yes)?,
+                no: segments.block(no)?,
+            },
+            Terminator::Panic | Terminator::Unreachable => terminator,
+            Terminator::Unwind { .. } | Terminator::UnwindCleanup { .. } | Terminator::Resume => {
+                return Err("generator next requires checked exceptional resume paths");
+            }
+        };
+        self.block(start, terminator)
     }
 
     fn resume_value(&mut self, resumed: Option<ValueId>) {
@@ -381,20 +484,23 @@ impl Entry {
         }
     }
 
-    fn dispatch(&mut self, yields: usize) -> Result<(), &'static str> {
-        let cases = number(yields)?
+    fn dispatch(&mut self, segments: &Segments) -> Result<(), &'static str> {
+        let cases = number(segments.resume.len())?
             .checked_add(2)
             .ok_or("generator state count overflow")?;
-        let segments = cases
-            .checked_add(2)
-            .ok_or("generator block count overflow")?;
+        let dormant = segments.block(BlockId(0))?;
+        let exhausted = BlockId(cases + 1);
         let stored = self.value(self.places.state_type, Rvalue::Read(self.places.state))?;
-        let mut states = [EXHAUSTED, DORMANT].into_iter().chain(FIRST_YIELD..=cases);
-        for index in 0..cases {
+        let targets = [exhausted, dormant]
+            .into_iter()
+            .chain(segments.resume.iter().copied());
+        let states = [EXHAUSTED, DORMANT].into_iter().chain(FIRST_YIELD..=cases);
+        for (index, (state, target)) in states.zip(targets).enumerate() {
             let start = self.start()?;
-            let state = states.next().ok_or("generator dispatcher lost a state")?;
             if index == 0 {
-                self.statement(Action::StorageLive(LocalId(0)));
+                for local in 0..self.body.locals.len() {
+                    self.statement(Action::StorageLive(LocalId(number(local)?)));
+                }
                 for projection in 0..self.body.projections.len() {
                     self.statement(Action::Project(ProjectionId(number(projection)?)));
                 }
@@ -411,17 +517,12 @@ impl Entry {
                 },
             )?;
             self.statement(Action::Evaluate(condition));
-            let target = if index == 0 {
-                cases + 1
-            } else {
-                segments + index - 1
-            };
             self.block(
                 start,
                 Terminator::Branch {
                     condition,
-                    yes: BlockId(target),
-                    no: BlockId(index + 1),
+                    yes: target,
+                    no: BlockId(number(index + 1)?),
                 },
             )?;
         }
