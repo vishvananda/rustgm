@@ -22,6 +22,8 @@ pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::build as cfg_poll_entry;
 
+pub(super) use invalid_poll::trap;
+
 pub(super) fn entry_contract(
     body: &Body,
     signature: crate::types::TypeId,

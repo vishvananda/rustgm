@@ -74,7 +74,11 @@ have been reassigned.
 The [hosted generator fixture](hosted-generator-captures.json) drives an owned
 generator through the original std iterator and atomic APIs. It checks both
 yielded values, the effect count, and two consecutive exhausted results.
-`make test-hosted-pa43` runs both hosted comparisons.
+The [generated coroutine fixture](hosted-generated-coroutine.json) exercises
+`Coroutine::resume` on a compiler-generated body. The initial parameter
+stays live across two yields, each later call supplies a new input, and the
+coroutine returns a distinct type through `CoroutineState::Complete`.
+`make test-hosted-pa43` runs the three hosted comparisons.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

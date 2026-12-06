@@ -377,10 +377,10 @@ pending polls. The [hosted fixture](pa43/tests/hosted-async.json) checks two
 different-width captures after both have survived suspension in original std.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
-exceptions during conversion and after resumption. Borrowed captures and
-general owned capture types, generated coroutines, executable future artifact
-transport and the `source-runtime` prerequisite remain open. The syntax cases
-retain `yield`, static coroutine closures, and both `gen` block forms.
+exceptions during conversion and after resumption. Borrowed captures,
+general owned capture types, executable future artifact transport, and the
+`source-runtime` prerequisite remain open. The syntax cases retain `yield`,
+static coroutine closures, and both `gen` block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
 unit resume values. The suspension liveness pass records the locals and
 temporaries used after each reachable yield. Construction stays deferred in
@@ -397,9 +397,14 @@ fused exhaustion. It also exercises both branch arms, a shared continuation,
 stack-only bindings, and repeated suspension at the same site in a loop.
 An owned `gen move` block snapshots two scalar captures on construction and
 checks them after the enclosing variables change and the block yields.
-Borrowed captures, general capture types, cleanup-bearing generator paths,
-and generated `Coroutine::resume` remain open. PA44 owns pinning, cancellation
-with live destructors and `AsyncDrop`.
+The [hosted coroutine case](pa43/tests/hosted-generated-coroutine.json)
+executes a compiler-generated static closure through the original std
+`Coroutine::resume`. It retains the initial parameter across two suspension
+sites, admits a different input on each resume, and returns a distinct type
+through `CoroutineState::Complete`. Borrowed captures, general capture types,
+cleanup-bearing generator paths, and context-dependent generator item types
+remain open. PA44 owns pinning, cancellation with live destructors, and
+`AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

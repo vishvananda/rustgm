@@ -58,35 +58,43 @@ pub(super) fn append(
         },
     )?;
     for hook in [guards.completed, guards.poisoned] {
-        let start = index(body.statements.len())?;
-        if let Some(hook) = hook {
-            let (definition, signature) = callable(&facts.types, hook.instance)?;
-            let callee = evaluate(body, hook.instance.ty(), Rvalue::Function(definition))?;
-            let end = index(body.arguments.len())?;
-            let value = evaluate(
-                body,
-                TypeId::NEVER,
-                Rvalue::Call {
-                    signature,
-                    callee,
-                    arguments: ValueList { start: end, end },
-                },
-            )?;
-            if let Some(location) = hook.caller {
-                body.append_caller_site(
-                    CallerSite {
-                        owner: body.source,
-                        value,
-                        callable: hook.instance.ty(),
-                        location,
-                    },
-                    facts,
-                )?;
-            }
-        }
-        block(body, start, Terminator::Unreachable)?;
+        trap(facts, body, hook)?;
     }
     Ok(())
+}
+
+pub(in crate::body) fn trap(
+    facts: &Declarations,
+    body: &mut Body,
+    hook: Option<FutureGuard>,
+) -> Result<(), &'static str> {
+    let start = index(body.statements.len())?;
+    if let Some(hook) = hook {
+        let (definition, signature) = callable(&facts.types, hook.instance)?;
+        let callee = evaluate(body, hook.instance.ty(), Rvalue::Function(definition))?;
+        let end = index(body.arguments.len())?;
+        let value = evaluate(
+            body,
+            TypeId::NEVER,
+            Rvalue::Call {
+                signature,
+                callee,
+                arguments: ValueList { start: end, end },
+            },
+        )?;
+        if let Some(location) = hook.caller {
+            body.append_caller_site(
+                CallerSite {
+                    owner: body.source,
+                    value,
+                    callable: hook.instance.ty(),
+                    location,
+                },
+                facts,
+            )?;
+        }
+    }
+    block(body, start, Terminator::Unreachable)
 }
 
 pub(super) fn validate(

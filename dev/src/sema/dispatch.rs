@@ -341,7 +341,7 @@ impl Dispatcher {
         let arguments = arguments::Arguments::new(facts, ty)?;
         let mut predicate = arguments.goal(facts, trait_owner)?;
         if generator_next::applies(facts, ty, method, predicate)? {
-            return self.select_generator_next(facts, ty, predicate, preparation);
+            return self.select_generated_resumption(facts, ty, predicate, preparation);
         }
         self.selection_subject(facts, &mut predicate)?;
         let (owner, implementation, evidence) =

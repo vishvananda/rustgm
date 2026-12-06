@@ -414,15 +414,21 @@ impl Budget {
     ) -> Result<(usize, BodyKey), Error> {
         let error = |message: &str| diagnostic(report, Some(source), message.into());
         let block = facts
-            .generator_iteration(selected.generator())
+            .generated_resumable(selected.generator())
             .ok_or_else(|| error("generator next lost its actual authored body"))?;
         let key = BodyKey::GeneratorBody(block.owner);
+        let guards = if block.iteration().is_some() {
+            crate::sema::compiler_items::FutureGuards::default()
+        } else {
+            crate::sema::compiler_items::FutureGuards::prepare_coroutine(report, facts, source)
+                .map_err(|message| diagnostic(report, Some(source), message))?
+        };
         let (original, _, _) = templates
             .generator_body(key)
             .ok_or_else(|| error("generator next requires its checked authored body"))?;
         let points = templates.yield_points(&facts.types, key).map_err(error)?;
-        let prepared =
-            body::generators::build(facts, selected, &original.body, points).map_err(error)?;
+        let prepared = body::generators::build(facts, selected, &original.body, points, guards)
+            .map_err(error)?;
         let family = prepared.body.key();
         self.enter(family, &prepared.body, &prepared.contract)
             .map_err(error)?;

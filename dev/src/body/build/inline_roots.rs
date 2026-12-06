@@ -6,6 +6,13 @@ use crate::{
 };
 impl Builder<'_> {
     pub(super) fn deferred_root(&self, node: NodeId) -> Option<&RootFacts> {
+        if matches!(self.body.owner, Owner::GeneratorBody { .. }) {
+            return self
+                .facts
+                .generator_block(self.source)
+                .filter(|block| block.authored_body(self.source.node) == node)
+                .map(|block| &block.root);
+        }
         if node != self.source.node {
             return None;
         }
@@ -18,10 +25,6 @@ impl Builder<'_> {
                 .root
                 .as_deref(),
             Owner::AsyncBody { .. } => self.facts.async_block(self.source).map(|block| &block.root),
-            Owner::GeneratorBody { .. } => self
-                .facts
-                .generator_block(self.source)
-                .map(|block| &block.root),
             _ => None,
         }
     }

@@ -60,8 +60,8 @@ impl Declarations {
             captures,
             super::GeneratedResult {
                 trait_: future,
-                member,
-                output,
+                arguments: GenericArgs::EMPTY,
+                associated: &[(member, output)],
                 marker: None,
             },
         )?;
@@ -75,7 +75,7 @@ impl Declarations {
         source: NodeKey,
         owner: DefId,
         captures: GenericArgs,
-        contract: super::GeneratedResult,
+        contract: super::GeneratedResult<'_>,
     ) -> Result<TypeId, Error> {
         let error = |message| Self::error(report, source, message);
         let id = self
@@ -94,28 +94,31 @@ impl Declarations {
             .types
             .intern_trait_application(traits::Application {
                 item: ItemId(contract.trait_.0),
-                arguments: GenericArgs::EMPTY,
+                arguments: contract.arguments,
             })
             .map_err(error)?;
-        let projection = self
-            .types
-            .intern(Kind::Projection(projection::Application {
-                item: ItemId(contract.member.0),
-                subject: application,
-                trait_application,
-                arguments: GenericArgs::EMPTY,
-            }))
-            .map_err(error)?;
-        let mut bounds = vec![
-            Clause::Predicate(Predicate {
-                ty: application,
-                bound: Bound::Trait(trait_application),
-            }),
-            Clause::Predicate(Predicate {
+        let mut bounds = Vec::with_capacity(
+            1 + contract.associated.len() + usize::from(contract.marker.is_some()),
+        );
+        bounds.push(Clause::Predicate(Predicate {
+            ty: application,
+            bound: Bound::Trait(trait_application),
+        }));
+        for &(member, output) in contract.associated {
+            let projection = self
+                .types
+                .intern(Kind::Projection(projection::Application {
+                    item: ItemId(member.0),
+                    subject: application,
+                    trait_application,
+                    arguments: GenericArgs::EMPTY,
+                }))
+                .map_err(error)?;
+            bounds.push(Clause::Predicate(Predicate {
                 ty: projection,
-                bound: Bound::ProjectionEqual(contract.output),
-            }),
-        ];
+                bound: Bound::ProjectionEqual(output),
+            }));
+        }
         if let Some(marker) = contract.marker {
             let marker = self
                 .types

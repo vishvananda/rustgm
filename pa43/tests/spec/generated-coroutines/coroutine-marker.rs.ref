@@ -39,25 +39,26 @@ name 11 "include_str"
 name 12 "include_bytes"
 name 13 "include"
 name 14 "main"
-name 15 "bool"
-name 16 "char"
-name 17 "str"
-name 18 "i8"
-name 19 "i16"
-name 20 "i32"
-name 21 "i64"
-name 22 "i128"
-name 23 "isize"
-name 24 "u8"
-name 25 "u16"
-name 26 "u32"
-name 27 "u64"
-name 28 "u128"
-name 29 "usize"
-name 30 "f32"
-name 31 "f64"
-name 32 "f16"
-name 33 "f128"
+name 15 "_"
+name 16 "bool"
+name 17 "char"
+name 18 "str"
+name 19 "i8"
+name 20 "i16"
+name 21 "i32"
+name 22 "i64"
+name 23 "i128"
+name 24 "isize"
+name 25 "u8"
+name 26 "u16"
+name 27 "u32"
+name 28 "u64"
+name 29 "u128"
+name 30 "usize"
+name 31 "f32"
+name 32 "f64"
+name 33 "f16"
+name 34 "f128"
 module 0 name=0 file=0 scope=0 parent=root
 scope 0 module=0 barrier=true parent=root
 scope 1 module=0 barrier=true parent=0
@@ -78,7 +79,7 @@ def 10 macro builtin-macro name=11 scope=0 access=public
 def 11 macro builtin-macro name=12 scope=0 access=public
 def 12 macro builtin-macro name=13 scope=0 access=public
 def 13 value function name=14 scope=0 access=module:0 source=0:9
-def 14 type primitive name=15 scope=0 access=public
+def 14 value generator-block name=15 scope=3 access=module:0 source=0:5
 def 15 type primitive name=16 scope=0 access=public
 def 16 type primitive name=17 scope=0 access=public
 def 17 type primitive name=18 scope=0 access=public
@@ -97,7 +98,8 @@ def 29 type primitive name=30 scope=0 access=public
 def 30 type primitive name=31 scope=0 access=public
 def 31 type primitive name=32 scope=0 access=public
 def 32 type primitive name=33 scope=0 access=public
-def 33 value local name=1 scope=2 access=module:0 source=0:0
+def 33 type primitive name=34 scope=0 access=public
+def 34 value local name=1 scope=2 access=module:0 source=0:0
 binding scope=0 value name=14 def=13 Direct ambiguous=false access=module:0
-eof files=1 modules=1 definitions=34 references=0
-end-expanded-crate files 1 modules 1 macros 0 invocations 0 captures 0 definitions 34 references 0
+eof files=1 modules=1 definitions=35 references=0
+end-expanded-crate files 1 modules 1 macros 0 invocations 0 captures 0 definitions 35 references 0

@@ -4,7 +4,7 @@ use super::{
     TypeId, ValueId, scopes,
 };
 use crate::{
-    sema::nested_outputs::GeneratorBlock,
+    sema::nested_outputs::{GeneratorBlock, GeneratorProtocol},
     types::{GenericArgs, Kind},
 };
 
@@ -46,16 +46,25 @@ pub(super) fn original(
     drops: Option<&mut crate::types::destruction::NeedsDrop>,
 ) -> Result<Body, Error> {
     require_current(facts, source, block).map_err(|e| report.body_error(source, e))?;
-    let scope_plan =
-        scopes::generator_with_scratch(report, facts, source, std::mem::take(&mut scratch.scopes))?;
+    let scope_plan = scopes::generator_with_scratch(
+        report,
+        facts,
+        source,
+        block,
+        std::mem::take(&mut scratch.scopes),
+    )?;
     let owner = Owner::GeneratorBody {
         definition: block.owner,
         generator: block.result,
         signature: block.signature,
     };
-    let body = Body::new(owner, source, TypeId::UNIT);
+    let body = Body::new(owner, source, block.returned());
+    let parameters = match block.protocol {
+        GeneratorProtocol::Iterator(_) => None,
+        GeneratorProtocol::Coroutine { parameters, .. } => Some(parameters),
+    };
     let mut body = Builder::new(report, facts, scratch, body, scope_plan, drops)?
-        .run(None)
+        .run_root(block.authored_body(source.node), parameters)
         .map_err(|e| report.diagnostic(e))?;
     crate::body::constants::eligibility(report, facts, &body)?;
     crate::body::instantiate::close_inline_operands(facts, &mut body)
@@ -80,7 +89,7 @@ fn require_current(
     if declaration.owner != block.owner
         || declaration.application != block.result
         || declaration.source()? != source
-        || block.root.node.ty != Some(TypeId::UNIT)
+        || block.root.node.ty != Some(block.returned())
     {
         return Err("generator body changed its authored expression or storage owner");
     }
@@ -125,9 +134,13 @@ impl Builder<'_> {
         } else {
             self.unit(node)?
         };
-        if self.body.values[value.0 as usize].ty != block.item || self.ty(node)? != TypeId::UNIT {
+        let resume = match block.protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { resume, .. } => resume,
+        };
+        if self.body.values[value.0 as usize].ty != block.item || self.ty(node)? != resume {
             return Err(self.error(node, "yield changed its proved item or resume type"));
         }
-        self.evaluate(node, TypeId::UNIT, Rvalue::Yield { value })
+        self.evaluate(node, resume, Rvalue::Yield { value })
     }
 }

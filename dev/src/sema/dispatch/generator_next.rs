@@ -1,5 +1,7 @@
 //! A generator's required iteration method uses its authored result guarantee.
+mod resume_protocol;
 use super::{Declarations, Dispatcher, Failure, Preparation, selection};
+use crate::sema::nested_outputs::GeneratorProtocol;
 use crate::{
     resolve::model::DefId,
     types::{
@@ -35,10 +37,13 @@ pub(super) fn applies(
     method: DefId,
     predicate: Predicate,
 ) -> Result<bool, &'static str> {
-    let Some(block) = facts.generator_iteration(predicate.ty) else {
+    let Some(block) = facts.generated_resumable(predicate.ty) else {
         return Ok(false);
     };
-    if block.iteration.next != method {
+    let GeneratorProtocol::Iterator(iteration) = block.protocol else {
+        return resume_protocol::applies(facts, callable, method, predicate, block);
+    };
+    if iteration.next != method {
         return Ok(false);
     }
     let types = &facts.types;
@@ -46,7 +51,7 @@ pub(super) fn applies(
         return Err("generator iteration requires its ordinary source trait");
     };
     if types.trait_application(trait_).is_none_or(|actual| {
-        actual.item.0 != block.iteration.iterator.0 || actual.arguments != GenericArgs::EMPTY
+        actual.item.0 != iteration.iterator.0 || actual.arguments != GenericArgs::EMPTY
     }) {
         return Err("generator iteration changed its actual Iterator application");
     }
@@ -82,18 +87,18 @@ pub(super) fn applies(
     };
     let item_matches = item == block.item
         || matches!(types.kind(item), Some(Kind::Projection(application))
-            if application.item.0 == block.iteration.item.0
+            if application.item.0 == iteration.item.0
                 && application.subject == block.result
                 && application.trait_application == trait_
                 && application.arguments == GenericArgs::EMPTY);
-    if option != block.iteration.option || !item_matches {
+    if option != iteration.option || !item_matches {
         return Err("generator next changed its actual Option or Iterator::Item");
     }
     Ok(true)
 }
 
 impl Dispatcher {
-    pub(super) fn select_generator_next(
+    pub(super) fn select_generated_resumption(
         &mut self,
         facts: &mut Declarations,
         callable: TypeId,

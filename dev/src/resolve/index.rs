@@ -156,6 +156,7 @@ pub(crate) struct State {
     paths: Vec<super::paths::Buffer>,
     patterns: Vec<super::patterns::PatternFrame>,
     builtin_names: Vec<u8>,
+    coroutine_candidates: Option<Box<crate::support::hash::HashSet<(ModuleId, NodeId)>>>,
 }
 impl State {
     pub fn bind<'a>(&'a mut self, package: &'a mut Package) -> Resolver<'a> {
@@ -169,6 +170,7 @@ impl State {
             paths: &mut self.paths,
             patterns: &mut self.patterns,
             builtin_names: &mut self.builtin_names,
+            coroutine_candidates: &mut self.coroutine_candidates,
         }
     }
 }
@@ -185,6 +187,7 @@ pub(crate) struct Resolver<'a> {
     pub patterns: &'a mut Vec<super::patterns::PatternFrame>,
     /// Per-name cache: 0 unknown, 1 ordinary, 2 may select language metadata.
     pub builtin_names: &'a mut Vec<u8>,
+    coroutine_candidates: &'a mut Option<Box<crate::support::hash::HashSet<(ModuleId, NodeId)>>>,
 }
 impl Resolver<'_> {
     /// Declare scopes and forward-visible items of unexpanded modules. The
@@ -294,6 +297,17 @@ impl Resolver<'_> {
                 Some(DefKind::GeneratorBlock),
                 self.facts.generator_block(c.module, node),
             ),
+            Kind::Closure { .. }
+                if self
+                    .coroutine_candidates
+                    .as_deref()
+                    .is_some_and(|candidates| candidates.contains(&(c.module, node))) =>
+            {
+                (
+                    Some(DefKind::GeneratorBlock),
+                    self.facts.generator_block(c.module, node),
+                )
+            }
             _ => (None, None),
         };
         if let Some(owner) = previous {
@@ -493,6 +507,9 @@ impl Resolver<'_> {
             if !self.active(c, node) {
                 return Ok(());
             }
+        }
+        if let Some(owner) = owner {
+            self.note_coroutine_candidate((c.file, c.module), owner, node);
         }
         if let Kind::Item(index) = self.kind(c, node) {
             let item = self.package.unit(c.file).configured.ast.items[index as usize];

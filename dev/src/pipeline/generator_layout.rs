@@ -41,7 +41,7 @@ pub(crate) fn prepare(
             || body.source != source.into()
             || body.instance.is_some()
             || body.const_context
-            || body.result != TypeId::UNIT
+            || body.result != block.returned()
             || input.key != body.key()
             || proof.key != input.key
             || proof.source != body.source

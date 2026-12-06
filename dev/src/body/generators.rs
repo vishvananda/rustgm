@@ -1,6 +1,7 @@
-//! A generated next entry resumes the actual checked generator at its saved yield.
+//! Generated resumption entries run the checked body at its saved yield.
+mod interface;
 use super::{
-    coroutines::{YieldPoint, entry_contract},
+    coroutines::{YieldPoint, entry_contract, trap},
     ir::{
         Action, BinaryOperands, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place,
         Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Selection, Statement,
@@ -11,14 +12,14 @@ use super::{
 use crate::{
     lex::token::Punctuation,
     sema::{
+        compiler_items::FutureGuards,
         dispatch::GeneratorMethod,
         model::{Declarations, Scalar},
+        nested_outputs::GeneratorProtocol,
     },
-    types::{
-        Kind, Primitive, RegionId, Store, TypeId, arguments::Argument, instance::Instance,
-        substitute::Bound,
-    },
+    types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
+use interface::{Interface, Receiver};
 
 const DORMANT: u32 = 0;
 const EXHAUSTED: u32 = 1;
@@ -45,9 +46,9 @@ impl Permit {
             || signature != self.signature
             || !matches!(body.owner, Owner::Function { definition, signature: public, .. }
                 if definition.0 == item.0 && public == signature)
-            || !matches!(body.locals.first().and_then(|local| types.kind(local.ty)),
-                Some(Kind::Reference { referent, mutable: true, .. })
-                    if referent == self.selected.generator())
+            || !body.locals.first().is_some_and(|local| {
+                interface::receiver_matches(types, signature, local.ty, self.selected.generator())
+            })
         {
             return Err("generator entry changed its actual selected owner or receiver");
         }
@@ -61,104 +62,30 @@ pub(crate) struct Constructed {
     pub(crate) permit: Permit,
 }
 
-struct Interface {
-    owner: Owner,
-    signature: TypeId,
-    receiver: TypeId,
-    region: RegionId,
-    execution: TypeId,
-    result: TypeId,
-    some: VariantId,
-    none: VariantId,
-}
-
-impl Interface {
-    fn new(facts: &mut Declarations, selected: GeneratorMethod) -> Result<Self, &'static str> {
-        let Some(Kind::FunctionItem {
-            item, signature, ..
-        }) = facts.types.kind(selected.instance().ty())
-        else {
-            return Err("generator next lost its actual source method");
-        };
-        let block = facts
-            .generator_iteration(selected.generator())
-            .ok_or("generator next lost its checked result family")?;
-        if item.0 != block.iteration.next.0 {
-            return Err("generator next changed its required declaration");
-        }
-        let role = block.iteration;
-        let item_type = block.item;
-        let definition = block.iteration.next;
-        let Some(Kind::Function {
-            parameters,
-            convention,
-            unsafe_,
-            bound_regions: 1,
-            ..
-        }) = facts.types.kind(signature)
-        else {
-            return Err("generator next lost its actual lifetime binder");
-        };
-        let Some(&[receiver]) = facts.types.list(parameters) else {
-            return Err("generator next lost its actual receiver");
-        };
-        let receiver = Bound::universals(0).apply(&mut facts.types, receiver)?;
-        let Some(Kind::Reference {
-            region,
-            mutable: true,
-            referent,
-        }) = facts.types.kind(receiver)
-        else {
-            return Err("generator next lost its mutable receiver");
-        };
-        if referent != selected.generator() {
-            return Err("generator next receiver is a different generator");
-        }
-        let args = facts.types.intern_arguments(&[Argument::Type(item_type)])?;
-        let result = facts.types.intern(Kind::Adt(role.option, args))?;
-        let parameters = facts.types.intern_list(&[receiver])?;
-        let execution = facts.types.intern(Kind::Function {
-            bound_regions: 1,
-            parameters,
-            result,
-            unsafe_,
-            convention,
-        })?;
-        let owner = Owner::Function {
-            definition,
-            signature,
-            execution: Some(execution),
-        };
-        Ok(Self {
-            owner,
-            signature,
-            receiver,
-            region,
-            execution,
-            result,
-            some: role.some,
-            none: role.none,
-        })
-    }
-}
-
 pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
     original: &Body,
     points: &[YieldPoint],
+    guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     let block = facts
-        .generator_iteration(selected.generator())
+        .generated_resumable(selected.generator())
         .ok_or("generator next lost its checked body identity")?;
     if !matches!(original.owner, Owner::GeneratorBody { definition, generator, signature }
         if definition == block.owner && generator == block.result && signature == block.signature)
         || original.instance.is_some()
-        || original.result != TypeId::UNIT
+        || original.result != block.returned()
     {
         return Err("generator next requires its actual checked authored body");
     }
     let capture_count = block.inputs.len();
+    let initial = match block.protocol {
+        GeneratorProtocol::Coroutine { parameters, .. } if parameters.start != parameters.end => {
+            Some(LocalId(number(capture_count)?))
+        }
+        _ => None,
+    };
     let interface = Interface::new(facts, selected)?;
     let authored = original
         .source
@@ -170,32 +97,43 @@ pub(crate) fn build(
         authored.node,
     )));
     let source = body.root_site();
-    body.locals.push(Local {
-        scope: super::scopes::Id(0),
-        storage_parent: None,
-        ty: interface.receiver,
-        kind: LocalKind::Parameter(0),
-        definition: None,
-        mutable: false,
-        source,
-    });
+    for (index, ty) in std::iter::once(interface.receiver.ty)
+        .chain(interface.resume)
+        .enumerate()
+    {
+        let index = number(index)?;
+        body.locals.push(Local {
+            scope: super::scopes::Id(0),
+            storage_parent: index.checked_sub(1).map(LocalId),
+            ty,
+            kind: LocalKind::Parameter(index),
+            definition: None,
+            mutable: false,
+            source,
+        });
+        facts.aggregates.prepare(&mut facts.types, ty)?;
+    }
+    facts.aggregates.prepare(&mut facts.types, body.result)?;
     let places = Places::new(
         &facts.types,
         &mut body,
         original,
         points,
         selected,
-        interface.region,
-        capture_count,
+        interface.receiver,
+        (capture_count, initial),
     )?;
     let mut next = Entry {
         body,
         places,
-        some: interface.some,
-        none: interface.none,
+        yielded: interface.yielded,
+        complete: interface.complete,
+        returned: interface.returned,
+        resume: interface.resume,
+        initial,
     };
     next.copy_original(original)?;
-    next.emit(original, points)?;
+    next.emit(facts, original, points, guards)?;
     let body = next.body;
     let contract = entry_contract(&body, interface.execution, 1);
     let permit = Permit {
@@ -223,8 +161,8 @@ impl Places {
         original: &Body,
         points: &[YieldPoint],
         selected: GeneratorMethod,
-        region: RegionId,
-        capture_count: usize,
+        receiver: Receiver,
+        (capture_count, initial): (usize, Option<LocalId>),
     ) -> Result<Self, &'static str> {
         let shape = types.storage_head(selected.generator())?;
         let Some(Kind::Tuple(fields)) = types.kind(shape) else {
@@ -233,12 +171,21 @@ impl Places {
         let Some((&state_type, fields)) = types.list(fields).and_then(<[_]>::split_first) else {
             return Err("generator next lost its checked state field");
         };
+        let mut pointer = Place::Local(LocalId(0));
+        if let Some(field) = receiver.field {
+            pointer = project(
+                body,
+                pointer,
+                receiver.pointer,
+                ProjectionKind::Field(Selection::Nominal(field)),
+            )?;
+        }
         let frame = project(
             body,
-            Place::Local(LocalId(0)),
+            pointer,
             selected.generator(),
             ProjectionKind::Dereference {
-                region,
+                region: receiver.region,
                 mutable: true,
             },
         )?;
@@ -262,7 +209,10 @@ impl Places {
             if saved[id.0 as usize].is_some() {
                 continue;
             }
-            if local.kind != LocalKind::Binding {
+            if local.ty == TypeId::UNIT {
+                continue;
+            }
+            if local.kind != LocalKind::Binding && initial != Some(id) {
                 return Err("generator next requires checked local storage");
             }
             saved[id.0 as usize] = Some(frame_slot(body, frame, local.ty, slots.next())?);
@@ -275,7 +225,13 @@ impl Places {
             .iter()
             .copied()
             .zip(saved)
-            .map(|(local, field)| field.map_or_else(|| stack_binding(types, body, local), Ok))
+            .enumerate()
+            .map(|(index, (mut local, field))| {
+                if initial.is_some_and(|id| id.0 as usize == index) {
+                    local.kind = LocalKind::Binding;
+                }
+                field.map_or_else(|| stack_binding(types, body, local), Ok)
+            })
             .collect::<Result<_, _>>()?;
         Ok(Self {
             state,
@@ -339,9 +295,10 @@ fn frame_slot(
 // resume graph still proves initialization on each incoming state before a read.
 fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
     if local.kind != LocalKind::Binding
-        || !matches!(types.kind(local.ty), Some(Kind::Primitive(primitive))
+        || (local.ty != TypeId::UNIT
+            && !matches!(types.kind(local.ty), Some(Kind::Primitive(primitive))
             if primitive.integer().is_some()
-                || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
+                || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64)))
     {
         return Err("generator next requires cleanup-free scalar stack bindings");
     }
@@ -398,8 +355,11 @@ impl Segments {
 struct Entry {
     body: Body,
     places: Places,
-    some: VariantId,
-    none: VariantId,
+    yielded: VariantId,
+    complete: VariantId,
+    returned: TypeId,
+    resume: Option<TypeId>,
+    initial: Option<LocalId>,
 }
 
 impl Entry {
@@ -416,6 +376,9 @@ impl Entry {
         for value in &original.values {
             let kind = match value.kind {
                 Rvalue::Read(place) => Rvalue::Read(self.places.local(place)?),
+                Rvalue::Yield { .. } if Some(value.ty) == self.resume => {
+                    Rvalue::Read(Place::Local(LocalId(1)))
+                }
                 Rvalue::Yield { .. } if value.ty == TypeId::UNIT => Rvalue::Unit,
                 Rvalue::Unit
                 | Rvalue::Scalar(_)
@@ -433,9 +396,15 @@ impl Entry {
         Ok(())
     }
 
-    fn emit(&mut self, original: &Body, points: &[YieldPoint]) -> Result<(), &'static str> {
+    fn emit(
+        &mut self,
+        facts: &Declarations,
+        original: &Body,
+        points: &[YieldPoint],
+        guards: FutureGuards,
+    ) -> Result<(), &'static str> {
         let segments = Segments::new(original.blocks.len(), points)?;
-        self.dispatch(&segments)?;
+        self.dispatch(facts, &segments, guards)?;
         let mut yields = points.iter().enumerate().peekable();
         for (index, block) in original.blocks.iter().enumerate() {
             let ordinal = BlockId(number(index)?);
@@ -448,7 +417,7 @@ impl Entry {
                 }
                 self.copy_statements(original, first..site.statement)?;
                 self.suspend(original, site, number(point)? + FIRST_YIELD)?;
-                let returned = self.returned(Some(site.item))?;
+                let returned = self.aggregate(self.yielded, Some(site.item))?;
                 super::build::finish_factory_block(&mut self.body, start, returned)?;
                 first = site.statement + 1;
                 resumed = Some(site.result);
@@ -469,6 +438,15 @@ impl Entry {
         if original == 0 || resumed.is_some() {
             self.set_state(RUNNING)?;
         }
+        if original == 0
+            && resumed.is_none()
+            && let (Some(initial), Some(ty)) = (self.initial, self.resume)
+        {
+            let place = self.places.local(Place::Local(initial))?;
+            let value = self.value(ty, Rvalue::Read(Place::Local(LocalId(1))))?;
+            self.statement(Action::Evaluate(value));
+            self.statement(Action::Store { place, value });
+        }
         self.resume_value(resumed);
         Ok(start)
     }
@@ -482,18 +460,17 @@ impl Entry {
     ) -> Result<(), &'static str> {
         let terminator = match terminator {
             Terminator::Return(result) => {
-                if !matches!(
-                    original.values.get(result.0 as usize),
-                    Some(Value {
-                        ty: TypeId::UNIT,
-                        ..
-                    })
-                ) {
-                    return Err("generator next completion changed its unit result");
+                if original
+                    .values
+                    .get(result.0 as usize)
+                    .is_none_or(|value| value.ty != self.returned)
+                {
+                    return Err("resumption completion changed its checked return type");
                 }
                 self.set_state(EXHAUSTED)?;
-                let none = self.returned(None)?;
-                return super::build::finish_factory_block(&mut self.body, start, none);
+                let payload = self.resume.map(|_| result);
+                let completed = self.aggregate(self.complete, payload)?;
+                return super::build::finish_factory_block(&mut self.body, start, completed);
             }
             Terminator::Jump(target) => Terminator::Jump(segments.block(target)?),
             Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
@@ -519,7 +496,12 @@ impl Entry {
         }
     }
 
-    fn dispatch(&mut self, segments: &Segments) -> Result<(), &'static str> {
+    fn dispatch(
+        &mut self,
+        facts: &Declarations,
+        segments: &Segments,
+        guards: FutureGuards,
+    ) -> Result<(), &'static str> {
         let cases = number(segments.resume.len())?
             .checked_add(2)
             .ok_or("generator state count overflow")?;
@@ -561,9 +543,13 @@ impl Entry {
                 },
             )?;
         }
+        if self.resume.is_some() {
+            trap(facts, &mut self.body, guards.poisoned)?;
+            return trap(facts, &mut self.body, guards.completed);
+        }
         let start = self.start()?;
         self.block(start, Terminator::Panic)?;
-        let none = self.returned(None)?;
+        let none = self.aggregate(self.complete, None)?;
         super::build::finish_factory_block(&mut self.body, start, none)
     }
 
@@ -612,15 +598,24 @@ impl Entry {
         self.set_state(state)
     }
 
-    fn returned(&mut self, item: Option<ValueId>) -> Result<ValueId, &'static str> {
+    fn aggregate(
+        &mut self,
+        variant: VariantId,
+        item: Option<ValueId>,
+    ) -> Result<ValueId, &'static str> {
         let start = number(self.body.arguments.len())?;
         self.body.arguments.extend(item);
         let fields = ValueList {
             start,
             end: number(self.body.arguments.len())?,
         };
-        let variant = Some(if item.is_some() { self.some } else { self.none });
-        let value = self.value(self.body.result, Rvalue::Aggregate { variant, fields })?;
+        let value = self.value(
+            self.body.result,
+            Rvalue::Aggregate {
+                variant: Some(variant),
+                fields,
+            },
+        )?;
         self.statement(Action::Evaluate(value));
         Ok(value)
     }

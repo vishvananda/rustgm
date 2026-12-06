@@ -336,6 +336,17 @@ impl Paths {
         self.work.extend(&self.state.facts);
         Ok(scope)
     }
+    pub(super) fn note_coroutine_candidate(
+        &mut self,
+        package: &mut Package,
+        site: (super::FileId, ModuleId),
+        owner: NodeId,
+        target: NodeId,
+    ) {
+        self.state
+            .bind(package)
+            .note_coroutine_candidate(site, owner, target);
+    }
     /// Generic parameters are declared by resolution, after expansion.
     pub fn generic(&mut self, context: Context, node: NodeId, index: u32) {
         self.pending.push(Pending::Generic(context, node, index));

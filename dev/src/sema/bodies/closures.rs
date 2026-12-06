@@ -82,6 +82,9 @@ impl Checker<'_> {
         expected: Option<TermId>,
         constant: Option<NodeId>,
     ) -> Result<(), Error> {
+        if self.facts.marked_coroutine(self.key(node)) && constant.is_none() {
+            return self.enter_coroutine(node, expected);
+        }
         self.require_source_closure_bindings(node)?;
         let (parameters, result, body) = self.ordinary_closure_input(node)?;
         let (nodes, terms) = self.closure_signature_inputs(node, parameters)?;

@@ -1009,7 +1009,7 @@ impl<'a> Builder<'a> {
         if matches!(self.body.owner, Owner::AsyncBody { .. })
             && let Some(block) = self.facts.async_block(self.source)
         {
-            return self.block_capture_parameters(&block.inputs);
+            self.block_capture_parameters(&block.inputs)?;
         }
         let mut index = u32::from(matches!(
             self.body.owner,
@@ -1083,7 +1083,7 @@ impl<'a> Builder<'a> {
         if matches!(self.body.owner, Owner::GeneratorBody { .. })
             && let Some(block) = self.facts.generator_block(self.source)
         {
-            return self.block_capture_parameters(&block.inputs);
+            self.block_capture_parameters(&block.inputs)?;
         }
         let Some(parameters) = parameters else {
             return Ok(());
@@ -1980,6 +1980,17 @@ impl<'a> Builder<'a> {
     fn finish(&mut self, node: NodeId) -> Result<(), Error> {
         let ty = self.ty(node)?;
         let value = match self.kind(node) {
+            Kind::Closure { .. }
+                if self
+                    .facts
+                    .generator_block(NodeKey {
+                        node,
+                        ..self.source
+                    })
+                    .is_some() =>
+            {
+                return self.construct_generator(node);
+            }
             Kind::Closure { .. } => self.closure_value(node, ty)?,
             Kind::Tuple(elements) if elements.start != elements.end => {
                 self.aggregate_elements(node, elements)?

@@ -33,14 +33,47 @@ impl FutureGuards {
         facts: &mut Declarations,
         site: ProofSite,
     ) -> Result<Self, String> {
+        Self::prepare_for(
+            report,
+            facts,
+            site,
+            (
+                LangItem::PanicAsyncFnResumed,
+                LangItem::PanicAsyncFnResumedPanic,
+            ),
+        )
+    }
+
+    pub(crate) fn prepare_coroutine(
+        report: &Report,
+        facts: &mut Declarations,
+        site: ProofSite,
+    ) -> Result<Self, String> {
+        Self::prepare_for(
+            report,
+            facts,
+            site,
+            (
+                LangItem::PanicCoroutineResumed,
+                LangItem::PanicCoroutineResumedPanic,
+            ),
+        )
+    }
+
+    fn prepare_for(
+        report: &Report,
+        facts: &mut Declarations,
+        site: ProofSite,
+        (completed, poisoned): (LangItem, LangItem),
+    ) -> Result<Self, String> {
         let mut hook = |role| {
             future_route(report, facts, role)?
                 .map(|route| future_guard(report, facts, site, route))
                 .transpose()
         };
         Ok(Self {
-            completed: hook(LangItem::PanicAsyncFnResumed)?,
-            poisoned: hook(LangItem::PanicAsyncFnResumedPanic)?,
+            completed: hook(completed)?,
+            poisoned: hook(poisoned)?,
         })
     }
 

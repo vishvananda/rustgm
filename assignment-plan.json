@@ -841,6 +841,7 @@
         "pa43/tests/hosted-async.json",
         "pa43/tests/hosted-async-arguments.json",
         "pa43/tests/hosted-generator-captures.json",
+        "pa43/tests/hosted-generated-coroutine.json",
         "pa43/tests/spec/generator-resume/native.rs"
       ],
       "exit": "Execute actual future/state-machine source and native controls."

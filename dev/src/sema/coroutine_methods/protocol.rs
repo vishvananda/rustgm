@@ -71,10 +71,9 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
     }
     let source_signature = header.signature;
     let public = public_signature(facts, method.definition, source_signature)?;
-    let (pin, pin_arguments) = nominal(facts, LangItem::Pin, aggregate::Kind::Struct)?;
+    let (pin, pin_field) = checked_pin(facts)?;
     let (poll, poll_arguments) = nominal(facts, LangItem::Poll, aggregate::Kind::Enum)?;
     let (context, context_arguments) = nominal(facts, LangItem::Context, aggregate::Kind::Struct)?;
-    let pin_parameter = type_parameter(facts, pin, pin_arguments)?;
     let poll_parameter = type_parameter(facts, poll, poll_arguments)?;
     let mut context_parameters = facts
         .types
@@ -85,7 +84,6 @@ pub(super) fn require(facts: &mut Declarations) -> Result<Declared, &'static str
     {
         return Err("demanded poll Context requires its actual one-lifetime nominal schema");
     }
-    let pin_field = pin_field(facts, pin, pin_parameter)?;
     let (ready, pending) = variants(facts, poll, poll_parameter)?;
     signature(facts, public, self_type, pin, poll, context, output)?;
     Ok(Declared {
@@ -155,6 +153,15 @@ fn type_parameter(
         return Err("poll nominal requires its actual single type formal");
     }
     Ok(ty)
+}
+
+pub(in crate::sema) fn checked_pin(
+    facts: &Declarations,
+) -> Result<(ItemId, crate::sema::members::FieldId), &'static str> {
+    let (owner, arguments) = nominal(facts, LangItem::Pin, aggregate::Kind::Struct)?;
+    let parameter = type_parameter(facts, owner, arguments)?;
+    let field = pin_field(facts, owner, parameter)?;
+    Ok((owner, field))
 }
 
 fn pin_field(

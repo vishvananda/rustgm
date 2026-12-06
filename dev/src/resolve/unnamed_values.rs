@@ -30,6 +30,40 @@ impl Resolution {
 }
 
 impl Resolver<'_> {
+    /// Reserve a lexical owner for candidate syntax. Semantic attribute checking
+    /// independently grants coroutine authority after name resolution.
+    pub(in crate::resolve) fn note_coroutine_candidate(
+        &mut self,
+        (file, module): (FileId, super::ModuleId),
+        owner: NodeId,
+        mut target: NodeId,
+    ) {
+        let unit = self.package.unit(file);
+        while let Kind::Attributed { value, .. } = unit.configured.ast.node(target).kind {
+            target = value;
+        }
+        if let Kind::Statement { value, .. } = unit.configured.ast.node(target).kind {
+            target = value;
+        }
+        if !matches!(unit.configured.ast.node(target).kind, Kind::Closure { .. }) {
+            return;
+        }
+        let Some(index) = unit.owner_indices[owner.get() as usize] else {
+            return;
+        };
+        let configured = &unit.configured.owners[index.get() as usize - 1];
+        if configured.attributes.clone().any(|effect| {
+            let row = &unit.configured.effects[effect];
+            let forest = &unit.configured.ast.attributes[row.capture as usize].forest;
+            row.attribute.effect == crate::expand::configured::Effect::Keep
+                && row.attribute.attribute.name(forest, unit.source.text()) == Some("coroutine")
+        }) {
+            self.coroutine_candidates
+                .get_or_insert_with(Box::default)
+                .insert((module, target));
+        }
+    }
+
     pub(super) fn reserve_resumable_block(
         &mut self,
         context: super::Context,

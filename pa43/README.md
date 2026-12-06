@@ -49,8 +49,12 @@ The [hosted async fixture](tests/hosted-async.json) checks captured values
 across two suspensions over original std.
 
 The draft coroutine cases check the `#[coroutine]` marker's placement, input,
-duplicate rule, and feature requests. They also retain the source shapes of
-coroutine closures and `gen` blocks for the generated-body work.
+duplicate rule, and feature requests. The
+[hosted generated coroutine](tests/hosted-generated-coroutine.json) resumes a
+static coroutine through the actual `Coroutine` and `Pin` declarations.
+It checks the initial parameter, new inputs at successive yields, the saved
+initial parameter across suspension, and a return type distinct from the
+yield type. It also observes dormant construction and the number of effects.
 The generator type checks require a common item type for every `yield` and
 check that resuming a `gen` block supplies `()` to the yield expression.
 For capture-free blocks with a determined item type, the compiler binds that

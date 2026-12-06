@@ -23,10 +23,10 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub(in crate::sema) struct GeneratedResult {
+pub(in crate::sema) struct GeneratedResult<'a> {
     pub trait_: DefId,
-    pub member: DefId,
-    pub output: TypeId,
+    pub arguments: crate::types::GenericArgs,
+    pub associated: &'a [(DefId, TypeId)],
     pub marker: Option<DefId>,
 }
 

@@ -7,13 +7,16 @@ use super::{
 use crate::{
     resolve::{bindings::FeatureName, model::DefId},
     sema::{
-        compiler_items::for_roles,
+        compiler_items::{for_roles, resumable},
         header_attributes,
-        nested_outputs::{BlockInput, GeneratorBlock},
+        nested_outputs::{BlockInput, GeneratorBlock, GeneratorProtocol},
         opaque::GeneratedResult,
     },
-    syntax::token_tree::Span,
-    types::{GenericArgs, Kind, callable::Convention, infer::Solved},
+    syntax::{
+        ast::{Kind as Syntax, List},
+        token_tree::Span,
+    },
+    types::{GenericArgs, Kind, arguments::Argument, callable::Convention, infer::Solved},
 };
 
 pub(super) struct Metadata {
@@ -22,6 +25,14 @@ pub(super) struct Metadata {
     yielded: Option<TermId>,
     item: Option<TypeId>,
     captures: Box<[BlockInput]>,
+    coroutine: Option<Coroutine>,
+}
+
+struct Coroutine {
+    source_body: NodeId,
+    parameters: List,
+    resume: TermId,
+    types: Option<(TypeId, TypeId)>,
 }
 
 impl Checker<'_> {
@@ -59,11 +70,138 @@ impl Checker<'_> {
                     yielded: None,
                     item: None,
                     captures,
+                    coroutine: None,
                 })),
             },
         )?;
         self.facts.body_regions.activate(source);
         self.start_body(node)
+    }
+
+    pub(super) fn enter_coroutine(
+        &mut self,
+        node: NodeId,
+        expected: Option<TermId>,
+    ) -> Result<(), Error> {
+        let Syntax::Closure {
+            parameters,
+            result,
+            body,
+            asynchronous: false,
+            ..
+        } = self.kind(node)
+        else {
+            return Err(self.error(node, "coroutine requires its authored closure"));
+        };
+        let source = self.key(node);
+        let owner = self
+            .report
+            .resolution
+            .generator_block(self.state.module, node)
+            .ok_or_else(|| self.error(node, "coroutine closure has no authored body identity"))?;
+        let scope = self.report.resolution.definitions[owner.0 as usize].scope;
+        let report = self.report;
+        let bindings = self
+            .facts
+            .closures
+            .lexical_bindings(&report.resolution, scope)
+            .map_err(|e| crate::sema::model::Declarations::error(report, source, e))?;
+        if !bindings.is_empty() {
+            return Err(self.error(
+                node,
+                "coroutine closure captures require their checked storage",
+            ));
+        }
+        if self.state.body_binders != 0
+            || self
+                .state
+                .environment_owner
+                .is_some_and(|owner| self.facts.generics.has_parameters(owner))
+        {
+            return Err(self.error(node, "coroutine closure requires its enclosing binder"));
+        }
+        header_attributes::reserve_source_contracts(self.facts, 1, size_of::<Metadata>())?;
+        let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
+        child.in_function = true;
+        let resume = child
+            .infer
+            .variable(Domain::Any)
+            .map_err(|e| self.error(node, e))?;
+        child.result_term = Some(
+            child
+                .infer
+                .variable(Domain::Any)
+                .map_err(|e| self.error(node, e))?,
+        );
+        self.state.work.push(Work::Exit(node, expected));
+        self.park_nested(
+            child,
+            Entry {
+                source: node,
+                inputs,
+                state: None,
+                payload: Payload::Generator(Box::new(Metadata {
+                    owner,
+                    lifetimes,
+                    yielded: None,
+                    item: None,
+                    captures: Box::default(),
+                    coroutine: Some(Coroutine {
+                        source_body: body,
+                        parameters,
+                        resume,
+                        types: None,
+                    }),
+                })),
+            },
+        )?;
+        self.facts.body_regions.activate(source);
+        self.coroutine_parameters(node, parameters, resume, result)?;
+        self.start_body(body)
+    }
+
+    fn coroutine_parameters(
+        &mut self,
+        node: NodeId,
+        parameters: List,
+        resume: TermId,
+        result: Option<NodeId>,
+    ) -> Result<(), Error> {
+        let parameter = match self
+            .report
+            .package
+            .unit(self.state.file)
+            .configured
+            .ast
+            .list(parameters)
+        {
+            [] => None,
+            &[parameter] => Some(parameter),
+            _ => return Err(self.error(node, "coroutine accepts at most one resume parameter")),
+        };
+        if let Some(mut parameter) = parameter {
+            while let Syntax::Attributed { value, .. } = self.kind(parameter) {
+                parameter = value;
+            }
+            let Syntax::Parameter { pattern, ty, .. } = self.kind(parameter) else {
+                return Err(self.error(parameter, "missing coroutine parameter"));
+            };
+            if let Some(ty) = ty {
+                let annotation = self.annotation(ty)?;
+                self.equate(parameter, resume, annotation)?;
+            }
+            self.binding(pattern, resume, None)?;
+            self.save(parameter, resume);
+        } else {
+            let unit = self.known(node, TypeId::UNIT)?;
+            self.equate(node, resume, unit)?;
+        }
+        if let Some(result) = result {
+            let annotation = self.annotation(result)?;
+            let output = self.result_term(node)?;
+            self.equate(result, output, annotation)?;
+        }
+        Ok(())
     }
 
     fn require_generator_owner(&self, node: NodeId) -> Result<DefId, Error> {
@@ -148,17 +286,23 @@ impl Checker<'_> {
         node: NodeId,
         value: Option<NodeId>,
     ) -> Result<TermId, Error> {
-        let item = self
+        let metadata = self
             .current_generator()
-            .and_then(|metadata| metadata.yielded)
+            .ok_or_else(|| self.error(node, "yield lost its actual body"))?;
+        let item = metadata
+            .yielded
             .ok_or_else(|| self.error(node, "yield lost its actual item type"))?;
-        let resume = self.known(node, TypeId::UNIT)?;
+        let resume = metadata
+            .coroutine
+            .as_ref()
+            .map(|coroutine| coroutine.resume);
+        let unit = self.known(node, TypeId::UNIT)?;
         if let Some(value) = value {
             self.coerce(value, item)?;
         } else {
-            self.equate(node, resume, item)?;
+            self.equate(node, unit, item)?;
         }
-        Ok(resume)
+        Ok(resume.unwrap_or(unit))
     }
 
     pub(super) fn check_generator_output(&mut self, solved: &Solved) -> Result<(), Error> {
@@ -166,20 +310,105 @@ impl Checker<'_> {
         let metadata = self
             .current_generator()
             .ok_or_else(|| self.error(node, "generator block lost its actual inference owner"))?;
-        if let Some(term) = metadata.yielded {
-            let ty = *solved
+        let solve = |term: TermId| {
+            solved
                 .types
                 .get(term.0 as usize)
-                .ok_or_else(|| self.error(node, "generator block lost its solved item type"))?;
-            if self.facts.types.is_sized(ty) != Some(true) {
-                return Err(self.error(node, "generator block items require sized types"));
-            }
-            let Some(metadata) = self.current_generator_mut() else {
-                return Err(self.error(node, "generator block lost its item type owner"));
-            };
-            metadata.item = Some(ty);
+                .copied()
+                .ok_or_else(|| self.error(node, "generator lost a solved interface type"))
+        };
+        let item = metadata.yielded.map(solve).transpose()?;
+        let coroutine = metadata
+            .coroutine
+            .as_ref()
+            .map(|coroutine| {
+                let returned = self
+                    .state
+                    .result_term
+                    .ok_or_else(|| self.error(node, "coroutine lost its return term"))?;
+                Ok::<_, Error>((solve(coroutine.resume)?, solve(returned)?))
+            })
+            .transpose()?;
+        if item
+            .into_iter()
+            .chain(
+                coroutine
+                    .into_iter()
+                    .flat_map(|(resume, returned)| [resume, returned]),
+            )
+            .any(|ty| self.facts.types.is_sized(ty) != Some(true))
+        {
+            return Err(self.error(node, "generated body requires sized interface types"));
+        }
+        let Some(metadata) = self.current_generator_mut() else {
+            return Err(self.error(node, "generator block lost its item type owner"));
+        };
+        metadata.item = item;
+        if let Some(metadata) = metadata.coroutine.as_mut() {
+            metadata.types = coroutine;
         }
         Ok(())
+    }
+
+    fn publish_generator_result(
+        &mut self,
+        (source, owner): (crate::resolve::unit::NodeKey, DefId),
+        item: TypeId,
+        coroutine: Option<&Coroutine>,
+    ) -> Result<(TypeId, GeneratorProtocol), Error> {
+        if let Some(coroutine) = coroutine {
+            let (resume, returned) = coroutine.types.ok_or_else(|| {
+                self.error(
+                    source.node,
+                    "coroutine lost its solved input or return type",
+                )
+            })?;
+            let output = resumable::coroutine_output(self.report, self.facts, source)?;
+            let arguments = self
+                .facts
+                .types
+                .intern_arguments(&[Argument::Type(resume)])
+                .map_err(|e| self.error(source.node, e))?;
+            let result = self.facts.bind_generated_result(
+                self.report,
+                source,
+                owner,
+                GenericArgs::EMPTY,
+                GeneratedResult {
+                    trait_: output.trait_,
+                    arguments,
+                    associated: &[
+                        (output.yield_member, item),
+                        (output.return_member, returned),
+                    ],
+                    marker: None,
+                },
+            )?;
+            return Ok((
+                result,
+                GeneratorProtocol::Coroutine {
+                    output,
+                    resume,
+                    returned,
+                    body: coroutine.source_body,
+                    parameters: coroutine.parameters,
+                },
+            ));
+        }
+        let output = for_roles::generator_output(self.report, self.facts, source)?;
+        let result = self.facts.bind_generated_result(
+            self.report,
+            source,
+            owner,
+            GenericArgs::EMPTY,
+            GeneratedResult {
+                trait_: output.iterator,
+                arguments: GenericArgs::EMPTY,
+                associated: &[(output.item, item)],
+                marker: Some(output.fused),
+            },
+        )?;
+        Ok((result, GeneratorProtocol::Iterator(output)))
     }
 
     pub(super) fn publish_generator_block(
@@ -199,20 +428,16 @@ impl Checker<'_> {
             )
         })?;
         let key = self.key(source);
-        let protocol = for_roles::generator_output(self.report, self.facts, key)?;
-        let result = self.facts.bind_generated_result(
-            self.report,
-            key,
-            metadata.owner,
-            GenericArgs::EMPTY,
-            GeneratedResult {
-                trait_: protocol.iterator,
-                member: protocol.item,
-                output,
-                marker: Some(protocol.fused),
-            },
+        let (result, protocol) = self.publish_generator_result(
+            (key, metadata.owner),
+            output,
+            metadata.coroutine.as_ref(),
         )?;
-        let root = self.resumable_root(key)?;
+        let (body, returned) = match protocol {
+            GeneratorProtocol::Iterator(_) => (source, TypeId::UNIT),
+            GeneratorProtocol::Coroutine { body, returned, .. } => (body, returned),
+        };
+        let root = self.resumable_root(self.key(body))?;
         if self.facts.types.existing_arena_identity().is_none() {
             header_attributes::reserve_source_contracts(
                 self.facts,
@@ -221,22 +446,29 @@ impl Checker<'_> {
             )?;
             self.facts.types.arena_identity();
         }
-        let capture_types = metadata
+        let mut inputs = metadata
             .captures
             .iter()
             .map(|input| input.ty)
             .collect::<Vec<_>>();
+        if let GeneratorProtocol::Coroutine {
+            resume, parameters, ..
+        } = protocol
+            && parameters.start != parameters.end
+        {
+            inputs.push(resume);
+        }
         let parameters = self
             .facts
             .types
-            .intern_list(&capture_types)
+            .intern_list(&inputs)
             .map_err(|e| self.error(source, e))?;
         let signature = self
             .facts
             .types
             .intern(Kind::Function {
                 parameters,
-                result: TypeId::UNIT,
+                result: returned,
                 bound_regions: 0,
                 unsafe_: false,
                 convention: Convention::RUST,
@@ -253,7 +485,7 @@ impl Checker<'_> {
                     item: output,
                     signature,
                     root,
-                    iteration: protocol,
+                    protocol,
                     inputs: metadata.captures.clone(),
                 },
             )

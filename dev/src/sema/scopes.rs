@@ -223,15 +223,19 @@ pub(crate) fn generator_with_scratch(
     report: &Report,
     facts: &Declarations,
     source: NodeKey,
+    block: &super::nested_outputs::GeneratorBlock,
     scratch: Scratch,
 ) -> Result<Facts, Error> {
-    analyze(
-        report,
-        facts,
-        source,
-        Some(List { start: 0, end: 0 }),
-        scratch,
-    )
+    use super::nested_outputs::GeneratorProtocol;
+    let parameters = match block.protocol {
+        GeneratorProtocol::Iterator(_) => List { start: 0, end: 0 },
+        GeneratorProtocol::Coroutine { parameters, .. } => parameters,
+    };
+    let body = NodeKey {
+        node: block.authored_body(source.node),
+        ..source
+    };
+    analyze_at(report, facts, source, body, Some(parameters), scratch)
 }
 /// Compute a const/static initializer's endpoints, including static extension.
 ///

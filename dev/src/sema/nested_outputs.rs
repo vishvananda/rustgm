@@ -30,8 +30,48 @@ pub(crate) struct GeneratorBlock {
     pub item: TypeId,
     pub signature: TypeId,
     pub root: super::inline_constants::RootFacts,
-    pub iteration: super::compiler_items::for_roles::GeneratorOutput,
+    pub protocol: GeneratorProtocol,
     pub inputs: Box<[BlockInput]>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum GeneratorProtocol {
+    Iterator(super::compiler_items::for_roles::GeneratorOutput),
+    Coroutine {
+        output: super::compiler_items::resumable::CoroutineOutput,
+        resume: TypeId,
+        returned: TypeId,
+        body: crate::syntax::ast::NodeId,
+        parameters: crate::syntax::ast::List,
+    },
+}
+
+impl GeneratorBlock {
+    pub(crate) const fn iteration(
+        &self,
+    ) -> Option<super::compiler_items::for_roles::GeneratorOutput> {
+        match self.protocol {
+            GeneratorProtocol::Iterator(output) => Some(output),
+            GeneratorProtocol::Coroutine { .. } => None,
+        }
+    }
+
+    pub(crate) const fn authored_body(
+        &self,
+        source: crate::syntax::ast::NodeId,
+    ) -> crate::syntax::ast::NodeId {
+        match self.protocol {
+            GeneratorProtocol::Iterator(_) => source,
+            GeneratorProtocol::Coroutine { body, .. } => body,
+        }
+    }
+
+    pub(crate) const fn returned(&self) -> TypeId {
+        match self.protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { returned, .. } => returned,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -74,7 +114,7 @@ impl super::model::Declarations {
             .map(|(&source, block)| (source, block))
     }
 
-    pub(crate) fn generator_iteration(&self, ty: TypeId) -> Option<&GeneratorBlock> {
+    pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&GeneratorBlock> {
         use crate::types::{GenericArgs, Kind};
         self.nested_outputs.as_deref()?.generators.as_deref()?;
         let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
