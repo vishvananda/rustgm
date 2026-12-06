@@ -248,6 +248,9 @@ impl Source {
             super::instances::SourcePublication::ModuleBodyOperations => {
                 Stage::begin_module_body_operations(report, facts, identity)?
             }
+            super::instances::SourcePublication::ModuleGeneratedBodies => {
+                Stage::begin_generated_bodies(report, facts, identity)?
+            }
             super::instances::SourcePublication::ModuleBodies => {
                 Stage::begin_module_bodies(report, facts, identity)?
             }
@@ -327,10 +330,16 @@ impl Source {
             | super::instances::SourcePublication::ModuleBranches
             | super::instances::SourcePublication::ModuleBodies
             | super::instances::SourcePublication::ModuleBodyOperations
+            | super::instances::SourcePublication::ModuleGeneratedBodies
             | super::instances::SourcePublication::BootstrapModuleBodies => {
                 let bootstrap =
                     profile == super::instances::SourcePublication::BootstrapModuleBodies;
-                if bootstrap || profile == super::instances::SourcePublication::ModuleBodyOperations
+                if bootstrap
+                    || matches!(
+                        profile,
+                        super::instances::SourcePublication::ModuleBodyOperations
+                            | super::instances::SourcePublication::ModuleGeneratedBodies
+                    )
                 {
                     crate::sema::crates::authored_export::prepare_inherent_constants(
                         report, facts, identity, bootstrap,
@@ -420,7 +429,30 @@ impl Source {
         source.collect_constant_originals(facts, checked)?;
         source.collect_closure_originals(facts, checked)?;
         source.collect_anonymous_originals(facts, checked)?;
+        if source.stage.generated_bodies() {
+            source.collect_async_originals(facts, checked)?;
+        }
         Ok(source)
+    }
+
+    fn collect_async_originals(
+        &mut self,
+        facts: &mut Declarations,
+        checked: &Checked<'_>,
+    ) -> Result<(), &'static str> {
+        let (scanned, identities) = checked.async_body_identities();
+        self.stage.charge(scanned)?;
+        for identity in identities {
+            let (template, input, proof) = checked
+                .async_body(identity)
+                .ok_or("source async original lost its checked template")?;
+            crate::body::coroutines::original_template(facts, template, input)?;
+            if proof.key != input.key || proof.source != input.source || proof.instance.is_some() {
+                return Err("source async original changed its checked defining owner");
+            }
+            self.collect_body(facts, &template.body, input)?;
+        }
+        Ok(())
     }
 
     fn collect_closure_originals(
@@ -805,7 +837,7 @@ impl Source {
         body: &Body,
         input: &Contract,
     ) -> Result<(DefId, Context), &'static str> {
-        let target = Self::body_owner(facts, body, self.stage.declaration_policies())?;
+        let target = self.body_owner(facts, body)?;
         let (definition, signature, context, is_nested, allows_result_formation) = match target {
             BodyTarget::Declaration(definition, signature) => (
                 definition,
@@ -856,12 +888,12 @@ impl Source {
         Ok((definition, context))
     }
 
-    fn body_owner(
-        facts: &Declarations,
-        body: &Body,
-        declaration_policies: bool,
-    ) -> Result<BodyTarget, &'static str> {
+    fn body_owner(&self, facts: &Declarations, body: &Body) -> Result<BodyTarget, &'static str> {
         match body.owner {
+            Owner::AsyncBody { signature, .. } if self.stage.generated_bodies() => {
+                let definition = crate::body::coroutines::original(facts, body)?;
+                Ok(BodyTarget::Declaration(definition, Some(signature)))
+            }
             Owner::Function {
                 definition,
                 signature,
@@ -900,7 +932,7 @@ impl Source {
                 identity,
                 signature,
                 execution,
-            } if declaration_policies => {
+            } if self.stage.declaration_policies() => {
                 let closure = facts
                     .closures
                     .identity(identity)
@@ -920,7 +952,7 @@ impl Source {
                     identity,
                 ))
             }
-            Owner::AnonymousConstant if declaration_policies => {
+            Owner::AnonymousConstant if self.stage.declaration_policies() => {
                 let source = body
                     .source
                     .source()
@@ -1067,6 +1099,7 @@ impl Source {
             | SourcePublication::ModuleBranches
             | SourcePublication::ModuleBodies
             | SourcePublication::ModuleBodyOperations
+            | SourcePublication::ModuleGeneratedBodies
             | SourcePublication::BootstrapModuleBodies
             | SourcePublication::CompilerOperations => self.complete_module_policy_payload(
                 modules.ok_or_else(|| {
@@ -1102,6 +1135,7 @@ impl Source {
                     | super::instances::SourcePublication::ModuleBranches
                     | super::instances::SourcePublication::ModuleBodies
                     | super::instances::SourcePublication::ModuleBodyOperations
+                    | super::instances::SourcePublication::ModuleGeneratedBodies
                     | super::instances::SourcePublication::BootstrapModuleBodies
                     | super::instances::SourcePublication::CompilerOperations
             ) {
@@ -1112,6 +1146,7 @@ impl Source {
                         | super::instances::SourcePublication::ModuleBranches
                         | super::instances::SourcePublication::ModuleBodies
                         | super::instances::SourcePublication::ModuleBodyOperations
+                        | super::instances::SourcePublication::ModuleGeneratedBodies
                         | super::instances::SourcePublication::BootstrapModuleBodies
                         | super::instances::SourcePublication::CompilerOperations
                 ) {
@@ -1166,6 +1201,7 @@ impl Source {
                     | super::instances::SourcePublication::ModuleBranches
                     | super::instances::SourcePublication::ModuleBodies
                     | super::instances::SourcePublication::ModuleBodyOperations
+                    | super::instances::SourcePublication::ModuleGeneratedBodies
                     | super::instances::SourcePublication::BootstrapModuleBodies
                     | super::instances::SourcePublication::CompilerOperations
             )
@@ -1196,6 +1232,9 @@ impl Source {
             let publish = match profile {
                 Publication::BootstrapModuleBodies => g::Payload::from_bootstrap_module_bodies,
                 Publication::ModuleBodyOperations => g::Payload::from_source_module_body_operations,
+                Publication::ModuleGeneratedBodies => {
+                    g::Payload::from_source_module_generated_bodies
+                }
                 Publication::CompilerOperations => g::Payload::from_source_compiler_operations,
                 Publication::ModuleBodies => g::Payload::from_source_module_bodies,
                 Publication::ModuleBranches => g::Payload::from_source_module_branches,
@@ -1278,9 +1317,11 @@ fn module_seal_work(
     profile: super::instances::SourcePublication,
     collection_steps: usize,
 ) -> g::Work {
-    use super::instances::SourcePublication::{BootstrapModuleBodies, ModuleBodyOperations};
+    use super::instances::SourcePublication::{
+        BootstrapModuleBodies, ModuleBodyOperations, ModuleGeneratedBodies,
+    };
     let steps = match profile {
-        ModuleBodyOperations | BootstrapModuleBodies => 0,
+        ModuleBodyOperations | ModuleGeneratedBodies | BootstrapModuleBodies => 0,
         _ => collection_steps,
     };
     g::Work {

@@ -67,6 +67,9 @@ pub(super) fn validate(
                     BodyKind::Function,
                 )?;
             }
+            s::FunctionBody::GeneratedAsync(body) => {
+                claim_original(rows, &mut seen, body, function.declaration, BodyKind::Async)?;
+            }
         }
     }
     work.charge(rows.constants().len())?;
