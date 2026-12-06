@@ -1,0 +1,8 @@
+{
+  "foundation": "pa42/tests/spec/asm-native/native.rs",
+  "prefix_marker": "#[repr(simd)]",
+  "inputs": ["provider.rs", "client.rs", "observe.c"],
+  "stdout": "84 -13 1 23\n",
+  "required_lowir": ["clobber st(0)", "clobber mm7", "clobber tmm7", "fld1", "fstp"],
+  "older_profile": "inline assembly output operand is outside the initial assembly profile"
+}

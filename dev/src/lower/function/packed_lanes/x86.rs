@@ -1,11 +1,13 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
 mod extrema;
+mod floating_tests;
 mod immediate_comparisons;
 mod packed_integers;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
 mod sse41_operations;
+mod unaligned_load;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
@@ -58,12 +60,14 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
+                | Operation::AvxUnalignedLoad
                 | Operation::FloatingCompare(_)
                 | Operation::FloatingApproximation { .. }
                 | Operation::FloatingExtremum { .. }
                 | Operation::FloatingImmediate { .. }
                 | Operation::MinimumWordPosition
                 | Operation::PackedTest { .. }
+                | Operation::FloatingTest { .. }
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
@@ -86,6 +90,9 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(gather) => self
                 .avx2_gather_call(gather, parameters, inputs, result)
                 .map(Some),
+            Operation::AvxUnalignedLoad => self
+                .avx_unaligned_load(parameters, inputs, result)
+                .map(Some),
             Operation::FloatingCompare(compare) => self
                 .floating_compare_call(compare, parameters, inputs, result)
                 .map(Some),
@@ -103,6 +110,9 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::PackedTest { wide } => self
                 .packed_test_call(wide, parameters, inputs, result)
+                .map(Some),
+            Operation::FloatingTest { lanes, condition } => self
+                .floating_test_call(lanes, condition, parameters, inputs, result)
                 .map(Some),
             Operation::PackedInteger(operation) => self
                 .packed_integer_call(operation, parameters, inputs, result)

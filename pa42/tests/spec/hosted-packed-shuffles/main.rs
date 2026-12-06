@@ -73,11 +73,67 @@ fn permute_words() {
     }
 }
 
+#[target_feature(enable = "avx")]
+fn permute_within_halves() {
+    let floats = [
+        0x8000_0000u32,
+        0x7f80_1234,
+        0x7f80_0000,
+        0xff80_0000,
+        0x0000_0001,
+        0x0000_0000,
+        0x3f80_0000,
+        0xffc0_4321,
+    ];
+    let words = [-1i32, 0, 5, -2, 3, 6, 12, -3];
+    let doubles = [
+        0x8000_0000_0000_0000u64,
+        0x7ff0_0000_0000_1234,
+        0x0000_0000_0000_0001,
+        0xfff0_0000_0000_0000,
+    ];
+    let doublewords = [-1i64, 1, 6, 4];
+    unsafe {
+        assert_eq!(
+            transmute::<_, [u32; 4]>(_mm_permutevar_ps(
+                transmute(black_box([floats[0], floats[1], floats[2], floats[3]])),
+                transmute(black_box([words[0], words[1], words[2], words[3]])),
+            )),
+            [floats[3], floats[0], floats[1], floats[2]],
+        );
+        assert_eq!(
+            transmute::<_, [u32; 8]>(_mm256_permutevar_ps(
+                transmute(black_box(floats)),
+                transmute(black_box(words)),
+            )),
+            [
+                floats[3], floats[0], floats[1], floats[2], floats[7], floats[6], floats[4],
+                floats[5],
+            ],
+        );
+        assert_eq!(
+            transmute::<_, [u64; 2]>(_mm_permutevar_pd(
+                transmute(black_box([doubles[0], doubles[1]])),
+                transmute(black_box([doublewords[0], doublewords[1]])),
+            )),
+            [doubles[1], doubles[0]],
+        );
+        assert_eq!(
+            transmute::<_, [u64; 4]>(_mm256_permutevar_pd(
+                transmute(black_box(doubles)),
+                transmute(black_box(doublewords)),
+            )),
+            [doubles[1], doubles[0], doubles[3], doubles[2]],
+        );
+    }
+}
+
 fn main() {
     unsafe {
         shuffle_bytes_128();
         shuffle_bytes_256();
         permute_words();
+        permute_within_halves();
     }
-    println!("4 packed shuffles");
+    println!("8 packed shuffles");
 }

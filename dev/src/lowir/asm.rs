@@ -1,4 +1,6 @@
 //! Inline assembly templates: typed operand kinds, literal text and operand uses.
+use std::fmt;
+
 use super::{
     program::{Range, index},
     vocabulary::Type,
@@ -348,8 +350,48 @@ pub(super) struct Template {
     pub(super) properties: u8,
     pub(super) reads: u8,
     pub(super) writes: u8,
+    clobbers: u32,
     pub(super) operands: Range,
     pub(super) pieces: Range,
+}
+
+/// An explicit physical register whose value is discarded.
+#[derive(Clone, Copy, Debug)]
+pub enum Clobber {
+    /// An x87 stack position.
+    X87(u8),
+    /// An MMX register.
+    Mmx(u8),
+    /// An AMX tile register.
+    Tile(u8),
+}
+
+impl fmt::Display for Clobber {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::X87(number) => write!(out, "st({number})"),
+            Self::Mmx(number) => write!(out, "mm{number}"),
+            Self::Tile(number) => write!(out, "tmm{number}"),
+        }
+    }
+}
+
+impl Template {
+    pub(super) fn clobbers(&self) -> impl Iterator<Item = Clobber> {
+        let mut mask = self.clobbers;
+        std::iter::from_fn(move || {
+            if mask == 0 {
+                return None;
+            }
+            let bit = u8::try_from(mask.trailing_zeros()).ok()?;
+            mask &= mask - 1;
+            Some(match bit {
+                0..=7 => Clobber::X87(bit),
+                8..=15 => Clobber::Mmx(bit - 8),
+                _ => Clobber::Tile(bit - 16),
+            })
+        })
+    }
 }
 /// Every template of one program. A program without assembly allocates none.
 #[derive(Default)]
@@ -406,6 +448,10 @@ impl<'a> Reading<'a> {
     #[must_use]
     pub const fn arguments(&self) -> u32 {
         self.template.arguments
+    }
+    /// Physical registers declared as clobbers, without operand slots.
+    pub fn clobbers(&self) -> impl Iterator<Item = Clobber> {
+        self.template.clobbers()
     }
     /// # Errors
     /// Rejects a malformed operand range.
@@ -476,15 +522,30 @@ pub struct Draft<'a> {
     operands: u32,
     pieces: u32,
     arguments: u32,
+    clobbers: u32,
 }
 impl<'a> Draft<'a> {
     pub(super) fn new(assemblies: &'a mut Assemblies) -> Result<Self, &'static str> {
         Ok(Self {
             arguments: 0,
+            clobbers: 0,
             operands: index(assemblies.operands.len())?,
             pieces: index(assemblies.pieces.len())?,
             assemblies,
         })
+    }
+    /// Record a register that has no operand or output place.
+    pub(crate) fn clobber(&mut self, register: Clobber) -> Result<(), &'static str> {
+        let (base, number) = match register {
+            Clobber::X87(number) => (0, number),
+            Clobber::Mmx(number) => (8, number),
+            Clobber::Tile(number) => (16, number),
+        };
+        if number >= 8 {
+            return Err("assembly register clobber index is invalid");
+        }
+        self.clobbers |= 1 << (base + number);
+        Ok(())
     }
     /// # Errors
     /// Rejects an operand after the first piece and exhausted identities.
@@ -696,6 +757,7 @@ impl<'a> Draft<'a> {
             properties,
             reads,
             writes,
+            clobbers: self.clobbers,
             operands: Range {
                 start: self.operands,
                 end: index(self.assemblies.operands.len())?,

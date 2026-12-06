@@ -15,6 +15,14 @@ impl Lower<'_, '_, '_> {
             PackedShuffle::Bytes256 => (32, Primitive::U8, Primitive::U8),
             PackedShuffle::Integers256 => (8, Primitive::U32, Primitive::U32),
             PackedShuffle::Floats256 => (8, Primitive::F32, Primitive::I32),
+            PackedShuffle::FloatsInHalves { doubles, wide } => {
+                let (count, data, mask) = if doubles {
+                    (2, Primitive::F64, Primitive::I64)
+                } else {
+                    (4, Primitive::F32, Primitive::I32)
+                };
+                (if wide { count * 2 } else { count }, data, mask)
+            }
         };
         let (&[source_ty, mask_ty], &[source, mask]) = (parameters, inputs) else {
             return Err("LLVM packed shuffle needs its two checked inputs");
@@ -39,23 +47,50 @@ impl Lower<'_, '_, '_> {
                 shuffle == PackedShuffle::Bytes256,
             );
         }
+        let (storage, group, selector) = match shuffle {
+            // VPERMILPD reads mask bit 1. VPERMILPS reads bits 0 and 1.
+            PackedShuffle::FloatsInHalves { doubles: true, .. } => (Type::I64, 2, 2),
+            PackedShuffle::FloatsInHalves { doubles: false, .. } => (Type::U32, 4, 3),
+            _ => (Type::U32, count, 7),
+        };
+        self.permute_packed_words([source, mask], result, count, (storage, group, selector))
+    }
+
+    fn permute_packed_words(
+        &mut self,
+        [source, mask]: [ir::ValueId; 2],
+        result: TypeId,
+        count: u64,
+        (storage, group, selector): (Type, u64, u128),
+    ) -> Result<Selected, &'static str> {
         let source = self.vector_address(source)?;
         let masks = self.vector_address(mask)?;
         let output = self
             .allocate(result)?
             .ok_or("LLVM packed shuffle lost its result storage")?;
-        let storage = Type::U32;
-        let index_mask = self.builder.integer(storage, 7)?;
-        self.for_each_lane(count, |lower, lane| {
-            let address = lane.address(lower, masks, storage)?;
-            let mask = lower.builder.load(storage, address)?;
-            let index = lower.builder.binary(Binary::And, mask, index_mask)?;
-            let index = lower.builder.convert(Convert::Zext, Type::I64, index)?;
-            let address = LaneIndex::Runtime(index).address(lower, source, storage)?;
-            let value = lower.builder.load(storage, address)?;
-            let address = lane.address(lower, output, storage)?;
-            lower.builder.store(value, address)
-        })?;
+        let index_mask = self.builder.integer(storage, selector)?;
+        let byte_stride = group * u64::from(storage.bits() / 8);
+        for part in 0..(count / group) {
+            let offset = part * byte_stride;
+            let source = source.offset(&mut self.builder, offset)?;
+            let masks = masks.offset(&mut self.builder, offset)?;
+            let destination = output.offset(&mut self.builder, offset)?;
+            self.for_each_lane(group, |lower, lane| {
+                let address = lane.address(lower, masks, storage)?;
+                let mask = lower.builder.load(storage, address)?;
+                let index = lower.builder.binary(Binary::And, mask, index_mask)?;
+                let index = if storage == Type::I64 {
+                    let one = lower.builder.integer(storage, 1)?;
+                    lower.builder.binary(Binary::Shr, index, one)?
+                } else {
+                    lower.builder.convert(Convert::Zext, Type::I64, index)?
+                };
+                let address = LaneIndex::Runtime(index).address(lower, source, storage)?;
+                let value = lower.builder.load(storage, address)?;
+                let address = lane.address(lower, destination, storage)?;
+                lower.builder.store(value, address)
+            })?;
+        }
         Ok(Selected::Object(output))
     }
 }

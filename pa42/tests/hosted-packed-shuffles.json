@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-packed-shuffles/main.rs",
-  "source_sha256": "8615097c81446a92dfe5ed3434235b0ba4165977348d77f885ab519f90fa1da6",
-  "stdout": "4 packed shuffles\n",
-  "required_cpu_features": ["ssse3", "avx2"]
+  "source_sha256": "dcb4f204d6c5da91734484735cd2621b27f6bdbc7add73a037e904eade60773f",
+  "stdout": "8 packed shuffles\n",
+  "required_cpu_features": ["ssse3", "avx", "avx2"]
 }

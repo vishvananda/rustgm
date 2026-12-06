@@ -10,19 +10,20 @@ use crate::{
     Failure, Forms, ffi, instructions,
     literals::{self, Context},
     records::{
-        ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_VECTOR, ASM_MEMORY_NONE,
-        ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND, ASM_PIECE_TEXT, AsmAlternative,
-        AsmGroup, AsmOperand, AsmPiece, AsmRegister, BINDING_INTERNAL, BINDING_WEAK, Boundary,
-        CLASS_MEMORY, CLASS_SSE256, CLASS_SSE512, CLASS_STATED, DATA_ADDRESS, DATA_SCALAR,
-        DATA_ZERO, DataItem, EIGHTBYTE_INTEGER, EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP,
-        KEY_BINDING, KEY_LINKAGE, KEY_ROLE, LINKAGE_DEFAULT, Literal, NO_ID, Parameter,
-        RETURN_NORETURN, ROLE_EH_PERSONALITY, ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY,
-        STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64, TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64,
-        TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16, TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
+        ARITY_VARIADIC, ASM_BANK_GPR, ASM_BANK_MASK, ASM_BANK_MMX, ASM_BANK_TILE, ASM_BANK_VECTOR,
+        ASM_BANK_X87, ASM_MEMORY_NONE, ASM_MEMORY_READ, ASM_MEMORY_READ_WRITE, ASM_PIECE_OPERAND,
+        ASM_PIECE_TEXT, AsmAlternative, AsmGroup, AsmOperand, AsmPiece, AsmRegister,
+        BINDING_INTERNAL, BINDING_WEAK, Boundary, CLASS_MEMORY, CLASS_SSE256, CLASS_SSE512,
+        CLASS_STATED, DATA_ADDRESS, DATA_SCALAR, DATA_ZERO, DataItem, EIGHTBYTE_INTEGER,
+        EIGHTBYTE_NONE, EIGHTBYTE_SSE, EIGHTBYTE_SSEUP, KEY_BINDING, KEY_LINKAGE, KEY_ROLE,
+        LINKAGE_DEFAULT, Literal, NO_ID, Parameter, RETURN_NORETURN, ROLE_EH_PERSONALITY,
+        ROLE_ENTRY, STORAGE_DEFAULT, STORAGE_READONLY, STORAGE_THREAD_LOCAL, TYPE_F32, TYPE_F64,
+        TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16,
+        TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
     },
 };
 use rustgm::lowir::{
-    asm::{Kind, Memory, Part, Wide},
+    asm::{Clobber, Kind, Memory, Part, Reading, Wide},
     boundary::{self, Class, Classes},
     data::{GlobalId, GlobalKind, GlobalStorage, Item, Target},
     program::{
@@ -57,6 +58,59 @@ fn memory(effect: Memory) -> u8 {
         Memory::ReadOnly => ASM_MEMORY_READ,
         Memory::ReadWrite => ASM_MEMORY_READ_WRITE,
     }
+}
+
+fn clobber(register: Clobber) -> AsmRegister {
+    let (bank, number, bits) = match register {
+        Clobber::X87(number) => (ASM_BANK_X87, number, 80),
+        Clobber::Mmx(number) => (ASM_BANK_MMX, number, 64),
+        Clobber::Tile(number) => (ASM_BANK_TILE, number, 8192),
+    };
+    AsmRegister {
+        bank,
+        number,
+        bits,
+        ..AsmRegister::default()
+    }
+}
+
+fn assembly_parts(
+    reading: Reading<'_>,
+    forms: &mut Forms,
+) -> Result<(Vec<u8>, Vec<AsmPiece>), Failure> {
+    let (mut text, mut pieces) = (Vec::new(), Vec::new());
+    for part in reading.parts()? {
+        pieces.push(match part {
+            Part::Text(literal) => {
+                if literal.contains('\0') {
+                    forms.note("assembly text with a NUL byte");
+                }
+                let first = count(text.len())?;
+                text.extend_from_slice(literal.as_bytes());
+                AsmPiece {
+                    kind: ASM_PIECE_TEXT,
+                    operand: NO_ID,
+                    first,
+                    count: count(literal.len())?,
+                    ..AsmPiece::default()
+                }
+            }
+            Part::Use {
+                operand,
+                bits,
+                offset,
+                format,
+            } => AsmPiece {
+                kind: ASM_PIECE_OPERAND,
+                format,
+                operand,
+                bits,
+                offset,
+                ..AsmPiece::default()
+            },
+        });
+    }
+    Ok((text, pieces))
 }
 
 /// The log2 alignment of a span, or the form when it is not a power of two.
@@ -385,42 +439,12 @@ impl<'p> Stater<'p> {
                     ..AsmOperand::default()
                 });
             }
-            let (mut text, mut pieces) = (Vec::new(), Vec::new());
-            for part in reading.parts()? {
-                pieces.push(match part {
-                    Part::Text(literal) => {
-                        if literal.contains('\0') {
-                            self.forms.note("assembly text with a NUL byte");
-                        }
-                        let first = count(text.len())?;
-                        text.extend_from_slice(literal.as_bytes());
-                        AsmPiece {
-                            kind: ASM_PIECE_TEXT,
-                            operand: NO_ID,
-                            first,
-                            count: count(literal.len())?,
-                            ..AsmPiece::default()
-                        }
-                    }
-                    Part::Use {
-                        operand,
-                        bits,
-                        offset,
-                        format,
-                    } => AsmPiece {
-                        kind: ASM_PIECE_OPERAND,
-                        format,
-                        operand,
-                        bits,
-                        offset,
-                        ..AsmPiece::default()
-                    },
-                });
-            }
+            let (text, pieces) = assembly_parts(reading, &mut self.forms)?;
             if self.forms.total() != noted {
                 self.templates.push((NO_ID, reading.arguments() as usize));
                 continue;
             }
+            let clobbers: Vec<_> = reading.clobbers().map(clobber).collect();
             let id = self.module.assembly(&ffi::Template {
                 att: reading.flags().0,
                 memory: memory(reading.memory()),
@@ -434,6 +458,7 @@ impl<'p> Stater<'p> {
                 groups: &groups,
                 registers: &registers,
                 pieces: &pieces,
+                clobbers: &clobbers,
             })?;
             self.templates.push((id, reading.arguments() as usize));
         }

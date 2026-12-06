@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx-unaligned-load/main.rs",
+  "source_sha256": "aac130610993c3656efeaf6ad483c3dabe006d1e74e30fb789aeac0dff8ce574",
+  "stdout": "AVX unaligned loads preserved all 64 bytes\n",
+  "required_cpu_features": [
+    "avx"
+  ]
+}
