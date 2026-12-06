@@ -200,9 +200,8 @@ pub(super) fn frame(
             );
         }
     }
-    for value in &mut body.values {
-        super::framing::offset_value_locals(&mut value.kind, 2);
-    }
+    let projection_offset = captures + 3;
+    relocate_source(body, projection_offset);
     for (ordinal, ty) in [*pin, *context].into_iter().enumerate() {
         body.locals.push(Local {
             scope: scopes::Id(0),
@@ -248,7 +247,17 @@ pub(super) fn frame(
             ty: local.ty,
         });
     }
+    body.projections.rotate_right(projection_offset as usize);
     Ok(())
+}
+
+fn relocate_source(body: &mut Body, projection_offset: u32) {
+    for value in &mut body.values {
+        super::framing::relocate_value(&mut value.kind, projection_offset);
+    }
+    for projection in &mut body.projections {
+        projection.base = super::framing::relocate_place(projection.base, projection_offset);
+    }
 }
 
 fn values(body: &mut Body, entry: &Entry, segment: Segment) {

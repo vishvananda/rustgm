@@ -685,6 +685,21 @@ pub extern "C" fn rg_poll_const_specializations(result: u8) {
     poll_suspended_const::<7>(result);
 }
 
+async fn project_saved_fields(mut saved: SavedPair) -> u8 {
+    let ready = StartPoll(saved.0).await;
+    saved.1 = saved.1 ^ ready;
+    saved.0 ^ saved.1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_saved_fields(first: u8, second: u8) {
+    let mut future = project_saved_fields(SavedPair(first, second));
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 80);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 81);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 82);
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

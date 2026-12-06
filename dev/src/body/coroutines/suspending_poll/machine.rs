@@ -202,8 +202,8 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         sites + 2,
     ));
     growth.include(Growth::vector::<Projection>(
-        0,
-        0,
+        body.projections.len(),
+        body.projections.capacity(),
         body.locals.len() + 4 + 2 * sites + saved,
     ));
     growth.include(Growth::vector::<Value>(
@@ -249,7 +249,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<Exit>(0, 0, 2 * exits + sites + blocks));
     let observations = statements
         .saturating_mul(6)
-        .saturating_add(body.values.len() * 2)
+        .saturating_add((body.values.len() + body.projections.len()) * 2)
         .saturating_add(body.locals.len() * sites);
     facts.charge_caller_inputs(
         growth.work.saturating_add(observations).saturating_add(512),
@@ -697,6 +697,8 @@ pub(in crate::body::coroutines) fn require_original(
     if captures != graph.captures {
         return Err("generated poll changed its authored capture inventory");
     }
+    let projection_offset = captures + 3;
+    await_source::require_fields(original, body, projection_offset)?;
     let mut remaining = graph.sites.iter().peekable();
     for (ordinal, block) in (0..).zip(&original.blocks) {
         let source_block = BlockId(ordinal);
@@ -727,8 +729,9 @@ pub(in crate::body::coroutines) fn require_original(
                 body,
                 head.start as usize,
                 &original.statements[start as usize..suspension.source_end as usize],
+                projection_offset,
             )?;
-            require_await_result(original, body, *site, at)?;
+            require_await_result(original, body, *site, at, projection_offset)?;
             start = at + 1;
             generated = site.phase(CONTINUE);
             moved_cleanup = suspension.cleanup;
@@ -751,6 +754,7 @@ fn require_await_result(
     body: &Body,
     site: SiteEvidence,
     at: u32,
+    projection_offset: u32,
 ) -> Result<(), &'static str> {
     let ready = &body.blocks[site.phase(READY).0 as usize];
     let restored = body
@@ -762,6 +766,7 @@ fn require_await_result(
         body,
         ready.start as usize + restored,
         &original.statements[at as usize..=at as usize],
+        projection_offset,
     )
 }
 
@@ -778,6 +783,7 @@ fn require_end(
         body,
         generated.start as usize,
         &original.statements[start as usize..block.end as usize],
+        graph.captures + 3,
     )?;
     let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
     let expected = await_source::terminator(terminator, |target| graph.authored(target))?;

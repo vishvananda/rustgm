@@ -1,7 +1,10 @@
 //! Authored blocks keep their execution edges and lexical scope exits.
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
-    ir::{Action, Block, BlockId, LocalId, LocalKind, Place, Rvalue, Terminator, ValueId},
+    ir::{
+        Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
+        Terminator, ValueId,
+    },
     storage::{End, Location},
 };
 use std::ops::Range;
@@ -164,9 +167,23 @@ pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
     index(captures)
 }
 
+fn ordinary_fields(body: &Body) -> bool {
+    body.projections
+        .iter()
+        .enumerate()
+        .all(|(ordinal, projection)| {
+            matches!(projection.kind, ProjectionKind::Field(_))
+                && match projection.base {
+                    Place::Local(id) => (id.0 as usize) < body.locals.len(),
+                    Place::Projection(id) => (id.0 as usize) < ordinal,
+                    Place::Temporary(_) | Place::Static(_) => false,
+                }
+        })
+}
+
 fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
-    if !body.projections.is_empty()
+    if !ordinary_fields(body)
         || !body.temporaries.is_empty()
         || body.owned.is_some()
         || !body.guards.is_empty()
@@ -253,8 +270,9 @@ fn advance_local(
         Action::StorageDead(local) if top == Some(local) => parent(local),
         Action::StorageEnd { first, last } if top == Some(last) => parent(first),
         Action::Evaluate(_)
+        | Action::Project(_)
         | Action::Store {
-            place: Place::Local(_),
+            place: Place::Local(_) | Place::Projection(_),
             ..
         } => Ok(top),
         _ => Err("suspending poll changed the authored local storage stack"),
@@ -266,6 +284,7 @@ pub(super) struct Original {
     pub(super) blocks: Vec<Block>,
     exits: Vec<Exit>,
     edges: Vec<Exit>,
+    projection_offset: u32,
 }
 
 impl Original {
@@ -311,6 +330,7 @@ impl Original {
             blocks: std::mem::take(&mut body.blocks),
             exits,
             edges,
+            projection_offset: first + 3,
         })
     }
 
@@ -324,7 +344,7 @@ impl Original {
         for &source in &self.statements[range.start as usize..range.end as usize] {
             emit.body.statements.push(Statement {
                 source: source.source,
-                action: shift_action(source.action)?,
+                action: shift_action(source.action, self.projection_offset)?,
             });
         }
         Ok(())
@@ -472,18 +492,19 @@ fn shift_local(local: LocalId) -> LocalId {
     LocalId(local.0 + 2)
 }
 
-fn shift_action(action: Action) -> Result<Action, &'static str> {
+fn shift_action(action: Action, projections: u32) -> Result<Action, &'static str> {
     Ok(match action {
         Action::StorageLive(local) => Action::StorageLive(shift_local(local)),
         Action::StorageDead(local) => Action::StorageDead(shift_local(local)),
         Action::StorageEnd { first, last } => {
             Action::end_storage(shift_local(first), shift_local(last))
         }
+        Action::Project(id) => Action::Project(ProjectionId(id.0 + projections)),
         Action::Store {
-            place: Place::Local(local),
+            place: place @ (Place::Local(_) | Place::Projection(_)),
             value,
         } => Action::Store {
-            place: Place::Local(shift_local(local)),
+            place: super::super::super::framing::relocate_place(place, projections),
             value,
         },
         Action::Evaluate(_) => action,
@@ -495,14 +516,43 @@ pub(super) fn require_retained(
     body: &Body,
     start: usize,
     source: &[Statement],
+    projection_offset: u32,
 ) -> Result<(), &'static str> {
     let retained = body
         .statements
         .get(start..start + source.len())
         .ok_or("suspending poll lost its checked source expressions")?;
     for (source, actual) in source.iter().zip(retained) {
-        if source.source != actual.source || shift_action(source.action)? != actual.action {
+        if source.source != actual.source
+            || shift_action(source.action, projection_offset)? != actual.action
+        {
             return Err("suspending poll changed the source's execution order");
+        }
+    }
+    Ok(())
+}
+
+/// Revalidate statically located fields against the authored graph. Replay of the
+/// specialized body proves their concrete field types and access permissions.
+pub(super) fn require_fields(
+    original: &Body,
+    body: &Body,
+    offset: u32,
+) -> Result<(), &'static str> {
+    if !ordinary_fields(original) {
+        return Err("suspending poll requires ordinary authored field projections");
+    }
+    let start = offset as usize;
+    let relocated = body
+        .projections
+        .get(start..start + original.projections.len())
+        .ok_or("suspending poll lost its authored field projections")?;
+    for (source, target) in original.projections.iter().zip(relocated) {
+        if target.base != super::super::super::framing::relocate_place(source.base, offset)
+            || !matches!((source.kind, target.kind),
+                (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) if expected == actual)
+        {
+            return Err("suspending poll changed an authored field projection");
         }
     }
     Ok(())

@@ -6,7 +6,15 @@ use crate::{
     types::{Kind, Primitive, Store, TypeId},
 };
 
-pub(super) fn offset_value_locals(value: &mut Rvalue, offset: u32) {
+pub(super) const fn relocate_place(place: Place, projections: u32) -> Place {
+    match place {
+        Place::Local(local) => Place::Local(LocalId(local.0 + 2)),
+        Place::Projection(id) => Place::Projection(ProjectionId(id.0 + projections)),
+        Place::Static(_) | Place::Temporary(_) => place,
+    }
+}
+
+pub(super) fn relocate_value(value: &mut Rvalue, projections: u32) {
     let (Rvalue::Address(place)
     | Rvalue::Borrow { place, .. }
     | Rvalue::Read(place)
@@ -18,9 +26,7 @@ pub(super) fn offset_value_locals(value: &mut Rvalue, offset: u32) {
     else {
         return;
     };
-    if let Place::Local(local) = place {
-        local.0 += offset;
-    }
+    *place = relocate_place(*place, projections);
 }
 
 pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
