@@ -751,8 +751,8 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Existing backend capability matrices and supported operation descriptors",
-      "remaining": "Other widths/types, fences/accessors/update/control APIs, aggregate/ZST/wide volatility, numeric/bit/u128 intrinsic surface and broader concurrency remain",
+      "implemented": "Backend capability matrices, supported operation descriptors, and zero-sized volatile calls with preserved argument evaluation",
+      "remaining": "Other widths/types, fences/accessors/update/control APIs, nonzero aggregate and wide volatility, numeric/bit/u128 intrinsic surface and broader concurrency remain",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs"

@@ -42,12 +42,17 @@ impl Lower<'_, '_, '_> {
             return Err("volatile operation requires a thin pointer value");
         }
         match intrinsic {
+            Intrinsic::ReadVolatile if inputs.len() == 1 && ty == Type::Void => Ok(Selected::Unit),
             Intrinsic::ReadVolatile if inputs.len() == 1 => self
                 .builder
                 .volatile_load(ty, pointer.operand)
                 .map(Selected::Runtime),
             Intrinsic::WriteVolatile if inputs.len() == 2 => {
-                let value = self.value(inputs[1])?.runtime()?;
+                let value = self.value(inputs[1])?;
+                if ty == Type::Void {
+                    return Ok(Selected::Unit);
+                }
+                let value = value.runtime()?;
                 if value.ty != ty {
                     return Err("volatile store value differs from its pointer's pointee type");
                 }

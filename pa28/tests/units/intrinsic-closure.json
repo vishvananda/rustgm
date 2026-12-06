@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/volatile/zero-size/zero-sized-read.rs",
+    "tests/spec/volatile/zero-size/zero-sized.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/volatile/zero-size/zero-sized-read.rs",
+      "source_sha256": "529b83680d2ad0f2aa32892a439ad3411037a9b73da9001b828f05618b287246",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/volatile/zero-size/zero-sized.rs",
+      "source_sha256": "4dbdbb1d6bebeceb6abf040ea0f59e05ec6340587f4cb5a9d5e9a91b65c7c268",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.volatile"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "123456\n",
+        "providers": [
+          "tests/spec/volatile/zero-size/observe.c"
+        ]
+      }
+    }
+  ]
+}

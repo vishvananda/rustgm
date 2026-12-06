@@ -118,16 +118,23 @@ impl Context<'_> {
         if intrinsic.is_memory() {
             return self.memory_type(pointee);
         }
+        self.volatile_type(pointee)
+    }
+
+    fn volatile_type(&mut self, pointee: TypeId) -> Result<Representation, &'static str> {
         let pointee = self.types.storage_head(pointee)?;
+        let layout = self.layout(pointee)?;
+        if layout.size == 0 {
+            return Ok(Representation::Scalar(Type::Void));
+        }
         match self.types.kind(pointee) {
             Some(Kind::Primitive(primitive)) if primitive != Primitive::Str => {}
             Some(Kind::Pointer { .. } | Kind::Reference { .. } | Kind::Function { .. }) => {}
-            _ => return Err("aggregate and zero-sized volatile operations are not implemented"),
+            _ => return Err("aggregate volatile operations are not implemented"),
         }
         let Representation::Scalar(ty) = self.representation(pointee)? else {
             return Err("aggregate and wide-pointer volatile operations are not implemented");
         };
-        let layout = self.layout(pointee)?;
         if ty == Type::Void
             || layout.size != u64::from(ty.bits() / 8)
             || !layout.align.is_power_of_two()
@@ -187,9 +194,10 @@ impl Context<'_> {
         let entry = builder.block()?;
         builder.enter(entry)?;
         let pointer = Operand::Parameter(0);
-        let result = match intrinsic {
-            Intrinsic::ReadVolatile => Some(builder.volatile_load(ty, pointer)?),
-            Intrinsic::WriteVolatile => {
+        let result = match (intrinsic, ty) {
+            (Intrinsic::ReadVolatile | Intrinsic::WriteVolatile, Type::Void) => None,
+            (Intrinsic::ReadVolatile, _) => Some(builder.volatile_load(ty, pointer)?),
+            (Intrinsic::WriteVolatile, _) => {
                 builder.volatile_store(
                     Value {
                         ty,

@@ -325,10 +325,6 @@ const BOUNDARIES: &[(&str, &str)] = &[
         "struct S{x:u32}fn main(){let mut s=S{x:7};unsafe{core::ptr::write_volatile(&raw mut s,S{x:9});}}",
     ),
     (
-        "zero-sized-read",
-        "fn main(){let x=();unsafe{let _=core::ptr::read_volatile(&raw const x);}}",
-    ),
-    (
         "wide-pointer-read",
         "fn main(){let a=[7u8,9];let s:&[u8]=&a;unsafe{let _=core::ptr::read_volatile(&raw const s);}}",
     ),

@@ -559,7 +559,7 @@
         "kind": "program",
         "status": 0,
         "emit": "obj",
-        "reason": "Valid Rust aggregate, wide-pointer and zero-sized volatile operations are explicitly unsupported by the initial scalar frontend slice."
+        "reason": "Valid Rust nonzero aggregate and wide-pointer volatile operations are explicitly unsupported by the initial scalar frontend slice."
       },
       "maintainer_origin": "dev/tests/volatile_intrinsics.rs:BOUNDARIES"
     },
@@ -574,22 +574,7 @@
         "kind": "program",
         "status": 0,
         "emit": "obj",
-        "reason": "Valid Rust aggregate, wide-pointer and zero-sized volatile operations are explicitly unsupported by the initial scalar frontend slice."
-      },
-      "maintainer_origin": "dev/tests/volatile_intrinsics.rs:BOUNDARIES"
-    },
-    {
-      "path": "tests/spec/volatile/unsupported/zero-sized-read.rs",
-      "exit_status": 1,
-      "features": [
-        "pa28.volatile",
-        "pa28.volatile-aggregate-unsupported"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj",
-        "reason": "Valid Rust aggregate, wide-pointer and zero-sized volatile operations are explicitly unsupported by the initial scalar frontend slice."
+        "reason": "Valid Rust nonzero aggregate and wide-pointer volatile operations are explicitly unsupported by the initial scalar frontend slice."
       },
       "maintainer_origin": "dev/tests/volatile_intrinsics.rs:BOUNDARIES"
     },
@@ -604,7 +589,7 @@
         "kind": "program",
         "status": 0,
         "emit": "obj",
-        "reason": "Valid Rust aggregate, wide-pointer and zero-sized volatile operations are explicitly unsupported by the initial scalar frontend slice."
+        "reason": "Valid Rust nonzero aggregate and wide-pointer volatile operations are explicitly unsupported by the initial scalar frontend slice."
       },
       "maintainer_origin": "dev/tests/volatile_intrinsics.rs:BOUNDARIES"
     },
@@ -619,7 +604,7 @@
         "kind": "program",
         "status": 0,
         "emit": "obj",
-        "reason": "Valid Rust aggregate, wide-pointer and zero-sized volatile operations are explicitly unsupported by the initial scalar frontend slice."
+        "reason": "Valid Rust nonzero aggregate and wide-pointer volatile operations are explicitly unsupported by the initial scalar frontend slice."
       },
       "maintainer_origin": "dev/tests/volatile_intrinsics.rs:BOUNDARIES"
     },

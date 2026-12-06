@@ -346,6 +346,7 @@
         "28.4",
         "28.6"
       ],
+      "manifest": "pa28/tests/units/intrinsic-closure.json",
       "exit": "Close every retained positive, qualify native capabilities and distinguish const eligibility from runtime operations."
     },
     {
