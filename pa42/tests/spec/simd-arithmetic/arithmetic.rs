@@ -1345,3 +1345,8 @@ impl Copy for LongWords {}
 pub unsafe extern "C" fn rg_long_lanes(output: *mut LongWords, a: *const LongWords, b: *const LongWords) {
     unsafe { *output = simd_add(*a, *b) }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_bits(output: *mut LongWords, input: *const LongWords, bits: i32) {
+    unsafe { *output = simd_xor(simd_neg(*input), simd_splat(bits)) }
+}

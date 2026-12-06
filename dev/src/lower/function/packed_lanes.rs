@@ -73,9 +73,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         | SimdOperation::Divide { .. } => {
             "SIMD arithmetic requires native integer, f32 or f64 lanes"
         }
-        SimdOperation::Neg => "SIMD negation covers up to 128 integer, f32 or f64 lanes",
-        SimdOperation::Bits(_) => "SIMD bit lowering covers up to 128 integer lanes",
-        SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
+        SimdOperation::Neg => "SIMD negation requires native integer, f32 or f64 lanes",
+        SimdOperation::Bits(_) => "SIMD bit lowering requires native integer lanes",
+        SimdOperation::Abs => "simd_fabs requires f32 or f64 lanes",
         SimdOperation::FloatMath(_) => "SIMD float lowering covers up to 128 f32 or f64 lanes",
         SimdOperation::Shift { .. } => "SIMD shift lowering requires native integer lanes",
         SimdOperation::Funnel { .. } => "SIMD shift lowering covers up to 128 integer lanes",
@@ -94,9 +94,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         | SimdOperation::Le
         | SimdOperation::Gt
         | SimdOperation::Ge => "SIMD comparison requires native integer, f32 or f64 lanes",
-        SimdOperation::And => "simd_and scalar lowering covers up to 128 integer lanes",
-        SimdOperation::Or => "simd_or scalar lowering covers up to 128 integer lanes",
-        SimdOperation::Xor => "simd_xor scalar lowering covers up to 128 integer lanes",
+        SimdOperation::And | SimdOperation::Or | SimdOperation::Xor => {
+            "SIMD bitwise operations require native integer lanes"
+        }
         SimdOperation::Bitmask => "simd_bitmask scalar lowering covers up to 128 integer lanes",
         SimdOperation::Reduce { .. } => "SIMD mask reduction covers up to 128 integer lanes",
         SimdOperation::ReduceLanes(_) => {
@@ -109,7 +109,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::Addresses(_) => "SIMD address lowering covers up to 128 thin pointer lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
-        SimdOperation::Splat => "simd_splat lowering covers up to 128 integer, f32 or f64 lanes",
+        SimdOperation::Splat => "simd_splat requires native integer, f32 or f64 lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
             "SIMD lane access requires a native scalar element"
         }
@@ -213,11 +213,11 @@ impl Lower<'_, '_, '_> {
         };
         let output = selected.output;
         match selected.operation {
-            SimdOperation::Neg
-            | SimdOperation::Bits(_)
-            | SimdOperation::Funnel { .. }
-            | SimdOperation::FloatMath(_)
-            | SimdOperation::Abs => {
+            SimdOperation::Neg | SimdOperation::Bits(_) | SimdOperation::Abs => {
+                let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
+                ScalarLanes::unary_plan(count, primitive)
+            }
+            SimdOperation::Funnel { .. } | SimdOperation::FloatMath(_) => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
@@ -242,7 +242,7 @@ impl Lower<'_, '_, '_> {
                 if selected.operation != SimdOperation::Xor && count * u64::from(bits) == 128 {
                     return Ok(Plan::Vector);
                 }
-                ScalarLanes::plan(count, bits, bits)
+                ScalarLanes::bitwise_plan(count, bits, selected.operation)
             }
             SimdOperation::Cast { .. } => {
                 let conversion = selected.conversion_lanes(self.context.ledger)?;
@@ -296,11 +296,7 @@ impl Lower<'_, '_, '_> {
                 let Some(Kind::Primitive(primitive)) = self.context.types.kind(input) else {
                     return Err(Refusal::Fenced);
                 };
-                if let Some((_, bits)) = primitive.integer() {
-                    ScalarLanes::with_byte_vector(lanes.count, bits, bits)
-                } else {
-                    ScalarLanes::arithmetic_plan(lanes.count, primitive)
-                }
+                ScalarLanes::splat_plan(lanes.count, primitive)
             }
         }
     }

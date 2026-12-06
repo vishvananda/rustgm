@@ -445,6 +445,7 @@ static void contiguous_memory_lanes(void) {
 }
 
 extern void rg_long_lanes(uint32_t *, const uint32_t *, const uint32_t *);
+extern void rg_long_bits(uint32_t *, const uint32_t *, int32_t);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -456,6 +457,13 @@ static void long_lanes(void) {
     rg_long_lanes(output, a, b);
     for (uint32_t i = 0; i < 256; ++i) {
         matches += output[i] == 2 * i + 1;
+    }
+    printf("%" PRIu32 " %" PRIu32 " %" PRIu32 " %u\n",
+           output[0], output[128], output[255], matches);
+    rg_long_bits(output, a, INT32_C(0x15f));
+    matches = 0;
+    for (uint32_t i = 0; i < 256; ++i) {
+        matches += output[i] == ((UINT32_C(0) - a[i]) ^ UINT32_C(0x15f));
     }
     printf("%" PRIu32 " %" PRIu32 " %" PRIu32 " %u\n",
            output[0], output[128], output[255], matches);

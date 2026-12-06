@@ -1229,7 +1229,7 @@ function @rg_select_max(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i183(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i184(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -1252,7 +1252,7 @@ function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i184(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i185(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_const_select() -> obj<16x16> [result_classes=sse_sseup] {
@@ -6774,6 +6774,83 @@ function @rg_long_lanes(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
     copyobj 1024x1024 %t17, %t16
     return void
 }
+function @rg_long_bits(%p0 : ptr, %p1 : ptr, %p2 : i32) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : i32
+  slot $s3 : obj<1024x1024>
+  slot $s4 : obj<1024x1024>
+  slot $s5 : i64
+  slot $s6 : obj<1024x1024>
+  slot $s7 : i64
+  slot $s8 : obj<1024x1024>
+  slot $s9 : i64
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    store i32 %p2, $s2
+    %t0 = load ptr $s1
+    %t1 = addr $s3
+    copyobj 1024x1024 %t0, %t1
+    %t2 = addr $s3
+    %t3 = addr $s4
+    store i64 0, $s5
+    jump ^b1
+  block ^b1:
+    %t4 = load i64 $s5
+    %t5 = cmp ult i64 %t4, 256
+    branch %t5, ^b2, ^b3
+  block ^b2:
+    %t6 = index i32 %t2, %t4
+    %t7 = index i32 %t3, %t4
+    %t8 = load i32 %t6
+    %t9 = unary neg i32 %t8
+    store i32 %t9, %t7
+    %t10 = binary add i64 %t4, 1
+    store i64 %t10, $s5
+    jump ^b1
+  block ^b3:
+    %t11 = load i32 $s2
+    %t12 = addr $s6
+    store i64 0, $s7
+    jump ^b4
+  block ^b4:
+    %t13 = load i64 $s7
+    %t14 = cmp ult i64 %t13, 256
+    branch %t14, ^b5, ^b6
+  block ^b5:
+    %t15 = index i32 %t12, %t13
+    store i32 %t11, %t15
+    %t16 = binary add i64 %t13, 1
+    store i64 %t16, $s7
+    jump ^b4
+  block ^b6:
+    %t17 = addr $s4
+    %t18 = addr $s6
+    %t19 = addr $s8
+    store i64 0, $s9
+    jump ^b7
+  block ^b7:
+    %t20 = load i64 $s9
+    %t21 = cmp ult i64 %t20, 256
+    branch %t21, ^b8, ^b9
+  block ^b8:
+    %t22 = index i32 %t17, %t20
+    %t23 = index i32 %t18, %t20
+    %t24 = load i32 %t22
+    %t25 = load i32 %t23
+    %t26 = binary xor i32 %t24, %t25
+    %t27 = index i32 %t19, %t20
+    store i32 %t26, %t27
+    %t28 = binary add i64 %t20, 1
+    store i64 %t28, $s9
+    jump ^b7
+  block ^b9:
+    %t29 = load ptr $s0
+    %t30 = addr $s8
+    copyobj 1024x1024 %t30, %t29
+    return void
+}
 declare function @rg_observe_arithmetic() -> void
 function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.115(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
@@ -6999,7 +7076,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i183(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i184(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -7088,7 +7165,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t60, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i184(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i185(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
