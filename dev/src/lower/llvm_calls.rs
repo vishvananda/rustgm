@@ -121,6 +121,23 @@ impl Context<'_> {
         if has_operand {
             assembly.operand(asm::Kind::Pointer)?;
         }
+        let clears_vectors = matches!(
+            control,
+            X86Control::ZeroVectors | X86Control::ZeroVectorUpper
+        );
+        if clears_vectors {
+            // LowIR tracks vector aliases by register. An upper-half write
+            // conservatively invalidates the entire register for allocation.
+            for number in 0..16 {
+                assembly.bind(
+                    asm::Kind::Vector,
+                    asm::Registers::Fixed(asm::FixedRegister::Vector(number)),
+                    false,
+                    asm::Output::Discard,
+                    true,
+                )?;
+            }
+        }
         assembly.text(instruction)?;
         if has_operand {
             assembly.text(" DWORD PTR [")?;
@@ -131,6 +148,7 @@ impl Context<'_> {
         let (reads, writes, memory) = match control {
             X86Control::LoadMxcsr => (0, mxcsr, asm::Memory::ReadOnly),
             X86Control::StoreMxcsr => (mxcsr, 0, asm::Memory::ReadWrite),
+            X86Control::ZeroVectors | X86Control::ZeroVectorUpper => (0, 0, asm::Memory::None),
             _ => (0, 0, asm::Memory::ReadWrite),
         };
         let assembly = assembly.finish_memory(asm::SIDE_EFFECT, reads, writes, false, memory)?;
