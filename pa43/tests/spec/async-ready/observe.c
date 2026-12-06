@@ -34,6 +34,7 @@ extern void rg_poll_repeated_site(uint8_t, uint8_t, uint8_t);
 extern void rg_poll_saved_index(uint8_t);
 extern void rg_poll_saved_pointer(uint8_t *, uint8_t);
 extern void rg_poll_guarded_choice(uint8_t, bool);
+extern void rg_poll_saved_snapshot(uint8_t *);
 extern void rg_poll_generic_suspending(uint8_t, uint32_t);
 extern void rg_poll_authored_child(uint8_t);
 extern void rg_poll_authored_suspension(uint8_t);
@@ -127,6 +128,9 @@ void rg_observe_ready(void) {
     rg_poll_guarded_choice(UINT8_C(19), true);
     rg_poll_guarded_choice(UINT8_C(8), true);
     rg_poll_guarded_choice(UINT8_C(13), false);
+    memory[1] = 83;
+    rg_poll_saved_snapshot(&memory[1]);
+    printf("snapshot %u %u %u\n", (unsigned)memory[0], (unsigned)memory[1], (unsigned)memory[2]);
     check_aborts(rg_repoll_finished);
     puts("repoll abort");
 }

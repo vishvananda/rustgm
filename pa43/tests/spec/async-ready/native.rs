@@ -946,8 +946,7 @@ async fn guard_then_await(input: GuardInput) -> u8 {
         GuardInput::Left(value) => value ^ 1,
         GuardInput::Right(value) => value,
     };
-    let ready = StartPoll(47).await;
-    saved ^ ready
+    saved ^ StartPoll(47).await
 }
 
 #[unsafe(no_mangle)]
@@ -970,5 +969,28 @@ pub extern "C" fn rg_poll_guarded_choice(value: u8, left: bool) {
     record_poll(
         Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
         142,
+    );
+}
+
+async unsafe fn read_before_await(source: *mut u8) -> u8 {
+    (unsafe { *source }) ^ StartPoll(47).await
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_poll_saved_snapshot(source: *mut u8) {
+    let mut future = unsafe { read_before_await(source) };
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        150,
+    );
+    unsafe { *source = 58 };
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        151,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        152,
     );
 }

@@ -440,6 +440,18 @@ enum Work {
     LanguageReceiver(NodeId),
     ComparisonArgument(NodeId),
     InvocationReceiver(NodeId, NodeId),
+    SaveBinaryLeft {
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+    },
+    FinishSavedBinary {
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+        saved: LocalId,
+        base: usize,
+    },
     Finish(NodeId),
     EndBlock {
         node: NodeId,
@@ -1213,6 +1225,16 @@ impl<'a> Builder<'a> {
             Work::LanguageReceiver(node) => self.language_receiver(node)?,
             Work::ComparisonArgument(node) => self.comparison_argument(node)?,
             Work::InvocationReceiver(node, callee) => self.invocation_receiver(node, callee)?,
+            Work::SaveBinaryLeft { node, left, right } if self.current.is_some() => {
+                self.save_binary_left(node, left, right)?;
+            }
+            Work::FinishSavedBinary {
+                node,
+                left,
+                right,
+                saved,
+                base,
+            } => self.finish_saved_binary(node, left, right, saved, base)?,
             Work::EnterUnadjusted(node) if self.current.is_some() && self.active(node) => {
                 self.enter(node)?;
             }
@@ -1243,7 +1265,7 @@ impl<'a> Builder<'a> {
             }
             Work::Finish(node) if self.current.is_some() => self.finish(node)?,
             Work::Finish(node) => self.discard_unreachable_place(node)?,
-            Work::EnterUnadjusted(_) | Work::Enter(_) => {}
+            Work::SaveBinaryLeft { .. } | Work::EnterUnadjusted(_) | Work::Enter(_) => {}
             Work::EndBlock { node, tail, base } => self.finish_scope(node, tail, base)?,
             Work::Switch(target) => {
                 self.switch(
@@ -1491,6 +1513,12 @@ impl<'a> Builder<'a> {
                 left,
                 right,
             } => self.choice(node, left, Some(left), Some(right))?,
+            Kind::Binary { left, right, .. } if self.binary_awaits(node, left, right)? => {
+                self.scratch
+                    .work
+                    .push(Work::SaveBinaryLeft { node, left, right });
+                self.scratch.work.push(Work::Enter(left));
+            }
             Kind::Loop { body } => self.loop_body(node, body, None)?,
             Kind::For { iterator, .. } => {
                 self.scratch.work.push(Work::ForInitialize {
@@ -1937,7 +1965,7 @@ impl<'a> Builder<'a> {
                 operand,
             } => self.awaiting(node, operand)?,
             Kind::Unary { operand, .. } => self.unary_value(node, operand)?,
-            Kind::Binary { left, right, .. } => self.binary(node, left, right)?,
+            Kind::Binary { left, right, .. } => self.binary(node, left, right, None)?,
             Kind::Cast { value, .. } => match self.fact(node)?.operation {
                 Some(Operation::Cast { kind, .. }) => self.cast_value(node, value, ty, kind)?,
                 Some(Operation::CoercionCast { source, target }) => {
@@ -1974,7 +2002,13 @@ impl<'a> Builder<'a> {
         self.save(node, value)?;
         Ok(())
     }
-    fn binary(&mut self, node: NodeId, left: NodeId, right: NodeId) -> Result<ValueId, Error> {
+    fn binary(
+        &mut self,
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+        saved: Option<ValueId>,
+    ) -> Result<ValueId, Error> {
         if self.fact(node)?.operation == Some(Operation::Destructure) {
             return self.unit(node);
         }
@@ -2025,7 +2059,7 @@ impl<'a> Builder<'a> {
                 Rvalue::Binary {
                     operands,
                     operator,
-                    left: self.value(left)?,
+                    left: saved.map_or_else(|| self.value(left), Ok)?,
                     right,
                 },
             ),

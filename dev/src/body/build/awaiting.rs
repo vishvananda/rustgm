@@ -1,8 +1,86 @@
 //! Keep the selected conversion and suspension point in the authored async body.
-use super::{Builder, Error, NodeId, NodeKey, Operation, Owner, Rvalue, ValueId};
-use crate::sema::protocol_plans::{self, Kind};
+use super::{
+    Action, Builder, Error, Kind as Syntax, LocalId, LocalKind, NodeId, NodeKey, Operation, Owner,
+    Place, Rvalue, Type, ValueId, Work,
+};
+use crate::{
+    sema::protocol_plans::{self, Kind},
+    syntax::ast::Unary,
+};
 
 impl Builder<'_> {
+    pub(super) fn binary_awaits(
+        &self,
+        node: NodeId,
+        left: NodeId,
+        mut right: NodeId,
+    ) -> Result<bool, Error> {
+        if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
+            return Ok(false);
+        }
+        while let Syntax::Group(inner) | Syntax::Attributed { value: inner, .. } = self.kind(right)
+        {
+            right = inner;
+        }
+        Ok(matches!(
+            self.kind(right),
+            Syntax::Unary {
+                op: Unary::Await,
+                ..
+            }
+        ) && matches!(self.fact(node)?.operation, Some(Operation::Binary { .. }))
+            && matches!(
+                self.facts.types.kind(self.ty(left)?),
+                Some(Type::Primitive(_))
+            ))
+    }
+
+    pub(super) fn save_binary_left(
+        &mut self,
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+    ) -> Result<(), Error> {
+        let base = self.scratch.live.len();
+        let value = self.value(left)?;
+        let ty = self.body.values[value.0 as usize].ty;
+        let saved = self.local(node, ty, LocalKind::Binding, None, false)?;
+        // This storage keeps the evaluated value through any pending poll,
+        // including when the original left operand read mutable memory.
+        self.store(node, Place::Local(saved), value)?;
+        self.scratch.work.push(Work::FinishSavedBinary {
+            node,
+            left,
+            right,
+            saved,
+            base,
+        });
+        self.scratch.work.push(Work::Enter(right));
+        Ok(())
+    }
+
+    pub(super) fn finish_saved_binary(
+        &mut self,
+        node: NodeId,
+        left: NodeId,
+        right: NodeId,
+        saved: LocalId,
+        base: usize,
+    ) -> Result<(), Error> {
+        if self.current.is_some() {
+            let ty = self.body.locals[saved.0 as usize].ty;
+            let value = self.evaluate(left, ty, Rvalue::Read(Place::Local(saved)))?;
+            let result = self.binary(node, left, right, Some(value))?;
+            if self.scratch.live.last() != Some(&saved) {
+                return Err(self.error(node, "binary snapshot lost its actual storage endpoint"));
+            }
+            self.statement(node, Action::StorageDead(saved))?;
+            self.save(node, result)?;
+        }
+        self.scratch.live.truncate(base);
+        Ok(())
+    }
+
     pub(super) fn awaiting(&mut self, node: NodeId, operand: NodeId) -> Result<ValueId, Error> {
         if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
             return Err(self.error(node, "await requires an authored async body"));

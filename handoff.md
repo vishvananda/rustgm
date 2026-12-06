@@ -300,8 +300,10 @@ A native observer passes a raw pointer by value, changes the pointed byte
 while the future is pending and verifies the resumed load and store.
 A guarded match keeps its selected read-only binding views through the
 guard, then runs the accepted, rejected and fallback arms through a later
-await. Scalar operands evaluated before an await still need saved
-temporary storage.
+await. A primitive binary operation whose right operand is an await saves
+its evaluated left operand in an owned scalar slot. The observer changes
+the pointed byte while pending and checks the resumed expression against
+the original byte. Other expression contexts still need saved operands.
 The wide-state hosted fixture passes 256 distinct await sites and reaches
 completion after 256 pending polls. The frame uses a wider state field when
 the authored site count requires it.
