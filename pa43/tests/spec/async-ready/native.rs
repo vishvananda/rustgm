@@ -75,6 +75,17 @@ mod provider {
             self + rhs
         }
     }
+    #[lang = "bitxor"]
+    pub trait BitXor<Rhs = Self> {
+        type Output;
+        fn bitxor(self, rhs: Rhs) -> Self::Output;
+    }
+    impl BitXor for u8 {
+        type Output = u8;
+        fn bitxor(self, rhs: u8) -> u8 {
+            self ^ rhs
+        }
+    }
     unsafe extern "C" {
         safe fn abort() -> !;
         safe fn _Exit(status: i32) -> !;
@@ -486,6 +497,34 @@ pub extern "C" fn rg_poll_branch_between(result: u8, direct: bool) {
     record_poll(
         Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
         34,
+    );
+}
+
+async fn alternate_awaits(result: u8, direct: bool) -> u8 {
+    let selected = if direct {
+        let mask = result;
+        StartPoll(result).await ^ mask
+    } else {
+        StartPoll(83).await
+    };
+    selected ^ result
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_alternate_awaits(result: u8, direct: bool) {
+    let mut future = alternate_awaits(result, direct);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
     );
 }
 

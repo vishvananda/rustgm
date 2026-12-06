@@ -5,9 +5,8 @@ use crate::{
     body::{
         instantiate::Materialized,
         ir::{
-            Action, BinaryOperands, Block, BlockId, Body, BorrowKind, LocalId, LocalKind, Owner,
-            Place, ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId,
-            ValueList,
+            Action, BinaryOperands, Block, BlockId, Body, BorrowKind, LocalId, Owner, Place,
+            ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId, ValueList,
         },
         regions::Contract,
     },
@@ -36,127 +35,20 @@ pub(super) struct Suspension {
     source_blocks: u32,
     source_end: u32,
     captures: u32,
-    live_locals: u32,
+    storage: Option<(LocalId, LocalId)>,
     converted: ValueId,
     method: ValueId,
     signature: TypeId,
     awaited: ValueId,
-    completion: ValueId,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct SiteEvidence {
     suspension: Suspension,
-    source_first: BlockId,
     source_start: u32,
     entry: BlockId,
-    entry_offset: u32,
-    resumed_offset: u32,
     child: ProjectionId,
 }
-impl Suspension {
-    fn checked(body: &Body, source_block: BlockId, awaited: ValueId) -> Result<Self, &'static str> {
-        let block = body
-            .blocks
-            .get(source_block.0 as usize)
-            .ok_or("suspending poll lost the source await block")?;
-        let final_block = body
-            .blocks
-            .last()
-            .ok_or("suspending poll lost its source exit")?;
-        let Terminator::Return(completion) = final_block.terminator else {
-            return Err("suspending poll requires its actual authored return");
-        };
-        let Some(Value {
-            kind:
-                Rvalue::Await {
-                    future,
-                    poll,
-                    signature,
-                    ..
-                },
-            ..
-        }) = body.values.get(awaited.0 as usize)
-        else {
-            return Err("suspending poll requires its actual authored await");
-        };
-        let captures = index(
-            body.locals
-                .iter()
-                .take_while(|local| matches!(local.kind, LocalKind::Parameter(_)))
-                .count(),
-        )?;
-        if body.blocks[0].start != 0
-            || final_block.end as usize != body.statements.len()
-            || !body.projections.is_empty()
-            || !body.temporaries.is_empty()
-            || body.owned.is_some()
-            || !body.guards.is_empty()
-            || !body.guard_places.is_empty()
-            || body.assembly.is_some()
-            || body.locals[..captures as usize].iter().enumerate().any(|(index, local)|
-                !matches!(local.kind, LocalKind::Parameter(ordinal) if ordinal as usize == index))
-            || body.locals[captures as usize..].iter().any(|local|
-                !matches!(local.kind, LocalKind::Binding | LocalKind::Merge))
-        {
-            return Err("suspending poll requires cleanup-free local storage");
-        }
-        let (source_end, live_locals) = source_prefix(body, captures, *poll, awaited)?;
-        if source_end < block.start || source_end + 1 >= block.end {
-            return Err("suspending poll moved the selected call before its source await block");
-        }
-        Ok(Self {
-            source_block,
-            source_blocks: index(body.blocks.len())?,
-            source_end,
-            captures,
-            live_locals,
-            converted: *future,
-            method: *poll,
-            signature: *signature,
-            awaited,
-            completion,
-        })
-    }
-}
-
-fn source_prefix(
-    body: &Body,
-    captures: u32,
-    method: ValueId,
-    awaited: ValueId,
-) -> Result<(u32, u32), &'static str> {
-    let statements = &body.statements;
-    let end = statements
-        .iter()
-        .position(|stmt| matches!(stmt.action, Action::Evaluate(id) if id == method))
-        .ok_or("await lost the selected poll value")?;
-    if end < captures as usize
-        || !matches!(statements.get(end + 1).map(|stmt| stmt.action), Some(Action::Evaluate(id)) if id == awaited)
-        || statements[..captures as usize].iter().enumerate().any(|(index, stmt)|
-            !matches!(stmt.action, Action::StorageLive(LocalId(id)) if id as usize == index))
-    {
-        return Err("suspending poll changed the authored capture transfers or await expression");
-    }
-    let live = advance_live(&statements[captures as usize..end], captures)?;
-    Ok((index(end)?, live))
-}
-
-fn advance_live(statements: &[Statement], mut live: u32) -> Result<u32, &'static str> {
-    for statement in statements {
-        match statement.action {
-            Action::StorageLive(LocalId(local)) if local == live => live += 1,
-            Action::Store {
-                place: Place::Local(LocalId(local)),
-                ..
-            } if local < live => {}
-            Action::Evaluate(_) => {}
-            _ => return Err("suspending poll requires a contiguous live stack before await"),
-        }
-    }
-    Ok(live)
-}
-
 fn checked_application(
     facts: &mut Declarations,
     application: Materialized,

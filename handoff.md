@@ -167,8 +167,10 @@ native observer repolls a completed future and checks the abort path. It checks
 both arms of a branch that selects the child before an await. It also checks a
 branch that uses a restored condition after the child becomes ready.
 A two-await case restores a Boolean after the first await, branches, and
-passes the selected value to the second child. Await sites on alternate paths,
-generated unwind successors, async blocks, generated coroutines and executable
+passes the selected value to the second child. A separate future checks
+suspension on either arm of a branch. It restores an arm-local scalar on one
+path and a shared capture on both paths before the original continuation joins.
+Generated unwind successors, async blocks, generated coroutines and executable
 future artifact transport remain open. PA44 owns pinning, cancellation with
 live destructors and `AsyncDrop`.
 

@@ -28,6 +28,9 @@ return value. The observer exercises both outcomes.
 A third restores the condition after the first await and uses it to choose
 the input to the second child. The observer checks both conversions and both
 possible ready results.
+Another future awaits in either branch and executes a shared continuation.
+The observer checks that only the chosen child converts and polls. Both arms
+restore a shared capture, and one also restores a branch-local value.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
