@@ -118,6 +118,7 @@ pub(in crate::resolve) enum Feature {
     AbiCustom = 94,
     AsmExperimentalReg = 95,
     CoroutineTrait = 96,
+    Coroutines = 97,
 }
 
 #[cfg(test)]
@@ -160,6 +161,10 @@ enum Request {
     NoCapability,
 }
 impl Request {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the exact language and library request names form one registry"
+    )]
     fn named(name: &str) -> Option<Self> {
         Some(match name {
             "prelude_import" => Self::Capability(Feature::PreludeImport),
@@ -188,6 +193,7 @@ impl Request {
             // Documentation metadata grants no type, body or execution authority.
             "rustdoc_internals" => Self::Capability(Feature::RustdocInternals),
             "link_llvm_intrinsics" => Self::Capability(Feature::LinkLlvmIntrinsics),
+            "coroutines" => Self::Capability(Feature::Coroutines),
             "unsized_fn_params" => Self::Capability(Feature::UnsizedFnParams),
             "arbitrary_self_types" => Self::Library(Feature::ArbitrarySelfTypes),
             "arbitrary_self_types_pointers" => {
@@ -255,7 +261,7 @@ impl Request {
             // execution and documentation/advisory producers need their own proof.
             // rustc checks `alloc_error_handler` only as the stability of
             // core's attribute macro; the expansion needs no capability.
-            "coroutines"
+            "gen_blocks"
             | "alloc_error_handler"
             | "const_destruct"
             | "asm_experimental_arch"
@@ -287,6 +293,7 @@ impl Features {
             || self.has(Feature::OptimizeAttribute)
             || self.has(Feature::MustNotSuspend)
             || self.has(Feature::ExpressionAttributes)
+            || self.has(Feature::Coroutines)
             || self.has(Feature::InternalMacroAllowance)
             || crate::support::cpu_features::Gate::ALL
                 .into_iter()

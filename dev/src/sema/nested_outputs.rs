@@ -1,5 +1,5 @@
 //! Output ports are semantic identities, not lifetime proof or execution authority.
-use crate::support::hash::HashMap;
+use crate::support::hash::{HashMap, HashSet};
 use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId, unit::NodeKey},
     support::retained::Growth,
@@ -11,6 +11,7 @@ use std::sync::Arc;
 pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
     async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
+    coroutine_closures: Option<Box<HashSet<NodeKey>>>,
     pub ports: usize,
     pub bridges: usize,
     pub retained_bytes: usize,
@@ -30,6 +31,13 @@ pub(crate) struct AsyncBlockInput {
 }
 
 impl super::model::Declarations {
+    pub(in crate::sema) fn marked_coroutine(&self, source: NodeKey) -> bool {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.coroutine_closures.as_deref())
+            .is_some_and(|closures| closures.contains(&source))
+    }
+
     pub(crate) fn async_block(&self, source: NodeKey) -> Option<&AsyncBlock> {
         self.nested_outputs
             .as_deref()?
@@ -46,6 +54,23 @@ impl super::model::Declarations {
 }
 
 impl Registry {
+    pub(in crate::sema) fn retain_coroutine_marker(
+        &mut self,
+        source: NodeKey,
+    ) -> Result<(), &'static str> {
+        let closures = self.coroutine_closures.as_deref();
+        let (len, capacity) =
+            closures.map_or((0, 0), |closures| (closures.len(), closures.capacity()));
+        if closures.is_some_and(|closures| closures.contains(&source)) {
+            return Err("multiple coroutine attributes on one closure");
+        }
+        self.charge(Growth::map::<NodeKey, ()>(len, capacity, 1).bytes)?;
+        self.coroutine_closures
+            .get_or_insert_with(Box::default)
+            .insert(source);
+        Ok(())
+    }
+
     pub(in crate::sema) fn retain_async_block(
         &mut self,
         source: NodeKey,

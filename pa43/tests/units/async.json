@@ -228,6 +228,147 @@
       }
     },
     {
+      "path": "tests/spec/generated-coroutines/coroutine-marker.rs",
+      "source_sha256": "17b9e848b91de96dd50bc480af80fc68196053911a89e75ee940715979430a4d",
+      "mode": "--emit-expanded-crate",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-duplicate.rs",
+      "source_sha256": "9e1077cead61a6941ef992e0d4d6882e0ea8685234a3aa9cf6804da1082ada48",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "multiple coroutine attributes"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-function.rs",
+      "source_sha256": "b5e568f947b7172659a65813a9f8bbff13e6e799f50eaaf6768d5aaf3d4f2f2e",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "coroutine attribute requires a closure"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-input.rs",
+      "source_sha256": "f821d1cd30a85c757dd29d2ef4494b195e6bbfd665653304829cf41cc88e180a",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "malformed coroutine attribute input"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-ungated.rs",
+      "source_sha256": "798c9cd59652e05a67c4e1d069e4ab8b1675002070f42541f66bcde63533cf87",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "coroutine attribute requires coroutines"
+      ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine-marker-expression.rs",
+      "source_sha256": "9c701cbd9ad192496ab60fa18cd58f5004360c51417ca440e6e4c7845f2fd1d7",
+      "mode": "--emit-types",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "source expression attributes require stmt_expr_attributes"
+      ]
+    },
+    {
       "path": "tests/spec/generated-coroutines/generator.rs",
       "source_sha256": "90283f5f566bf09397b06a751166a5b51e7c1256aded8e22f13ea7a2aaabe38e",
       "mode": "--emit-crate-ast",
@@ -317,6 +458,7 @@
   "additional_modes": [
     "--emit-types",
     "--emit-crate-ast",
-    "--emit-names"
+    "--emit-names",
+    "--emit-expanded-crate"
   ]
 }

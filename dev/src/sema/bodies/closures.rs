@@ -67,10 +67,10 @@ impl Checker<'_> {
         if asynchronous {
             return Err(self.error(node, "async closure bodies are not implemented"));
         }
-        if immovable {
+        if immovable || self.facts.marked_coroutine(self.key(node)) {
             return Err(self.error(
                 node,
-                "static coroutine closures require generated coroutine lowering",
+                "coroutine closures require generated coroutine lowering",
             ));
         }
         Ok((parameters, result, body))

@@ -12,6 +12,7 @@ mod calls;
 mod closures;
 mod comparisons;
 mod conditions;
+pub(in crate::sema) mod coroutine_markers;
 mod declared_callees;
 mod defining_bodies;
 mod dependency_roots;

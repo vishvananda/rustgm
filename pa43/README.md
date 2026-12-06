@@ -48,6 +48,10 @@ after the enclosing binding has changed and the future has suspended twice.
 The [hosted async fixture](tests/hosted-async.json) checks captured values
 across two suspensions over original std.
 
+The draft coroutine cases check the `#[coroutine]` marker's placement, input,
+duplicate rule, and feature requests. They also retain the source shapes of
+coroutine closures and `gen` blocks for the generated-body work.
+
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.
 Run `scripts/check_hosted_fixture.py` with the optimized compiler and the

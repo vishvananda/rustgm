@@ -14,6 +14,23 @@ mod checks;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[test]
+fn the_coroutine_marker_reaches_the_checked_closure() -> Result {
+    let input = source::fixture("pa43/tests/spec/generated-coroutines/coroutine-marker.rs")?;
+    let report = source::resolve(&input, true)?;
+    let declarations = sema::declarations::analyze(&report)?;
+    let error = sema::bodies::analyze(&report, declarations)
+        .err()
+        .ok_or("the marked coroutine was checked as an ordinary closure")?;
+    assert!(
+        error
+            .to_string()
+            .contains("coroutine closures require generated coroutine lowering"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
 fn ordinary_opaque_results_do_not_request_authored_future_preparation() -> Result {
     let mut report = source::resolve("fn value()->impl Copy{3u8}fn main(){let _=value();}", true)?;
     let mut facts = sema::bodies::analyze(&report, sema::declarations::analyze(&report)?)?;
