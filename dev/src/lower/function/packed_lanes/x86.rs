@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod extrema;
 mod immediate_comparisons;
 mod packed_integers;
 mod shifts;
@@ -14,7 +15,7 @@ use crate::{
     sema::model::Cast,
     support::{
         linkage::{Linkage, Naming},
-        llvm_symbols::{Gather, GatherLane, Operation},
+        llvm_symbols::{FloatingLanes, Gather, GatherLane, Operation},
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
@@ -57,6 +58,7 @@ impl Lower<'_, '_, '_> {
             intrinsic.operation,
             Operation::Avx2Gather(_)
                 | Operation::FloatingCompare(_)
+                | Operation::FloatingExtremum { .. }
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
@@ -82,6 +84,9 @@ impl Lower<'_, '_, '_> {
             Operation::FloatingCompare(compare) => self
                 .floating_compare_call(compare, parameters, inputs, result)
                 .map(Some),
+            Operation::FloatingExtremum { lanes, maximum } => self
+                .floating_extremum_call(lanes, maximum, parameters, inputs, result)
+                .map(Some),
             Operation::PackedInteger(operation) => self
                 .packed_integer_call(operation, parameters, inputs, result)
                 .map(Some),
@@ -96,6 +101,23 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             _ => Ok(None),
         }
+    }
+
+    fn matches_floating_lanes(
+        &self,
+        lanes: FloatingLanes,
+        ty: TypeId,
+    ) -> Result<bool, &'static str> {
+        let (lane, count) = if lanes.doubles {
+            (Primitive::F64, 2)
+        } else {
+            (Primitive::F32, 4)
+        };
+        let expected = SimdShape::Ready {
+            lane: TypeId::primitive(lane),
+            count: if lanes.wide { count * 2 } else { count },
+        };
+        Ok(self.context.aggregates.simd_shape(self.context.types, ty)? == expected)
     }
 
     fn avx2_gather_call(

@@ -111,6 +111,14 @@ pub const CONVERT_FP_EXT: u8 = 7;
 pub const CONVERT_FP_TRUNC: u8 = 8;
 
 /// The `CppgmVectorOp` enumerators for the packed operations `RustGM` emits.
+pub const VECTOR_MINPS: u8 = 16;
+pub const VECTOR_MINPD: u8 = 17;
+pub const VECTOR_MINSS: u8 = 18;
+pub const VECTOR_MINSD: u8 = 19;
+pub const VECTOR_MAXPS: u8 = 20;
+pub const VECTOR_MAXPD: u8 = 21;
+pub const VECTOR_MAXSS: u8 = 22;
+pub const VECTOR_MAXSD: u8 = 23;
 pub const VECTOR_PMULHRSW: u8 = 74;
 pub const VECTOR_PMADDWD: u8 = 77;
 pub const VECTOR_PMADDUBSW: u8 = 78;

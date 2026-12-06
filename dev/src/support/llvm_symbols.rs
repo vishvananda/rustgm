@@ -13,7 +13,11 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
-    FloatingCompare(FloatingCompare),
+    FloatingCompare(FloatingLanes),
+    FloatingExtremum {
+        lanes: FloatingLanes,
+        maximum: bool,
+    },
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -24,14 +28,14 @@ pub enum Operation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FloatingCompare {
+pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
 }
 
-impl FloatingCompare {
-    fn named(name: &str) -> Option<Self> {
+impl FloatingLanes {
+    fn comparison(name: &str) -> Option<Self> {
         let (doubles, scalar, wide) = match name {
             "x86.sse.cmp.ps" => (false, false, false),
             "x86.sse.cmp.ss" => (false, true, false),
@@ -46,6 +50,33 @@ impl FloatingCompare {
             scalar,
             wide,
         })
+    }
+
+    fn extremum(name: &str) -> Option<(Self, bool)> {
+        let (family, operation) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (action, shape) = operation.split_once('.')?;
+        let maximum = match action {
+            "max" => true,
+            "min" => false,
+            _ => return None,
+        };
+        let (doubles, scalar, wide) = match (family, shape) {
+            ("sse", "ps") => (false, false, false),
+            ("sse", "ss") => (false, true, false),
+            ("sse2", "pd") => (true, false, false),
+            ("sse2", "sd") => (true, true, false),
+            ("avx", "ps.256") => (false, false, true),
+            ("avx", "pd.256") => (true, false, true),
+            _ => return None,
+        };
+        Some((
+            Self {
+                doubles,
+                scalar,
+                wide,
+            },
+            maximum,
+        ))
     }
 }
 
@@ -236,9 +267,15 @@ impl Intrinsic {
                 bits: 0,
             });
         }
-        if let Some(compare) = FloatingCompare::named(name) {
+        if let Some(compare) = FloatingLanes::comparison(name) {
             return Some(Self {
                 operation: Operation::FloatingCompare(compare),
+                bits: 0,
+            });
+        }
+        if let Some((lanes, maximum)) = FloatingLanes::extremum(name) {
+            return Some(Self {
+                operation: Operation::FloatingExtremum { lanes, maximum },
                 bits: 0,
             });
         }

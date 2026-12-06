@@ -83,6 +83,14 @@ pub enum Vector {
     Psignb,
     Psignw,
     Psignd,
+    Minps,
+    Minpd,
+    Minss,
+    Minsd,
+    Maxps,
+    Maxpd,
+    Maxss,
+    Maxsd,
     Cmpps,
     Cmppd,
     Cmpss,
@@ -135,6 +143,14 @@ impl Vector {
             Self::Psignb => "psignb",
             Self::Psignw => "psignw",
             Self::Psignd => "psignd",
+            Self::Minps => "minps",
+            Self::Minpd => "minpd",
+            Self::Minss => "minss",
+            Self::Minsd => "minsd",
+            Self::Maxps => "maxps",
+            Self::Maxpd => "maxpd",
+            Self::Maxss => "maxss",
+            Self::Maxsd => "maxsd",
             Self::Cmpps => "cmpps",
             Self::Cmppd => "cmppd",
             Self::Cmpss => "cmpss",
@@ -158,7 +174,15 @@ impl Vector {
             | Self::Pshufb
             | Self::Psignb
             | Self::Psignw
-            | Self::Psignd => VectorShape::Binary,
+            | Self::Psignd
+            | Self::Minps
+            | Self::Minpd
+            | Self::Minss
+            | Self::Minsd
+            | Self::Maxps
+            | Self::Maxpd
+            | Self::Maxss
+            | Self::Maxsd => VectorShape::Binary,
             Self::Cmpps | Self::Cmppd | Self::Cmpss | Self::Cmpsd => VectorShape::BinaryImmediate,
             Self::Pshufd => VectorShape::UnaryImmediate,
             Self::Pmovmskb => VectorShape::Mask,

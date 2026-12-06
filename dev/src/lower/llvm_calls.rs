@@ -32,6 +32,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::FloatingCompare(_)) {
             return Err("LLVM floating comparison requires its actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::FloatingExtremum { .. }) {
+            return Err("LLVM x86 minimum or maximum requires its actual direct call");
+        }
         if matches!(intrinsic.operation, Operation::PackedInteger(_)) {
             return Err("LLVM packed integer operation requires its actual direct call");
         }
