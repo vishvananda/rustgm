@@ -29,6 +29,10 @@ pub enum Operation {
     PackedTest {
         wide: bool,
     },
+    FloatingTest {
+        lanes: FloatingLanes,
+        condition: FloatingTest,
+    },
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -81,6 +85,49 @@ pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingTest {
+    Zero,
+    Carry,
+    Neither,
+}
+
+impl FloatingTest {
+    fn named(name: &str) -> Option<(FloatingLanes, Self)> {
+        let (condition, shape) = name.strip_prefix("x86.avx.vtest")?.split_once('.')?;
+        let condition = match condition {
+            "z" => Self::Zero,
+            "c" => Self::Carry,
+            "nzc" => Self::Neither,
+            _ => return None,
+        };
+        let (doubles, wide) = match shape {
+            "ps" => (false, false),
+            "pd" => (true, false),
+            "ps.256" => (false, true),
+            "pd.256" => (true, true),
+            _ => return None,
+        };
+        Some((
+            FloatingLanes {
+                doubles,
+                scalar: false,
+                wide,
+            },
+            condition,
+        ))
+    }
+
+    #[must_use]
+    pub const fn flag_read(self) -> &'static str {
+        match self {
+            Self::Zero => "sete",
+            Self::Carry => "setb",
+            Self::Neither => "seta",
+        }
+    }
 }
 
 impl FloatingLanes {
@@ -390,6 +437,10 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .and_then(Gather::named)
             .map(Operation::Avx2Gather)
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
+            .or_else(|| {
+                FloatingTest::named(name)
+                    .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
+            })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
             .or_else(|| {
                 FloatingLanes::approximation(name).map(|(lanes, square_root)| {

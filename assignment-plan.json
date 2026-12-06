@@ -818,6 +818,7 @@
         "pa42/tests/hosted-sse41.json",
         "pa42/tests/hosted-reciprocal.json",
         "pa42/tests/hosted-avx-zero.json",
+        "pa42/tests/hosted-avx-floating-tests.json",
         "pa42/tests/hosted-x86-control.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",

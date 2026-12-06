@@ -44,6 +44,7 @@ impl Context<'_> {
             Operation::FloatingImmediate { .. }
                 | Operation::MinimumWordPosition
                 | Operation::PackedTest { .. }
+                | Operation::FloatingTest { .. }
         ) {
             return Err("LLVM SSE4.1 or AVX operation requires its actual direct call");
         }
