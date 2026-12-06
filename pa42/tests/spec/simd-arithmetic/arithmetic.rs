@@ -907,6 +907,54 @@ const SHIFTED_WORDS: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_shifted_words() -> Words { SHIFTED_WORDS }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_div<T>(numerators: T, denominators: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_rem<T>(numerators: T, denominators: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_divided_words(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_div(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_word_remainders(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_rem(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unsigned_division(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_cast(simd_div::<UnsignedWords>(simd_cast(numerators), simd_cast(denominators))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unsigned_remainders(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_cast(simd_rem::<UnsignedWords>(simd_cast(numerators), simd_cast(denominators))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_divided_floats(numerators: __m128, denominators: __m128) -> __m128 {
+    unsafe { simd_div(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_remainders(numerators: __m128, denominators: __m128) -> __m128 {
+    unsafe { simd_rem(numerators, denominators) }
+}
+
+const CONST_WORD_REMAINDERS: Words = unsafe {
+    simd_rem(
+        simd_div(Words([9, 4294967287u32 as i32, 29, 11]), Words([2, 2, 3, 3])),
+        Words([3, 3, 5, 10]),
+    )
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_word_remainders() -> Words { CONST_WORD_REMAINDERS }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
@@ -923,6 +971,11 @@ impl Clone for ByteMask { fn clone(&self) -> Self { *self } }
 impl Copy for ByteMask {}
 impl Clone for TenWords { fn clone(&self) -> Self { *self } }
 impl Copy for TenWords {}
+
+// The independent no_core oracle can lower floating remainder to libm.
+#[cfg(rustc_oracle)]
+#[link(name = "m")]
+unsafe extern "C" {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();

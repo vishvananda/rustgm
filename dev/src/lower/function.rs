@@ -570,6 +570,14 @@ impl Lower<'_, '_, '_> {
             }
         }
     }
+    fn floating_remainder(&mut self, left: Value, right: Value) -> Result<Value, &'static str> {
+        let symbol = self.context.remainder(left.ty)?;
+        let signature = self.context.output.symbols[symbol.0 as usize].signature;
+        self.builder
+            .call(signature, left.ty, Operand::Symbol(symbol), &[left, right])?
+            .ok_or("missing remainder result")
+    }
+
     fn value(&self, id: ir::ValueId) -> Result<Selected, &'static str> {
         let selected = self
             .values
@@ -938,11 +946,7 @@ impl Lower<'_, '_, '_> {
                 let lhs = self.value(left)?.runtime()?;
                 let rhs = self.value(right)?.runtime()?;
                 if primitive.is_float() && operator == Punctuation::Percent {
-                    let symbol = self.context.remainder(lhs.ty)?;
-                    let signature = self.context.output.symbols[symbol.0 as usize].signature;
-                    self.builder
-                        .call(signature, ty, Operand::Symbol(symbol), &[lhs, rhs])?
-                        .ok_or("missing remainder result")?
+                    self.floating_remainder(lhs, rhs)?
                 } else {
                     self.arithmetic(|arithmetic| arithmetic.binary(operator, primitive, lhs, rhs))?
                 }

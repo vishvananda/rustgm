@@ -434,7 +434,13 @@ impl Machine<'_, '_> {
         self.charge(capacity)?;
         let left = self.evaluator.field(left, 0)?;
         let right = self.evaluator.field(right, 0)?;
-        let overflow = if matches!(operator, Punctuation::ShiftLeft | Punctuation::ShiftRight) {
+        let overflow = if matches!(
+            operator,
+            Punctuation::ShiftLeft
+                | Punctuation::ShiftRight
+                | Punctuation::Slash
+                | Punctuation::Percent
+        ) {
             Overflow::Checked
         } else {
             Overflow::Wrapping

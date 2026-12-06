@@ -76,6 +76,7 @@ pub(crate) enum SimdOperation {
     Add,
     Sub,
     Mul,
+    Divide { remainder: bool },
     Saturate { subtract: bool },
     Shift { right: bool },
     Neg,
@@ -110,6 +111,8 @@ impl SimdOperation {
             "simd_add" => Self::Add,
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
+            "simd_div" => Self::Divide { remainder: false },
+            "simd_rem" => Self::Divide { remainder: true },
             "simd_saturating_add" => Self::Saturate { subtract: false },
             "simd_saturating_sub" => Self::Saturate { subtract: true },
             "simd_shl" => Self::Shift { right: false },
@@ -165,6 +168,7 @@ impl SimdOperation {
             Self::Add
             | Self::Sub
             | Self::Mul
+            | Self::Divide { .. }
             | Self::Saturate { .. }
             | Self::Shift { .. }
             | Self::Eq
@@ -201,6 +205,8 @@ impl SimdOperation {
             Self::Add | Self::Saturate { subtract: false } => Some(Punctuation::Plus),
             Self::Sub | Self::Saturate { subtract: true } => Some(Punctuation::Minus),
             Self::Mul => Some(Punctuation::Star),
+            Self::Divide { remainder: false } => Some(Punctuation::Slash),
+            Self::Divide { remainder: true } => Some(Punctuation::Percent),
             Self::Shift { right: false } => Some(Punctuation::ShiftLeft),
             Self::Shift { right: true } => Some(Punctuation::ShiftRight),
             _ => None,

@@ -16,6 +16,7 @@ pub(super) struct ScalarLanes {
 #[derive(Clone, Copy)]
 pub(super) enum Pair {
     Binary(Binary),
+    FloatingRemainder,
     Compare(Predicate),
     Saturate { subtract: bool, signed: bool },
 }
@@ -51,21 +52,26 @@ impl ScalarLanes {
         Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
-    pub(super) fn integer_arithmetic_plan(
+    pub(super) fn arithmetic_pair_plan(
         count: u64,
         primitive: Primitive,
         operation: SimdOperation,
     ) -> Result<Plan, Refusal> {
-        let (signed, bits) = primitive
-            .integer()
-            .ok_or("SIMD arithmetic lost its integer lane")?;
-        let ty = integer_lane(bits)?;
+        let ty = numeric_lane(primitive)?;
+        let signed = primitive.integer().is_some_and(|(signed, _)| signed);
         let pair = match operation {
             SimdOperation::Shift { right: false } => Pair::Binary(Binary::Shl),
             SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
             SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
             SimdOperation::Saturate { subtract } => Pair::Saturate { subtract, signed },
-            _ => return Err("SIMD integer arithmetic plan received a different operation".into()),
+            SimdOperation::Divide { remainder: true } if ty.is_float() => Pair::FloatingRemainder,
+            SimdOperation::Divide { remainder: true } if signed => Pair::Binary(Binary::Mod),
+            SimdOperation::Divide { remainder: true } => Pair::Binary(Binary::Umod),
+            SimdOperation::Divide { remainder: false } if signed || ty.is_float() => {
+                Pair::Binary(Binary::Div)
+            }
+            SimdOperation::Divide { remainder: false } => Pair::Binary(Binary::Udiv),
+            _ => return Err("SIMD arithmetic pair plan received a different operation".into()),
         };
         Self::new(count, ty, ty).map(|lanes| Plan::Pairs(lanes, pair))
     }
@@ -283,8 +289,8 @@ impl Lower<'_, '_, '_> {
                     let mask = self.builder.unary(Unary::Neg, choose)?;
                     self.select_masked_value(value, result, mask)?
                 }
-                Pair::Saturate { .. } => {
-                    return Err("SIMD reduction selected a saturating lane operation");
+                Pair::Saturate { .. } | Pair::FloatingRemainder => {
+                    return Err("SIMD reduction selected an unsupported lane operation");
                 }
             };
         }
@@ -441,6 +447,7 @@ impl Lower<'_, '_, '_> {
                     self.builder.unary(Unary::Neg, bit)?
                 }
                 Pair::Binary(op) => self.builder.binary(op, left, right)?,
+                Pair::FloatingRemainder => self.floating_remainder(left, right)?,
                 Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
                     let (wrapped, overflow) = if subtract {
                         arithmetic.subtract_overflow(signed, left, right)?

@@ -64,7 +64,11 @@ const SPLAT: &str =
 /// The named fence of each operation outside the 16-byte lowering.
 const fn fence(operation: SimdOperation) -> &'static str {
     match operation {
-        SimdOperation::Add | SimdOperation::Sub | SimdOperation::Mul | SimdOperation::Neg => {
+        SimdOperation::Add
+        | SimdOperation::Sub
+        | SimdOperation::Mul
+        | SimdOperation::Divide { .. }
+        | SimdOperation::Neg => {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
@@ -209,9 +213,11 @@ impl Lower<'_, '_, '_> {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
-            SimdOperation::Shift { .. } | SimdOperation::Saturate { .. } => {
+            SimdOperation::Shift { .. }
+            | SimdOperation::Saturate { .. }
+            | SimdOperation::Divide { .. } => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
-                ScalarLanes::integer_arithmetic_plan(count, primitive, selected.operation)
+                ScalarLanes::arithmetic_pair_plan(count, primitive, selected.operation)
             }
             SimdOperation::Eq
             | SimdOperation::Ne
