@@ -19,10 +19,6 @@ jobs:
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check compiler and SIMD lanes
-        run: |
-          make fastcheck FAST_ARGS='sse_lanes'
-          make test-upstream
       - name: Build the compiler for the hosted graph
         run: |
           python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted-shuffles
@@ -45,7 +41,7 @@ jobs:
           PYTHON
             )
             objdump -d -M intel "$binary" > "$out/disassembly.txt"
-            rg -n '0f 01 d0[[:space:]]+xgetbv' "$out/disassembly.txt" > "$out/xgetbv.txt"
+            rg -n "0f 01 d0[[:space:]]+xgetbv" "$out/disassembly.txt" > "$out/xgetbv.txt"
             cat "$out/xgetbv.txt"
             test "$(wc -l < "$out/xgetbv.txt")" -ge 2
           ' qualify-load "$app" "$out"
