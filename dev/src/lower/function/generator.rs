@@ -48,32 +48,30 @@ impl Lower<'_, '_, '_> {
             return Err("generator construction lost its state or capture frame");
         }
         for (index, &field) in fields.iter().enumerate() {
-            let native = super::super::context::representation(types, field)?;
-            let value = match index
+            let value = if let Some((input, value)) = index
                 .checked_sub(1)
                 .and_then(|i| values.get(i).map(|&v| (i, v)))
             {
-                Some((input, value)) => {
-                    if block.inputs[input].ty != field
-                        || self.body.values[value.0 as usize].ty != field
-                    {
-                        return Err("generator construction changed its checked capture type");
-                    }
-                    self.value(value)?.runtime()?
+                if block.inputs[input].ty != field || self.body.values[value.0 as usize].ty != field
+                {
+                    return Err("generator construction changed its checked capture type");
                 }
-                // The dormant state authorizes no reads from these zeroable spill slots.
-                None => match native {
+                self.value(value)?
+            } else {
+                let native = super::super::context::representation(types, field)?;
+                // Initialize the state and the existing scalar slots. The
+                // authored body initializes aggregate slots before any read.
+                let scalar = match native {
                     Type::F32 => self.builder.float(native, Literal::F32(0))?,
                     Type::F64 => self.builder.float(native, Literal::F64(0))?,
                     _ if native.is_integer() => self.builder.integer(native, 0)?,
-                    _ => {
-                        return Err("generator construction requires zeroable scalar frame fields");
-                    }
-                },
+                    _ => continue,
+                };
+                Selected::Runtime(scalar)
             };
             let offset = self.field_offset(&layout, 0, index)?;
-            let field = self.offset(address, offset)?;
-            self.builder.store(value, field.operand)?;
+            let target = self.offset(address, offset)?;
+            self.write(Some(target), value, field)?;
         }
         Ok(Selected::Object(address))
     }
