@@ -19,7 +19,7 @@ impl Lower<'_, '_, '_> {
             .arguments
             .get(inputs.start as usize..inputs.end as usize)
             .ok_or("generator construction lost its evaluated captures")?;
-        if values.len() != block.inputs.len() {
+        if values.len() != block.capture_count() {
             return Err("generator construction changed its capture count");
         }
         let types = self.context.types;
@@ -52,7 +52,8 @@ impl Lower<'_, '_, '_> {
                 .checked_sub(1)
                 .and_then(|i| values.get(i).map(|&v| (i, v)))
             {
-                if block.inputs[input].ty != field || self.body.values[value.0 as usize].ty != field
+                if block.capture_type(input) != Some(field)
+                    || self.body.values[value.0 as usize].ty != field
                 {
                     return Err("generator construction changed its checked capture type");
                 }

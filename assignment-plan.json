@@ -845,6 +845,7 @@
         "pa43/tests/hosted-async-arguments.json",
         "pa43/tests/hosted-generator-captures.json",
         "pa43/tests/hosted-generator-storage.json",
+        "pa43/tests/hosted-generator-field-captures.json",
         "pa43/tests/hosted-generated-coroutine.json",
         "pa43/tests/spec/generator-resume/native.rs"
       ],
