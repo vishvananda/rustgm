@@ -100,24 +100,34 @@ impl Machine<'_, '_> {
         if arguments.len() != if writing { 2 } else { 1 } {
             return Err("pointer memory operation argument count mismatch".into());
         }
-        let address = arguments[0];
+        let alignment = if intrinsic.is_unaligned() {
+            RawAlignment::Unaligned
+        } else {
+            RawAlignment::Required
+        };
+        self.typed_pointer_transfer(ty, arguments[0], arguments.get(1).copied(), alignment)
+    }
+
+    pub(super) fn typed_pointer_transfer(
+        &mut self,
+        ty: TypeId,
+        address: Constant,
+        value: Option<Constant>,
+        alignment: RawAlignment,
+    ) -> Result<Option<Constant>, Failure> {
         let place = Resolved {
             address,
             ty,
             raw: Some(RawAccess {
-                alignment: if intrinsic.is_unaligned() {
-                    RawAlignment::Unaligned
-                } else {
-                    RawAlignment::Required
-                },
+                alignment,
                 location: address.location(),
                 ty,
             }),
             union: None,
         };
-        if writing {
+        if let Some(value) = value {
             self.check_raw_write(place)?;
-            self.write_place(place, arguments[1])?;
+            self.write_place(place, value)?;
             Ok(Some(self.evaluator.fields(&[], None)?))
         } else {
             self.read(place)

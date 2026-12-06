@@ -15,6 +15,7 @@ use crate::{
     types::{TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
+mod memory_lanes;
 use mask_values::mask_lane;
 
 #[derive(Clone, Copy)]
@@ -77,7 +78,14 @@ impl Machine<'_, '_> {
         {
             return Err("source SIMD call changed its actual argument types".into());
         }
-        let value = self.execute_simd(body, frame, &selected, inputs)?;
+        let value = if let SimdOperation::MaskedMemory { store } = selected.operation {
+            let Some(value) = self.const_masked_memory(frame, &selected, inputs, store)? else {
+                return Ok(Some(Answer::Pending));
+            };
+            value
+        } else {
+            self.execute_simd(body, frame, &selected, inputs)?
+        };
         self.work.calls += 1;
         Ok(Some(Answer::Ready(value)))
     }

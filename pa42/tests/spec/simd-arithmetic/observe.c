@@ -297,6 +297,17 @@ static void saturating_lanes(void) {
     words(rg_const_saturating_unsigned_add());
 }
 
+extern Words rg_masked_memory(int32_t *, int32_t *);
+extern Words rg_const_masked_memory(void);
+
+static void masked_memory_lanes(void) {
+    int32_t a = 11;
+    int32_t b = 19;
+    words(rg_masked_memory(&a, &b));
+    printf("%" PRId32 " %" PRId32 "\n", a, b);
+    words(rg_const_masked_memory());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -324,6 +335,7 @@ void rg_observe_arithmetic(void) {
     converted_lanes();
     extrema_and_unordered_lanes();
     saturating_lanes();
+    masked_memory_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

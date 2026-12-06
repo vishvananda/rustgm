@@ -826,6 +826,56 @@ pub extern "C" fn rg_const_saturating_sub() -> Words { SATURATING_SUB }
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_saturating_unsigned_add() -> Words { SATURATING_UNSIGNED_ADD }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_gather<T, U, V>(values: T, pointers: U, mask: V) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_scatter<T, U, V>(values: T, pointers: U, mask: V);
+
+#[repr(simd)]
+struct GatherPointers([*const i32; 4]);
+
+#[repr(simd)]
+struct ScatterPointers([*mut i32; 4]);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_masked_memory(a: *mut i32, b: *mut i32) -> Words {
+    unsafe {
+        let gathered = simd_gather(
+            Words([8, 17, 31, 51]),
+            GatherPointers([a as *const i32, 0usize as *const i32, b as *const i32, 0usize as *const i32]),
+            Words([SET, 0, SET, 0]),
+        );
+        simd_scatter(
+            Words([17, 5, 23, 31]),
+            ScatterPointers([a, 0usize as *mut i32, a, b]),
+            Words([SET, 0, SET, SET]),
+        );
+        gathered
+    }
+}
+
+const MASKED_MEMORY: Words = unsafe {
+    let mut word = 13i32;
+    let pointer = &raw mut word;
+    let gathered = simd_gather(
+        Words([8, 17, 31, 51]),
+        GatherPointers([pointer as *const i32, 0usize as *const i32, 0usize as *const i32, 0usize as *const i32]),
+        Words([SET, 0, 0, 0]),
+    );
+    simd_scatter(
+        Words([17, 5, 23, 31]),
+        ScatterPointers([pointer, 0usize as *mut i32, pointer, 0usize as *mut i32]),
+        Words([SET, 0, SET, 0]),
+    );
+    simd_insert(gathered, 3, word)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_masked_memory() -> Words { MASKED_MEMORY }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
