@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare PA43 polling over the original hosted standard library."""
+"""Compare PA43 futures and generators over the original standard library."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -16,9 +16,10 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "obj/pa43-hosted-async" / str(time.time_ns()))
     args = parser.parse_args()
     try:
-        qualify(args.app, ROOT / "pa43/tests/hosted-async.json", args.out)
+        for fixture in ("hosted-async", "hosted-generator-captures"):
+            qualify(args.app, ROOT / "pa43/tests" / f"{fixture}.json", args.out / fixture)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"FAIL: PA43 hosted async: {error}", file=sys.stderr)
+        print(f"FAIL: PA43 hosted {fixture}: {error}", file=sys.stderr)
         return 1
     return 0
 

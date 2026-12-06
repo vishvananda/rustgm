@@ -71,6 +71,10 @@ exhausted results. The same observer checks both branch arms, a shared
 continuation, and repeated yields at the same site in a loop. An owned `gen move`
 case retains a `u8` and a `u32` across suspension after their enclosing bindings
 have been reassigned.
+The [hosted generator fixture](hosted-generator-captures.json) drives an owned
+generator through the original std iterator and atomic APIs. It checks both
+yielded values, the effect count, and two consecutive exhausted results.
+`make test-hosted-pa43` runs both hosted comparisons.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.
