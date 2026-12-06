@@ -16,6 +16,7 @@ use crate::{
         storage::Exit,
     },
     sema::{
+        compiler_items::FutureGuards,
         coroutine_methods::Entry,
         members::{FieldId, Selection},
         model::Declarations,
@@ -59,6 +60,7 @@ pub(crate) fn build(
     application: Materialized,
     entry: &Entry,
     points: &[AwaitPoint],
+    guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     let (mut body, contract, origin, captures) = checked_application(facts, application, entry)?;
     let limit = u32::from(u8::MAX - 2);
@@ -77,7 +79,7 @@ pub(crate) fn build(
     let context = add_context(&facts.types, &mut body)?;
     let stages = prepare_stages(facts, &mut body, &suspensions, points)?;
     let source = source::Original::take(&mut body, captures)?;
-    generate(facts, &mut body, entry, &source, &stages, context)?;
+    generate(facts, &mut body, entry, &source, &stages, context, guards)?;
     let sites = stages.iter().map(|stage| stage.evidence).collect();
     finish_poll(
         facts,
@@ -88,6 +90,7 @@ pub(crate) fn build(
         Identity::SuspendingPoll {
             instance: entry.method.instance(),
             sites,
+            guards,
         },
     )
 }
@@ -329,6 +332,7 @@ fn generate(
     source: &source::Original,
     stages: &[Stage],
     context: ProjectionId,
+    guards: FutureGuards,
 ) -> Result<(), &'static str> {
     let graph = Graph {
         sites: index(stages.len())?,
@@ -377,8 +381,7 @@ fn generate(
         };
         generate_stage(facts, &mut emit, entry, source, stage, &transition)?;
     }
-    crate::sema::values::Reader::new(facts).require_source_future_assertion()?;
-    emit.block(Terminator::Unreachable)
+    super::super::invalid_poll::append(facts, emit.body, state, returned, guards)
 }
 
 fn generate_stage(
@@ -601,6 +604,7 @@ pub(in crate::body::coroutines) fn validate(
     body: &Body,
     permit: &Permit,
     sites: &[SiteEvidence],
+    guards: FutureGuards,
 ) -> Result<(), &'static str> {
     let graph = Graph {
         sites: index(sites.len())?,
@@ -611,19 +615,40 @@ pub(in crate::body::coroutines) fn validate(
         || !types.has_suspension_frame(permit.future)
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if
             Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
-        || body.blocks.len() != graph.invalid().0 as usize + 1
+        || body.blocks.len() <= graph.invalid().0 as usize
         || !matches!(body.blocks[0].terminator, Terminator::Branch { yes, no: BlockId(1), .. } if yes == graph.site(0, ENTER))
-        || !matches!(
-            body.blocks[graph.invalid().0 as usize].terminator,
-            Terminator::Unreachable
-        )
     {
         return Err("suspending poll lost its checked frame, dispatcher or actual entry");
     }
     for (ordinal, site) in (0..graph.sites).zip(sites) {
         validate_site(types, body, graph, ordinal, *site)?;
     }
-    Ok(())
+    let state = state_input(body, 5, |kind| {
+        matches!(kind, Rvalue::Read(Place::Projection(super::STATE)))
+    })?;
+    let returned = state_input(body, 8, |kind| {
+        matches!(kind, Rvalue::Scalar(id)
+        if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
+    })?;
+    super::super::invalid_poll::validate(types, body, graph.invalid().0, state, returned, guards)
+}
+
+fn state_input(
+    body: &Body,
+    at: usize,
+    kind: impl FnOnce(Rvalue) -> bool,
+) -> Result<ValueId, &'static str> {
+    let Some(Action::Evaluate(id)) = body.statements.get(at).map(|stmt| stmt.action) else {
+        return Err("suspending poll lost its generated state input");
+    };
+    if body
+        .values
+        .get(id.0 as usize)
+        .is_none_or(|value| !kind(value.kind))
+    {
+        return Err("suspending poll changed its generated state input");
+    }
+    Ok(id)
 }
 
 fn validate_site(

@@ -66,14 +66,18 @@ impl Segment {
         Ok(segment)
     }
 
-    pub(super) fn from_poll(body: &Body, result: TypeId) -> Result<Self, &'static str> {
+    pub(super) fn from_poll(
+        body: &Body,
+        result: TypeId,
+        guards: usize,
+    ) -> Result<Self, &'static str> {
         let [returned] = body.arguments.as_slice() else {
             return Err("poll Ready construction requires the actual source return");
         };
         let values = body
             .values
             .len()
-            .checked_sub(Self::ADDED_VALUES)
+            .checked_sub(Self::ADDED_VALUES + guards)
             .ok_or("poll lost its checked source values")?;
         let scalars = body
             .scalars

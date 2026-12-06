@@ -2,6 +2,7 @@
 use crate::{
     body::ir::{Body, Owner},
     resolve::unit::NodeKey,
+    sema::compiler_items::FutureGuards,
     types::{Kind, Store, TypeId, arena::Identity as Arena, instance::Instance, opaque::OpaqueId},
 };
 
@@ -19,10 +20,12 @@ pub(super) enum Identity {
         instance: Instance,
         pin_field: crate::sema::members::FieldId,
         ready: crate::sema::members::VariantId,
+        guards: FutureGuards,
     },
     SuspendingPoll {
         instance: Instance,
         sites: Box<[super::suspending_poll::SiteEvidence]>,
+        guards: FutureGuards,
     },
     Drop,
 }
@@ -95,7 +98,9 @@ impl Permit {
         body: &Body,
     ) -> Result<(), &'static str> {
         match self.identity {
-            Identity::Poll { .. } => super::resumption::require_original(original, body)?,
+            Identity::Poll { guards, .. } => {
+                super::resumption::require_original(original, body, guards)?;
+            }
             Identity::SuspendingPoll { ref sites, .. } => {
                 super::suspending_poll::require_original(sites, original, body)?;
             }
@@ -125,8 +130,11 @@ impl Permit {
         if matches!(self.identity, Identity::Poll { .. }) {
             return super::resumption::validate(types, body, self);
         }
-        if let Identity::SuspendingPoll { ref sites, .. } = self.identity {
-            return super::suspending_poll::validate(types, body, self, sites);
+        if let Identity::SuspendingPoll {
+            ref sites, guards, ..
+        } = self.identity
+        {
+            return super::suspending_poll::validate(types, body, self, sites, guards);
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
@@ -162,4 +170,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 56] = [(); size_of::<Permit>()];
+const _: [(); 72] = [(); size_of::<Permit>()];

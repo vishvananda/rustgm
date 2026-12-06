@@ -12,6 +12,7 @@ use crate::{
     },
     lex::token::Punctuation,
     sema::{
+        compiler_items::FutureGuards,
         coroutine_methods::Entry,
         members::Selection,
         model::{Declarations, Scalar},
@@ -23,6 +24,7 @@ pub(crate) fn build(
     facts: &mut Declarations,
     application: Materialized,
     entry: &Entry,
+    guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     entry.method.validate(facts)?;
     let (_, _, source) = super::creation::scalar_family(facts, entry.method.key().future)?;
@@ -74,7 +76,7 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, body.result)?;
     cleanup_free_protocol(facts, &body, output)?;
     values(&mut body, entry, segment);
-    flow(facts, &mut body, segment)?;
+    flow(facts, &mut body, segment, guards)?;
     // The retained source expressions keep their specialized obligations and proofs.
     contract.key = body.key();
     contract.signature = Some(entry.execution);
@@ -84,6 +86,7 @@ pub(crate) fn build(
             instance: entry.method.instance(),
             pin_field: entry.pin_field,
             ready: entry.ready,
+            guards,
         },
         future: entry.method.key().future,
         public: entry.public,
@@ -278,7 +281,12 @@ fn values(body: &mut Body, entry: &Entry, segment: Segment) {
     ]);
 }
 
-fn flow(facts: &Declarations, body: &mut Body, segment: Segment) -> Result<(), &'static str> {
+fn flow(
+    facts: &Declarations,
+    body: &mut Body,
+    segment: Segment,
+    guards: FutureGuards,
+) -> Result<(), &'static str> {
     let original_block = body
         .blocks
         .pop()
@@ -364,14 +372,7 @@ fn flow(facts: &Declarations, body: &mut Body, segment: Segment) -> Result<(), &
         source: original_block.source,
         terminator: Terminator::Return(segment.value(5)),
     });
-    crate::sema::values::Reader::new(facts).require_source_future_assertion()?;
-    body.blocks.push(Block {
-        start: end,
-        end,
-        source,
-        terminator: Terminator::Unreachable,
-    });
-    Ok(())
+    super::invalid_poll::append(facts, body, segment.value(0), segment.value(4), guards)
 }
 
 fn remap_endpoints(body: &mut Body, segment: Segment) -> Result<(), &'static str> {
@@ -454,9 +455,13 @@ fn prepay(facts: &Declarations, body: &Body, segment: Segment) -> Result<(), &'s
     )
 }
 
-pub(super) fn require_original(original: &Body, body: &Body) -> Result<(), &'static str> {
+pub(super) fn require_original(
+    original: &Body,
+    body: &Body,
+    guards: FutureGuards,
+) -> Result<(), &'static str> {
     let source = require_source(original)?;
-    let retained = Segment::from_poll(body, original.result)?;
+    let retained = Segment::from_poll(body, original.result, guards.added_values())?;
     if body.source != original.source
         || source != retained
         || !source.matches(original, body)?
@@ -501,6 +506,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         instance,
         pin_field,
         ready,
+        guards,
     } = permit.identity
     else {
         return Err("poll validation requires its actual private operation");
@@ -519,7 +525,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         return Err("poll permit lost its actual execution signature");
     };
     let output = scalar_output(types, permit.future)?;
-    let segment = Segment::from_poll(body, output)?;
+    let segment = Segment::from_poll(body, output, guards.added_values())?;
     if signature != permit.public
         || types.contains_parameters(instance.ty()) != Some(false)
         || types.contains_projections(instance.ty()) != Some(false)
@@ -541,6 +547,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     }
     frame_contract(types, body, permit, parameters, pin_field, segment)?;
     graph(body, ready, segment)?;
+    super::invalid_poll::validate(types, body, 2, segment.value(0), segment.value(4), guards)?;
     lexical_endpoints(
         body,
         storage::Location::At {
@@ -701,7 +708,12 @@ fn generated_values(
     ready: crate::sema::members::VariantId,
     segment: Segment,
 ) -> Result<(), &'static str> {
-    for (index, value) in (0_u32..).zip(body.values.iter().skip(segment.values as usize)) {
+    let values = body
+        .values
+        .iter()
+        .skip(segment.values as usize)
+        .take(Segment::ADDED_VALUES);
+    for (index, value) in (0_u32..).zip(values) {
         let valid = match index {
             0 => {
                 value.ty == byte()
@@ -741,14 +753,14 @@ fn graph(
     ready: crate::sema::members::VariantId,
     segment: Segment,
 ) -> Result<(), &'static str> {
-    if body.statements.len() != segment.end() as usize || body.blocks.len() != 3 {
+    if body.statements.len() < segment.end() as usize || body.blocks.len() < 3 {
         return Err("poll changed its actual state graph dimensions");
     }
     generated_values(body, ready, segment)?;
     let ready_at = segment.ready_at();
     let captured_end = (segment.captures != 0).then_some(ready_at + 2);
     let context_end = segment.end() - 2;
-    for (index, statement) in (0_u32..).zip(&body.statements) {
+    for (index, statement) in (0_u32..).zip(body.statements.iter().take(segment.end() as usize)) {
         if (Segment::START..ready_at).contains(&index) {
             continue;
         }
@@ -785,12 +797,8 @@ fn graph(
         }
     }
     let end = segment.end();
-    for (index, block) in body.blocks.iter().enumerate() {
-        let (start, end) = [
-            (0, Segment::START - 1),
-            (Segment::START - 1, end),
-            (end, end),
-        ][index];
+    for (index, block) in body.blocks.iter().take(2).enumerate() {
+        let (start, end) = [(0, Segment::START - 1), (Segment::START - 1, end)][index];
         let valid = match index {
             0 => matches!(
                 block.terminator,
@@ -801,7 +809,6 @@ fn graph(
                 } if condition == segment.value(2)
             ),
             1 => matches!(block.terminator, Terminator::Return(id) if id == segment.value(5)),
-            2 => matches!(block.terminator, Terminator::Unreachable),
             _ => false,
         };
         if !valid

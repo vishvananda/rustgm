@@ -11,7 +11,7 @@
   "cases": [
     {
       "path": "tests/spec/async-ready/native.rs",
-      "source_sha256": "be2bf8c6d4288f69bebfd8c9b104479dfbf1f34cc0813582168dcb6348210d82",
+      "source_sha256": "fd84406c6f534a422fddd05d24f596297e4562163d6639cff7172b681c72082a",
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
@@ -36,7 +36,7 @@
       "native": {
         "kind": "execute",
         "outcome": "pass",
-        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\n",
+        "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\nrepoll abort\n",
         "providers": [
           "tests/spec/async-ready/observe.c"
         ]

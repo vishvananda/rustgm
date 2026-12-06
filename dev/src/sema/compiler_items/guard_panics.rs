@@ -6,7 +6,48 @@ use crate::{
     },
     sema::model::Declarations,
     support::bindings::LangItem,
+    types::instance::Instance,
 };
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct FutureGuards {
+    pub completed: Option<Instance>,
+    pub poisoned: Option<Instance>,
+}
+
+impl FutureGuards {
+    pub(crate) fn prepare(report: &Report, facts: &mut Declarations) -> Result<Self, String> {
+        Ok(Self {
+            completed: future_route(report, facts, LangItem::PanicAsyncFnResumed)?,
+            poisoned: future_route(report, facts, LangItem::PanicAsyncFnResumedPanic)?,
+        })
+    }
+
+    pub(crate) const fn installed(self) -> bool {
+        self.completed.is_some() || self.poisoned.is_some()
+    }
+
+    pub(crate) fn added_values(self) -> usize {
+        usize::from(self.installed())
+            + 2 * (usize::from(self.completed.is_some()) + usize::from(self.poisoned.is_some()))
+    }
+}
+
+fn future_route(
+    report: &Report,
+    facts: &mut Declarations,
+    role: LangItem,
+) -> Result<Option<Instance>, String> {
+    if let Some(route) = super::arithmetic_guards::prepare(report, facts, role)? {
+        return Ok(Some(route.instance));
+    }
+    if installed(facts, role)? {
+        return Err(
+            "source future panic hook requires its actual safe, nullary, diverging function".into(),
+        );
+    }
+    Ok(None)
+}
 
 pub(super) fn complete(
     report: &Report,
@@ -32,22 +73,6 @@ pub(in crate::sema) fn require_guard(
         return crate::support::bringup::waiving(Err(
             "compiler assertion requires checked source panic signature, caller and runtime routing",
         ));
-    }
-    Ok(())
-}
-
-/// The current generated future combines completed/poisoned states. It cannot
-/// select a source panic cause by guessing from that merged invalid-state edge.
-pub(in crate::sema) fn require_future_guard(facts: &Declarations) -> Result<(), &'static str> {
-    for role in [
-        LangItem::PanicAsyncFnResumed,
-        LangItem::PanicAsyncFnResumedPanic,
-    ] {
-        if installed(facts, role)? {
-            return Err(
-                "generated future invalid-state branch requires distinct checked source panic causes",
-            );
-        }
     }
     Ok(())
 }

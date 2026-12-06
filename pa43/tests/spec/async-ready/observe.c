@@ -1,7 +1,11 @@
 #include <inttypes.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 extern uint8_t rg_poll_byte(void);
 extern uint32_t rg_poll_word(uint64_t);
@@ -14,6 +18,7 @@ extern void rg_resume_suspending_future(uint8_t);
 extern void rg_cancel_suspending_future(uint8_t);
 extern void rg_resume_with_saved_local(uint8_t, uint8_t);
 extern void rg_poll_two_awaits(uint8_t, uint8_t);
+extern void rg_repoll_finished(void);
 
 void rg_record_dormant_event(uint8_t event) {
     printf("dormant %" PRIu8 "\n", event);
@@ -21,6 +26,30 @@ void rg_record_dormant_event(uint8_t event) {
 
 void rg_record_suspend_event(uint8_t event) {
     printf("suspend %" PRIu8 "\n", event);
+}
+
+static void record_abort(int signal_number) {
+    _Exit(signal_number == SIGABRT ? 17 : 18);
+}
+
+static void observe_repoll(void) {
+    const pid_t child = fork();
+    if (child < 0) {
+        exit(EXIT_FAILURE);
+    }
+    if (child == 0) {
+        if (freopen("/dev/null", "w", stderr) == NULL ||
+            signal(SIGABRT, record_abort) == SIG_ERR) {
+            _Exit(18);
+        }
+        rg_repoll_finished();
+        _Exit(19);
+    }
+    int status;
+    if (waitpid(child, &status, 0) != child || !WIFEXITED(status) || WEXITSTATUS(status) != 17) {
+        exit(EXIT_FAILURE);
+    }
+    puts("repoll abort");
 }
 
 void rg_observe_ready(void) {
@@ -36,6 +65,7 @@ void rg_observe_ready(void) {
     rg_cancel_suspending_future(UINT8_C(83));
     rg_resume_with_saved_local(UINT8_C(83), UINT8_C(47));
     rg_poll_two_awaits(UINT8_C(83), UINT8_C(47));
+    observe_repoll();
 }
 
 __attribute__((weak)) int main(void) {

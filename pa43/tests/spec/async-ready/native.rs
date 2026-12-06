@@ -75,6 +75,18 @@ mod provider {
             self + rhs
         }
     }
+    unsafe extern "C" {
+        safe fn abort() -> !;
+        safe fn _Exit(status: i32) -> !;
+    }
+    #[lang = "panic_const_async_fn_resumed"]
+    pub fn completed_future() -> ! {
+        abort()
+    }
+    #[lang = "panic_const_async_fn_resumed_panic"]
+    pub fn poisoned_future() -> ! {
+        _Exit(20)
+    }
     #[lang = "Poll"]
     pub enum Poll<T> {
         #[lang = "Ready"]
@@ -130,6 +142,14 @@ pub extern "C" fn rg_poll_byte() -> u8 {
         Poll::Ready(value) => value,
         Poll::Pending => loop {},
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_repoll_finished() {
+    let mut future = byte();
+    let mut cx = context();
+    let _ = Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx);
+    let _ = Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx);
 }
 
 async fn word(value: u64) -> u32 {

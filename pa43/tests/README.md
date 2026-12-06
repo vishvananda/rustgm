@@ -19,6 +19,8 @@ poll.
 A two-await future starts the second child in the same poll that completes
 the first. The observer checks both conversions, the pending and ready
 results, and a scalar local restored after both suspensions.
+The provider declares the two source panic hooks. The observer repolls a
+completed future in a child process and verifies that it aborts.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
