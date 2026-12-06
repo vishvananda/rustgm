@@ -245,6 +245,7 @@ impl Checker<'_> {
                     item: output,
                     signature,
                     root,
+                    iteration: protocol,
                 },
             )
             .map_err(|e| self.error(source, e))?;

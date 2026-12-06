@@ -377,8 +377,9 @@ retain `yield`, static coroutine closures, and both `gen` block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
 unit resume values. The suspension liveness pass records the locals and
 temporaries used after each reachable yield. Construction stays deferred in
-the enclosing CFG. The type
-checker binds the original `Iterator::Item` and `FusedIterator` contracts.
+the enclosing CFG. The type checker binds the original `Iterator::Item` and
+`FusedIterator` contracts. `Iterator::next` keeps the actual mutable receiver
+and `Option<Item>` signature when dispatch selects a generated block.
 Pinned Rust observes the resume values and fused exhaustion in the native
 cases under development. PA44 owns pinning, cancellation with live destructors and
 `AsyncDrop`.
