@@ -305,10 +305,15 @@ impl Paths {
         node: NodeId,
         introduction: ExpansionId,
     ) -> Result<ScopeId, Error> {
+        let scope = self
+            .state
+            .bind(package)
+            .new_scope(Some(parent), module, false)?;
         let file = package.modules[module.0 as usize].file;
-        let mut resolver = self.state.bind(package);
-        let context = resolver.context(module, parent);
-        let scope = resolver.lexical_scope(context, node)?;
+        self.state
+            .facts
+            .node_scopes
+            .insert(module, file, node, scope);
         self.state
             .facts
             .introductions
@@ -335,17 +340,6 @@ impl Paths {
             .introduce_scope(scope, introduction);
         self.work.extend(&self.state.facts);
         Ok(scope)
-    }
-    pub(super) fn note_coroutine_candidate(
-        &mut self,
-        package: &mut Package,
-        site: (super::FileId, ModuleId),
-        owner: NodeId,
-        target: NodeId,
-    ) {
-        self.state
-            .bind(package)
-            .note_coroutine_candidate(site, owner, target);
     }
     /// Generic parameters are declared by resolution, after expansion.
     pub fn generic(&mut self, context: Context, node: NodeId, index: u32) {

@@ -4,7 +4,6 @@ use super::active::Live;
 mod components;
 mod operands;
 mod population;
-pub mod suspension;
 use super::regions::points::Point;
 use crate::{
     body::ir::{Action, BlockId, Body, LocalId, Place, Rvalue, Terminator, ValueId},
@@ -41,7 +40,7 @@ impl Analysis {
             .then(|| Point(base + statement - start))
     }
 }
-struct Flow<'a, const SUSPEND: bool = false> {
+struct Flow<'a> {
     body: &'a Body,
     locals: Vec<Option<usize>>,
     values: Vec<Option<usize>>,
@@ -51,7 +50,7 @@ struct Flow<'a, const SUSPEND: bool = false> {
     starts: Vec<usize>,
     result: Analysis,
 }
-impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
+impl<'a> Flow<'a> {
     fn charge(&mut self, count: usize) -> Result<(), &'static str> {
         self.result.steps = self
             .result
@@ -61,10 +60,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             .ok_or("value liveness work budget exceeded")?;
         Ok(())
     }
-    fn with_entities(
-        body: &'a Body,
-        mut track: impl FnMut(TypeId) -> Result<bool, &'static str>,
-    ) -> Result<Self, &'static str> {
+    fn new(body: &'a Body, types: &Store, regions: &mut LiveRegions) -> Result<Self, &'static str> {
         let count = body
             .locals
             .len()
@@ -92,31 +88,34 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             },
         };
         for local in &body.locals {
-            flow.charge(1)?;
-            let entity = track(local.ty)?.then(|| flow.entity(local.ty));
+            let entity = flow.entity(types, regions, local.ty)?;
             flow.locals.push(entity);
         }
         for value in &body.values {
-            flow.charge(1)?;
-            let entity = track(value.ty)?.then(|| flow.entity(value.ty));
+            let entity = flow.entity(types, regions, value.ty)?;
             flow.values.push(entity);
         }
         for projection in &body.projections {
             flow.charge(1)?;
-            let entity = if SUSPEND {
-                Some(flow.entity(projection.ty))
-            } else {
-                flow.place(projection.base)?
-            };
-            flow.projections.push(entity);
+            flow.projections.push(flow.place(projection.base)?);
         }
         flow.index_cfg()?;
         Ok(flow)
     }
-    fn entity(&mut self, ty: TypeId) -> usize {
+    fn entity(
+        &mut self,
+        types: &Store,
+        regions: &mut LiveRegions,
+        ty: TypeId,
+    ) -> Result<Option<usize>, &'static str> {
+        self.charge(1)?;
+        let parts = regions.symbolic(types, ty)?;
+        if parts.regions.is_empty() && parts.parameters.is_empty() {
+            return Ok(None);
+        }
         let id = self.entities.len();
         self.entities.push(ty);
-        id
+        Ok(Some(id))
     }
     fn index_cfg(&mut self) -> Result<(), &'static str> {
         for block in &self.body.blocks {
@@ -131,7 +130,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 .filter(|n| *n <= 4_000_000)
                 .ok_or("too many value liveness points")?;
             self.result.locations.push((block.start, block.end, base));
-            for next in Self::successors(block.terminator).into_iter().flatten() {
+            for next in successors(block.terminator).into_iter().flatten() {
                 let slot = self
                     .starts
                     .get_mut(next.0 as usize + 1)
@@ -146,7 +145,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             .resize(*self.starts.last().ok_or("missing liveness edge count")?, 0);
         let mut next = self.starts.clone();
         for (index, block) in self.body.blocks.iter().enumerate() {
-            for child in Self::successors(block.terminator).into_iter().flatten() {
+            for child in successors(block.terminator).into_iter().flatten() {
                 let at = &mut next[child.0 as usize];
                 self.predecessors[*at] = index;
                 *at += 1;
@@ -156,7 +155,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
         self.result.reachable[0] = true;
         while let Some(index) = work.pop() {
             self.charge(1)?;
-            for next in Self::successors(self.body.blocks[index].terminator)
+            for next in successors(self.body.blocks[index].terminator)
                 .into_iter()
                 .flatten()
             {
@@ -168,12 +167,6 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             }
         }
         Ok(())
-    }
-    fn successors(terminator: Terminator) -> [Option<BlockId>; 2] {
-        if SUSPEND && let Terminator::FalseEdge { real, .. } = terminator {
-            return [Some(real), None];
-        }
-        successors(terminator)
     }
     fn place(&self, place: Place) -> Result<Option<usize>, &'static str> {
         match place {
@@ -234,7 +227,6 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 arguments: fields, ..
             }
             | Rvalue::Aggregate { fields, .. }
-            | Rvalue::Generator { inputs: fields, .. }
             | Rvalue::Intrinsic {
                 arguments: fields, ..
             }
@@ -257,14 +249,9 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                     self.use_value(callee, live)?;
                 }
             }
-            Rvalue::Await { future, poll, .. } => {
-                self.use_value(future, live)?;
-                self.use_value(poll, live)?;
-            }
             Rvalue::AssemblyOutput { effect: value, .. }
             | Rvalue::Reify(value)
             | Rvalue::Union { value, .. }
-            | Rvalue::Yield { value }
             | Rvalue::Constrain(value)
             | Rvalue::Unsize { value, .. }
             | Rvalue::Repeat { value, .. }
@@ -317,11 +304,6 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                     self.local(id?, live, false)?;
                 }
             }
-            Action::Project(id) if SUSPEND => self.project(id, live)?,
-            Action::Select { projection, anchor } if SUSPEND => {
-                mark(self.place(Place::Projection(projection))?, live, false)?;
-                self.use_place(anchor, live)?;
-            }
             Action::Project(id) | Action::Select { projection: id, .. } => {
                 self.use_place(Place::Projection(id), live)?;
             }
@@ -349,7 +331,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
         self.charge(live.len().saturating_mul(6).saturating_add(1))?;
         live.clear();
         let terminator = self.body.blocks[block].terminator;
-        for next in Self::successors(terminator).into_iter().flatten() {
+        for next in successors(terminator).into_iter().flatten() {
             let start = next.0 as usize * live.len();
             live.union(&incoming[start..start + live.len()]);
         }
@@ -427,14 +409,6 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
         } else {
             None
         }
-    }
-}
-impl<'a> Flow<'a> {
-    fn new(body: &'a Body, types: &Store, regions: &mut LiveRegions) -> Result<Self, &'static str> {
-        Self::with_entities(body, |ty| {
-            let parts = regions.symbolic(types, ty)?;
-            Ok(!parts.regions.is_empty() || !parts.parameters.is_empty())
-        })
     }
 }
 fn mark(entity: Option<usize>, live: &mut impl State, used: bool) -> Result<(), &'static str> {

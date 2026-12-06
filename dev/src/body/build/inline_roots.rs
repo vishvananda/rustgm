@@ -1,35 +1,23 @@
-//! Deferred expression bodies retain typed facts beside the enclosing expression.
+//! Anonymous roots retain their own typed view beside the parent's const expression.
 use super::{Builder, NodeId, Owner, TypeId};
 use crate::{
     sema::{inline_constants::RootFacts, model::ReferenceAdjustment},
     types::unsizing::Conversion,
 };
 impl Builder<'_> {
-    pub(super) fn deferred_root(&self, node: NodeId) -> Option<&RootFacts> {
-        if matches!(self.body.owner, Owner::GeneratorBody { .. }) {
-            return self
-                .facts
-                .generator_block(self.source)
-                .filter(|block| block.authored_body(self.source.node) == node)
-                .map(|block| &block.root);
-        }
-        if node != self.source.node {
+    pub(super) fn inline_root(&self, node: NodeId) -> Option<&RootFacts> {
+        if !matches!(self.body.owner, Owner::AnonymousConstant) || node != self.source.node {
             return None;
         }
-        match self.body.owner {
-            Owner::AnonymousConstant => self
-                .facts
-                .inline_constants
-                .as_deref()?
-                .get(self.source)?
-                .root
-                .as_deref(),
-            Owner::AsyncBody { .. } => self.facts.async_block(self.source).map(|block| &block.root),
-            _ => None,
-        }
+        self.facts
+            .inline_constants
+            .as_deref()?
+            .get(self.source)?
+            .root
+            .as_deref()
     }
     pub(super) fn reference_adjustment(&self, node: NodeId) -> Option<ReferenceAdjustment> {
-        self.deferred_root(node).map_or_else(
+        self.inline_root(node).map_or_else(
             || {
                 self.facts
                     .reference_adjustments
@@ -43,7 +31,7 @@ impl Builder<'_> {
         )
     }
     pub(super) fn pointer_adjustment(&self, node: NodeId) -> Option<TypeId> {
-        self.deferred_root(node).map_or_else(
+        self.inline_root(node).map_or_else(
             || {
                 self.facts
                     .pointer_adjustments
@@ -57,7 +45,7 @@ impl Builder<'_> {
         )
     }
     pub(super) fn unsizing_adjustment(&self, node: NodeId) -> Option<Conversion<TypeId>> {
-        self.deferred_root(node).map_or_else(
+        self.inline_root(node).map_or_else(
             || {
                 self.facts
                     .unsizing_adjustments

@@ -12,9 +12,7 @@ pub fn prepare(
     for template in &templates.bodies {
         if !matches!(
             template.body.owner,
-            body::ir::Owner::AsyncBody { .. }
-                | body::ir::Owner::Function { .. }
-                | body::ir::Owner::GeneratorBody { .. }
+            body::ir::Owner::AsyncBody { .. } | body::ir::Owner::Function { .. }
         ) {
             return Err("source template has another actual owner".into());
         }

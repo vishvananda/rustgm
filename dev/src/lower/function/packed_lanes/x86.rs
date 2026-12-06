@@ -1,5 +1,6 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
 mod extrema;
+mod floating_tests;
 mod immediate_comparisons;
 mod packed_integers;
 mod shifts;
@@ -64,6 +65,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::FloatingImmediate { .. }
                 | Operation::MinimumWordPosition
                 | Operation::PackedTest { .. }
+                | Operation::FloatingTest { .. }
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
@@ -103,6 +105,9 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::PackedTest { wide } => self
                 .packed_test_call(wide, parameters, inputs, result)
+                .map(Some),
+            Operation::FloatingTest { lanes, condition } => self
+                .floating_test_call(lanes, condition, parameters, inputs, result)
                 .map(Some),
             Operation::PackedInteger(operation) => self
                 .packed_integer_call(operation, parameters, inputs, result)

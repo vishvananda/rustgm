@@ -67,7 +67,7 @@ impl StorageReadiness {
                 Kind::Future {
                     identity,
                     arguments,
-                } => Some(types.future_storage(identity, arguments)?),
+                } => Some(types.future_application(identity, arguments)?.storage),
                 Kind::Pattern { base, .. } => {
                     self.pending.push(base);
                     None

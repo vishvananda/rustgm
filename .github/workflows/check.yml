@@ -1,4 +1,4 @@
-name: PA43 generator aggregate storage
+name: PA42 counted SIMD comparison and draft suites
 on:
   push:
     branches:
@@ -6,56 +6,36 @@ on:
 permissions:
   contents: read
 jobs:
-  pa43-generator-storage:
+  pa42-simd-closure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Set up pinned tools and original standard library
+      - name: Set up pinned tools
         run: |
           rustup show
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check compiler and async signatures
-        run: |
-          make fastcheck FAST_ARGS='async_signatures'
-          make test-upstream
-      - name: Build the compiler for the hosted graph
-        run: |
-          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted-generator
-      - name: Execute generator and coroutine fixtures over original std
+      - name: Check the counted wide comparison
+        run: make fastcheck FAST_ARGS='sse_lanes::comparisons_use_scalar_lanes_and_count_wide_vectors'
+      - name: Qualify the PA42 draft suites
         shell: bash
         run: |
-          app="$PWD/obj/rust/hosted-generator/dev-fast/rustgm"
-          sha256sum "$app"
-          out=obj/qualification/pa43-generator-storage
-          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
-            app=$1
-            out=$2
-            for fixture in generator-storage generator-captures generated-coroutine; do
-              python3 scripts/check_hosted_fixture.py --app "$app" --manifest "pa43/tests/hosted-$fixture.json" --out "$out/$fixture"
-            done
-          ' qualify-generator "$app" "$out"
-      - name: Verify course, independent Rust and native draft controls
-        shell: bash
-        run: |
-          app="$PWD/obj/rust/hosted-generator/dev-fast/rustgm"
-          python3 scripts/storage.py run --prune-under obj/tests/pa43 -- python3 scripts/course.py pa43 --unit async --app "$app"
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa43 -- python3 scripts/check_syntax.py pa43 --unit async --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa43 -- python3 scripts/check_native.py pa43 --unit async --app "$app" --jobs 2
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/tests/pa42 -- python3 scripts/course.py pa42 --unit target-closure --app "$app"
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa42 -- python3 scripts/check_syntax.py pa42 --unit target-closure --jobs 2
+          python3 scripts/storage.py run --prune-under obj/native/pa42 -- python3 scripts/check_native.py pa42 --unit target-closure --app "$app" --jobs 2
       - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa43-generator-storage-evidence
+          name: pa42-counted-comparison-evidence
           path: |
             obj/qualification/fast
-            obj/qualification/pa43-generator-storage
-            obj/tests/pa43
-            obj/rustc-syntax/pa43
-            obj/native/pa43
+            obj/tests/pa42
+            obj/rustc-syntax/pa42
+            obj/native/pa42
           if-no-files-found: ignore
           retention-days: 7

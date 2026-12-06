@@ -2,11 +2,10 @@
 mod addresses;
 mod aggregates;
 mod assembly;
-mod awaiting;
 mod closures;
 mod conditions;
 mod constructors;
-pub(super) use constructors::{finish_factory, finish_factory_block, finish_factory_through};
+pub(super) use constructors::{finish_factory, finish_factory_block};
 pub(crate) use constructors::{
     prepare_concrete as prepare_constructors, single_template as constructor_template,
 };
@@ -19,7 +18,6 @@ mod destructuring;
 mod drops;
 mod environments;
 mod for_loops;
-mod generators;
 mod guards;
 mod initializers;
 mod inline_roots;
@@ -169,14 +167,6 @@ pub(crate) fn concrete_selected(
         &mut program,
         &mut prepared,
         drop_query.as_mut(),
-    )?;
-    generators::concrete(
-        report,
-        facts,
-        &mut scratch,
-        &mut program,
-        drop_query.as_mut(),
-        &template,
     )?;
     closures::concrete(
         report,
@@ -449,26 +439,6 @@ enum Work {
     LanguageReceiver(NodeId),
     ComparisonArgument(NodeId),
     InvocationReceiver(NodeId, NodeId),
-    SaveBinaryLeft {
-        node: NodeId,
-        left: NodeId,
-        right: NodeId,
-    },
-    FinishSavedBinary {
-        node: NodeId,
-        left: NodeId,
-        right: NodeId,
-        saved: LocalId,
-        base: usize,
-    },
-    SaveCallArgument {
-        call: NodeId,
-        argument: NodeId,
-    },
-    RestoreCallOperands {
-        call: NodeId,
-        callee: NodeId,
-    },
     Finish(NodeId),
     EndBlock {
         node: NodeId,
@@ -577,7 +547,6 @@ struct Builder<'a> {
     drop_scopes: Vec<bool>,
     scope_plan: scopes::Facts,
     scope_exits: Vec<super::storage::Exit>,
-    suspension_nodes: Option<Box<awaiting::Suspensions>>,
     capture_places: Option<Box<environments::Places>>,
     /// Bring-up profile only: trap after binding parameters.
     stub: bool,
@@ -652,7 +621,6 @@ impl<'a> Builder<'a> {
             drop_scopes: Vec::new(),
             scope_plan,
             scope_exits,
-            suspension_nodes: None,
             capture_places: None,
             stub: false,
         })
@@ -695,7 +663,7 @@ impl<'a> Builder<'a> {
         self.unit.configured.active[node.get() as usize]
     }
     fn fact(&self, node: NodeId) -> Result<&NodeFacts, Error> {
-        if let Some(root) = self.deferred_root(node) {
+        if let Some(root) = self.inline_root(node) {
             return Ok(&root.node);
         }
         self.node_facts
@@ -1006,11 +974,6 @@ impl<'a> Builder<'a> {
         Ok(())
     }
     fn parameters(&mut self, list: List) -> Result<(), Error> {
-        if matches!(self.body.owner, Owner::AsyncBody { .. })
-            && let Some(block) = self.facts.async_block(self.source)
-        {
-            self.block_capture_parameters(&block.inputs)?;
-        }
         let mut index = u32::from(matches!(
             self.body.owner,
             Owner::Closure {
@@ -1079,21 +1042,6 @@ impl<'a> Builder<'a> {
         let root = self.source.node;
         self.run_root(root, parameters)
     }
-    fn initialize_parameters(&mut self, parameters: Option<List>) -> Result<(), Error> {
-        if matches!(self.body.owner, Owner::GeneratorBody { .. })
-            && let Some(block) = self.facts.generator_block(self.source)
-        {
-            self.block_capture_parameters(&block.inputs)?;
-        }
-        let Some(parameters) = parameters else {
-            return Ok(());
-        };
-        if self.stub && self.untyped() {
-            self.declared_parameters(parameters)
-        } else {
-            self.parameters(parameters)
-        }
-    }
     fn run_root(mut self, root: NodeId, parameters: Option<List>) -> Result<Body, Error> {
         if self.facts.patterns.pending_bodies.contains(&self.source) {
             return Err(self.error(
@@ -1105,7 +1053,13 @@ impl<'a> Builder<'a> {
         self.scratch.reach[entry.0 as usize].incoming = true;
         self.switch(root, entry)?;
         self.prepare_capture_receiver()?;
-        self.initialize_parameters(parameters)?;
+        if let Some(parameters) = parameters {
+            if self.stub && self.untyped() {
+                self.declared_parameters(parameters)?;
+            } else {
+                self.parameters(parameters)?;
+            }
+        }
         if self.stub {
             self.terminate(root, Terminator::Panic);
         } else {
@@ -1258,22 +1212,6 @@ impl<'a> Builder<'a> {
             Work::LanguageReceiver(node) => self.language_receiver(node)?,
             Work::ComparisonArgument(node) => self.comparison_argument(node)?,
             Work::InvocationReceiver(node, callee) => self.invocation_receiver(node, callee)?,
-            Work::SaveBinaryLeft { node, left, right } if self.current.is_some() => {
-                self.save_binary_left(node, left, right)?;
-            }
-            Work::FinishSavedBinary {
-                node,
-                left,
-                right,
-                saved,
-                base,
-            } => self.finish_saved_binary(node, left, right, saved, base)?,
-            Work::SaveCallArgument { call, argument } if self.current.is_some() => {
-                self.save_call_argument(call, argument)?;
-            }
-            Work::RestoreCallOperands { call, callee } => {
-                self.restore_call_operands(call, callee)?;
-            }
             Work::EnterUnadjusted(node) if self.current.is_some() && self.active(node) => {
                 self.enter(node)?;
             }
@@ -1304,10 +1242,7 @@ impl<'a> Builder<'a> {
             }
             Work::Finish(node) if self.current.is_some() => self.finish(node)?,
             Work::Finish(node) => self.discard_unreachable_place(node)?,
-            Work::SaveBinaryLeft { .. }
-            | Work::SaveCallArgument { .. }
-            | Work::EnterUnadjusted(_)
-            | Work::Enter(_) => {}
+            Work::EnterUnadjusted(_) | Work::Enter(_) => {}
             Work::EndBlock { node, tail, base } => self.finish_scope(node, tail, base)?,
             Work::Switch(target) => {
                 self.switch(
@@ -1512,25 +1447,7 @@ impl<'a> Builder<'a> {
                 self.scratch.work.push(work);
             }
             Kind::Block {
-                flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
-                ..
-            } if node != self.source.node => {
-                let value = self.async_block(node)?;
-                self.save(node, value)?;
-            }
-            Kind::Block {
-                flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
-                ..
-            } if node != self.source.node => self.construct_generator(node)?,
-            Kind::Block {
-                flavor:
-                    BlockFlavor::Plain
-                    | BlockFlavor::Unsafe
-                    | BlockFlavor::Const
-                    | BlockFlavor::Async
-                    | BlockFlavor::AsyncMove
-                    | BlockFlavor::Gen
-                    | BlockFlavor::GenMove,
+                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
                 statements,
                 tail,
             }
@@ -1573,12 +1490,6 @@ impl<'a> Builder<'a> {
                 left,
                 right,
             } => self.choice(node, left, Some(left), Some(right))?,
-            Kind::Binary { left, right, .. } if self.binary_awaits(node, left, right)? => {
-                self.scratch
-                    .work
-                    .push(Work::SaveBinaryLeft { node, left, right });
-                self.scratch.work.push(Work::Enter(left));
-            }
             Kind::Loop { body } => self.loop_body(node, body, None)?,
             Kind::For { iterator, .. } => {
                 self.scratch.work.push(Work::ForInitialize {
@@ -1637,10 +1548,7 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(Work::DiscardPlace(value));
                         self.scratch.work.push(Work::Place(value));
                     }
-                    Kind::Let { value, .. }
-                    | Kind::Return(value)
-                    | Kind::Yield(value)
-                    | Kind::Break { value, .. } => {
+                    Kind::Let { value, .. } | Kind::Return(value) | Kind::Break { value, .. } => {
                         if let Some(value) = value {
                             self.scratch.work.push(Work::Enter(value));
                         }
@@ -1727,8 +1635,8 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(place);
                     }
                     Kind::Call { callee, arguments } => {
+                        self.children(arguments);
                         if self.invocation(node).is_some() {
-                            self.children(arguments);
                             self.scratch
                                 .work
                                 .push(Work::InvocationReceiver(node, callee));
@@ -1739,7 +1647,6 @@ impl<'a> Builder<'a> {
                             );
                             self.scratch.work.push(place);
                         } else {
-                            self.direct_call_arguments(node, callee, arguments)?;
                             self.scratch.work.push(Work::Enter(callee));
                         }
                     }
@@ -1980,17 +1887,6 @@ impl<'a> Builder<'a> {
     fn finish(&mut self, node: NodeId) -> Result<(), Error> {
         let ty = self.ty(node)?;
         let value = match self.kind(node) {
-            Kind::Closure { .. }
-                if self
-                    .facts
-                    .generator_block(NodeKey {
-                        node,
-                        ..self.source
-                    })
-                    .is_some() =>
-            {
-                return self.construct_generator(node);
-            }
             Kind::Closure { .. } => self.closure_value(node, ty)?,
             Kind::Tuple(elements) if elements.start != elements.end => {
                 self.aggregate_elements(node, elements)?
@@ -2035,12 +1931,8 @@ impl<'a> Builder<'a> {
                 op: crate::syntax::ast::Unary::Try,
                 operand,
             } => self.question_mark(node, operand)?,
-            Kind::Unary {
-                op: crate::syntax::ast::Unary::Await,
-                operand,
-            } => self.awaiting(node, operand)?,
             Kind::Unary { operand, .. } => self.unary_value(node, operand)?,
-            Kind::Binary { left, right, .. } => self.binary(node, left, right, None)?,
+            Kind::Binary { left, right, .. } => self.binary(node, left, right)?,
             Kind::Cast { value, .. } => match self.fact(node)?.operation {
                 Some(Operation::Cast { kind, .. }) => self.cast_value(node, value, ty, kind)?,
                 Some(Operation::CoercionCast { source, target }) => {
@@ -2061,7 +1953,6 @@ impl<'a> Builder<'a> {
                 self.return_value(node, value, self.node_scope(node)?)?;
                 return Ok(());
             }
-            Kind::Yield(value) => self.yield_item(node, value)?,
             Kind::Break { value, .. } => {
                 self.transfer(node, value)?;
                 return Ok(());
@@ -2078,13 +1969,7 @@ impl<'a> Builder<'a> {
         self.save(node, value)?;
         Ok(())
     }
-    fn binary(
-        &mut self,
-        node: NodeId,
-        left: NodeId,
-        right: NodeId,
-        saved: Option<ValueId>,
-    ) -> Result<ValueId, Error> {
+    fn binary(&mut self, node: NodeId, left: NodeId, right: NodeId) -> Result<ValueId, Error> {
         if self.fact(node)?.operation == Some(Operation::Destructure) {
             return self.unit(node);
         }
@@ -2135,7 +2020,7 @@ impl<'a> Builder<'a> {
                 Rvalue::Binary {
                     operands,
                     operator,
-                    left: saved.map_or_else(|| self.value(left), Ok)?,
+                    left: self.value(left)?,
                     right,
                 },
             ),

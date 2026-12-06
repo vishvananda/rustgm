@@ -194,7 +194,6 @@ impl Engine<'_, '_> {
                     body.evaluation == crate::sema::inline_constants::Evaluation::DeferredTemplate
                 }),
             Owner::AsyncApplication { .. }
-            | Owner::GeneratorBody { .. }
             | Owner::FutureEntry { .. }
             | Owner::ClosureAdapter { .. }
             | Owner::AnonymousInstance(_)
@@ -296,9 +295,6 @@ impl Engine<'_, '_> {
                 callee, arguments, ..
             } => self.call(callee, arguments)?,
             Rvalue::Invoke { .. }
-            | Rvalue::Await { .. }
-            | Rvalue::Yield { .. }
-            | Rvalue::Generator { .. }
             | Rvalue::Assembly { .. }
             | Rvalue::AssemblyOutput { .. }
             | Rvalue::Intrinsic { .. }

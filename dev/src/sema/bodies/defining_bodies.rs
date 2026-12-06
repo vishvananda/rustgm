@@ -193,7 +193,9 @@ impl Checker<'_> {
         };
         let Some(dependency) = progress else {
             let function = self.facts.functions[index];
-            self.publish_function_shape(function)?;
+            self.facts.typed_function_bodies.insert(function.definition);
+            self.facts
+                .prepare_authored_future_shape(self.report, &function)?;
             schedule.patterns[index] = self.state.pending_patterns.take();
             self.close_named_body(index, schedule, close)?;
             self.complete_comptime(
