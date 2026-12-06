@@ -136,9 +136,10 @@ pub(crate) fn future_poll(
                 facts,
                 materialized.body.source.root_site(),
             )?;
-            match awaits {
-                [] => coroutines::poll_entry(facts, materialized, &entry, guards),
-                _ => coroutines::suspending_poll_entry(facts, materialized, &entry, awaits, guards),
+            if awaits.is_empty() && coroutines::uses_scalar_poll(&facts.types, &materialized.body) {
+                coroutines::poll_entry(facts, materialized, &entry, guards)
+            } else {
+                coroutines::cfg_poll_entry(facts, materialized, &entry, awaits, guards)
             }
             .map_err(String::from)
         },

@@ -24,7 +24,7 @@ pub(super) enum Identity {
     },
     SuspendingPoll {
         instance: Instance,
-        sites: Box<[super::suspending_poll::SiteEvidence]>,
+        evidence: super::suspending_poll::GraphEvidence,
         guards: FutureGuards,
     },
     Drop,
@@ -101,8 +101,8 @@ impl Permit {
             Identity::Poll { guards, .. } => {
                 super::resumption::require_original(original, body, guards)?;
             }
-            Identity::SuspendingPoll { ref sites, .. } => {
-                super::suspending_poll::require_original(sites, original, body)?;
+            Identity::SuspendingPoll { ref evidence, .. } => {
+                super::suspending_poll::require_original(evidence, original, body)?;
             }
             _ => {}
         }
@@ -131,10 +131,12 @@ impl Permit {
             return super::resumption::validate(types, body, self);
         }
         if let Identity::SuspendingPoll {
-            ref sites, guards, ..
+            ref evidence,
+            guards,
+            ..
         } = self.identity
         {
-            return super::suspending_poll::validate(types, body, self, sites, guards);
+            return super::suspending_poll::validate(types, body, self, evidence, guards);
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
@@ -170,4 +172,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 80] = [(); size_of::<Permit>()];
+const _: [(); 88] = [(); size_of::<Permit>()];

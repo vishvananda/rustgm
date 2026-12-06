@@ -19,8 +19,8 @@ pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{field, transfer};
 pub(crate) use permit::Permit;
-pub(crate) use resumption::build as poll_entry;
-pub(crate) use suspending_poll::build as suspending_poll_entry;
+pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
+pub(crate) use suspending_poll::build as cfg_poll_entry;
 
 /// A reachable suspension, its converted child and the places used after resume.
 #[derive(Debug)]

@@ -1,9 +1,9 @@
 //! Split the authored CFG at each checked suspension and keep its original edges.
 mod await_source;
 use super::{
-    AwaitPoint, BOOL, CONTEXT, Constructed, Emit, FRAME, Identity, Permit, SiteEvidence,
-    Suspension, checked_application, context_signature, entry_owner, finish_poll, index,
-    inner_poll, prelude, resumption,
+    AwaitPoint, BOOL, CONTEXT, Constructed, Emit, FRAME, GraphEvidence, Identity, Permit,
+    SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
+    index, inner_poll, prelude, resumption,
 };
 use crate::{
     body::{
@@ -46,32 +46,36 @@ struct Graph<'a> {
     sites: &'a [SiteEvidence],
     count: u32,
     blocks: u32,
+    captures: u32,
+    steps: u32,
 }
 impl<'a> Graph<'a> {
-    fn checked(sites: &'a [SiteEvidence]) -> Result<Self, &'static str> {
-        let blocks = sites
+    fn checked(evidence: &'a GraphEvidence) -> Result<Self, &'static str> {
+        let sites = evidence.sites.as_ref();
+        let unwinds = sites
             .first()
-            .ok_or("suspending poll lost its checked sites")?
-            .suspension
-            .source_blocks;
-        let unwinds = sites[0].suspension.cleanup.is_some();
+            .is_some_and(|site| site.suspension.cleanup.is_some());
         let graph = Self {
             sites,
             count: index(sites.len())?,
-            blocks,
+            blocks: evidence.blocks,
+            captures: evidence.captures,
+            steps: CONTINUE + u32::from(unwinds),
         };
-        if (0..).zip(sites).any(|(ordinal, site)| {
-            let suspension = site.suspension;
-            suspension.source_blocks != blocks
-                || suspension.cleanup.is_some() != unwinds
-                || suspension.source_block.0 >= blocks
-                || site.entry != graph.cut(suspension.source_block, ordinal)
-                || site.source_start > suspension.source_end
-        }) || !sites.windows(2).all(|pair| {
-            let left = pair[0].suspension;
-            let right = pair[1].suspension;
-            (left.source_block.0, left.source_end) < (right.source_block.0, right.source_end)
-        }) {
+        if graph.blocks == 0
+            || (0..).zip(sites).any(|(ordinal, site)| {
+                let suspension = site.suspension;
+                suspension.cleanup.is_some() != unwinds
+                    || suspension.source_block.0 >= graph.blocks
+                    || site.entry != graph.cut(suspension.source_block, ordinal)
+                    || site.source_start > suspension.source_end
+            })
+            || !sites.windows(2).all(|pair| {
+                let left = pair[0].suspension;
+                let right = pair[1].suspension;
+                (left.source_block.0, left.source_end) < (right.source_block.0, right.source_end)
+            })
+        {
             return Err("suspending poll changed its authored intervals");
         }
         Ok(graph)
@@ -82,8 +86,7 @@ impl<'a> Graph<'a> {
     }
 
     fn cut(self, block: BlockId, preceding_sites: u32) -> BlockId {
-        let steps = CONTINUE + u32::from(self.sites[0].suspension.cleanup.is_some());
-        BlockId(self.entry().0 + 1 + block.0 + steps * preceding_sites)
+        BlockId(self.entry().0 + 1 + block.0 + self.steps * preceding_sites)
     }
 
     fn authored(self, original: BlockId) -> Result<BlockId, &'static str> {
@@ -98,6 +101,14 @@ impl<'a> Graph<'a> {
 
     fn invalid(self) -> BlockId {
         self.cut(BlockId(self.blocks), self.count)
+    }
+
+    fn after_dormant_test(self) -> BlockId {
+        if self.count == 0 {
+            self.invalid()
+        } else {
+            BlockId(1)
+        }
     }
 }
 
@@ -134,10 +145,12 @@ pub(crate) fn build(
     let (mut body, contract, origin, captures) = checked_application(facts, application, entry)?;
     let limit = u32::from(u8::MAX - 2);
     let count = index(points.len())?;
-    if !(1..=limit).contains(&count) {
-        return Err("suspending poll requires between one and 253 checked sites");
+    if count > limit || facts.types.has_suspension_frame(entry.method.key().future) != (count != 0)
+    {
+        return Err("generated poll requires storage for its actual suspension count");
     }
     prepay(facts, &body, points)?;
+    let output = body.result;
     let suspensions = await_source::sites(&body, points, captures)?;
     resumption::frame(&facts.types, &mut body, entry, captures)?;
     entry_owner(&mut body, entry);
@@ -145,12 +158,17 @@ pub(crate) fn build(
         .aggregates
         .prepare(&mut facts.types, body.locals[0].ty)?;
     facts.aggregates.prepare(&mut facts.types, entry.result)?;
+    resumption::cleanup_free_protocol(facts, &body, output)?;
     let context = add_context(&facts.types, &mut body)?;
-    let stages = prepare_stages(facts, &mut body, &suspensions, points)?;
+    let stages = prepare_stages(facts, &mut body, captures, &suspensions, points)?;
     let source = await_source::Original::take(&mut body, captures)?;
-    let sites: Box<[_]> = stages.iter().map(|stage| stage.evidence).collect();
+    let evidence = GraphEvidence {
+        sites: stages.iter().map(|stage| stage.evidence).collect(),
+        blocks: index(source.blocks.len())?,
+        captures,
+    };
     let flow = Flow {
-        graph: Graph::checked(&sites)?,
+        graph: Graph::checked(&evidence)?,
         context,
         guards,
     };
@@ -163,7 +181,7 @@ pub(crate) fn build(
         origin,
         Identity::SuspendingPoll {
             instance: entry.method.instance(),
-            sites,
+            evidence,
             guards,
         },
     )
@@ -176,6 +194,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         sum.saturating_add(point.live_after.len())
     });
     let statements = body.statements.len();
+    let blocks = body.blocks.len();
     let mut growth = Growth::default();
     growth.include(Growth::vector::<Local>(
         body.locals.len(),
@@ -190,22 +209,22 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<Value>(
         body.values.len(),
         body.values.capacity(),
-        sites * 20 + saved,
+        6 + sites * 20 + saved + blocks,
     ));
     growth.include(Growth::vector::<Statement>(
         0,
         0,
-        statements + sites * 48 + 4 * saved + 2 * body.locals.len(),
+        14 + statements + sites * 48 + 4 * saved + 2 * body.locals.len() + 3 * blocks,
     ));
     growth.include(Growth::vector::<crate::body::ir::Block>(
         0,
         0,
-        sites * 7 + 2 + body.blocks.len(),
+        sites * 7 + 3 + blocks,
     ));
     growth.include(Growth::vector::<ValueId>(
         body.arguments.len(),
         body.arguments.capacity(),
-        sites * 3 + 1,
+        sites * 3 + blocks,
     ));
     growth.include(Growth::vector::<crate::sema::model::Scalar>(
         body.scalars.len(),
@@ -220,18 +239,14 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<LocalId>(
         0,
         0,
-        body.locals.len() * 2 + body.blocks.len(),
+        body.locals.len() * 2 + blocks,
     ));
-    growth.include(Growth::vector::<await_source::BlockStorage>(
-        0,
-        0,
-        body.blocks.len(),
-    ));
+    growth.include(Growth::vector::<await_source::BlockStorage>(0, 0, blocks));
     let exits = body
         .storage
         .as_ref()
         .map_or(0, |storage| storage.exits.len());
-    growth.include(Growth::vector::<Exit>(0, 0, 2 * exits + sites + 1));
+    growth.include(Growth::vector::<Exit>(0, 0, 2 * exits + sites + blocks));
     let observations = statements
         .saturating_mul(6)
         .saturating_add(body.values.len() * 2)
@@ -266,14 +281,17 @@ fn add_context(types: &Store, body: &mut Body) -> Result<ProjectionId, &'static 
 fn prepare_stages(
     facts: &mut Declarations,
     body: &mut Body,
+    captures: u32,
     suspensions: &[Suspension],
     points: &[AwaitPoint],
 ) -> Result<Vec<Stage>, &'static str> {
-    let captures = suspensions[0].captures;
+    let Some(first) = suspensions.first() else {
+        return Ok(Vec::new());
+    };
     let mut field = captures + 1;
     let mut stages: Vec<Stage> = Vec::with_capacity(points.len());
     let count = index(points.len())?;
-    let steps = CONTINUE + u32::from(suspensions[0].cleanup.is_some());
+    let steps = CONTINUE + u32::from(first.cleanup.is_some());
     let mut live = vec![0; body.locals.len()];
     for (ordinal, (mut suspension, point)) in (0..).zip(suspensions.iter().copied().zip(points)) {
         suspension.signature = context_signature(
@@ -405,7 +423,7 @@ fn generate(
     let (state, codes) = dispatch(&mut emit, flow, stages)?;
     let graph = flow.graph;
     emit.state(codes.running);
-    for ordinal in 0..graph.sites[0].suspension.captures {
+    for ordinal in 0..graph.captures {
         let target = LocalId(ordinal + 2);
         let projection = ProjectionId(ordinal + 3);
         emit.statement(Action::StorageLive(target));
@@ -432,7 +450,9 @@ fn dispatch(
         }
     }
     let mut pending = Vec::with_capacity(stages.len());
-    pending.push(first_pending);
+    if graph.count != 0 {
+        pending.push(first_pending);
+    }
     for ordinal in 1..graph.count {
         pending.push(emit.number(u128::from(ordinal + 3))?);
     }
@@ -440,7 +460,7 @@ fn dispatch(
     emit.block(Terminator::Branch {
         condition: first,
         yes: graph.entry(),
-        no: BlockId(1),
+        no: graph.after_dormant_test(),
     })?;
     for ((ordinal, site), &pending) in (0..graph.count).zip(graph.sites).zip(&pending) {
         let condition = emit.is(state, pending)?;
@@ -476,7 +496,7 @@ fn authored(
     let mut stages = stages.iter().zip(&codes.pending).peekable();
     for (ordinal, block) in (0..).zip(&source.blocks) {
         let original = BlockId(ordinal);
-        let mut start = block.start.max(flow.graph.sites[0].suspension.captures);
+        let mut start = block.start.max(flow.graph.captures);
         let mut moved_cleanup = None;
         while stages
             .peek()
@@ -657,19 +677,22 @@ fn finish(emit: &mut Emit<'_>, output: ValueId) -> Result<(), &'static str> {
 }
 
 pub(in crate::body::coroutines) fn require_original(
-    sites: &[SiteEvidence],
+    evidence: &GraphEvidence,
     original: &Body,
     body: &Body,
 ) -> Result<(), &'static str> {
-    let graph = Graph::checked(sites)?;
+    let graph = Graph::checked(evidence)?;
     if original.blocks.len() != graph.blocks as usize {
         return Err("suspending poll changed its authored block inventory");
     }
     let mut inventory = await_source::Inventory::new(original)?;
-    let mut remaining = sites.iter().peekable();
+    if inventory.captures != graph.captures {
+        return Err("generated poll changed its authored capture inventory");
+    }
+    let mut remaining = graph.sites.iter().peekable();
     for (ordinal, block) in (0..).zip(&original.blocks) {
         let source_block = BlockId(ordinal);
-        let mut start = block.start.max(sites[0].suspension.captures);
+        let mut start = block.start.max(graph.captures);
         let mut generated = graph.authored(source_block)?;
         let mut moved_cleanup = None;
         while remaining
@@ -766,9 +789,7 @@ fn require_end(
 
 fn same_source(actual: Suspension, selected: Suspension) -> bool {
     actual.source_block == selected.source_block
-        && actual.source_blocks == selected.source_blocks
         && actual.source_end == selected.source_end
-        && actual.captures == selected.captures
         && actual.storage == selected.storage
         && actual.cleanup == selected.cleanup
         && actual.converted == selected.converted
@@ -779,24 +800,25 @@ pub(in crate::body::coroutines) fn validate(
     types: &Store,
     body: &Body,
     permit: &Permit,
-    sites: &[SiteEvidence],
+    evidence: &GraphEvidence,
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
-    let graph = Graph::checked(sites)?;
+    let graph = Graph::checked(evidence)?;
     if body.source != permit.source.into()
         || body.instance != permit.instance()
         || body.const_context
-        || !types.has_suspension_frame(permit.future)
+        || types.has_suspension_frame(permit.future) != (graph.count != 0)
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if
             Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
         || body.blocks.len() <= graph.invalid().0 as usize
         || body.blocks[graph.entry().0 as usize].terminator
             != Terminator::Jump(graph.authored(BlockId(0))?)
-        || !matches!(body.blocks[0].terminator, Terminator::Branch { yes, no: BlockId(1), .. } if yes == graph.entry())
+        || !matches!(body.blocks[0].terminator, Terminator::Branch { yes, no, .. }
+            if yes == graph.entry() && no == graph.after_dormant_test())
     {
         return Err("suspending poll lost its checked frame, dispatcher or actual entry");
     }
-    for (ordinal, site) in (0..graph.count).zip(sites) {
+    for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
     }
     let state = state_input(body, 5, |kind| {
@@ -847,7 +869,7 @@ fn validate_site(
     };
     let begin = &body.blocks[evidence.entry.0 as usize];
     let poll = &body.blocks[evidence.phase(POLL).0 as usize];
-    if super::super::framing::field(types, body, child)? <= site.captures
+    if super::super::framing::field(types, body, child)? <= graph.captures
         || !matches!(body.blocks[(ordinal + 1) as usize].terminator, Terminator::Branch { yes, no, .. }
             if yes == evidence.phase(RESUME) && no == dispatch_next)
         || !matches!((begin.terminator, term(RESUME)), (Terminator::Jump(start), Terminator::Jump(resume))

@@ -224,6 +224,7 @@ A native poll also moves a cleanup-free, non-`Copy` aggregate through its frame
 and returns both saved fields with the child result. This also works for an
 owned argument captured during construction. The [hosted fixture](pa43/tests/hosted-async.json)
 compiles original std and checks both fields and the result after two pending polls.
+An async body with no await can branch and return an aggregate on its first poll.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

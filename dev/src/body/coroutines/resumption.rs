@@ -102,6 +102,17 @@ pub(crate) fn build(
     })
 }
 
+pub(crate) fn uses_scalar_poll(types: &Store, body: &Body) -> bool {
+    super::framing::native_scalar(types, body.result)
+        && body.blocks.len() == 1
+        && body.arguments.is_empty()
+        && body.projections.is_empty()
+        && body
+            .locals
+            .iter()
+            .all(|local| matches!(local.kind, LocalKind::Parameter(_)))
+}
+
 fn require_source(body: &Body) -> Result<Segment, &'static str> {
     if body.instance.is_some()
         || body.const_context
@@ -662,8 +673,8 @@ fn scalar_output(types: &Store, future: TypeId) -> Result<TypeId, &'static str> 
     }
 }
 
-/// The ready payload is scalar. Pin owns a reference and Context remains borrowed.
-fn cleanup_free_protocol(
+/// Pin owns a reference, Context remains borrowed and the actual Poll owns the payload.
+pub(super) fn cleanup_free_protocol(
     facts: &Declarations,
     body: &Body,
     output: TypeId,
@@ -691,7 +702,7 @@ fn cleanup_free_protocol(
     if arguments.next() != Some(crate::types::arguments::Argument::Type(output))
         || arguments.next().is_some()
     {
-        return Err("scalar poll requires its actual output cleanup contract");
+        return Err("generated poll requires its actual output cleanup contract");
     }
     facts.charge_caller_inputs(2, 0)?;
     for item in [pin, poll] {

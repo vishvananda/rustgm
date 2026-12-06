@@ -31,9 +31,7 @@ const BOOL: TypeId = TypeId::primitive(Primitive::Bool);
 #[derive(Clone, Copy)]
 pub(super) struct Suspension {
     source_block: BlockId,
-    source_blocks: u32,
     source_end: u32,
-    captures: u32,
     storage: Option<(LocalId, LocalId)>,
     cleanup: Option<BlockId>,
     converted: ValueId,
@@ -49,6 +47,13 @@ pub(super) struct SiteEvidence {
     entry: BlockId,
     child: ProjectionId,
 }
+
+pub(super) struct GraphEvidence {
+    sites: Box<[SiteEvidence]>,
+    blocks: u32,
+    captures: u32,
+}
+
 fn checked_application(
     facts: &mut Declarations,
     application: Materialized,
@@ -64,7 +69,6 @@ fn checked_application(
             .iter()
             .zip(&body.locals)
             .any(|(ty, local)| *ty != local.ty)
-        || !facts.types.has_suspension_frame(future)
         || !matches!(body.owner, Owner::AsyncApplication { future: actual, .. } if actual == future)
         || body.source != source.into()
         || contract.key != body.key()

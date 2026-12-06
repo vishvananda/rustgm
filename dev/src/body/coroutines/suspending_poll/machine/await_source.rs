@@ -12,11 +12,14 @@ pub(super) fn sites(
     captures: u32,
 ) -> Result<Vec<Suspension>, &'static str> {
     let mut inventory = Inventory::new(body)?;
+    if inventory.captures != captures {
+        return Err("generated poll lost its actual capture inventory");
+    }
     points
         .iter()
         .map(|point| {
             let suspension = inventory.next(point.block, point.result, point.statement)?;
-            if suspension.captures != captures || point.future != suspension.converted {
+            if point.future != suspension.converted {
                 return Err("suspending poll lost its ordered checked await sites");
             }
             Ok(suspension)
@@ -40,7 +43,7 @@ impl BlockStorage {
 
 pub(super) struct Inventory<'a> {
     body: &'a Body,
-    captures: u32,
+    pub(super) captures: u32,
     entries: Vec<BlockStorage>,
     roots: Vec<LocalId>,
     previous: Option<Suspension>,
@@ -98,9 +101,7 @@ impl<'a> Inventory<'a> {
         };
         let site = Suspension {
             source_block: block,
-            source_blocks: index(self.body.blocks.len())?,
             source_end: method,
-            captures: self.captures,
             storage,
             cleanup,
             converted: future,

@@ -629,6 +629,23 @@ pub extern "C" fn rg_resume_with_owned_capture(first: u8, second: u8, result: u8
     );
 }
 
+async fn ready_pair(choose: bool, first: u8, second: u8) -> SavedPair {
+    if choose { SavedPair(first, second) } else { SavedPair(second, first) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_branched_ready(choose: bool, first: u8, second: u8) {
+    let mut future = ready_pair(choose, first, second);
+    let mut cx = context();
+    match Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx) {
+        Poll::Ready(SavedPair(first, second)) => {
+            rg_record_suspend_event(first);
+            rg_record_suspend_event(second);
+        }
+        Poll::Pending => rg_record_suspend_event(250),
+    }
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

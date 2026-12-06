@@ -35,6 +35,8 @@ A separate future moves a two-field non-`Copy` struct through suspension.
 The observer reads both fields and the child's result after resumption.
 An additional case moves the same type into the constructor and restores
 both captured fields after suspension.
+A future with no await returns a two-field result on its first poll. The
+observer checks both branches of its authored body.
 
 The unwind-profile case links the same C++ observer with each compiler.
 It checks normal completion, an exception during conversion, and a distinct
