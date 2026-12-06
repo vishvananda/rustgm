@@ -36,6 +36,12 @@ multiply-add, rounded multiply, sums of absolute differences, and packed sign.
 It covers wrapping and saturating results, ties in rounding, and zero sign
 masks. Object disassembly checks the seven instructions with YMM operands.
 
+The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
+SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
+give the two 128-bit halves different window selectors and check that the
+top two immediate bits are ignored. Together the hosted fixtures cover all
+35 direct LLVM declarations in the pinned stdarch `avx2.rs`.
+
 Run these fixtures on an AVX2 host with `scripts/check_hosted_fixture.py`
 and the corresponding manifest.
 

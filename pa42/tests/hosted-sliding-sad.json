@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sliding-sad/main.rs",
+  "source_sha256": "ab966931a0922999f16566fe636187ae31355212eb5d957329996a3a666a907f",
+  "stdout": "5 sliding SAD observations\n",
+  "required_cpu_features": ["sse4_1", "avx2"]
+}

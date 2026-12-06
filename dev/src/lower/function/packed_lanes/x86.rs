@@ -2,6 +2,7 @@
 mod avx2_integers;
 mod shifts;
 mod shuffles;
+mod sliding_sad;
 use super::{LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
@@ -57,6 +58,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Avx2Integer(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
+                | Operation::SlidingSad { .. }
         ) {
             return Ok(None);
         }
@@ -83,6 +85,9 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::PackedShift(shift) => self
                 .packed_shift_call(shift, parameters, inputs, result)
+                .map(Some),
+            Operation::SlidingSad { wide } => self
+                .sliding_sad_call(wide, parameters, inputs, result)
                 .map(Some),
             _ => Ok(None),
         }
@@ -203,21 +208,25 @@ impl Lower<'_, '_, '_> {
     }
 
     fn avx2_gather_scale(&self, scale: ir::ValueId) -> Result<u128, &'static str> {
-        let value = self.value(scale)?.runtime()?;
+        match self.x86_immediate_byte(scale)? {
+            Some(scale @ (1 | 2 | 4 | 8)) => Ok(u128::from(scale)),
+            _ => Err("LLVM AVX2 gather requires an immediate scale of 1, 2, 4 or 8"),
+        }
+    }
+
+    fn x86_immediate_byte(&self, input: ir::ValueId) -> Result<Option<u8>, &'static str> {
+        let value = self.value(input)?.runtime()?;
         let mut bits = self.builder.integer_bits(value);
         if bits.is_none()
             && let ir::Rvalue::Cast {
                 kind: Cast::IntegerToInteger,
                 operand,
                 ..
-            } = self.body.values[scale.0 as usize].kind
+            } = self.body.values[input.0 as usize].kind
         {
             bits = self.builder.integer_bits(self.value(operand)?.runtime()?);
         }
-        match bits.map(|bits| bits & 0xff) {
-            Some(scale @ (1 | 2 | 4 | 8)) => Ok(scale),
-            _ => Err("LLVM AVX2 gather requires an immediate scale of 1, 2, 4 or 8"),
-        }
+        Ok(bits.map(|bits| bits.to_le_bytes()[0]))
     }
 }
 

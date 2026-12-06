@@ -16,6 +16,9 @@ pub enum Operation {
     Avx2Integer(Avx2Integer),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
+    SlidingSad {
+        wide: bool,
+    },
     Unsupported,
 }
 
@@ -165,6 +168,14 @@ impl Intrinsic {
         if name == "x86.sse2.pause" {
             return Some(Self {
                 operation: Operation::Pause,
+                bits: 0,
+            });
+        }
+        if matches!(name, "x86.sse41.mpsadbw" | "x86.avx2.mpsadbw") {
+            return Some(Self {
+                operation: Operation::SlidingSad {
+                    wide: name == "x86.avx2.mpsadbw",
+                },
                 bits: 0,
             });
         }
