@@ -108,6 +108,13 @@ location. The command exits with a nonzero status and creates only the census
 file. Scope, remaining header and body transport run when building the library
 artifact.
 
+When the checked templates include authored async functions, generators,
+or coroutines, the census adds their original body sizes, reachable suspension
+counts, and the sum of live places at those points. The rows read the sealed
+template proof. `scripts/check_export_census.py --generated` checks the PA43
+counts over original std and leaves the census under its requested output
+directory.
+
 ### Test placement audit
 
 Run `make setup-audit` once to install the pinned Rust parser for

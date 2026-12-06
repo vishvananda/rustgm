@@ -37,7 +37,9 @@ fn write(report: &Report, path: &str, census: &ExportCensus) -> io::Result<()> {
         io::BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
     let declarations = &census.declarations;
     let assembly = &census.assembly;
-    let (schema, scope) = if assembly.bodies != 0 {
+    let (schema, scope) = if !census.generated.is_empty() {
+        (4, "declaration-and-checked-body-census")
+    } else if assembly.bodies != 0 {
         (3, "declaration-and-inline-assembly-admission")
     } else if declarations.preflight.is_empty() {
         (1, "declaration-admission")
@@ -85,6 +87,7 @@ fn write(report: &Report, path: &str, census: &ExportCensus) -> io::Result<()> {
             assembly.refused.len()
         )?;
     }
+    write_generated(report, &mut output, census)?;
     writeln!(
         output,
         "summary\tchecked\t{}\tfailed\t{}",
@@ -92,6 +95,39 @@ fn write(report: &Report, path: &str, census: &ExportCensus) -> io::Result<()> {
         declarations.refused.len()
     )?;
     output.flush()
+}
+
+fn write_generated(
+    report: &Report,
+    output: &mut impl Write,
+    census: &ExportCensus,
+) -> io::Result<()> {
+    use crate::census::field;
+    if census.generated.is_empty() {
+        return Ok(());
+    }
+    for row in &census.generated {
+        writeln!(
+            output,
+            "generated-body\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            row.kind,
+            field(
+                location(report, &row.origin)
+                    .as_deref()
+                    .unwrap_or("unlocated")
+            ),
+            row.blocks,
+            row.locals,
+            row.values,
+            row.suspensions,
+            row.live,
+        )?;
+    }
+    writeln!(
+        output,
+        "generated-summary\ttemplates\t{}",
+        census.generated.len()
+    )
 }
 
 fn location(report: &Report, error: &Error) -> Option<String> {
