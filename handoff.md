@@ -380,6 +380,10 @@ temporaries used after each reachable yield. Construction stays deferred in
 the enclosing CFG. The type checker binds the original `Iterator::Item` and
 `FusedIterator` contracts. `Iterator::next` keeps the actual mutable receiver
 and `Option<Item>` signature when dispatch selects a generated block.
+The authored body has its own region and loan proof. A cleanup-free generator
+with scalar live storage gets a physical frame after that proof. The
+[native construction case](pa43/tests/spec/generator-construction/native.rs)
+initializes the dormant frame and observes zero calls to the body's effect.
 Pinned Rust observes the resume values and fused exhaustion in the native
 cases under development. PA44 owns pinning, cancellation with live destructors and
 `AsyncDrop`.

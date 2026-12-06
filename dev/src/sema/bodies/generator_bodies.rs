@@ -218,6 +218,14 @@ impl Checker<'_> {
             },
         )?;
         let root = self.resumable_root(key)?;
+        if self.facts.types.existing_arena_identity().is_none() {
+            header_attributes::reserve_source_contracts(
+                self.facts,
+                1,
+                crate::types::arena::Identity::allocation_bytes(),
+            )?;
+            self.facts.types.arena_identity();
+        }
         let parameters = self
             .facts
             .types

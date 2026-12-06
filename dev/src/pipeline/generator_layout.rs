@@ -1,0 +1,157 @@
+//! Close the physical frame of a checked generator with cleanup-free scalar storage.
+use crate::{
+    body::ir::{BodyKey, Owner, Place},
+    borrow::{liveness::suspension::YieldPoint, templates::Checked},
+    resolve::{expansion::Report, unit::NodeKey},
+    sema::{model::Declarations, nested_outputs::GeneratorBlock},
+    support::hash::HashSet,
+    types::{GenericArgs, Kind, Primitive, TypeId},
+};
+
+pub(crate) fn prepare(
+    report: &Report,
+    facts: &mut Declarations,
+    checked: &Checked<'_>,
+) -> Result<(), &'static str> {
+    let mut sources = facts
+        .generator_blocks()
+        .map(|(source, block)| (source, block.owner))
+        .collect::<Vec<_>>();
+    sources.sort_unstable_by_key(|(_, owner)| owner.0);
+    for (source, owner) in sources {
+        let key = BodyKey::GeneratorBody(owner);
+        let (template, input, proof) = checked
+            .generator_body(key)
+            .ok_or("generator frame requires its actual checked original")?;
+        let block = facts
+            .generator_block(source)
+            .ok_or("generator frame lost its actual source block")?;
+        let body = &template.body;
+        let Owner::GeneratorBody {
+            definition,
+            generator,
+            signature,
+        } = body.owner
+        else {
+            return Err("generator frame requires its distinct authored body");
+        };
+        if definition != owner
+            || generator != block.result
+            || signature != block.signature
+            || body.source != source.into()
+            || body.instance.is_some()
+            || body.const_context
+            || body.result != TypeId::UNIT
+            || input.key != body.key()
+            || proof.key != input.key
+            || proof.source != body.source
+            || input.source != body.source
+            || input.signature != Some(signature)
+            || !proof.hidden_regions.is_empty()
+        {
+            return Err("generator frame changed its checked source or lifetime owner");
+        }
+        if !crate::borrow::loans::templates::no_cleanup(&template.destruction) {
+            return Err("generator frame requires checked cancellation for live destruction");
+        }
+        let points = checked.yield_points(&facts.types, key)?;
+        let fields = fields(facts, body, points)?;
+        let shape = {
+            let (types, payments) = facts.caller_input_store()?;
+            let pay = |work, bytes| payments.charge(work, bytes);
+            let fields = types.intern_list_observed::<true>(&fields, &pay)?;
+            types.intern_observed::<true>(Kind::Tuple(fields), &pay)?
+        };
+        publish(report, facts, source, generator, shape)?;
+    }
+    Ok(())
+}
+
+fn fields(
+    facts: &Declarations,
+    body: &crate::body::ir::Body,
+    points: &[YieldPoint],
+) -> Result<Vec<TypeId>, &'static str> {
+    let final_state = points
+        .len()
+        .checked_add(2)
+        .ok_or("too many generator states")?;
+    let state = if u8::try_from(final_state).is_ok() {
+        Primitive::U8
+    } else if u16::try_from(final_state).is_ok() {
+        Primitive::U16
+    } else {
+        u32::try_from(final_state).map_err(|_| "too many generator states")?;
+        Primitive::U32
+    };
+    let size = points.iter().fold(1_usize, |count, point| {
+        count.saturating_add(point.live_after.len())
+    });
+    facts.charge_caller_inputs(
+        size,
+        size.saturating_mul(size_of::<Place>() + size_of::<TypeId>()),
+    )?;
+    let mut fields = Vec::with_capacity(size);
+    fields.push(TypeId::primitive(state));
+    let mut recorded = HashSet::default();
+    for &place in points.iter().flat_map(|point| &point.live_after) {
+        if !recorded.insert(place) {
+            continue;
+        }
+        if matches!(place, Place::Projection(_) | Place::Static(_)) {
+            return Err("generator frame requires its checked suspended address");
+        }
+        let ty = body
+            .place_type(place)
+            .ok_or("generator frame lost its checked saved value")?;
+        if ty == TypeId::UNIT {
+            continue;
+        }
+        if !matches!(facts.types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
+            || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
+        {
+            return Err("generator frame requires supported scalar live storage");
+        }
+        fields.push(ty);
+    }
+    Ok(fields)
+}
+
+fn publish(
+    report: &Report,
+    facts: &mut Declarations,
+    source: NodeKey,
+    generator: TypeId,
+    shape: TypeId,
+) -> Result<(), &'static str> {
+    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(generator) else {
+        return Err("generator storage requires its actual closed opaque result");
+    };
+    let declaration = facts
+        .opaques
+        .declarations
+        .get(&identity)
+        .ok_or("generator frame lost its actual opaque owner")?;
+    declaration.require_current(facts, identity)?;
+    let GeneratorBlock { owner, .. } = facts
+        .generator_block(source)
+        .ok_or("generator storage lost its authored body")?;
+    let owner = *owner;
+    if declaration.owner != owner
+        || declaration.source()? != source
+        || declaration.application != generator
+        || !declaration.free_regions.is_empty()
+        || declaration.inferred.is_some_and(|prior| prior != shape)
+        || declaration.hidden.is_some_and(|prior| prior != shape)
+    {
+        return Err("generator storage changed its actual opaque representation");
+    }
+    let declaration = facts
+        .opaques
+        .declarations
+        .get_mut(&identity)
+        .ok_or("generator frame lost its actual opaque owner")?;
+    declaration.inferred = Some(shape);
+    facts.close_opaque_results(report, owner, &[])?;
+    facts.types.publish_storage_head(generator, shape)
+}

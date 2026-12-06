@@ -176,6 +176,7 @@ pub(crate) fn concrete_selected(
         &mut scratch,
         &mut program,
         drop_query.as_mut(),
+        &template,
     )?;
     closures::concrete(
         report,

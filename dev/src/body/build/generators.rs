@@ -14,36 +14,53 @@ pub(super) fn concrete(
     scratch: &mut Scratch,
     program: &mut Program,
     mut drops: Option<&mut crate::types::destruction::NeedsDrop>,
+    retained: &impl Fn(crate::resolve::model::DefId) -> bool,
 ) -> Result<(), Error> {
-    let mut generators: Vec<_> = facts.generator_blocks().collect();
-    generators.sort_unstable_by_key(|(_, block)| block.owner.0);
-    for (source, block) in generators {
-        require_current(facts, source, block).map_err(|e| report.body_error(source, e))?;
-        let scope_plan = scopes::generator_with_scratch(
-            report,
-            facts,
-            source,
-            std::mem::take(&mut scratch.scopes),
-        )?;
-        let owner = Owner::GeneratorBody {
-            definition: block.owner,
-            generator: block.result,
-            signature: block.signature,
-        };
-        let body = Body::new(owner, source, TypeId::UNIT);
-        let body = Builder::new(
-            report,
-            facts,
-            scratch,
-            body,
-            scope_plan,
-            drops.as_deref_mut(),
-        )?
-        .run(None)
-        .map_err(|e| report.diagnostic(e))?;
-        program.bodies.push(body);
+    for (source, block) in ordered(facts) {
+        if !retained(block.owner) {
+            program.bodies.push(original(
+                report,
+                facts,
+                scratch,
+                source,
+                block,
+                drops.as_deref_mut(),
+            )?);
+        }
     }
     Ok(())
+}
+
+pub(super) fn ordered(facts: &Declarations) -> Vec<(NodeKey, &GeneratorBlock)> {
+    let mut generators: Vec<_> = facts.generator_blocks().collect();
+    generators.sort_unstable_by_key(|(_, block)| block.owner.0);
+    generators
+}
+
+pub(super) fn original(
+    report: &Report,
+    facts: &Declarations,
+    scratch: &mut Scratch,
+    source: NodeKey,
+    block: &GeneratorBlock,
+    drops: Option<&mut crate::types::destruction::NeedsDrop>,
+) -> Result<Body, Error> {
+    require_current(facts, source, block).map_err(|e| report.body_error(source, e))?;
+    let scope_plan =
+        scopes::generator_with_scratch(report, facts, source, std::mem::take(&mut scratch.scopes))?;
+    let owner = Owner::GeneratorBody {
+        definition: block.owner,
+        generator: block.result,
+        signature: block.signature,
+    };
+    let body = Body::new(owner, source, TypeId::UNIT);
+    let mut body = Builder::new(report, facts, scratch, body, scope_plan, drops)?
+        .run(None)
+        .map_err(|e| report.diagnostic(e))?;
+    crate::body::constants::eligibility(report, facts, &body)?;
+    crate::body::instantiate::close_inline_operands(facts, &mut body)
+        .map_err(|e| report.body_error(source, e))?;
+    Ok(body)
 }
 
 fn require_current(

@@ -1,67 +1,118 @@
-//! Suspension use liveness belongs to each verified deferred original.
+//! Suspension liveness belongs to an original after its ownership and loan checks.
 use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
-    borrow::liveness::suspension::{self, Await},
-    types::{Kind, Store, arena::Identity, opaque::OpaqueId},
+    body::ir::Body,
+    borrow::liveness::suspension::{self, Await, YieldPoint},
+    types::{GenericArgs, Kind, Store, arena::Identity, opaque::OpaqueId},
 };
 
-pub(super) struct CheckedFutures {
-    pub arena: Identity,
+#[derive(Default)]
+pub(super) struct CheckedSuspensions {
+    pub future_arena: Option<Identity>,
     awaits: HashMap<OpaqueId, Box<[Await]>>,
+    generators: Option<Box<CheckedGenerators>>,
+}
+
+struct CheckedGenerators {
+    arena: Identity,
+    yields: HashMap<BodyKey, Box<[YieldPoint]>>,
 }
 
 pub(super) fn collect(
     types: &Store,
     templates: &Templates,
     anonymous: &HashMap<BodyKey, usize>,
-) -> Result<Option<Box<CheckedFutures>>, Error> {
+) -> Result<Option<Box<CheckedSuspensions>>, Error> {
     let mut families = None;
     let mut remaining = 32_000_000;
     for (&key, &index) in anonymous {
-        let BodyKey::AsyncBody(identity) = key else {
+        if !matches!(key, BodyKey::AsyncBody(_) | BodyKey::GeneratorBody(_)) {
             continue;
-        };
+        }
         let template = templates.get(index).ok_or_else(|| Error {
             moved: None,
             node: None,
-            message: "checked future owner index is stale".into(),
+            message: "checked suspension owner index is stale".into(),
         })?;
         let body = &template.body;
-        let error = |message: &'static str| Error {
+        let checked = families.get_or_insert_with(Box::<CheckedSuspensions>::default);
+        let result = match key {
+            BodyKey::AsyncBody(identity) => checked.future(types, body, identity, &mut remaining),
+            BodyKey::GeneratorBody(_) => checked.generator(types, body, key, &mut remaining),
+            _ => continue,
+        };
+        result.map_err(|message| Error {
             moved: None,
             node: Some(body.source.into()),
             message: message.into(),
-        };
+        })?;
+    }
+    Ok(families)
+}
+
+impl CheckedSuspensions {
+    fn future(
+        &mut self,
+        types: &Store,
+        body: &Body,
+        identity: OpaqueId,
+        remaining: &mut usize,
+    ) -> Result<(), &'static str> {
         let Owner::AsyncBody {
             identity: owner,
             future,
             ..
         } = body.owner
         else {
-            return Err(error(
-                "checked future arena requires its actual original owner",
-            ));
+            return Err("checked future arena requires its actual original owner");
         };
         if identity != owner
             || !matches!(types.kind(future), Some(Kind::Future { identity: actual, .. }) if actual == identity)
         {
-            return Err(error(
-                "checked future arena changed its actual owner/application",
-            ));
+            return Err("checked future arena changed its actual owner/application");
         }
-        let families = match &mut families {
-            Some(families) => families,
-            slot => slot.insert(Box::new(CheckedFutures {
-                arena: types.future_proof_arena(future).map_err(error)?,
-                awaits: HashMap::default(),
+        if self.future_arena.is_none() {
+            self.future_arena = Some(types.future_proof_arena(future)?);
+        }
+        let awaits = suspension::awaits(body, remaining)?;
+        if !awaits.is_empty() {
+            self.awaits.insert(identity, awaits);
+        }
+        Ok(())
+    }
+
+    fn generator(
+        &mut self,
+        types: &Store,
+        body: &Body,
+        key: BodyKey,
+        remaining: &mut usize,
+    ) -> Result<(), &'static str> {
+        let Owner::GeneratorBody { generator, .. } = body.owner else {
+            return Err("checked yields require the actual authored generator body");
+        };
+        if body.key() != key
+            || !matches!(
+                types.kind(generator),
+                Some(Kind::Opaque(_, GenericArgs::EMPTY))
+            )
+        {
+            return Err("checked yield sites changed their actual generator identity");
+        }
+        let generators = match &mut self.generators {
+            Some(generators) => generators,
+            slot => slot.insert(Box::new(CheckedGenerators {
+                arena: types
+                    .existing_arena_identity()
+                    .ok_or("checked generator lost its actual type store")?
+                    .clone(),
+                yields: HashMap::default(),
             })),
         };
-        let awaits = suspension::awaits(body, &mut remaining).map_err(error)?;
-        if !awaits.is_empty() {
-            families.awaits.insert(identity, awaits);
-        }
+        let points = suspension::yields(body, remaining)?;
+        generators.yields.insert(key, points);
+        Ok(())
     }
-    Ok(families)
 }
 
 impl Checked<'_> {
@@ -78,11 +129,32 @@ impl Checked<'_> {
         }
         Some(
             self.state
-                .futures
+                .suspensions
                 .as_ref()?
                 .awaits
                 .get(&identity)
                 .map_or(&[], AsRef::as_ref),
         )
+    }
+
+    /// Reachable yields and ordinary live storage from this checked generator.
+    ///
+    /// # Errors
+    /// Rejects a missing generator family or a different type store.
+    pub fn yield_points(&self, types: &Store, key: BodyKey) -> Result<&[YieldPoint], &'static str> {
+        let generators = self
+            .state
+            .suspensions
+            .as_deref()
+            .and_then(|suspensions| suspensions.generators.as_deref())
+            .ok_or("checked generator family is absent")?;
+        if !types.has_identity(&generators.arena) {
+            return Err("checked generator family belongs to another actual type store");
+        }
+        generators
+            .yields
+            .get(&key)
+            .map(AsRef::as_ref)
+            .ok_or("checked generator lost its actual original yield sites")
     }
 }

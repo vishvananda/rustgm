@@ -19,20 +19,22 @@ fn generated_next_keeps_the_original_iterator_member_and_result() -> Result {
          {iteration}
          #[lang=\"fused_iterator\"] pub trait FusedIterator: Iterator {{}}
          fn checked() {{
-             let mut generator = gen {{ yield 7u8; }};
+             let mut generator = gen {{
+                 let item = 7u8;
+                 yield item;
+                 yield item;
+             }};
              let _: Maybe<u8> = Iterator::next(&mut generator);
          }}"
     );
     let report = test_source::source_provider(&text, "generator_next")?;
     let pipeline::Analysis { mut facts, .. } = pipeline::analyze_source(&report)?;
     let program = crate::body::build(&report, &facts)?;
-    let next = facts
+    let (_, generator) = facts
         .generator_blocks()
         .next()
-        .ok_or("missing actual generated iterator")?
-        .1
-        .iteration
-        .next;
+        .ok_or("missing actual generated iterator")?;
+    let (next, owner) = (generator.iteration.next, generator.owner);
     let requested = program
         .bodies
         .iter()
@@ -50,7 +52,47 @@ fn generated_next_keeps_the_original_iterator_member_and_result() -> Result {
     let mut dispatch = Dispatcher::new(0, 1)?;
     assert_eq!(dispatch.select(&mut facts, requested)?, requested);
     assert_eq!(dispatch.select(&mut facts, requested)?, requested);
-    reject_changed_return(&mut facts, requested)
+    reject_changed_return(&mut facts, requested)?;
+    prove_original(&report, &mut facts, owner)
+}
+
+fn prove_original(
+    report: &crate::resolve::expansion::Report,
+    facts: &mut super::Declarations,
+    owner: crate::resolve::model::DefId,
+) -> Result {
+    let (templates, inputs) = crate::async_checks::prepare(report, facts)?;
+    let checked = crate::async_checks::verify(facts, &templates, inputs)?;
+    let key = crate::body::ir::BodyKey::GeneratorBody(owner);
+    let collected = crate::body::regions::Collector::default().finish(facts)?;
+    assert!(collected.bodies.iter().any(|contract| contract.key == key));
+    let (template, input, proof) = checked
+        .generator_body(key)
+        .ok_or("missing the checked generator original")?;
+    assert_eq!(
+        template.body.key(),
+        crate::body::ir::BodyKey::GeneratorBody(owner)
+    );
+    assert_eq!(input.key, proof.key);
+    assert_eq!(template.body.source, proof.source);
+    let sites = checked.yield_points(&facts.types, key)?;
+    let [first, last] = sites else {
+        return Err("expected both authored suspensions in the checked generator".into());
+    };
+    assert!(!first.live_after.is_empty());
+    assert!(last.live_after.is_empty());
+    let crate::body::ir::Owner::GeneratorBody { generator, .. } = template.body.owner else {
+        return Err("checked proof lost the actual generator".into());
+    };
+    assert!(facts.types.storage_head(generator).is_err());
+    pipeline::checked_generator_storage(report, facts, &checked)?;
+    let shape = facts.types.storage_head(generator)?;
+    let Some(Kind::Tuple(fields)) = facts.types.kind(shape) else {
+        return Err("missing checked physical generator tuple".into());
+    };
+    let byte = TypeId::primitive(crate::types::Primitive::U8);
+    assert_eq!(facts.types.list(fields), Some([byte, byte].as_slice()));
+    Ok(())
 }
 
 fn reject_changed_return(facts: &mut super::Declarations, requested: TypeId) -> Result {

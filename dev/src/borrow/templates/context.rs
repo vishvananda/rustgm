@@ -162,7 +162,7 @@ fn prepare_using<'a, S: BuildHasher>(
         templates,
         Some(contexts),
         State {
-            futures: None,
+            suspensions: None,
             index,
             closures,
             anonymous,

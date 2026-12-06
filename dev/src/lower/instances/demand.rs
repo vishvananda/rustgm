@@ -1388,6 +1388,8 @@ pub(super) fn prepare_ordinary<C: Collect>(
     let templates = originals.checked;
     crate::pipeline::checked_future_storage(report, facts, templates)
         .map_err(|e| diagnostic(report, None, e))?;
+    crate::pipeline::checked_generator_storage(report, facts, templates)
+        .map_err(|e| diagnostic(report, None, e.into()))?;
     body::prepare_constructors(report, facts)?;
     let mut program = body::concrete_selected(
         report,
@@ -1493,6 +1495,9 @@ fn checked_callable(facts: &Declarations, templates: &Checked<'_>, owner: DefId)
     if templates
         .get(ItemId(owner.0))
         .is_some_and(|template| matches!(template.body.owner, Owner::Function { .. }))
+        || templates
+            .generator_body(BodyKey::GeneratorBody(owner))
+            .is_some()
     {
         return true;
     }

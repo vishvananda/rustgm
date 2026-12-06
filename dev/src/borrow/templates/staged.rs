@@ -146,7 +146,7 @@ impl<'a> Batch<'a> {
         if self.cursor != self.state.regions.bodies.len() || self.state.loans.len() != self.cursor {
             return Err(error("staged cleanup proofs have incomplete body coverage"));
         }
-        self.state.futures =
+        self.state.suspensions =
             super::suspensions::collect(types, self.templates, &self.state.anonymous)?;
         self.state.regions.bodies.truncate(self.templates.len());
         self.state.loans.truncate(self.templates.len());

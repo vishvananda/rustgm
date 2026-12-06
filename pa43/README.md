@@ -57,8 +57,10 @@ For capture-free blocks with a determined item type, the compiler binds that
 type to the actual `Iterator::Item` declaration. An original std client can
 require the item equality together with `FusedIterator` during type checking.
 The authored control-flow body holds the `yield` operations and their typed
-items. The enclosing body holds the generator construction. Native resumption
-and exhaustion still require the generated iterator entry.
+items. The [native construction case](tests/spec/generator-construction/native.rs)
+checks a capture-free block whose scalar binding stays live across a yield.
+The C observer confirms that constructing the frame leaves the body dormant.
+Native resumption and exhaustion still require the generated iterator entry.
 
 The wide-state fixture uses original std and checks 256 distinct await sites
 in one function. It expects 256 pending polls followed by the returned value.
