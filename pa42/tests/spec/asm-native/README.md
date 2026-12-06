@@ -186,8 +186,11 @@ output place at their respective Rust types.
 
 `wide-scalar-control.json` qualifies an experimental `u128` operand in
 an XMM register. A C observer checks both halves after `pshufd` swaps them.
-`wide-scalar-errors.json` checks the experimental register gate and the
-native scalar representation boundary for `f16` and `f128`.
+`wide-scalar-errors.json` checks the experimental register gate and the LowIR
+operands for `f16` and `f128`. The `wide-scalar-float-native.json` case checks
+the two precisions in XMM registers and across direct and indirect C calls.
+An independent observer reads the exact payloads, including a half-precision
+NaN and the sign bit of zero.
 
 `clobber-class-control.json` checks explicit x87, MMX and tile outputs with
 discarded values. Those forms type-check and reach the pinned backend's

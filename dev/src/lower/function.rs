@@ -643,6 +643,34 @@ impl Lower<'_, '_, '_> {
             Scalar::Float(_) => Err("wide floating runtime lowering is not implemented"),
         }
     }
+    fn scalar_value(
+        &mut self,
+        scalar: Scalar,
+        source: TypeId,
+        representation: Representation,
+    ) -> Result<Selected, &'static str> {
+        let (bits, native) = match scalar {
+            Scalar::Float(value @ FloatBits::F16(_)) => (value.bits(), Type::U16),
+            Scalar::Float(value @ FloatBits::F128 { .. }) => (value.bits(), Type::I128),
+            _ => {
+                return self
+                    .scalar(scalar, representation.result())
+                    .map(Selected::Runtime);
+            }
+        };
+        let Representation::Object(span) = representation else {
+            return Err("wide floating constant requires its exact payload storage");
+        };
+        if u64::from(native.bits()) != span.bytes * 8 {
+            return Err("wide floating constant changed its payload width");
+        }
+        let snapshot = self
+            .allocate(source)?
+            .ok_or("wide floating constant lost its payload")?;
+        let bits = self.builder.integer(native, bits)?;
+        self.builder.store(bits, snapshot.operand)?;
+        Ok(Selected::Object(snapshot))
+    }
     fn constant(
         &mut self,
         definition: DefId,
@@ -673,9 +701,7 @@ impl Lower<'_, '_, '_> {
                 .builder
                 .literal(Type::Ptr, Literal::Integer(u128::from(bits)))
                 .map(Selected::Runtime),
-            View::Scalar(scalar) => self
-                .scalar(scalar, representation.result())
-                .map(Selected::Runtime),
+            View::Scalar(scalar) => self.scalar_value(scalar, ty, representation),
             View::Function(id) => {
                 if representation.result() == Type::Void {
                     return Ok(Selected::Item(id));
@@ -763,7 +789,13 @@ impl Lower<'_, '_, '_> {
                         .callable_target(Instance::new(self.context.types, value.ty)?),
                 ));
             }
-            Rvalue::Scalar(scalar) => self.scalar(self.body.scalars[scalar.0 as usize], ty)?,
+            Rvalue::Scalar(scalar) => {
+                return self.scalar_value(
+                    self.body.scalars[scalar.0 as usize],
+                    value.ty,
+                    representation,
+                );
+            }
             Rvalue::Length(place) => self.slice_length(place)?,
             Rvalue::TextEquals { place, text } => self.text_equals(place, text)?,
             Rvalue::Text(text) => return self.text_literal(text, representation),

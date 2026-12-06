@@ -118,7 +118,7 @@ def main():
                                            "vector-alias-errors", "custom-stack-control",
                                            "custom-abi-errors", "fp16-control", "tied-control",
                                            "clobber-class-control", "wide-scalar-control",
-                                           "wide-scalar-errors"),
+                                           "wide-scalar-errors", "wide-scalar-float-native"),
                         default="control")
     args = parser.parse_args()
     check = Check(args.app, args.out)

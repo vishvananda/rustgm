@@ -69,3 +69,7 @@ and the corresponding manifest.
 
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
+
+The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
+checks `f16` and `f128` payloads through XMM operands and the SysV argument and
+return registers. It uses the pinned backend's existing object classes.
