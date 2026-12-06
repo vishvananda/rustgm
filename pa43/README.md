@@ -47,6 +47,10 @@ poll. Both defer their body effects through construction. A separate
 after the enclosing binding has changed and the future has suspended twice.
 The [hosted async fixture](tests/hosted-async.json) checks captured values
 across two suspensions over original std.
+The [async field capture fixture](tests/hosted-async-field-captures.json)
+checks owned scalar fields of an aggregate after an await. The unchanged
+capture values survive writes to the original fields, and the caller can
+move a non-`Copy` sibling independently.
 
 The draft coroutine cases check the `#[coroutine]` marker's placement, input,
 duplicate rule, and feature requests. The
