@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source-layout/needs_drop/selector/caller paths supported for qualified actual contexts",
-      "remaining": "Const drop glue, nonempty/open conditional callback payments, richer default/const/source contexts remain; the independently Rust-positive impro3.rs composite conditional Destruct definition remains rejected before export (PA25/31), separately from unconditional premises and imported precision policy",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. Fresh version-fourteen clients execute the conditional Destruct pair original with the canonical marker under both cleanup modes",
+      "remaining": "Const drop glue, nonempty and open conditional callback payments, broader default and const contexts, and alternate marker export profiles remain",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
@@ -218,7 +218,8 @@
       ],
       "tests": [
         "dev/tests/invariants/selector_guards.rs",
-        "dev/tests/constant_destruction.rs"
+        "dev/tests/constant_destruction.rs",
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
       ],
       "evidence": [
         "docs/pa31-const-select-ctfe-progress.md",

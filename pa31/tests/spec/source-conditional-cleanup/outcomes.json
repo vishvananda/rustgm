@@ -1,0 +1,28 @@
+{
+  "foundation": "pa31/tests/spec/source-const-cleanup/impro6.rs",
+  "prefix_marker": "pub struct Hold<T>",
+  "inputs": [
+    "provider.rs",
+    "client.rs",
+    "precise-client.rs",
+    "observe.c"
+  ],
+  "stdout": "57\n",
+  "originals": [
+    {
+      "path": "pa31/tests/spec/source-const-cleanup/impro3.rs",
+      "start": 2029,
+      "end": 2184,
+      "sha256": "f2501b5523a3da8fe91a4ec39628a59032f5f272b462ef2e31afe1980e616c66",
+      "marker": "// CONDITIONAL_COMPOSITE_SOURCE"
+    }
+  ],
+  "runtime_clients": [
+    {
+      "client": "precise-client.rs",
+      "observer": "observe.c",
+      "stdout": "57\n",
+      "required_instructions": []
+    }
+  ]
+}
