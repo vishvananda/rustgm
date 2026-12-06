@@ -12,6 +12,7 @@ pub enum Operation {
     SwapBytes,
     /// The x86 spin-wait hint.
     Pause,
+    Avx2GatherI32x8,
     Unsupported,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,6 +28,12 @@ impl Intrinsic {
             return Some(Self {
                 operation: Operation::Pause,
                 bits: 0,
+            });
+        }
+        if name == "x86.avx2.gather.d.d.256" {
+            return Some(Self {
+                operation: Operation::Avx2GatherI32x8,
+                bits: 32,
             });
         }
         let parsed = name.rsplit_once(".i").and_then(|(name, width)| {

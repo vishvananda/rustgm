@@ -13,8 +13,10 @@ pub(super) fn build(
     result: Type,
     bits: u16,
 ) -> Result<Function, &'static str> {
-    if matches!(operation, Operation::Unsupported | Operation::Pause)
-        || !matches!(bits, 8 | 16 | 32 | 64 | 128)
+    if !matches!(
+        operation,
+        Operation::Population | Operation::ReverseBits | Operation::SwapBytes
+    ) || !matches!(bits, 8 | 16 | 32 | 64 | 128)
         || u32::from(bits) != ty.bits()
         || result.bits() != ty.bits()
     {
@@ -49,7 +51,10 @@ pub(super) fn emit(
         128 => 128,
         _ => return Err("invalid scalar LLVM kernel descriptor"),
     };
-    if matches!(operation, Operation::Unsupported | Operation::Pause) {
+    if !matches!(
+        operation,
+        Operation::Population | Operation::ReverseBits | Operation::SwapBytes
+    ) {
         return Err("invalid scalar LLVM kernel descriptor");
     }
     let mut shift = if operation == Operation::SwapBytes {
