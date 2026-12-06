@@ -10,10 +10,14 @@ pub enum Operation {
     Population,
     ReverseBits,
     SwapBytes,
-    /// The x86 spin-wait hint.
-    Pause,
+    X86Control(X86Control),
     Avx2Gather(Gather),
+    AvxUnalignedLoad,
     FloatingCompare(FloatingLanes),
+    PackedFloatToInteger {
+        lanes: FloatingLanes,
+        truncate: bool,
+    },
     FloatingApproximation {
         lanes: FloatingLanes,
         square_root: bool,
@@ -30,6 +34,10 @@ pub enum Operation {
     PackedTest {
         wide: bool,
     },
+    FloatingTest {
+        lanes: FloatingLanes,
+        condition: FloatingTest,
+    },
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -40,13 +48,115 @@ pub enum Operation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum X86Control {
+    Pause,
+    FlushCacheLine,
+    LoadFence,
+    StoreFence,
+    FullFence,
+    LoadMxcsr,
+    StoreMxcsr,
+    ZeroVectors,
+    ZeroVectorUpper,
+}
+
+impl X86Control {
+    #[must_use]
+    pub const fn instruction(self) -> &'static str {
+        match self {
+            Self::Pause => "pause",
+            Self::FlushCacheLine => "clflush",
+            Self::LoadFence => "lfence",
+            Self::StoreFence => "sfence",
+            Self::FullFence => "mfence",
+            Self::LoadMxcsr => "ldmxcsr",
+            Self::StoreMxcsr => "stmxcsr",
+            Self::ZeroVectors => "vzeroall",
+            Self::ZeroVectorUpper => "vzeroupper",
+        }
+    }
+
+    /// The exact native pointer's mutability for an instruction with a memory operand.
+    #[must_use]
+    pub const fn pointer_mutability(self) -> Option<bool> {
+        match self {
+            Self::FlushCacheLine | Self::LoadMxcsr => Some(false),
+            Self::StoreMxcsr => Some(true),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingTest {
+    Zero,
+    Carry,
+    Neither,
+}
+
+impl FloatingTest {
+    fn named(name: &str) -> Option<(FloatingLanes, Self)> {
+        let (condition, shape) = name.strip_prefix("x86.avx.vtest")?.split_once('.')?;
+        let condition = match condition {
+            "z" => Self::Zero,
+            "c" => Self::Carry,
+            "nzc" => Self::Neither,
+            _ => return None,
+        };
+        let (doubles, wide) = match shape {
+            "ps" => (false, false),
+            "pd" => (true, false),
+            "ps.256" => (false, true),
+            "pd.256" => (true, true),
+            _ => return None,
+        };
+        Some((
+            FloatingLanes {
+                doubles,
+                scalar: false,
+                wide,
+            },
+            condition,
+        ))
+    }
+
+    #[must_use]
+    pub const fn flag_read(self) -> &'static str {
+        match self {
+            Self::Zero => "sete",
+            Self::Carry => "setb",
+            Self::Neither => "seta",
+        }
+    }
+}
+
 impl FloatingLanes {
+    fn to_packed_integer(name: &str) -> Option<(Self, bool)> {
+        let (family, form) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (doubles, truncate) = match (family, form) {
+            ("sse2", "cvtps2dq") | ("avx", "cvt.ps2dq.256") => (false, false),
+            ("sse2", "cvttps2dq") | ("avx", "cvtt.ps2dq.256") => (false, true),
+            ("sse2", "cvtpd2dq") | ("avx", "cvt.pd2dq.256") => (true, false),
+            ("sse2", "cvttpd2dq") | ("avx", "cvtt.pd2dq.256") => (true, true),
+            _ => return None,
+        };
+        Some((
+            Self {
+                doubles,
+                scalar: false,
+                wide: family == "avx",
+            },
+            truncate,
+        ))
+    }
+
     fn approximation(name: &str) -> Option<(Self, bool)> {
         let (family, operation) = name.strip_prefix("x86.")?.split_once('.')?;
         let (action, shape) = operation.split_once('.')?;
@@ -195,6 +305,7 @@ pub enum PackedShuffle {
     Bytes256,
     Integers256,
     Floats256,
+    FloatsInHalves { doubles: bool, wide: bool },
 }
 
 impl PackedShuffle {
@@ -204,6 +315,22 @@ impl PackedShuffle {
             "x86.avx2.pshuf.b" => Self::Bytes256,
             "x86.avx2.permd" => Self::Integers256,
             "x86.avx2.permps" => Self::Floats256,
+            "x86.avx.vpermilvar.ps" => Self::FloatsInHalves {
+                doubles: false,
+                wide: false,
+            },
+            "x86.avx.vpermilvar.ps.256" => Self::FloatsInHalves {
+                doubles: false,
+                wide: true,
+            },
+            "x86.avx.vpermilvar.pd" => Self::FloatsInHalves {
+                doubles: true,
+                wide: false,
+            },
+            "x86.avx.vpermilvar.pd.256" => Self::FloatsInHalves {
+                doubles: true,
+                wide: true,
+            },
             _ => return None,
         })
     }
@@ -335,7 +462,16 @@ impl Intrinsic {
 
 fn x86_operation(name: &str) -> Option<Operation> {
     match name.strip_prefix("x86.")? {
-        "sse2.pause" => Some(Operation::Pause),
+        "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
+        "sse2.clflush" => Some(Operation::X86Control(X86Control::FlushCacheLine)),
+        "sse2.lfence" => Some(Operation::X86Control(X86Control::LoadFence)),
+        "sse.sfence" => Some(Operation::X86Control(X86Control::StoreFence)),
+        "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
+        "sse.ldmxcsr" => Some(Operation::X86Control(X86Control::LoadMxcsr)),
+        "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
+        "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
+        "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
+        "avx.ldu.dq.256" => Some(Operation::AvxUnalignedLoad),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),
@@ -346,7 +482,15 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .and_then(Gather::named)
             .map(Operation::Avx2Gather)
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
+            .or_else(|| {
+                FloatingTest::named(name)
+                    .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
+            })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| {
+                FloatingLanes::to_packed_integer(name)
+                    .map(|(lanes, truncate)| Operation::PackedFloatToInteger { lanes, truncate })
+            })
             .or_else(|| {
                 FloatingLanes::approximation(name).map(|(lanes, square_root)| {
                     Operation::FloatingApproximation { lanes, square_root }

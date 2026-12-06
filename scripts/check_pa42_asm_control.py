@@ -34,16 +34,29 @@ def diagnostics(check, args, contract):
                   environment={"RUSTC_BOOTSTRAP": "1"})
         lowir = check.folder / (name + ".lowir")
         error = case.get("rustgm_diagnostic")
-        check.run(name + "-rustgm", [
-            check.app, *RUSTGM, *cfg, "--source-core", "control@asm_native",
-            "--crate-name", "control", "--crate-disambiguator", "asm_native",
-            "-o", lowir, source
-        ], int(error is not None), (error,) if error else (), timeout=30)
+        frontend = [*RUSTGM[1:], *cfg, "--source-core", "control@asm_native",
+                    "--crate-name", "control", "--crate-disambiguator", "asm_native"]
+        check.run(name + "-rustgm", [check.app, "--emit-lowir", *frontend, "-o", lowir, source],
+                  int(error is not None), (error,) if error else (), timeout=30)
         if error is None:
             actual = lowir.read_text()
             for fragment in case["lowir"]:
                 if fragment not in actual:
                     raise ValueError(f"{name}: LowIR lost {fragment!r}")
+        if case.get("native"):
+            obj = check.folder / (name + ".o")
+            backend.emit_object(lowir, obj, backend.load_tools(("cppgm",)),
+                                run=lambda cmd: check.run(name + "-cppgm", cmd, timeout=30))
+            if args.inprocess:
+                compare_inprocess(check, args, name, source, frontend, obj)
+
+
+def compare_inprocess(check, args, name, source, frontend, obj):
+    bridged = check.folder / (name + "-inprocess.o")
+    result = check.run(name + "-inprocess", [args.inprocess.resolve(strict=True), "--emit-object", *frontend,
+                                             "-o", bridged, source], timeout=30)
+    if result.stderr or bridged.read_bytes() != obj.read_bytes():
+        raise ValueError(f"{name}: the in-process bridge did not emit the same object directly")
 
 
 def rustc_object(check, args, contract, source, cfg):
@@ -99,11 +112,7 @@ def backend_gaps(check, args, contract):
     if result.stdout or result.stderr:
         raise ValueError("the C++ observer wrote unexpected output")
     if args.inprocess:
-        bridged = check.folder / "inprocess.o"
-        result = check.run("inprocess", [args.inprocess.resolve(strict=True), "--emit-object", *frontend,
-                                         "-o", bridged, source], timeout=30)
-        if result.stderr or bridged.read_bytes() != obj.read_bytes():
-            raise ValueError("the in-process bridge did not emit the same object directly")
+        compare_inprocess(check, args, "backend-gaps", source, frontend, obj)
 
 
 def main():
@@ -111,13 +120,13 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--rustc", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--inprocess", type=Path, help="also qualify the in-process bridge for backend-gaps")
+    parser.add_argument("--inprocess", type=Path, help="also qualify native gap and clobber cases through the bridge")
     parser.add_argument("--case", choices=("control", "operand-control", "abi-control",
                                            "register-control", "label-control", "unwind-control", "backend-gaps",
                                            "naked-control", "module-control", "vector-alias-control",
                                            "vector-alias-errors", "custom-stack-control",
                                            "custom-abi-errors", "fp16-control", "tied-control",
-                                           "clobber-class-control", "wide-scalar-control",
+                                           "clobber-class-control", "clobber-class-native", "wide-scalar-control",
                                            "wide-scalar-errors", "wide-scalar-float-native"),
                         default="control")
     args = parser.parse_args()
@@ -166,6 +175,10 @@ def main():
     backend.build_objects([lowir], candidate, native_objects=objects)
     obj = candidate.with_suffix(".unit-0.o")
     check_instructions(check, obj, contract["required_instructions"])
+    if args.inprocess:
+        frontend = [*RUSTGM[1:], *cfg, "--source-core", "control@asm_native",
+                    "--crate-name", "control", "--crate-disambiguator", "asm_native"]
+        compare_inprocess(check, args, args.case, source, frontend, obj)
     if unwind_frames := contract.get("required_unwind_frames"):
         for name, object_path in (("pinned", oracle), ("rustgm", obj)):
             frames = check.run(name + "-frames", ["readelf", "--debug-dump=frames", object_path],

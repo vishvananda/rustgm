@@ -339,7 +339,8 @@
         "runtime-memory",
         "atomic-u32",
         "source-declarations",
-        "const-machine"
+        "const-machine",
+        "c-abi"
       ],
       "scope": "Full selected-source intrinsic signatures/effects/const eligibility, numeric/volatile/atomic width/type/fence/accessor families.",
       "requirements": [
@@ -377,7 +378,8 @@
       "implementation": "implemented",
       "publication": "released",
       "depends_on": [
-        "source-declarations"
+        "source-declarations",
+        "c-abi"
       ],
       "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
@@ -818,12 +820,19 @@
         "pa42/tests/hosted-float-extrema.json",
         "pa42/tests/hosted-sse41.json",
         "pa42/tests/hosted-reciprocal.json",
+        "pa42/tests/hosted-avx-zero.json",
+        "pa42/tests/hosted-avx-floating-tests.json",
+        "pa42/tests/hosted-x86-control.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",
         "pa42/tests/hosted-packed-shifts.json",
         "pa42/tests/hosted-packed-shuffles.json",
+        "pa42/tests/hosted-avx-unaligned-load.json",
+        "pa42/tests/hosted-packed-conversions.json",
         "pa42/tests/hosted-sliding-sad.json",
-        "pa42/tests/spec/asm-native/wide-scalar-float-native.json"
+        "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
+        "pa42/tests/spec/asm-native/clobber-class-native.json",
+        "pa42/tests/spec/source-clobber-registers/outcomes.json"
       ],
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx-zero/main.rs",
+  "source_sha256": "16b6335b7136ff08cf5f5bdefb7c94d061113d7e1c2c9d195d4c63e35d5b94c4",
+  "required_cpu_features": [
+    "avx"
+  ],
+  "stdout": "AVX zero instructions preserved eight live lanes\n"
+}

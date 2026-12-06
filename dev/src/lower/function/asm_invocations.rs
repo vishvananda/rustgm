@@ -7,7 +7,10 @@ use crate::{
     body::assembly::{self, OperandClass, Piece, Template},
     lower::context::Representation,
     lowir::{
-        asm::{self as lowir, Draft, FixedRegister, Gpr, Kind, Memory, Output, Registers, Wide},
+        asm::{
+            self as lowir, Clobber, Draft, FixedRegister, Gpr, Kind, Memory, Output, Registers,
+            Wide,
+        },
         program::{MemorySpan, Operand, Value},
         vocabulary::{Convert, Type},
     },
@@ -35,13 +38,18 @@ impl Lower<'_, '_, '_> {
             .ok_or("assembly effect has no retained body data")?;
         self.arguments.clear();
         let mut bindings = Vec::new();
+        let mut clobbers = Vec::new();
         assembly::profile::flags(
             data,
             instruction,
             assembly::profile::Profile::Native,
             |operand| {
-                let ordinal =
-                    u32::try_from(bindings.len()).map_err(|_| "too many assembly operands")?;
+                let ordinal = u32::try_from(bindings.len() + clobbers.len())
+                    .map_err(|_| "too many assembly operands")?;
+                if let Some(register) = discarded_clobber(operand) {
+                    clobbers.push((ordinal, register));
+                    return Ok(());
+                }
                 let (kind, registers) = self.assembly_operand(id, ordinal, operand)?;
                 let output = if operand.discarded_output {
                     Output::Discard
@@ -70,6 +78,9 @@ impl Lower<'_, '_, '_> {
         let mut draft = self.context.output.assembly()?;
         for (kind, registers, input, output, late) in bindings {
             draft.bind(kind, registers, input, output, late)?;
+        }
+        for &(_, register) in &clobbers {
+            draft.clobber(register)?;
         }
         let mut options = instruction.options;
         let selector = if operands
@@ -103,6 +114,7 @@ impl Lower<'_, '_, '_> {
                     template,
                     pieces(&data.pieces, template)?,
                     operands,
+                    &clobbers,
                     self.context.types,
                 )?;
             } else {
@@ -168,7 +180,9 @@ impl Lower<'_, '_, '_> {
             }
             Some(PhysicalRegister::Vector(base)) => Registers::Fixed(FixedRegister::Vector(base)),
             Some(PhysicalRegister::Mask(number)) => Registers::Fixed(FixedRegister::Mask(number)),
-            Some(PhysicalRegister::Clobber(bank, _)) => return Err(clobber_backend_limit(bank)),
+            Some(PhysicalRegister::Clobber(..)) => {
+                return Err(crate::support::initial_assembly::EXPLICIT);
+            }
             None if register == Register::Zmm => Registers::Zmm,
             None => Registers::Default,
         };
@@ -460,8 +474,6 @@ fn abi_clobbers(
             )?;
         }
     }
-    // x87, MMX and tile registers are never allocated to Rust values by this
-    // backend. The calling ABI remains in the CFG for the rest of its contract.
     for number in 0..32 {
         if vector & (1 << number) == 0 {
             draft.bind(
@@ -474,6 +486,9 @@ fn abi_clobbers(
         }
     }
     for number in 0..8 {
+        draft.clobber(Clobber::X87(number))?;
+        draft.clobber(Clobber::Mmx(number))?;
+        draft.clobber(Clobber::Tile(number))?;
         if masks & (1 << number) == 0 {
             draft.bind(
                 Kind::Mask(Type::U16),
@@ -530,18 +545,24 @@ fn discarded_kind(register: Register) -> Result<Kind, &'static str> {
             ..
         } => Kind::WideVector(Wide::Zmm),
         Register::Kreg | Register::ExplicitMask(_) => Kind::Mask(Type::U16),
-        Register::Clobber(bank, _) => return Err(clobber_backend_limit(bank)),
-        Register::Explicit { .. } => {
+        Register::Clobber(..) | Register::Explicit { .. } => {
             return Err(crate::support::initial_assembly::EXPLICIT);
         }
     })
 }
-const fn clobber_backend_limit(bank: ClobberBank) -> &'static str {
+fn discarded_clobber(operand: &assembly::Operand) -> Option<Clobber> {
+    let OperandClass::Register(register) = operand.class else {
+        return None;
+    };
+    if !operand.discarded_output {
+        return None;
+    }
+    let (bank, number) = register.fixed_clobber()?;
     match bank {
-        ClobberBank::X87 => "the pinned backend does not represent x87 register clobbers",
-        ClobberBank::Mmx => "the pinned backend does not represent MMX register clobbers",
-        ClobberBank::Tile => "the pinned backend does not represent tile register clobbers",
-        ClobberBank::MaskZero => "assembly kreg0 requires an explicit k0 clobber",
+        ClobberBank::X87 => Some(Clobber::X87(number)),
+        ClobberBank::Mmx => Some(Clobber::Mmx(number)),
+        ClobberBank::Tile => Some(Clobber::Tile(number)),
+        ClobberBank::MaskZero => None,
     }
 }
 fn pieces<'a>(all: &'a [Piece], template: &Template) -> Result<&'a [Piece], &'static str> {
@@ -554,6 +575,7 @@ fn text(
     template: &Template,
     pieces: &[Piece],
     operands: &[assembly::Operand],
+    clobbers: &[(u32, Clobber)],
     types: &Store,
 ) -> Result<(), &'static str> {
     let mut cursor = 0;
@@ -567,7 +589,15 @@ fn text(
             .get(piece.operand as usize)
             .ok_or("assembly placeholder names a stale operand")?;
         let (bits, offset) = view(operand, piece.modifier, types)?;
-        draft.operand_use_at(piece.operand, bits, offset)?;
+        let before = clobbers.partition_point(|&(ordinal, _)| ordinal < piece.operand);
+        if clobbers
+            .get(before)
+            .is_some_and(|&(ordinal, _)| ordinal == piece.operand)
+        {
+            return Err("assembly placeholder names a clobber");
+        }
+        let before = u32::try_from(before).map_err(|_| "too many assembly clobbers")?;
+        draft.operand_use_at(piece.operand - before, bits, offset)?;
         cursor = piece.end as usize;
     }
     literal(draft, template.text.get(cursor..))

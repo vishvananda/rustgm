@@ -36,9 +36,9 @@ handoff, with the November lane history, is
   [PA41 handout](pa41/README.md).
 - **PA42–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
-- **Backend.** CPPGM v0.13.2 is pinned in `backend.lock.json`. It adds
-  SysV wide-vector argument and result classes and support for inline
-  assembly that can unwind. The pin moves only when the user asks.
+- **Backend.** CPPGM v0.13.4 is pinned in `backend.lock.json`. It supports
+  wide SysV vector arguments and results, inline assembly that unwinds,
+  and explicit x87, MMX and tile clobbers. The pin moves only when the user asks.
 
 ## Remaining work through PA45
 
@@ -51,7 +51,7 @@ then PA45. Each line says where the work stands and the next step.
 | --- | --- | --- |
 | F1 real configuration | Done for the PA32–PA36 consumers, PA37 and the PA38/PA39 host graphs (3d4fee78c). The seed and both stages use the declared `panic = "abort"` profile | `scripts/host_graph.py` still records the sysroot's own build-script outputs with the pinned toolchain. That is allowed as recorded configuration, but confirm that no hand-written sysroot cfg remains (`pa37/configuration.json`) |
 | F2 host tools | PA38 and PA39 compile every build script and macro crate in their own suites with RustGM | PA34's host-graph executor is still qualified with the pinned toolchain (`docs/pa38-host-tools-release.md`, Carried). Run every Cargo-planned graph's tools through RustGM so that no rustc compiles anything after stage 0 |
-| F3 every RustGM package | Not started | Stage 1 builds `dev/backend-bridge`: its build script, the C FFI and the pinned CPPGM library through `cc`. The self-built in-process compiler must pass PA1–PA24. All five backend profiles pass on v0.13.2 |
+| F3 every RustGM package | Not started | Stage 1 builds `dev/backend-bridge`: its build script, the C FFI and the pinned CPPGM library through `cc`. The self-built in-process compiler must pass PA1–PA24. All five backend profiles pass on v0.13.4 |
 | F4 complete toolchain | PA37's ladder stops at PA24. On v0.13.1 the stage-1 compiler also passes PA36's 14 consumers, `float-math` included | Run every active suite through the PA37 stage 1: text, consumers, build-driver, host tools, native and self-hosting. Stage 1 must also build the PA35 and PA39 graphs. The default `make inception` ladder then becomes every active suite |
 
 ### Separate compilation (decision 4)
@@ -251,9 +251,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   that the count uses the low 64 bits of the XMM operand and that oversized
   counts zero logical results and sign-fill arithmetic results.
   The [packed shuffle fixture](pa42/tests/hosted-packed-shuffles.json) checks
-  SSSE3 and AVX2 byte shuffles and AVX2 integer and floating permutations over
-  original std. It covers zeroing masks, the two independent 128-bit halves
-  of the AVX2 byte shuffle, ignored index bits, and exact floating-point bits.
+  SSSE3 and AVX2 byte shuffles, AVX2 whole-vector permutations, and AVX
+  variable permutations within 128-bit halves over original std. It covers
+  zeroing masks, ignored index bits, and exact floating-point payloads.
+  The [unaligned load fixture](pa42/tests/hosted-avx-unaligned-load.json)
+  checks all loaded bytes and the `vlddqu` instruction across a cache line.
   The [AVX2 integer fixture](pa42/tests/hosted-avx2-integers.json) checks
   packed multiply-add, rounded multiply, sums of absolute differences, and
   sign through the original library. Disassembly confirms all seven YMM
@@ -405,6 +407,15 @@ through `CoroutineState::Complete`. Borrowed captures, general capture types,
 cleanup-bearing generator paths, and context-dependent generator item types
 remain open. PA44 owns pinning, cancellation with live destructors, and
 `AsyncDrop`.
+
+The [generator storage fixture](pa43/tests/hosted-generator-storage.json)
+checks a nested field saved and written across yields. The hosted
+[async block](pa43/tests/hosted-async-field-captures.json),
+[generator](pa43/tests/hosted-generator-field-captures.json), and
+[coroutine](pa43/tests/hosted-coroutine-field-captures.json) cases capture
+individual fields by value and move a disjoint non-`Copy` sibling afterward.
+The coroutine case also separates captured fields from the initial and
+subsequent resume inputs through the original `Coroutine` trait.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

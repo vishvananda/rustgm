@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-packed-conversions/main.rs",
+  "source_sha256": "ed0af72f20ca9dfdc479d6b2e3a3181e681fe5de38e05bfd0aab96b72e71d513",
+  "stdout": "8 packed conversions and MXCSR effects\n",
+  "required_cpu_features": [
+    "avx"
+  ]
+}

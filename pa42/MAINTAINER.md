@@ -26,10 +26,11 @@ width and counts with bit 32 set. The upper half of the count register
 does not affect the result.
 
 The [hosted packed shuffles fixture](tests/hosted-packed-shuffles.json) checks
-SSSE3 and AVX2 byte shuffles and the AVX2 integer and floating-point
-permutations. The byte tests check selection within each 128-bit half and
-zeroing from the mask sign bit. The permutations check ignored index bits,
-signed zero, and NaN payloads. Disassembly checks the byte shuffle
+SSSE3 and AVX2 byte shuffles, four AVX floating-point permutations within
+128-bit halves, and the AVX2 whole-vector permutations. The byte tests check
+selection within each 128-bit half and zeroing from the mask sign bit. The
+floating-point cases verify ignored control bits, bit 1 selection for double
+lanes, signed zero, and exact NaN payloads. Disassembly checks the byte shuffle
 instructions with XMM and YMM operands.
 
 The [hosted AVX2 integer fixture](tests/hosted-avx2-integers.json) checks
@@ -63,6 +64,31 @@ SSE and AVX reciprocal and reciprocal-square-root operations. It checks the
 approximation bounds, signed zero and infinities, and upper lanes preserved by
 the scalar forms. The two halves of the AVX operands use different inputs.
 
+The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
+stdarch's MXCSR load and store, three x86 memory fences, and a cache line
+flush on a readable byte. The test changes the rounding-control bits, reads
+them back, and restores the saved register. Disassembly confirms `ldmxcsr`,
+`stmxcsr`, `lfence`, `sfence`, `mfence`, and `clflush`.
+
+The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
+original stdarch zero hints with live 256-bit operands. It checks all eight
+lanes against pinned Rust. Disassembly confirms `vzeroall` and `vzeroupper`
+in their respective shims.
+
+The [hosted AVX floating tests](tests/hosted-avx-floating-tests.json) exercise
+all eight direct stdarch declarations. They check carry and zero polarity,
+sign bits across both halves, and payloads with no sign bits set. The object
+contains `vtestps` and `vtestpd` with XMM and YMM operands.
+
+The [hosted AVX unaligned load fixture](tests/hosted-avx-unaligned-load.json)
+checks every byte of two unaligned reads, including one that crosses a cache
+line. Disassembly checks the `vlddqu` load through the typed pointer operand.
+
+The [hosted packed conversions](tests/hosted-packed-conversions.json) exercise
+all eight direct SSE2 and AVX conversions from packed floating-point values
+to signed doublewords. They cover rounding, truncation, invalid values, the
+unused SSE2 double-precision result lanes, and changes to MXCSR.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the
@@ -78,3 +104,11 @@ upstream consumers are listed in [the fixture notes](tests/README.md).
 The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
 checks `f16` and `f128` payloads through XMM operands and the SysV argument and
 return registers. It uses the pinned backend's existing object classes.
+
+The [clobber cases](tests/spec/asm-native/clobber-class-control.json) cover
+explicit discarded x87, MMX, and AMX tile registers. The [native control](tests/spec/asm-native/clobber-class-native.json)
+checks live inputs, every SysV clobber in those banks, and the x87 and MMX instructions.
+The [source-artifact case](tests/spec/source-clobber-registers/outcomes.json)
+checks that a fresh consumer specializes the generic provider with the same
+register effects. The native control uses a `nop` with a tile clobber, so it
+can run on a machine without AMX enabled.
