@@ -76,6 +76,7 @@ impl Checker<'_> {
         let source = scheduler.entries[index].source;
         let async_owner = match &scheduler.entries[index].payload {
             super::Payload::Async(block) => Some(block.owner),
+            super::Payload::Generator(block) => return self.finish_generator_block(source, block),
             _ => None,
         };
         if let Some(owner) = async_owner {

@@ -2,60 +2,11 @@
 use super::super::Constructor;
 use super::{Checker, Error, NodeId, OpenKind, OpenPlan, TermId};
 use crate::{
-    resolve::bindings::FeatureName,
     sema::{coroutine_methods, model::Function},
-    syntax::{
-        ast::{BlockFlavor, Kind, Unary},
-        token_tree::Span,
-    },
+    syntax::ast::Unary,
 };
 
 impl Checker<'_> {
-    pub(in crate::sema::bodies) fn require_supported_suspension_syntax(
-        &self,
-        node: NodeId,
-    ) -> Result<(), Error> {
-        match self.kind(node) {
-            Kind::Block {
-                flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
-                ..
-            } => self.require_generator_owner(node),
-            Kind::Yield(_) => Err(self.error(node, "yield requires an actual generated body")),
-            _ => Ok(()),
-        }
-    }
-
-    fn require_generator_owner(&self, node: NodeId) -> Result<(), Error> {
-        let key = self.key(node);
-        let unit = self.report.package.unit(key.file);
-        let start = unit.configured.ast.node(node).span.start;
-        let keyword = Span {
-            start,
-            end: start + 3,
-        };
-        let feature = FeatureName::new("gen_blocks").map_err(|e| self.error(node, e))?;
-        if !self
-            .report
-            .package
-            .requested_gen_blocks()
-            .map_err(|e| self.error(node, e))?
-            && !self
-                .report
-                .macro_allowances()
-                .allows_at(key.file, keyword, &feature)?
-        {
-            return Err(self.error(node, "generator blocks require gen_blocks"));
-        }
-        self.report
-            .resolution
-            .generator_block(self.state.module, node)
-            .ok_or_else(|| self.error(node, "generator block has no authored body identity"))?;
-        Err(self.error(
-            node,
-            "generator blocks require generated coroutine lowering",
-        ))
-    }
-
     pub(in crate::sema) fn publish_function_shape(
         &mut self,
         function: Function,

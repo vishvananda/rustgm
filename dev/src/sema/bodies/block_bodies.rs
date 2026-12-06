@@ -1,5 +1,5 @@
 //! An async block owns a deferred body and a separate enclosing expression.
-use super::{Checker, Constructor, Domain, Error, NodeId, Scratch, TermId, TypeId, Work};
+use super::{Checker, Constructor, Domain, Error, NodeId, Scratch, State, TermId, TypeId, Work};
 use crate::{
     resolve::model::DefId,
     sema::{
@@ -43,6 +43,10 @@ impl Checker<'_> {
                 self.state.work.push(Work::Exit(node, expected));
                 self.enter_async_block(node)?;
             }
+            BlockFlavor::Gen | BlockFlavor::GenMove => {
+                self.state.work.push(Work::Exit(node, expected));
+                self.enter_generator_block(node)?;
+            }
             _ => return Ok(false),
         }
         Ok(true)
@@ -80,18 +84,7 @@ impl Checker<'_> {
             ));
         }
 
-        let (mut inputs, _) = Refinement::new(&self.facts.types, &mut self.state.infer, &[])
-            .map_err(|e| self.error(node, e))?;
-        let lifetimes = Interface::new(&[], Vec::new(), None).map_err(|e| self.error(node, e))?;
-        let mut scratch = Scratch::default();
-        scratch.resumable();
-        let mut child = Checker::with_scratch(self.report, self.facts, scratch).state;
-        child.body = source;
-        child.module = self.state.module;
-        child.safety = self.state.safety;
-        child.environment_owner = Some(owner);
-        child.completion = super::readiness::Completion::Ordinary;
-        child.infer = std::mem::take(&mut inputs.context);
+        let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
         let result = child
             .infer
             .variable(Domain::Any)
@@ -120,6 +113,26 @@ impl Checker<'_> {
         )?;
         self.facts.body_regions.activate(source);
         self.start_body(node)
+    }
+
+    pub(super) fn open_resumable_block(
+        &mut self,
+        node: NodeId,
+        owner: DefId,
+    ) -> Result<(State, Refinement, Interface), Error> {
+        let (mut inputs, _) = Refinement::new(&self.facts.types, &mut self.state.infer, &[])
+            .map_err(|e| self.error(node, e))?;
+        let lifetimes = Interface::new(&[], Vec::new(), None).map_err(|e| self.error(node, e))?;
+        let mut scratch = Scratch::default();
+        scratch.resumable();
+        let mut child = Checker::with_scratch(self.report, self.facts, scratch).state;
+        child.body = self.key(node);
+        child.module = self.state.module;
+        child.safety = self.state.safety;
+        child.environment_owner = Some(owner);
+        child.completion = super::readiness::Completion::Ordinary;
+        child.infer = std::mem::take(&mut inputs.context);
+        Ok((child, inputs, lifetimes))
     }
 
     fn async_block_inputs(

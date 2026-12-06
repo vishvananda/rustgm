@@ -37,6 +37,7 @@ mod finalization;
 mod for_protocol;
 mod formatting_values;
 mod generated_bounds;
+mod generator_bodies;
 mod generics;
 pub(crate) mod global_assembly;
 mod hidden_results;
@@ -1559,7 +1560,6 @@ impl Checker<'_> {
         if matches!(self.kind(node), Kind::Closure { .. }) {
             return self.enter_closure(node, expected, None);
         }
-        self.require_supported_suspension_syntax(node)?;
         self.enter_safety(node)?;
         self.enter_control(node, expectation.hard())?;
         if self.schedule_source_comparison(node, expectation.hard()) {
@@ -1732,6 +1732,7 @@ impl Checker<'_> {
                     .extend(value.map(|n| Work::Enter(n, Some(result))));
                 return Ok(());
             }
+            Kind::Yield(value) => return self.enter_yield(node, value),
             Kind::Binary {
                 op: Op::Equal,
                 left,
@@ -1915,7 +1916,9 @@ impl Checker<'_> {
                     | BlockFlavor::Unsafe
                     | BlockFlavor::Const
                     | BlockFlavor::Async
-                    | BlockFlavor::AsyncMove,
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
                 statements,
                 tail,
             }
@@ -2018,6 +2021,7 @@ impl Checker<'_> {
             Kind::While { condition, body } => self.finish_loop(node, body, Some(condition)),
             Kind::Break { label, value } => self.transfer(node, label.is_some(), value, false),
             Kind::Continue(label) => self.transfer(node, label.is_some(), None, true),
+            Kind::Yield(value) => self.yield_result(node, value),
             Kind::Return(value) => {
                 if !self.state.in_function {
                     return Err(self.error(node, "return is outside a function"));
