@@ -9,7 +9,10 @@ use crate::{
     },
     sema::{crates::typed_headers::Header, model::Declarations},
     support::{
-        crates::{generics::source as s, owner_catalog::BodyRef},
+        crates::{
+            generics::source as s,
+            owner_catalog::{BodyKind, BodyRef},
+        },
         hash::HashMap,
         retained,
     },
@@ -170,7 +173,6 @@ impl OrdinaryRecords {
         let Some(owner) = rows.body_owners().get(body.0 as usize) else {
             return Ok(None);
         };
-        use crate::support::crates::owner_catalog::BodyKind;
         let record = match owner.kind {
             BodyKind::Function => {
                 if let Some(s::HeaderRef::Function(index)) =
