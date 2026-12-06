@@ -17,17 +17,28 @@ pub(crate) enum FloatLaneMath {
     Log2,
     Log10,
     Fma,
+    NumberExtremum { minimum: bool },
 }
 
 impl FloatLaneMath {
     pub(crate) const fn arity(self) -> usize {
-        if matches!(self, Self::Fma) { 3 } else { 1 }
+        match self {
+            Self::Fma => 3,
+            Self::NumberExtremum { .. } => 2,
+            _ => 1,
+        }
     }
 
     pub(super) const fn const_executable(self) -> bool {
         matches!(
             self,
-            Self::Ceil | Self::Floor | Self::Round | Self::RoundTiesEven | Self::Trunc | Self::Fma
+            Self::Ceil
+                | Self::Floor
+                | Self::Round
+                | Self::RoundTiesEven
+                | Self::Trunc
+                | Self::Fma
+                | Self::NumberExtremum { .. }
         )
     }
 
@@ -43,6 +54,14 @@ impl FloatLaneMath {
                     FloatLaneMath::Trunc => a.trunc(),
                     FloatLaneMath::Fma => {
                         a.mul_add(<$precision>::from_bits($b), <$precision>::from_bits($c))
+                    }
+                    FloatLaneMath::NumberExtremum { minimum } => {
+                        let b = <$precision>::from_bits($b);
+                        if b.is_nan() || (if minimum { a < b } else { a > b }) {
+                            a
+                        } else {
+                            b
+                        }
                     }
                     _ => return Err("SIMD float operation is runtime-only"),
                 };

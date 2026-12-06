@@ -20,6 +20,29 @@ struct LibmSpec {
     arity: usize,
 }
 
+pub(super) enum SimdFloatCall {
+    Libm(LibmCall),
+    NumberExtremum { minimum: bool },
+}
+
+impl SimdFloatCall {
+    pub(super) fn emit(
+        &self,
+        lower: &mut Lower<'_, '_, '_>,
+        operands: &[Value],
+    ) -> Result<Value, &'static str> {
+        match self {
+            Self::Libm(call) => call.emit(&mut lower.builder, operands),
+            Self::NumberExtremum { minimum } => {
+                let [left, right] = *operands else {
+                    return Err("floating SIMD extremum requires two lanes");
+                };
+                lower.ieee_minmax_value(left, right, *minimum, true)
+            }
+        }
+    }
+}
+
 pub(super) struct LibmCall {
     signature: SignatureId,
     symbol: SymbolId,
@@ -151,11 +174,11 @@ impl Lower<'_, '_, '_> {
             .map(Selected::Runtime)
     }
 
-    pub(super) fn simd_libm(
+    pub(super) fn simd_float_math(
         &mut self,
         operation: FloatLaneMath,
         scalar: Type,
-    ) -> Result<LibmCall, &'static str> {
+    ) -> Result<SimdFloatCall, &'static str> {
         let [single, double] = match operation {
             FloatLaneMath::Ceil => ["ceilf32", "ceilf64"],
             FloatLaneMath::Floor => ["floorf32", "floorf64"],
@@ -171,6 +194,9 @@ impl Lower<'_, '_, '_> {
             FloatLaneMath::Log2 => ["log2f32", "log2f64"],
             FloatLaneMath::Log10 => ["log10f32", "log10f64"],
             FloatLaneMath::Fma => ["fmaf32", "fmaf64"],
+            FloatLaneMath::NumberExtremum { minimum } => {
+                return Ok(SimdFloatCall::NumberExtremum { minimum });
+            }
         };
         let name = match scalar {
             Type::F32 => single,
@@ -178,7 +204,7 @@ impl Lower<'_, '_, '_> {
             _ => return Err("SIMD libm call requires an f32 or f64 lane"),
         };
         let spec = libm_spec(name).ok_or("SIMD floating operation lost its scalar libm mapping")?;
-        self.declare_libm(spec)
+        self.declare_libm(spec).map(SimdFloatCall::Libm)
     }
 
     fn declare_libm(&mut self, spec: LibmSpec) -> Result<LibmCall, &'static str> {
@@ -317,7 +343,7 @@ impl Lower<'_, '_, '_> {
         if left.ty != scalar || right.ty != scalar {
             return Err("source floating minmax operands differ from their native representation");
         }
-        self.ieee_minmax_value(left, right, name.starts_with("minimum"))
+        self.ieee_minmax_value(left, right, name.starts_with("minimum"), false)
             .map(Selected::Runtime)
     }
 
@@ -326,6 +352,7 @@ impl Lower<'_, '_, '_> {
         left: Value,
         right: Value,
         minimum: bool,
+        ignore_single_nan: bool,
     ) -> Result<Value, &'static str> {
         let slot = Operand::Slot(self.builder.slot(left.ty)?);
         let left_nan = self.builder.compare(Predicate::Ne, left, left)?;
@@ -339,13 +366,21 @@ impl Lower<'_, '_, '_> {
         let join = self.builder.block()?;
         self.builder.terminate(Terminator::Branch {
             condition: left_nan.operand,
-            yes: take_left,
+            yes: if ignore_single_nan {
+                take_right
+            } else {
+                take_left
+            },
             no: check_right_nan,
         })?;
         self.builder.enter(check_right_nan)?;
         self.builder.terminate(Terminator::Branch {
             condition: right_nan.operand,
-            yes: take_right,
+            yes: if ignore_single_nan {
+                take_left
+            } else {
+                take_right
+            },
             no: check_equal,
         })?;
         self.builder.enter(check_equal)?;

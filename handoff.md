@@ -199,6 +199,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Rounding, fused multiply-add, roots and transcendental functions use the
   scalar libm boundary in native code. Constant rounding and fused
   multiply-add preserve lane precision.
+  Numeric minima and maxima select the numeric lane when paired with a NaN.
+  Carryless multiplication combines the low product bits with XOR.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum

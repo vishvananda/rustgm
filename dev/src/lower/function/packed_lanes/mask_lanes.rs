@@ -17,6 +17,7 @@ pub(super) struct ScalarLanes {
 pub(super) enum Pair {
     Binary(Binary),
     FloatingRemainder,
+    CarrylessProduct,
     Compare(Predicate),
     Saturate { subtract: bool, signed: bool },
 }
@@ -64,6 +65,7 @@ impl ScalarLanes {
             SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
             SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
             SimdOperation::Saturate { subtract } => Pair::Saturate { subtract, signed },
+            SimdOperation::CarrylessProduct => Pair::CarrylessProduct,
             SimdOperation::Divide { remainder: true } if ty.is_float() => Pair::FloatingRemainder,
             SimdOperation::Divide { remainder: true } if signed => Pair::Binary(Binary::Mod),
             SimdOperation::Divide { remainder: true } => Pair::Binary(Binary::Umod),
@@ -180,7 +182,7 @@ impl Lower<'_, '_, '_> {
             *source = self.scalar_vector(*input, lanes)?;
         }
         let destination = self.scalar_result(output, lanes)?;
-        let call = self.simd_libm(operation, lanes.ty)?;
+        let call = self.simd_float_math(operation, lanes.ty)?;
         for lane in 0..lanes.count {
             let offset = lane * lanes.stride();
             let first = self.offset(first, offset)?;
@@ -189,7 +191,7 @@ impl Lower<'_, '_, '_> {
                 let location = self.offset(*source, offset)?;
                 *argument = self.builder.load(lanes.ty, location.operand)?;
             }
-            let result = call.emit(&mut self.builder, &arguments[..arity])?;
+            let result = call.emit(self, &arguments[..arity])?;
             let target = self.offset(destination, offset)?;
             self.builder.store(result, target.operand)?;
         }
@@ -387,7 +389,7 @@ impl Lower<'_, '_, '_> {
                     let mask = self.builder.unary(Unary::Neg, choose)?;
                     self.select_masked_value(value, result, mask)?
                 }
-                Pair::Saturate { .. } | Pair::FloatingRemainder => {
+                Pair::Saturate { .. } | Pair::FloatingRemainder | Pair::CarrylessProduct => {
                     return Err("SIMD reduction selected an unsupported lane operation");
                 }
             };
@@ -546,6 +548,9 @@ impl Lower<'_, '_, '_> {
                 }
                 Pair::Binary(op) => self.builder.binary(op, left, right)?,
                 Pair::FloatingRemainder => self.floating_remainder(left, right)?,
+                Pair::CarrylessProduct => {
+                    super::super::super::bit_kernels::carryless(&mut self.builder, left, right)?
+                }
                 Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
                     let (wrapped, overflow) = if subtract {
                         arithmetic.subtract_overflow(signed, left, right)?

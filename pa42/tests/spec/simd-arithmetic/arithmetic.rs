@@ -1135,6 +1135,44 @@ const CONST_MUL_ADD: __m128 = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_round_lanes() -> __m128 { CONST_MUL_ADD }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_minimum_number_nsz<T>(left: T, right: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_maximum_number_nsz<T>(left: T, right: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_carryless_mul<T>(left: T, right: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_minimum_number(left: __m128, right: __m128) -> __m128 {
+    unsafe { simd_minimum_number_nsz(left, right) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_maximum_number(left: __m128, right: __m128) -> __m128 {
+    unsafe { simd_maximum_number_nsz(left, right) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_carryless_words(left: Words, right: Words) -> Words {
+    unsafe { simd_carryless_mul(left, right) }
+}
+
+const NUMERIC_EXTREMA: Doubles = unsafe {
+    let s_nan = transmute::<u64, f64>(0x7ff0_0000_0000_0001);
+    let q_nan = transmute::<u64, f64>(0x7ff8_0000_0000_0001);
+    let minus_three = transmute::<u64, f64>(0xc008_0000_0000_0000);
+    let high = simd_maximum_number_nsz(Doubles([s_nan, minus_three]), Doubles([2.0, q_nan]));
+    simd_minimum_number_nsz(high, Doubles([3.0, 1.0]))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_numeric_extrema() -> Doubles { NUMERIC_EXTREMA }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }

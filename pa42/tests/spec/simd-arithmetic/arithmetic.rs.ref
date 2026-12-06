@@ -158,12 +158,16 @@ global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg
   u32 1092616192
 }
 global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.28 : obj<16x16> [storage=readonly] = {
+  i64 4611686018427387904
+  i64 13837309855095848960
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.29 : obj<16x16> [storage=readonly] = {
   u32 2
   u32 6
   u32 3
   u32 7
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.302() -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.310() -> void {
   block ^b0:
     call void @rg_observe_arithmetic()
     return void
@@ -1213,7 +1217,7 @@ function @rg_select_max(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i165(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i170(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -1236,7 +1240,7 @@ function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i166(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i171(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_const_select() -> obj<16x16> [result_classes=sse_sseup] {
@@ -5717,6 +5721,497 @@ function @rg_const_round_lanes() -> obj<16x16> [result_classes=sse_sseup] {
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
 }
+function @rg_minimum_number(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : f32
+  slot $s6 : f32
+  slot $s7 : f32
+  slot $s8 : f32
+  slot $s9 : f32
+  slot $s10 : f32
+  slot $s11 : f32
+  slot $s12 : f32
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = load f32 $s2
+    %t7 = load f32 $s3
+    %t8 = cmp ne f32 %t6, %t6
+    %t9 = cmp ne f32 %t7, %t7
+    branch %t8, ^b6, ^b1
+  block ^b1:
+    branch %t9, ^b5, ^b2
+  block ^b2:
+    %t10 = cmp eq f32 %t6, %t7
+    branch %t10, ^b3, ^b4
+  block ^b3:
+    store f32 %t6, $s5
+    store f32 %t7, $s6
+    %t11 = load u32 $s5
+    %t12 = load u32 $s6
+    %t13 = binary or u32 %t11, %t12
+    store u32 %t13, $s5
+    jump ^b7
+  block ^b4:
+    %t14 = cmp lt f32 %t6, %t7
+    branch %t14, ^b5, ^b6
+  block ^b5:
+    store f32 %t6, $s5
+    jump ^b7
+  block ^b6:
+    store f32 %t7, $s5
+    jump ^b7
+  block ^b7:
+    %t15 = load f32 $s5
+    store f32 %t15, $s4
+    %t16 = addr $s2
+    %t17 = index u8 %t16, 4
+    %t18 = load f32 %t17
+    %t19 = addr $s3
+    %t20 = index u8 %t19, 4
+    %t21 = load f32 %t20
+    %t22 = cmp ne f32 %t18, %t18
+    %t23 = cmp ne f32 %t21, %t21
+    branch %t22, ^b13, ^b8
+  block ^b8:
+    branch %t23, ^b12, ^b9
+  block ^b9:
+    %t24 = cmp eq f32 %t18, %t21
+    branch %t24, ^b10, ^b11
+  block ^b10:
+    store f32 %t18, $s7
+    store f32 %t21, $s8
+    %t25 = load u32 $s7
+    %t26 = load u32 $s8
+    %t27 = binary or u32 %t25, %t26
+    store u32 %t27, $s7
+    jump ^b14
+  block ^b11:
+    %t28 = cmp lt f32 %t18, %t21
+    branch %t28, ^b12, ^b13
+  block ^b12:
+    store f32 %t18, $s7
+    jump ^b14
+  block ^b13:
+    store f32 %t21, $s7
+    jump ^b14
+  block ^b14:
+    %t29 = load f32 $s7
+    %t30 = addr $s4
+    %t31 = index u8 %t30, 4
+    store f32 %t29, %t31
+    %t32 = addr $s2
+    %t33 = index u8 %t32, 8
+    %t34 = load f32 %t33
+    %t35 = addr $s3
+    %t36 = index u8 %t35, 8
+    %t37 = load f32 %t36
+    %t38 = cmp ne f32 %t34, %t34
+    %t39 = cmp ne f32 %t37, %t37
+    branch %t38, ^b20, ^b15
+  block ^b15:
+    branch %t39, ^b19, ^b16
+  block ^b16:
+    %t40 = cmp eq f32 %t34, %t37
+    branch %t40, ^b17, ^b18
+  block ^b17:
+    store f32 %t34, $s9
+    store f32 %t37, $s10
+    %t41 = load u32 $s9
+    %t42 = load u32 $s10
+    %t43 = binary or u32 %t41, %t42
+    store u32 %t43, $s9
+    jump ^b21
+  block ^b18:
+    %t44 = cmp lt f32 %t34, %t37
+    branch %t44, ^b19, ^b20
+  block ^b19:
+    store f32 %t34, $s9
+    jump ^b21
+  block ^b20:
+    store f32 %t37, $s9
+    jump ^b21
+  block ^b21:
+    %t45 = load f32 $s9
+    %t46 = addr $s4
+    %t47 = index u8 %t46, 8
+    store f32 %t45, %t47
+    %t48 = addr $s2
+    %t49 = index u8 %t48, 12
+    %t50 = load f32 %t49
+    %t51 = addr $s3
+    %t52 = index u8 %t51, 12
+    %t53 = load f32 %t52
+    %t54 = cmp ne f32 %t50, %t50
+    %t55 = cmp ne f32 %t53, %t53
+    branch %t54, ^b27, ^b22
+  block ^b22:
+    branch %t55, ^b26, ^b23
+  block ^b23:
+    %t56 = cmp eq f32 %t50, %t53
+    branch %t56, ^b24, ^b25
+  block ^b24:
+    store f32 %t50, $s11
+    store f32 %t53, $s12
+    %t57 = load u32 $s11
+    %t58 = load u32 $s12
+    %t59 = binary or u32 %t57, %t58
+    store u32 %t59, $s11
+    jump ^b28
+  block ^b25:
+    %t60 = cmp lt f32 %t50, %t53
+    branch %t60, ^b26, ^b27
+  block ^b26:
+    store f32 %t50, $s11
+    jump ^b28
+  block ^b27:
+    store f32 %t53, $s11
+    jump ^b28
+  block ^b28:
+    %t61 = load f32 $s11
+    %t62 = addr $s4
+    %t63 = index u8 %t62, 12
+    store f32 %t61, %t63
+    return obj<16x16> $s4
+}
+function @rg_maximum_number(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : f32
+  slot $s6 : f32
+  slot $s7 : f32
+  slot $s8 : f32
+  slot $s9 : f32
+  slot $s10 : f32
+  slot $s11 : f32
+  slot $s12 : f32
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = load f32 $s2
+    %t7 = load f32 $s3
+    %t8 = cmp ne f32 %t6, %t6
+    %t9 = cmp ne f32 %t7, %t7
+    branch %t8, ^b6, ^b1
+  block ^b1:
+    branch %t9, ^b5, ^b2
+  block ^b2:
+    %t10 = cmp eq f32 %t6, %t7
+    branch %t10, ^b3, ^b4
+  block ^b3:
+    store f32 %t6, $s5
+    store f32 %t7, $s6
+    %t11 = load u32 $s5
+    %t12 = load u32 $s6
+    %t13 = binary and u32 %t11, %t12
+    store u32 %t13, $s5
+    jump ^b7
+  block ^b4:
+    %t14 = cmp gt f32 %t6, %t7
+    branch %t14, ^b5, ^b6
+  block ^b5:
+    store f32 %t6, $s5
+    jump ^b7
+  block ^b6:
+    store f32 %t7, $s5
+    jump ^b7
+  block ^b7:
+    %t15 = load f32 $s5
+    store f32 %t15, $s4
+    %t16 = addr $s2
+    %t17 = index u8 %t16, 4
+    %t18 = load f32 %t17
+    %t19 = addr $s3
+    %t20 = index u8 %t19, 4
+    %t21 = load f32 %t20
+    %t22 = cmp ne f32 %t18, %t18
+    %t23 = cmp ne f32 %t21, %t21
+    branch %t22, ^b13, ^b8
+  block ^b8:
+    branch %t23, ^b12, ^b9
+  block ^b9:
+    %t24 = cmp eq f32 %t18, %t21
+    branch %t24, ^b10, ^b11
+  block ^b10:
+    store f32 %t18, $s7
+    store f32 %t21, $s8
+    %t25 = load u32 $s7
+    %t26 = load u32 $s8
+    %t27 = binary and u32 %t25, %t26
+    store u32 %t27, $s7
+    jump ^b14
+  block ^b11:
+    %t28 = cmp gt f32 %t18, %t21
+    branch %t28, ^b12, ^b13
+  block ^b12:
+    store f32 %t18, $s7
+    jump ^b14
+  block ^b13:
+    store f32 %t21, $s7
+    jump ^b14
+  block ^b14:
+    %t29 = load f32 $s7
+    %t30 = addr $s4
+    %t31 = index u8 %t30, 4
+    store f32 %t29, %t31
+    %t32 = addr $s2
+    %t33 = index u8 %t32, 8
+    %t34 = load f32 %t33
+    %t35 = addr $s3
+    %t36 = index u8 %t35, 8
+    %t37 = load f32 %t36
+    %t38 = cmp ne f32 %t34, %t34
+    %t39 = cmp ne f32 %t37, %t37
+    branch %t38, ^b20, ^b15
+  block ^b15:
+    branch %t39, ^b19, ^b16
+  block ^b16:
+    %t40 = cmp eq f32 %t34, %t37
+    branch %t40, ^b17, ^b18
+  block ^b17:
+    store f32 %t34, $s9
+    store f32 %t37, $s10
+    %t41 = load u32 $s9
+    %t42 = load u32 $s10
+    %t43 = binary and u32 %t41, %t42
+    store u32 %t43, $s9
+    jump ^b21
+  block ^b18:
+    %t44 = cmp gt f32 %t34, %t37
+    branch %t44, ^b19, ^b20
+  block ^b19:
+    store f32 %t34, $s9
+    jump ^b21
+  block ^b20:
+    store f32 %t37, $s9
+    jump ^b21
+  block ^b21:
+    %t45 = load f32 $s9
+    %t46 = addr $s4
+    %t47 = index u8 %t46, 8
+    store f32 %t45, %t47
+    %t48 = addr $s2
+    %t49 = index u8 %t48, 12
+    %t50 = load f32 %t49
+    %t51 = addr $s3
+    %t52 = index u8 %t51, 12
+    %t53 = load f32 %t52
+    %t54 = cmp ne f32 %t50, %t50
+    %t55 = cmp ne f32 %t53, %t53
+    branch %t54, ^b27, ^b22
+  block ^b22:
+    branch %t55, ^b26, ^b23
+  block ^b23:
+    %t56 = cmp eq f32 %t50, %t53
+    branch %t56, ^b24, ^b25
+  block ^b24:
+    store f32 %t50, $s11
+    store f32 %t53, $s12
+    %t57 = load u32 $s11
+    %t58 = load u32 $s12
+    %t59 = binary and u32 %t57, %t58
+    store u32 %t59, $s11
+    jump ^b28
+  block ^b25:
+    %t60 = cmp gt f32 %t50, %t53
+    branch %t60, ^b26, ^b27
+  block ^b26:
+    store f32 %t50, $s11
+    jump ^b28
+  block ^b27:
+    store f32 %t53, $s11
+    jump ^b28
+  block ^b28:
+    %t61 = load f32 $s11
+    %t62 = addr $s4
+    %t63 = index u8 %t62, 12
+    store f32 %t61, %t63
+    return obj<16x16> $s4
+}
+function @rg_carryless_words(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : i32
+  slot $s6 : i32
+  slot $s7 : i32
+  slot $s8 : i32
+  slot $s9 : i32
+  slot $s10 : i32
+  slot $s11 : i32
+  slot $s12 : i32
+  slot $s13 : i32
+  slot $s14 : i32
+  slot $s15 : i32
+  slot $s16 : i32
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x16 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x16 %p1, %t1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 16x16 %t2, %t3
+    %t4 = addr $s1
+    %t5 = addr $s3
+    copyobj 16x16 %t4, %t5
+    %t6 = load i32 $s2
+    %t7 = load i32 $s3
+    store i32 %t6, $s5
+    store i32 %t7, $s6
+    store i32 0, $s7
+    jump ^b1
+  block ^b1:
+    %t8 = load i32 $s6
+    %t9 = cmp ne i32 %t8, 0
+    branch %t9, ^b2, ^b3
+  block ^b2:
+    %t10 = binary and i32 %t8, 1
+    %t11 = unary neg i32 %t10
+    %t12 = load i32 $s5
+    %t13 = binary and i32 %t12, %t11
+    %t14 = load i32 $s7
+    %t15 = binary xor i32 %t14, %t13
+    store i32 %t15, $s7
+    %t16 = binary shl i32 %t12, 1
+    store i32 %t16, $s5
+    %t17 = binary ushr i32 %t8, 1
+    store i32 %t17, $s6
+    jump ^b1
+  block ^b3:
+    %t18 = load i32 $s7
+    store i32 %t18, $s4
+    %t19 = addr $s2
+    %t20 = index u8 %t19, 4
+    %t21 = addr $s3
+    %t22 = index u8 %t21, 4
+    %t23 = load i32 %t20
+    %t24 = load i32 %t22
+    store i32 %t23, $s8
+    store i32 %t24, $s9
+    store i32 0, $s10
+    jump ^b4
+  block ^b4:
+    %t25 = load i32 $s9
+    %t26 = cmp ne i32 %t25, 0
+    branch %t26, ^b5, ^b6
+  block ^b5:
+    %t27 = binary and i32 %t25, 1
+    %t28 = unary neg i32 %t27
+    %t29 = load i32 $s8
+    %t30 = binary and i32 %t29, %t28
+    %t31 = load i32 $s10
+    %t32 = binary xor i32 %t31, %t30
+    store i32 %t32, $s10
+    %t33 = binary shl i32 %t29, 1
+    store i32 %t33, $s8
+    %t34 = binary ushr i32 %t25, 1
+    store i32 %t34, $s9
+    jump ^b4
+  block ^b6:
+    %t35 = load i32 $s10
+    %t36 = addr $s4
+    %t37 = index u8 %t36, 4
+    store i32 %t35, %t37
+    %t38 = addr $s2
+    %t39 = index u8 %t38, 8
+    %t40 = addr $s3
+    %t41 = index u8 %t40, 8
+    %t42 = load i32 %t39
+    %t43 = load i32 %t41
+    store i32 %t42, $s11
+    store i32 %t43, $s12
+    store i32 0, $s13
+    jump ^b7
+  block ^b7:
+    %t44 = load i32 $s12
+    %t45 = cmp ne i32 %t44, 0
+    branch %t45, ^b8, ^b9
+  block ^b8:
+    %t46 = binary and i32 %t44, 1
+    %t47 = unary neg i32 %t46
+    %t48 = load i32 $s11
+    %t49 = binary and i32 %t48, %t47
+    %t50 = load i32 $s13
+    %t51 = binary xor i32 %t50, %t49
+    store i32 %t51, $s13
+    %t52 = binary shl i32 %t48, 1
+    store i32 %t52, $s11
+    %t53 = binary ushr i32 %t44, 1
+    store i32 %t53, $s12
+    jump ^b7
+  block ^b9:
+    %t54 = load i32 $s13
+    %t55 = addr $s4
+    %t56 = index u8 %t55, 8
+    store i32 %t54, %t56
+    %t57 = addr $s2
+    %t58 = index u8 %t57, 12
+    %t59 = addr $s3
+    %t60 = index u8 %t59, 12
+    %t61 = load i32 %t58
+    %t62 = load i32 %t60
+    store i32 %t61, $s14
+    store i32 %t62, $s15
+    store i32 0, $s16
+    jump ^b10
+  block ^b10:
+    %t63 = load i32 $s15
+    %t64 = cmp ne i32 %t63, 0
+    branch %t64, ^b11, ^b12
+  block ^b11:
+    %t65 = binary and i32 %t63, 1
+    %t66 = unary neg i32 %t65
+    %t67 = load i32 $s14
+    %t68 = binary and i32 %t67, %t66
+    %t69 = load i32 $s16
+    %t70 = binary xor i32 %t69, %t68
+    store i32 %t70, $s16
+    %t71 = binary shl i32 %t67, 1
+    store i32 %t71, $s14
+    %t72 = binary ushr i32 %t63, 1
+    store i32 %t72, $s15
+    jump ^b10
+  block ^b12:
+    %t73 = load i32 $s16
+    %t74 = addr $s4
+    %t75 = index u8 %t74, 12
+    store i32 %t73, %t75
+    return obj<16x16> $s4
+}
+function @rg_const_numeric_extrema() -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.28
+    %t1 = addr $s0
+    copyobj 16x16 %t0, %t1
+    return obj<16x16> $s0
+}
 function @rg_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse] {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
@@ -5751,7 +6246,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     %t4 = addr $s1
     %t5 = addr $s3
     copyobj 16x16 %t4, %t5
-    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.28
+    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.29
     %t7 = addr $s4
     copyobj 16x16 %t6, %t7
     %t8 = addr $s2
@@ -5957,7 +6452,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i165(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i170(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -6046,7 +6541,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t60, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i166(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i171(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -6406,6 +6901,6 @@ declare function @fmaf(%p0 : f32, %p1 : f32, %p2 : f32) -> f32
 declare function @host_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse]
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.302()
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.310()
     return i64 0
 }

@@ -396,6 +396,34 @@ static void floating_math_lanes(void) {
     floats(rg_const_round_lanes());
 }
 
+extern Floats rg_minimum_number(Floats, Floats);
+extern Floats rg_maximum_number(Floats, Floats);
+extern Words rg_carryless_words(Words, Words);
+extern Doubles rg_const_numeric_extrema(void);
+
+static void numeric_extrema_lanes(void) {
+    Floats left = {0.0f, -7.0f, 2.0f, -0.0f};
+    Floats right = {5.0f, 0.0f, -3.0f, 0.0f};
+    const uint32_t signaling = UINT32_C(0x7f800123);
+    const uint32_t quiet = UINT32_C(0x7fc00123);
+    memcpy((char *)&left, &signaling, sizeof(signaling));
+    memcpy((char *)&right + sizeof(float), &quiet, sizeof(quiet));
+    Floats minimum = rg_minimum_number(left, right);
+    Floats maximum = rg_maximum_number(left, right);
+    if (minimum[3] == 0.0f) {
+        minimum[3] = 0.0f;
+    }
+    if (maximum[3] == 0.0f) {
+        maximum[3] = 0.0f;
+    }
+    floats(minimum);
+    floats(maximum);
+    Floats both_nan = rg_minimum_number(left, left);
+    printf("%d\n", __builtin_isnan(both_nan[0]));
+    double_bits(rg_const_numeric_extrema());
+    words(rg_carryless_words((Words){-1, 0, 3, 8}, (Words){3, -1, 7, INT32_MIN}));
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -429,6 +457,7 @@ void rg_observe_arithmetic(void) {
     counted_lanes();
     funnel_lanes();
     floating_math_lanes();
+    numeric_extrema_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

@@ -85,6 +85,7 @@ pub(crate) enum SimdOperation {
     Saturate { subtract: bool },
     Shift { right: bool },
     Funnel { right: bool },
+    CarrylessProduct,
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -126,6 +127,7 @@ impl SimdOperation {
             "simd_shr" => Self::Shift { right: true },
             "simd_funnel_shl" => Self::Funnel { right: false },
             "simd_funnel_shr" => Self::Funnel { right: true },
+            "simd_carryless_mul" => Self::CarrylessProduct,
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
             "simd_ceil" => Self::FloatMath(FloatLaneMath::Ceil),
@@ -142,6 +144,12 @@ impl SimdOperation {
             "simd_flog2" => Self::FloatMath(FloatLaneMath::Log2),
             "simd_flog10" => Self::FloatMath(FloatLaneMath::Log10),
             "simd_fma" | "simd_relaxed_fma" => Self::FloatMath(FloatLaneMath::Fma),
+            "simd_minimum_number_nsz" => {
+                Self::FloatMath(FloatLaneMath::NumberExtremum { minimum: true })
+            }
+            "simd_maximum_number_nsz" => {
+                Self::FloatMath(FloatLaneMath::NumberExtremum { minimum: false })
+            }
             "simd_as" => Self::Cast { saturating: true },
             "simd_cast" => Self::Cast { saturating: false },
             "simd_eq" => Self::Eq,
@@ -201,6 +209,7 @@ impl SimdOperation {
             | Self::Divide { .. }
             | Self::Saturate { .. }
             | Self::Shift { .. }
+            | Self::CarrylessProduct
             | Self::Eq
             | Self::Ne
             | Self::Lt
@@ -473,10 +482,12 @@ impl SimdSelection {
             }
             kind if matches!(
                 self.operation,
-                SimdOperation::Shift { .. } | SimdOperation::Funnel { .. }
+                SimdOperation::Shift { .. }
+                    | SimdOperation::Funnel { .. }
+                    | SimdOperation::CarrylessProduct
             ) && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
             {
-                Err("invalid monomorphization of SIMD shift: expected integer elements")
+                Err("invalid monomorphization of SIMD integer operation: expected integer elements")
             }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg

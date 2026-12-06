@@ -77,6 +77,9 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::Shift { .. } | SimdOperation::Funnel { .. } => {
             "SIMD shift lowering covers up to 128 integer lanes"
         }
+        SimdOperation::CarrylessProduct => {
+            "SIMD carryless multiplication covers up to 128 integer lanes"
+        }
         SimdOperation::Saturate { .. } => {
             "saturating SIMD arithmetic covers up to 128 integer lanes"
         }
@@ -221,6 +224,7 @@ impl Lower<'_, '_, '_> {
                 ScalarLanes::arithmetic_plan(count, primitive)
             }
             SimdOperation::Shift { .. }
+            | SimdOperation::CarrylessProduct
             | SimdOperation::Saturate { .. }
             | SimdOperation::Divide { .. } => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;

@@ -3,7 +3,7 @@ use crate::{
     lowir::{
         builder::Builder,
         program::{Function, Operand, Terminator, Value},
-        vocabulary::{Binary, Type},
+        vocabulary::{Binary, Predicate, Type, Unary},
     },
     support::llvm_symbols::Operation,
 };
@@ -76,4 +76,48 @@ pub(super) fn emit(
         shift *= 2;
     }
     Ok(value)
+}
+
+/// The low word of the polynomial product, with monomials combined by XOR.
+pub(super) fn carryless(
+    builder: &mut Builder,
+    left: Value,
+    right: Value,
+) -> Result<Value, &'static str> {
+    let ty = left.ty;
+    let low = Operand::Slot(builder.slot(ty)?);
+    let high = Operand::Slot(builder.slot(ty)?);
+    let result = Operand::Slot(builder.slot(ty)?);
+    let zero = builder.integer(ty, 0)?;
+    let one = builder.integer(ty, 1)?;
+    builder.store(left, low)?;
+    builder.store(right, high)?;
+    builder.store(zero, result)?;
+    let header = builder.block()?;
+    let next = builder.block()?;
+    let done = builder.block()?;
+    builder.terminate(Terminator::Jump(header))?;
+    builder.enter(header)?;
+    let right = builder.load(ty, high)?;
+    let more = builder.compare(Predicate::Ne, right, zero)?;
+    builder.terminate(Terminator::Branch {
+        condition: more.operand,
+        yes: next,
+        no: done,
+    })?;
+    builder.enter(next)?;
+    let bit = builder.binary(Binary::And, right, one)?;
+    let mask = builder.unary(Unary::Neg, bit)?;
+    let left = builder.load(ty, low)?;
+    let part = builder.binary(Binary::And, left, mask)?;
+    let prior = builder.load(ty, result)?;
+    let combined = builder.binary(Binary::Xor, prior, part)?;
+    builder.store(combined, result)?;
+    let shifted = builder.binary(Binary::Shl, left, one)?;
+    builder.store(shifted, low)?;
+    let shifted = builder.binary(Binary::Ushr, right, one)?;
+    builder.store(shifted, high)?;
+    builder.terminate(Terminator::Jump(header))?;
+    builder.enter(done)?;
+    builder.load(ty, result)
 }
