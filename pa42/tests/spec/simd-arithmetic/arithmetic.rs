@@ -215,6 +215,22 @@ pub const unsafe fn simd_reduce_mul_ordered<T, U>(x: T, y: U) -> U;
 
 #[rustc_intrinsic]
 #[rustc_nounwind]
+pub unsafe fn simd_reduce_add_unordered<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub unsafe fn simd_reduce_mul_unordered<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_min<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_reduce_max<T, U>(x: T) -> U;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
 pub const unsafe fn simd_reduce_and<T, U>(x: T) -> U;
 
 #[rustc_intrinsic]
@@ -725,6 +741,45 @@ pub extern "C" fn rg_const_unsigned_cast() -> Words { UNSIGNED_FLOAT_CAST }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_saturating_cast() -> Words { SATURATING_FLOAT_CAST }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_extrema(input: Words) -> Words {
+    unsafe {
+        Words([
+            simd_reduce_min(input),
+            simd_reduce_max(input),
+            simd_reduce_min::<UnsignedWords, u32>(simd_cast(input)) as i32,
+            simd_reduce_max::<UnsignedWords, u32>(simd_cast(input)) as i32,
+        ])
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_reductions(input: Words) -> Words {
+    unsafe { Words([simd_reduce_add_unordered(input), simd_reduce_mul_unordered(input), 0, 0]) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_float_sum(input: __m128) -> f32 {
+    unsafe { simd_reduce_add_unordered(input) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unordered_double_product(input: Doubles) -> f64 {
+    unsafe { simd_reduce_mul_unordered(input) }
+}
+
+const EXTREMA: Words = unsafe {
+    Words([
+        simd_reduce_min(Words([4294967295u32 as i32, 1, 4294967294u32 as i32, 4])),
+        simd_reduce_max(Words([4294967295u32 as i32, 1, 4294967294u32 as i32, 4])),
+        simd_reduce_min::<UnsignedWords, u32>(UnsignedWords([4294967295, 1, 4294967294, 4])) as i32,
+        simd_reduce_max::<UnsignedWords, u32>(UnsignedWords([4294967295, 1, 4294967294, 4])) as i32,
+    ])
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_extrema() -> Words { EXTREMA }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

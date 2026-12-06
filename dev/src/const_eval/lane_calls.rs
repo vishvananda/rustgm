@@ -391,13 +391,23 @@ impl Machine<'_, '_> {
             _ => return Err("source SIMD reduction changed its seed".into()),
         };
         for index in u64::from(!operation.seeded())..count {
-            result = self.evaluator.binary(
+            let value = self.evaluator.field(vector, index)?;
+            let combined = self.evaluator.binary(
                 operation.operator(),
                 lane,
                 result,
-                self.evaluator.field(vector, index)?,
+                value,
                 Overflow::Wrapping,
             )?;
+            result = if matches!(operation, LaneReduction::Min | LaneReduction::Max) {
+                match combined.as_scalar()? {
+                    Scalar::Boolean(true) => result,
+                    Scalar::Boolean(false) => value,
+                    _ => return Err("source SIMD extrema did not produce a comparison".into()),
+                }
+            } else {
+                combined
+            };
         }
         Ok(result)
     }

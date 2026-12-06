@@ -123,8 +123,12 @@ impl SimdOperation {
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::Reduce { all: true },
             "simd_reduce_any" => Self::Reduce { all: false },
-            "simd_reduce_add_ordered" => Self::ReduceLanes(LaneReduction::Add),
-            "simd_reduce_mul_ordered" => Self::ReduceLanes(LaneReduction::Mul),
+            "simd_reduce_add_ordered" => Self::ReduceLanes(LaneReduction::Add { ordered: true }),
+            "simd_reduce_add_unordered" => Self::ReduceLanes(LaneReduction::Add { ordered: false }),
+            "simd_reduce_mul_ordered" => Self::ReduceLanes(LaneReduction::Mul { ordered: true }),
+            "simd_reduce_mul_unordered" => Self::ReduceLanes(LaneReduction::Mul { ordered: false }),
+            "simd_reduce_min" => Self::ReduceLanes(LaneReduction::Min),
+            "simd_reduce_max" => Self::ReduceLanes(LaneReduction::Max),
             "simd_reduce_and" => Self::ReduceLanes(LaneReduction::And),
             "simd_reduce_or" => Self::ReduceLanes(LaneReduction::Or),
             "simd_reduce_xor" => Self::ReduceLanes(LaneReduction::Xor),
@@ -210,6 +214,9 @@ impl SimdOperation {
     }
 
     pub(crate) const fn const_executable(self) -> bool {
+        if let Self::ReduceLanes(reduction) = self {
+            return reduction.const_executable();
+        }
         matches!(
             self,
             Self::Neg
@@ -221,7 +228,6 @@ impl SimdOperation {
                 | Self::SelectBitmask
                 | Self::Shuffle
                 | Self::Reduce { .. }
-                | Self::ReduceLanes(_)
                 | Self::Extract { .. }
                 | Self::Insert { .. }
         ) || self.arithmetic().is_some()
@@ -556,9 +562,11 @@ impl Catalog {
                 || function.node != declaration.origin
                 || function.signature != original
                 || function.body.is_some()
-                || !facts.is_const_function(definition)
+                || facts.is_const_function(definition) != operation.const_executable()
             {
-                return Err("source SIMD intrinsic requires its own bodyless const declaration");
+                return Err(
+                    "source SIMD intrinsic requires its own bodyless declaration with matching constness",
+                );
             }
             return Ok(Some(operation));
         }
@@ -576,7 +584,7 @@ impl Catalog {
         if actual.declaration != imported.origin
             || actual.signature != imported.signature
             || actual.body.is_some()
-            || !facts.is_const_function(definition)
+            || facts.is_const_function(definition) != operation.const_executable()
         {
             return Err("imported SIMD intrinsic changed its canonical declaration");
         }

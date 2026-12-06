@@ -179,8 +179,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Both operations run in native code and constant evaluation. Floating-point
   splat and absolute value preserve NaN payloads and subnormal bits in both modes.
   Ordered sum and product use the supplied seed and lane order. Bitwise
-  reductions return the lane type. The native and constant checks cover
-  integer wraparound, an order-sensitive floating sum and a seeded product.
+  reductions and signed and unsigned minima and maxima return the lane type.
+  The native and constant checks cover integer wraparound, an order-sensitive
+  floating sum and a seeded product. Unordered sums and products execute with
+  runtime-only declarations.
   Numeric lane casts preserve signed extension and truncation. The same
   manifest checks saturating float casts for NaN and infinities, valid
   unchecked conversions, and rejection of out-of-range unchecked CTFE.

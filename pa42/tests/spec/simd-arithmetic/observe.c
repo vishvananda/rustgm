@@ -70,6 +70,11 @@ extern Words rg_float_to_unsigned_bits(Floats);
 extern Words rg_saturating_float_cast(Floats);
 extern Words rg_const_unsigned_cast(void);
 extern Words rg_const_saturating_cast(void);
+extern Words rg_extrema(Words);
+extern Words rg_const_extrema(void);
+extern Words rg_unordered_reductions(Words);
+extern float rg_unordered_float_sum(Floats);
+extern double rg_unordered_double_product(Doubles);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -266,6 +271,14 @@ static void converted_lanes(void) {
     words(rg_const_saturating_cast());
 }
 
+static void extrema_and_unordered_lanes(void) {
+    words(rg_extrema((Words){-1, 1, -2, 4}));
+    words(rg_const_extrema());
+    words(rg_unordered_reductions((Words){INT32_MAX, 2, 3, 1}));
+    printf("%.2f %.2f\n", (double)rg_unordered_float_sum((Floats){1, 2, 3, 4}),
+           rg_unordered_double_product((Doubles){0.5, 4}));
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -291,6 +304,7 @@ void rg_observe_arithmetic(void) {
     floating_unary_lanes();
     reduced_lanes();
     converted_lanes();
+    extrema_and_unordered_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
