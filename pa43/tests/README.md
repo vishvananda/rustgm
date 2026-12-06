@@ -78,7 +78,8 @@ The [generated coroutine fixture](hosted-generated-coroutine.json) exercises
 `Coroutine::resume` on a compiler-generated body. The initial parameter
 stays live across two yields, each later call supplies a new input, and the
 coroutine returns a distinct type through `CoroutineState::Complete`.
-`make test-hosted-pa43` runs the three hosted comparisons.
+`make test-hosted-pa43` also runs the hosted aggregate storage and projected
+field capture comparisons for generators and coroutine closures.
 
 The full contract includes poll transitions, stored locals, readiness and
 suspension state.

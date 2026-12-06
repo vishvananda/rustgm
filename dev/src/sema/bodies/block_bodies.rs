@@ -164,34 +164,22 @@ impl Checker<'_> {
             Syntax::Block {
                 flavor: BlockFlavor::AsyncMove,
                 ..
-            } => ("async", false),
+            } => Ok(("async", false)),
             Syntax::Block {
                 flavor: BlockFlavor::GenMove,
                 ..
-            } => ("gen", true),
-            Syntax::Closure { moving: true, .. } => ("coroutine", true),
+            } => Ok(("gen", true)),
+            Syntax::Closure { moving: true, .. } => Ok(("coroutine", true)),
             Syntax::Block {
                 flavor: BlockFlavor::Async,
                 ..
-            } => {
-                return Err(self.error(
-                    node,
-                    "borrowed async block captures require their checked future storage",
-                ));
-            }
+            } => Err("borrowed async block captures require their checked future storage"),
             Syntax::Closure { .. } => {
-                return Err(self.error(
-                    node,
-                    "coroutine closure captures require their checked storage",
-                ));
+                Err("coroutine closure captures require their checked storage")
             }
-            _ => {
-                return Err(self.error(
-                    node,
-                    "generator block captures require their checked storage",
-                ));
-            }
-        };
+            _ => Err("generator block captures require their checked storage"),
+        }
+        .map_err(|message| self.error(node, message))?;
         let bindings = bindings.to_vec();
         crate::sema::header_attributes::reserve_source_contracts(
             self.facts,
