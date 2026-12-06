@@ -88,51 +88,50 @@ impl Lower<'_, '_, '_> {
             .arguments
             .get(arguments.start as usize..arguments.end as usize)
             .ok_or("LLVM x86 call has invalid evaluated inputs")?;
-        match intrinsic.operation {
-            Operation::Avx2Gather(gather) => self
-                .avx2_gather_call(gather, parameters, inputs, result)
-                .map(Some),
-            Operation::AvxUnalignedLoad => self
-                .avx_unaligned_load(parameters, inputs, result)
-                .map(Some),
-            Operation::FloatingCompare(compare) => self
-                .floating_compare_call(compare, parameters, inputs, result)
-                .map(Some),
-            Operation::PackedFloatToInteger { lanes, truncate } => self
-                .packed_float_to_integer(lanes, truncate, parameters, inputs, result)
-                .map(Some),
-            Operation::FloatingApproximation { lanes, square_root } => self
-                .floating_approximation_call(lanes, square_root, parameters, inputs, result)
-                .map(Some),
-            Operation::FloatingExtremum { lanes, maximum } => self
-                .floating_extremum_call(lanes, maximum, parameters, inputs, result)
-                .map(Some),
-            Operation::FloatingImmediate { lanes, kind } => self
-                .floating_immediate_call(lanes, kind, parameters, inputs, result)
-                .map(Some),
-            Operation::MinimumWordPosition => self
-                .minimum_word_position(parameters, inputs, result)
-                .map(Some),
-            Operation::PackedTest { wide } => self
-                .packed_test_call(wide, parameters, inputs, result)
-                .map(Some),
-            Operation::FloatingTest { lanes, condition } => self
-                .floating_test_call(lanes, condition, parameters, inputs, result)
-                .map(Some),
-            Operation::PackedInteger(operation) => self
-                .packed_integer_call(operation, parameters, inputs, result)
-                .map(Some),
-            Operation::PackedShuffle(shuffle) => self
-                .packed_shuffle_call(shuffle, parameters, inputs, result)
-                .map(Some),
-            Operation::PackedShift(shift) => self
-                .packed_shift_call(shift, parameters, inputs, result)
-                .map(Some),
-            Operation::SlidingSad { wide } => self
-                .sliding_sad_call(wide, parameters, inputs, result)
-                .map(Some),
-            _ => Ok(None),
-        }
+        let value = match intrinsic.operation {
+            Operation::Avx2Gather(gather) => {
+                self.avx2_gather_call(gather, parameters, inputs, result)
+            }
+            Operation::AvxUnalignedLoad => self.avx_unaligned_load(parameters, inputs, result),
+            Operation::FloatingCompare(compare) => {
+                self.floating_compare_call(compare, parameters, inputs, result)
+            }
+            Operation::PackedFloatToInteger { lanes, truncate } => {
+                self.packed_float_to_integer(lanes, truncate, parameters, inputs, result)
+            }
+            Operation::FloatingApproximation { lanes, square_root } => {
+                self.floating_approximation_call(lanes, square_root, parameters, inputs, result)
+            }
+            Operation::FloatingExtremum { lanes, maximum } => {
+                self.floating_extremum_call(lanes, maximum, parameters, inputs, result)
+            }
+            Operation::FloatingImmediate { lanes, kind } => {
+                self.floating_immediate_call(lanes, kind, parameters, inputs, result)
+            }
+            Operation::MinimumWordPosition => {
+                self.minimum_word_position(parameters, inputs, result)
+            }
+            Operation::PackedTest { wide } => {
+                self.packed_test_call(wide, parameters, inputs, result)
+            }
+            Operation::FloatingTest { lanes, condition } => {
+                self.floating_test_call(lanes, condition, parameters, inputs, result)
+            }
+            Operation::PackedInteger(operation) => {
+                self.packed_integer_call(operation, parameters, inputs, result)
+            }
+            Operation::PackedShuffle(shuffle) => {
+                self.packed_shuffle_call(shuffle, parameters, inputs, result)
+            }
+            Operation::PackedShift(shift) => {
+                self.packed_shift_call(shift, parameters, inputs, result)
+            }
+            Operation::SlidingSad { wide } => {
+                self.sliding_sad_call(wide, parameters, inputs, result)
+            }
+            _ => return Ok(None),
+        };
+        value.map(Some)
     }
 
     fn matches_floating_lanes(
