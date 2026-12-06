@@ -154,7 +154,14 @@ impl Declarations {
             (DeclarationOrigin::Source(_), BodyOrigin::Source(_)) => {
                 self.typed_function_bodies.contains(&owner)
             }
-            (DeclarationOrigin::Imported(_), BodyOrigin::Imported(_)) => true,
+            (DeclarationOrigin::Imported(_), BodyOrigin::Imported(_)) => {
+                self.crates
+                    .as_deref()
+                    .and_then(crate::sema::crates::Linkage::origin_catalog)
+                    .ok_or("imported async family lacks its actual ownership catalog")?
+                    .validate_async_origin(owner, origin)?;
+                true
+            }
             _ => false,
         };
         if application != result
