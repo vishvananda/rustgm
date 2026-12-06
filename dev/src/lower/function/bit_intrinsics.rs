@@ -67,22 +67,7 @@ impl Lower<'_, '_, '_> {
         } else {
             None
         };
-        let builder = &mut self.builder;
-        let word = casts::integer(builder, input.value, unsigned(input.value.ty)?, false)?;
-        let value = match effect {
-            Effect::Ones => bit_kernels::emit(builder, Operation::Population, word)?,
-            Effect::LeadingZeros => leading_zeros(builder, word)?,
-            Effect::TrailingZeros => trailing_zeros(builder, word)?,
-            Effect::SwappedBytes if word.ty.bits() == 8 => word,
-            Effect::SwappedBytes => bit_kernels::emit(builder, Operation::SwapBytes, word)?,
-            Effect::ReversedBits => bit_kernels::emit(builder, Operation::ReverseBits, word)?,
-            Effect::RotateLeft | Effect::RotateRight => rotate(
-                builder,
-                word,
-                distance.ok_or("source rotation lost its distance")?,
-                effect == Effect::RotateLeft,
-            )?,
-        };
+        let value = word_operation(&mut self.builder, effect, input.value, distance)?;
         let target = if effect.is_rotation()
             || matches!(effect, Effect::SwappedBytes | Effect::ReversedBits)
         {
@@ -90,7 +75,8 @@ impl Lower<'_, '_, '_> {
         } else {
             Type::U32
         };
-        casts::integer(builder, value, target, false).map(|value| Some(Selected::Runtime(value)))
+        casts::integer(&mut self.builder, value, target, false)
+            .map(|value| Some(Selected::Runtime(value)))
     }
 
     /// The input when its type is an integer primitive.
@@ -107,6 +93,29 @@ impl Lower<'_, '_, '_> {
             return Err("integer intrinsic input differs from its scalar width");
         }
         Ok(Some(Integer { ty, value }))
+    }
+}
+
+pub(super) fn word_operation(
+    builder: &mut Builder,
+    effect: Effect,
+    input: Value,
+    distance: Option<Value>,
+) -> Result<Value, &'static str> {
+    let word = casts::integer(builder, input, unsigned(input.ty)?, false)?;
+    match effect {
+        Effect::Ones => bit_kernels::emit(builder, Operation::Population, word),
+        Effect::LeadingZeros => leading_zeros(builder, word),
+        Effect::TrailingZeros => trailing_zeros(builder, word),
+        Effect::SwappedBytes if word.ty.bits() == 8 => Ok(word),
+        Effect::SwappedBytes => bit_kernels::emit(builder, Operation::SwapBytes, word),
+        Effect::ReversedBits => bit_kernels::emit(builder, Operation::ReverseBits, word),
+        Effect::RotateLeft | Effect::RotateRight => rotate(
+            builder,
+            word,
+            distance.ok_or("source rotation lost its distance")?,
+            effect == Effect::RotateLeft,
+        ),
     }
 }
 

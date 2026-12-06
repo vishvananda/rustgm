@@ -134,12 +134,24 @@ global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg
   u32 3
 }
 global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.24 : obj<16x16> [storage=readonly] = {
+  u32 128
+  u32 32768
+  u32 256
+  u32 16777216
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.25 : obj<16x16> [storage=readonly] = {
+  u32 26
+  u32 32
+  u32 32
+  u32 29
+}
+global @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.26 : obj<16x16> [storage=readonly] = {
   u32 2
   u32 6
   u32 3
   u32 7
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.265() -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.275() -> void {
   block ^b0:
     call void @rg_observe_arithmetic()
     return void
@@ -1189,7 +1201,7 @@ function @rg_select_max(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i150(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i155(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -1212,7 +1224,7 @@ function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i151(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i156(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_const_select() -> obj<16x16> [result_classes=sse_sseup] {
@@ -4254,6 +4266,655 @@ function @rg_const_word_remainders() -> obj<16x16> [result_classes=sse_sseup] {
     copyobj 16x16 %t0, %t1
     return obj<16x16> $s0
 }
+function @rg_lane_bits(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<16x16>
+  slot $s3 : obj<16x16>
+  slot $s4 : obj<16x16>
+  slot $s5 : obj<16x16>
+  slot $s6 : obj<16x16>
+  slot $s7 : obj<16x16>
+  slot $s8 : obj<16x16>
+  slot $s9 : obj<16x16>
+  slot $s10 : obj<16x16>
+  slot $s11 : obj<16x16>
+  slot $s12 : obj<80x16>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x16 %p1, %t0
+    %t1 = addr $s1
+    %t2 = addr $s2
+    copyobj 16x16 %t1, %t2
+    %t3 = load i32 $s2
+    %t4 = copy u32 %t3
+    %t5 = binary ushr u32 %t4, 1
+    %t6 = binary or u32 %t4, %t5
+    %t7 = binary ushr u32 %t6, 2
+    %t8 = binary or u32 %t6, %t7
+    %t9 = binary ushr u32 %t8, 4
+    %t10 = binary or u32 %t8, %t9
+    %t11 = binary ushr u32 %t10, 8
+    %t12 = binary or u32 %t10, %t11
+    %t13 = binary ushr u32 %t12, 16
+    %t14 = binary or u32 %t12, %t13
+    %t15 = unary bitnot u32 %t14
+    %t16 = binary ushr u32 %t15, 1
+    %t17 = binary and u32 %t16, 1431655765
+    %t18 = binary and u32 %t15, 1431655765
+    %t19 = binary add u32 %t18, %t17
+    %t20 = binary ushr u32 %t19, 2
+    %t21 = binary and u32 %t20, 858993459
+    %t22 = binary and u32 %t19, 858993459
+    %t23 = binary add u32 %t22, %t21
+    %t24 = binary ushr u32 %t23, 4
+    %t25 = binary and u32 %t24, 252645135
+    %t26 = binary and u32 %t23, 252645135
+    %t27 = binary add u32 %t26, %t25
+    %t28 = binary ushr u32 %t27, 8
+    %t29 = binary and u32 %t28, 16711935
+    %t30 = binary and u32 %t27, 16711935
+    %t31 = binary add u32 %t30, %t29
+    %t32 = binary ushr u32 %t31, 16
+    %t33 = binary and u32 %t32, 65535
+    %t34 = binary and u32 %t31, 65535
+    %t35 = binary add u32 %t34, %t33
+    %t36 = copy i32 %t35
+    store i32 %t36, $s3
+    %t37 = addr $s2
+    %t38 = index u8 %t37, 4
+    %t39 = addr $s3
+    %t40 = index u8 %t39, 4
+    %t41 = load i32 %t38
+    %t42 = copy u32 %t41
+    %t43 = binary ushr u32 %t42, 1
+    %t44 = binary or u32 %t42, %t43
+    %t45 = binary ushr u32 %t44, 2
+    %t46 = binary or u32 %t44, %t45
+    %t47 = binary ushr u32 %t46, 4
+    %t48 = binary or u32 %t46, %t47
+    %t49 = binary ushr u32 %t48, 8
+    %t50 = binary or u32 %t48, %t49
+    %t51 = binary ushr u32 %t50, 16
+    %t52 = binary or u32 %t50, %t51
+    %t53 = unary bitnot u32 %t52
+    %t54 = binary ushr u32 %t53, 1
+    %t55 = binary and u32 %t54, 1431655765
+    %t56 = binary and u32 %t53, 1431655765
+    %t57 = binary add u32 %t56, %t55
+    %t58 = binary ushr u32 %t57, 2
+    %t59 = binary and u32 %t58, 858993459
+    %t60 = binary and u32 %t57, 858993459
+    %t61 = binary add u32 %t60, %t59
+    %t62 = binary ushr u32 %t61, 4
+    %t63 = binary and u32 %t62, 252645135
+    %t64 = binary and u32 %t61, 252645135
+    %t65 = binary add u32 %t64, %t63
+    %t66 = binary ushr u32 %t65, 8
+    %t67 = binary and u32 %t66, 16711935
+    %t68 = binary and u32 %t65, 16711935
+    %t69 = binary add u32 %t68, %t67
+    %t70 = binary ushr u32 %t69, 16
+    %t71 = binary and u32 %t70, 65535
+    %t72 = binary and u32 %t69, 65535
+    %t73 = binary add u32 %t72, %t71
+    %t74 = copy i32 %t73
+    store i32 %t74, %t40
+    %t75 = addr $s2
+    %t76 = index u8 %t75, 8
+    %t77 = addr $s3
+    %t78 = index u8 %t77, 8
+    %t79 = load i32 %t76
+    %t80 = copy u32 %t79
+    %t81 = binary ushr u32 %t80, 1
+    %t82 = binary or u32 %t80, %t81
+    %t83 = binary ushr u32 %t82, 2
+    %t84 = binary or u32 %t82, %t83
+    %t85 = binary ushr u32 %t84, 4
+    %t86 = binary or u32 %t84, %t85
+    %t87 = binary ushr u32 %t86, 8
+    %t88 = binary or u32 %t86, %t87
+    %t89 = binary ushr u32 %t88, 16
+    %t90 = binary or u32 %t88, %t89
+    %t91 = unary bitnot u32 %t90
+    %t92 = binary ushr u32 %t91, 1
+    %t93 = binary and u32 %t92, 1431655765
+    %t94 = binary and u32 %t91, 1431655765
+    %t95 = binary add u32 %t94, %t93
+    %t96 = binary ushr u32 %t95, 2
+    %t97 = binary and u32 %t96, 858993459
+    %t98 = binary and u32 %t95, 858993459
+    %t99 = binary add u32 %t98, %t97
+    %t100 = binary ushr u32 %t99, 4
+    %t101 = binary and u32 %t100, 252645135
+    %t102 = binary and u32 %t99, 252645135
+    %t103 = binary add u32 %t102, %t101
+    %t104 = binary ushr u32 %t103, 8
+    %t105 = binary and u32 %t104, 16711935
+    %t106 = binary and u32 %t103, 16711935
+    %t107 = binary add u32 %t106, %t105
+    %t108 = binary ushr u32 %t107, 16
+    %t109 = binary and u32 %t108, 65535
+    %t110 = binary and u32 %t107, 65535
+    %t111 = binary add u32 %t110, %t109
+    %t112 = copy i32 %t111
+    store i32 %t112, %t78
+    %t113 = addr $s2
+    %t114 = index u8 %t113, 12
+    %t115 = addr $s3
+    %t116 = index u8 %t115, 12
+    %t117 = load i32 %t114
+    %t118 = copy u32 %t117
+    %t119 = binary ushr u32 %t118, 1
+    %t120 = binary or u32 %t118, %t119
+    %t121 = binary ushr u32 %t120, 2
+    %t122 = binary or u32 %t120, %t121
+    %t123 = binary ushr u32 %t122, 4
+    %t124 = binary or u32 %t122, %t123
+    %t125 = binary ushr u32 %t124, 8
+    %t126 = binary or u32 %t124, %t125
+    %t127 = binary ushr u32 %t126, 16
+    %t128 = binary or u32 %t126, %t127
+    %t129 = unary bitnot u32 %t128
+    %t130 = binary ushr u32 %t129, 1
+    %t131 = binary and u32 %t130, 1431655765
+    %t132 = binary and u32 %t129, 1431655765
+    %t133 = binary add u32 %t132, %t131
+    %t134 = binary ushr u32 %t133, 2
+    %t135 = binary and u32 %t134, 858993459
+    %t136 = binary and u32 %t133, 858993459
+    %t137 = binary add u32 %t136, %t135
+    %t138 = binary ushr u32 %t137, 4
+    %t139 = binary and u32 %t138, 252645135
+    %t140 = binary and u32 %t137, 252645135
+    %t141 = binary add u32 %t140, %t139
+    %t142 = binary ushr u32 %t141, 8
+    %t143 = binary and u32 %t142, 16711935
+    %t144 = binary and u32 %t141, 16711935
+    %t145 = binary add u32 %t144, %t143
+    %t146 = binary ushr u32 %t145, 16
+    %t147 = binary and u32 %t146, 65535
+    %t148 = binary and u32 %t145, 65535
+    %t149 = binary add u32 %t148, %t147
+    %t150 = copy i32 %t149
+    store i32 %t150, %t116
+    %t151 = addr $s1
+    %t152 = addr $s4
+    copyobj 16x16 %t151, %t152
+    %t153 = load i32 $s4
+    %t154 = copy u32 %t153
+    %t155 = binary sub u32 %t154, 1
+    %t156 = unary bitnot u32 %t154
+    %t157 = binary and u32 %t156, %t155
+    %t158 = binary ushr u32 %t157, 1
+    %t159 = binary and u32 %t158, 1431655765
+    %t160 = binary and u32 %t157, 1431655765
+    %t161 = binary add u32 %t160, %t159
+    %t162 = binary ushr u32 %t161, 2
+    %t163 = binary and u32 %t162, 858993459
+    %t164 = binary and u32 %t161, 858993459
+    %t165 = binary add u32 %t164, %t163
+    %t166 = binary ushr u32 %t165, 4
+    %t167 = binary and u32 %t166, 252645135
+    %t168 = binary and u32 %t165, 252645135
+    %t169 = binary add u32 %t168, %t167
+    %t170 = binary ushr u32 %t169, 8
+    %t171 = binary and u32 %t170, 16711935
+    %t172 = binary and u32 %t169, 16711935
+    %t173 = binary add u32 %t172, %t171
+    %t174 = binary ushr u32 %t173, 16
+    %t175 = binary and u32 %t174, 65535
+    %t176 = binary and u32 %t173, 65535
+    %t177 = binary add u32 %t176, %t175
+    %t178 = copy i32 %t177
+    store i32 %t178, $s5
+    %t179 = addr $s4
+    %t180 = index u8 %t179, 4
+    %t181 = addr $s5
+    %t182 = index u8 %t181, 4
+    %t183 = load i32 %t180
+    %t184 = copy u32 %t183
+    %t185 = binary sub u32 %t184, 1
+    %t186 = unary bitnot u32 %t184
+    %t187 = binary and u32 %t186, %t185
+    %t188 = binary ushr u32 %t187, 1
+    %t189 = binary and u32 %t188, 1431655765
+    %t190 = binary and u32 %t187, 1431655765
+    %t191 = binary add u32 %t190, %t189
+    %t192 = binary ushr u32 %t191, 2
+    %t193 = binary and u32 %t192, 858993459
+    %t194 = binary and u32 %t191, 858993459
+    %t195 = binary add u32 %t194, %t193
+    %t196 = binary ushr u32 %t195, 4
+    %t197 = binary and u32 %t196, 252645135
+    %t198 = binary and u32 %t195, 252645135
+    %t199 = binary add u32 %t198, %t197
+    %t200 = binary ushr u32 %t199, 8
+    %t201 = binary and u32 %t200, 16711935
+    %t202 = binary and u32 %t199, 16711935
+    %t203 = binary add u32 %t202, %t201
+    %t204 = binary ushr u32 %t203, 16
+    %t205 = binary and u32 %t204, 65535
+    %t206 = binary and u32 %t203, 65535
+    %t207 = binary add u32 %t206, %t205
+    %t208 = copy i32 %t207
+    store i32 %t208, %t182
+    %t209 = addr $s4
+    %t210 = index u8 %t209, 8
+    %t211 = addr $s5
+    %t212 = index u8 %t211, 8
+    %t213 = load i32 %t210
+    %t214 = copy u32 %t213
+    %t215 = binary sub u32 %t214, 1
+    %t216 = unary bitnot u32 %t214
+    %t217 = binary and u32 %t216, %t215
+    %t218 = binary ushr u32 %t217, 1
+    %t219 = binary and u32 %t218, 1431655765
+    %t220 = binary and u32 %t217, 1431655765
+    %t221 = binary add u32 %t220, %t219
+    %t222 = binary ushr u32 %t221, 2
+    %t223 = binary and u32 %t222, 858993459
+    %t224 = binary and u32 %t221, 858993459
+    %t225 = binary add u32 %t224, %t223
+    %t226 = binary ushr u32 %t225, 4
+    %t227 = binary and u32 %t226, 252645135
+    %t228 = binary and u32 %t225, 252645135
+    %t229 = binary add u32 %t228, %t227
+    %t230 = binary ushr u32 %t229, 8
+    %t231 = binary and u32 %t230, 16711935
+    %t232 = binary and u32 %t229, 16711935
+    %t233 = binary add u32 %t232, %t231
+    %t234 = binary ushr u32 %t233, 16
+    %t235 = binary and u32 %t234, 65535
+    %t236 = binary and u32 %t233, 65535
+    %t237 = binary add u32 %t236, %t235
+    %t238 = copy i32 %t237
+    store i32 %t238, %t212
+    %t239 = addr $s4
+    %t240 = index u8 %t239, 12
+    %t241 = addr $s5
+    %t242 = index u8 %t241, 12
+    %t243 = load i32 %t240
+    %t244 = copy u32 %t243
+    %t245 = binary sub u32 %t244, 1
+    %t246 = unary bitnot u32 %t244
+    %t247 = binary and u32 %t246, %t245
+    %t248 = binary ushr u32 %t247, 1
+    %t249 = binary and u32 %t248, 1431655765
+    %t250 = binary and u32 %t247, 1431655765
+    %t251 = binary add u32 %t250, %t249
+    %t252 = binary ushr u32 %t251, 2
+    %t253 = binary and u32 %t252, 858993459
+    %t254 = binary and u32 %t251, 858993459
+    %t255 = binary add u32 %t254, %t253
+    %t256 = binary ushr u32 %t255, 4
+    %t257 = binary and u32 %t256, 252645135
+    %t258 = binary and u32 %t255, 252645135
+    %t259 = binary add u32 %t258, %t257
+    %t260 = binary ushr u32 %t259, 8
+    %t261 = binary and u32 %t260, 16711935
+    %t262 = binary and u32 %t259, 16711935
+    %t263 = binary add u32 %t262, %t261
+    %t264 = binary ushr u32 %t263, 16
+    %t265 = binary and u32 %t264, 65535
+    %t266 = binary and u32 %t263, 65535
+    %t267 = binary add u32 %t266, %t265
+    %t268 = copy i32 %t267
+    store i32 %t268, %t242
+    %t269 = addr $s1
+    %t270 = addr $s6
+    copyobj 16x16 %t269, %t270
+    %t271 = load i32 $s6
+    %t272 = copy u32 %t271
+    %t273 = binary ushr u32 %t272, 1
+    %t274 = binary and u32 %t273, 1431655765
+    %t275 = binary and u32 %t272, 1431655765
+    %t276 = binary add u32 %t275, %t274
+    %t277 = binary ushr u32 %t276, 2
+    %t278 = binary and u32 %t277, 858993459
+    %t279 = binary and u32 %t276, 858993459
+    %t280 = binary add u32 %t279, %t278
+    %t281 = binary ushr u32 %t280, 4
+    %t282 = binary and u32 %t281, 252645135
+    %t283 = binary and u32 %t280, 252645135
+    %t284 = binary add u32 %t283, %t282
+    %t285 = binary ushr u32 %t284, 8
+    %t286 = binary and u32 %t285, 16711935
+    %t287 = binary and u32 %t284, 16711935
+    %t288 = binary add u32 %t287, %t286
+    %t289 = binary ushr u32 %t288, 16
+    %t290 = binary and u32 %t289, 65535
+    %t291 = binary and u32 %t288, 65535
+    %t292 = binary add u32 %t291, %t290
+    %t293 = copy i32 %t292
+    store i32 %t293, $s7
+    %t294 = addr $s6
+    %t295 = index u8 %t294, 4
+    %t296 = addr $s7
+    %t297 = index u8 %t296, 4
+    %t298 = load i32 %t295
+    %t299 = copy u32 %t298
+    %t300 = binary ushr u32 %t299, 1
+    %t301 = binary and u32 %t300, 1431655765
+    %t302 = binary and u32 %t299, 1431655765
+    %t303 = binary add u32 %t302, %t301
+    %t304 = binary ushr u32 %t303, 2
+    %t305 = binary and u32 %t304, 858993459
+    %t306 = binary and u32 %t303, 858993459
+    %t307 = binary add u32 %t306, %t305
+    %t308 = binary ushr u32 %t307, 4
+    %t309 = binary and u32 %t308, 252645135
+    %t310 = binary and u32 %t307, 252645135
+    %t311 = binary add u32 %t310, %t309
+    %t312 = binary ushr u32 %t311, 8
+    %t313 = binary and u32 %t312, 16711935
+    %t314 = binary and u32 %t311, 16711935
+    %t315 = binary add u32 %t314, %t313
+    %t316 = binary ushr u32 %t315, 16
+    %t317 = binary and u32 %t316, 65535
+    %t318 = binary and u32 %t315, 65535
+    %t319 = binary add u32 %t318, %t317
+    %t320 = copy i32 %t319
+    store i32 %t320, %t297
+    %t321 = addr $s6
+    %t322 = index u8 %t321, 8
+    %t323 = addr $s7
+    %t324 = index u8 %t323, 8
+    %t325 = load i32 %t322
+    %t326 = copy u32 %t325
+    %t327 = binary ushr u32 %t326, 1
+    %t328 = binary and u32 %t327, 1431655765
+    %t329 = binary and u32 %t326, 1431655765
+    %t330 = binary add u32 %t329, %t328
+    %t331 = binary ushr u32 %t330, 2
+    %t332 = binary and u32 %t331, 858993459
+    %t333 = binary and u32 %t330, 858993459
+    %t334 = binary add u32 %t333, %t332
+    %t335 = binary ushr u32 %t334, 4
+    %t336 = binary and u32 %t335, 252645135
+    %t337 = binary and u32 %t334, 252645135
+    %t338 = binary add u32 %t337, %t336
+    %t339 = binary ushr u32 %t338, 8
+    %t340 = binary and u32 %t339, 16711935
+    %t341 = binary and u32 %t338, 16711935
+    %t342 = binary add u32 %t341, %t340
+    %t343 = binary ushr u32 %t342, 16
+    %t344 = binary and u32 %t343, 65535
+    %t345 = binary and u32 %t342, 65535
+    %t346 = binary add u32 %t345, %t344
+    %t347 = copy i32 %t346
+    store i32 %t347, %t324
+    %t348 = addr $s6
+    %t349 = index u8 %t348, 12
+    %t350 = addr $s7
+    %t351 = index u8 %t350, 12
+    %t352 = load i32 %t349
+    %t353 = copy u32 %t352
+    %t354 = binary ushr u32 %t353, 1
+    %t355 = binary and u32 %t354, 1431655765
+    %t356 = binary and u32 %t353, 1431655765
+    %t357 = binary add u32 %t356, %t355
+    %t358 = binary ushr u32 %t357, 2
+    %t359 = binary and u32 %t358, 858993459
+    %t360 = binary and u32 %t357, 858993459
+    %t361 = binary add u32 %t360, %t359
+    %t362 = binary ushr u32 %t361, 4
+    %t363 = binary and u32 %t362, 252645135
+    %t364 = binary and u32 %t361, 252645135
+    %t365 = binary add u32 %t364, %t363
+    %t366 = binary ushr u32 %t365, 8
+    %t367 = binary and u32 %t366, 16711935
+    %t368 = binary and u32 %t365, 16711935
+    %t369 = binary add u32 %t368, %t367
+    %t370 = binary ushr u32 %t369, 16
+    %t371 = binary and u32 %t370, 65535
+    %t372 = binary and u32 %t369, 65535
+    %t373 = binary add u32 %t372, %t371
+    %t374 = copy i32 %t373
+    store i32 %t374, %t351
+    %t375 = addr $s1
+    %t376 = addr $s8
+    copyobj 16x16 %t375, %t376
+    %t377 = load i32 $s8
+    %t378 = copy u32 %t377
+    %t379 = binary ushr u32 %t378, 8
+    %t380 = binary and u32 %t379, 16711935
+    %t381 = binary and u32 %t378, 16711935
+    %t382 = binary shl u32 %t381, 8
+    %t383 = binary or u32 %t382, %t380
+    %t384 = binary ushr u32 %t383, 16
+    %t385 = binary and u32 %t384, 65535
+    %t386 = binary and u32 %t383, 65535
+    %t387 = binary shl u32 %t386, 16
+    %t388 = binary or u32 %t387, %t385
+    %t389 = copy i32 %t388
+    store i32 %t389, $s9
+    %t390 = addr $s8
+    %t391 = index u8 %t390, 4
+    %t392 = addr $s9
+    %t393 = index u8 %t392, 4
+    %t394 = load i32 %t391
+    %t395 = copy u32 %t394
+    %t396 = binary ushr u32 %t395, 8
+    %t397 = binary and u32 %t396, 16711935
+    %t398 = binary and u32 %t395, 16711935
+    %t399 = binary shl u32 %t398, 8
+    %t400 = binary or u32 %t399, %t397
+    %t401 = binary ushr u32 %t400, 16
+    %t402 = binary and u32 %t401, 65535
+    %t403 = binary and u32 %t400, 65535
+    %t404 = binary shl u32 %t403, 16
+    %t405 = binary or u32 %t404, %t402
+    %t406 = copy i32 %t405
+    store i32 %t406, %t393
+    %t407 = addr $s8
+    %t408 = index u8 %t407, 8
+    %t409 = addr $s9
+    %t410 = index u8 %t409, 8
+    %t411 = load i32 %t408
+    %t412 = copy u32 %t411
+    %t413 = binary ushr u32 %t412, 8
+    %t414 = binary and u32 %t413, 16711935
+    %t415 = binary and u32 %t412, 16711935
+    %t416 = binary shl u32 %t415, 8
+    %t417 = binary or u32 %t416, %t414
+    %t418 = binary ushr u32 %t417, 16
+    %t419 = binary and u32 %t418, 65535
+    %t420 = binary and u32 %t417, 65535
+    %t421 = binary shl u32 %t420, 16
+    %t422 = binary or u32 %t421, %t419
+    %t423 = copy i32 %t422
+    store i32 %t423, %t410
+    %t424 = addr $s8
+    %t425 = index u8 %t424, 12
+    %t426 = addr $s9
+    %t427 = index u8 %t426, 12
+    %t428 = load i32 %t425
+    %t429 = copy u32 %t428
+    %t430 = binary ushr u32 %t429, 8
+    %t431 = binary and u32 %t430, 16711935
+    %t432 = binary and u32 %t429, 16711935
+    %t433 = binary shl u32 %t432, 8
+    %t434 = binary or u32 %t433, %t431
+    %t435 = binary ushr u32 %t434, 16
+    %t436 = binary and u32 %t435, 65535
+    %t437 = binary and u32 %t434, 65535
+    %t438 = binary shl u32 %t437, 16
+    %t439 = binary or u32 %t438, %t436
+    %t440 = copy i32 %t439
+    store i32 %t440, %t427
+    %t441 = addr $s1
+    %t442 = addr $s10
+    copyobj 16x16 %t441, %t442
+    %t443 = load i32 $s10
+    %t444 = copy u32 %t443
+    %t445 = binary ushr u32 %t444, 1
+    %t446 = binary and u32 %t445, 1431655765
+    %t447 = binary and u32 %t444, 1431655765
+    %t448 = binary shl u32 %t447, 1
+    %t449 = binary or u32 %t448, %t446
+    %t450 = binary ushr u32 %t449, 2
+    %t451 = binary and u32 %t450, 858993459
+    %t452 = binary and u32 %t449, 858993459
+    %t453 = binary shl u32 %t452, 2
+    %t454 = binary or u32 %t453, %t451
+    %t455 = binary ushr u32 %t454, 4
+    %t456 = binary and u32 %t455, 252645135
+    %t457 = binary and u32 %t454, 252645135
+    %t458 = binary shl u32 %t457, 4
+    %t459 = binary or u32 %t458, %t456
+    %t460 = binary ushr u32 %t459, 8
+    %t461 = binary and u32 %t460, 16711935
+    %t462 = binary and u32 %t459, 16711935
+    %t463 = binary shl u32 %t462, 8
+    %t464 = binary or u32 %t463, %t461
+    %t465 = binary ushr u32 %t464, 16
+    %t466 = binary and u32 %t465, 65535
+    %t467 = binary and u32 %t464, 65535
+    %t468 = binary shl u32 %t467, 16
+    %t469 = binary or u32 %t468, %t466
+    %t470 = copy i32 %t469
+    store i32 %t470, $s11
+    %t471 = addr $s10
+    %t472 = index u8 %t471, 4
+    %t473 = addr $s11
+    %t474 = index u8 %t473, 4
+    %t475 = load i32 %t472
+    %t476 = copy u32 %t475
+    %t477 = binary ushr u32 %t476, 1
+    %t478 = binary and u32 %t477, 1431655765
+    %t479 = binary and u32 %t476, 1431655765
+    %t480 = binary shl u32 %t479, 1
+    %t481 = binary or u32 %t480, %t478
+    %t482 = binary ushr u32 %t481, 2
+    %t483 = binary and u32 %t482, 858993459
+    %t484 = binary and u32 %t481, 858993459
+    %t485 = binary shl u32 %t484, 2
+    %t486 = binary or u32 %t485, %t483
+    %t487 = binary ushr u32 %t486, 4
+    %t488 = binary and u32 %t487, 252645135
+    %t489 = binary and u32 %t486, 252645135
+    %t490 = binary shl u32 %t489, 4
+    %t491 = binary or u32 %t490, %t488
+    %t492 = binary ushr u32 %t491, 8
+    %t493 = binary and u32 %t492, 16711935
+    %t494 = binary and u32 %t491, 16711935
+    %t495 = binary shl u32 %t494, 8
+    %t496 = binary or u32 %t495, %t493
+    %t497 = binary ushr u32 %t496, 16
+    %t498 = binary and u32 %t497, 65535
+    %t499 = binary and u32 %t496, 65535
+    %t500 = binary shl u32 %t499, 16
+    %t501 = binary or u32 %t500, %t498
+    %t502 = copy i32 %t501
+    store i32 %t502, %t474
+    %t503 = addr $s10
+    %t504 = index u8 %t503, 8
+    %t505 = addr $s11
+    %t506 = index u8 %t505, 8
+    %t507 = load i32 %t504
+    %t508 = copy u32 %t507
+    %t509 = binary ushr u32 %t508, 1
+    %t510 = binary and u32 %t509, 1431655765
+    %t511 = binary and u32 %t508, 1431655765
+    %t512 = binary shl u32 %t511, 1
+    %t513 = binary or u32 %t512, %t510
+    %t514 = binary ushr u32 %t513, 2
+    %t515 = binary and u32 %t514, 858993459
+    %t516 = binary and u32 %t513, 858993459
+    %t517 = binary shl u32 %t516, 2
+    %t518 = binary or u32 %t517, %t515
+    %t519 = binary ushr u32 %t518, 4
+    %t520 = binary and u32 %t519, 252645135
+    %t521 = binary and u32 %t518, 252645135
+    %t522 = binary shl u32 %t521, 4
+    %t523 = binary or u32 %t522, %t520
+    %t524 = binary ushr u32 %t523, 8
+    %t525 = binary and u32 %t524, 16711935
+    %t526 = binary and u32 %t523, 16711935
+    %t527 = binary shl u32 %t526, 8
+    %t528 = binary or u32 %t527, %t525
+    %t529 = binary ushr u32 %t528, 16
+    %t530 = binary and u32 %t529, 65535
+    %t531 = binary and u32 %t528, 65535
+    %t532 = binary shl u32 %t531, 16
+    %t533 = binary or u32 %t532, %t530
+    %t534 = copy i32 %t533
+    store i32 %t534, %t506
+    %t535 = addr $s10
+    %t536 = index u8 %t535, 12
+    %t537 = addr $s11
+    %t538 = index u8 %t537, 12
+    %t539 = load i32 %t536
+    %t540 = copy u32 %t539
+    %t541 = binary ushr u32 %t540, 1
+    %t542 = binary and u32 %t541, 1431655765
+    %t543 = binary and u32 %t540, 1431655765
+    %t544 = binary shl u32 %t543, 1
+    %t545 = binary or u32 %t544, %t542
+    %t546 = binary ushr u32 %t545, 2
+    %t547 = binary and u32 %t546, 858993459
+    %t548 = binary and u32 %t545, 858993459
+    %t549 = binary shl u32 %t548, 2
+    %t550 = binary or u32 %t549, %t547
+    %t551 = binary ushr u32 %t550, 4
+    %t552 = binary and u32 %t551, 252645135
+    %t553 = binary and u32 %t550, 252645135
+    %t554 = binary shl u32 %t553, 4
+    %t555 = binary or u32 %t554, %t552
+    %t556 = binary ushr u32 %t555, 8
+    %t557 = binary and u32 %t556, 16711935
+    %t558 = binary and u32 %t555, 16711935
+    %t559 = binary shl u32 %t558, 8
+    %t560 = binary or u32 %t559, %t557
+    %t561 = binary ushr u32 %t560, 16
+    %t562 = binary and u32 %t561, 65535
+    %t563 = binary and u32 %t560, 65535
+    %t564 = binary shl u32 %t563, 16
+    %t565 = binary or u32 %t564, %t562
+    %t566 = copy i32 %t565
+    store i32 %t566, %t538
+    %t567 = addr $s3
+    %t568 = addr $s12
+    copyobj 16x16 %t567, %t568
+    %t569 = addr $s12
+    %t570 = index u8 %t569, 16
+    %t571 = addr $s5
+    copyobj 16x16 %t571, %t570
+    %t572 = addr $s12
+    %t573 = index u8 %t572, 32
+    %t574 = addr $s7
+    copyobj 16x16 %t574, %t573
+    %t575 = addr $s12
+    %t576 = index u8 %t575, 48
+    %t577 = addr $s9
+    copyobj 16x16 %t577, %t576
+    %t578 = addr $s12
+    %t579 = index u8 %t578, 64
+    %t580 = addr $s11
+    copyobj 16x16 %t580, %t579
+    %t581 = load ptr $s0
+    %t582 = addr $s12
+    copyobj 80x16 %t582, %t581
+    return void
+}
+function @rg_const_rearranged_bits() -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.24
+    %t1 = addr $s0
+    copyobj 16x16 %t0, %t1
+    return obj<16x16> $s0
+}
+function @rg_const_counted_bits() -> obj<16x16> [result_classes=sse_sseup] {
+  slot $s0 : obj<16x16>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.25
+    %t1 = addr $s0
+    copyobj 16x16 %t0, %t1
+    return obj<16x16> $s0
+}
 function @rg_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse] {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
@@ -4288,7 +4949,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     %t4 = addr $s1
     %t5 = addr $s3
     copyobj 16x16 %t4, %t5
-    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.24
+    %t6 = addr @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.data.26
     %t7 = addr $s4
     copyobj 16x16 %t6, %t7
     %t8 = addr $s2
@@ -4494,7 +5155,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i150(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.92.i155(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -4583,7 +5244,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t60, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i151(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.93.i156(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -4912,6 +5573,6 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
 declare function @host_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<16x16> [result_classes=integer_sse]
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.265()
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.275()
     return i64 0
 }

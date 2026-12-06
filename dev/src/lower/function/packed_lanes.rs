@@ -71,6 +71,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         | SimdOperation::Neg => {
             "SIMD arithmetic lowering covers up to 128 integer, f32 or f64 lanes"
         }
+        SimdOperation::Bits(_) => "SIMD bit lowering covers up to 128 integer lanes",
         SimdOperation::Abs => "simd_fabs lowering covers up to 128 f32 or f64 lanes",
         SimdOperation::Shift { .. } => "SIMD shift lowering covers up to 128 integer lanes",
         SimdOperation::Saturate { .. } => {
@@ -209,6 +210,7 @@ impl Lower<'_, '_, '_> {
             | SimdOperation::Sub
             | SimdOperation::Mul
             | SimdOperation::Neg
+            | SimdOperation::Bits(_)
             | SimdOperation::Abs => {
                 let (_, primitive, count) = selected.arithmetic_lanes(self.context.ledger)?;
                 ScalarLanes::arithmetic_plan(count, primitive)

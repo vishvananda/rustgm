@@ -9,7 +9,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Effect {
     Ones,
     LeadingZeros,
@@ -22,6 +22,22 @@ pub(crate) enum Effect {
 impl Effect {
     pub(crate) const fn is_rotation(self) -> bool {
         matches!(self, Self::RotateLeft | Self::RotateRight)
+    }
+
+    pub(crate) fn evaluate(self, width: u16, bits: u128, nonzero: bool) -> Option<u128> {
+        let width = u32::from(width);
+        let bits = bits & (u128::MAX >> (128 - width));
+        if bits == 0 && nonzero {
+            return None;
+        }
+        Some(match self {
+            Effect::Ones => u128::from(bits.count_ones()),
+            Effect::LeadingZeros => u128::from(bits.leading_zeros() - (128 - width)),
+            Effect::TrailingZeros => u128::from(bits.trailing_zeros().min(width)),
+            Effect::SwappedBytes => bits.swap_bytes() >> (128 - width),
+            Effect::ReversedBits => bits.reverse_bits() >> (128 - width),
+            Effect::RotateLeft | Effect::RotateRight => return None,
+        })
     }
 }
 /// The `_nonzero` declarations are unsafe and leave a zero input undefined.
@@ -117,19 +133,9 @@ impl Selection {
     /// Evaluate one selected integer input at its declared width. Rotations
     /// have a separate distance. A `_nonzero` declaration forbids zero.
     pub(crate) fn evaluate(&self, bits: u128) -> Option<u128> {
-        let width = u32::from(self.width);
-        let bits = bits & (u128::MAX >> (128 - width));
-        if bits == 0 && self.operation.nonzero {
-            return None;
-        }
-        Some(match self.operation.effect {
-            Effect::Ones => u128::from(bits.count_ones()),
-            Effect::LeadingZeros => u128::from(bits.leading_zeros() - (128 - width)),
-            Effect::TrailingZeros => u128::from(bits.trailing_zeros().min(width)),
-            Effect::SwappedBytes => bits.swap_bytes() >> (128 - width),
-            Effect::ReversedBits => bits.reverse_bits() >> (128 - width),
-            Effect::RotateLeft | Effect::RotateRight => return None,
-        })
+        self.operation
+            .effect
+            .evaluate(self.width, bits, self.operation.nonzero)
     }
 }
 

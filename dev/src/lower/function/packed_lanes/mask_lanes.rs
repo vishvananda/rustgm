@@ -142,7 +142,7 @@ impl Lower<'_, '_, '_> {
         second: ir::ValueId,
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
-            SimdOperation::Neg | SimdOperation::Abs => {
+            SimdOperation::Neg | SimdOperation::Abs | SimdOperation::Bits(_) => {
                 return self.unary_lanes(operation, output, lanes, first);
             }
             SimdOperation::Splat => return self.scalar_splat(output, lanes, first),
@@ -181,10 +181,18 @@ impl Lower<'_, '_, '_> {
             let source_lane = self.offset(source, offset)?;
             let target_lane = self.offset(destination, offset)?;
             let input = self.builder.load(ty, source_lane.operand)?;
-            let value = if let Some(mask) = keep_magnitude {
-                self.builder.binary(Binary::And, input, mask)?
-            } else {
-                self.builder.unary(Unary::Neg, input)?
+            let value = match (operation, keep_magnitude) {
+                (_, Some(mask)) => self.builder.binary(Binary::And, input, mask)?,
+                (SimdOperation::Bits(effect), None) => {
+                    let result = super::super::bit_intrinsics::word_operation(
+                        &mut self.builder,
+                        effect,
+                        input,
+                        None,
+                    )?;
+                    crate::lower::casts::integer(&mut self.builder, result, lanes.result, false)?
+                }
+                (_, None) => self.builder.unary(Unary::Neg, input)?,
             };
             self.builder.store(value, target_lane.operand)?;
         }

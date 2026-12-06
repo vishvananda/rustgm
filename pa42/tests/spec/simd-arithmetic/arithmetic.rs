@@ -955,6 +955,53 @@ const CONST_WORD_REMAINDERS: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_word_remainders() -> Words { CONST_WORD_REMAINDERS }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ctlz<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cttz<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ctpop<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_bswap<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_bitreverse<T>(value: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_lane_bits(out: *mut [Words; 5], input: Words) {
+    unsafe {
+        *out = [
+            simd_ctlz(input),
+            simd_cttz(input),
+            simd_ctpop(input),
+            simd_bswap(input),
+            simd_bitreverse(input),
+        ];
+    }
+}
+
+const REARRANGED_BITS: Words = unsafe {
+    simd_bitreverse(simd_bswap(Words([1, 256, 32768, 2147483648u32 as i32])))
+};
+
+const COUNTED_BITS: Words = unsafe {
+    simd_ctlz(simd_cttz(simd_ctpop(Words([0, 2147483648u32 as i32, 0x01020304, SET]))))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_rearranged_bits() -> Words { REARRANGED_BITS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_counted_bits() -> Words { COUNTED_BITS }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }

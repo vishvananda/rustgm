@@ -13,6 +13,8 @@ use crate::{
     },
 };
 
+use super::bit_counts::Effect;
+
 mod reduction;
 pub(crate) use reduction::LaneReduction;
 
@@ -91,6 +93,7 @@ pub(crate) enum SimdOperation {
     And,
     Or,
     Xor,
+    Bits(Effect),
     Bitmask,
     Reduce { all: bool },
     ReduceLanes(LaneReduction),
@@ -130,6 +133,11 @@ impl SimdOperation {
             "simd_and" => Self::And,
             "simd_or" => Self::Or,
             "simd_xor" => Self::Xor,
+            "simd_bswap" => Self::Bits(Effect::SwappedBytes),
+            "simd_bitreverse" => Self::Bits(Effect::ReversedBits),
+            "simd_ctlz" => Self::Bits(Effect::LeadingZeros),
+            "simd_ctpop" => Self::Bits(Effect::Ones),
+            "simd_cttz" => Self::Bits(Effect::TrailingZeros),
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::Reduce { all: true },
             "simd_reduce_any" => Self::Reduce { all: false },
@@ -160,6 +168,7 @@ impl SimdOperation {
         match self {
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask
+            | Self::Bits(_)
             | Self::Neg
             | Self::Abs
             | Self::Cast { .. }
@@ -246,6 +255,7 @@ impl SimdOperation {
                 | Self::Abs
                 | Self::Cast { .. }
                 | Self::Splat
+                | Self::Bits(_)
                 | Self::Bitmask
                 | Self::Select
                 | Self::SelectBitmask
@@ -415,6 +425,11 @@ impl SimdSelection {
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
+            }
+            kind if matches!(self.operation, SimdOperation::Bits(_))
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err("invalid monomorphization of SIMD bit operation: expected integer elements")
             }
             kind if matches!(self.operation, SimdOperation::Saturate { .. })
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>

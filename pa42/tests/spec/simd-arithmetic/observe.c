@@ -346,6 +346,20 @@ static void divided_lanes(void) {
     words(rg_const_word_remainders());
 }
 
+extern void rg_lane_bits(Words (*)[5], Words);
+extern Words rg_const_rearranged_bits(void);
+extern Words rg_const_counted_bits(void);
+
+static void counted_lanes(void) {
+    Words output[5];
+    rg_lane_bits(&output, (Words){0, INT32_MIN, 0x01020304, -1});
+    for (size_t lane = 0; lane < sizeof(output) / sizeof(output[0]); ++lane) {
+        words(output[lane]);
+    }
+    words(rg_const_rearranged_bits());
+    words(rg_const_counted_bits());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -376,6 +390,7 @@ void rg_observe_arithmetic(void) {
     masked_memory_lanes();
     shifted_lanes();
     divided_lanes();
+    counted_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

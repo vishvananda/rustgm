@@ -12,7 +12,7 @@ use crate::{
         values::Overflow,
     },
     syntax::ast::Unary,
-    types::{TypeId, aggregate::SimdShape, instance::Instance},
+    types::{Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
 mod memory_lanes;
@@ -125,9 +125,20 @@ impl Machine<'_, '_> {
             (&[first, second, third], _) => {
                 self.const_simd_ternary(body, frame, selected, [first, second, third])?
             }
-            (&[input], _) if matches!(operation, SimdOperation::Neg | SimdOperation::Abs) => {
-                let (lane, _, count) = selected.arithmetic_lanes(facts)?;
-                self.const_simd_unary(operation, lane, count, Self::value(frame, input)?)?
+            (&[input], _)
+                if matches!(
+                    operation,
+                    SimdOperation::Neg | SimdOperation::Abs | SimdOperation::Bits(_)
+                ) =>
+            {
+                let (lane, primitive, count) = selected.arithmetic_lanes(facts)?;
+                self.const_simd_unary(
+                    operation,
+                    lane,
+                    primitive,
+                    count,
+                    Self::value(frame, input)?,
+                )?
             }
             (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
@@ -325,6 +336,7 @@ impl Machine<'_, '_> {
         &mut self,
         operation: SimdOperation,
         lane: TypeId,
+        primitive: Primitive,
         count: u64,
         input: Constant,
     ) -> Result<Constant, Failure> {
@@ -334,14 +346,28 @@ impl Machine<'_, '_> {
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
             let value = self.evaluator.field(source, index)?;
-            let value = if operation == SimdOperation::Abs {
-                let Scalar::Float(bits) = value.as_scalar()? else {
-                    return Err("source SIMD absolute value requires a floating-point lane".into());
-                };
-                Constant::scalar(Scalar::Float(bits.abs()))
-            } else {
-                self.evaluator
-                    .unary(Unary::Negate, lane, value, false, Overflow::Wrapping)?
+            let value = match operation {
+                SimdOperation::Abs => {
+                    let Scalar::Float(bits) = value.as_scalar()? else {
+                        return Err(
+                            "source SIMD absolute value requires a floating-point lane".into()
+                        );
+                    };
+                    Constant::scalar(Scalar::Float(bits.abs()))
+                }
+                SimdOperation::Bits(effect) => {
+                    let (_, width) = primitive
+                        .integer()
+                        .ok_or("SIMD bit operation lost its lane width")?;
+                    let bits = super::values::integer(value)?;
+                    let bits = effect
+                        .evaluate(width, bits, false)
+                        .ok_or("invalid constant SIMD bit operation")?;
+                    Constant::scalar(Scalar::Integer(bits))
+                }
+                _ => self
+                    .evaluator
+                    .unary(Unary::Negate, lane, value, false, Overflow::Wrapping)?,
             };
             lanes.push(value);
         }
