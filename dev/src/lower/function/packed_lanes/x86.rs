@@ -1,5 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
-use super::{Lower, Primitive, Selected, Type, TypeId, Value, ir};
+use super::{LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
         program::Terminator,
@@ -9,7 +9,7 @@ use crate::{
     sema::model::Cast,
     support::{
         linkage::{Linkage, Naming},
-        llvm_symbols::Operation,
+        llvm_symbols::{Gather, GatherLane, Operation},
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
@@ -42,19 +42,23 @@ impl Lower<'_, '_, '_> {
         let Some(function) = registry.function(DefId(item.0)) else {
             return Ok(None);
         };
-        if function.linkage != Linkage::Import
-            || !matches!(function.naming, Naming::Exact(id) if registry.names().llvm(id)
-                .is_some_and(|intrinsic| intrinsic.operation == Operation::Avx2GatherI32x8))
-        {
+        let (Linkage::Import, Naming::Exact(name)) = (function.linkage, function.naming) else {
             return Ok(None);
-        }
+        };
+        let Some(Operation::Avx2Gather(gather)) = registry
+            .names()
+            .llvm(name)
+            .map(|intrinsic| intrinsic.operation)
+        else {
+            return Ok(None);
+        };
         let i8_type = TypeId::primitive(Primitive::I8);
         let Some(&[source, base, offsets, mask, scale]) = types.list(parameters) else {
             return Err("LLVM AVX2 gather needs its five checked inputs");
         };
         if function.signature != signature
             || declared_result != result
-            || [source, offsets, mask] != [result; 3]
+            || [source, mask] != [result; 2]
             || scale != i8_type
             || types.kind(base)
                 != Some(Kind::Pointer {
@@ -63,11 +67,20 @@ impl Lower<'_, '_, '_> {
                 })
             || self.context.aggregates.simd_shape(types, result)?
                 != (SimdShape::Ready {
-                    lane: TypeId::primitive(Primitive::I32),
-                    count: 8,
+                    lane: TypeId::primitive(gather_primitive(gather.lane)),
+                    count: u64::from(gather.lanes),
+                })
+            || self.context.aggregates.simd_shape(types, offsets)?
+                != (SimdShape::Ready {
+                    lane: TypeId::primitive(if gather.offset_bits == 32 {
+                        Primitive::I32
+                    } else {
+                        Primitive::I64
+                    }),
+                    count: u64::from(gather.offsets),
                 })
         {
-            return Err("LLVM AVX2 gather differs from its actual i32x8 signature");
+            return Err("LLVM AVX2 gather differs from its actual vector signature");
         }
         let Some(&inputs) = self
             .body
@@ -77,13 +90,14 @@ impl Lower<'_, '_, '_> {
         else {
             return Err("LLVM AVX2 gather omitted an evaluated input");
         };
-        self.avx2_gather_i32(inputs, result).map(Some)
+        self.avx2_gather(inputs, result, gather).map(Some)
     }
 
-    fn avx2_gather_i32(
+    fn avx2_gather(
         &mut self,
         [source, base, offsets, mask, scale]: [ir::ValueId; 5],
         result: TypeId,
+        gather: Gather,
     ) -> Result<Selected, &'static str> {
         let scale = self.avx2_gather_scale(scale)?;
         let scale = self.builder.integer(Type::I64, scale)?;
@@ -95,10 +109,26 @@ impl Lower<'_, '_, '_> {
             .allocate(result)?
             .ok_or("LLVM AVX2 gather lost its result storage")?;
         self.write(Some(output), Selected::Object(source), result)?;
-        let zero = self.builder.integer(Type::I32, 0)?;
-        self.for_each_lane(8, |lower, lane| {
-            let mask = lane.address(lower, masks, Type::I32)?;
-            let mask = lower.builder.load(Type::I32, mask)?;
+        // Use integer views to test sign bits and move floating payloads unchanged.
+        let lane_type = match gather.lane {
+            GatherLane::I32 | GatherLane::F32 => Type::I32,
+            GatherLane::I64 | GatherLane::F64 => Type::I64,
+        };
+        let offset_type = if gather.offset_bits == 32 {
+            Type::I32
+        } else {
+            Type::I64
+        };
+        let zero = self.builder.integer(lane_type, 0)?;
+        let active_lanes = u64::from(gather.lanes.min(gather.offsets));
+        // 128-bit gathers with two qword indices clear the upper dword lanes.
+        for index in active_lanes..u64::from(gather.lanes) {
+            let target = LaneIndex::Constant(index).address(self, output, lane_type)?;
+            self.builder.store(zero, target)?;
+        }
+        self.for_each_lane(active_lanes, |lower, lane| {
+            let mask = lane.address(lower, masks, lane_type)?;
+            let mask = lower.builder.load(lane_type, mask)?;
             let enabled = lower.builder.compare(Predicate::Lt, mask, zero)?;
             let active = lower.builder.block()?;
             let next = lower.builder.block()?;
@@ -108,10 +138,10 @@ impl Lower<'_, '_, '_> {
                 no: next,
             })?;
             lower.builder.enter(active)?;
-            let offset = lane.address(lower, offsets, Type::I32)?;
-            let offset = lower.builder.load(Type::I32, offset)?;
-            let gathered = lower.avx2_gather_lane(base, offset, scale)?;
-            let result = lane.address(lower, output, Type::I32)?;
+            let offset = lane.address(lower, offsets, offset_type)?;
+            let offset = lower.builder.load(offset_type, offset)?;
+            let gathered = lower.avx2_gather_lane(base, offset, scale, lane_type)?;
+            let result = lane.address(lower, output, lane_type)?;
             lower.builder.store(gathered, result)?;
             lower.builder.terminate(Terminator::Jump(next))?;
             lower.builder.enter(next)
@@ -124,11 +154,16 @@ impl Lower<'_, '_, '_> {
         base: Value,
         offset: Value,
         scale: Value,
+        lane_type: Type,
     ) -> Result<Value, &'static str> {
-        let offset = self.builder.convert(Convert::Sext, Type::I64, offset)?;
+        let offset = if offset.ty == Type::I32 {
+            self.builder.convert(Convert::Sext, Type::I64, offset)?
+        } else {
+            offset
+        };
         let offset = self.builder.binary(Binary::Mul, offset, scale)?;
         let address = self.builder.index(Type::U8, base, offset)?;
-        self.builder.load(Type::I32, address.operand)
+        self.builder.load(lane_type, address.operand)
     }
 
     fn avx2_gather_scale(&self, scale: ir::ValueId) -> Result<u128, &'static str> {
@@ -147,5 +182,14 @@ impl Lower<'_, '_, '_> {
             Some(scale @ (1 | 2 | 4 | 8)) => Ok(scale),
             _ => Err("LLVM AVX2 gather requires an immediate scale of 1, 2, 4 or 8"),
         }
+    }
+}
+
+const fn gather_primitive(lane: GatherLane) -> Primitive {
+    match lane {
+        GatherLane::I32 => Primitive::I32,
+        GatherLane::I64 => Primitive::I64,
+        GatherLane::F32 => Primitive::F32,
+        GatherLane::F64 => Primitive::F64,
     }
 }

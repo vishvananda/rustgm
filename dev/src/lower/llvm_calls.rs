@@ -26,7 +26,7 @@ impl Context<'_> {
         if intrinsic.operation == Operation::Unsupported {
             return Err("selected LLVM intrinsic operation is not implemented");
         }
-        if intrinsic.operation == Operation::Avx2GatherI32x8 {
+        if matches!(intrinsic.operation, Operation::Avx2Gather(_)) {
             return Err("LLVM AVX2 gather requires its actual direct call");
         }
         if intrinsic.operation == Operation::Pause {
