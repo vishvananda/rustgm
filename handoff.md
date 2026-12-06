@@ -248,6 +248,8 @@ The development checkpoints are on `origin/pa42-target-closure`.
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,
   `update`, exclusive access, raw-pointer access and ownership extraction.
+  A second thread changes the value during `try_update` and the fixture
+  checks that the closure retries with the new value.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership
