@@ -211,7 +211,11 @@ impl Builder<'_> {
         };
         let result = self.ty(node)?;
         let callee = self.evaluate(node, constructor, Rvalue::Function(definition))?;
-        let arguments = self.block_capture_arguments(node, &checked.inputs)?;
+        let arguments = if let Some(environment) = checked.environment.as_deref() {
+            self.capture_arguments(node, &environment.field_types, Some(environment))?
+        } else {
+            self.block_capture_arguments(node, &checked.inputs)?
+        };
         self.evaluate(
             node,
             result,

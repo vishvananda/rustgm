@@ -22,6 +22,17 @@ pub(crate) struct AsyncBlock {
     pub owner: DefId,
     pub root: super::inline_constants::RootFacts,
     pub inputs: Box<[BlockInput]>,
+    pub environment: Option<Box<super::closures::Environment>>,
+}
+
+impl AsyncBlock {
+    pub(crate) fn capture_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.inputs.iter().map(|input| input.ty).chain(
+            self.environment
+                .iter()
+                .flat_map(|environment| environment.field_types.iter().copied()),
+        )
+    }
 }
 
 pub(crate) struct GeneratorBlock {

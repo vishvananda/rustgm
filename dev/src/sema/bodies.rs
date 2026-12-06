@@ -75,6 +75,7 @@ mod range_values;
 mod reborrow_coercions;
 mod references;
 use references::Expectation;
+mod resumable_captures;
 mod safety;
 mod selected_arguments;
 mod shared_value_regions;
@@ -350,7 +351,7 @@ enum Work {
     ForIterator(NodeId),
     ForPattern(NodeId, TermId),
     CollectClosure(Option<pointer_casts::QueuedCasts>),
-    CollectGeneratorCaptures,
+    CollectResumableCaptures,
     CollectInline,
     AssemblyLabel(NodeId),
     LeaveAssemblyLabel(safety::Context),
@@ -1049,7 +1050,7 @@ impl Checker<'_> {
                     }
                 }
                 Work::CollectClosure(casts) => self.collect_closure(casts)?,
-                Work::CollectGeneratorCaptures => self.collect_generator_captures()?,
+                Work::CollectResumableCaptures => self.collect_resumable_captures()?,
                 Work::CollectInline => self.collect_inline()?,
                 Work::AssemblyLabel(block) => self.enter_assembly_label(block)?,
                 Work::LeaveAssemblyLabel(context) => self.state.safety = context,

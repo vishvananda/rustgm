@@ -1,16 +1,16 @@
 //! A generator body checks its own completion and one common item type.
-mod captures;
 use super::{
     Checker, Domain, Error, NodeId, TermId, TypeId, Work,
-    closures::{universes::Interface, uses::Captures},
+    closures::universes::Interface,
     nested::{Entry, Payload},
+    resumable_captures::CaptureState,
 };
 use crate::{
     resolve::{bindings::FeatureName, model::DefId},
     sema::{
         compiler_items::{for_roles, resumable},
         header_attributes,
-        nested_outputs::{BlockInput, GeneratorBlock, GeneratorProtocol},
+        nested_outputs::{GeneratorBlock, GeneratorProtocol},
         opaque::GeneratedResult,
     },
     syntax::{
@@ -25,9 +25,7 @@ pub(super) struct Metadata {
     owner: DefId,
     yielded: Option<TermId>,
     item: Option<TypeId>,
-    captures: Box<[BlockInput]>,
-    pending_captures: Option<Box<Captures>>,
-    environment: Option<Box<crate::sema::closures::Environment>>,
+    pub(super) captures: CaptureState,
     coroutine: Option<Coroutine>,
 }
 
@@ -36,6 +34,14 @@ struct Coroutine {
     parameters: List,
     resume: TermId,
     types: Option<(TypeId, TypeId)>,
+}
+
+impl Metadata {
+    pub(super) fn capture_root(&self, node: NodeId) -> NodeId {
+        self.coroutine
+            .as_ref()
+            .map_or(node, |body| body.source_body)
+    }
 }
 
 impl Checker<'_> {
@@ -75,16 +81,14 @@ impl Checker<'_> {
                     lifetimes,
                     yielded: None,
                     item: None,
-                    captures,
-                    pending_captures: None,
-                    environment: None,
+                    captures: CaptureState::new(captures),
                     coroutine: None,
                 })),
             },
         )?;
         self.facts.body_regions.activate(source);
         if select_captures {
-            self.state.work.push(Work::CollectGeneratorCaptures);
+            self.state.work.push(Work::CollectResumableCaptures);
         }
         self.start_body(node)
     }
@@ -147,9 +151,7 @@ impl Checker<'_> {
                     lifetimes,
                     yielded: None,
                     item: None,
-                    captures,
-                    pending_captures: None,
-                    environment: None,
+                    captures: CaptureState::new(captures),
                     coroutine: Some(Coroutine {
                         source_body: body,
                         parameters,
@@ -162,7 +164,7 @@ impl Checker<'_> {
         self.facts.body_regions.activate(source);
         self.coroutine_parameters(node, parameters, resume, result)?;
         if select_captures {
-            self.state.work.push(Work::CollectGeneratorCaptures);
+            self.state.work.push(Work::CollectResumableCaptures);
         }
         self.start_body(body)
     }
@@ -347,12 +349,11 @@ impl Checker<'_> {
         {
             return Err(self.error(node, "generated body requires sized interface types"));
         }
-        let environment = self.seal_generator_captures(node, solved)?;
+        self.seal_resumable_captures(node, solved, false)?;
         let Some(metadata) = self.current_generator_mut() else {
             return Err(self.error(node, "generator block lost its item type owner"));
         };
         metadata.item = item;
-        metadata.environment = environment;
         if let Some(metadata) = metadata.coroutine.as_mut() {
             metadata.types = coroutine;
         }
@@ -455,12 +456,7 @@ impl Checker<'_> {
             )?;
             self.facts.types.arena_identity();
         }
-        let environment = metadata.environment.take();
-        let captures = if environment.is_some() {
-            Box::default()
-        } else {
-            std::mem::take(&mut metadata.captures)
-        };
+        let (captures, environment) = metadata.captures.finish();
         let mut inputs = environment.as_ref().map_or_else(
             || captures.iter().map(|input| input.ty).collect(),
             |environment| environment.field_types.clone(),
