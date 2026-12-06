@@ -11,6 +11,7 @@ use std::sync::Arc;
 pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
     async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
+    generators: Option<Box<HashMap<NodeKey, GeneratorBlock>>>,
     coroutine_closures: Option<Box<HashSet<NodeKey>>>,
     pub ports: usize,
     pub bridges: usize,
@@ -21,6 +22,14 @@ pub(crate) struct AsyncBlock {
     pub owner: DefId,
     pub root: super::inline_constants::RootFacts,
     pub inputs: Box<[AsyncBlockInput]>,
+}
+
+pub(crate) struct GeneratorBlock {
+    pub owner: DefId,
+    pub result: TypeId,
+    pub item: TypeId,
+    pub signature: TypeId,
+    pub root: super::inline_constants::RootFacts,
 }
 
 #[derive(Clone, Copy)]
@@ -46,6 +55,23 @@ impl super::model::Declarations {
             .get(&source)
     }
 
+    pub(crate) fn generator_block(&self, source: NodeKey) -> Option<&GeneratorBlock> {
+        self.nested_outputs
+            .as_deref()?
+            .generators
+            .as_deref()?
+            .get(&source)
+    }
+
+    pub(crate) fn generator_blocks(&self) -> impl Iterator<Item = (NodeKey, &GeneratorBlock)> {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.generators.as_deref())
+            .into_iter()
+            .flatten()
+            .map(|(&source, block)| (source, block))
+    }
+
     pub(in crate::sema) fn has_async_blocks(&self) -> bool {
         self.nested_outputs
             .as_deref()
@@ -54,6 +80,30 @@ impl super::model::Declarations {
 }
 
 impl Registry {
+    pub(in crate::sema) fn retain_generator_block(
+        &mut self,
+        source: NodeKey,
+        block: GeneratorBlock,
+    ) -> Result<(), &'static str> {
+        let (len, capacity) = self
+            .generators
+            .as_ref()
+            .map_or((0, 0), |blocks| (blocks.len(), blocks.capacity()));
+        if len >= 65_536
+            || self
+                .generators
+                .as_ref()
+                .is_some_and(|blocks| blocks.contains_key(&source))
+        {
+            return Err("generator body is duplicate or exceeds budget");
+        }
+        self.charge(Growth::map::<NodeKey, GeneratorBlock>(len, capacity, 1).bytes)?;
+        self.generators
+            .get_or_insert_with(Box::default)
+            .insert(source, block);
+        Ok(())
+    }
+
     pub(in crate::sema) fn retain_coroutine_marker(
         &mut self,
         source: NodeKey,

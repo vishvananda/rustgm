@@ -18,6 +18,10 @@ impl Builder<'_> {
                 .root
                 .as_deref(),
             Owner::AsyncBody { .. } => self.facts.async_block(self.source).map(|block| &block.root),
+            Owner::GeneratorBody { .. } => self
+                .facts
+                .generator_block(self.source)
+                .map(|block| &block.root),
             _ => None,
         }
     }

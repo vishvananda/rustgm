@@ -76,6 +76,62 @@ fn generator_blocks_keep_distinct_authored_owners() -> Result {
 }
 
 #[test]
+fn authored_generator_cfg_keeps_yields_separate_from_construction() -> Result {
+    use rustgm::body::ir::{Owner, Rvalue};
+
+    let foundation = source::fixture("pa31/tests/spec/source-iteration/native-protocol.rs")?;
+    let (headers, _) = foundation
+        .split_once("impl Clone for u8")
+        .ok_or("missing iteration source headers")?;
+    let iteration = source::fixture("pa31/tests/spec/source-iteration-transport/provider.rs")?;
+    let input = format!(
+        "#![feature(gen_blocks)]\n{headers}
+         #[lang=\"freeze\"] pub unsafe auto trait Freeze {{}}
+         {iteration}
+         #[lang=\"fused_iterator\"] pub trait FusedIterator: Iterator {{}}
+         fn checked() {{
+             let _generator = gen {{
+                 let mut item = 7u8;
+                 yield item;
+                 item = 11;
+                 yield item;
+             }};
+         }}"
+    );
+    let report = source::source_provider(&input, "generator_cfg")?;
+    let rustgm::pipeline::Analysis { facts, .. } = rustgm::pipeline::analyze_source(&report)?;
+    let program = rustgm::body::build(&report, &facts)?;
+    let generator = program
+        .bodies
+        .iter()
+        .find(|body| matches!(body.owner, Owner::GeneratorBody { .. }))
+        .ok_or("missing authored generator body")?;
+    assert_eq!(generator.result, TypeId::UNIT);
+    let mut yields = 0;
+    for instruction in &generator.values {
+        if let Rvalue::Yield { value } = instruction.kind {
+            assert_eq!(
+                generator.values[value.0 as usize].ty,
+                TypeId::primitive(types::Primitive::U8)
+            );
+            assert_eq!(instruction.ty, TypeId::UNIT);
+            yields += 1;
+        }
+    }
+    assert_eq!(yields, 2);
+    assert_eq!(
+        program
+            .bodies
+            .iter()
+            .flat_map(|body| &body.values)
+            .filter(|value| { matches!(value.kind, Rvalue::Generator { .. }) })
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
 fn ordinary_opaque_results_do_not_request_authored_future_preparation() -> Result {
     let mut report = source::resolve("fn value()->impl Copy{3u8}fn main(){let _=value();}", true)?;
     let mut facts = sema::bodies::analyze(&report, sema::declarations::analyze(&report)?)?;

@@ -263,6 +263,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             Rvalue::AssemblyOutput { effect: value, .. }
             | Rvalue::Reify(value)
             | Rvalue::Union { value, .. }
+            | Rvalue::Yield { value }
             | Rvalue::Constrain(value)
             | Rvalue::Unsize { value, .. }
             | Rvalue::Repeat { value, .. }
@@ -273,6 +274,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 self.use_value(right, live)?;
             }
             Rvalue::Unit
+            | Rvalue::Generator { .. }
             | Rvalue::Scalar(_)
             | Rvalue::Text(_)
             | Rvalue::Constant(_)

@@ -754,6 +754,9 @@ impl Lower<'_, '_, '_> {
             }
             Rvalue::Repeat { value: operand, .. } => return self.repeat(value.ty, operand),
             Rvalue::Await { .. } => return Err("await requires a generated suspension entry"),
+            Rvalue::Yield { .. } | Rvalue::Generator { .. } => {
+                return Err("generator execution requires its checked state machine");
+            }
             Rvalue::Function(definition) => {
                 if !matches!(self.context.types.kind(value.ty), Some(Kind::FunctionItem { item, .. }) if item.0 == definition.0)
                 {

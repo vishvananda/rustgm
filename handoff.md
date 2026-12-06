@@ -370,9 +370,12 @@ exceptions during conversion and after resumption. Borrowed captures and
 general owned capture types, generated coroutines, executable future artifact
 transport and the `source-runtime` prerequisite remain open. The syntax cases
 retain `yield`, static coroutine closures, and both `gen` block forms.
-Pinned Rust observes the corresponding resume values and fused iterator
-exhaustion. PA44 owns
-pinning, cancellation with live destructors and `AsyncDrop`.
+Capture-free `gen` blocks have a distinct authored CFG with typed yields and
+unit resume values. Construction remains in the enclosing CFG. The type
+checker binds the original `Iterator::Item` and `FusedIterator` contracts.
+Pinned Rust observes the resume values and fused exhaustion in the native
+cases under development. PA44 owns pinning, cancellation with live destructors and
+`AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

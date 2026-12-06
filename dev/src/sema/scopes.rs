@@ -218,6 +218,21 @@ pub(crate) fn closure_with_scratch(
         scratch,
     )
 }
+
+pub(crate) fn generator_with_scratch(
+    report: &Report,
+    facts: &Declarations,
+    source: NodeKey,
+    scratch: Scratch,
+) -> Result<Facts, Error> {
+    analyze(
+        report,
+        facts,
+        source,
+        Some(List { start: 0, end: 0 }),
+        scratch,
+    )
+}
 /// Compute a const/static initializer's endpoints, including static extension.
 ///
 /// # Errors

@@ -19,6 +19,7 @@ mod destructuring;
 mod drops;
 mod environments;
 mod for_loops;
+mod generators;
 mod guards;
 mod initializers;
 mod inline_roots;
@@ -167,6 +168,13 @@ pub(crate) fn concrete_selected(
         &mut scratch,
         &mut program,
         &mut prepared,
+        drop_query.as_mut(),
+    )?;
+    generators::concrete(
+        report,
+        facts,
+        &mut scratch,
+        &mut program,
         drop_query.as_mut(),
     )?;
     closures::concrete(
@@ -1501,12 +1509,18 @@ impl<'a> Builder<'a> {
                 self.save(node, value)?;
             }
             Kind::Block {
+                flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
+                ..
+            } if node != self.source.node => self.construct_generator(node)?,
+            Kind::Block {
                 flavor:
                     BlockFlavor::Plain
                     | BlockFlavor::Unsafe
                     | BlockFlavor::Const
                     | BlockFlavor::Async
-                    | BlockFlavor::AsyncMove,
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
                 statements,
                 tail,
             }
@@ -1613,7 +1627,10 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(Work::DiscardPlace(value));
                         self.scratch.work.push(Work::Place(value));
                     }
-                    Kind::Let { value, .. } | Kind::Return(value) | Kind::Break { value, .. } => {
+                    Kind::Let { value, .. }
+                    | Kind::Return(value)
+                    | Kind::Yield(value)
+                    | Kind::Break { value, .. } => {
                         if let Some(value) = value {
                             self.scratch.work.push(Work::Enter(value));
                         }
@@ -2023,6 +2040,7 @@ impl<'a> Builder<'a> {
                 self.return_value(node, value, self.node_scope(node)?)?;
                 return Ok(());
             }
+            Kind::Yield(value) => self.yield_item(node, value)?,
             Kind::Break { value, .. } => {
                 self.transfer(node, value)?;
                 return Ok(());

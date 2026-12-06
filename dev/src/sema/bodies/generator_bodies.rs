@@ -7,10 +7,11 @@ use super::{
 use crate::{
     resolve::{bindings::FeatureName, model::DefId},
     sema::{
-        compiler_items::for_roles, header_attributes, model::Declarations, opaque::GeneratedResult,
+        compiler_items::for_roles, header_attributes, model::Declarations,
+        nested_outputs::GeneratorBlock, opaque::GeneratedResult,
     },
     syntax::token_tree::Span,
-    types::{GenericArgs, infer::Solved},
+    types::{GenericArgs, Kind, callable::Convention, infer::Solved},
 };
 
 pub(super) struct Metadata {
@@ -204,7 +205,7 @@ impl Checker<'_> {
         })?;
         let key = self.key(source);
         let protocol = for_roles::generator_output(self.report, self.facts, key)?;
-        self.facts.bind_generated_result(
+        let result = self.facts.bind_generated_result(
             self.report,
             key,
             metadata.owner,
@@ -215,6 +216,38 @@ impl Checker<'_> {
                 output,
                 marker: Some(protocol.fused),
             },
-        )
+        )?;
+        let root = self.resumable_root(key)?;
+        let parameters = self
+            .facts
+            .types
+            .intern_list(&[])
+            .map_err(|e| self.error(source, e))?;
+        let signature = self
+            .facts
+            .types
+            .intern(Kind::Function {
+                parameters,
+                result: TypeId::UNIT,
+                bound_regions: 0,
+                unsafe_: false,
+                convention: Convention::RUST,
+            })
+            .map_err(|e| self.error(source, e))?;
+        self.facts
+            .nested_outputs
+            .get_or_insert_with(Box::default)
+            .retain_generator_block(
+                key,
+                GeneratorBlock {
+                    owner: metadata.owner,
+                    result,
+                    item: output,
+                    signature,
+                    root,
+                },
+            )
+            .map_err(|e| self.error(source, e))?;
+        Ok(result)
     }
 }

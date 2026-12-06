@@ -287,6 +287,14 @@ pub enum Rvalue {
         signature: TypeId,
         plan: crate::sema::bodies::ProtocolPlanId,
     },
+    /// Evaluate an owned item and produce the checked resume value on continuation.
+    Yield {
+        value: ValueId,
+    },
+    /// Construct the dormant instance of this checked, capture-free generator.
+    Generator {
+        source: NodeKey,
+    },
     /// A canonical language operation, with independent unsafe and const permissions.
     Intrinsic {
         intrinsic: crate::support::intrinsics::Intrinsic,
@@ -427,6 +435,11 @@ pub enum Owner {
         future: TypeId,
         signature: TypeId,
     },
+    GeneratorBody {
+        definition: DefId,
+        generator: TypeId,
+        signature: TypeId,
+    },
     FutureEntry {
         key: crate::types::future::EntryKey,
         /// Actual required entry signature; not the deferred body's Output signature.
@@ -490,6 +503,7 @@ impl Owner {
             } => Some((signature, execution)),
             Self::ClosureAdapter { signature, .. }
             | Self::AsyncBody { signature, .. }
+            | Self::GeneratorBody { signature, .. }
             | Self::AsyncApplication { signature, .. } => Some((signature, signature)),
             _ => None,
         }
@@ -498,6 +512,7 @@ impl Owner {
         match self {
             Self::AsyncBody { identity, .. } => BodyKey::AsyncBody(identity),
             Self::AsyncApplication { future, .. } => BodyKey::AsyncApplication(future),
+            Self::GeneratorBody { definition, .. } => BodyKey::GeneratorBody(definition),
             Self::FutureEntry { key, .. } => BodyKey::FutureEntry(key),
             Self::ClosureAdapter { adapter, .. } => BodyKey::ClosureAdapter(adapter),
             Self::Function { definition, .. } | Self::Initializer { definition, .. } => {
@@ -518,6 +533,7 @@ impl Owner {
 pub enum BodyKey {
     AsyncBody(crate::types::opaque::OpaqueId),
     AsyncApplication(TypeId),
+    GeneratorBody(DefId),
     FutureEntry(crate::types::future::EntryKey),
     ClosureAdapter(crate::types::closure::Adapter),
     Declaration(DefId),

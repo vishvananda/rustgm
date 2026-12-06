@@ -329,15 +329,7 @@ impl Checker<'_> {
             return Ok(());
         }
         let source = self.state.body;
-        let root = crate::sema::inline_constants::RootFacts {
-            node: *self
-                .facts
-                .node(source)
-                .ok_or_else(|| self.error(source.node, "missing solved async block root"))?,
-            reference: self.facts.reference_adjustments.get(&source).copied(),
-            pointer: self.facts.pointer_adjustments.get(&source).copied(),
-            unsizing: self.facts.unsizing_adjustments.get(&source).copied(),
-        };
+        let root = self.resumable_root(source)?;
         let (owner, inputs) = self
             .state
             .closures
@@ -364,6 +356,23 @@ impl Checker<'_> {
                 },
             )
             .map_err(|e| self.error(source.node, e))
+    }
+
+    pub(super) fn resumable_root(
+        &self,
+        source: crate::resolve::unit::NodeKey,
+    ) -> Result<crate::sema::inline_constants::RootFacts, Error> {
+        let node = self
+            .facts
+            .node(source)
+            .copied()
+            .ok_or_else(|| self.error(source.node, "missing solved resumable body root"))?;
+        Ok(crate::sema::inline_constants::RootFacts {
+            node,
+            reference: self.facts.reference_adjustments.get(&source).copied(),
+            pointer: self.facts.pointer_adjustments.get(&source).copied(),
+            unsizing: self.facts.unsizing_adjustments.get(&source).copied(),
+        })
     }
 
     fn async_block_error(

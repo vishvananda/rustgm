@@ -391,6 +391,7 @@ impl Checked<'_> {
                 self.state.anonymous.get(&key)
             }
             BodyKey::AsyncApplication(_)
+            | BodyKey::GeneratorBody(_)
             | BodyKey::FutureEntry(_)
             | BodyKey::InitializerInstance(_)
             | BodyKey::AnonymousInstance(_)

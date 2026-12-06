@@ -62,6 +62,9 @@ impl AwaitPoint {
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.
 pub(crate) fn require_ordinary_body(body: &Body) -> Result<(), &'static str> {
+    if matches!(body.owner, Owner::GeneratorBody { .. }) {
+        return Err("authored generator body requires its checked state machine");
+    }
     if matches!(body.owner, Owner::FutureEntry { .. }) {
         return Err("future entry requires its actual checked generated factory proof");
     }
