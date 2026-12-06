@@ -48,7 +48,9 @@ impl Stage {
                 Some(crate::types::Kind::Function { convention, .. })
                     if matches!(
                         convention.abi,
-                        crate::types::callable::Abi::C | crate::types::callable::Abi::Unadjusted
+                        crate::types::callable::Abi::C
+                            | crate::types::callable::Abi::CUnwind
+                            | crate::types::callable::Abi::Unadjusted
                     ) && !convention.variadic
             );
         let body = match record.linkage {

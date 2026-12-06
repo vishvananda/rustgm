@@ -1,6 +1,7 @@
 #include <cstdio>
 
 extern "C" void observe_assembly(int, int *, int *);
+extern "C" int observe_pointer(int);
 extern "C" int assembly_thrower(int which) {
     if (which)
         throw 42;
@@ -18,5 +19,12 @@ int main() {
         return 1;
     } catch (int payload) {
         std::printf("%d %d %d\n", output, effect, payload);
+    }
+    std::printf("%d\n", observe_pointer(0));
+    try {
+        observe_pointer(1);
+        return 1;
+    } catch (int payload) {
+        std::printf("%d\n", payload);
     }
 }

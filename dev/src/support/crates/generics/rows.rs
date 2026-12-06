@@ -61,6 +61,7 @@ pub enum Convention {
     RustCall,
     C,
     Unadjusted,
+    CUnwind,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Signature {

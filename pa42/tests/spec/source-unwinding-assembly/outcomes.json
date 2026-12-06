@@ -2,9 +2,14 @@
   "foundation": "pa42/tests/spec/asm-native/native.rs",
   "prefix_marker": "#[repr(simd)]",
   "features": ["auto_traits", "asm_unwind"],
-  "inputs": ["provider.rs", "client.rs", "observe.cc"],
+  "inputs": ["provider.rs", "client.rs", "observe.cc", "mismatched-abi.rs"],
   "observer": "observe.cc",
   "panic": "unwind",
-  "stdout": "91 77\n-1 77 42\n",
-  "required_lowir": ["eh_cleanup ^", "asm @asm0(@assembly_thrower,", "call void @_Unwind_Resume("]
+  "stdout": "91 77\n-1 77 42\n91\n42\n",
+  "required_lowir": ["eh_cleanup ^", "asm @asm0(@assembly_thrower,", "call void @_Unwind_Resume("],
+  "restricted_client": {
+    "path": "mismatched-abi.rs",
+    "rustc": "mismatched types",
+    "rustgm": "incompatible callable convention or safety"
+  }
 }

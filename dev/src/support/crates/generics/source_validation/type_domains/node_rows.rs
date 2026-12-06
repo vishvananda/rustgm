@@ -669,6 +669,9 @@ impl Builder<'_, '_> {
         Ok(summary)
     }
     fn signature(&self, signature: g::Signature, work: &mut Work) -> Result<Summary, &'static str> {
+        if signature.convention == g::Convention::CUnwind && !self.profile.declaration_policies() {
+            return Err("source C-unwind function types require version fourteen");
+        }
         let rows = self.headers.rows();
         work.charge(1)?;
         let frame = rows

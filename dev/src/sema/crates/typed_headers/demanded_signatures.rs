@@ -124,7 +124,10 @@ fn admitted(rows: s::ValidatedView<'_>, raw: g::Signature, declared: bool) -> bo
             || (raw.convention == g::Convention::C && profile.definitions())
             || (raw.convention == g::Convention::RustCall
                 && ((declared && profile.body_nodes()) || profile.declaration_policies()))
-            || (raw.convention == g::Convention::Unadjusted && profile.declaration_policies()))
+            || (matches!(
+                raw.convention,
+                g::Convention::Unadjusted | g::Convention::CUnwind
+            ) && profile.declaration_policies()))
 }
 /// Shape conversion only. Callers authenticate profile/owner before interning.
 pub(super) fn convention(raw: g::Signature) -> Result<Convention, &'static str> {
@@ -134,6 +137,10 @@ pub(super) fn convention(raw: g::Signature) -> Result<Convention, &'static str> 
     match raw.convention {
         g::Convention::Rust => Ok(Convention::RUST),
         g::Convention::C => Ok(Convention::C),
+        g::Convention::CUnwind => Ok(Convention {
+            abi: crate::types::callable::Abi::CUnwind,
+            variadic: false,
+        }),
         g::Convention::RustCall => Ok(Convention::RUST_CALL),
         g::Convention::Unadjusted => Ok(Convention::UNADJUSTED),
     }
