@@ -127,26 +127,19 @@ pub(crate) fn profile(
         return Err("source const-call target is not a function item");
     };
     let definition = DefId(item.0);
-    // Intrinsic results retain their separate fresh-use witness and kernel.
-    // A paid ordinary-function call must never execute a source placeholder.
-    if facts
+    let catalog = facts
         .source_bindings
         .as_deref()
-        .ok_or("source const-call catalog is absent")?
-        .intrinsic_kind(definition)?
-        .is_some()
+        .ok_or("source const-call catalog is absent")?;
+    // Ordinary payment is available only for a validated, executable source fallback.
+    if let Some(kind) = catalog.intrinsic_kind(definition)?
+        && !catalog.uses_const_source_fallback(definition, kind)
     {
         return Err(
             "source conditional const-call payment for intrinsic targets is not implemented",
         );
     }
-    if !facts
-        .source_bindings
-        .as_deref()
-        .ok_or("source const-call catalog is absent")?
-        .requires_const_payment(definition)?
-        || !facts.is_const_function(definition)
-    {
+    if !catalog.requires_const_payment(definition)? || !facts.is_const_function(definition) {
         return Err("source const payment requires an actual conditional const declaration");
     }
     let Some(Kind::Function {
@@ -193,6 +186,7 @@ pub(crate) fn profile(
     }
     Ok((definition, signature, arguments, result))
 }
+
 pub(crate) fn prepare(
     facts: &mut Declarations,
     instance: Instance,

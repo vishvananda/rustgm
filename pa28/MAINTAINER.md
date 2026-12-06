@@ -207,8 +207,11 @@ and reified operations, both fields of a packed aggregate, and the data and
 length of a slice reference. The [hosted atomic fixture](tests/hosted-atomics.json)
 compiles original std. It checks wraparound, signed and unsigned extrema,
 exchange, compare-exchange, Boolean NAND, pointer updates, and both fences.
-Other accessors, update/control APIs, numeric intrinsics and concurrent
-execution remain open.
+The [hosted wide integer fixture](tests/hosted-wide-integers.json) uses original
+`carrying_mul_add` for unsigned and signed 128-bit values in constant evaluation
+and at runtime. It also checks a 64-bit runtime case. Constant calls execute the
+declared source fallback after the selected const implementation is proved.
+Other accessors, update APIs, and numeric intrinsics remain open.
 
 A separate constructor/storage slice introduces the exact canonical
 `core::sync::atomic::AtomicU32` and `std::sync::atomic::AtomicU32` identity and

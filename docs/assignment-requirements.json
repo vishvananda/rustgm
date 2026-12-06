@@ -754,17 +754,19 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner. A second thread forces try_update to retry with the observed replacement value",
-      "remaining": "Remaining accessor and update variants, numeric/bit/u128 intrinsic surface and additional concurrent update variants",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner. A second thread forces try_update to retry with the observed replacement value. The original carrying_mul_add fallback executes for signed and unsigned 128-bit operands in CTFE and at runtime",
+      "remaining": "Remaining accessor and update variants, other numeric and bit intrinsics, and additional concurrent update variants",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
-        "dev/src/lower/intrinsics/volatile.rs"
+        "dev/src/lower/intrinsics/volatile.rs",
+        "dev/src/sema/compiler_items/const_payments.rs"
       ],
       "tests": [
         "pa28/tests/backend/atomics/README.md",
         "pa28/tests/units/intrinsic-closure.json",
-        "pa28/tests/hosted-atomics.json"
+        "pa28/tests/hosted-atomics.json",
+        "pa28/tests/hosted-wide-integers.json"
       ],
       "evidence": [
         "docs/pa27-pa28-remaining.md"

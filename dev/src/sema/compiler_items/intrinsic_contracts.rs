@@ -489,6 +489,15 @@ impl Catalog {
                 .is_some_and(|entry| entry.source_fallback)
     }
 
+    pub(crate) fn uses_const_source_fallback(
+        &self,
+        definition: DefId,
+        kind: SourceIntrinsic,
+    ) -> bool {
+        matches!(kind, SourceIntrinsic::Declaration(identity) if identity.name() == "carrying_mul_add")
+            && self.uses_source_fallback(definition)
+    }
+
     pub(crate) fn intrinsic(&self, definition: DefId) -> Result<bool, &'static str> {
         Ok(self.intrinsic_kind(definition)?.is_some())
     }
