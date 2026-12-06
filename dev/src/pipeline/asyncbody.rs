@@ -39,7 +39,7 @@ pub(crate) fn checked_future_storage(
             let awaits = checked
                 .await_points(identity)
                 .ok_or("future frame lost its checked await points")?;
-            suspension_layout::seal(facts, template, identity, future, arena, awaits)?;
+            suspension_layout::seal(facts, template, identity, future, arena, regions, awaits)?;
         }
         facts.infer_checked_async_future(owner, arena)?;
         facts.close_opaque_results(report, owner, &regions.hidden_regions)?;

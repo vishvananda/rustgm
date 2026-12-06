@@ -260,6 +260,8 @@ no-await futures preserve their distinct captured values and const arguments
 through construction, polling and cleanup. Two const specializations of a
 suspending body share a parameter-free physical frame and return distinct
 values after their child becomes ready.
+Two type specializations preserve different-width Copy captures across
+suspension. The frame layout uses each specialization's actual field types.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

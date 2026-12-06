@@ -22,7 +22,7 @@ pub struct EntryKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Application {
     pub captures: ListId,
-    capture_storage: ListId,
+    storage: ListId,
     pub output: TypeId,
 }
 #[derive(Clone, Copy)]
@@ -68,6 +68,7 @@ enum Frame {
     Pending,
     Captures,
     Suspension(ListId),
+    GenericSuspension(ListId),
 }
 impl Store {
     pub(crate) fn authored_future_template(
@@ -287,7 +288,7 @@ impl Store {
             .as_ref()
             .and_then(|rows| rows.get(identity.0 as usize))
             .and_then(|entry| entry.future.as_deref())
-            .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_))))
+            .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_) | Frame::GenericSuspension(_))))
     }
 
     pub(crate) fn future_storage(
@@ -303,9 +304,9 @@ impl Store {
             .ok_or("future storage requires its genuine authored shape")?;
         match shape.frame {
             Frame::Pending => Err(PENDING_FRAME),
-            Frame::Captures => Ok(self
-                .future_application(identity, arguments)?
-                .capture_storage),
+            Frame::Captures | Frame::GenericSuspension(_) => {
+                Ok(self.future_application(identity, arguments)?.storage)
+            }
             Frame::Suspension(fields) => match shape.applications.get(&arguments) {
                 Some(Cached::Ready(_)) => Ok(fields),
                 _ => Err("sealed suspension frame requires a prepared future application"),
@@ -334,9 +335,7 @@ impl Store {
         else {
             return Err("suspension frame requires its authored future application");
         };
-        let captures = self
-            .future_application(identity, arguments)?
-            .capture_storage;
+        let capture_storage = self.future_application(identity, arguments)?.storage;
         let shape = self
             .opaques
             .as_ref()
@@ -348,15 +347,24 @@ impl Store {
         }
         let budget = Rc::clone(&shape.budget);
         let captures = self
-            .list(captures)
+            .list(capture_storage)
             .ok_or("suspension frame lost its capture storage")?;
-        // A single sealed frame can serve every application only if none of
-        // its coordinates can change when the declared arguments are mapped.
-        if captures.iter().chain(suspension).any(|&ty| {
-            self.contains_parameters(ty) != Some(false)
-                || self.contains_projections(ty) != Some(false)
-        }) {
-            return Err("suspension frame requires parameter-free physical fields");
+        if captures
+            .iter()
+            .chain(suspension)
+            .any(|&ty| self.contains_projections(ty) != Some(false))
+        {
+            return Err("suspension frame requires normalized physical fields");
+        }
+        if captures
+            .iter()
+            .chain(suspension)
+            .any(|&ty| self.contains_parameters(ty) != Some(false))
+        {
+            let spills = self.intern_list_observed::<true>(suspension, &|steps, bytes| {
+                budget.charge(steps, bytes)
+            })?;
+            return self.seal_generic_suspension(identity, arena, arguments, spills, &budget);
         }
         let count = captures.len().saturating_add(suspension.len());
         budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
@@ -366,6 +374,69 @@ impl Store {
         let fields = self
             .intern_list_observed::<true>(&fields, &|steps, bytes| budget.charge(steps, bytes))?;
         self.seal_frame(identity, arena, Frame::Suspension(fields))
+    }
+
+    fn seal_generic_suspension(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        formal: GenericArgs,
+        spills: ListId,
+        budget: &Budget,
+    ) -> Result<(), &'static str> {
+        let cache = self.future_cache(identity)?;
+        let count = cache.len();
+        let charge = |steps, bytes| budget.charge(steps, bytes);
+        charge(
+            count,
+            count.saturating_mul(size_of::<(GenericArgs, Application)>()),
+        )?;
+        let mut storage: Vec<_> = cache
+            .iter()
+            .filter_map(|(&arguments, cached)| match cached {
+                Cached::Ready(value) => Some((arguments, *value)),
+                _ => None,
+            })
+            .collect();
+        // Build every already interned application before making the shape visible.
+        for (arguments, application) in &mut storage {
+            application.storage =
+                self.map_suspension(formal, *arguments, application.storage, spills, &charge)?;
+        }
+        self.seal_frame(identity, arena, Frame::GenericSuspension(spills))?;
+        let cache = self.future_cache(identity)?;
+        for (arguments, application) in storage {
+            cache.insert(arguments, Cached::Ready(application));
+        }
+        Ok(())
+    }
+
+    fn map_suspension(
+        &mut self,
+        formal: GenericArgs,
+        arguments: GenericArgs,
+        captures: ListId,
+        spills: ListId,
+        charge: &impl Fn(usize, usize) -> Result<(), &'static str>,
+    ) -> Result<ListId, &'static str> {
+        let captures = self
+            .list(captures)
+            .ok_or("future lost its capture storage")?;
+        let spills = self
+            .list(spills)
+            .ok_or("future lost its symbolic suspension storage")?;
+        let count = captures.len().saturating_add(spills.len());
+        charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+        let mut fields = Vec::with_capacity(count);
+        fields.extend_from_slice(captures);
+        fields.extend_from_slice(spills);
+        let first_spill = captures.len();
+        let mut fold =
+            super::substitute::Bound::captured_arguments_charged(self, formal, arguments, charge)?;
+        for field in &mut fields[first_spill..] {
+            *field = fold.apply_inside_observed::<true>(self, *field, 0, charge)?;
+        }
+        self.intern_list_observed::<true>(&fields, charge)
     }
 
     fn seal_frame(
@@ -408,7 +479,7 @@ impl Store {
         if shape.applications.len() >= 100_000 {
             return Err("future application count exceeds100000");
         }
-        let (output, budget) = (shape.output, Rc::clone(&shape.budget));
+        let (output, frame, budget) = (shape.output, shape.frame, Rc::clone(&shape.budget));
         let charge = |steps, bytes| {
             budget.charge(steps, bytes)?;
             if CHARGED {
@@ -424,7 +495,20 @@ impl Store {
         charge(growth.work, growth.bytes)?;
         self.future_cache(identity)?
             .insert(arguments, Cached::Active);
-        let result = self.map_future(formal, arguments, parameters, output, &charge);
+        let result = self
+            .map_future(formal, arguments, parameters, output, &charge)
+            .and_then(|mut application| {
+                if let Frame::GenericSuspension(spills) = frame {
+                    application.storage = self.map_suspension(
+                        formal,
+                        arguments,
+                        application.storage,
+                        spills,
+                        &charge,
+                    )?;
+                }
+                Ok(application)
+            });
         self.future_cache(identity)?.insert(
             arguments,
             match result {
@@ -483,7 +567,7 @@ impl Store {
         let storage = self.intern_list_observed::<true>(&storage, charge)?;
         Ok(Application {
             captures,
-            capture_storage: storage,
+            storage,
             output,
         })
     }

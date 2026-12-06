@@ -751,6 +751,39 @@ pub extern "C" fn rg_poll_repeated_site(value: u8, first: u8, last: u8) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 104);
 }
 
+async fn generic_suspending<T: Copy>(capture: T, result: u8) -> (T, u8) {
+    let ready = StartPoll(result).await;
+    (capture, ready)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_generic_suspending(small: u8, wide: u32) {
+    let mut narrow = generic_suspending(small, 47);
+    let mut wide = generic_suspending(wide, 83);
+    let mut cx = context();
+    match (
+        Future::poll(unsafe { Pin::new_unchecked(&mut narrow) }, &mut cx),
+        Future::poll(unsafe { Pin::new_unchecked(&mut wide) }, &mut cx),
+    ) {
+        (Poll::Pending, Poll::Pending) => rg_record_suspend_event(110),
+        _ => rg_record_suspend_event(250),
+    }
+    match (
+        Future::poll(unsafe { Pin::new_unchecked(&mut narrow) }, &mut cx),
+        Future::poll(unsafe { Pin::new_unchecked(&mut wide) }, &mut cx),
+    ) {
+        (Poll::Pending, Poll::Pending) => rg_record_suspend_event(111),
+        _ => rg_record_suspend_event(250),
+    }
+    match (
+        Future::poll(unsafe { Pin::new_unchecked(&mut narrow) }, &mut cx),
+        Future::poll(unsafe { Pin::new_unchecked(&mut wide) }, &mut cx),
+    ) {
+        (Poll::Ready((a, b)), Poll::Ready((c, d))) => rg_report_generic_ready(a, b, c, d),
+        _ => rg_record_suspend_event(250),
+    }
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

@@ -15,6 +15,11 @@ pub(super) fn sites(
     points: &[AwaitPoint],
     captures: u32,
 ) -> Result<Vec<Suspension>, &'static str> {
+    // Only the materialized application must have empty owned storage.
+    // The original graph may retain conservative destructor candidates.
+    if body.owned.is_some() {
+        return Err("suspending poll requires cleanup-free local storage");
+    }
     let mut inventory = Inventory::new(body)?;
     if inventory.captures != captures {
         return Err("generated poll lost its actual capture inventory");
@@ -188,7 +193,6 @@ fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
     if !static_selections(body)
         || !body.temporaries.is_empty()
-        || body.owned.is_some()
         || !body.guards.is_empty()
         || !body.guard_places.is_empty()
         || body.assembly.is_some()
