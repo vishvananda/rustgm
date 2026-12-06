@@ -7,6 +7,7 @@ mod immediate_comparisons;
 mod mxcsr_scalar;
 mod packed_conversions;
 mod packed_integers;
+mod pcmpstr;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -79,6 +80,9 @@ impl Lower<'_, '_, '_> {
                 self.unaligned_integer_load(wide, parameters, inputs, result)
             }
             Operation::Crc32(width) => self.crc32(width, parameters, inputs, result),
+            Operation::StringCompare(compare) => {
+                self.packed_strings(compare, parameters, inputs, result)
+            }
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
@@ -152,6 +156,7 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(_)
                 | Operation::UnalignedIntegerLoad { .. }
                 | Operation::Crc32(_)
+                | Operation::StringCompare(_)
                 | Operation::Sse2MaskedStore
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)

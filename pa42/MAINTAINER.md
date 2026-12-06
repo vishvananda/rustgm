@@ -96,6 +96,11 @@ checks a 16-byte `lddqu` spanning a cache line and all four SSE4.2 CRC32C
 input widths. The 64-bit form ignores the high half of the initial
 remainder and zero-extends the result.
 
+The [hosted packed string fixture](tests/hosted-packed-strings.json) checks
+all 14 SSE4.2 declarations with implicit or explicit lengths. It observes
+all five selected flags, both index directions, byte and word masks,
+and the handling of negative and saturating explicit lengths.
+
 The [hosted packed conversions](tests/hosted-packed-conversions.json) exercise
 all eight direct SSE2 and AVX conversions from packed floating-point values
 to signed doublewords. They cover rounding, truncation, invalid values, the
