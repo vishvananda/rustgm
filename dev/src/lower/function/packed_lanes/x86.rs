@@ -2,6 +2,7 @@
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
+mod packed_conversions;
 mod packed_integers;
 mod shifts;
 mod shuffles;
@@ -62,6 +63,7 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(_)
                 | Operation::AvxUnalignedLoad
                 | Operation::FloatingCompare(_)
+                | Operation::PackedFloatToInteger { .. }
                 | Operation::FloatingApproximation { .. }
                 | Operation::FloatingExtremum { .. }
                 | Operation::FloatingImmediate { .. }
@@ -95,6 +97,9 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::FloatingCompare(compare) => self
                 .floating_compare_call(compare, parameters, inputs, result)
+                .map(Some),
+            Operation::PackedFloatToInteger { lanes, truncate } => self
+                .packed_float_to_integer(lanes, truncate, parameters, inputs, result)
                 .map(Some),
             Operation::FloatingApproximation { lanes, square_root } => self
                 .floating_approximation_call(lanes, square_root, parameters, inputs, result)
