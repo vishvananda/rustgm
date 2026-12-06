@@ -15,6 +15,9 @@ use crate::{
 };
 use std::sync::Arc;
 
+const GENERATED_ENVIRONMENT: &str =
+    "generated async bodies require their deferred original environment";
+
 /// A positive zero-content Contract instruction, bound to its actual raw body.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::sema::crates::typed_headers) struct EmptyContract {
@@ -253,11 +256,7 @@ pub(super) fn complete(
         };
         let (reference, original) = match rows.functions[index as usize].body {
             s::FunctionBody::Original(reference) => (reference, true),
-            s::FunctionBody::GeneratedAsync(_) => {
-                return Err(error(
-                    "generated async bodies require their deferred original environment",
-                ));
-            }
+            s::FunctionBody::GeneratedAsync(_) => return Err(error(GENERATED_ENVIRONMENT)),
             s::FunctionBody::CompilerOperation(reference) => {
                 let operation = rows
                     .compiler_operations
