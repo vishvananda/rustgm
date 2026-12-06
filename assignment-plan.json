@@ -832,7 +832,8 @@
       "requirements": [],
       "manifest": "pa43/tests/units/async.json",
       "implementation_evidence": [
-        "pa43/tests/hosted-async.json"
+        "pa43/tests/hosted-async.json",
+        "pa43/tests/hosted-async-arguments.json"
       ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
