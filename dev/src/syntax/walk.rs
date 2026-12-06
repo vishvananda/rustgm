@@ -139,6 +139,7 @@ impl<L> Syntax<L> {
             }
             Kind::LibraryValue { value, .. }
             | Kind::Return(value)
+            | Kind::Yield(value)
             | Kind::Break { value, .. }
             | Kind::Binding {
                 subpattern: value, ..

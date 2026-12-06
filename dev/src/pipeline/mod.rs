@@ -7,6 +7,8 @@ pub use asyncbody::future_application;
 pub(crate) use asyncbody::future_constructor;
 pub(crate) use asyncbody::future_drop;
 pub(crate) use asyncbody::future_poll;
+mod generator_layout;
+pub(crate) use generator_layout::prepare as checked_generator_storage;
 mod marked_definitions;
 mod original_contexts;
 mod ownership_errors;

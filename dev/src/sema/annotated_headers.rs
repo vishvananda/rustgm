@@ -266,7 +266,7 @@ pub(super) fn local_crate_owner(report: &Report, definition: DefId) -> Result<bo
         || !lexical.label_barrier
         || lexical.associated
         || lexical.trait_access.is_some()
-        || lexical.nominal_self.is_some()
+        || lexical.declaration != crate::resolve::model::ScopeDeclaration::None
         || module.parent.is_some()
         || module.declaration.is_some()
         || module.file != FileId(0)

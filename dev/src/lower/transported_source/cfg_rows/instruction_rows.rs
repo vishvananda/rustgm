@@ -6,10 +6,7 @@ use crate::{
     body::assembly::{self, OperandClass},
     sema::bodies::assembly_values::compatible_tied_types,
     support::initial_assembly::{GENERAL, OUTPUT, XMM},
-    syntax::{
-        assembly::{ClobberBank, Register},
-        ast::List,
-    },
+    syntax::{assembly::Register, ast::List},
     types::{Kind, Primitive, TypeId},
 };
 
@@ -82,14 +79,7 @@ fn transport_operand(
     }
     if operand.discarded_output && operand.input.is_none() && operand.ty.is_none() {
         return match operand.register()? {
-            Register::General
-            | Register::Byte
-            | Register::Abcd
-            | Register::Kreg
-            | Register::Clobber(
-                ClobberBank::X87 | ClobberBank::Mmx | ClobberBank::Tile,
-                Some(0..=7),
-            ) => Ok(()),
+            Register::General | Register::Byte | Register::Abcd | Register::Kreg => Ok(()),
             Register::Explicit { base, bytes, xmm } => {
                 crate::support::initial_assembly::fixed_register(base, bytes, xmm)
             }
@@ -340,10 +330,9 @@ fn operand_row(
                 s::AssemblyClass::Explicit { base, bytes, xmm }
             }
             Register::ExplicitMask(number) => s::AssemblyClass::ExplicitMask(number),
-            Register::Clobber(ClobberBank::X87, Some(number)) => s::AssemblyClass::X87(number),
-            Register::Clobber(ClobberBank::Mmx, Some(number)) => s::AssemblyClass::Mmx(number),
-            Register::Clobber(ClobberBank::Tile, Some(number)) => s::AssemblyClass::Tile(number),
-            Register::Clobber(..) => return Err(crate::support::initial_assembly::EXPLICIT),
+            Register::Clobber(..) => {
+                return Err(crate::support::initial_assembly::EXPLICIT);
+            }
             Register::Abcd => s::AssemblyClass::Abcd,
         },
     };

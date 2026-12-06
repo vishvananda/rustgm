@@ -266,9 +266,6 @@ fn templates(program: &Program, out: &mut impl Write) -> io::Result<()> {
             }
             writeln!(out, "  }}")?;
         }
-        for register in template.clobbers() {
-            writeln!(out, "  clobber {register}")?;
-        }
         for piece in assemblies.pieces(template).map_err(io::Error::other)? {
             match *piece {
                 Piece::Text(range) => {

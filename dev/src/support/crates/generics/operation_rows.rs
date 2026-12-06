@@ -638,7 +638,7 @@ pub struct AssemblyPiece {
     pub modifier: u8,
 }
 /// Register class tags: v13 carries general/vector inputs; v14 additionally
-/// retains the exact fixed register base, alias width, and clobber-only banks.
+/// retains the exact fixed GPR base, alias width and bank.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssemblyClass {
     General,
@@ -654,20 +654,10 @@ pub enum AssemblyClass {
     Label,
     Explicit { base: u8, bytes: u8, xmm: bool },
     ExplicitMask(u8),
-    X87(u8),
-    Mmx(u8),
-    Tile(u8),
 }
 impl AssemblyClass {
     pub(crate) const fn is_fixed(self) -> bool {
-        matches!(
-            self,
-            Self::Explicit { .. }
-                | Self::ExplicitMask(_)
-                | Self::X87(_)
-                | Self::Mmx(_)
-                | Self::Tile(_)
-        )
+        matches!(self, Self::Explicit { .. } | Self::ExplicitMask(_))
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

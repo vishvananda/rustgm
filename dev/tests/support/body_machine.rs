@@ -165,6 +165,9 @@ impl Machine<'_> {
             Rvalue::Assembly { .. } | Rvalue::AssemblyOutput { .. } => {
                 return Err("inline assembly is outside the PA10 scalar executor".into());
             }
+            Rvalue::Await { .. } => {
+                return Err("await suspension requires generated poll lowering".into());
+            }
             Rvalue::Borrow { .. }
             | Rvalue::Reborrow { .. }
             | Rvalue::Address(_)

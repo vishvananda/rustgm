@@ -286,7 +286,7 @@ fn trait_headers(
             ..*header
         };
         if roles.destruct == Some(header.declaration) {
-            // Destruct requires its actual forced-dyn restriction.
+            // Preserve the actual dyn restriction for the marker check.
             let destruct = super::super::TraitHeader {
                 flags: TraitFlags::from_bits(
                     flags & !(roles.definition_policies & !TraitFlags::DYN_INCOMPATIBLE),
@@ -298,6 +298,7 @@ fn trait_headers(
                 headers,
                 &destruct,
                 sizing[2].ok_or("source Destruct lacks its actual PointeeSized role")?,
+                roles.definition_policies != 0,
                 work,
             )?;
             continue;

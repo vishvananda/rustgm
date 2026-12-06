@@ -86,11 +86,16 @@ impl<'a> Writer<'a> {
                 }
                 self.enqueue(&[W("let "), view.pattern().n(pattern)])
             }
-            Kind::Return(value) => {
-                if let Some(value) = value {
-                    self.enqueue(&[W("return "), view.n(value)])
+            Kind::Return(value) | Kind::Yield(value) => {
+                let word = if matches!(node.kind, Kind::Yield(_)) {
+                    "yield"
                 } else {
-                    self.text("return")
+                    "return"
+                };
+                if let Some(value) = value {
+                    self.enqueue(&[W(word), W(" "), view.n(value)])
+                } else {
+                    self.text(word)
                 }
             }
             Kind::Break { label, value } => {
@@ -151,12 +156,14 @@ impl<'a> Writer<'a> {
                 body,
                 moving,
                 asynchronous,
+                immovable,
             } => {
                 self.enqueue(&[W(" "), view.n(body)])?;
                 if let Some(result) = result {
                     self.enqueue(&[W(" -> "), view.ty().n(result)])?;
                 }
                 self.enqueue(&[
+                    W(if immovable { "static " } else { "" }),
                     W(if asynchronous { "async " } else { "" }),
                     W(if moving { "move " } else { "" }),
                     W("|"),
@@ -197,7 +204,9 @@ impl<'a> Writer<'a> {
                 .map_err(|_| error(0, "condition spelling allocation failed"))?;
             match view.node(id)?.kind {
                 Kind::Struct { .. } => return Ok(true),
-                Kind::Break { .. } | Kind::Return(_) | Kind::Closure { .. } if id == root => {
+                Kind::Break { .. } | Kind::Return(_) | Kind::Yield(_) | Kind::Closure { .. }
+                    if id == root =>
+                {
                     return Ok(true);
                 }
                 Kind::Binary { left, right, .. } => {
