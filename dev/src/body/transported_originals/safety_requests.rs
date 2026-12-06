@@ -173,7 +173,7 @@ fn caller_context(
         caller_policy = None;
     }
     let caller_unsafe = if view.closure_owner().is_some() {
-        if body.owner != super::rebuilt_operations::owner(view) || body.source != view.source()? {
+        if body.owner != super::rebuilt_operations::owner(view)? || body.source != view.source()? {
             return Err("source call safety changed its actual closure body");
         }
         false
@@ -189,7 +189,7 @@ fn caller_context(
         };
         unsafe_ && !matches!(caller_policy, Some((_, false)))
     } else {
-        if body.owner != super::rebuilt_operations::owner(view) || body.source != view.source()? {
+        if body.owner != super::rebuilt_operations::owner(view)? || body.source != view.source()? {
             return Err("source call safety changed its actual initializer body");
         }
         false
