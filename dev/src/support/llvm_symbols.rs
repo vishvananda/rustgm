@@ -16,6 +16,7 @@ pub enum Operation {
         wide: bool,
     },
     Crc32(InputWidth),
+    StringCompare(PackedStrings),
     Sse2MaskedStore,
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
@@ -59,6 +60,48 @@ pub enum InputWidth {
     Word,
     Doubleword,
     Quadword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StringResult {
+    Mask,
+    Index,
+    Above,
+    Carry,
+    Overflow,
+    Sign,
+    Zero,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackedStrings {
+    pub explicit_lengths: bool,
+    pub result: StringResult,
+}
+
+impl PackedStrings {
+    fn named(name: &str) -> Option<Self> {
+        let operation = name.strip_prefix("x86.sse42.pcmp")?.strip_suffix("128")?;
+        let (explicit_lengths, result) = if let Some(result) = operation.strip_prefix("estr") {
+            (true, result)
+        } else {
+            (false, operation.strip_prefix("istr")?)
+        };
+        let result = match result {
+            "m" => StringResult::Mask,
+            "i" => StringResult::Index,
+            "ia" => StringResult::Above,
+            "ic" => StringResult::Carry,
+            "io" => StringResult::Overflow,
+            "is" => StringResult::Sign,
+            "iz" => StringResult::Zero,
+            _ => return None,
+        };
+        Some(Self {
+            explicit_lengths,
+            result,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -583,6 +626,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .and_then(Gather::named)
             .map(Operation::Avx2Gather)
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
+            .or_else(|| PackedStrings::named(name).map(Operation::StringCompare))
             .or_else(|| {
                 FloatingTest::named(name)
                     .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
