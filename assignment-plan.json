@@ -554,7 +554,10 @@
         "26.9",
         "28.6"
       ],
-      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Close genuine composite conditional Destruct definition eligibility (impro3.rs) without borrowing consumer precision policy or weakening the const cleanup/Code boundary; PA25/31 evidence is in docs/parallel/source-const-repair.md."
+      "implementation_evidence": [
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
+      ],
+      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
     },
     {
       "id": "core-artifact",
