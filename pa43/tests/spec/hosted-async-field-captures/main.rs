@@ -45,6 +45,7 @@ fn main() {
     assert_eq!(*sibling, 61);
     println!("async block returned 11 and 23; sibling remained 61");
     check_aggregate();
+    check_immediate_aggregate();
 }
 
 struct Pair(u8, u32);
@@ -74,4 +75,18 @@ fn check_aggregate() {
     assert_eq!(receiver.poll(&mut context), Poll::Ready((26, 520)));
     assert_eq!(*sibling, 73);
     println!("async block consumed the saved pair 26 and 520");
+}
+
+fn check_immediate_aggregate() {
+    let packet = Packet {
+        pair: Pair(39, 901),
+        sibling: Box::new(83),
+    };
+    let mut future = async move { consume(packet.pair, 4) };
+    let sibling = packet.sibling;
+    let mut context = Context::from_waker(Waker::noop());
+    let receiver = unsafe { Pin::new_unchecked(&mut future) };
+    assert_eq!(receiver.poll(&mut context), Poll::Ready((43, 901)));
+    assert_eq!(*sibling, 83);
+    println!("async block consumed the ready pair 43 and 901");
 }
