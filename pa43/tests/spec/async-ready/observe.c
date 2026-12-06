@@ -37,6 +37,7 @@ extern void rg_poll_guarded_choice(uint8_t, bool);
 extern void rg_poll_saved_snapshot(uint8_t *, bool);
 extern void rg_poll_async_blocks(void);
 extern void rg_poll_moved_async_block(uint8_t);
+extern void rg_poll_awaiting_arguments(uint8_t *);
 extern void rg_poll_generic_suspending(uint8_t, uint32_t);
 extern void rg_poll_authored_child(uint8_t);
 extern void rg_poll_authored_suspension(uint8_t);
@@ -138,6 +139,8 @@ void rg_observe_ready(void) {
     printf("snapshot ready %u\n", (unsigned)memory[1]);
     rg_poll_async_blocks();
     rg_poll_moved_async_block(85);
+    uint8_t source = 83;
+    rg_poll_awaiting_arguments(&source);
     check_aborts(rg_repoll_finished);
     puts("repoll abort");
 }

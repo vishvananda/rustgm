@@ -7,7 +7,7 @@ use crate::{
     resolve::unit::Unit,
     sema::protocol_plans::{self, Kind},
     support::hash::HashMap,
-    syntax::ast::BlockFlavor,
+    syntax::ast::{BlockFlavor, List},
 };
 
 #[derive(Default)]
@@ -15,6 +15,14 @@ pub(super) struct Suspensions {
     nodes: HashMap<NodeId, bool>,
     children: Vec<NodeId>,
     pending: Vec<(NodeId, bool)>,
+    arguments: Vec<SavedArgument>,
+}
+
+#[derive(Clone, Copy)]
+struct SavedArgument {
+    call: NodeId,
+    argument: NodeId,
+    storage: LocalId,
 }
 
 impl Suspensions {
@@ -54,6 +62,18 @@ impl Suspensions {
         }
         self.nodes.get(&root) == Some(&true)
     }
+
+    fn take_argument(&mut self, call: NodeId) -> Option<SavedArgument> {
+        if self
+            .arguments
+            .last()
+            .is_some_and(|saved| saved.call == call)
+        {
+            self.arguments.pop()
+        } else {
+            None
+        }
+    }
 }
 
 const fn deferred(syntax: Syntax) -> bool {
@@ -74,6 +94,106 @@ const fn deferred(syntax: Syntax) -> bool {
 }
 
 impl Builder<'_> {
+    pub(super) fn direct_call_arguments(
+        &mut self,
+        call: NodeId,
+        callee: NodeId,
+        args: List,
+    ) -> Result<(), Error> {
+        if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
+            self.children(args);
+            return Ok(());
+        }
+        let restore = self.scratch.work.len();
+        let mut later_await = false;
+        for &argument in self.unit.configured.ast.list(args).iter().rev() {
+            if !self.active(argument) {
+                continue;
+            }
+            if later_await {
+                if matches!(
+                    self.facts.types.kind(self.ty(argument)?),
+                    Some(Type::Primitive(primitive)) if primitive != crate::types::Primitive::Str
+                ) {
+                    self.scratch
+                        .work
+                        .push(Work::SaveCallArgument { call, argument });
+                }
+            } else {
+                let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
+                later_await = suspensions.contains(self.unit, self.node_facts, argument);
+            }
+            self.scratch.work.push(Work::Enter(argument));
+        }
+        if later_await {
+            self.scratch
+                .work
+                .insert(restore, Work::RestoreCallOperands { call, callee });
+        }
+        Ok(())
+    }
+
+    pub(super) fn save_call_argument(
+        &mut self,
+        call: NodeId,
+        argument: NodeId,
+    ) -> Result<(), Error> {
+        let value = self.value(argument)?;
+        let ty = self.body.values[value.0 as usize].ty;
+        let storage = self.local(call, ty, LocalKind::Binding, None, false)?;
+        self.store(argument, Place::Local(storage), value)?;
+        let Some(suspensions) = self.suspension_nodes.as_deref_mut() else {
+            return Err(self.error(call, "saved call argument lost its suspension analysis"));
+        };
+        suspensions.arguments.push(SavedArgument {
+            call,
+            argument,
+            storage,
+        });
+        Ok(())
+    }
+
+    pub(super) fn restore_call_operands(
+        &mut self,
+        call: NodeId,
+        callee: NodeId,
+    ) -> Result<(), Error> {
+        while let Some(saved) = self
+            .suspension_nodes
+            .as_deref_mut()
+            .and_then(|sites| sites.take_argument(call))
+        {
+            if self.current.is_some() {
+                let ty = self.body.locals[saved.storage.0 as usize].ty;
+                let value = self.evaluate(
+                    saved.argument,
+                    ty,
+                    Rvalue::Read(Place::Local(saved.storage)),
+                )?;
+                // Evaluation already applied the argument's authored adjustments.
+                self.set_restored_operand(saved.argument, value);
+                if self.scratch.live.last() == Some(&saved.storage) {
+                    self.statement(call, Action::StorageDead(saved.storage))?;
+                    self.scratch.live.pop();
+                }
+            }
+        }
+        if self.current.is_some() {
+            let evaluated = self.value(callee)?;
+            let original = self.body.values[evaluated.0 as usize];
+            if matches!(original.kind, Rvalue::Function(_)) {
+                // Reuse the already selected item identity after resumption.
+                let value = self.evaluate(callee, original.ty, original.kind)?;
+                self.set_restored_operand(callee, value);
+            }
+        }
+        Ok(())
+    }
+
+    fn set_restored_operand(&mut self, node: NodeId, value: ValueId) {
+        self.scratch.values[self.source.file.0 as usize][node.get() as usize] = value.0;
+    }
+
     pub(super) fn async_block(&mut self, node: NodeId) -> Result<ValueId, Error> {
         let source = NodeKey {
             file: self.source.file,

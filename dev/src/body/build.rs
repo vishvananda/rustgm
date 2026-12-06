@@ -452,6 +452,14 @@ enum Work {
         saved: LocalId,
         base: usize,
     },
+    SaveCallArgument {
+        call: NodeId,
+        argument: NodeId,
+    },
+    RestoreCallOperands {
+        call: NodeId,
+        callee: NodeId,
+    },
     Finish(NodeId),
     EndBlock {
         node: NodeId,
@@ -1242,6 +1250,12 @@ impl<'a> Builder<'a> {
                 saved,
                 base,
             } => self.finish_saved_binary(node, left, right, saved, base)?,
+            Work::SaveCallArgument { call, argument } if self.current.is_some() => {
+                self.save_call_argument(call, argument)?;
+            }
+            Work::RestoreCallOperands { call, callee } => {
+                self.restore_call_operands(call, callee)?;
+            }
             Work::EnterUnadjusted(node) if self.current.is_some() && self.active(node) => {
                 self.enter(node)?;
             }
@@ -1272,7 +1286,10 @@ impl<'a> Builder<'a> {
             }
             Work::Finish(node) if self.current.is_some() => self.finish(node)?,
             Work::Finish(node) => self.discard_unreachable_place(node)?,
-            Work::SaveBinaryLeft { .. } | Work::EnterUnadjusted(_) | Work::Enter(_) => {}
+            Work::SaveBinaryLeft { .. }
+            | Work::SaveCallArgument { .. }
+            | Work::EnterUnadjusted(_)
+            | Work::Enter(_) => {}
             Work::EndBlock { node, tail, base } => self.finish_scope(node, tail, base)?,
             Work::Switch(target) => {
                 self.switch(
@@ -1683,8 +1700,8 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(place);
                     }
                     Kind::Call { callee, arguments } => {
-                        self.children(arguments);
                         if self.invocation(node).is_some() {
+                            self.children(arguments);
                             self.scratch
                                 .work
                                 .push(Work::InvocationReceiver(node, callee));
@@ -1695,6 +1712,7 @@ impl<'a> Builder<'a> {
                             );
                             self.scratch.work.push(place);
                         } else {
+                            self.direct_call_arguments(node, callee, arguments)?;
                             self.scratch.work.push(Work::Enter(callee));
                         }
                     }

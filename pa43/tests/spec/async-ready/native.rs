@@ -1065,3 +1065,48 @@ pub extern "C" fn rg_poll_moved_async_block(input: u8) {
         209,
     );
 }
+
+fn observe_arguments(first: u8, a: u8, b: u8, last: u8) -> u8 {
+    rg_record_suspend_event(first);
+    rg_record_suspend_event(a);
+    rg_record_suspend_event(b);
+    rg_record_suspend_event(last);
+    first ^ a ^ b ^ last
+}
+
+async unsafe fn awaiting_in_arguments(source: *mut u8) -> u8 {
+    observe_arguments(
+        unsafe { *source },
+        StartPoll(47).await,
+        StartPoll(59).await,
+        unsafe { *source },
+    )
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_poll_awaiting_arguments(source: *mut u8) {
+    let mut future = unsafe { awaiting_in_arguments(source) };
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        212,
+    );
+    unsafe { *source = 58 };
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        213,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        214,
+    );
+    unsafe { *source = 29 };
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        215,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        216,
+    );
+}

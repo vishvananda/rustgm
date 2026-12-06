@@ -318,8 +318,10 @@ await. A primitive binary operation saves its evaluated left operand in an
 owned scalar slot when its right operand contains an await. The observer
 changes the pointed byte while one conditional arm is pending and checks
 the resumed expression against the original byte. It also runs the other
-arm to completion on the first poll. Other expression contexts still need
-saved operands.
+arm to completion on the first poll. A direct call saves evaluated primitive
+arguments through later arguments' awaits. The observer changes the pointed
+byte between polls and checks the two reads and both child results in argument
+order. Other expression contexts still need saved operands.
 The wide-state hosted fixture passes 256 distinct await sites and reaches
 completion after 256 pending polls. The frame uses a wider state field when
 the authored site count requires it.
