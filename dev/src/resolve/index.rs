@@ -8,7 +8,7 @@ use super::{
     unit::{FileId, NodeKey},
 };
 use crate::syntax::{
-    ast::{Kind, List, NodeId},
+    ast::{BlockFlavor, Kind, List, NodeId},
     item::{GenericFlavor, Item, ItemKind, Shape, Visibility},
 };
 #[path = "unavailable_macros.rs"]
@@ -274,13 +274,22 @@ impl Resolver<'_> {
         });
         Ok(id)
     }
-    /// A lexical scope introduced by an expression, binder or type node; only
-    /// closures stop label lookup. An `if` scope covers its condition and
-    /// consequence but not its alternative.
+    /// A lexical scope introduced by an expression, binder or type node.
+    /// Closure and resumable bodies have independent labels. An `if` scope
+    /// covers its condition and consequence.
     pub fn lexical_scope(&mut self, c: Context, node: NodeId) -> Result<ScopeId, Error> {
         let scope = self.new_scope(Some(c.scope), c.module, false)?;
-        self.facts.scopes[scope.0 as usize].label_barrier =
-            matches!(self.kind(c, node), Kind::Closure { .. });
+        self.facts.scopes[scope.0 as usize].label_barrier = matches!(
+            self.kind(c, node),
+            Kind::Closure { .. }
+                | Kind::Block {
+                    flavor: BlockFlavor::Async
+                        | BlockFlavor::AsyncMove
+                        | BlockFlavor::Gen
+                        | BlockFlavor::GenMove,
+                    ..
+                }
+        );
         self.facts.node_scopes.insert(c.module, c.file, node, scope);
         Ok(scope)
     }

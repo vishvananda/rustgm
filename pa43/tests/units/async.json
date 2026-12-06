@@ -268,10 +268,55 @@
         "kind": "program",
         "status": 0
       }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/async-label.rs",
+      "source_sha256": "0311dc63eb90c0e9ad3a81add3f92dc5dfe2baa4b05728d9501684bb79ba4905",
+      "mode": "--emit-names",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": ["unresolved label"]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-label.rs",
+      "source_sha256": "2d7752e1870ee247ddb93d489e85bd5b4905d13be0396492f46bd229a9962aae",
+      "mode": "--emit-names",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": ["unresolved label"]
     }
   ],
   "additional_modes": [
     "--emit-types",
-    "--emit-crate-ast"
+    "--emit-crate-ast",
+    "--emit-names"
   ]
 }
