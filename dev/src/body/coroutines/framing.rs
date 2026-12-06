@@ -59,9 +59,12 @@ pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], 
     {
         return Err("future frame differs from its actual state and capture storage");
     }
-    // A sealed suspension frame already covers the authored parameters with
-    // the same no-cleanup proof as the locals it saves across suspension.
-    if !types.has_suspension_frame(future) && captures.iter().any(|&ty| !native_scalar(types, ty)) {
+    // Aggregate capture slots require the checked cleanup proof used for a
+    // suspended frame or for a frame containing just its authored captures.
+    if !types.has_suspension_frame(future)
+        && !types.has_checked_capture_frame(future)
+        && captures.iter().any(|&ty| !native_scalar(types, ty))
+    {
         return Err("straight-line future frame requires cleanup-free scalar captures");
     }
     Ok(captures)

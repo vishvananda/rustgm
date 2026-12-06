@@ -66,7 +66,9 @@ pub(super) struct Shape {
 #[derive(Clone, Copy)]
 enum Frame {
     Pending,
-    Captures,
+    Captures {
+        checked: bool,
+    },
     Suspension(ListId),
     /// State field followed by the spills in the defining capture frame.
     GenericSuspension(ListId),
@@ -185,7 +187,7 @@ impl Store {
             frame: if pending {
                 Frame::Pending
             } else {
-                Frame::Captures
+                Frame::Captures { checked: false }
             },
             applications: HashMap::default(),
             budget: Rc::new(budget),
@@ -311,7 +313,7 @@ impl Store {
     pub(crate) fn cleanup_free_frame_captures(&self, ty: TypeId) -> Option<&[TypeId]> {
         let (_, arguments, shape) = self.frame_shape(ty)?;
         if matches!(shape.frame, Frame::Pending)
-            || matches!(shape.frame, Frame::Captures) && shape.authored_await
+            || matches!(shape.frame, Frame::Captures { checked: false }) && shape.authored_await
         {
             return None;
         }
@@ -355,6 +357,11 @@ impl Store {
             .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_) | Frame::GenericSuspension(_))))
     }
 
+    pub(crate) fn has_checked_capture_frame(&self, future: TypeId) -> bool {
+        self.frame_shape(future)
+            .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
+    }
+
     pub(crate) fn future_storage(
         &self,
         identity: OpaqueId,
@@ -368,7 +375,7 @@ impl Store {
             .ok_or("future storage requires its genuine authored shape")?;
         match shape.frame {
             Frame::Pending => Err(PENDING_FRAME),
-            Frame::Captures | Frame::GenericSuspension(_) => {
+            Frame::Captures { .. } | Frame::GenericSuspension(_) => {
                 Ok(self.future_application(identity, arguments)?.storage)
             }
             Frame::Suspension(fields) => match shape.applications.get(&arguments) {
@@ -382,8 +389,9 @@ impl Store {
         &mut self,
         identity: OpaqueId,
         arena: &super::arena::Identity,
+        checked: bool,
     ) -> Result<(), &'static str> {
-        self.seal_frame(identity, arena, Frame::Captures)
+        self.seal_frame(identity, arena, Frame::Captures { checked })
     }
 
     pub(crate) fn seal_suspension_frame(

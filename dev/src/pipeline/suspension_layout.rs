@@ -19,11 +19,8 @@ pub(super) fn seal(
     awaits: &[Await],
 ) -> Result<(), &'static str> {
     if awaits.is_empty() {
-        if needs_checked_capture_frame(facts, template, future, regions)? {
-            facts.types.seal_suspension_frame(future, arena, &[], 0)?;
-        } else {
-            facts.types.seal_capture_frame(identity, arena)?;
-        }
+        let checked = needs_checked_capture_frame(facts, template, future, regions)?;
+        facts.types.seal_capture_frame(identity, arena, checked)?;
     } else {
         let Some(fields) = suspending_fields(facts, template, future, regions, awaits)? else {
             return Ok(());

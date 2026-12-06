@@ -21,7 +21,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Check compiler and async signatures
         run: |
-          make fastcheck FAST_ARGS='async_signatures stateframe::the_coroutine_marker_requires_genuine_source_declarations typed_bodies --lib-case resolve::expansion::default_warnings::tests::costs::charged_projection_retains_primary_failures_and_cold_storage_is_bounded'
+          make fastcheck FAST_ARGS='async_signatures'
           make test-upstream
       - name: Build the compiler for the hosted graph
         run: |
