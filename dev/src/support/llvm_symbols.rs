@@ -13,9 +13,36 @@ pub enum Operation {
     /// The x86 spin-wait hint.
     Pause,
     Avx2Gather(Gather),
+    Avx2Integer(Avx2Integer),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
     Unsupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Avx2Integer {
+    MultiplyAddWords,
+    MultiplyAddBytes,
+    RoundedMultiply,
+    SumAbsoluteDifferences,
+    SignBytes,
+    SignWords,
+    SignDoublewords,
+}
+
+impl Avx2Integer {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name.strip_prefix("x86.avx2.")? {
+            "pmadd.wd" => Self::MultiplyAddWords,
+            "pmadd.ub.sw" => Self::MultiplyAddBytes,
+            "pmul.hr.sw" => Self::RoundedMultiply,
+            "psad.bw" => Self::SumAbsoluteDifferences,
+            "psign.b" => Self::SignBytes,
+            "psign.w" => Self::SignWords,
+            "psign.d" => Self::SignDoublewords,
+            _ => return None,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,6 +180,12 @@ impl Intrinsic {
         if let Some(shuffle) = PackedShuffle::named(name) {
             return Some(Self {
                 operation: Operation::PackedShuffle(shuffle),
+                bits: 0,
+            });
+        }
+        if let Some(operation) = Avx2Integer::named(name) {
+            return Some(Self {
+                operation: Operation::Avx2Integer(operation),
                 bits: 0,
             });
         }
