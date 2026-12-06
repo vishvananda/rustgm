@@ -1,5 +1,5 @@
 //! Construction initializes the checked generator's dormant physical frame.
-use super::{Literal, Lower, Selected, Type, TypeId};
+use super::{Lower, Selected, TypeId};
 use crate::types::{Kind, Primitive};
 
 impl Lower<'_, '_, '_> {
@@ -30,50 +30,39 @@ impl Lower<'_, '_, '_> {
         let fields = types
             .list(fields)
             .ok_or("generator construction lost its physical fields")?;
-        if fields.first().is_none_or(|&state| {
-            !matches!(
-                types.kind(state),
-                Some(Kind::Primitive(
-                    Primitive::U8 | Primitive::U16 | Primitive::U32
-                ))
-            )
-        }) {
+        let Some((&state, fields)) = fields.split_first() else {
+            return Err("generator construction lost its physical fields");
+        };
+        if !matches!(
+            types.kind(state),
+            Some(Kind::Primitive(
+                Primitive::U8 | Primitive::U16 | Primitive::U32
+            ))
+        ) {
             return Err("generator construction requires its actual state discriminant");
         }
         let address = self
             .allocate(ty)?
             .ok_or("generator construction lost its frame address")?;
         let layout = self.context.layout(ty)?;
-        if fields.len() <= values.len() {
-            return Err("generator construction lost its state or capture frame");
+        if fields.len() < values.len() {
+            return Err("generator construction lost its capture frame");
         }
-        for (index, &field) in fields.iter().enumerate() {
-            let native = super::super::context::representation(types, field)?;
-            let value = match index
-                .checked_sub(1)
-                .and_then(|i| values.get(i).map(|&v| (i, v)))
-            {
-                Some((input, value)) => {
-                    if block.inputs[input].ty != field
-                        || self.body.values[value.0 as usize].ty != field
-                    {
-                        return Err("generator construction changed its checked capture type");
-                    }
-                    self.value(value)?.runtime()?
-                }
-                // The dormant state authorizes no reads from these zeroable spill slots.
-                None => match native {
-                    Type::F32 => self.builder.float(native, Literal::F32(0))?,
-                    Type::F64 => self.builder.float(native, Literal::F64(0))?,
-                    _ if native.is_integer() => self.builder.integer(native, 0)?,
-                    _ => {
-                        return Err("generator construction requires zeroable scalar frame fields");
-                    }
-                },
-            };
-            let offset = self.field_offset(&layout, 0, index)?;
-            let field = self.offset(address, offset)?;
-            self.builder.store(value, field.operand)?;
+        let state_offset = self.field_offset(&layout, 0, 0)?;
+        let state_address = self.offset(address, state_offset)?;
+        let native_state = super::super::context::representation(types, state)?;
+        let dormant = self.builder.integer(native_state, 0)?;
+        self.builder.store(dormant, state_address.operand)?;
+        // Only captures are initialized at construction. The authored state
+        // transitions initialize each suspended binding before a read.
+        for (index, (&field, &value)) in fields.iter().zip(values).enumerate() {
+            if block.inputs[index].ty != field || self.body.values[value.0 as usize].ty != field {
+                return Err("generator construction changed its checked capture type");
+            }
+            let offset = self.field_offset(&layout, 0, index + 1)?;
+            let target = self.offset(address, offset)?;
+            let value = self.value(value)?;
+            self.write(Some(target), value, field)?;
         }
         Ok(Selected::Object(address))
     }

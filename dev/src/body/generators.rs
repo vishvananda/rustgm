@@ -17,7 +17,7 @@ use crate::{
         model::{Declarations, Scalar},
         nested_outputs::GeneratorProtocol,
     },
-    types::{Kind, Primitive, Store, TypeId, instance::Instance},
+    types::{Kind, Store, TypeId, instance::Instance},
 };
 use interface::{Interface, Receiver};
 
@@ -152,6 +152,7 @@ struct Places {
     state: Place,
     state_type: TypeId,
     locals: Vec<Place>,
+    first_source_projection: u32,
 }
 
 impl Places {
@@ -198,9 +199,10 @@ impl Places {
         let mut saved = vec![None; original.locals.len()];
         let mut slots = fields.iter().copied().enumerate();
         bind_captures(body, frame, original, capture_count, &mut saved, &mut slots)?;
+        let roots = fixed_projection_roots(original)?;
         for &place in points.iter().flat_map(|point| &point.live_after) {
-            let Place::Local(id) = place else {
-                return Err("generator next requires scalar bindings for suspended storage");
+            let Some(id) = fixed_place_root(place, &roots)? else {
+                continue;
             };
             let local = original
                 .locals
@@ -237,17 +239,57 @@ impl Places {
             state,
             state_type,
             locals,
+            first_source_projection: number(body.projections.len())?,
         })
     }
 
-    fn local(&self, place: Place) -> Result<Place, &'static str> {
-        let Place::Local(id) = place else {
-            return Err("generator next requires checked scalar local access");
-        };
-        self.locals
+    fn relocate(&self, place: Place) -> Result<Place, &'static str> {
+        match place {
+            Place::Local(id) => self
+                .locals
+                .get(id.0 as usize)
+                .copied()
+                .ok_or("generator next lost its checked local storage"),
+            Place::Projection(id) => {
+                id.0.checked_add(self.first_source_projection)
+                    .map(|id| Place::Projection(ProjectionId(id)))
+                    .ok_or("generator next exceeded its projection capacity")
+            }
+            Place::Static(_) => Ok(place),
+            Place::Temporary(_) => Err("generator next requires checked temporary storage"),
+        }
+    }
+}
+
+/// Field addresses can be rebuilt from the same local storage on every resume.
+pub(crate) fn fixed_projection_roots(body: &Body) -> Result<Vec<Option<LocalId>>, &'static str> {
+    let mut roots = Vec::with_capacity(body.projections.len());
+    for projection in &body.projections {
+        if !matches!(
+            projection.kind,
+            ProjectionKind::Field(_)
+                | ProjectionKind::UnionField(_)
+                | ProjectionKind::CaptureBoundary { .. }
+        ) {
+            return Err("generator next requires checked relocation of a computed projection");
+        }
+        roots.push(fixed_place_root(projection.base, &roots)?);
+    }
+    Ok(roots)
+}
+
+pub(crate) fn fixed_place_root(
+    place: Place,
+    roots: &[Option<LocalId>],
+) -> Result<Option<LocalId>, &'static str> {
+    match place {
+        Place::Local(id) => Ok(Some(id)),
+        Place::Static(_) => Ok(None),
+        Place::Projection(id) => roots
             .get(id.0 as usize)
             .copied()
-            .ok_or("generator next lost its checked local storage")
+            .ok_or("generator field projection lost its earlier base"),
+        Place::Temporary(_) => Err("generator frame requires checked temporary storage"),
     }
 }
 
@@ -291,16 +333,11 @@ fn frame_slot(
     )
 }
 
-// These scalars have no destructor, addresses or loan lifetimes. The typed
-// resume graph still proves initialization on each incoming state before a read.
+// The authored body has already proved that the bindings need no cleanup.
+// Each incoming state must still initialize its stack slots before reading them.
 fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
-    if local.kind != LocalKind::Binding
-        || (local.ty != TypeId::UNIT
-            && !matches!(types.kind(local.ty), Some(Kind::Primitive(primitive))
-            if primitive.integer().is_some()
-                || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64)))
-    {
-        return Err("generator next requires cleanup-free scalar stack bindings");
+    if local.kind != LocalKind::Binding || types.is_sized(local.ty) != Some(true) {
+        return Err("generator next requires sized stack bindings");
     }
     let id = LocalId(number(body.locals.len())?);
     local.scope = super::scopes::Id(0);
@@ -364,18 +401,25 @@ struct Entry {
 
 impl Entry {
     fn copy_original(&mut self, original: &Body) -> Result<(), &'static str> {
-        if !original.projections.is_empty()
-            || !original.temporaries.is_empty()
+        if !original.temporaries.is_empty()
             || !original.guards.is_empty()
             || original.assembly.is_some()
         {
-            return Err("generator next requires checked relocation of projections or temporaries");
+            return Err(
+                "generator next requires checked relocation of temporaries, guards or assembly",
+            );
+        }
+        for projection in &original.projections {
+            self.body.projections.push(Projection {
+                base: self.places.relocate(projection.base)?,
+                ..*projection
+            });
         }
         self.body.scalars.clone_from(&original.scalars);
         self.body.arguments.clone_from(&original.arguments);
         for value in &original.values {
             let kind = match value.kind {
-                Rvalue::Read(place) => Rvalue::Read(self.places.local(place)?),
+                Rvalue::Read(place) => Rvalue::Read(self.places.relocate(place)?),
                 Rvalue::Yield { .. } if Some(value.ty) == self.resume => {
                     Rvalue::Read(Place::Local(LocalId(1)))
                 }
@@ -386,6 +430,7 @@ impl Entry {
                 | Rvalue::Binary { .. }
                 | Rvalue::Cast { .. }
                 | Rvalue::Constrain(_)
+                | Rvalue::Aggregate { .. }
                 | Rvalue::Function(_)
                 | Rvalue::Reify(_)
                 | Rvalue::Call { .. } => value.kind,
@@ -442,7 +487,7 @@ impl Entry {
             && resumed.is_none()
             && let (Some(initial), Some(ty)) = (self.initial, self.resume)
         {
-            let place = self.places.local(Place::Local(initial))?;
+            let place = self.places.relocate(Place::Local(initial))?;
             let value = self.value(ty, Rvalue::Read(Place::Local(LocalId(1))))?;
             self.statement(Action::Evaluate(value));
             self.statement(Action::Store { place, value });
@@ -566,10 +611,14 @@ impl Entry {
                     Action::Evaluate(value)
                 }
                 Action::Store { place, value } => Action::Store {
-                    place: self.places.local(place)?,
+                    place: self.places.relocate(place)?,
                     value,
                 },
-                Action::StorageLive(_) | Action::StorageDead(_) | Action::StorageEnd { .. } => {
+                // Dispatch reforms the fixed field addresses in this call.
+                Action::Project(_)
+                | Action::StorageLive(_)
+                | Action::StorageDead(_)
+                | Action::StorageEnd { .. } => {
                     continue;
                 }
                 _ => return Err("generator next requires relocation of an authored statement"),
