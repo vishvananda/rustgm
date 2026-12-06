@@ -1,7 +1,7 @@
 //! Emit fixed-width lanes with the established scalar `LowIR` operations.
 use super::{
-    Address, BitmaskCarrier, Lower, Plan, Primitive, Refusal, Selected, SimdOperation, Type,
-    TypeId, Value, ir,
+    Address, BitmaskCarrier, LaneIndex, Lower, Plan, Primitive, Refusal, Selected, SimdOperation,
+    Type, TypeId, Value, ir,
 };
 use crate::{
     lowir::{
@@ -784,6 +784,20 @@ impl Lower<'_, '_, '_> {
             let target = lower.builder.index(lanes.result, destination, index)?;
             lower.builder.store(value, target.operand)
         })
+    }
+
+    pub(super) fn for_each_lane(
+        &mut self,
+        count: u64,
+        mut emit: impl FnMut(&mut Self, LaneIndex) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        if count > UNROLL_LIMIT {
+            return self.loop_lanes(count, |lower, index| emit(lower, LaneIndex::Runtime(index)));
+        }
+        for index in 0..count {
+            emit(self, LaneIndex::Constant(index))?;
+        }
+        Ok(())
     }
 
     pub(super) fn loop_lanes(

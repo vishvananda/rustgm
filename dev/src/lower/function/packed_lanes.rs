@@ -4,7 +4,7 @@
 use super::{Address, Lower, Selected, ir};
 use crate::{
     lowir::{
-        program::Value,
+        program::{Operand, Value},
         vocabulary::{Binary, Convert, Predicate, Type, Vector},
     },
     sema::{
@@ -60,6 +60,31 @@ struct Mask {
     array: bool,
 }
 
+#[derive(Clone, Copy)]
+enum LaneIndex {
+    Constant(u64),
+    Runtime(Value),
+}
+
+impl LaneIndex {
+    fn address(
+        self,
+        lower: &mut Lower<'_, '_, '_>,
+        base: Address,
+        ty: Type,
+    ) -> Result<Operand, &'static str> {
+        match self {
+            Self::Constant(index) => Ok(lower
+                .offset(base, index * u64::from(ty.bits() / 8))?
+                .operand),
+            Self::Runtime(index) => {
+                let pointer = base.pointer(&mut lower.builder)?;
+                Ok(lower.builder.index(ty, pointer, index)?.operand)
+            }
+        }
+    }
+}
+
 const BITMASK: &str = "invalid monomorphization of simd_bitmask: cannot return this type, expected the unsigned integer with one bit per lane or its byte array";
 const PACKED_SELECT: &str = "invalid monomorphization of simd_select_bitmask: expected a fixed-width integer mask or its byte array";
 const SPLAT: &str =
@@ -102,10 +127,8 @@ const fn fence(operation: SimdOperation) -> &'static str {
         SimdOperation::ReduceLanes(_) => "SIMD lane reduction requires integer, f32 or f64 lanes",
         SimdOperation::Select => "simd_select requires native fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires native fixed-width lanes",
-        SimdOperation::MaskedMemory(_) => {
-            "masked SIMD memory requires up to 128 native scalar lanes"
-        }
-        SimdOperation::Addresses(_) => "SIMD address lowering covers up to 128 thin pointer lanes",
+        SimdOperation::MaskedMemory(_) => "masked SIMD memory requires native scalar lanes",
+        SimdOperation::Addresses(_) => "SIMD address lowering requires thin pointer lanes",
         SimdOperation::Shuffle => "simd_shuffle lowering covers integer and floating-point lanes",
         SimdOperation::Splat => "simd_splat requires native integer, f32 or f64 lanes",
         SimdOperation::Extract { .. } | SimdOperation::Insert { .. } => {
@@ -349,21 +372,15 @@ impl Lower<'_, '_, '_> {
         })
     }
     fn address_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
-        let (count, plan) = match selected.operation {
+        Ok(match selected.operation {
             SimdOperation::MaskedMemory(operation) => {
-                let memory = selected.masked_memory_lanes(self.context.ledger, operation)?;
-                (memory.count, Plan::Memory(memory))
+                Plan::Memory(selected.masked_memory_lanes(self.context.ledger, operation)?)
             }
             SimdOperation::Addresses(operation) => {
-                let addresses = selected.address_lanes(self.context.ledger, operation)?;
-                (addresses.count, Plan::Addresses(addresses))
+                Plan::Addresses(selected.address_lanes(self.context.ledger, operation)?)
             }
             _ => return Err("SIMD address plan received a different operation".into()),
-        };
-        if count > 128 {
-            return Err(Refusal::Fenced);
-        }
-        Ok(plan)
+        })
     }
 
     fn lanes_operation(

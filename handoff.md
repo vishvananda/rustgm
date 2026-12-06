@@ -224,6 +224,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Carryless multiplication combines the low product bits with XOR.
   Pointer lanes support signed and unsigned wrapping offsets, pointer casts
   and address round trips. Constant casts and offsets preserve provenance.
+  Large pointer and masked-memory vectors use counted loops. The native
+  observer checks inactive null pointers, ordered overlapping scatter and
+  both contiguous masked transfers across 256 lanes.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum

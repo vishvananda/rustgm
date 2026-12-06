@@ -1341,6 +1341,47 @@ pub struct LongWords([i32; 256]);
 impl Clone for LongWords { fn clone(&self) -> Self { *self } }
 impl Copy for LongWords {}
 
+#[repr(simd)]
+pub struct LongPointers([*mut i32; 256]);
+impl Clone for LongPointers { fn clone(&self) -> Self { *self } }
+impl Copy for LongPointers {}
+
+#[repr(simd)]
+struct LongReadPointers([*const i32; 256]);
+
+#[repr(simd)]
+struct LongAddresses([usize; 256]);
+
+impl Clone for isize { fn clone(&self) -> Self { *self } }
+impl Copy for isize {}
+
+#[repr(simd)]
+pub struct LongOffsets([isize; 256]);
+impl Clone for LongOffsets { fn clone(&self) -> Self { *self } }
+impl Copy for LongOffsets {}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_memory(
+    gathered: *mut LongWords, loaded: *mut LongWords, contiguous: *mut i32,
+    pointers: *const LongPointers, offsets: *const LongOffsets,
+    values: *const LongWords, masks: *const LongWords,
+) {
+    unsafe {
+        let moved = simd_arith_offset(*pointers, *offsets);
+        let addresses: LongAddresses = simd_expose_provenance(moved);
+        let recovered: LongPointers = simd_with_exposed_provenance(addresses);
+        let reads: LongReadPointers = simd_cast_ptr(recovered);
+        *gathered = simd_gather(*values, reads, *masks);
+        simd_scatter(*values, recovered, *masks);
+        *loaded = simd_masked_load::<LongWords, *const i32, LongWords, {SimdAlign::Vector}>(
+            *masks, contiguous as *const i32, *values,
+        );
+        simd_masked_store::<LongWords, *mut i32, LongWords, {SimdAlign::Element}>(
+            *masks, contiguous, *values,
+        );
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rg_long_lanes(output: *mut LongWords, a: *const LongWords, b: *const LongWords) {
     unsafe { *output = simd_add(*a, *b) }

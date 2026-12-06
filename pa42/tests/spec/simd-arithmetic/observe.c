@@ -452,6 +452,8 @@ extern void rg_long_sqrt(float *, const float *);
 extern void rg_long_funnel(uint32_t *, const uint32_t *, const uint32_t *, const uint32_t *);
 extern void rg_long_reduce(int32_t *, const int32_t *);
 extern void rg_long_cast(int16_t *, int32_t *, const int32_t *, const float *);
+extern void rg_long_memory(int32_t *, int32_t *, int32_t *, int32_t *const *,
+                           const intptr_t *, const int32_t *, const int32_t *);
 
 static void long_lanes(void) {
     _Alignas(1024) uint32_t a[256], b[256], output[256];
@@ -547,6 +549,33 @@ static void long_casts(void) {
            saturated[0], saturated[1], saturated[2], saturated[3], narrow_ok, saturated_ok);
 }
 
+static void long_memory(void) {
+    const int32_t original[] = {11, 17, 23};
+    int32_t lanes[] = {11, 17, 23};
+    int32_t scattered[] = {11, 17, 23};
+    _Alignas(2048) int32_t *pointers[256];
+    _Alignas(2048) intptr_t offsets[256];
+    _Alignas(1024) int32_t masks[256], values[256], contiguous[256];
+    _Alignas(1024) int32_t gathered[256], loaded[256];
+    unsigned gather_ok = 0, scatter_ok = 0, load_ok = 0, store_ok = 0;
+    for (int32_t i = 0; i < 256; ++i) {
+        masks[i] = i % 5 == 0 ? -1 : 0;
+        pointers[i] = masks[i] ? &lanes[1] : NULL;
+        offsets[i] = i % 3 - 1;
+        values[i] = 1000 + i;
+        contiguous[i] = 4000 + i;
+        if (masks[i]) scattered[i % 3] = values[i];
+    }
+    rg_long_memory(gathered, loaded, contiguous, pointers, offsets, values, masks);
+    for (int32_t i = 0; i < 256; ++i) {
+        gather_ok += gathered[i] == (masks[i] ? original[i % 3] : values[i]);
+        load_ok += loaded[i] == (masks[i] ? 4000 + i : values[i]);
+        store_ok += contiguous[i] == (masks[i] ? values[i] : 4000 + i);
+    }
+    for (unsigned i = 0; i < 3; ++i) scatter_ok += lanes[i] == scattered[i];
+    printf("%u %u %u %u\n", gather_ok, scatter_ok, load_ok, store_ok);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -588,6 +617,7 @@ void rg_observe_arithmetic(void) {
     long_arithmetic();
     long_reductions();
     long_casts();
+    long_memory();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
