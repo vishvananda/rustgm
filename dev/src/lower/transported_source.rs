@@ -402,6 +402,12 @@ impl Source {
         for index in 0..facts.functions.len() {
             source.stage.charge(1)?;
             let function = facts.functions[index];
+            if source.stage.generated_bodies()
+                && let Some(future) = facts.authored_async_body(&function)?
+            {
+                source.collect_async_original(facts, checked, future.identity)?;
+                continue;
+            }
             let Some((template, input, proof)) =
                 checked.function_proof(ItemId(function.definition.0))
             else {
@@ -429,30 +435,23 @@ impl Source {
         source.collect_constant_originals(facts, checked)?;
         source.collect_closure_originals(facts, checked)?;
         source.collect_anonymous_originals(facts, checked)?;
-        if source.stage.generated_bodies() {
-            source.collect_async_originals(facts, checked)?;
-        }
         Ok(source)
     }
 
-    fn collect_async_originals(
+    fn collect_async_original(
         &mut self,
         facts: &mut Declarations,
         checked: &Checked<'_>,
+        identity: crate::types::opaque::OpaqueId,
     ) -> Result<(), &'static str> {
-        let (scanned, identities) = checked.async_body_identities();
-        self.stage.charge(scanned)?;
-        for identity in identities {
-            let (template, input, proof) = checked
-                .async_body(identity)
-                .ok_or("source async original lost its checked template")?;
-            crate::body::coroutines::original_template(facts, template, input)?;
-            if proof.key != input.key || proof.source != input.source || proof.instance.is_some() {
-                return Err("source async original changed its checked defining owner");
-            }
-            self.collect_body(facts, &template.body, input)?;
+        let (template, input, proof) = checked
+            .async_body(identity)
+            .ok_or("source async original lost its checked template")?;
+        crate::body::coroutines::original_template(facts, template, input)?;
+        if proof.key != input.key || proof.source != input.source || proof.instance.is_some() {
+            return Err("source async original changed its checked defining owner");
         }
-        Ok(())
+        self.collect_body(facts, &template.body, input)
     }
 
     fn collect_closure_originals(

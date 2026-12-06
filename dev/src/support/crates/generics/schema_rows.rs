@@ -606,6 +606,14 @@ pub enum FunctionBody {
     CompilerOperation(CompilerOperationRef),
     Intrinsic(BodylessIntrinsic),
 }
+impl FunctionBody {
+    pub(crate) const fn authored(self) -> Option<BodyRef> {
+        match self {
+            Self::Original(body) | Self::GeneratedAsync(body) => Some(body),
+            Self::Absent | Self::CompilerOperation(_) | Self::Intrinsic(_) => None,
+        }
+    }
+}
 /// Checked bodyless Rust intrinsics in the version-fourteen profile.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

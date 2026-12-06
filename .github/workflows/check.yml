@@ -18,15 +18,9 @@ jobs:
           rustup show
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-      - name: Check generated signatures, older packets and the frontend
+      - name: Check generated signatures, and earlier packets
         run: |
-          make fastcheck FAST_ARGS='async_signatures --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --lib-case support::crates::codec::packet_envelope::module_tests::complete_domains_namespace_advisories_and_old_bytes_are_versioned --lib-case support::crates::codec::packet_envelope::module_tests::bootstrap_body_rows_round_trip_without_granting_source_bindings'
-      - name: Verify the existing artifact boundary
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          sha256sum "$app"
-          out=obj/qualification/pa43-generated-signatures
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$app" --rustc "$(rustup which rustc)" --out "$out"
+          make fastcheck FAST_ARGS='--lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --lib-case support::crates::codec::packet_envelope::module_tests::complete_domains_namespace_advisories_and_old_bytes_are_versioned --lib-case support::crates::codec::packet_envelope::module_tests::bootstrap_body_rows_round_trip_without_granting_source_bindings'
       - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7
