@@ -426,6 +426,9 @@
       "requirements": [
         "30.6"
       ],
+      "implementation_evidence": [
+        "pa42/tests/spec/asm-native/backend-gaps.json"
+      ],
       "exit": "Close all remaining declared PA30 representations and preserve explicit backend capability limits."
     },
     {

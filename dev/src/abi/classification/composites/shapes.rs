@@ -33,7 +33,22 @@ impl Query<'_> {
                     work.push(Work::Finish(ty, node));
                     work.extend(children.into_iter().rev().map(Work::Enter));
                 }
-                Work::Finish(ty, node) => {
+                Work::Finish(ty, mut node) => {
+                    if node.bytes > 16 {
+                        node.contains_wide_vector = match &node.kind {
+                            Kind::Vector => true,
+                            Kind::Scalar(_) => false,
+                            Kind::Array {
+                                element, length, ..
+                            } => *length != 0 && self.contains_wide_vector(*element),
+                            Kind::Fields(fields) => {
+                                self.charge(fields.len())?;
+                                fields
+                                    .iter()
+                                    .any(|field| self.contains_wide_vector(field.ty))
+                            }
+                        };
+                    }
                     active.remove(&ty);
                     self.cache.nodes.insert(ty, node);
                 }
@@ -68,14 +83,24 @@ impl Query<'_> {
                 .get(item)
                 .ok_or("missing nested C aggregate declaration")?;
             if definition.repr.representation == Representation::Simd {
-                if !matches!(
-                    self.definitions.simd_shape(self.types, ty)?,
-                    crate::types::aggregate::SimdShape::Ready { .. }
-                ) {
+                let crate::types::aggregate::SimdShape::Ready { lane, count } =
+                    self.definitions.simd_shape(self.types, ty)?
+                else {
                     return Err("C SIMD boundary requires completed vector fields");
-                }
-                if layout.size != 16 || layout.align != 16 {
-                    return Err("C SIMD boundary supports only aligned 128-bit vectors");
+                };
+                match (layout.size, layout.align) {
+                    (16, 16) => {}
+                    (32, 32) | (64, 64) => {
+                        let lane = self.layouts.get(lane).ok_or("missing C SIMD lane layout")?;
+                        if lane.size.checked_mul(count) != Some(layout.size) {
+                            return Err("C wide SIMD boundary requires full-width vector lanes");
+                        }
+                    }
+                    _ => {
+                        return Err(
+                            "C SIMD boundary requires a naturally aligned 128-, 256- or 512-bit vector",
+                        );
+                    }
                 }
                 Kind::Vector
             } else {
@@ -96,7 +121,14 @@ impl Query<'_> {
             bytes: layout.size,
             align: layout.align,
             kind,
+            contains_wide_vector: false,
         })
+    }
+    fn contains_wide_vector(&self, ty: TypeId) -> bool {
+        self.cache
+            .nodes
+            .get(&ty)
+            .is_some_and(|child| child.contains_wide_vector)
     }
     fn carrier_class(&mut self, ty: TypeId, layout: Layout) -> Result<Option<Class>, &'static str> {
         if self
