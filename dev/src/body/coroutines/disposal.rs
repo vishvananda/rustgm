@@ -139,7 +139,7 @@ fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId) {
         kind: ProjectionKind::FutureField(0),
     });
 }
-fn values(body: &mut Body, completion: Punctuation) {
+fn values(body: &mut Body, (comparison, boundary): (Punctuation, ValueId)) {
     body.scalars = Vec::with_capacity(2);
     body.values = Vec::with_capacity(6);
     body.scalars
@@ -163,7 +163,7 @@ fn values(body: &mut Body, completion: Punctuation) {
         },
         Value {
             ty: boolean(),
-            kind: compare(completion, ValueId(3)),
+            kind: compare(comparison, boundary),
         },
         Value {
             ty: TypeId::UNIT,
@@ -231,12 +231,12 @@ fn byte() -> TypeId {
 fn boolean() -> TypeId {
     TypeId::primitive(Primitive::Bool)
 }
-fn completion(types: &Store, future: TypeId) -> Punctuation {
-    // A sealed cleanup-free suspension owns no fields that require a destructor.
+fn completion(types: &Store, future: TypeId) -> (Punctuation, ValueId) {
+    // Every started state of this sealed frame is cleanup-free, including after unwind.
     if types.has_suspension_frame(future) {
-        Punctuation::GreaterEqual
+        (Punctuation::Greater, ValueId(1))
     } else {
-        Punctuation::EqualEqual
+        (Punctuation::EqualEqual, ValueId(3))
     }
 }
 fn compare(operator: Punctuation, right: ValueId) -> Rvalue {
@@ -314,7 +314,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     Ok(())
 }
 
-fn graph(body: &Body, completion: Punctuation) -> Result<(), &'static str> {
+fn graph(body: &Body, completion: (Punctuation, ValueId)) -> Result<(), &'static str> {
     if body.values.len() != 6
         || body.statements.len() != 12
         || body.blocks.len() != 5
@@ -334,7 +334,7 @@ fn graph(body: &Body, completion: Punctuation) -> Result<(), &'static str> {
                 let (comparison, operand) = if index == 2 {
                     (Punctuation::EqualEqual, ValueId(1))
                 } else {
-                    (completion, ValueId(3))
+                    completion
                 };
                 value.ty == boolean()
                     && matches!(value.kind, Rvalue::Binary { operands: BinaryOperands::Neither, operator, left: ValueId(0), right } if operator == comparison && right == operand)

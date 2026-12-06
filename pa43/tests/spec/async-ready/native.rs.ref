@@ -3134,7 +3134,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3155,7 +3155,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3176,7 +3176,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3197,7 +3197,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3218,7 +3218,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3239,7 +3239,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3260,7 +3260,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
@@ -3281,7 +3281,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     %t3 = convert trunc i1 i64 %t2
     branch %t3, ^b1, ^b2
   block ^b2:
-    %t4 = cmp uge u8 %t1, 2
+    %t4 = cmp ugt u8 %t1, 0
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:

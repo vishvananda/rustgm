@@ -92,12 +92,17 @@ impl<'a> Inventory<'a> {
             return Err("suspending poll lost its actual poll and await statements");
         }
         let storage = self.storage_before(block, source.start, method)?;
+        let cleanup = match source.terminator {
+            Terminator::Unwind { cleanup, .. } if at + 1 == source.end => Some(cleanup),
+            _ => None,
+        };
         let site = Suspension {
             source_block: block,
             source_blocks: index(self.body.blocks.len())?,
             source_end: method,
             captures: self.captures,
             storage,
+            cleanup,
             converted: future,
             method: poll,
             signature,
@@ -193,13 +198,15 @@ fn local_entries(body: &Body) -> Result<Vec<BlockStorage>, &'static str> {
             top = advance_local(body, top, statement.action)?;
         }
         let targets = match block.terminator {
-            Terminator::Jump(target) => [Some(target), None],
+            Terminator::Jump(target) | Terminator::Unwind { normal: target, .. } => {
+                [Some(target), None]
+            }
             Terminator::Branch { yes, no, .. }
             | Terminator::FalseEdge {
                 real: yes,
                 imaginary: no,
             } => [Some(yes), Some(no)],
-            Terminator::Return(_) | Terminator::Unreachable => [None; 2],
+            Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => [None; 2],
             _ => return Err("suspending poll requires a non-unwinding source CFG"),
         };
         for target in targets.into_iter().flatten() {
@@ -356,11 +363,11 @@ impl Original {
         Ok(())
     }
 
-    fn relocate_edges(
+    pub(super) fn relocate_edges(
         &self,
         body: &mut Body,
         original: BlockId,
-        target: impl Fn(BlockId) -> Result<BlockId, &'static str>,
+        target: impl Fn(BlockId) -> Result<Option<BlockId>, &'static str>,
     ) -> Result<(), &'static str> {
         let generated = BlockId(index(body.blocks.len())?);
         let exits = &mut body
@@ -382,13 +389,15 @@ impl Original {
             else {
                 return Err("suspending poll lost its source edge");
             };
-            exits.push(Exit {
-                location: Location::Edge {
-                    block: generated,
-                    target: target(destination)?,
-                },
-                end: exit.end,
-            });
+            if let Some(target) = target(destination)? {
+                exits.push(Exit {
+                    location: Location::Edge {
+                        block: generated,
+                        target,
+                    },
+                    end: exit.end,
+                });
+            }
         }
         Ok(())
     }
@@ -398,7 +407,7 @@ impl Original {
         emit: &mut Emit<'_>,
         original: BlockId,
         block: &Block,
-        target: impl Fn(BlockId) -> Result<BlockId, &'static str>,
+        target: impl Fn(BlockId) -> Result<Option<BlockId>, &'static str>,
     ) -> Result<(), &'static str> {
         self.relocate(emit, original, block.end..block.end + 1)?;
         self.relocate_edges(emit.body, original, target)
@@ -410,6 +419,19 @@ fn edge_from(exit: &Exit) -> u32 {
         block.0
     } else {
         u32::MAX
+    }
+}
+
+pub(super) fn after_await(
+    terminator: Terminator,
+    moved_cleanup: Option<BlockId>,
+) -> Result<Terminator, &'static str> {
+    let Some(moved) = moved_cleanup else {
+        return Ok(terminator);
+    };
+    match terminator {
+        Terminator::Unwind { normal, cleanup } if cleanup == moved => Ok(Terminator::Jump(normal)),
+        _ => Err("suspending poll lost the source await's unwind successor"),
     }
 }
 
@@ -428,8 +450,12 @@ pub(super) fn terminator(
             real: target(real)?,
             imaginary: target(imaginary)?,
         },
-        Terminator::Return(_) | Terminator::Unreachable => terminator,
-        _ => return Err("suspending poll requires a non-unwinding source CFG"),
+        Terminator::Unwind { normal, cleanup } => Terminator::Unwind {
+            normal: target(normal)?,
+            cleanup: target(cleanup)?,
+        },
+        Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => terminator,
+        _ => return Err("suspending poll requires cleanup-free source edges"),
     })
 }
 

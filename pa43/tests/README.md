@@ -32,6 +32,11 @@ Another future awaits in either branch and executes a shared continuation.
 The observer checks that only the chosen child converts and polls. Both arms
 restore a shared capture, and one also restores a branch-local value.
 
+The unwind-profile case links the same C++ observer with each compiler.
+It checks normal completion, an exception during conversion, and a distinct
+exception on the child's first resumed poll. Both exceptions reach the outer
+handler with their original payload.
+
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
 suspension operand and the result binding through ordinary ownership and

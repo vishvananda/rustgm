@@ -16,7 +16,6 @@ use crate::{
         coroutine_methods::Entry,
         model::{Declarations, Scalar},
     },
-    support::runtime_checks::PanicStrategy,
     types::{Kind, Primitive, TypeId, arguments::Argument},
 };
 pub(crate) use machine::build;
@@ -36,6 +35,7 @@ pub(super) struct Suspension {
     source_end: u32,
     captures: u32,
     storage: Option<(LocalId, LocalId)>,
+    cleanup: Option<BlockId>,
     converted: ValueId,
     method: ValueId,
     signature: TypeId,
@@ -55,9 +55,6 @@ fn checked_application(
     entry: &Entry,
 ) -> Result<(Body, Contract, NodeKey, u32), &'static str> {
     entry.method.validate(facts)?;
-    if facts.panic_strategy == PanicStrategy::Unwind {
-        return Err("suspension requires generated unwind successors for this panic profile");
-    }
     let (body, contract) = application.into_empty_async_parts()?;
     let future = entry.method.key().future;
     let (_, _, source) = super::creation::scalar_family(facts, future)?;

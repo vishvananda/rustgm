@@ -6,6 +6,7 @@
   "target": "x86_64-unknown-linux-gnu",
   "discovery": [
     "tests/spec/async-ready/native.rs",
+    "tests/spec/async-unwind/unwinding.rs",
     "tests/spec/await-typing"
   ],
   "cases": [
@@ -39,6 +40,40 @@
         "stdout": "3 4000000019 1 2.50 1 5\n9 3.25\ndormant 1\ndormant 2\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 33\nsuspend 34\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 10\nsuspend 20\nsuspend 32\nsuspend 21\nsuspend 33\nsuspend 22\nsuspend 83\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 47\nsuspend 10\nsuspend 20\nsuspend 30\nsuspend 21\nsuspend 31\nsuspend 22\nsuspend 124\nrepoll abort\n",
         "providers": [
           "tests/spec/async-ready/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/async-unwind/unwinding.rs",
+      "source_sha256": "62861c40dbcb3e3738820d232e00e3543b17e41e10ebc10f2c2aeed5c85c2173",
+      "exit_status": 0,
+      "input": "file",
+      "panic_strategy": "unwind",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa43_async_unwinding"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "10\n20\n30\n21\n31\n22\n47\n10\ncaught 41\n10\n20\n30\ncaught 43\n",
+        "providers": [
+          "tests/spec/async-unwind/observe.cc"
         ]
       }
     },

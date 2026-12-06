@@ -54,6 +54,7 @@ impl<'a> Graph<'a> {
             .ok_or("suspending poll lost its checked sites")?
             .suspension
             .source_blocks;
+        let unwinds = sites[0].suspension.cleanup.is_some();
         let graph = Self {
             sites,
             count: index(sites.len())?,
@@ -62,6 +63,7 @@ impl<'a> Graph<'a> {
         if (0..).zip(sites).any(|(ordinal, site)| {
             let suspension = site.suspension;
             suspension.source_blocks != blocks
+                || suspension.cleanup.is_some() != unwinds
                 || suspension.source_block.0 >= blocks
                 || site.entry != graph.cut(suspension.source_block, ordinal)
                 || site.source_start > suspension.source_end
@@ -80,7 +82,8 @@ impl<'a> Graph<'a> {
     }
 
     fn cut(self, block: BlockId, preceding_sites: u32) -> BlockId {
-        BlockId(self.entry().0 + 1 + block.0 + CONTINUE * preceding_sites)
+        let steps = CONTINUE + u32::from(self.sites[0].suspension.cleanup.is_some());
+        BlockId(self.entry().0 + 1 + block.0 + steps * preceding_sites)
     }
 
     fn authored(self, original: BlockId) -> Result<BlockId, &'static str> {
@@ -100,7 +103,24 @@ impl<'a> Graph<'a> {
 
 impl SiteEvidence {
     fn phase(self, offset: u32) -> BlockId {
-        BlockId(self.entry.0 + offset)
+        let after_call = u32::from(offset >= READY && self.suspension.cleanup.is_some());
+        BlockId(self.entry.0 + offset + after_call)
+    }
+
+    fn inspect(self) -> BlockId {
+        let phase = if self.suspension.cleanup.is_some() {
+            READY
+        } else {
+            POLL
+        };
+        BlockId(self.entry.0 + phase)
+    }
+
+    fn unwind_to(self, cleanup: BlockId) -> Terminator {
+        Terminator::Unwind {
+            normal: self.inspect(),
+            cleanup,
+        }
     }
 }
 
@@ -180,7 +200,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<crate::body::ir::Block>(
         0,
         0,
-        sites * 6 + 2 + body.blocks.len(),
+        sites * 7 + 2 + body.blocks.len(),
     ));
     growth.include(Growth::vector::<ValueId>(
         body.arguments.len(),
@@ -253,6 +273,7 @@ fn prepare_stages(
     let mut field = captures + 1;
     let mut stages: Vec<Stage> = Vec::with_capacity(points.len());
     let count = index(points.len())?;
+    let steps = CONTINUE + u32::from(suspensions[0].cleanup.is_some());
     let mut live = vec![0; body.locals.len()];
     for (ordinal, (mut suspension, point)) in (0..).zip(suspensions.iter().copied().zip(points)) {
         suspension.signature = context_signature(
@@ -283,7 +304,7 @@ fn prepare_stages(
             evidence: SiteEvidence {
                 suspension,
                 source_start: source_start.max(captures),
-                entry: BlockId(count + 2 + suspension.source_block.0 + CONTINUE * ordinal),
+                entry: BlockId(count + 2 + suspension.source_block.0 + steps * ordinal),
                 child,
             },
             saved,
@@ -459,6 +480,7 @@ fn authored(
     for (ordinal, block) in (0..).zip(&source.blocks) {
         let original = BlockId(ordinal);
         let mut start = block.start.max(flow.graph.sites[0].suspension.captures);
+        let mut moved_cleanup = None;
         while stages
             .peek()
             .is_some_and(|(stage, _)| stage.evidence.suspension.source_block == original)
@@ -470,21 +492,23 @@ fn authored(
                 entry,
                 source,
                 stage,
-                flow.context,
+                flow,
                 [codes.running, pending],
             )?;
             start = stage.evidence.suspension.source_end + 2;
+            moved_cleanup = stage.evidence.suspension.cleanup;
         }
         source.append(emit, original, start..block.end)?;
-        emit_end(
-            emit,
-            entry,
-            source,
-            flow.graph,
-            original,
-            block,
-            codes.returned,
-        )?;
+        source.endpoints(emit, original, block, |target| {
+            if moved_cleanup == Some(target) {
+                return Ok(None);
+            }
+            flow.graph.authored(target).map(Some)
+        })?;
+        let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
+        let terminator =
+            await_source::terminator(terminator, |target| flow.graph.authored(target))?;
+        emit_end(emit, entry, block, terminator, codes.returned)?;
     }
     Ok(())
 }
@@ -492,15 +516,11 @@ fn authored(
 fn emit_end(
     emit: &mut Emit<'_>,
     entry: &Entry,
-    source: &await_source::Original,
-    graph: Graph<'_>,
-    original: BlockId,
     block: &Block,
+    terminator: Terminator,
     returned: ValueId,
 ) -> Result<(), &'static str> {
-    let target = |target| graph.authored(target);
-    source.endpoints(emit, original, block, target)?;
-    if let Terminator::Return(completion) = block.terminator {
+    if let Terminator::Return(completion) = terminator {
         let fields = emit.arguments(&[completion])?;
         let output = emit.value(
             entry.result,
@@ -512,7 +532,7 @@ fn emit_end(
         emit.state(returned);
         finish(emit, output)?;
     } else {
-        emit.block(await_source::terminator(block.terminator, target)?)?;
+        emit.block(terminator)?;
     }
     let generated = emit
         .body
@@ -529,7 +549,7 @@ fn generate_stage(
     entry: &Entry,
     source: &await_source::Original,
     stage: &Stage,
-    context: ProjectionId,
+    flow: &Flow<'_>,
     [running, pending]: [ValueId; 2],
 ) -> Result<(), &'static str> {
     let evidence = stage.evidence;
@@ -545,7 +565,16 @@ fn generate_stage(
     emit.block(Terminator::Jump(evidence.phase(POLL)))?;
     emit.state(running);
     emit.block(Terminator::Jump(evidence.phase(POLL)))?;
-    let polled = inner_poll(facts, emit, suspension, evidence.child, context)?;
+    let polled = inner_poll(facts, emit, suspension, evidence.child, flow.context)?;
+    if let Some(cleanup) = suspension.cleanup {
+        source.relocate_edges(emit.body, original, |target| {
+            if target == cleanup {
+                return flow.graph.authored(target).map(Some);
+            }
+            Ok(None)
+        })?;
+        emit.block(evidence.unwind_to(flow.graph.authored(cleanup)?))?;
+    }
     emit.statement(Action::StorageLive(stage.result));
     emit.statement(Action::Store {
         place: Place::Local(stage.result),
@@ -645,6 +674,7 @@ pub(in crate::body::coroutines) fn require_original(
         let source_block = BlockId(ordinal);
         let mut start = block.start.max(sites[0].suspension.captures);
         let mut generated = graph.authored(source_block)?;
+        let mut moved_cleanup = None;
         while remaining
             .peek()
             .is_some_and(|site| site.suspension.source_block == source_block)
@@ -670,6 +700,7 @@ pub(in crate::body::coroutines) fn require_original(
             require_await_result(original, body, *site, at)?;
             start = at + 1;
             generated = site.phase(CONTINUE);
+            moved_cleanup = suspension.cleanup;
         }
         require_end(
             original,
@@ -678,6 +709,7 @@ pub(in crate::body::coroutines) fn require_original(
             start,
             &body.blocks[generated.0 as usize],
             graph,
+            moved_cleanup,
         )?;
     }
     Ok(())
@@ -709,13 +741,15 @@ fn require_end(
     start: u32,
     generated: &Block,
     graph: Graph<'_>,
+    moved_cleanup: Option<BlockId>,
 ) -> Result<(), &'static str> {
     await_source::require_retained(
         body,
         generated.start as usize,
         &original.statements[start as usize..block.end as usize],
     )?;
-    let expected = await_source::terminator(block.terminator, |target| graph.authored(target))?;
+    let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
+    let expected = await_source::terminator(terminator, |target| graph.authored(target))?;
     let actual = generated.terminator;
     let retained = block.end - start;
     let valid = match (expected, actual) {
@@ -739,6 +773,7 @@ fn same_source(actual: Suspension, selected: Suspension) -> bool {
         && actual.source_end == selected.source_end
         && actual.captures == selected.captures
         && actual.storage == selected.storage
+        && actual.cleanup == selected.cleanup
         && actual.converted == selected.converted
         && actual.method == selected.method
 }
@@ -820,7 +855,7 @@ fn validate_site(
             if yes == evidence.phase(RESUME) && no == dispatch_next)
         || !matches!((begin.terminator, term(RESUME)), (Terminator::Jump(start), Terminator::Jump(resume))
             if start == evidence.phase(POLL) && resume == start)
-        || !matches!(poll.terminator, Terminator::Branch { yes, no, .. }
+        || !matches!(body.blocks[evidence.inspect().0 as usize].terminator, Terminator::Branch { yes, no, .. }
             if yes == evidence.phase(READY) && no == evidence.phase(PENDING))
         || !matches!(term(PENDING), Terminator::Return(_))
         || !body.statements(begin).iter().any(|stmt| stmt.action ==
@@ -830,6 +865,11 @@ fn validate_site(
                 if callee == site.method && signature == site.signature)))
     {
         return Err("suspending poll changed an authored child or its dispatch");
+    }
+    if let Some(cleanup) = site.cleanup
+        && poll.terminator != evidence.unwind_to(graph.authored(cleanup)?)
+    {
+        return Err("suspending poll changed the checked child unwind edge");
     }
     if term(READY) != Terminator::Jump(evidence.phase(CONTINUE)) {
         return Err("suspending poll changed an authored continuation edge");
