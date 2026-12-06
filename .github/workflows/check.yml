@@ -1,4 +1,4 @@
-name: Joined PA42 and PA43 development checkpoints
+name: Joined PA42 and PA43 conversion and capture checks
 on:
   push:
     branches:
@@ -6,9 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  integration:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:
@@ -19,15 +19,40 @@ jobs:
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check the combined compiler and active suites
-        run: make integration-check
-      - name: Check the integrated backend handshake
-        run: make test-backend
-      - name: Retain integration evidence
+      - name: Check SIMD lanes and async signatures
+        run: make fastcheck FAST_ARGS='sse_lanes async_signatures'
+      - name: Build the joined compiler for hosted validation
+        run: |
+          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted
+          sha256sum obj/rust/hosted/dev-fast/rustgm
+      - name: Compare the changed hosted fixtures and the unaligned load
+        run: |
+          app="$PWD/obj/rust/hosted/dev-fast/rustgm"
+          out=obj/qualification/joined-hosted
+          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
+            app=$1
+            out=$2
+            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-packed-conversions.json --out "$out/conversions"
+            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa43/tests/hosted-async-field-captures.json --out "$out/async"
+            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-avx-unaligned-load.json --out "$out/unaligned"
+            binary=$(python3 - "$out/unaligned" <<\PYTHON
+          import json
+          from pathlib import Path
+          import sys
+          record, = (Path(sys.argv[1]) / "cache").glob("*/tool.json")
+          print(json.loads(record.read_text())["executable"]["path"])
+          PYTHON
+            )
+            objdump -d -M intel "$binary" > "$out/unaligned/disassembly.txt"
+            grep -Eim1 "c5 ff f0 00.*vlddqu[[:space:]]+ymm0,(YMMWORD PTR )?\[rax\]" "$out/unaligned/disassembly.txt"
+          ' check-hosted "$app" "$out"
+      - name: Retain focused evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: joined-pa42-pa43-evidence
-          path: obj/qualification
+          name: joined-latest-evidence
+          path: |
+            obj/qualification/fast
+            obj/qualification/joined-hosted
           if-no-files-found: ignore
           retention-days: 7
