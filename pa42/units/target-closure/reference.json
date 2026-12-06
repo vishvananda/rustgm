@@ -346,7 +346,8 @@
     "dev/src/const_eval/invoked_values.rs": "876f69e8c7f06eafa7b304219bf922195661fd34e7abe6d74f58762b70b28017",
     "dev/src/const_eval/knowledge_calls.rs": "dd94a57b4f7d79396bbe354677049c9920738fe32109aab34eab7d5300d0f63a",
     "dev/src/const_eval/lane_calls/mask_values.rs": "6e148d6a0afd1c2262d4b6d8d8eab83fbd0ad8ddbe6f707648673a2d1e28973f",
-    "dev/src/const_eval/lane_calls.rs": "6fc6bb661387698141549fc4d50f7ed70c4a40006260a737b589783cf335fae7",
+    "dev/src/const_eval/lane_calls/memory_lanes.rs": "cbe90e4cf668bf78816c7afbf099494df6ffb5f3a153ffca6992eb62eb417ab7",
+    "dev/src/const_eval/lane_calls.rs": "a33c0ab7250c1e11acecf1a937eedaa961a66245efe07cb1041973c08183acca",
     "dev/src/const_eval/lease_codes.rs": "d9d1a89bd4d869db0c20a57fcecf7dffa343a535d892f2bba489a3961b586457",
     "dev/src/const_eval/memory/active_tags.rs": "4fabeb462029fccd304529d5509deb6fcc32aacd75f9c8064e17a9c9572dc13b",
     "dev/src/const_eval/memory/bytes/access.rs": "f1b217711fc07c3e8d9b44221d9e051fa635cddb01c1fc0ed17d51788af30b58",
@@ -407,7 +408,7 @@
     "dev/src/const_eval/subtraction_calls.rs": "d65935462eeda1a91a5f203288ed1242fca3e7a9619edbf4671edb0c5cf0fb38",
     "dev/src/const_eval/tag_calls.rs": "2bc25a96da2732caa19ac815d8b06d9f03a04f2e6d33fe9b919f50ba9c9a9fc9",
     "dev/src/const_eval/tracked_frames.rs": "b2943fc657a33b99cd23adde4771d7180208afa35d5b962a0ec6475f3e99cef9",
-    "dev/src/const_eval/transfers.rs": "f9f592eda813294bf09ca442c17c516ba01d6327e241699500776f36942d2b73",
+    "dev/src/const_eval/transfers.rs": "ecec7cb2b128f57f2cadf75d97f9edabdf3203097fd17818720dcbbf8e891134",
     "dev/src/const_eval/transmute_calls.rs": "9c2ab60a07b2505a566c9ead921577fb94cad85a95000155f53c4ab2a0b5b203",
     "dev/src/const_eval/use_calls.rs": "e519e268a31a3e60fb0e513634e36b20bd618884d42e41c36c1f76955a99fa3a",
     "dev/src/const_eval/use_inputs.rs": "3a0567de3ef42319c7a7d8f044db02c6e47812f562068007cbcb7e5da6db0763",
@@ -564,8 +565,9 @@
     "dev/src/lower/function/move_intrinsics.rs": "62a2b15c0b00cec398ab100dcda471dda6b2d2611a39e3fec1762e360899a4b5",
     "dev/src/lower/function/optimization_barrier.rs": "310dd4d9f36831f766f84b40973d2e0f0682e8302f44ad4c787ccd246a1f8480",
     "dev/src/lower/function/packed_lanes/lane_access.rs": "95bd3bd7b08f9b8e5fd65f54d86a9b8a1d2c12f8f1c2731f2ac464b050d35c04",
-    "dev/src/lower/function/packed_lanes/mask_lanes.rs": "4e29ac9c44d1e5d7b77d806c859d918c96274a678bfbc922842636a40a9d2535",
-    "dev/src/lower/function/packed_lanes.rs": "1b39bbd17af2430360c9b7d809a97b1160114d7503e271d26afb577438d6d205",
+    "dev/src/lower/function/packed_lanes/mask_lanes.rs": "3fdfcfe25c3214c811b3e7c4d0917e006e0cd399db19a3281354e466b0636a55",
+    "dev/src/lower/function/packed_lanes/masked_memory.rs": "6e5953e9f96fc490f6c3abd1f27ab81a1e6ab035a5d1d72e123366ebe776102d",
+    "dev/src/lower/function/packed_lanes.rs": "65631633cef8d3735525a61a9d8ebb574be6d4860327171891b0a14d5b389c1d",
     "dev/src/lower/function/pointed_layout.rs": "c04e0ceded944c814abdf79bbb612ccd7878bb23f85fcb00309dd2b4ae2fd30d",
     "dev/src/lower/function/pointers.rs": "b03bece0923806183699d6b59647930d964bbe79a1997fb43e45892e863a5456",
     "dev/src/lower/function/ptr_values.rs": "1af92d40ffe4285a183f3770974e5bb7fa3978838ddfb636460dfa9d325e8912",
@@ -1209,7 +1211,7 @@
     "dev/src/sema/compiler_items/select_calls.rs": "1fa072171c29662d949ca327901978e8556ef97c5f1afe26af61a780ef8ec99e",
     "dev/src/sema/compiler_items/select_contract.rs": "782fb6d866f62e86b5cd41b5d7252a092ebee5517d25976dd3dba7ac18a5181d",
     "dev/src/sema/compiler_items/simd_contract/reduction.rs": "471a1ccc7406209141981db6e2ab963f6d5a0de8349f1c3957215909db6d91b8",
-    "dev/src/sema/compiler_items/simd_contract.rs": "5684f5cbb35e3ca26ec4f75c3a1e41974b7815921f8247cc5b96e50a61d2628b",
+    "dev/src/sema/compiler_items/simd_contract.rs": "2f0bdc26c1e19497058779be86bcb8430cf04b90e7f816302cffbafa1fc33f4a",
     "dev/src/sema/compiler_items/site_records/location_record.rs": "95c6418722a7e46c07930464f5f51e481bce0c415399be955c5e1bc9bbeb15aa",
     "dev/src/sema/compiler_items/site_records/outliving.rs": "390a179f38b4259bf80fa0ce4ae602821dd2227a98be951494067b8cb16a1838",
     "dev/src/sema/compiler_items/site_records.rs": "1e9ee94b96624f8c22ab8fb583479dc3d70c18ee677bab6dab300ab4a835ec0f",
@@ -1237,7 +1239,7 @@
     "dev/src/sema/compiler_items/wrappers.rs": "0b30bd44e66637b9cb6aafe1db24599eec69a598c33ddd113b72819a302dcb03",
     "dev/src/sema/compiler_items/wrapping_contract.rs": "437f84e1c29d13f42d78e5fcd736a44de901ddff03933070dbc8d0dee8f31660",
     "dev/src/sema/compiler_items/zeroing_contract.rs": "d691e6ef3bc029bc5802a232e4dce472dd80335df5ebf94c9c4f614c05576bdb",
-    "dev/src/sema/compiler_items.rs": "edc9c7a658fe86fe7f2a466baa50ae7ca2a477f090aada1b872d5e682d3f8b1c",
+    "dev/src/sema/compiler_items.rs": "3e37b921c9fd6145f72cda3b0b2136bb9ced2d3ca59c78e57fdea3854d41fce0",
     "dev/src/sema/constants/address_values.rs": "28989da73c6ff29d06b3638af460a61afbbba773b690dcc3fbaa4e8312d906ce",
     "dev/src/sema/constants/arithmetic.rs": "119e92d1d08daef178f4e12d38488351528f7f90bb738b8aff770c7f971d806c",
     "dev/src/sema/constants/canonical_values.rs": "4b0e5844eaa6d9bfa85d90e201c56aa16687ffa133a074473221b55cdc56d435",
@@ -4308,27 +4310,34 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "cbe64eef20c2944118d256ef02f4d51100c8bc091dce38a22e5693befd3d6f1b",
+  "manifest_sha256": "a0be35abf8e3f4c8054b000752820f05171a60ead48df561c412f72aac30ce64",
   "case_contracts": {
-    "tests/spec/simd-arithmetic/arithmetic.rs": "bcf6ee6153e189a2ff82dde79d12b60fd56eedf7013db03b6c49a04ce3306893",
-    "tests/spec/simd-arithmetic/invalid-conversion.rs": "0dad19326ef4063e415bf9f15e1cba77e8d130dafc2d5f6f3a6b57995643133c"
+    "tests/spec/simd-arithmetic/arithmetic.rs": "b65df445678f24285bc324d8a1ed9c5261282d273e3c814ee02bcc960c1487e6",
+    "tests/spec/simd-arithmetic/invalid-conversion.rs": "0dad19326ef4063e415bf9f15e1cba77e8d130dafc2d5f6f3a6b57995643133c",
+    "tests/spec/simd-arithmetic/invalid-shift.rs": "4213feebec77cd7e9701e1e859ab446ad980e4ba805654ba7c539affb00fcac3"
   },
   "fixtures": {
-    "tests/spec/simd-arithmetic/arithmetic.rs": "bb18eacabc8d629faf0bc690026408781f1e758718c53c5122fc076c02175a0c",
-    "tests/spec/simd-arithmetic/invalid-conversion.rs": "3a8e8f5d42050c261f14b562487408803ea1c2e8d22f76b9d164c2b0354a7d14"
+    "tests/spec/simd-arithmetic/arithmetic.rs": "2a6c5f14bc67db2719aaeec7a48127102719149c0a29c3d79b5d7c5f991bf464",
+    "tests/spec/simd-arithmetic/invalid-conversion.rs": "3a8e8f5d42050c261f14b562487408803ea1c2e8d22f76b9d164c2b0354a7d14",
+    "tests/spec/simd-arithmetic/invalid-shift.rs": "67ea4ffe98b8762285dc8f9dcc7c96b2b70dab70ec1db80b711a36034b76c753"
   },
   "auxiliary": {
-    "tests/spec/simd-arithmetic/observe.c": "cec445545c2e0d0240b34ed56f64d230b2121a50231015c35c5250a7e490a622"
+    "tests/spec/simd-arithmetic/observe.c": "94402a0b6a4ef79f0d9711decc29568b7087c33457ff8a4f52aa62d8724d759e"
   },
   "outputs": {
     "tests/spec/simd-arithmetic/arithmetic.rs": {
-      ".ref": "ceddd2671bf158b6f87ea31e1a1938d1fc2ad5167f5ae2bfbe8f00eac192b328",
+      ".ref": "b67bbb8760d7c55c21dc43e9df40eac93f0e0956751d1fbea08f476eb03c79fd",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     },
     "tests/spec/simd-arithmetic/invalid-conversion.rs": {
       ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.stderr": "17b7ae9af8316e21d2189365ef68e78dc0624d0e6bef76770b2ba07733f8ef94",
+      ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    "tests/spec/simd-arithmetic/invalid-shift.rs": {
+      ".ref": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      ".ref.stderr": "8d411692fdf6809e679ac27911fdaa1a6135914564725e5d1b8edc1bc20fae26",
       ".ref.exit_status": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
     }
   }

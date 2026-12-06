@@ -17,6 +17,7 @@ pub(super) struct ScalarLanes {
 pub(super) enum Pair {
     Binary(Binary),
     Compare(Predicate),
+    Saturate { subtract: bool, signed: bool },
 }
 
 impl ScalarLanes {
@@ -50,6 +51,25 @@ impl ScalarLanes {
         Self::new(count, ty, ty).map(Plan::Scalar)
     }
 
+    pub(super) fn integer_arithmetic_plan(
+        count: u64,
+        primitive: Primitive,
+        operation: SimdOperation,
+    ) -> Result<Plan, Refusal> {
+        let (signed, bits) = primitive
+            .integer()
+            .ok_or("SIMD arithmetic lost its integer lane")?;
+        let ty = integer_lane(bits)?;
+        let pair = match operation {
+            SimdOperation::Shift { right: false } => Pair::Binary(Binary::Shl),
+            SimdOperation::Shift { right: true } if signed => Pair::Binary(Binary::Shr),
+            SimdOperation::Shift { right: true } => Pair::Binary(Binary::Ushr),
+            SimdOperation::Saturate { subtract } => Pair::Saturate { subtract, signed },
+            _ => return Err("SIMD integer arithmetic plan received a different operation".into()),
+        };
+        Self::new(count, ty, ty).map(|lanes| Plan::Pairs(lanes, pair))
+    }
+
     pub(super) fn comparison_plan(
         count: u64,
         primitive: Primitive,
@@ -57,7 +77,7 @@ impl ScalarLanes {
         predicate: Predicate,
     ) -> Result<Plan, Refusal> {
         Self::new(count, numeric_lane(primitive)?, integer_lane(result_bits)?)
-            .map(|lanes| Plan::Comparison(lanes, predicate))
+            .map(|lanes| Plan::Pairs(lanes, Pair::Compare(predicate)))
     }
 
     fn new(count: u64, ty: Type, result: Type) -> Result<Self, Refusal> {
@@ -263,6 +283,9 @@ impl Lower<'_, '_, '_> {
                     let mask = self.builder.unary(Unary::Neg, choose)?;
                     self.select_masked_value(value, result, mask)?
                 }
+                Pair::Saturate { .. } => {
+                    return Err("SIMD reduction selected a saturating lane operation");
+                }
             };
         }
         Ok(Selected::Runtime(result))
@@ -418,6 +441,14 @@ impl Lower<'_, '_, '_> {
                     self.builder.unary(Unary::Neg, bit)?
                 }
                 Pair::Binary(op) => self.builder.binary(op, left, right)?,
+                Pair::Saturate { subtract, signed } => self.arithmetic(|arithmetic| {
+                    let (wrapped, overflow) = if subtract {
+                        arithmetic.subtract_overflow(signed, left, right)?
+                    } else {
+                        arithmetic.add_overflow(signed, left, right)?
+                    };
+                    arithmetic.saturate(subtract, signed, left, wrapped, overflow)
+                })?,
             };
             let location = self.offset(destination, lane * lanes.result_stride())?;
             self.builder.store(value, location.operand)?;

@@ -153,6 +153,14 @@ pub const unsafe fn simd_sub<T>(lhs: T, rhs: T) -> T;
 #[rustc_nounwind]
 pub const unsafe fn simd_mul<T>(x: T, y: T) -> T;
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_saturating_add<T>(x: T, y: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_saturating_sub<T>(lhs: T, rhs: T) -> T;
+
 #[rustc_nounwind]
 #[rustc_intrinsic]
 pub const unsafe fn simd_splat<T, U>(value: U) -> T;
@@ -780,6 +788,124 @@ const EXTREMA: Words = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_extrema() -> Words { EXTREMA }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_add(x: Words, y: Words) -> Words {
+    unsafe { simd_saturating_add(x, y) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_sub(x: Words, y: Words) -> Words {
+    unsafe { simd_saturating_sub(x, y) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_unsigned_add(x: Words, y: Words) -> Words {
+    unsafe { simd_cast(simd_saturating_add::<UnsignedWords>(simd_cast(x), simd_cast(y))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_saturating_unsigned_sub(x: Words, y: Words) -> Words {
+    unsafe { simd_cast(simd_saturating_sub::<UnsignedWords>(simd_cast(x), simd_cast(y))) }
+}
+
+const SATURATING_SUB: Words = unsafe {
+    simd_saturating_sub(
+        Words([2147483647, 2147483648u32 as i32, 5, 4294967291u32 as i32]),
+        Words([4294967295u32 as i32, 1, 4294967293u32 as i32, 3]),
+    )
+};
+
+const SATURATING_UNSIGNED_ADD: Words = unsafe {
+    simd_cast(simd_saturating_add(UnsignedWords([4294967295, 0, 3, 8]), UnsignedWords([1, 4, 5, 6])))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_sub() -> Words { SATURATING_SUB }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_saturating_unsigned_add() -> Words { SATURATING_UNSIGNED_ADD }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_gather<T, U, V>(values: T, pointers: U, mask: V) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_scatter<T, U, V>(values: T, pointers: U, mask: V);
+
+#[repr(simd)]
+struct GatherPointers([*const i32; 4]);
+
+#[repr(simd)]
+struct ScatterPointers([*mut i32; 4]);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_masked_memory(a: *mut i32, b: *mut i32) -> Words {
+    unsafe {
+        let gathered = simd_gather(
+            Words([8, 17, 31, 51]),
+            GatherPointers([a as *const i32, 0usize as *const i32, b as *const i32, 0usize as *const i32]),
+            Words([SET, 0, SET, 0]),
+        );
+        simd_scatter(
+            Words([17, 5, 23, 31]),
+            ScatterPointers([a, 0usize as *mut i32, a, b]),
+            Words([SET, 0, SET, SET]),
+        );
+        gathered
+    }
+}
+
+const MASKED_MEMORY: Words = unsafe {
+    let mut word = 13i32;
+    let pointer = &raw mut word;
+    let gathered = simd_gather(
+        Words([8, 17, 31, 51]),
+        GatherPointers([pointer as *const i32, 0usize as *const i32, 0usize as *const i32, 0usize as *const i32]),
+        Words([SET, 0, 0, 0]),
+    );
+    simd_scatter(
+        Words([17, 5, 23, 31]),
+        ScatterPointers([pointer, 0usize as *mut i32, pointer, 0usize as *mut i32]),
+        Words([SET, 0, SET, 0]),
+    );
+    simd_insert(gathered, 3, word)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_masked_memory() -> Words { MASKED_MEMORY }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shl<T>(values: T, counts: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_shr<T>(values: T, counts: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_left(values: Words, counts: Words) -> Words {
+    unsafe { simd_shl(values, counts) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_signed_right(values: Words, counts: Words) -> Words {
+    unsafe { simd_shr(values, counts) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_shift_unsigned_right(values: Words, counts: Words) -> Words {
+    unsafe { simd_cast(simd_shr::<UnsignedWords>(simd_cast(values), simd_cast(counts))) }
+}
+
+const SHIFTED_WORDS: Words = unsafe {
+    let counts = Words([1, 1, 3, 31]);
+    simd_shr(simd_shl(Words([1, 2147483647, 1, 1]), counts), counts)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_shifted_words() -> Words { SHIFTED_WORDS }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

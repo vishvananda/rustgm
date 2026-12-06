@@ -76,6 +76,8 @@ pub(crate) enum SimdOperation {
     Add,
     Sub,
     Mul,
+    Saturate { subtract: bool },
+    Shift { right: bool },
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -93,6 +95,7 @@ pub(crate) enum SimdOperation {
     ReduceLanes(LaneReduction),
     Select,
     SelectBitmask,
+    MaskedMemory { store: bool },
     Shuffle,
     Splat,
     Extract { immediate: bool },
@@ -107,6 +110,10 @@ impl SimdOperation {
             "simd_add" => Self::Add,
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
+            "simd_saturating_add" => Self::Saturate { subtract: false },
+            "simd_saturating_sub" => Self::Saturate { subtract: true },
+            "simd_shl" => Self::Shift { right: false },
+            "simd_shr" => Self::Shift { right: true },
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
             "simd_as" => Self::Cast { saturating: true },
@@ -134,6 +141,8 @@ impl SimdOperation {
             "simd_reduce_xor" => Self::ReduceLanes(LaneReduction::Xor),
             "simd_select" => Self::Select,
             "simd_select_bitmask" => Self::SelectBitmask,
+            "simd_gather" => Self::MaskedMemory { store: false },
+            "simd_scatter" => Self::MaskedMemory { store: true },
             "simd_shuffle" => Self::Shuffle,
             "simd_splat" => Self::Splat,
             "simd_extract" => Self::Extract { immediate: true },
@@ -156,6 +165,8 @@ impl SimdOperation {
             Self::Add
             | Self::Sub
             | Self::Mul
+            | Self::Saturate { .. }
+            | Self::Shift { .. }
             | Self::Eq
             | Self::Ne
             | Self::Lt
@@ -166,7 +177,11 @@ impl SimdOperation {
             | Self::Or
             | Self::Xor
             | Self::Extract { .. } => 2,
-            Self::Select | Self::SelectBitmask | Self::Shuffle | Self::Insert { .. } => 3,
+            Self::Select
+            | Self::SelectBitmask
+            | Self::MaskedMemory { .. }
+            | Self::Shuffle
+            | Self::Insert { .. } => 3,
         }
     }
     pub(crate) const fn lane_index_constant(self) -> Option<&'static str> {
@@ -183,9 +198,11 @@ impl SimdOperation {
     pub(crate) const fn arithmetic(self) -> Option<crate::lex::token::Punctuation> {
         use crate::lex::token::Punctuation;
         match self {
-            Self::Add => Some(Punctuation::Plus),
-            Self::Sub => Some(Punctuation::Minus),
+            Self::Add | Self::Saturate { subtract: false } => Some(Punctuation::Plus),
+            Self::Sub | Self::Saturate { subtract: true } => Some(Punctuation::Minus),
             Self::Mul => Some(Punctuation::Star),
+            Self::Shift { right: false } => Some(Punctuation::ShiftLeft),
+            Self::Shift { right: true } => Some(Punctuation::ShiftRight),
             _ => None,
         }
     }
@@ -226,6 +243,7 @@ impl SimdOperation {
                 | Self::Bitmask
                 | Self::Select
                 | Self::SelectBitmask
+                | Self::MaskedMemory { .. }
                 | Self::Shuffle
                 | Self::Reduce { .. }
                 | Self::Extract { .. }
@@ -391,6 +409,18 @@ impl SimdSelection {
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.is_float()) =>
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
+            }
+            kind if matches!(self.operation, SimdOperation::Saturate { .. })
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err(
+                    "invalid monomorphization of saturating SIMD arithmetic: expected integer elements",
+                )
+            }
+            kind if matches!(self.operation, SimdOperation::Shift { .. })
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err("invalid monomorphization of SIMD shift: expected integer elements")
             }
             Some(Kind::Primitive(primitive))
                 if self.operation == SimdOperation::Neg
@@ -645,5 +675,57 @@ fn numeric_primitive(facts: &Declarations, lane: TypeId) -> Result<Primitive, &'
         _ => Err(
             "invalid monomorphization of a SIMD cast: expected integer or floating-point elements",
         ),
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct LaneMemory {
+    pub(crate) value: TypeId,
+    pub(crate) pointer: TypeId,
+    pub(crate) mask: TypeId,
+    pub(crate) mask_bits: u16,
+    pub(crate) count: u64,
+}
+
+impl SimdSelection {
+    pub(crate) fn masked_memory_lanes(
+        &self,
+        facts: &Declarations,
+        store: bool,
+    ) -> Result<LaneMemory, &'static str> {
+        let [values, pointers, masks] = *self.inputs() else {
+            return Err("masked SIMD memory requires values, pointers and a mask");
+        };
+        if self.output != if store { TypeId::UNIT } else { values } {
+            return Err("masked SIMD memory result differs from its operation");
+        }
+        let lanes = |ty| match facts.aggregates.simd_shape(&facts.types, ty)? {
+            SimdShape::Ready { lane, count } => Ok((lane, count)),
+            SimdShape::NotSimd | SimdShape::Pending => Err(SIMD_VECTOR_REQUIRED),
+        };
+        let (value, count) = lanes(values)?;
+        let (pointer, addresses) = lanes(pointers)?;
+        let (mask, flags) = lanes(masks)?;
+        if addresses != count || flags != count {
+            return Err("masked SIMD memory operands must have the same number of lanes");
+        }
+        if !matches!(facts.types.kind(pointer), Some(Kind::Pointer { mutable, pointee })
+            if pointee == value && (!store || mutable))
+        {
+            return Err("masked SIMD memory expected pointers to the value lane type");
+        }
+        let Some(Kind::Primitive(primitive)) = facts.types.kind(mask) else {
+            return Err("masked SIMD memory expected an integer mask");
+        };
+        let (_, mask_bits) = primitive
+            .integer()
+            .ok_or("masked SIMD memory expected an integer mask")?;
+        Ok(LaneMemory {
+            value,
+            pointer,
+            mask,
+            mask_bits,
+            count,
+        })
     }
 }

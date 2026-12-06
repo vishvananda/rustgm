@@ -88,8 +88,9 @@ pub(crate) mod update_contract;
 mod wrapping_contract;
 pub(crate) mod zeroing_contract;
 pub(crate) use simd_contract::{
-    BitmaskCarrier, LaneConversion, LaneReduction, SHUFFLE_BOUND, SHUFFLE_CONSTANT, SHUFFLE_INDEX,
-    SIMD_VECTOR_REQUIRED, SimdOperation, SimdSelection, bitmask_carrier, checked_lane_index,
+    BitmaskCarrier, LaneConversion, LaneMemory, LaneReduction, SHUFFLE_BOUND, SHUFFLE_CONSTANT,
+    SHUFFLE_INDEX, SIMD_VECTOR_REQUIRED, SimdOperation, SimdSelection, bitmask_carrier,
+    checked_lane_index,
 };
 pub(crate) use subtraction_contract::SubtractionSelection;
 pub(crate) use subtraction_contract::{

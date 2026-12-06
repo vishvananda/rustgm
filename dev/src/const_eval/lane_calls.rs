@@ -15,6 +15,7 @@ use crate::{
     types::{TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
+mod memory_lanes;
 use mask_values::mask_lane;
 
 #[derive(Clone, Copy)]
@@ -77,7 +78,14 @@ impl Machine<'_, '_> {
         {
             return Err("source SIMD call changed its actual argument types".into());
         }
-        let value = self.execute_simd(body, frame, &selected, inputs)?;
+        let value = if let SimdOperation::MaskedMemory { store } = selected.operation {
+            let Some(value) = self.const_masked_memory(frame, &selected, inputs, store)? else {
+                return Ok(Some(Answer::Pending));
+            };
+            value
+        } else {
+            self.execute_simd(body, frame, &selected, inputs)?
+        };
         self.work.calls += 1;
         Ok(Some(Answer::Ready(value)))
     }
@@ -144,6 +152,7 @@ impl Machine<'_, '_> {
                     count,
                     [Self::value(frame, left)?, Self::value(frame, right)?],
                     mask,
+                    matches!(operation, SimdOperation::Saturate { .. }),
                 )?
             }
             _ => return Err("source SIMD call has a different operand count".into()),
@@ -419,20 +428,26 @@ impl Machine<'_, '_> {
         count: u64,
         [left, right]: [Constant; 2],
         mask: Option<u128>,
+        saturating: bool,
     ) -> Result<Constant, Failure> {
         let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
         self.charge(capacity)?;
         let left = self.evaluator.field(left, 0)?;
         let right = self.evaluator.field(right, 0)?;
+        let overflow = if matches!(operator, Punctuation::ShiftLeft | Punctuation::ShiftRight) {
+            Overflow::Checked
+        } else {
+            Overflow::Wrapping
+        };
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
-            let value = self.evaluator.binary(
-                operator,
-                lane,
-                self.evaluator.field(left, index)?,
-                self.evaluator.field(right, index)?,
-                Overflow::Wrapping,
-            )?;
+            let a = self.evaluator.field(left, index)?;
+            let b = self.evaluator.field(right, index)?;
+            let value = if saturating {
+                self.evaluator.saturating_integer(operator, lane, a, b)?
+            } else {
+                self.evaluator.binary(operator, lane, a, b, overflow)?
+            };
             let value = if let Some(mask) = mask {
                 let Scalar::Boolean(condition) = value.as_scalar()? else {
                     return Err("source SIMD comparison did not produce a condition".into());

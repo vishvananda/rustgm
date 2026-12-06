@@ -75,6 +75,12 @@ extern Words rg_const_extrema(void);
 extern Words rg_unordered_reductions(Words);
 extern float rg_unordered_float_sum(Floats);
 extern double rg_unordered_double_product(Doubles);
+extern Words rg_saturating_add(Words, Words);
+extern Words rg_saturating_sub(Words, Words);
+extern Words rg_saturating_unsigned_add(Words, Words);
+extern Words rg_saturating_unsigned_sub(Words, Words);
+extern Words rg_const_saturating_sub(void);
+extern Words rg_const_saturating_unsigned_add(void);
 extern bool rg_reduce_bytes(ByteFlags, ByteFlags);
 extern bool rg_reduce_words(Words, Words);
 extern bool rg_const_mask_checks(void);
@@ -279,6 +285,43 @@ static void extrema_and_unordered_lanes(void) {
            rg_unordered_double_product((Doubles){0.5, 4}));
 }
 
+static void saturating_lanes(void) {
+    const Words signed_input = {INT32_MAX, INT32_MIN, 5, -5};
+    const Words unsigned_input = {-1, 0, 3, 8};
+    const Words unsigned_change = {1, 4, 5, 6};
+    words(rg_saturating_add(signed_input, (Words){1, -1, -3, 3}));
+    words(rg_saturating_sub(signed_input, (Words){-1, 1, -3, 3}));
+    words(rg_saturating_unsigned_add(unsigned_input, unsigned_change));
+    words(rg_saturating_unsigned_sub(unsigned_input, unsigned_change));
+    words(rg_const_saturating_sub());
+    words(rg_const_saturating_unsigned_add());
+}
+
+extern Words rg_masked_memory(int32_t *, int32_t *);
+extern Words rg_const_masked_memory(void);
+
+static void masked_memory_lanes(void) {
+    int32_t a = 11;
+    int32_t b = 19;
+    words(rg_masked_memory(&a, &b));
+    printf("%" PRId32 " %" PRId32 "\n", a, b);
+    words(rg_const_masked_memory());
+}
+
+extern Words rg_shift_left(Words, Words);
+extern Words rg_shift_signed_right(Words, Words);
+extern Words rg_shift_unsigned_right(Words, Words);
+extern Words rg_const_shifted_words(void);
+
+static void shifted_lanes(void) {
+    const Words values = {-8, -1, 8, INT32_MIN};
+    const Words counts = {1, 31, 3, 31};
+    words(rg_shift_left((Words){1, INT32_MAX, 1, 1}, (Words){1, 1, 3, 31}));
+    words(rg_shift_signed_right(values, counts));
+    words(rg_shift_unsigned_right(values, counts));
+    words(rg_const_shifted_words());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -305,6 +348,9 @@ void rg_observe_arithmetic(void) {
     reduced_lanes();
     converted_lanes();
     extrema_and_unordered_lanes();
+    saturating_lanes();
+    masked_memory_lanes();
+    shifted_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */
