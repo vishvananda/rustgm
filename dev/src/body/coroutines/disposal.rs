@@ -19,7 +19,7 @@ use crate::{
 };
 
 pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
-    let (_, source) = super::creation::origin(facts, future)?;
+    let (_, source) = facts.checked_future_origin(future)?;
     facts.charge_caller_inputs(
         512,
         size_of::<Constructed>()
@@ -39,7 +39,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         future,
         operation: Operation::Drop,
     };
-    let mut body = Body::new(
+    let mut body = Body::original(
         Owner::FutureEntry {
             key,
             signature,
@@ -48,7 +48,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         source,
         TypeId::UNIT,
     );
-    let mut storage = storage::Facts::new(scopes::Facts::synthetic(source.node));
+    let mut storage = storage::Facts::entry(body.root_site());
     storage.exits = Vec::with_capacity(2);
     body.storage = Some(storage);
     let state_type = facts.types.future_state_type(future)?;

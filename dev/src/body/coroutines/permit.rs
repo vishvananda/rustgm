@@ -1,7 +1,6 @@
 //! Compiler construction origin is distinct from the one checked deferred body.
 use crate::{
-    body::ir::{Body, Owner},
-    resolve::unit::NodeKey,
+    body::ir::{Body, BodyOrigin, Owner},
     sema::compiler_items::FutureGuards,
     types::{Kind, Store, TypeId, arena::Identity as Arena, instance::Instance, opaque::OpaqueId},
 };
@@ -11,7 +10,7 @@ pub(crate) struct Permit {
     pub(super) future: TypeId,
     pub(super) public: TypeId,
     pub(super) execution: TypeId,
-    pub(super) source: NodeKey,
+    pub(super) source: BodyOrigin,
     pub(super) arena: Arena,
 }
 pub(super) enum Identity {
@@ -63,7 +62,7 @@ impl Permit {
     ) -> bool {
         matches!(&self.identity, Identity::SuspendingPoll { evidence, .. }
             if matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
-                && body.source == self.source.into()
+                && body.source == self.source
                 && evidence.initializes_child(body, place, location))
     }
     /// The validated immutable family lends only its actual compiler state read.
@@ -83,7 +82,7 @@ impl Permit {
             return Ok(false);
         }
         self.family(types)?;
-        if body.source != self.source.into()
+        if body.source != self.source
             || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if Some(key)==self.entry() && signature==self.public && execution==self.execution)
         {
             return Err("compiler state read changed its actual generated family");
@@ -102,7 +101,7 @@ impl Permit {
     pub(crate) const fn future(&self) -> TypeId {
         self.future
     }
-    pub(crate) const fn source(&self) -> NodeKey {
+    pub(crate) const fn source(&self) -> BodyOrigin {
         self.source
     }
     pub(crate) fn require_original(
@@ -153,7 +152,7 @@ impl Permit {
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
-                || body.source != self.source.into()
+                || body.source != self.source
                 || body.result != TypeId::UNIT
                 || body.const_context
                 || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if Some(key)==self.entry() && signature==self.public && execution==self.execution)
@@ -170,7 +169,7 @@ impl Permit {
         };
         if signature != self.public
             || body.instance != Some(instance)
-            || body.source != self.source.into()
+            || body.source != self.source
             || body.result != self.future
             || body.const_context
             || !matches!(body.owner, Owner::Function {definition, signature, execution:Some(execution)}

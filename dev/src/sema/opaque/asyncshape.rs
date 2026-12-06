@@ -57,6 +57,13 @@ impl Declarations {
         &self,
         future: TypeId,
     ) -> Result<crate::resolve::model::DefId, &'static str> {
+        Ok(self.checked_future_origin(future)?.0)
+    }
+
+    pub(crate) fn checked_future_origin(
+        &self,
+        future: TypeId,
+    ) -> Result<(DefId, BodyOrigin), &'static str> {
         let Some(Kind::Future {
             identity,
             arguments,
@@ -80,7 +87,7 @@ impl Declarations {
         {
             return Err("future application requires its checked defining publication");
         }
-        Ok(declaration.owner)
+        Ok((declaration.owner, actual.origin))
     }
     /// Type/owner identity only; a caller still needs the actual checked template.
     pub(crate) fn authored_async_body(

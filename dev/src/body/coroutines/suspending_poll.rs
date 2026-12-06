@@ -5,13 +5,13 @@ use crate::{
     body::{
         instantiate::Materialized,
         ir::{
-            Action, BinaryOperands, Block, BlockId, Body, BorrowKind, LocalId, Owner, Place,
-            ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId, ValueList,
+            Action, BinaryOperands, Block, BlockId, Body, BodyOrigin, BorrowKind, LocalId, Owner,
+            Place, ProjectionId, Rvalue, ScalarId, Statement, Terminator, Value, ValueId,
+            ValueList, VariantId,
         },
         regions::Contract,
     },
     lex::token::Punctuation,
-    resolve::unit::NodeKey,
     sema::{
         coroutine_methods::Entry,
         model::{Declarations, Scalar},
@@ -36,6 +36,7 @@ pub(super) struct Suspension {
     converted: ValueId,
     method: ValueId,
     signature: TypeId,
+    ready: VariantId,
     awaited: ValueId,
 }
 
@@ -89,11 +90,11 @@ fn checked_application(
     facts: &mut Declarations,
     application: Materialized,
     entry: &Entry,
-) -> Result<(Body, Contract, NodeKey, u32), &'static str> {
+) -> Result<(Body, Contract, BodyOrigin, u32), &'static str> {
     entry.method.validate(facts)?;
     let (body, contract) = application.into_empty_async_parts()?;
     let future = entry.method.key().future;
-    let (_, source) = super::creation::origin(facts, future)?;
+    let (_, source) = facts.checked_future_origin(future)?;
     let captures = super::framing::capture_types(&facts.types, future)?;
     if captures.len() > body.locals.len()
         || captures
@@ -101,7 +102,7 @@ fn checked_application(
             .zip(&body.locals)
             .any(|(ty, local)| *ty != local.ty)
         || !matches!(body.owner, Owner::AsyncApplication { future: actual, .. } if actual == future)
-        || body.source != source.into()
+        || body.source != source
         || contract.key != body.key()
         || contract.source != body.source
         || contract.universals != 0
@@ -130,7 +131,7 @@ fn finish_poll(
     body: Body,
     mut contract: Contract,
     entry: &Entry,
-    source: NodeKey,
+    source: BodyOrigin,
     identity: Identity,
 ) -> Result<Constructed, &'static str> {
     contract.key = body.key();

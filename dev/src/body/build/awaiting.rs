@@ -371,7 +371,7 @@ impl Builder<'_> {
             poll,
             future,
             output,
-            ..
+            variants: [ready, _],
         } = checked.kind
         else {
             return Err(self.error(node, "await has another checked protocol operation"));
@@ -391,7 +391,7 @@ impl Builder<'_> {
                 future: converted,
                 poll: method,
                 signature: poll.signature,
-                plan,
+                ready,
             },
         )
     }

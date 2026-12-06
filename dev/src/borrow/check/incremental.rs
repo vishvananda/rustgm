@@ -237,7 +237,7 @@ fn future_family(
         return Err("future permit lost its formal opaque application");
     };
     if actual != identity
-        || template.body.source != future.source().into()
+        || template.body.source != future.source()
         || input.key != template.body.key()
         || regions.key != input.key
         || regions.source != template.body.source
