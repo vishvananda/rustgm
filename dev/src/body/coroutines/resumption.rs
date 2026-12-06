@@ -258,6 +258,13 @@ fn relocate_source(body: &mut Body, projection_offset: u32) {
     for projection in &mut body.projections {
         projection.base = super::framing::relocate_place(projection.base, projection_offset);
     }
+    for guard in &mut body.guards {
+        guard.views_start += 2;
+        guard.views_end += 2;
+    }
+    for place in &mut body.guard_places {
+        *place = super::framing::relocate_place(*place, projection_offset);
+    }
 }
 
 fn values(body: &mut Body, entry: &Entry, segment: Segment) {

@@ -196,12 +196,13 @@ fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
     if !local_selections(body)
         || !body.temporaries.is_empty()
-        || !body.guards.is_empty()
-        || !body.guard_places.is_empty()
         || body.assembly.is_some()
-        || body.locals[captures as usize..]
-            .iter()
-            .any(|local| !matches!(local.kind, LocalKind::Binding | LocalKind::Merge))
+        || body.locals[captures as usize..].iter().any(|local| {
+            !matches!(
+                local.kind,
+                LocalKind::Binding | LocalKind::Merge | LocalKind::Guard(_)
+            )
+        })
     {
         return Err("suspending poll requires cleanup-free local storage");
     }
@@ -282,6 +283,9 @@ fn advance_local(
         Action::Evaluate(_)
         | Action::Project(_)
         | Action::Select { .. }
+        | Action::GuardStart(_)
+        | Action::GuardUse(_)
+        | Action::BindView { .. }
         | Action::CheckInitialized(_)
         | Action::Mention(_)
         | Action::Store {
@@ -521,6 +525,10 @@ fn shift_action(action: Action, projections: u32) -> Result<Action, &'static str
             Action::CheckInitialized(relocate_place(place, projections))
         }
         Action::Mention(place) => Action::Mention(relocate_place(place, projections)),
+        Action::BindView { view, place } => Action::BindView {
+            view: shift_local(view),
+            place: relocate_place(place, projections),
+        },
         Action::Store {
             place: place @ (Place::Local(_) | Place::Projection(_)),
             value,
@@ -528,7 +536,7 @@ fn shift_action(action: Action, projections: u32) -> Result<Action, &'static str
             place: relocate_place(place, projections),
             value,
         },
-        Action::Evaluate(_) => action,
+        Action::Evaluate(_) | Action::GuardStart(_) | Action::GuardUse(_) => action,
         _ => return Err("suspending poll requires a straight-line local operation"),
     })
 }
@@ -548,6 +556,33 @@ pub(super) fn require_retained(
             || shift_action(source.action, projection_offset)? != actual.action
         {
             return Err("suspending poll changed the source's execution order");
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn require_guards(
+    original: &Body,
+    body: &Body,
+    offset: u32,
+) -> Result<(), &'static str> {
+    if original.guards.len() != body.guards.len()
+        || original.guard_places.len() != body.guard_places.len()
+    {
+        return Err("suspending poll changed its source guard inventory");
+    }
+    for (source, target) in original.guards.iter().zip(&body.guards) {
+        if source.tested_start != target.tested_start
+            || source.tested_end != target.tested_end
+            || source.views_start.checked_add(2) != Some(target.views_start)
+            || source.views_end.checked_add(2) != Some(target.views_end)
+        {
+            return Err("suspending poll changed its source guard range");
+        }
+    }
+    for (&source, &target) in original.guard_places.iter().zip(&body.guard_places) {
+        if target != relocate_place(source, offset) {
+            return Err("suspending poll changed its source guard place");
         }
     }
     Ok(())

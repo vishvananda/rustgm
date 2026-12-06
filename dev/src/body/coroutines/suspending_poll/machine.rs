@@ -260,6 +260,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     let observations = statements
         .saturating_mul(6)
         .saturating_add((body.values.len() + body.projections.len()) * 2)
+        .saturating_add((body.guards.len() + body.guard_places.len()) * 2)
         .saturating_add(body.locals.len() * sites);
     facts.charge_caller_inputs(
         growth.work.saturating_add(observations).saturating_add(512),
@@ -709,6 +710,7 @@ pub(in crate::body::coroutines) fn require_original(
     }
     let projection_offset = captures + 3;
     await_source::require_selections(original, body, projection_offset)?;
+    await_source::require_guards(original, body, projection_offset)?;
     let mut remaining = graph.sites.iter().peekable();
     for (ordinal, block) in (0..).zip(&original.blocks) {
         let source_block = BlockId(ordinal);

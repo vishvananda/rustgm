@@ -927,3 +927,48 @@ static mut UNRELATED: u8 = 0;
 fn main() {
     unsafe { rg_observe_ready() }
 }
+
+enum GuardInput {
+    Left(u8),
+    Right(u8),
+}
+
+fn guard_accepts(value: u8) -> bool {
+    match value {
+        0..=10 => false,
+        _ => true,
+    }
+}
+
+async fn guard_then_await(input: GuardInput) -> u8 {
+    let saved = match input {
+        GuardInput::Left(value) if guard_accepts(value) => value ^ 2,
+        GuardInput::Left(value) => value ^ 1,
+        GuardInput::Right(value) => value,
+    };
+    let ready = StartPoll(47).await;
+    saved ^ ready
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_guarded_choice(value: u8, left: bool) {
+    let input = if left {
+        GuardInput::Left(value)
+    } else {
+        GuardInput::Right(value)
+    };
+    let mut future = guard_then_await(input);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        140,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        141,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        142,
+    );
+}
