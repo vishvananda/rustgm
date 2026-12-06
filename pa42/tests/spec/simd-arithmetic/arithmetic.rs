@@ -1386,3 +1386,19 @@ pub unsafe extern "C" fn rg_long_funnel(
 ) {
     unsafe { *output = simd_funnel_shl(*high, *low, *count) }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_reduce(output: *mut [i32; 6], source: *const LongWords) {
+    unsafe {
+        let source = *source;
+        let positive: LongWords = simd_gt(source, simd_splat(0));
+        *output = [
+            simd_reduce_add_ordered(source, 17),
+            simd_reduce_min(source),
+            simd_reduce_max(source),
+            simd_reduce_any(positive) as i32,
+            simd_reduce_all(positive) as i32,
+            simd_reduce_xor(source),
+        ];
+    }
+}
