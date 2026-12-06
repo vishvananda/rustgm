@@ -285,7 +285,7 @@ pub enum Rvalue {
         future: ValueId,
         poll: ValueId,
         signature: TypeId,
-        plan: crate::sema::bodies::ProtocolPlanId,
+        ready: VariantId,
     },
     /// Evaluate an owned item and produce the checked resume value on continuation.
     Yield {

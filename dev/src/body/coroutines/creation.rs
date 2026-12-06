@@ -3,14 +3,14 @@ use super::Permit;
 use crate::{
     body::{
         ir::{
-            Action, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Rvalue, ScalarId,
-            Statement, Terminator, Value, ValueId, ValueList,
+            Action, BlockId, Body, BodyOrigin, Local, LocalId, LocalKind, Owner, Place, Rvalue,
+            ScalarId, Statement, Terminator, Value, ValueId, ValueList,
         },
         regions::Contract,
         scopes::{Id, Lifetime},
         storage::{End, Location, Range},
     },
-    resolve::{model::DefId, unit::NodeKey},
+    resolve::model::DefId,
     sema::model::{Declarations, Scalar},
     types::{Kind, TypeId, instance::Instance},
 };
@@ -66,7 +66,7 @@ pub(crate) fn constructor(
                     + 2 * size_of::<Statement>()
                     + size_of::<ValueId>()),
     )?;
-    let mut body = Body::new(
+    let mut body = Body::original(
         Owner::Function {
             definition,
             signature: public,
@@ -77,9 +77,7 @@ pub(crate) fn constructor(
     );
     body.instance = Some(instance);
     let contract = super::entry_contract(&body, execution, 0);
-    body.storage = Some(crate::body::storage::Facts::new(
-        crate::body::scopes::Facts::synthetic(source.node),
-    ));
+    body.storage = Some(crate::body::storage::Facts::entry(body.root_site()));
     body.scalars.push(Scalar::Integer(0));
     body.values.push(Value {
         ty: facts.types.future_state_type(future)?,
@@ -298,8 +296,8 @@ fn inputs(
     facts: &Declarations,
     instance: Instance,
     future: TypeId,
-) -> Result<(DefId, TypeId, NodeKey), &'static str> {
-    let (definition, source) = origin(facts, future)?;
+) -> Result<(DefId, TypeId, BodyOrigin), &'static str> {
+    let (definition, source) = facts.checked_future_origin(future)?;
     let Some(Kind::FunctionItem {
         item,
         signature,
@@ -344,20 +342,6 @@ fn inputs(
         return Err("future constructor differs from its actual full public item and captures");
     }
     Ok((definition, signature, source))
-}
-
-pub(super) fn origin(
-    facts: &Declarations,
-    future: TypeId,
-) -> Result<(DefId, NodeKey), &'static str> {
-    let definition = facts.checked_future_definition(future)?;
-    let source = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .and_then(|function| function.body)
-        .ok_or("future construction lost its actual source body")?;
-    Ok((definition, source))
 }
 
 pub(super) fn validate(

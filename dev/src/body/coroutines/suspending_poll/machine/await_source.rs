@@ -4,7 +4,7 @@ use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
     ir::{
         Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
-        Terminator, ValueId,
+        Terminator, ValueId, VariantId,
     },
     storage::{End, Location},
 };
@@ -14,6 +14,7 @@ pub(super) fn sites(
     body: &Body,
     points: &[AwaitPoint],
     captures: u32,
+    ready: VariantId,
 ) -> Result<Vec<Suspension>, &'static str> {
     // Only the materialized application must have empty owned storage.
     // The original graph may retain conservative destructor candidates.
@@ -30,6 +31,9 @@ pub(super) fn sites(
             let suspension = inventory.next(point.block, point.result, point.statement)?;
             if point.future != suspension.converted {
                 return Err("suspending poll lost its ordered checked await sites");
+            }
+            if suspension.ready != ready {
+                return Err("suspending poll changed its actual child Ready variant");
             }
             Ok(suspension)
         })
@@ -79,7 +83,7 @@ impl<'a> Inventory<'a> {
             future,
             poll,
             signature,
-            ..
+            ready,
         }) = self
             .body
             .values
@@ -116,6 +120,7 @@ impl<'a> Inventory<'a> {
             converted: future,
             method: poll,
             signature,
+            ready,
             awaited,
         };
         self.previous = Some(site);

@@ -71,6 +71,18 @@ pub struct Facts {
     pub exits: Vec<Exit>,
 }
 impl Facts {
+    pub(super) fn entry(source: super::ir::BodySite) -> Self {
+        Self {
+            scope_work: 1,
+            scopes: vec![Scope {
+                parent: None,
+                source,
+                kind: scopes::Kind::Body,
+            }],
+            exits: Vec::new(),
+        }
+    }
+
     pub(crate) fn new(scopes: scopes::Facts) -> Self {
         Self {
             scope_work: scopes.work.saturating_add(scopes.scopes().len()),

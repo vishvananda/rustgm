@@ -10,7 +10,7 @@ use crate::{
         instantiate::Materialized,
         ir::{
             Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Projection,
-            ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value, ValueId,
+            ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value, ValueId, VariantId,
         },
         scopes,
         storage::Exit,
@@ -161,7 +161,7 @@ pub(crate) fn build(
     require_block_capacity(count, index(body.blocks.len())?, CONTINUE + 1)?;
     prepay(facts, &body, points)?;
     let output = body.result;
-    let suspensions = await_source::sites(&body, points, captures)?;
+    let suspensions = await_source::sites(&body, points, captures, entry.ready)?;
     resumption::frame(&facts.types, &mut body, entry, captures)?;
     entry_owner(&mut body, entry);
     facts
@@ -612,7 +612,7 @@ fn generate_stage(
         BOOL,
         Rvalue::IsVariant {
             place: Place::Local(stage.result),
-            variant: entry.ready,
+            variant: suspension.ready,
         },
     )?;
     emit.block(Terminator::Branch {
@@ -620,7 +620,7 @@ fn generate_stage(
         yes: evidence.phase(READY),
         no: evidence.phase(PENDING),
     })?;
-    ready_child(facts, emit, entry, source, stage)?;
+    ready_child(facts, emit, source, stage)?;
     emit.statement(Action::StorageDead(stage.result));
     emit.state(pending);
     let fields = emit.arguments(&[])?;
@@ -661,7 +661,6 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
 fn ready_child(
     facts: &Declarations,
     emit: &mut Emit<'_>,
-    entry: &Entry,
     source: &await_source::Original,
     stage: &Stage,
 ) -> Result<(), &'static str> {
@@ -674,7 +673,13 @@ fn ready_child(
     }
     let evidence = stage.evidence;
     let suspension = evidence.suspension;
-    ready_payload(facts, emit, stage.result, suspension.awaited, entry)?;
+    ready_payload(
+        facts,
+        emit,
+        stage.result,
+        suspension.awaited,
+        suspension.ready,
+    )?;
     let at = suspension.source_end + 1;
     source.append(emit, suspension.source_block, at..at + 1)?;
     emit.statement(Action::StorageDead(stage.result));
@@ -823,6 +828,7 @@ fn same_source(actual: Suspension, selected: Suspension) -> bool {
         && actual.cleanup == selected.cleanup
         && actual.converted == selected.converted
         && actual.method == selected.method
+        && actual.ready == selected.ready
 }
 
 pub(in crate::body::coroutines) fn validate(
@@ -833,7 +839,7 @@ pub(in crate::body::coroutines) fn validate(
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
     let graph = Graph::checked(evidence)?;
-    if body.source != permit.source.into()
+    if body.source != permit.source
         || body.instance != permit.instance()
         || body.const_context
         || types.has_suspension_frame(permit.future) != (graph.count != 0)
@@ -932,12 +938,12 @@ fn ready_payload(
     emit: &mut Emit<'_>,
     result: LocalId,
     awaited: ValueId,
-    entry: &Entry,
+    ready: VariantId,
 ) -> Result<(), &'static str> {
     let field = facts
         .members
         .variants
-        .get(entry.ready.0 as usize)
+        .get(ready.0 as usize)
         .ok_or("suspension lost its actual Ready payload")?
         .start;
     let projection = ProjectionId(index(emit.body.projections.len())?);
