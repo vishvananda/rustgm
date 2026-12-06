@@ -33,6 +33,70 @@ async unsafe fn evaluate_arguments(source: *mut u8, pending: u8) -> (u8, u8, u8,
     )
 }
 
+async unsafe fn evaluate_tuple(source: *mut u8) -> (u8, u8) {
+    (unsafe { *source }, Pause(1).await)
+}
+
+async unsafe fn evaluate_array(source: *mut u8) -> [u8; 3] {
+    [unsafe { *source }, Pause(1).await, unsafe { *source }]
+}
+
+struct Readings {
+    awaited: u8,
+    last: u8,
+    first: u8,
+}
+
+async unsafe fn evaluate_fields(source: *mut u8) -> Readings {
+    Readings {
+        first: unsafe { *source },
+        awaited: Pause(1).await,
+        last: unsafe { *source },
+    }
+}
+
+fn check_aggregates() {
+    let mut byte = 14;
+    let source = &raw mut byte;
+    let mut context = Context::from_waker(Waker::noop());
+
+    let mut tuple = unsafe { evaluate_tuple(source) };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut tuple) };
+    assert!(matches!(
+        receiver.as_mut().poll(&mut context),
+        Poll::Pending
+    ));
+    unsafe { *source = 38 };
+    assert_eq!(receiver.poll(&mut context), Poll::Ready((14, 47)));
+
+    let mut array = unsafe { evaluate_array(source) };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut array) };
+    assert!(matches!(
+        receiver.as_mut().poll(&mut context),
+        Poll::Pending
+    ));
+    unsafe { *source = 82 };
+    assert_eq!(receiver.poll(&mut context), Poll::Ready([38, 47, 82]));
+
+    let mut fields = unsafe { evaluate_fields(source) };
+    let mut receiver = unsafe { Pin::new_unchecked(&mut fields) };
+    assert!(matches!(
+        receiver.as_mut().poll(&mut context),
+        Poll::Pending
+    ));
+    unsafe { *source = 96 };
+    match receiver.poll(&mut context) {
+        Poll::Ready(readings) => {
+            assert_eq!(
+                (readings.first, readings.awaited, readings.last),
+                (82, 47, 96)
+            );
+        }
+        Poll::Pending => panic!("fields unexpectedly suspended twice"),
+    }
+    println!("aggregate operands retained their source order");
+}
+
 fn main() {
     let mut byte = 83;
     let pointer = &raw mut byte;
@@ -63,4 +127,5 @@ fn main() {
     } else {
         panic!("immediate call arguments unexpectedly suspended");
     }
+    check_aggregates();
 }

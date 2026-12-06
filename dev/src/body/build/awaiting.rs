@@ -15,14 +15,21 @@ pub(super) struct Suspensions {
     nodes: HashMap<NodeId, bool>,
     children: Vec<NodeId>,
     pending: Vec<(NodeId, bool)>,
-    arguments: Vec<SavedArgument>,
+    operands: Vec<SavedOperand>,
 }
 
 #[derive(Clone, Copy)]
-struct SavedArgument {
-    call: NodeId,
-    argument: NodeId,
+struct SavedOperand {
+    owner: NodeId,
+    operand: NodeId,
     storage: LocalId,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Operands {
+    Call(NodeId),
+    Elements,
+    Fields { base: Option<NodeId> },
 }
 
 impl Suspensions {
@@ -63,13 +70,13 @@ impl Suspensions {
         self.nodes.get(&root) == Some(&true)
     }
 
-    fn take_argument(&mut self, call: NodeId) -> Option<SavedArgument> {
+    fn take_operand(&mut self, owner: NodeId) -> Option<SavedOperand> {
         if self
-            .arguments
+            .operands
             .last()
-            .is_some_and(|saved| saved.call == call)
+            .is_some_and(|saved| saved.owner == owner)
         {
-            self.arguments.pop()
+            self.operands.pop()
         } else {
             None
         }
@@ -94,91 +101,104 @@ const fn deferred(syntax: Syntax) -> bool {
 }
 
 impl Builder<'_> {
-    pub(super) fn direct_call_arguments(
+    pub(super) fn sequence_operands(
         &mut self,
-        call: NodeId,
-        callee: NodeId,
-        args: List,
+        owner: NodeId,
+        operands: List,
+        form: Operands,
     ) -> Result<(), Error> {
+        let base = match form {
+            Operands::Fields { base } => base,
+            _ => None,
+        };
+        let restore = self.scratch.work.len();
+        self.scratch.work.extend(base.map(Work::Place));
         if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
-            self.children(args);
+            self.children(operands);
             return Ok(());
         }
-        let restore = self.scratch.work.len();
-        let mut later_await = false;
-        for &argument in self.unit.configured.ast.list(args).iter().rev() {
-            if !self.active(argument) {
+        let mut later_await = base.is_some_and(|base| self.reaches_await(base));
+        let unit = self.unit;
+        for &entry in unit.configured.ast.list(operands).iter().rev() {
+            if !self.active(entry) {
                 continue;
             }
             if later_await {
+                let mut operand = entry;
+                if matches!(form, Operands::Fields { .. }) {
+                    while let Syntax::Attributed { value, .. } = self.kind(operand) {
+                        operand = value;
+                    }
+                }
                 if matches!(
-                    self.facts.types.kind(self.ty(argument)?),
+                    self.facts.types.kind(self.ty(operand)?),
                     Some(Type::Primitive(primitive)) if primitive != crate::types::Primitive::Str
                 ) {
-                    self.scratch
-                        .work
-                        .push(Work::SaveCallArgument { call, argument });
+                    self.scratch.work.push(Work::SaveOperand { owner, operand });
                 }
             } else {
-                let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
-                later_await = suspensions.contains(self.unit, self.node_facts, argument);
+                later_await = self.reaches_await(entry);
             }
-            self.scratch.work.push(Work::Enter(argument));
+            self.scratch.work.push(Work::Enter(entry));
         }
         if later_await {
+            let callee = match form {
+                Operands::Call(callee) => Some(callee),
+                _ => None,
+            };
             self.scratch
                 .work
-                .insert(restore, Work::RestoreCallOperands { call, callee });
+                .insert(restore, Work::RestoreOperands { owner, callee });
         }
         Ok(())
     }
 
-    pub(super) fn save_call_argument(
-        &mut self,
-        call: NodeId,
-        argument: NodeId,
-    ) -> Result<(), Error> {
-        let value = self.value(argument)?;
+    fn reaches_await(&mut self, node: NodeId) -> bool {
+        let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
+        suspensions.contains(self.unit, self.node_facts, node)
+    }
+
+    pub(super) fn save_operand(&mut self, owner: NodeId, operand: NodeId) -> Result<(), Error> {
+        let value = self.value(operand)?;
         let ty = self.body.values[value.0 as usize].ty;
-        let storage = self.local(call, ty, LocalKind::Binding, None, false)?;
-        self.store(argument, Place::Local(storage), value)?;
+        let storage = self.local(owner, ty, LocalKind::Binding, None, false)?;
+        self.store(operand, Place::Local(storage), value)?;
         let Some(suspensions) = self.suspension_nodes.as_deref_mut() else {
-            return Err(self.error(call, "saved call argument lost its suspension analysis"));
+            return Err(self.error(owner, "saved operand lost its suspension analysis"));
         };
-        suspensions.arguments.push(SavedArgument {
-            call,
-            argument,
+        suspensions.operands.push(SavedOperand {
+            owner,
+            operand,
             storage,
         });
         Ok(())
     }
 
-    pub(super) fn restore_call_operands(
+    pub(super) fn restore_operands(
         &mut self,
-        call: NodeId,
-        callee: NodeId,
+        owner: NodeId,
+        callee: Option<NodeId>,
     ) -> Result<(), Error> {
         while let Some(saved) = self
             .suspension_nodes
             .as_deref_mut()
-            .and_then(|sites| sites.take_argument(call))
+            .and_then(|sites| sites.take_operand(owner))
         {
             if self.current.is_some() {
                 let ty = self.body.locals[saved.storage.0 as usize].ty;
-                let value = self.evaluate(
-                    saved.argument,
-                    ty,
-                    Rvalue::Read(Place::Local(saved.storage)),
-                )?;
-                // Evaluation already applied the argument's authored adjustments.
-                self.set_restored_operand(saved.argument, value);
+                let value =
+                    self.evaluate(saved.operand, ty, Rvalue::Read(Place::Local(saved.storage)))?;
+                // Evaluation already applied the operand's authored adjustments.
+                self.set_restored_operand(saved.operand, value);
                 if self.scratch.live.last() == Some(&saved.storage) {
-                    self.statement(call, Action::StorageDead(saved.storage))?;
+                    self.statement(owner, Action::StorageDead(saved.storage))?;
                     self.scratch.live.pop();
                 }
             }
         }
-        if self.current.is_some() {
+        if self.current.is_some()
+            && let Some(callee) = callee
+        {
             let evaluated = self.value(callee)?;
             let original = self.body.values[evaluated.0 as usize];
             if matches!(original.kind, Rvalue::Function(_)) {
@@ -279,8 +299,7 @@ impl Builder<'_> {
         {
             return Ok(false);
         }
-        let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
-        Ok(suspensions.contains(self.unit, self.node_facts, right))
+        Ok(self.reaches_await(right))
     }
 
     pub(super) fn save_binary_left(

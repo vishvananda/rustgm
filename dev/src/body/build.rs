@@ -461,13 +461,13 @@ enum Work {
         saved: LocalId,
         base: usize,
     },
-    SaveCallArgument {
-        call: NodeId,
-        argument: NodeId,
+    SaveOperand {
+        owner: NodeId,
+        operand: NodeId,
     },
-    RestoreCallOperands {
-        call: NodeId,
-        callee: NodeId,
+    RestoreOperands {
+        owner: NodeId,
+        callee: Option<NodeId>,
     },
     Finish(NodeId),
     EndBlock {
@@ -1276,11 +1276,11 @@ impl<'a> Builder<'a> {
                 saved,
                 base,
             } => self.finish_saved_binary(node, left, right, saved, base)?,
-            Work::SaveCallArgument { call, argument } if self.current.is_some() => {
-                self.save_call_argument(call, argument)?;
+            Work::SaveOperand { owner, operand } if self.current.is_some() => {
+                self.save_operand(owner, operand)?;
             }
-            Work::RestoreCallOperands { call, callee } => {
-                self.restore_call_operands(call, callee)?;
+            Work::RestoreOperands { owner, callee } => {
+                self.restore_operands(owner, callee)?;
             }
             Work::EnterUnadjusted(node) if self.current.is_some() && self.active(node) => {
                 self.enter(node)?;
@@ -1313,7 +1313,7 @@ impl<'a> Builder<'a> {
             Work::Finish(node) if self.current.is_some() => self.finish(node)?,
             Work::Finish(node) => self.discard_unreachable_place(node)?,
             Work::SaveBinaryLeft { .. }
-            | Work::SaveCallArgument { .. }
+            | Work::SaveOperand { .. }
             | Work::EnterUnadjusted(_)
             | Work::Enter(_) => {}
             Work::EndBlock { node, tail, base } => self.finish_scope(node, tail, base)?,
@@ -1747,11 +1747,17 @@ impl<'a> Builder<'a> {
                             );
                             self.scratch.work.push(place);
                         } else {
-                            self.direct_call_arguments(node, callee, arguments)?;
+                            self.sequence_operands(
+                                node,
+                                arguments,
+                                awaiting::Operands::Call(callee),
+                            )?;
                             self.scratch.work.push(Work::Enter(callee));
                         }
                     }
-                    Kind::Tuple(elements) | Kind::Array(elements) => self.children(elements),
+                    Kind::Tuple(elements) | Kind::Array(elements) => {
+                        self.sequence_operands(node, elements, awaiting::Operands::Elements)?;
+                    }
                     Kind::Range { start, end, .. } => {
                         if let Some(end) = end {
                             self.scratch.work.push(Work::Enter(end));
@@ -1768,10 +1774,7 @@ impl<'a> Builder<'a> {
                         self.scratch.work.push(Work::Enter(value));
                     }
                     Kind::Struct { fields, base, .. } => {
-                        if let Some(base) = base {
-                            self.scratch.work.push(Work::Place(base));
-                        }
-                        self.children(fields);
+                        self.sequence_operands(node, fields, awaiting::Operands::Fields { base })?;
                     }
                     _ => {}
                 }

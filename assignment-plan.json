@@ -853,6 +853,7 @@
         "pa43/tests/hosted-async.json",
         "pa43/tests/hosted-async-field-captures.json",
         "pa43/tests/hosted-async-arguments.json",
+        "pa43/tests/hosted-wide-state.json",
         "pa43/tests/hosted-generator-captures.json",
         "pa43/tests/hosted-generator-storage.json",
         "pa43/tests/hosted-generator-field-captures.json",
