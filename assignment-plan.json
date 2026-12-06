@@ -816,6 +816,9 @@
       "scope": "Future state machines, suspension/resume and async blocks/functions.",
       "requirements": [],
       "manifest": "pa43/tests/units/async.json",
+      "implementation_evidence": [
+        "pa43/tests/hosted-async.json"
+      ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
     {

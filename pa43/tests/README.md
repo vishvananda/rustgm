@@ -39,6 +39,11 @@ It checks normal completion, an exception during conversion, and a distinct
 exception on the child's first resumed poll. Both exceptions reach the outer
 handler with their original payload.
 
+The [hosted async fixture](hosted-async.json) builds original std with RustGM.
+It uses the source `Future`, `IntoFuture`, `Pin`, `Context`, and `Waker`
+declarations. The child suspends twice and the final poll returns its result
+and a restored local. Run the comparison with `make test-hosted-pa43`.
+
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed
 suspension operand and the result binding through ordinary ownership and

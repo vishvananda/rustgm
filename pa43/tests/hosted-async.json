@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async/main.rs",
+  "source_sha256": "2ebaa319a2b6298ff6334146bce77c6756fa0a6ebb954330758dfe1a959cb94b",
+  "stdout": "pending 1\npending 2\nready 83 47\n"
+}
