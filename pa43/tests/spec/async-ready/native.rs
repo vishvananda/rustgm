@@ -1,6 +1,9 @@
 #![cfg_attr(rustc_oracle, no_main)]
 #![feature(const_trait_impl)]
-#![cfg_attr(not(rustc_oracle), feature(no_core, lang_items, rustc_attrs, auto_traits))]
+#![cfg_attr(
+    not(rustc_oracle),
+    feature(no_core, lang_items, rustc_attrs, auto_traits, intrinsics, pattern_types)
+)]
 #![cfg_attr(not(rustc_oracle), no_core)]
 #![allow(internal_features, dead_code)]
 
@@ -86,15 +89,53 @@ mod provider {
             self ^ rhs
         }
     }
+    #[lang = "phantom_data"]
+    pub struct PhantomData<T: PointeeSized>;
+
+    #[macro_export]
+    #[rustc_builtin_macro(pattern_type)]
+    macro_rules! pattern_type {
+        ($($arg:tt)*) => {};
+    }
+
+    #[repr(transparent)]
+    #[rustc_nonnull_optimization_guaranteed]
+    #[rustc_diagnostic_item = "NonNull"]
+    pub struct NonNull<T: PointeeSized> {
+        pointer: crate::pattern_type!(*const T is !null),
+    }
+
+    #[lang = "panic_location"]
+    pub struct Location<'a> {
+        filename: NonNull<str>,
+        line: u32,
+        col: u32,
+        _filename: PhantomData<&'a str>,
+    }
+
+    #[rustc_intrinsic]
+    pub const fn caller_location() -> &'static Location<'static>;
+
+    impl Clone for u32 {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+    impl Copy for u32 {}
+
     unsafe extern "C" {
         safe fn abort() -> !;
+        safe fn rg_check_future_caller(line: u32);
         safe fn _Exit(status: i32) -> !;
     }
     #[lang = "panic_const_async_fn_resumed"]
+    #[track_caller]
     pub fn completed_future() -> ! {
+        rg_check_future_caller(caller_location().line);
         abort()
     }
     #[lang = "panic_const_async_fn_resumed_panic"]
+    #[track_caller]
     pub fn poisoned_future() -> ! {
         _Exit(20)
     }

@@ -1,25 +1,46 @@
 //! Ordinary panic declarations are distinct from compiler-generated guard calls.
-use super::Catalog;
+use super::{
+    Catalog,
+    arithmetic_guards::{self, Route},
+};
 use crate::{
     resolve::{
-        bindings::Declaration, body_origin::DeclarationOrigin, expansion::Report, package::Error,
+        bindings::Declaration,
+        body_origin::{DeclarationOrigin, ProofSite},
+        expansion::Report,
+        package::Error,
     },
-    sema::model::Declarations,
+    sema::{model::Declarations, values::LocationId},
     support::bindings::LangItem,
     types::instance::Instance,
 };
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct FutureGuards {
-    pub completed: Option<Instance>,
-    pub poisoned: Option<Instance>,
+    pub completed: Option<FutureGuard>,
+    pub poisoned: Option<FutureGuard>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct FutureGuard {
+    pub instance: Instance,
+    pub caller: Option<LocationId>,
 }
 
 impl FutureGuards {
-    pub(crate) fn prepare(report: &Report, facts: &mut Declarations) -> Result<Self, String> {
+    pub(crate) fn prepare(
+        report: &Report,
+        facts: &mut Declarations,
+        site: ProofSite,
+    ) -> Result<Self, String> {
+        let mut hook = |role| {
+            future_route(report, facts, role)?
+                .map(|route| future_guard(report, facts, site, route))
+                .transpose()
+        };
         Ok(Self {
-            completed: future_route(report, facts, LangItem::PanicAsyncFnResumed)?,
-            poisoned: future_route(report, facts, LangItem::PanicAsyncFnResumedPanic)?,
+            completed: hook(LangItem::PanicAsyncFnResumed)?,
+            poisoned: hook(LangItem::PanicAsyncFnResumedPanic)?,
         })
     }
 
@@ -37,9 +58,9 @@ fn future_route(
     report: &Report,
     facts: &mut Declarations,
     role: LangItem,
-) -> Result<Option<Instance>, String> {
-    if let Some(route) = super::arithmetic_guards::prepare(report, facts, role)? {
-        return Ok(Some(route.instance));
+) -> Result<Option<Route>, String> {
+    if let Some(route) = arithmetic_guards::prepare(report, facts, role)? {
+        return Ok(Some(route));
     }
     if installed(facts, role)? {
         return Err(
@@ -47,6 +68,30 @@ fn future_route(
         );
     }
     Ok(None)
+}
+
+fn future_guard(
+    report: &Report,
+    facts: &mut Declarations,
+    site: ProofSite,
+    route: Route,
+) -> Result<FutureGuard, String> {
+    let caller = if route.tracked {
+        arithmetic_guards::prepare_location(report, facts, site)?;
+        Some(
+            facts
+                .source_bindings
+                .as_deref()
+                .and_then(|catalog| catalog.guard_location(site))
+                .ok_or("tracked future guard lost its authored caller site")?,
+        )
+    } else {
+        None
+    };
+    Ok(FutureGuard {
+        instance: route.instance,
+        caller,
+    })
 }
 
 pub(super) fn complete(

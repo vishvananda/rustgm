@@ -127,8 +127,8 @@
     "dev/src/body/coroutines/creation.rs": "306fc9cb7b89f7f611f895fd684563d25d4816b43eb7a8041bab01f7f0f81373",
     "dev/src/body/coroutines/disposal.rs": "9b17373b056d1be7089e4fe89c538a6367f27397b9e97ca9e04f1302268afbac",
     "dev/src/body/coroutines/framing.rs": "da6ce80280e0504f58d04f8c5911ebcd934d4bd91dad856b703e3756daa6a1fc",
-    "dev/src/body/coroutines/invalid_poll.rs": "7234a4b1a99e14a15987248104211909ff2078330fbfd1c65e4732ac22cb5fb3",
-    "dev/src/body/coroutines/permit.rs": "6633ce7dc674e44696437e021f1e7040c7a1d122342357a703a6f90533e28b1b",
+    "dev/src/body/coroutines/invalid_poll.rs": "24188b200b025f4dab1eb887a2c5412b0d24d63d06c6160084375d2e432093a3",
+    "dev/src/body/coroutines/permit.rs": "c12257851884192a50ff4b4a9ba37714647a577716aca68644eb61dc00606882",
     "dev/src/body/coroutines/poll_segment.rs": "b05efbf1e93d1c0a2a135be59fb8e9e7f9691582902245f80163a2089ad5d067",
     "dev/src/body/coroutines/resumption.rs": "2851b8de212ff0925bcbddcece15d598a7278c767a978e2b5ab22a1b960f05a3",
     "dev/src/body/coroutines/suspending_poll/machine/await_source.rs": "bceec9dd69e133d6b2e6d13546f89b4088af34aaa604f9f9c5fe7a2fb1f3ba76",
@@ -684,7 +684,7 @@
     "dev/src/lowir/vocabulary.rs": "b20ff5ef0765c29e932476897154fbe91444407a4fb26d3ff608be00948a6590",
     "dev/src/lowir/writer/objects.rs": "2f3e8672c313c0f1b10f0ca362c9de6b84a16ddd18cdae18f4b79a8c5638427b",
     "dev/src/lowir/writer.rs": "2fcf76461a9786dd8bcbe98f466824f7bd16383f89600c575c0f435d9bf2b704",
-    "dev/src/pipeline/asyncbody.rs": "156b10301f5eb6c0c85672ac5e6f98c5edf45340671514c414d8fd90bc9395d8",
+    "dev/src/pipeline/asyncbody.rs": "76a92a5aeda8eed5cc38ea0c7d576959d35602aed3e4eab483f8120f94beff8c",
     "dev/src/pipeline/cdrop/concrete.rs": "25576d8a43a2fdd4557991bae432d52f43a1b6a12b072d64437feab6f5ed3f60",
     "dev/src/pipeline/cdrop/executable.rs": "9ba5a1b00fc03e693d65082ba25015f02fe7940f53edd6f69adb5e1d4e5e902a",
     "dev/src/pipeline/cdrop/profile.rs": "6770e5fa18cff736c5610f6c9dc09c87ab3c9174ea6099ac00ca920a5b2b7142",
@@ -1147,7 +1147,7 @@
     "dev/src/sema/compiler_items/frozen_effects.rs": "7c248de81f392258fe41fe2c7f96bc631e2cf4f051b73a8102e1a28ca66eb772",
     "dev/src/sema/compiler_items/glue_calls.rs": "1556532e3af5297844025bddbb2fe80e35b4edbe257faea50c6216941e34ce8e",
     "dev/src/sema/compiler_items/guaranteed_compare.rs": "4d8c8fb0f28576cc04794fb0f38863015822f8a10bba22c3497545a794c4cfdc",
-    "dev/src/sema/compiler_items/guard_panics.rs": "64a0dc580061432ebf0b66c152a20ae12849c1194a5c97545fc10963a52ad3b6",
+    "dev/src/sema/compiler_items/guard_panics.rs": "5f0d9e561c200ee11f313519db5a0a53a8edd5416fd371d7fe7c7ca62ed94a22",
     "dev/src/sema/compiler_items/handler_contract.rs": "7d71ee569061cea03a5143910e42590c4f79d8ead02ef14f2a7c62e4fead5a3b",
     "dev/src/sema/compiler_items/headers/authored.rs": "3e96c4962a127eebc5af52d0e6ceed3410423b8440475490eba8ef877c7ef2c3",
     "dev/src/sema/compiler_items/headers/clone_signature.rs": "4966328254aa2c87e96e476480943912f76111521e07e668821ebb534b7cd7fc",
@@ -1243,7 +1243,7 @@
     "dev/src/sema/compiler_items/wrappers.rs": "0b30bd44e66637b9cb6aafe1db24599eec69a598c33ddd113b72819a302dcb03",
     "dev/src/sema/compiler_items/wrapping_contract.rs": "437f84e1c29d13f42d78e5fcd736a44de901ddff03933070dbc8d0dee8f31660",
     "dev/src/sema/compiler_items/zeroing_contract.rs": "d691e6ef3bc029bc5802a232e4dce472dd80335df5ebf94c9c4f614c05576bdb",
-    "dev/src/sema/compiler_items.rs": "b3cd0b806dd74b9fafc97919a08b9dc3bfcff4577485fe514ce919e8763f8b0d",
+    "dev/src/sema/compiler_items.rs": "a08fc3eaafcce0bc11e0ac4babb9a273aa2b2cecdb157560fe11069ff7066b22",
     "dev/src/sema/constants/address_values.rs": "28989da73c6ff29d06b3638af460a61afbbba773b690dcc3fbaa4e8312d906ce",
     "dev/src/sema/constants/arithmetic.rs": "119e92d1d08daef178f4e12d38488351528f7f90bb738b8aff770c7f971d806c",
     "dev/src/sema/constants/canonical_values.rs": "4b0e5844eaa6d9bfa85d90e201c56aa16687ffa133a074473221b55cdc56d435",
@@ -3047,7 +3047,7 @@
     "dev/tests/invariants/assert_fragments.rs": "8e471c511d69424e022f2c1802aae0cedeaa6129a7566aaee6e57ac2272f8ec4",
     "dev/tests/invariants/assert_inputs.rs": "8b2070d32c97d6423e6dc6120e2b428bbf31fed6e3baf4ec9f5da2e5af681ca6",
     "dev/tests/invariants/assert_printer.rs": "e822c232163bd9bc43d4f6385ed550072d69834e21244a7be3d2e987fe3f619b",
-    "dev/tests/invariants/assertion_guards.rs": "8a3d82cea538c93b8a209a4ad9eb75aecff402c4fdfa268c6bc00c917a232a8c",
+    "dev/tests/invariants/assertion_guards.rs": "c2b13548c0ab289e692760ac77180649bee2c40142f6775eeccf005e3ed99c74",
     "dev/tests/invariants/assigned_headers.rs": "cd8a37d794b2ddf98e236a6c91b044bb7d680d84866a341ee90e1f8c78ce84fd",
     "dev/tests/invariants/assume_constants.rs": "b1e1219c96f80ff545e511e45a9d03a37c20f833b03f0b5ad12da528973e0845",
     "dev/tests/invariants/assumed_environments.rs": "98851eff7e9b40e9454ae690b4eb5f9193e82dda0c9858744fd393641970f898",
@@ -4316,9 +4316,9 @@
     "dev/tests/zero_sized_niche_companions/signed_niches.rs": "2d9fcfb16148bd68278ce401b3bad0fa9410cb33970ccff1803db04ae0863dce",
     "dev/tests/zero_sized_niche_companions.rs": "2ca918b93e45c4e4d5f5beb6317d606df7ba820ca56f0f9d0673b668cbbd6eae"
   },
-  "manifest_sha256": "be444060fc42de46ecd9615fa942e76ec383251c4d275f9966b817e1fa7ec6db",
+  "manifest_sha256": "3f1d415c93f14dd9938cc30fb14b367c1dc68e6cb7d7e040de1868916341c5c5",
   "case_contracts": {
-    "tests/spec/async-ready/native.rs": "ca131406a944e9f59002178971e4698b6c6bab67e5abf9bbbe2dc2398f44add2",
+    "tests/spec/async-ready/native.rs": "3b4887602dc5520dcace8522e032db432436385ec4a71b270af1137cea1fdf37",
     "tests/spec/async-unwind/unwinding.rs": "82fbab42344d0d8aaf659e10a4910fda974be375f5901031f85b8ea9c47aa2d0",
     "tests/spec/await-typing/manual.rs": "f25f991d8272f0e7e3fd736f6fba67dc79971cce8e75d7baa1f2eab9578a529b",
     "tests/spec/await-typing/body.rs": "57c9f947b219f0f103f2a4fc7ea41e1d1180cfeb3e42d1eb66b3bc160bdd95dc",
@@ -4326,7 +4326,7 @@
     "tests/spec/await-typing/wrong-output.rs": "10a4eff87cefce541669426164c4e61a3255b3fae3114e49a83ac0ac311afadd"
   },
   "fixtures": {
-    "tests/spec/async-ready/native.rs": "18911910d08ac1406efb45fad168a57a2b7277a1f1f37dfa27b528e5e4b7f727",
+    "tests/spec/async-ready/native.rs": "79a2e4f6a7b0131266554a42a5b2050771a6a01d11ff4ba55ced80b7786fcd21",
     "tests/spec/async-unwind/unwinding.rs": "62861c40dbcb3e3738820d232e00e3543b17e41e10ebc10f2c2aeed5c85c2173",
     "tests/spec/await-typing/manual.rs": "fa22b35bd78185b11e27552551bd9a6a54c0558cdf6e5b25384c8f639fd599c8",
     "tests/spec/await-typing/body.rs": "7dd697c82632ae8ebe941d2b4dc9643f1eb5468442fe213c6d0e0e9a7a244c22",
@@ -4334,13 +4334,13 @@
     "tests/spec/await-typing/wrong-output.rs": "7e7ed24dda1e437e52909aac6afaeecf6a8ea50f0578ed367a5c8097aa858ed9"
   },
   "auxiliary": {
-    "tests/spec/async-ready/observe.c": "9a567688a7128dd045e70b707e9bab21cfeb889d73ab161ebcebf0fbfb48a6ef",
+    "tests/spec/async-ready/observe.c": "074d64584902964eee970802d4c9f2dc2bd463ca551cb836b73c77d7eec01fd2",
     "tests/spec/async-unwind/observe.cc": "1cc025a6f53e3d06463103fcb50ef124e7219ca53172617bd64b8aee0f613fe8",
     "tests/spec/await-typing/fixture.rs": "df55a8294207b862968dce20add8688bfa344927ecc1519bb9240e1aab68abc7"
   },
   "outputs": {
     "tests/spec/async-ready/native.rs": {
-      ".ref": "75a7930a9036828196bf25939c44a89f07da816f05661ce42223c9eff5c79f6c",
+      ".ref": "f54e318ffcf2e0cdb03337daabbd298f2c95affa52267a5593a09feff9111467",
       ".ref.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       ".ref.exit_status": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
     },

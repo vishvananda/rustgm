@@ -170,4 +170,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 72] = [(); size_of::<Permit>()];
+const _: [(); 80] = [(); size_of::<Permit>()];

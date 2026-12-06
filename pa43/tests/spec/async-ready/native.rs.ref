@@ -1,7 +1,97 @@
 global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.0 : obj<1x1> [storage=readonly] = {
   zero 1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.131() -> void {
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.1 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 185
+  u32 23
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.2 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 207
+  u32 34
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.3 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 226
+  u32 25
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.4 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 240
+  u32 46
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.5 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 254
+  u32 25
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.6 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 347
+  u32 38
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.7 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 389
+  u32 66
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.8 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 423
+  u32 61
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.9 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 462
+  u32 55
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.10 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 489
+  u32 59
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.11 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 512
+  u32 64
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.12 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 544
+  u32 59
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.13 : obj<24x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14
+  i64 37
+  u32 574
+  u32 82
+}
+global @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.14 : obj<38x8> [storage=readonly] = {
+  i64 8315180033080844656
+  i64 3414684476120200052
+  i64 7309955050254201697
+  i64 7598805597151650913
+  u8 118
+  u8 101
+  u8 46
+  u8 114
+  u8 115
+  zero 1
+}
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.141() -> void {
   block ^b0:
     call void @rg_observe_ready()
     return void
@@ -19,26 +109,26 @@ function @rg_poll_byte() -> u8 {
   slot $s9 : obj<2x1>
   block ^b0:
     %t0 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.70.i38(%t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i39(%t0)
     %t1 = addr $s4
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
     %t3 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t3)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t3)
     %t4 = addr $s5
     %t5 = addr $s1
     copyobj 8x8 %t4, %t5
     %t6 = addr $s0
     store ptr %t6, $s6
     %t7 = load ptr $s6
-    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i36(%t7)
+    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i37(%t7)
     store ptr %t8, $s7
     %t9 = addr $s1
     store ptr %t9, $s8
     %t10 = load ptr $s8
     %t11 = addr $s9
     %t12 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i39(%t11, %t12, %t10)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i40(%t11, %t12, %t10)
     %t13 = load u8 $s9
     %t14 = cmp eq u8 %t13, 0
     branch %t14, ^b4, ^b3
@@ -93,37 +183,37 @@ function @rg_repoll_finished() -> void {
   slot $s11 : obj<2x1>
   block ^b0:
     %t0 = addr $s2
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.70.i38(%t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i39(%t0)
     %t1 = addr $s2
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
     %t3 = addr $s3
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t3)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t3)
     %t4 = addr $s3
     %t5 = addr $s1
     copyobj 8x8 %t4, %t5
     %t6 = addr $s0
     store ptr %t6, $s4
     %t7 = load ptr $s4
-    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i36(%t7)
+    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i37(%t7)
     store ptr %t8, $s5
     %t9 = addr $s1
     store ptr %t9, $s6
     %t10 = load ptr $s6
     %t11 = addr $s7
     %t12 = load ptr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i39(%t11, %t12, %t10)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i40(%t11, %t12, %t10)
     %t13 = addr $s0
     store ptr %t13, $s8
     %t14 = load ptr $s8
-    %t15 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i40(%t14)
+    %t15 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i41(%t14)
     store ptr %t15, $s9
     %t16 = addr $s1
     store ptr %t16, $s10
     %t17 = load ptr $s10
     %t18 = addr $s11
     %t19 = load ptr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i39(%t18, %t19, %t17)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i40(%t18, %t19, %t17)
     %t20 = addr $s0
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.0(%t20)
     return void
@@ -144,26 +234,26 @@ function @rg_poll_word(%p0 : i64) -> u32 {
     store i64 %p0, $s0
     %t0 = load i64 $s0
     %t1 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i43(%t1, %t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.83.i44(%t1, %t0)
     %t2 = addr $s5
     %t3 = addr $s1
     copyobj 16x8 %t2, %t3
     %t4 = addr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t4)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t4)
     %t5 = addr $s6
     %t6 = addr $s2
     copyobj 8x8 %t5, %t6
     %t7 = addr $s1
     store ptr %t7, $s7
     %t8 = load ptr $s7
-    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i41(%t8)
+    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i42(%t8)
     store ptr %t9, $s8
     %t10 = addr $s2
     store ptr %t10, $s9
     %t11 = load ptr $s9
     %t12 = addr $s10
     %t13 = load ptr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i44(%t12, %t13, %t11)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i45(%t12, %t13, %t11)
     %t14 = load u8 $s10
     %t15 = cmp eq u8 %t14, 0
     branch %t15, ^b4, ^b3
@@ -211,7 +301,7 @@ function @rg_drop_word(%p0 : i64) -> void {
     store i64 %p0, $s0
     %t0 = load i64 $s0
     %t1 = addr $s2
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i43(%t1, %t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.83.i44(%t1, %t0)
     %t2 = addr $s2
     %t3 = addr $s1
     copyobj 16x8 %t2, %t3
@@ -232,25 +322,25 @@ function @rg_poll_flag() -> i1 {
   slot $s9 : obj<1x1>
   block ^b0:
     %t0 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.76.i47(%t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.86.i48(%t0)
     %t1 = addr $s4
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
     %t3 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t3)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t3)
     %t4 = addr $s5
     %t5 = addr $s1
     copyobj 8x8 %t4, %t5
     %t6 = addr $s0
     store ptr %t6, $s6
     %t7 = load ptr $s6
-    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i45(%t7)
+    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i46(%t7)
     store ptr %t8, $s7
     %t9 = addr $s1
     store ptr %t9, $s8
     %t10 = load ptr $s8
     %t11 = load ptr $s7
-    %t12 = call i8 @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i48(%t11, %t10)
+    %t12 = call i8 @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i49(%t11, %t10)
     store i8 %t12, $s9
     %t13 = load i8 $s9
     %t14 = cmp ne i8 %t13, 2
@@ -306,26 +396,26 @@ function @rg_poll_float(%p0 : f32, %p1 : f64) -> f64 {
     %t0 = load f32 $s0
     %t1 = load f64 $s1
     %t2 = addr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.78.i51(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.88.i52(%t2, %t0, %t1)
     %t3 = addr $s6
     %t4 = addr $s2
     copyobj 16x8 %t3, %t4
     %t5 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s7
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s8
     %t9 = load ptr $s8
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i49(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i50(%t9)
     store ptr %t10, $s9
     %t11 = addr $s3
     store ptr %t11, $s10
     %t12 = load ptr $s10
     %t13 = addr $s11
     %t14 = load ptr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i52(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i53(%t13, %t14, %t12)
     %t15 = load u8 $s11
     %t16 = cmp eq u8 %t15, 0
     branch %t16, ^b4, ^b3
@@ -378,26 +468,26 @@ function @rg_poll_wide() -> i128 {
   slot $s9 : obj<32x16>
   block ^b0:
     %t0 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i55(%t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.90.i56(%t0)
     %t1 = addr $s4
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
     %t3 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t3)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t3)
     %t4 = addr $s5
     %t5 = addr $s1
     copyobj 8x8 %t4, %t5
     %t6 = addr $s0
     store ptr %t6, $s6
     %t7 = load ptr $s6
-    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i53(%t7)
+    %t8 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i54(%t7)
     store ptr %t8, $s7
     %t9 = addr $s1
     store ptr %t9, $s8
     %t10 = load ptr $s8
     %t11 = addr $s9
     %t12 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i56(%t11, %t12, %t10)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i57(%t11, %t12, %t10)
     %t13 = load u8 $s9
     %t14 = cmp eq u8 %t13, 0
     branch %t14, ^b4, ^b3
@@ -449,7 +539,7 @@ function @rg_drop_suspending_future(%p0 : u8, %p1 : u8) -> void {
     %t0 = load u8 $s0
     %t1 = load u8 $s1
     %t2 = addr $s3
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.93.i58(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.103.i59(%t2, %t0, %t1)
     %t3 = addr $s3
     %t4 = addr $s2
     copyobj 8x2 %t3, %t4
@@ -480,54 +570,54 @@ function @rg_resume_suspending_future(%p0 : u8) -> void {
     store u8 %p0, $s0
     %t0 = load u8 $s0
     %t1 = addr $s3
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.105.i63(%t1, %t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.115.i64(%t1, %t0)
     %t2 = addr $s3
     %t3 = addr $s1
     copyobj 4x1 %t2, %t3
     %t4 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t4)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t4)
     %t5 = addr $s4
     %t6 = addr $s2
     copyobj 8x8 %t5, %t6
     %t7 = addr $s1
     store ptr %t7, $s5
     %t8 = load ptr $s5
-    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i59(%t8)
+    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i60(%t8)
     store ptr %t9, $s6
     %t10 = addr $s2
     store ptr %t10, $s7
     %t11 = load ptr $s7
     %t12 = addr $s8
     %t13 = load ptr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i64(%t12, %t13, %t11)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i65(%t12, %t13, %t11)
     %t14 = addr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t14, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t14, 30)
     %t15 = addr $s1
     store ptr %t15, $s9
     %t16 = load ptr $s9
-    %t17 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i60(%t16)
+    %t17 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i61(%t16)
     store ptr %t17, $s10
     %t18 = addr $s2
     store ptr %t18, $s11
     %t19 = load ptr $s11
     %t20 = addr $s12
     %t21 = load ptr $s10
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i64(%t20, %t21, %t19)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i65(%t20, %t21, %t19)
     %t22 = addr $s12
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t22, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t22, 31)
     %t23 = addr $s1
     store ptr %t23, $s13
     %t24 = load ptr $s13
-    %t25 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i61(%t24)
+    %t25 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i62(%t24)
     store ptr %t25, $s14
     %t26 = addr $s2
     store ptr %t26, $s15
     %t27 = load ptr $s15
     %t28 = addr $s16
     %t29 = load ptr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i64(%t28, %t29, %t27)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i65(%t28, %t29, %t27)
     %t30 = addr $s16
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t30, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t30, 32)
     %t31 = addr $s1
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.6(%t31)
     return void
@@ -546,28 +636,28 @@ function @rg_cancel_suspending_future(%p0 : u8) -> void {
     store u8 %p0, $s0
     %t0 = load u8 $s0
     %t1 = addr $s3
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.105.i63(%t1, %t0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.115.i64(%t1, %t0)
     %t2 = addr $s3
     %t3 = addr $s1
     copyobj 4x1 %t2, %t3
     %t4 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t4)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t4)
     %t5 = addr $s4
     %t6 = addr $s2
     copyobj 8x8 %t5, %t6
     %t7 = addr $s1
     store ptr %t7, $s5
     %t8 = load ptr $s5
-    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i59(%t8)
+    %t9 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i60(%t8)
     store ptr %t9, $s6
     %t10 = addr $s2
     store ptr %t10, $s7
     %t11 = load ptr $s7
     %t12 = addr $s8
     %t13 = load ptr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i64(%t12, %t13, %t11)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i65(%t12, %t13, %t11)
     %t14 = addr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t14, 33)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t14, 33)
     %t15 = addr $s1
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.6(%t15)
     call void @rg_record_suspend_event(34)
@@ -598,54 +688,54 @@ function @rg_resume_with_saved_local(%p0 : u8, %p1 : u8) -> void {
     %t0 = load u8 $s0
     %t1 = load u8 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i71(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.119.i72(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 6x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i67(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i68(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i72(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i73(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i68(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i72(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i73(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i70(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i72(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i73(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t31, 32)
     %t32 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.7(%t32)
     return void
@@ -683,80 +773,80 @@ function @rg_poll_two_awaits(%p0 : u8, %p1 : u8) -> void {
     %t0 = load u8 $s0
     %t1 = load u8 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i79(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.122.i80(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 9x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i73(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i75(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i75(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i76(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t31, 32)
     %t32 = addr $s2
     store ptr %t32, $s18
     %t33 = load ptr $s18
-    %t34 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i76(%t33)
+    %t34 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i77(%t33)
     store ptr %t34, $s19
     %t35 = addr $s3
     store ptr %t35, $s20
     %t36 = load ptr $s20
     %t37 = addr $s21
     %t38 = load ptr $s19
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%t37, %t38, %t36)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%t37, %t38, %t36)
     %t39 = addr $s21
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t39, 33)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t39, 33)
     %t40 = addr $s2
     store ptr %t40, $s22
     %t41 = load ptr $s22
-    %t42 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i77(%t41)
+    %t42 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i78(%t41)
     store ptr %t42, $s23
     %t43 = addr $s3
     store ptr %t43, $s24
     %t44 = load ptr $s24
     %t45 = addr $s25
     %t46 = load ptr $s23
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%t45, %t46, %t44)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%t45, %t46, %t44)
     %t47 = addr $s25
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t47, 34)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%t47, 34)
     %t48 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.8(%t48)
     return void
@@ -786,54 +876,54 @@ function @rg_poll_branched(%p0 : u8, %p1 : i1) -> void {
     %t0 = load u8 $s0
     %t1 = load i1 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.117.i85(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.127.i86(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 5x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i81(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i86(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i87(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i83(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i86(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i87(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i83(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i84(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i86(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i87(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t31, 32)
     %t32 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.9(%t32)
     return void
@@ -863,54 +953,54 @@ function @rg_poll_then_branch(%p0 : u8, %p1 : i1) -> void {
     %t0 = load u8 $s0
     %t1 = load i1 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.119.i91(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.129.i92(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 6x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i87(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i92(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i93(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i89(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i92(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i93(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i89(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i90(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i92(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i93(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t31, 32)
     %t32 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.10(%t32)
     return void
@@ -948,80 +1038,80 @@ function @rg_poll_branch_between(%p0 : u8, %p1 : i1) -> void {
     %t0 = load u8 $s0
     %t1 = load i1 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121.i99(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.131.i100(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 8x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i93(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i94(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i94(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i95(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i95(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i96(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t31, 32)
     %t32 = addr $s2
     store ptr %t32, $s18
     %t33 = load ptr $s18
-    %t34 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i96(%t33)
+    %t34 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i97(%t33)
     store ptr %t34, $s19
     %t35 = addr $s3
     store ptr %t35, $s20
     %t36 = load ptr $s20
     %t37 = addr $s21
     %t38 = load ptr $s19
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%t37, %t38, %t36)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%t37, %t38, %t36)
     %t39 = addr $s21
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t39, 33)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t39, 33)
     %t40 = addr $s2
     store ptr %t40, $s22
     %t41 = load ptr $s22
-    %t42 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i97(%t41)
+    %t42 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i98(%t41)
     store ptr %t42, $s23
     %t43 = addr $s3
     store ptr %t43, $s24
     %t44 = load ptr $s24
     %t45 = addr $s25
     %t46 = load ptr $s23
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%t45, %t46, %t44)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%t45, %t46, %t44)
     %t47 = addr $s25
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t47, 34)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t47, 34)
     %t48 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.11(%t48)
     return void
@@ -1051,54 +1141,54 @@ function @rg_poll_alternate_awaits(%p0 : u8, %p1 : i1) -> void {
     %t0 = load u8 $s0
     %t1 = load i1 $s1
     %t2 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.123.i105(%t2, %t0, %t1)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.133.i106(%t2, %t0, %t1)
     %t3 = addr $s4
     %t4 = addr $s2
     copyobj 10x1 %t3, %t4
     %t5 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t5)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t5)
     %t6 = addr $s5
     %t7 = addr $s3
     copyobj 8x8 %t6, %t7
     %t8 = addr $s2
     store ptr %t8, $s6
     %t9 = load ptr $s6
-    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i101(%t9)
+    %t10 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%t9)
     store ptr %t10, $s7
     %t11 = addr $s3
     store ptr %t11, $s8
     %t12 = load ptr $s8
     %t13 = addr $s9
     %t14 = load ptr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i106(%t13, %t14, %t12)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i107(%t13, %t14, %t12)
     %t15 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t15, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t15, 30)
     %t16 = addr $s2
     store ptr %t16, $s10
     %t17 = load ptr $s10
-    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%t17)
+    %t18 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i103(%t17)
     store ptr %t18, $s11
     %t19 = addr $s3
     store ptr %t19, $s12
     %t20 = load ptr $s12
     %t21 = addr $s13
     %t22 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i106(%t21, %t22, %t20)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i107(%t21, %t22, %t20)
     %t23 = addr $s13
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t23, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t23, 31)
     %t24 = addr $s2
     store ptr %t24, $s14
     %t25 = load ptr $s14
-    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i103(%t25)
+    %t26 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i104(%t25)
     store ptr %t26, $s15
     %t27 = addr $s3
     store ptr %t27, $s16
     %t28 = load ptr $s16
     %t29 = addr $s17
     %t30 = load ptr $s15
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i106(%t29, %t30, %t28)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i107(%t29, %t30, %t28)
     %t31 = addr $s17
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%t31, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%t31, 32)
     %t32 = addr $s2
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.12(%t32)
     return void
@@ -1131,60 +1221,60 @@ function @rg_resume_with_saved_pair(%p0 : u8, %p1 : u8, %p2 : u8) -> void {
     %t1 = load u8 $s1
     %t2 = load u8 $s2
     %t3 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.127.i111(%t3, %t0, %t1, %t2)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.137.i112(%t3, %t0, %t1, %t2)
     %t4 = addr $s5
     %t5 = addr $s3
     copyobj 8x1 %t4, %t5
     %t6 = addr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%t6)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%t6)
     %t7 = addr $s6
     %t8 = addr $s4
     copyobj 8x8 %t7, %t8
     %t9 = addr $s3
     store ptr %t9, $s7
     %t10 = load ptr $s7
-    %t11 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i107(%t10)
+    %t11 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i108(%t10)
     store ptr %t11, $s8
     %t12 = addr $s4
     store ptr %t12, $s9
     %t13 = load ptr $s9
     %t14 = addr $s10
     %t15 = load ptr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i112(%t14, %t15, %t13)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i113(%t14, %t15, %t13)
     %t16 = addr $s10
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.128(%t16, 30)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.138(%t16, 30)
     %t17 = addr $s3
     store ptr %t17, $s11
     %t18 = load ptr $s11
-    %t19 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i108(%t18)
+    %t19 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i109(%t18)
     store ptr %t19, $s12
     %t20 = addr $s4
     store ptr %t20, $s13
     %t21 = load ptr $s13
     %t22 = addr $s14
     %t23 = load ptr $s12
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i112(%t22, %t23, %t21)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i113(%t22, %t23, %t21)
     %t24 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.128(%t24, 31)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.138(%t24, 31)
     %t25 = addr $s3
     store ptr %t25, $s15
     %t26 = load ptr $s15
-    %t27 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i109(%t26)
+    %t27 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i110(%t26)
     store ptr %t27, $s16
     %t28 = addr $s4
     store ptr %t28, $s17
     %t29 = load ptr $s17
     %t30 = addr $s18
     %t31 = load ptr $s16
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i112(%t30, %t31, %t29)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i113(%t30, %t31, %t29)
     %t32 = addr $s18
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.128(%t32, 32)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.138(%t32, 32)
     %t33 = addr $s3
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.13(%t33)
     return void
 }
 declare function @rg_observe_ready() -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.70.i38(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i39(%p0 : ptr) -> void {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -1192,7 +1282,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.70.i3
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.79(%p0 : ptr) -> void {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1204,7 +1294,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.69(%p
     copyobj 8x8 %t2, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i36(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i37(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1214,7 +1304,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i3
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i39(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i40(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -1231,29 +1321,31 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i3
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t6 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.1
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t6)
     unreachable
   block ^b3:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t7 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.1
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t7)
     unreachable
   block ^b1:
     store u8 1, %t0
-    %t6 = convert trunc u8 u16 259
+    %t8 = convert trunc u8 u16 259
     store u8 0, $s2
-    %t7 = addr $s2
-    %t8 = index u8 %t7, 1
-    store u8 %t6, %t8
-    store u8 2, %t0
     %t9 = addr $s2
-    copyobj 2x1 %t9, %p0
+    %t10 = index u8 %t9, 1
+    store u8 %t8, %t10
+    store u8 2, %t0
+    %t11 = addr $s2
+    copyobj 2x1 %t11, %p0
     return void
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.0(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i37(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i38(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i40(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i41(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1263,7 +1355,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i4
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i43(%p0 : ptr, %p1 : i64) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.83.i44(%p0 : ptr, %p1 : i64) -> void {
   slot $s0 : i64
   slot $s1 : obj<16x8>
   block ^b0:
@@ -1277,7 +1369,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i4
     copyobj 16x8 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i41(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i42(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1287,7 +1379,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i4
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i44(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i45(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : i64
@@ -1305,33 +1397,35 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i4
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t6 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.2
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t6)
     unreachable
   block ^b3:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t7 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.2
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t7)
     unreachable
   block ^b1:
     store u8 1, %t0
-    %t6 = index u8 %t0, 8
-    %t7 = load i64 %t6
-    store i64 %t7, $s2
-    %t8 = load i64 $s2
-    %t9 = convert trunc u32 i64 %t8
+    %t8 = index u8 %t0, 8
+    %t9 = load i64 %t8
+    store i64 %t9, $s2
+    %t10 = load i64 $s2
+    %t11 = convert trunc u32 i64 %t10
     store u8 0, $s3
-    %t10 = addr $s3
-    %t11 = index u8 %t10, 4
-    store u32 %t9, %t11
-    store u8 2, %t0
     %t12 = addr $s3
-    copyobj 8x4 %t12, %p0
+    %t13 = index u8 %t12, 4
+    store u32 %t11, %t13
+    store u8 2, %t0
+    %t14 = addr $s3
+    copyobj 8x4 %t14, %p0
     return void
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.1(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i42(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i43(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.76.i47(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.86.i48(%p0 : ptr) -> void {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -1339,7 +1433,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.76.i4
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i45(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i46(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1349,7 +1443,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i4
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i48(%p0 : ptr, %p1 : ptr) -> i8 {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i49(%p0 : ptr, %p1 : ptr) -> i8 {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<1x1>
@@ -1366,24 +1460,26 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i4
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t6 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.3
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t6)
     unreachable
   block ^b3:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t7 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.3
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t7)
     unreachable
   block ^b1:
     store u8 1, %t0
     store i1 1, $s2
     store u8 2, %t0
-    %t6 = load i8 $s2
-    return i8 %t6
+    %t8 = load i8 $s2
+    return i8 %t8
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.2(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i46(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i47(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.78.i51(%p0 : ptr, %p1 : f32, %p2 : f64) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.88.i52(%p0 : ptr, %p1 : f32, %p2 : f64) -> void {
   slot $s0 : f32
   slot $s1 : f64
   slot $s2 : obj<16x8>
@@ -1403,7 +1499,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.78.i5
     copyobj 16x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i49(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i50(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1413,7 +1509,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i4
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i52(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i53(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : f32
@@ -1432,38 +1528,40 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i5
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t6 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.4
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t6)
     unreachable
   block ^b3:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t7 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.4
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t7)
     unreachable
   block ^b1:
     store u8 1, %t0
-    %t6 = index u8 %t0, 4
-    %t7 = load f32 %t6
-    store f32 %t7, $s2
-    %t8 = index u8 %t0, 8
-    %t9 = load f64 %t8
-    store f64 %t9, $s3
-    %t10 = load f32 $s2
-    %t11 = convert fpext f64 f32 %t10
-    %t12 = load f64 $s3
-    %t13 = binary add f64 %t11, %t12
+    %t8 = index u8 %t0, 4
+    %t9 = load f32 %t8
+    store f32 %t9, $s2
+    %t10 = index u8 %t0, 8
+    %t11 = load f64 %t10
+    store f64 %t11, $s3
+    %t12 = load f32 $s2
+    %t13 = convert fpext f64 f32 %t12
+    %t14 = load f64 $s3
+    %t15 = binary add f64 %t13, %t14
     store u8 0, $s4
-    %t14 = addr $s4
-    %t15 = index u8 %t14, 8
-    store f64 %t13, %t15
-    store u8 2, %t0
     %t16 = addr $s4
-    copyobj 16x8 %t16, %p0
+    %t17 = index u8 %t16, 8
+    store f64 %t15, %t17
+    store u8 2, %t0
+    %t18 = addr $s4
+    copyobj 16x8 %t18, %p0
     return void
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.3(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i50(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i51(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i55(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.90.i56(%p0 : ptr) -> void {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -1471,7 +1569,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.80.i5
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i53(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i54(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1481,7 +1579,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i5
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i56(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i57(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<32x16>
@@ -1498,29 +1596,31 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i5
     %t5 = convert trunc i1 i64 %t4
     branch %t5, ^b3, ^b4
   block ^b4:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t6 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.5
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t6)
     unreachable
   block ^b3:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t7 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.5
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t7)
     unreachable
   block ^b1:
     store u8 1, %t0
     store u8 0, $s2
-    %t6 = addr $s2
-    %t7 = index u8 %t6, 16
-    store i128 18446744073709551621, %t7
-    store u8 2, %t0
     %t8 = addr $s2
-    copyobj 32x16 %t8, %p0
+    %t9 = index u8 %t8, 16
+    store i128 18446744073709551621, %t9
+    store u8 2, %t0
+    %t10 = addr $s2
+    copyobj 32x16 %t10, %p0
     return void
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.4(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i54(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i55(%p0)
     return void
 }
 declare function @rg_record_dormant_event(%p0 : u8) -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.93.i58(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.103.i59(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<8x2>
@@ -1542,10 +1642,10 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.93.i5
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.5(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i57(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i58(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.105.i63(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.115.i64(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -1559,7 +1659,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.105.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i59(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i60(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1569,7 +1669,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i5
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i64(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i65(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -1599,63 +1699,65 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i6
     %t9 = convert trunc i1 i64 %t8
     branch %t9, ^b10, ^b11
   block ^b11:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t10 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.6
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t10)
     unreachable
   block ^b10:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t11 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.6
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t11)
     unreachable
   block ^b4:
     store u8 1, %t0
     jump ^b5
   block ^b2:
     store u8 1, %t0
-    %t10 = index u8 %t0, 1
-    %t11 = load u8 %t10
-    store u8 %t11, $s2
+    %t12 = index u8 %t0, 1
+    %t13 = load u8 %t12
+    store u8 %t13, $s2
     jump ^b3
   block ^b3:
-    %t12 = load u8 $s2
-    %t13 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t13, %t12)
-    %t14 = addr $s5
+    %t14 = load u8 $s2
     %t15 = addr $s4
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t14, %t15)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t15, %t14)
     %t16 = addr $s5
-    copyobj 2x1 %t16, %t3
+    %t17 = addr $s4
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t16, %t17)
+    %t18 = addr $s5
+    copyobj 2x1 %t18, %t3
     jump ^b5
   block ^b5:
     store ptr %t3, $s6
-    %t17 = addr $s7
-    %t18 = load ptr $s6
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t17, %t18, %t2)
     %t19 = addr $s7
-    %t20 = addr $s3
-    copyobj 2x1 %t19, %t20
-    %t21 = load u8 $s3
-    %t22 = cmp eq u8 %t21, 0
-    branch %t22, ^b6, ^b7
+    %t20 = load ptr $s6
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t19, %t20, %t2)
+    %t21 = addr $s7
+    %t22 = addr $s3
+    copyobj 2x1 %t21, %t22
+    %t23 = load u8 $s3
+    %t24 = cmp eq u8 %t23, 0
+    branch %t24, ^b6, ^b7
   block ^b7:
     store u8 3, %t0
     store u8 1, $s8
-    %t23 = addr $s8
-    copyobj 2x1 %t23, %p0
+    %t25 = addr $s8
+    copyobj 2x1 %t25, %p0
     return void
   block ^b6:
-    %t24 = addr $s3
-    %t25 = index u8 %t24, 1
-    %t26 = load u8 %t25
+    %t26 = addr $s3
+    %t27 = index u8 %t26, 1
+    %t28 = load u8 %t27
     jump ^b8
   block ^b8:
     store u8 0, $s9
-    %t27 = addr $s9
-    %t28 = index u8 %t27, 1
-    store u8 %t26, %t28
-    store u8 2, %t0
     %t29 = addr $s9
-    copyobj 2x1 %t29, %p0
+    %t30 = index u8 %t29, 1
+    store u8 %t28, %t30
+    store u8 2, %t0
+    %t31 = addr $s9
+    copyobj 2x1 %t31, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.118(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : obj<2x1>
   slot $s1 : u8
   slot $s2 : u8
@@ -1697,7 +1799,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.108(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i60(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i61(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1707,7 +1809,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i61(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i62(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1719,11 +1821,11 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.6(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i62(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i63(%p0)
     return void
 }
 declare function @rg_record_suspend_event(%p0 : u8) -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i71(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.119.i72(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<6x1>
@@ -1743,7 +1845,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i
     copyobj 6x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i67(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i68(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1753,7 +1855,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i72(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i73(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -1788,80 +1890,82 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i7
     %t10 = convert trunc i1 i64 %t9
     branch %t10, ^b10, ^b11
   block ^b11:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t11 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.7
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t11)
     unreachable
   block ^b10:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t12 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.7
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t12)
     unreachable
   block ^b4:
     store u8 1, %t0
     jump ^b5
   block ^b2:
     store u8 1, %t0
-    %t11 = index u8 %t0, 1
-    %t12 = load u8 %t11
-    store u8 %t12, $s2
-    %t13 = index u8 %t0, 2
+    %t13 = index u8 %t0, 1
     %t14 = load u8 %t13
-    store u8 %t14, $s3
+    store u8 %t14, $s2
+    %t15 = index u8 %t0, 2
+    %t16 = load u8 %t15
+    store u8 %t16, $s3
     jump ^b3
   block ^b3:
-    %t15 = load u8 $s2
-    store u8 %t15, $s4
-    %t16 = load u8 $s3
-    %t17 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t17, %t16)
-    %t18 = addr $s8
+    %t17 = load u8 $s2
+    store u8 %t17, $s4
+    %t18 = load u8 $s3
     %t19 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t18, %t19)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t19, %t18)
     %t20 = addr $s8
-    copyobj 2x1 %t20, %t3
-    %t21 = load u8 $s4
-    store u8 %t21, %t4
+    %t21 = addr $s7
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t20, %t21)
+    %t22 = addr $s8
+    copyobj 2x1 %t22, %t3
+    %t23 = load u8 $s4
+    store u8 %t23, %t4
     jump ^b5
   block ^b5:
     store ptr %t3, $s9
-    %t22 = addr $s10
-    %t23 = load ptr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t22, %t23, %t2)
     %t24 = addr $s10
-    %t25 = addr $s6
-    copyobj 2x1 %t24, %t25
-    %t26 = load u8 $s6
-    %t27 = cmp eq u8 %t26, 0
-    branch %t27, ^b6, ^b7
+    %t25 = load ptr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t24, %t25, %t2)
+    %t26 = addr $s10
+    %t27 = addr $s6
+    copyobj 2x1 %t26, %t27
+    %t28 = load u8 $s6
+    %t29 = cmp eq u8 %t28, 0
+    branch %t29, ^b6, ^b7
   block ^b7:
     store u8 3, %t0
     store u8 1, $s11
-    %t28 = addr $s11
-    copyobj 3x1 %t28, %p0
+    %t30 = addr $s11
+    copyobj 3x1 %t30, %p0
     return void
   block ^b6:
-    %t29 = load u8 %t4
-    store u8 %t29, $s4
-    %t30 = addr $s6
-    %t31 = index u8 %t30, 1
-    %t32 = load u8 %t31
+    %t31 = load u8 %t4
+    store u8 %t31, $s4
+    %t32 = addr $s6
+    %t33 = index u8 %t32, 1
+    %t34 = load u8 %t33
     jump ^b8
   block ^b8:
-    store u8 %t32, $s5
-    %t33 = load u8 $s4
-    %t34 = load u8 $s5
-    store u8 %t33, $s12
-    %t35 = addr $s12
-    %t36 = index u8 %t35, 1
-    store u8 %t34, %t36
-    store u8 0, $s13
-    %t37 = addr $s13
+    store u8 %t34, $s5
+    %t35 = load u8 $s4
+    %t36 = load u8 $s5
+    store u8 %t35, $s12
+    %t37 = addr $s12
     %t38 = index u8 %t37, 1
-    %t39 = addr $s12
-    copyobj 2x1 %t39, %t38
+    store u8 %t36, %t38
+    store u8 0, $s13
+    %t39 = addr $s13
+    %t40 = index u8 %t39, 1
+    %t41 = addr $s12
+    copyobj 2x1 %t41, %t40
     store u8 2, %t0
-    %t40 = addr $s13
-    copyobj 3x1 %t40, %p0
+    %t42 = addr $s13
+    copyobj 3x1 %t42, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : obj<3x1>
   slot $s1 : u8
   slot $s2 : u8
@@ -1912,7 +2016,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i68(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1922,7 +2026,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i70(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1934,10 +2038,10 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.7(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i70(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i71(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i79(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.122.i80(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<9x1>
@@ -1957,7 +2061,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i
     copyobj 9x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i73(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -1967,7 +2071,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i7
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i80(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i81(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -2015,10 +2119,12 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i8
     %t14 = convert trunc i1 i64 %t13
     branch %t14, ^b16, ^b17
   block ^b17:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t15 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.8
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t15)
     unreachable
   block ^b16:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t16 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.8
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t16)
     unreachable
   block ^b10:
     store u8 1, %t0
@@ -2028,115 +2134,105 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i8
     jump ^b6
   block ^b3:
     store u8 1, %t0
-    %t15 = index u8 %t0, 1
-    %t16 = load u8 %t15
-    store u8 %t16, $s2
-    %t17 = index u8 %t0, 2
+    %t17 = index u8 %t0, 1
     %t18 = load u8 %t17
-    store u8 %t18, $s3
+    store u8 %t18, $s2
+    %t19 = index u8 %t0, 2
+    %t20 = load u8 %t19
+    store u8 %t20, $s3
     jump ^b4
   block ^b4:
-    %t19 = load u8 $s2
-    store u8 %t19, $s4
-    %t20 = load u8 $s3
-    %t21 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t21, %t20)
-    %t22 = addr $s10
+    %t21 = load u8 $s2
+    store u8 %t21, $s4
+    %t22 = load u8 $s3
     %t23 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t22, %t23)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t23, %t22)
     %t24 = addr $s10
-    copyobj 2x1 %t24, %t3
-    %t25 = load u8 $s4
-    store u8 %t25, %t4
+    %t25 = addr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t24, %t25)
+    %t26 = addr $s10
+    copyobj 2x1 %t26, %t3
+    %t27 = load u8 $s4
+    store u8 %t27, %t4
     jump ^b6
   block ^b6:
     store ptr %t3, $s11
-    %t26 = addr $s12
-    %t27 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t26, %t27, %t2)
     %t28 = addr $s12
-    %t29 = addr $s7
-    copyobj 2x1 %t28, %t29
-    %t30 = load u8 $s7
-    %t31 = cmp eq u8 %t30, 0
-    branch %t31, ^b7, ^b8
+    %t29 = load ptr $s11
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t28, %t29, %t2)
+    %t30 = addr $s12
+    %t31 = addr $s7
+    copyobj 2x1 %t30, %t31
+    %t32 = load u8 $s7
+    %t33 = cmp eq u8 %t32, 0
+    branch %t33, ^b7, ^b8
   block ^b8:
     store u8 3, %t0
     store u8 1, $s13
-    %t32 = addr $s13
-    copyobj 3x1 %t32, %p0
+    %t34 = addr $s13
+    copyobj 3x1 %t34, %p0
     return void
   block ^b7:
-    %t33 = load u8 %t4
-    store u8 %t33, $s4
-    %t34 = addr $s7
-    %t35 = index u8 %t34, 1
-    %t36 = load u8 %t35
+    %t35 = load u8 %t4
+    store u8 %t35, $s4
+    %t36 = addr $s7
+    %t37 = index u8 %t36, 1
+    %t38 = load u8 %t37
     jump ^b9
   block ^b9:
-    store u8 %t36, $s5
-    %t37 = load u8 $s5
-    %t38 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t38, %t37)
-    %t39 = addr $s15
+    store u8 %t38, $s5
+    %t39 = load u8 $s5
     %t40 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t39, %t40)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t40, %t39)
     %t41 = addr $s15
-    copyobj 2x1 %t41, %t5
-    %t42 = load u8 $s4
-    store u8 %t42, %t6
+    %t42 = addr $s14
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t41, %t42)
+    %t43 = addr $s15
+    copyobj 2x1 %t43, %t5
+    %t44 = load u8 $s4
+    store u8 %t44, %t6
     jump ^b11
   block ^b11:
     store ptr %t5, $s16
-    %t43 = addr $s17
-    %t44 = load ptr $s16
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t43, %t44, %t2)
     %t45 = addr $s17
-    %t46 = addr $s8
-    copyobj 2x1 %t45, %t46
-    %t47 = load u8 $s8
-    %t48 = cmp eq u8 %t47, 0
-    branch %t48, ^b12, ^b13
+    %t46 = load ptr $s16
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t45, %t46, %t2)
+    %t47 = addr $s17
+    %t48 = addr $s8
+    copyobj 2x1 %t47, %t48
+    %t49 = load u8 $s8
+    %t50 = cmp eq u8 %t49, 0
+    branch %t50, ^b12, ^b13
   block ^b13:
     store u8 4, %t0
     store u8 1, $s18
-    %t49 = addr $s18
-    copyobj 3x1 %t49, %p0
+    %t51 = addr $s18
+    copyobj 3x1 %t51, %p0
     return void
   block ^b12:
-    %t50 = load u8 %t6
-    store u8 %t50, $s4
-    %t51 = addr $s8
-    %t52 = index u8 %t51, 1
-    %t53 = load u8 %t52
+    %t52 = load u8 %t6
+    store u8 %t52, $s4
+    %t53 = addr $s8
+    %t54 = index u8 %t53, 1
+    %t55 = load u8 %t54
     jump ^b14
   block ^b14:
-    store u8 %t53, $s6
-    %t54 = load u8 $s4
-    %t55 = load u8 $s6
-    store u8 %t54, $s19
-    %t56 = addr $s19
-    %t57 = index u8 %t56, 1
-    store u8 %t55, %t57
-    store u8 0, $s20
-    %t58 = addr $s20
+    store u8 %t55, $s6
+    %t56 = load u8 $s4
+    %t57 = load u8 $s6
+    store u8 %t56, $s19
+    %t58 = addr $s19
     %t59 = index u8 %t58, 1
-    %t60 = addr $s19
-    copyobj 2x1 %t60, %t59
+    store u8 %t57, %t59
+    store u8 0, $s20
+    %t60 = addr $s20
+    %t61 = index u8 %t60, 1
+    %t62 = addr $s19
+    copyobj 2x1 %t62, %t61
     store u8 2, %t0
-    %t61 = addr $s20
-    copyobj 3x1 %t61, %p0
+    %t63 = addr $s20
+    copyobj 3x1 %t63, %p0
     return void
-}
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%p0 : ptr) -> ptr {
-  slot $s0 : ptr
-  slot $s1 : obj<8x8>
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i75(%p0 : ptr) -> ptr {
   slot $s0 : ptr
@@ -2168,12 +2264,22 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i7
     %t1 = load ptr $s1
     return ptr %t1
 }
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i78(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.8(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i78(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i79(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.117.i85(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.127.i86(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<5x1>
@@ -2193,7 +2299,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.117.i
     copyobj 5x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i81(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -2203,7 +2309,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i86(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i87(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -2239,98 +2345,90 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i8
     %t9 = convert trunc i1 i64 %t8
     branch %t9, ^b13, ^b14
   block ^b14:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t10 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t10)
     unreachable
   block ^b13:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t11 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t11)
     unreachable
   block ^b7:
     store u8 1, %t0
     jump ^b8
   block ^b2:
     store u8 1, %t0
-    %t10 = index u8 %t0, 1
-    %t11 = load u8 %t10
-    store u8 %t11, $s2
-    %t12 = index u8 %t0, 2
-    %t13 = load i1 %t12
-    store i1 %t13, $s3
+    %t12 = index u8 %t0, 1
+    %t13 = load u8 %t12
+    store u8 %t13, $s2
+    %t14 = index u8 %t0, 2
+    %t15 = load i1 %t14
+    store i1 %t15, $s3
     jump ^b3
   block ^b3:
-    %t14 = load i1 $s3
-    branch %t14, ^b4, ^b5
+    %t16 = load i1 $s3
+    branch %t16, ^b4, ^b5
   block ^b5:
-    %t15 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t15, 83)
-    %t16 = addr $s7
-    %t17 = addr $s4
-    copyobj 1x1 %t16, %t17
+    %t17 = addr $s7
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t17, 83)
+    %t18 = addr $s7
+    %t19 = addr $s4
+    copyobj 1x1 %t18, %t19
     jump ^b6
   block ^b4:
-    %t18 = load u8 $s2
-    %t19 = addr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t19, %t18)
-    %t20 = addr $s8
-    %t21 = addr $s4
-    copyobj 1x1 %t20, %t21
+    %t20 = load u8 $s2
+    %t21 = addr $s8
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t21, %t20)
+    %t22 = addr $s8
+    %t23 = addr $s4
+    copyobj 1x1 %t22, %t23
     jump ^b6
   block ^b6:
-    %t22 = addr $s4
-    %t23 = addr $s9
-    copyobj 1x1 %t22, %t23
-    %t24 = addr $s9
-    %t25 = addr $s5
+    %t24 = addr $s4
+    %t25 = addr $s9
     copyobj 1x1 %t24, %t25
-    %t26 = addr $s5
-    %t27 = addr $s10
+    %t26 = addr $s9
+    %t27 = addr $s5
     copyobj 1x1 %t26, %t27
-    %t28 = addr $s11
+    %t28 = addr $s5
     %t29 = addr $s10
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t28, %t29)
+    copyobj 1x1 %t28, %t29
     %t30 = addr $s11
-    copyobj 2x1 %t30, %t3
+    %t31 = addr $s10
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t30, %t31)
+    %t32 = addr $s11
+    copyobj 2x1 %t32, %t3
     jump ^b8
   block ^b8:
     store ptr %t3, $s12
-    %t31 = addr $s13
-    %t32 = load ptr $s12
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t31, %t32, %t2)
     %t33 = addr $s13
-    %t34 = addr $s6
-    copyobj 2x1 %t33, %t34
-    %t35 = load u8 $s6
-    %t36 = cmp eq u8 %t35, 0
-    branch %t36, ^b9, ^b10
+    %t34 = load ptr $s12
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t33, %t34, %t2)
+    %t35 = addr $s13
+    %t36 = addr $s6
+    copyobj 2x1 %t35, %t36
+    %t37 = load u8 $s6
+    %t38 = cmp eq u8 %t37, 0
+    branch %t38, ^b9, ^b10
   block ^b10:
     store u8 3, %t0
     store u8 1, $s14
-    %t37 = addr $s14
-    copyobj 2x1 %t37, %p0
+    %t39 = addr $s14
+    copyobj 2x1 %t39, %p0
     return void
   block ^b9:
-    %t38 = addr $s6
-    %t39 = index u8 %t38, 1
-    %t40 = load u8 %t39
+    %t40 = addr $s6
+    %t41 = index u8 %t40, 1
+    %t42 = load u8 %t41
     jump ^b11
   block ^b11:
     store u8 0, $s15
-    %t41 = addr $s15
-    %t42 = index u8 %t41, 1
-    store u8 %t40, %t42
-    store u8 2, %t0
     %t43 = addr $s15
-    copyobj 2x1 %t43, %p0
+    %t44 = index u8 %t43, 1
+    store u8 %t42, %t44
+    store u8 2, %t0
+    %t45 = addr $s15
+    copyobj 2x1 %t45, %p0
     return void
-}
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%p0 : ptr) -> ptr {
-  slot $s0 : ptr
-  slot $s1 : obj<8x8>
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i83(%p0 : ptr) -> ptr {
   slot $s0 : ptr
@@ -2342,12 +2440,22 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i84(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.9(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i84(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i85(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.119.i91(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.129.i92(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<6x1>
@@ -2367,7 +2475,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.119.i
     copyobj 6x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i87(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -2377,7 +2485,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i92(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i93(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -2411,90 +2519,82 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i9
     %t10 = convert trunc i1 i64 %t9
     branch %t10, ^b13, ^b14
   block ^b14:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t11 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.10
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t11)
     unreachable
   block ^b13:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t12 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.10
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t12)
     unreachable
   block ^b4:
     store u8 1, %t0
     jump ^b5
   block ^b2:
     store u8 1, %t0
-    %t11 = index u8 %t0, 1
-    %t12 = load u8 %t11
-    store u8 %t12, $s2
-    %t13 = index u8 %t0, 2
-    %t14 = load i1 %t13
-    store i1 %t14, $s3
+    %t13 = index u8 %t0, 1
+    %t14 = load u8 %t13
+    store u8 %t14, $s2
+    %t15 = index u8 %t0, 2
+    %t16 = load i1 %t15
+    store i1 %t16, $s3
     jump ^b3
   block ^b3:
-    %t15 = load u8 $s2
-    %t16 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t16, %t15)
-    %t17 = addr $s8
+    %t17 = load u8 $s2
     %t18 = addr $s7
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t17, %t18)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t18, %t17)
     %t19 = addr $s8
-    copyobj 2x1 %t19, %t3
-    %t20 = load i1 $s3
-    store i1 %t20, %t4
+    %t20 = addr $s7
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t19, %t20)
+    %t21 = addr $s8
+    copyobj 2x1 %t21, %t3
+    %t22 = load i1 $s3
+    store i1 %t22, %t4
     jump ^b5
   block ^b5:
     store ptr %t3, $s9
-    %t21 = addr $s10
-    %t22 = load ptr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t21, %t22, %t2)
     %t23 = addr $s10
-    %t24 = addr $s6
-    copyobj 2x1 %t23, %t24
-    %t25 = load u8 $s6
-    %t26 = cmp eq u8 %t25, 0
-    branch %t26, ^b6, ^b7
+    %t24 = load ptr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t23, %t24, %t2)
+    %t25 = addr $s10
+    %t26 = addr $s6
+    copyobj 2x1 %t25, %t26
+    %t27 = load u8 $s6
+    %t28 = cmp eq u8 %t27, 0
+    branch %t28, ^b6, ^b7
   block ^b7:
     store u8 3, %t0
     store u8 1, $s11
-    %t27 = addr $s11
-    copyobj 2x1 %t27, %p0
+    %t29 = addr $s11
+    copyobj 2x1 %t29, %p0
     return void
   block ^b6:
-    %t28 = load i1 %t4
-    store i1 %t28, $s3
-    %t29 = addr $s6
-    %t30 = index u8 %t29, 1
-    %t31 = load u8 %t30
+    %t30 = load i1 %t4
+    store i1 %t30, $s3
+    %t31 = addr $s6
+    %t32 = index u8 %t31, 1
+    %t33 = load u8 %t32
     jump ^b8
   block ^b8:
-    store u8 %t31, $s4
-    %t32 = load i1 $s3
-    branch %t32, ^b9, ^b10
+    store u8 %t33, $s4
+    %t34 = load i1 $s3
+    branch %t34, ^b9, ^b10
   block ^b10:
     store u8 83, $s5
     jump ^b11
   block ^b9:
-    %t33 = load u8 $s4
-    store u8 %t33, $s5
+    %t35 = load u8 $s4
+    store u8 %t35, $s5
     jump ^b11
   block ^b11:
-    %t34 = load u8 $s5
+    %t36 = load u8 $s5
     store u8 0, $s12
-    %t35 = addr $s12
-    %t36 = index u8 %t35, 1
-    store u8 %t34, %t36
-    store u8 2, %t0
     %t37 = addr $s12
-    copyobj 2x1 %t37, %p0
+    %t38 = index u8 %t37, 1
+    store u8 %t36, %t38
+    store u8 2, %t0
+    %t39 = addr $s12
+    copyobj 2x1 %t39, %p0
     return void
-}
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%p0 : ptr) -> ptr {
-  slot $s0 : ptr
-  slot $s1 : obj<8x8>
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i89(%p0 : ptr) -> ptr {
   slot $s0 : ptr
@@ -2506,12 +2606,22 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i90(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.10(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i90(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i91(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121.i99(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.131.i100(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<8x1>
@@ -2531,7 +2641,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.121.i
     copyobj 8x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i93(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i94(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -2541,7 +2651,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i9
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i100(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i101(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -2587,10 +2697,12 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i1
     %t13 = convert trunc i1 i64 %t12
     branch %t13, ^b19, ^b20
   block ^b20:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t14 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.11
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t14)
     unreachable
   block ^b19:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t15 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.11
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t15)
     unreachable
   block ^b13:
     store u8 1, %t0
@@ -2600,113 +2712,103 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i1
     jump ^b6
   block ^b3:
     store u8 1, %t0
-    %t14 = index u8 %t0, 1
-    %t15 = load u8 %t14
-    store u8 %t15, $s2
-    %t16 = index u8 %t0, 2
-    %t17 = load i1 %t16
-    store i1 %t17, $s3
+    %t16 = index u8 %t0, 1
+    %t17 = load u8 %t16
+    store u8 %t17, $s2
+    %t18 = index u8 %t0, 2
+    %t19 = load i1 %t18
+    store i1 %t19, $s3
     jump ^b4
   block ^b4:
-    %t18 = load u8 $s2
-    %t19 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t19, %t18)
-    %t20 = addr $s10
+    %t20 = load u8 $s2
     %t21 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t20, %t21)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t21, %t20)
     %t22 = addr $s10
-    copyobj 2x1 %t22, %t3
-    %t23 = load i1 $s3
-    store i1 %t23, %t4
+    %t23 = addr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t22, %t23)
+    %t24 = addr $s10
+    copyobj 2x1 %t24, %t3
+    %t25 = load i1 $s3
+    store i1 %t25, %t4
     jump ^b6
   block ^b6:
     store ptr %t3, $s11
-    %t24 = addr $s12
-    %t25 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t24, %t25, %t2)
     %t26 = addr $s12
-    %t27 = addr $s7
-    copyobj 2x1 %t26, %t27
-    %t28 = load u8 $s7
-    %t29 = cmp eq u8 %t28, 0
-    branch %t29, ^b7, ^b8
+    %t27 = load ptr $s11
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t26, %t27, %t2)
+    %t28 = addr $s12
+    %t29 = addr $s7
+    copyobj 2x1 %t28, %t29
+    %t30 = load u8 $s7
+    %t31 = cmp eq u8 %t30, 0
+    branch %t31, ^b7, ^b8
   block ^b8:
     store u8 3, %t0
     store u8 1, $s13
-    %t30 = addr $s13
-    copyobj 2x1 %t30, %p0
+    %t32 = addr $s13
+    copyobj 2x1 %t32, %p0
     return void
   block ^b7:
-    %t31 = load i1 %t4
-    store i1 %t31, $s3
-    %t32 = addr $s7
-    %t33 = index u8 %t32, 1
-    %t34 = load u8 %t33
+    %t33 = load i1 %t4
+    store i1 %t33, $s3
+    %t34 = addr $s7
+    %t35 = index u8 %t34, 1
+    %t36 = load u8 %t35
     jump ^b9
   block ^b9:
-    store u8 %t34, $s4
-    %t35 = load i1 $s3
-    branch %t35, ^b10, ^b11
+    store u8 %t36, $s4
+    %t37 = load i1 $s3
+    branch %t37, ^b10, ^b11
   block ^b11:
     store u8 83, $s5
     jump ^b12
   block ^b10:
-    %t36 = load u8 $s4
-    store u8 %t36, $s5
+    %t38 = load u8 $s4
+    store u8 %t38, $s5
     jump ^b12
   block ^b12:
-    %t37 = load u8 $s5
-    store u8 %t37, $s6
-    %t38 = load u8 $s6
-    %t39 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t39, %t38)
-    %t40 = addr $s15
+    %t39 = load u8 $s5
+    store u8 %t39, $s6
+    %t40 = load u8 $s6
     %t41 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t40, %t41)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t41, %t40)
     %t42 = addr $s15
-    copyobj 2x1 %t42, %t5
+    %t43 = addr $s14
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t42, %t43)
+    %t44 = addr $s15
+    copyobj 2x1 %t44, %t5
     jump ^b14
   block ^b14:
     store ptr %t5, $s16
-    %t43 = addr $s17
-    %t44 = load ptr $s16
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t43, %t44, %t2)
     %t45 = addr $s17
-    %t46 = addr $s8
-    copyobj 2x1 %t45, %t46
-    %t47 = load u8 $s8
-    %t48 = cmp eq u8 %t47, 0
-    branch %t48, ^b15, ^b16
+    %t46 = load ptr $s16
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t45, %t46, %t2)
+    %t47 = addr $s17
+    %t48 = addr $s8
+    copyobj 2x1 %t47, %t48
+    %t49 = load u8 $s8
+    %t50 = cmp eq u8 %t49, 0
+    branch %t50, ^b15, ^b16
   block ^b16:
     store u8 4, %t0
     store u8 1, $s18
-    %t49 = addr $s18
-    copyobj 2x1 %t49, %p0
+    %t51 = addr $s18
+    copyobj 2x1 %t51, %p0
     return void
   block ^b15:
-    %t50 = addr $s8
-    %t51 = index u8 %t50, 1
-    %t52 = load u8 %t51
+    %t52 = addr $s8
+    %t53 = index u8 %t52, 1
+    %t54 = load u8 %t53
     jump ^b17
   block ^b17:
     store u8 0, $s19
-    %t53 = addr $s19
-    %t54 = index u8 %t53, 1
-    store u8 %t52, %t54
-    store u8 2, %t0
     %t55 = addr $s19
-    copyobj 2x1 %t55, %p0
+    %t56 = index u8 %t55, 1
+    store u8 %t54, %t56
+    store u8 2, %t0
+    %t57 = addr $s19
+    copyobj 2x1 %t57, %p0
     return void
-}
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i94(%p0 : ptr) -> ptr {
-  slot $s0 : ptr
-  slot $s1 : obj<8x8>
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i95(%p0 : ptr) -> ptr {
   slot $s0 : ptr
@@ -2738,12 +2840,22 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i9
     %t1 = load ptr $s1
     return ptr %t1
 }
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i98(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.11(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i98(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i99(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.123.i105(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.133.i106(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<10x1>
@@ -2763,7 +2875,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.123.i
     copyobj 10x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i101(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -2773,7 +2885,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i106(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i107(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -2821,10 +2933,12 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i1
     %t15 = convert trunc i1 i64 %t14
     branch %t15, ^b19, ^b20
   block ^b20:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t16 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.12
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t16)
     unreachable
   block ^b19:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t17 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.12
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t17)
     unreachable
   block ^b12:
     store u8 1, %t0
@@ -2834,125 +2948,115 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i1
     jump ^b7
   block ^b3:
     store u8 1, %t0
-    %t16 = index u8 %t0, 1
-    %t17 = load u8 %t16
-    store u8 %t17, $s2
-    %t18 = index u8 %t0, 2
-    %t19 = load i1 %t18
-    store i1 %t19, $s3
+    %t18 = index u8 %t0, 1
+    %t19 = load u8 %t18
+    store u8 %t19, $s2
+    %t20 = index u8 %t0, 2
+    %t21 = load i1 %t20
+    store i1 %t21, $s3
     jump ^b4
   block ^b4:
-    %t20 = load i1 $s3
-    branch %t20, ^b5, ^b11
+    %t22 = load i1 $s3
+    branch %t22, ^b5, ^b11
   block ^b11:
-    %t21 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t21, 83)
-    %t22 = addr $s10
     %t23 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t22, %t23)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t23, 83)
     %t24 = addr $s10
-    copyobj 2x1 %t24, %t6
-    %t25 = load u8 $s2
-    store u8 %t25, %t7
+    %t25 = addr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t24, %t25)
+    %t26 = addr $s10
+    copyobj 2x1 %t26, %t6
+    %t27 = load u8 $s2
+    store u8 %t27, %t7
     jump ^b13
   block ^b13:
     store ptr %t6, $s11
-    %t26 = addr $s12
-    %t27 = load ptr $s11
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t26, %t27, %t2)
     %t28 = addr $s12
-    %t29 = addr $s8
-    copyobj 2x1 %t28, %t29
-    %t30 = load u8 $s8
-    %t31 = cmp eq u8 %t30, 0
-    branch %t31, ^b14, ^b15
+    %t29 = load ptr $s11
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t28, %t29, %t2)
+    %t30 = addr $s12
+    %t31 = addr $s8
+    copyobj 2x1 %t30, %t31
+    %t32 = load u8 $s8
+    %t33 = cmp eq u8 %t32, 0
+    branch %t33, ^b14, ^b15
   block ^b15:
     store u8 4, %t0
     store u8 1, $s13
-    %t32 = addr $s13
-    copyobj 2x1 %t32, %p0
+    %t34 = addr $s13
+    copyobj 2x1 %t34, %p0
     return void
   block ^b14:
-    %t33 = load u8 %t7
-    store u8 %t33, $s2
-    %t34 = addr $s8
-    %t35 = index u8 %t34, 1
-    %t36 = load u8 %t35
+    %t35 = load u8 %t7
+    store u8 %t35, $s2
+    %t36 = addr $s8
+    %t37 = index u8 %t36, 1
+    %t38 = load u8 %t37
     jump ^b16
   block ^b16:
-    store u8 %t36, $s4
+    store u8 %t38, $s4
     jump ^b17
   block ^b5:
-    %t37 = load u8 $s2
-    store u8 %t37, $s5
-    %t38 = load u8 $s2
-    %t39 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t39, %t38)
-    %t40 = addr $s15
+    %t39 = load u8 $s2
+    store u8 %t39, $s5
+    %t40 = load u8 $s2
     %t41 = addr $s14
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t40, %t41)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t41, %t40)
     %t42 = addr $s15
-    copyobj 2x1 %t42, %t3
-    %t43 = load u8 $s2
-    store u8 %t43, %t4
-    %t44 = load u8 $s5
-    store u8 %t44, %t5
+    %t43 = addr $s14
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t42, %t43)
+    %t44 = addr $s15
+    copyobj 2x1 %t44, %t3
+    %t45 = load u8 $s2
+    store u8 %t45, %t4
+    %t46 = load u8 $s5
+    store u8 %t46, %t5
     jump ^b7
   block ^b7:
     store ptr %t3, $s16
-    %t45 = addr $s17
-    %t46 = load ptr $s16
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t45, %t46, %t2)
     %t47 = addr $s17
-    %t48 = addr $s7
-    copyobj 2x1 %t47, %t48
-    %t49 = load u8 $s7
-    %t50 = cmp eq u8 %t49, 0
-    branch %t50, ^b8, ^b9
+    %t48 = load ptr $s16
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t47, %t48, %t2)
+    %t49 = addr $s17
+    %t50 = addr $s7
+    copyobj 2x1 %t49, %t50
+    %t51 = load u8 $s7
+    %t52 = cmp eq u8 %t51, 0
+    branch %t52, ^b8, ^b9
   block ^b9:
     store u8 3, %t0
     store u8 1, $s18
-    %t51 = addr $s18
-    copyobj 2x1 %t51, %p0
+    %t53 = addr $s18
+    copyobj 2x1 %t53, %p0
     return void
   block ^b8:
-    %t52 = load u8 %t4
-    store u8 %t52, $s2
-    %t53 = load u8 %t5
-    store u8 %t53, $s5
-    %t54 = addr $s7
-    %t55 = index u8 %t54, 1
-    %t56 = load u8 %t55
+    %t54 = load u8 %t4
+    store u8 %t54, $s2
+    %t55 = load u8 %t5
+    store u8 %t55, $s5
+    %t56 = addr $s7
+    %t57 = index u8 %t56, 1
+    %t58 = load u8 %t57
     jump ^b10
   block ^b10:
-    %t57 = load u8 $s5
-    %t58 = binary xor u8 %t56, %t57
-    store u8 %t58, $s4
+    %t59 = load u8 $s5
+    %t60 = binary xor u8 %t58, %t59
+    store u8 %t60, $s4
     jump ^b17
   block ^b17:
-    %t59 = load u8 $s4
-    store u8 %t59, $s6
-    %t60 = load u8 $s6
-    %t61 = load u8 $s2
-    %t62 = binary xor u8 %t60, %t61
+    %t61 = load u8 $s4
+    store u8 %t61, $s6
+    %t62 = load u8 $s6
+    %t63 = load u8 $s2
+    %t64 = binary xor u8 %t62, %t63
     store u8 0, $s19
-    %t63 = addr $s19
-    %t64 = index u8 %t63, 1
-    store u8 %t62, %t64
-    store u8 2, %t0
     %t65 = addr $s19
-    copyobj 2x1 %t65, %p0
+    %t66 = index u8 %t65, 1
+    store u8 %t64, %t66
+    store u8 2, %t0
+    %t67 = addr $s19
+    copyobj 2x1 %t67, %p0
     return void
-}
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%p0 : ptr) -> ptr {
-  slot $s0 : ptr
-  slot $s1 : obj<8x8>
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    store ptr %t0, $s1
-    %t1 = load ptr $s1
-    return ptr %t1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i103(%p0 : ptr) -> ptr {
   slot $s0 : ptr
@@ -2964,12 +3068,22 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i104(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.12(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i104(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i105(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.127.i111(%p0 : ptr, %p1 : u8, %p2 : u8, %p3 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.137.i112(%p0 : ptr, %p1 : u8, %p2 : u8, %p3 : u8) -> void {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : u8
@@ -2995,7 +3109,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.127.i
     copyobj 8x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i107(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i108(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3005,7 +3119,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i112(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.73.i113(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -3044,95 +3158,97 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63.i1
     %t10 = convert trunc i1 i64 %t9
     branch %t10, ^b10, ^b11
   block ^b11:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53()
+    %t11 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.13
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%t11)
     unreachable
   block ^b10:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52()
+    %t12 = addr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.data.13
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%t12)
     unreachable
   block ^b4:
     store u8 1, %t0
     jump ^b5
   block ^b2:
     store u8 1, %t0
-    %t11 = index u8 %t0, 1
-    %t12 = load u8 %t11
-    store u8 %t12, $s2
-    %t13 = index u8 %t0, 2
+    %t13 = index u8 %t0, 1
     %t14 = load u8 %t13
-    store u8 %t14, $s3
-    %t15 = index u8 %t0, 3
+    store u8 %t14, $s2
+    %t15 = index u8 %t0, 2
     %t16 = load u8 %t15
-    store u8 %t16, $s4
+    store u8 %t16, $s3
+    %t17 = index u8 %t0, 3
+    %t18 = load u8 %t17
+    store u8 %t18, $s4
     jump ^b3
   block ^b3:
-    %t17 = load u8 $s2
-    %t18 = load u8 $s3
-    %t19 = addr $s8
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.126(%t19, %t17, %t18)
-    %t20 = addr $s8
-    %t21 = addr $s5
-    copyobj 2x1 %t20, %t21
-    %t22 = load u8 $s4
-    %t23 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%t23, %t22)
-    %t24 = addr $s10
+    %t19 = load u8 $s2
+    %t20 = load u8 $s3
+    %t21 = addr $s8
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.136(%t21, %t19, %t20)
+    %t22 = addr $s8
+    %t23 = addr $s5
+    copyobj 2x1 %t22, %t23
+    %t24 = load u8 $s4
     %t25 = addr $s9
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%t24, %t25)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%t25, %t24)
     %t26 = addr $s10
-    copyobj 2x1 %t26, %t3
-    %t27 = addr $s5
-    %t28 = addr $s11
-    copyobj 2x1 %t27, %t28
-    %t29 = addr $s11
-    copyobj 2x1 %t29, %t4
+    %t27 = addr $s9
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%t26, %t27)
+    %t28 = addr $s10
+    copyobj 2x1 %t28, %t3
+    %t29 = addr $s5
+    %t30 = addr $s11
+    copyobj 2x1 %t29, %t30
+    %t31 = addr $s11
+    copyobj 2x1 %t31, %t4
     jump ^b5
   block ^b5:
     store ptr %t3, $s12
-    %t30 = addr $s13
-    %t31 = load ptr $s12
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%t30, %t31, %t2)
     %t32 = addr $s13
-    %t33 = addr $s7
-    copyobj 2x1 %t32, %t33
-    %t34 = load u8 $s7
-    %t35 = cmp eq u8 %t34, 0
-    branch %t35, ^b6, ^b7
+    %t33 = load ptr $s12
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%t32, %t33, %t2)
+    %t34 = addr $s13
+    %t35 = addr $s7
+    copyobj 2x1 %t34, %t35
+    %t36 = load u8 $s7
+    %t37 = cmp eq u8 %t36, 0
+    branch %t37, ^b6, ^b7
   block ^b7:
     store u8 3, %t0
     store u8 1, $s14
-    %t36 = addr $s14
-    copyobj 4x1 %t36, %p0
+    %t38 = addr $s14
+    copyobj 4x1 %t38, %p0
     return void
   block ^b6:
-    %t37 = addr $s5
-    copyobj 2x1 %t4, %t37
-    %t38 = addr $s7
-    %t39 = index u8 %t38, 1
-    %t40 = load u8 %t39
+    %t39 = addr $s5
+    copyobj 2x1 %t4, %t39
+    %t40 = addr $s7
+    %t41 = index u8 %t40, 1
+    %t42 = load u8 %t41
     jump ^b8
   block ^b8:
-    store u8 %t40, $s6
-    %t41 = addr $s5
-    %t42 = addr $s15
-    copyobj 2x1 %t41, %t42
-    %t43 = load u8 $s6
+    store u8 %t42, $s6
+    %t43 = addr $s5
     %t44 = addr $s15
-    %t45 = addr $s16
-    copyobj 2x1 %t44, %t45
-    %t46 = addr $s16
-    %t47 = index u8 %t46, 2
-    store u8 %t43, %t47
+    copyobj 2x1 %t43, %t44
+    %t45 = load u8 $s6
+    %t46 = addr $s15
+    %t47 = addr $s16
+    copyobj 2x1 %t46, %t47
+    %t48 = addr $s16
+    %t49 = index u8 %t48, 2
+    store u8 %t45, %t49
     store u8 0, $s17
-    %t48 = addr $s17
-    %t49 = index u8 %t48, 1
-    %t50 = addr $s16
-    copyobj 3x1 %t50, %t49
+    %t50 = addr $s17
+    %t51 = index u8 %t50, 1
+    %t52 = addr $s16
+    copyobj 3x1 %t52, %t51
     store u8 2, %t0
-    %t51 = addr $s17
-    copyobj 4x1 %t51, %p0
+    %t53 = addr $s17
+    copyobj 4x1 %t53, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.128(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.138(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : obj<4x1>
   slot $s1 : u8
   slot $s2 : u8
@@ -3192,7 +3308,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.128(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i108(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i109(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3202,7 +3318,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i109(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i110(%p0 : ptr) -> ptr {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3214,20 +3330,26 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
 }
 function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.13(%p0 : ptr) -> void {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i110(%p0)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i111(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.53() -> void [return=noreturn] {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.63(%p0 : ptr) -> void [return=noreturn] {
   block ^b0:
     call void @_Exit(20)
     unreachable
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.52() -> void [return=noreturn] {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.62(%p0 : ptr) -> void [return=noreturn] {
+  slot $s0 : ptr
   block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = index u8 %t0, 16
+    %t2 = load u32 %t1
+    call void @rg_check_future_caller(%t2)
     call void @abort()
     unreachable
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : u8
   slot $s1 : obj<1x1>
   block ^b0:
@@ -3238,7 +3360,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.96(%p
     copyobj 1x1 %t1, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.111(%p0 : ptr, %p1 : ptr) -> void {
   slot $s0 : obj<1x1>
   slot $s1 : obj<2x1>
   block ^b0:
@@ -3254,7 +3376,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.101(%
     copyobj 2x1 %t4, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : ptr
@@ -3271,7 +3393,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%
     %t1 = addr $s4
     copyobj 8x8 %t0, %t1
     %t2 = load ptr $s4
-    %t3 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i65(%t2)
+    %t3 = call ptr @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i66(%t2)
     store ptr %t3, $s2
     %t4 = load ptr $s2
     %t5 = load u8 %t4
@@ -3291,7 +3413,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%
     %t12 = index u8 %t11, 1
     %t13 = load u8 %t12
     %t14 = addr $s5
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.56.i66(%t14, %t13)
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.66.i67(%t14, %t13)
     %t15 = addr $s5
     %t16 = addr $s3
     copyobj 2x1 %t15, %t16
@@ -3324,7 +3446,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104(%
   block ^b7:
     unreachable
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.126(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.136(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<2x1>
@@ -3342,15 +3464,16 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.126(%
     return void
 }
 declare function @_Exit(%p0 : i32) -> void [return=noreturn]
+declare function @rg_check_future_caller(%p0 : u32) -> void
 declare function @abort() -> void [return=noreturn]
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i65(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i66(%p0 : ptr) -> ptr {
   slot $s0 : obj<8x8>
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
     return ptr %t0
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.56.i66(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.66.i67(%p0 : ptr, %p1 : u8) -> void {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -3364,7 +3487,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.56.i6
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i37(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i38(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3385,7 +3508,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i42(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i43(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3406,7 +3529,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i46(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i47(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3427,7 +3550,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i50(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i51(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3448,7 +3571,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i54(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i55(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3469,7 +3592,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i57(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i58(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3490,7 +3613,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i62(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i63(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3511,7 +3634,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i70(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i71(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3532,7 +3655,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i78(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i79(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3553,7 +3676,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i84(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i85(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3574,7 +3697,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i90(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i91(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3595,7 +3718,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i98(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i99(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3616,7 +3739,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i104(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i105(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3637,7 +3760,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
     store u8 2, %t0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i110(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i111(%p0 : ptr) -> void {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -3660,6 +3783,6 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.futur
 }
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.131()
+    call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.141()
     return i64 0
 }

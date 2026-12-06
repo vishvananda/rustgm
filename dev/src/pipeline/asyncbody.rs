@@ -113,7 +113,6 @@ pub(crate) fn future_poll(
     if !awaits.is_empty() && !facts.types.has_suspension_frame(method.key().future) {
         return Err("future poll requires lowering its checked suspension transitions".into());
     }
-    let guards = crate::sema::compiler_items::FutureGuards::prepare(report, facts)?;
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(
         facts,
@@ -132,6 +131,11 @@ pub(crate) fn future_poll(
         },
         |facts, materialized, mut inputs| {
             let entry = method.execution(facts, &mut inputs, materialized.contract.universals)?;
+            let guards = crate::sema::compiler_items::FutureGuards::prepare(
+                report,
+                facts,
+                materialized.body.source.root_site(),
+            )?;
             match awaits {
                 [] => coroutines::poll_entry(facts, materialized, &entry, guards),
                 _ => coroutines::suspending_poll_entry(facts, materialized, &entry, awaits, guards),

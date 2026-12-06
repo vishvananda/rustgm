@@ -33,6 +33,12 @@ void rg_record_suspend_event(uint8_t event) {
     printf("suspend %" PRIu8 "\n", event);
 }
 
+void rg_check_future_caller(uint32_t line) {
+    if (line == 0) {
+        _Exit(21);
+    }
+}
+
 static void record_abort(int signal_number) {
     _Exit(signal_number == SIGABRT ? 17 : 18);
 }

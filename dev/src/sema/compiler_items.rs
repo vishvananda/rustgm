@@ -55,7 +55,7 @@ pub(in crate::sema) use personality::require_transport as require_personality_tr
 pub(crate) use personality::{SYMBOL as PERSONALITY_SYMBOL, complete as complete_personality};
 pub(crate) mod arithmetic_guards;
 pub(in crate::sema) mod guard_panics;
-pub(crate) use guard_panics::FutureGuards;
+pub(crate) use guard_panics::{FutureGuard, FutureGuards};
 mod runtime_panics;
 pub(in crate::sema) use display_panics::require_begin_panic_transport;
 pub(crate) use display_panics::{Selection as ConstPanicSelection, select as source_const_panic};

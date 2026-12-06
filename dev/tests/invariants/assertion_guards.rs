@@ -26,21 +26,21 @@ fn panic_headers_complete_actual_roles_before_routing_future_guards() -> Result 
         assert!(require_guard(&facts, role).is_err());
     }
     assert!(require_guard(&facts, LangItem::Sized).is_err());
-    let guards = FutureGuards::prepare(&report, &mut facts)?;
-    let catalog = facts.source_bindings.as_deref().ok_or("actual catalog")?;
-    for (role, hook) in [
-        (LangItem::PanicAsyncFnResumed, guards.completed),
-        (LangItem::PanicAsyncFnResumedPanic, guards.poisoned),
+    for role in [
+        LangItem::PanicAsyncFnResumed,
+        LangItem::PanicAsyncFnResumedPanic,
     ] {
+        let route = future_route(&report, &mut facts, role)?.ok_or("actual future panic route")?;
+        let catalog = facts.source_bindings.as_deref().ok_or("actual catalog")?;
         let definition = catalog
             .validated_role(role)?
             .ok_or("actual future panic role")?
             .definition;
         assert_eq!(
-            hook.map(Instance::ty),
+            Some(route.instance.ty()),
             facts.definitions[definition.0 as usize]
         );
-        assert!(hook.is_some());
+        assert!(route.tracked);
     }
     Ok(())
 }

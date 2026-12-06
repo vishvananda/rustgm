@@ -1,12 +1,15 @@
 //! Invalid future states select the installed source panic for that cause.
 use crate::{
     body::ir::{
-        Action, BinaryOperands, Block, BlockId, Body, Rvalue, Statement, Terminator, Value,
-        ValueId, ValueList,
+        Action, BinaryOperands, Block, BlockId, Body, CallerSite, Rvalue, Statement, Terminator,
+        Value, ValueId, ValueList,
     },
     lex::token::Punctuation,
     resolve::model::DefId,
-    sema::{compiler_items::FutureGuards, model::Declarations},
+    sema::{
+        compiler_items::{FutureGuard, FutureGuards},
+        model::Declarations,
+    },
     support::retained::Growth,
     types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
@@ -57,10 +60,10 @@ pub(super) fn append(
     for hook in [guards.completed, guards.poisoned] {
         let start = index(body.statements.len())?;
         if let Some(hook) = hook {
-            let (definition, signature) = callable(&facts.types, hook)?;
-            let callee = evaluate(body, hook.ty(), Rvalue::Function(definition))?;
+            let (definition, signature) = callable(&facts.types, hook.instance)?;
+            let callee = evaluate(body, hook.instance.ty(), Rvalue::Function(definition))?;
             let end = index(body.arguments.len())?;
-            evaluate(
+            let value = evaluate(
                 body,
                 TypeId::NEVER,
                 Rvalue::Call {
@@ -69,6 +72,17 @@ pub(super) fn append(
                     arguments: ValueList { start: end, end },
                 },
             )?;
+            if let Some(location) = hook.caller {
+                body.append_caller_site(
+                    CallerSite {
+                        owner: body.source,
+                        value,
+                        callable: hook.instance.ty(),
+                        location,
+                    },
+                    facts,
+                )?;
+            }
         }
         block(body, start, Terminator::Unreachable)?;
     }
@@ -144,7 +158,7 @@ fn validate_call(
     types: &Store,
     body: &Body,
     block: &Block,
-    hook: Option<Instance>,
+    hook: Option<FutureGuard>,
 ) -> Result<(), &'static str> {
     if !matches!(block.terminator, Terminator::Unreachable) {
         return Err("future panic hook changed its diverging edge");
@@ -157,7 +171,7 @@ fn validate_call(
             Err("future installed a different panic hook")
         };
     };
-    let (definition, signature) = callable(types, hook)?;
+    let (definition, signature) = callable(types, hook.instance)?;
     let [callee, call] = statements else {
         return Err("future invalid state lost its installed panic call");
     };
@@ -165,13 +179,20 @@ fn validate_call(
         return Err("future invalid state changed its installed panic call");
     };
     if !matches!(body.values.get(callee.0 as usize), Some(Value { ty, kind: Rvalue::Function(actual) })
-        if *ty == hook.ty() && *actual == definition)
+        if *ty == hook.instance.ty() && *actual == definition)
         || !matches!(body.values.get(call.0 as usize), Some(Value { ty: TypeId::NEVER, kind: Rvalue::Call {
             signature: actual, callee: operand, arguments
         }}) if *actual == signature && *operand == callee && arguments.start == arguments.end
             && arguments.end as usize <= body.arguments.len())
+        || body.caller_site(call)?
+            != hook.caller.map(|location| CallerSite {
+                owner: body.source,
+                value: call,
+                callable: hook.instance.ty(),
+                location,
+            })
     {
-        return Err("future selected the wrong installed panic hook");
+        return Err("future selected the wrong installed panic hook or its caller");
     }
     Ok(())
 }
