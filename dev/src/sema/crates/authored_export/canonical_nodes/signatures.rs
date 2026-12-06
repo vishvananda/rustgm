@@ -43,8 +43,11 @@ impl Parts {
             convention,
         })
     }
-    pub(super) fn ordinary(self) -> bool {
-        self.convention.abi == crate::types::callable::Abi::Rust && !self.convention.variadic
+    pub(super) fn anonymous_source(self, declaration_policies: bool) -> bool {
+        use crate::types::callable::Abi;
+        !self.convention.variadic
+            && (self.convention.abi == Abi::Rust
+                || declaration_policies && self.convention.abi == Abi::CUnwind)
     }
 }
 
@@ -241,6 +244,9 @@ impl Stage {
                 crate::types::callable::Abi::Rust => g::Convention::Rust,
                 crate::types::callable::Abi::RustCall => g::Convention::RustCall,
                 crate::types::callable::Abi::C => g::Convention::C,
+                crate::types::callable::Abi::CUnwind if self.declaration_policies() => {
+                    g::Convention::CUnwind
+                }
                 crate::types::callable::Abi::CUnwind => {
                     return Err("C-unwind source metadata requires its versioned unwind ABI");
                 }

@@ -2556,7 +2556,7 @@ fn admitted_convention(
 ) -> bool {
     // A checked fixed-arity definition retains its ABI independently of its symbol name.
     if declaration_policies
-        && convention == Convention::C
+        && matches!(convention, Convention::C | Convention::CUnwind)
         && header.parent.is_none()
         && matches!(header.body, FunctionBody::Original(_))
     {
@@ -2571,7 +2571,8 @@ fn admitted_convention(
                 | NamespaceProfile::Conversions
                 | NamespaceProfile::CompilerOperations
         ) && (convention == Convention::C
-            || declaration_policies && convention == Convention::Unadjusted)
+            || declaration_policies
+                && matches!(convention, Convention::Unadjusted | Convention::CUnwind))
             && rows
                 .exact_callables
                 .binary_search_by_key(&header.declaration.0, |row| row.declaration.0)

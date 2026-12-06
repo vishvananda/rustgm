@@ -138,7 +138,9 @@ live value through the artifact client.
 with an assembly call that may unwind. Its fresh v14 client executes normal
 and exceptional exits with CPPGM. A C++ observer sees the memory write on
 both paths, the output on normal return, and the original exception payload
-on the exceptional path. Pinned Rust executes the same two crates and observer.
+on the exceptional path. The client also calls an imported `extern "C-unwind"`
+function pointer on both paths. A separate consumer rejects its assignment to
+an `extern "C"` pointer. Pinned Rust checks the same provider and consumers.
 Run `check_source_artifact_clients.py --case source-unwinding-assembly`.
 
 `spec/source-memory-assembly/outcomes.json` declares pure and readonly source
