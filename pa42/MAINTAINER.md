@@ -13,5 +13,10 @@ the compiler binary. The independent metadata and executable checks use the
 same component selection in `scripts/check_syntax.py` and
 `scripts/check_native.py`.
 
+The [hosted stdarch fixture](tests/hosted-stdarch.json) compiles original std
+and checks native SSE addition and shuffle and AVX2 addition and shifts.
+Run it on an AVX2 host with `scripts/check_hosted_fixture.py --app BIN
+--manifest pa42/tests/hosted-stdarch.json`.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).

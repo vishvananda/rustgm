@@ -218,7 +218,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   along with a named wide argument. The 512-bit ABI is checked in the emitted object. The PA28
   `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
   volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
-  remain open.
+  remain open. The [hosted stdarch fixture](pa42/tests/hosted-stdarch.json)
+  exercises SSE and AVX2 through original std. The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
+  checks Boolean, integer and pointer atomics and both fences through the same
+  library.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)
