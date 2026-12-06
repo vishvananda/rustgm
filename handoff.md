@@ -300,7 +300,9 @@ For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated
 coroutines, executable future artifact transport and the `source-runtime`
-prerequisite remain open. PA44 owns
+prerequisite remain open. The syntax cases retain `yield`, static coroutine
+closures, and both `gen` block forms. Pinned Rust executes the corresponding
+resume values and the fused iterator's exhaustion. PA44 owns
 pinning, cancellation with live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)

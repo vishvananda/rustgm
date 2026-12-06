@@ -3,10 +3,30 @@ use super::super::Constructor;
 use super::{Checker, Error, NodeId, OpenKind, OpenPlan, TermId};
 use crate::{
     sema::{coroutine_methods, model::Function},
-    syntax::ast::Unary,
+    syntax::ast::{BlockFlavor, Kind, Unary},
 };
 
 impl Checker<'_> {
+    pub(in crate::sema::bodies) fn require_supported_suspension_syntax(
+        &self,
+        node: NodeId,
+    ) -> Result<(), Error> {
+        if matches!(
+            self.kind(node),
+            Kind::Yield(_)
+                | Kind::Block {
+                    flavor: BlockFlavor::Gen | BlockFlavor::GenMove,
+                    ..
+                }
+        ) {
+            return Err(self.error(
+                node,
+                "generator blocks and yield require generated coroutine lowering",
+            ));
+        }
+        Ok(())
+    }
+
     pub(in crate::sema) fn publish_function_shape(
         &mut self,
         function: Function,

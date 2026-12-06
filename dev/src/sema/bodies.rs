@@ -1564,6 +1564,7 @@ impl Checker<'_> {
         if matches!(self.kind(node), Kind::Closure { .. }) {
             return self.enter_closure(node, expected, None);
         }
+        self.require_supported_suspension_syntax(node)?;
         self.enter_safety(node)?;
         self.enter_control(node, expectation.hard())?;
         if self.schedule_source_comparison(node, expectation.hard()) {

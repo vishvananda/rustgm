@@ -32,7 +32,8 @@ fn body_target<L>(ast: &Syntax<L>, node: NodeId) -> Result<bool, &'static str> {
         Kind::Item(index) => matches!(ast.items[index as usize].kind, ItemKind::Function { .. }),
         Kind::Closure { .. }
         | Kind::Block {
-            flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+            flavor:
+                BlockFlavor::Async | BlockFlavor::AsyncMove | BlockFlavor::Gen | BlockFlavor::GenMove,
             ..
         } => true,
         Kind::ConstClosure { closure, gate } => {

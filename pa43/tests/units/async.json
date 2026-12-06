@@ -7,7 +7,8 @@
   "discovery": [
     "tests/spec/async-ready/native.rs",
     "tests/spec/async-unwind/unwinding.rs",
-    "tests/spec/await-typing"
+    "tests/spec/await-typing",
+    "tests/spec/generated-coroutines"
   ],
   "cases": [
     {
@@ -204,9 +205,73 @@
       "diagnostic_contains": [
         "incompatible types"
       ]
+    },
+    {
+      "path": "tests/spec/generated-coroutines/coroutine.rs",
+      "source_sha256": "c2489798f19320f493be484c4dd0a759f069d6b5317eb5f95370fcb6f3b9a117",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator.rs",
+      "source_sha256": "90283f5f566bf09397b06a751166a5b51e7c1256aded8e22f13ea7a2aaabe38e",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/generated-coroutines/generator-move.rs",
+      "source_sha256": "f98e7c7c8a51c07805939596739f51b6eac5d89a029e489074cfbe47527be78b",
+      "mode": "--emit-crate-ast",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa43.async"
+      ],
+      "work_units": [
+        "async"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
     }
   ],
   "additional_modes": [
-    "--emit-types"
+    "--emit-types",
+    "--emit-crate-ast"
   ]
 }

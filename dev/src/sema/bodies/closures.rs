@@ -49,18 +49,16 @@ impl Metadata {
     }
 }
 impl Checker<'_> {
-    pub(super) fn enter_closure(
-        &mut self,
+    fn ordinary_closure_input(
+        &self,
         node: NodeId,
-        expected: Option<TermId>,
-        constant: Option<NodeId>,
-    ) -> Result<(), Error> {
-        self.require_source_closure_bindings(node)?;
+    ) -> Result<(List, Option<NodeId>, NodeId), Error> {
         let Kind::Closure {
             parameters,
             result,
             body,
             asynchronous,
+            immovable,
             ..
         } = self.kind(node)
         else {
@@ -69,6 +67,23 @@ impl Checker<'_> {
         if asynchronous {
             return Err(self.error(node, "async closure bodies are not implemented"));
         }
+        if immovable {
+            return Err(self.error(
+                node,
+                "static coroutine closures require generated coroutine lowering",
+            ));
+        }
+        Ok((parameters, result, body))
+    }
+
+    pub(super) fn enter_closure(
+        &mut self,
+        node: NodeId,
+        expected: Option<TermId>,
+        constant: Option<NodeId>,
+    ) -> Result<(), Error> {
+        self.require_source_closure_bindings(node)?;
+        let (parameters, result, body) = self.ordinary_closure_input(node)?;
         let (nodes, terms) = self.closure_signature_inputs(node, parameters)?;
         let count =
             u32::try_from(nodes.len()).map_err(|_| self.error(node, "too many closure inputs"))?;

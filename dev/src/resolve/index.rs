@@ -54,7 +54,8 @@ pub(crate) fn is_inert<L>(ast: &crate::syntax::ast::Syntax<L>, node: NodeId) -> 
         Kind::Binding {
             subpattern: value, ..
         }
-        | Kind::Return(value) => value.is_none_or(|value| plain(ast, value)),
+        | Kind::Return(value)
+        | Kind::Yield(value) => value.is_none_or(|value| plain(ast, value)),
         Kind::Parameter { pattern, ty, .. } => {
             plain(ast, *pattern) && ty.is_none_or(|ty| plain_type(ast, ty))
         }
