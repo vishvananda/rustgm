@@ -52,6 +52,12 @@ The [hosted floating extrema fixture](tests/hosted-float-extrema.json) runs
 selection for NaNs and equal signed zero, plus exact upper-lane preservation
 in the scalar forms. Disassembly checks eight XMM and four YMM instructions.
 
+The [hosted SSE4.1 and AVX fixture](tests/hosted-sse41.json) checks rounding,
+dot products, scalar insertion, minimum-word position and packed tests
+through original std. The AVX round and dot operations use the checked SSE4.1
+instruction on each 128-bit half. Packed tests combine both halves before
+reporting the result. Disassembly records the XMM instructions and immediates.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the

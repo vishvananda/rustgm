@@ -271,6 +271,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   shuffle fixture confirms the XMM and YMM encodings. The backend handshake
   compares objects from text and the in-process bridge for these LowIR
   operations.
+  The [SSE4.1 and AVX fixture](pa42/tests/hosted-sse41.json) checks rounding,
+  dot products, scalar insertion, minimum-word position and packed tests on
+  original std. The AVX round and dot cases exercise both halves, and the
+  packed test includes a case where the halves satisfy different flags.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,

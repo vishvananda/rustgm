@@ -5,7 +5,8 @@ mod packed_integers;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
-use super::{LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
+mod sse41_operations;
+use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
     lowir::{
         program::Terminator,
@@ -59,6 +60,9 @@ impl Lower<'_, '_, '_> {
             Operation::Avx2Gather(_)
                 | Operation::FloatingCompare(_)
                 | Operation::FloatingExtremum { .. }
+                | Operation::FloatingImmediate { .. }
+                | Operation::MinimumWordPosition
+                | Operation::PackedTest { .. }
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)
@@ -86,6 +90,15 @@ impl Lower<'_, '_, '_> {
                 .map(Some),
             Operation::FloatingExtremum { lanes, maximum } => self
                 .floating_extremum_call(lanes, maximum, parameters, inputs, result)
+                .map(Some),
+            Operation::FloatingImmediate { lanes, kind } => self
+                .floating_immediate_call(lanes, kind, parameters, inputs, result)
+                .map(Some),
+            Operation::MinimumWordPosition => self
+                .minimum_word_position(parameters, inputs, result)
+                .map(Some),
+            Operation::PackedTest { wide } => self
+                .packed_test_call(wide, parameters, inputs, result)
                 .map(Some),
             Operation::PackedInteger(operation) => self
                 .packed_integer_call(operation, parameters, inputs, result)

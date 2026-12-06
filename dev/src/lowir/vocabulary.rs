@@ -95,6 +95,17 @@ pub enum Vector {
     Cmppd,
     Cmpss,
     Cmpsd,
+    Dpps,
+    Dppd,
+    Insertps,
+    Roundps,
+    Roundpd,
+    Roundss,
+    Roundsd,
+    Phminposuw,
+    Ptestz,
+    Ptestc,
+    Ptestnzc,
     /// The `i32` whose low sixteen bits are the bytes' sign bits.
     Pmovmskb,
     /// The four 32-bit lanes chosen by the immediate's 2-bit fields.
@@ -105,6 +116,8 @@ pub enum Vector {
 /// How a `vector` operation reads its operands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VectorShape {
+    /// One `v128` operand and result.
+    Unary,
     /// Two `v128` operands.
     Binary,
     /// Two `v128` operands and a byte immediate.
@@ -113,13 +126,18 @@ pub enum VectorShape {
     UnaryImmediate,
     /// One `v128` operand; the result is an `i32`.
     Mask,
+    /// Two `v128` operands; the result is an `i32`.
+    BinaryTest,
     /// One `i32` operand.
     FromScalar,
 }
 impl VectorShape {
     #[must_use]
     pub const fn takes_right(self) -> bool {
-        matches!(self, Self::Binary | Self::BinaryImmediate)
+        matches!(
+            self,
+            Self::Binary | Self::BinaryImmediate | Self::BinaryTest
+        )
     }
 
     #[must_use]
@@ -155,6 +173,17 @@ impl Vector {
             Self::Cmppd => "cmppd",
             Self::Cmpss => "cmpss",
             Self::Cmpsd => "cmpsd",
+            Self::Dpps => "dpps",
+            Self::Dppd => "dppd",
+            Self::Insertps => "insertps",
+            Self::Roundps => "roundps",
+            Self::Roundpd => "roundpd",
+            Self::Roundss => "roundss",
+            Self::Roundsd => "roundsd",
+            Self::Phminposuw => "phminposuw",
+            Self::Ptestz => "ptestz",
+            Self::Ptestc => "ptestc",
+            Self::Ptestnzc => "ptestnzc",
             Self::Pmovmskb => "pmovmskb",
             Self::Pshufd => "pshufd",
             Self::FromI32 => "fromi32",
@@ -183,9 +212,19 @@ impl Vector {
             | Self::Maxpd
             | Self::Maxss
             | Self::Maxsd => VectorShape::Binary,
-            Self::Cmpps | Self::Cmppd | Self::Cmpss | Self::Cmpsd => VectorShape::BinaryImmediate,
-            Self::Pshufd => VectorShape::UnaryImmediate,
+            Self::Cmpps
+            | Self::Cmppd
+            | Self::Cmpss
+            | Self::Cmpsd
+            | Self::Dpps
+            | Self::Dppd
+            | Self::Insertps
+            | Self::Roundss
+            | Self::Roundsd => VectorShape::BinaryImmediate,
+            Self::Pshufd | Self::Roundps | Self::Roundpd => VectorShape::UnaryImmediate,
+            Self::Phminposuw => VectorShape::Unary,
             Self::Pmovmskb => VectorShape::Mask,
+            Self::Ptestz | Self::Ptestc | Self::Ptestnzc => VectorShape::BinaryTest,
             Self::FromI32 => VectorShape::FromScalar,
         }
     }
@@ -193,7 +232,7 @@ impl Vector {
     #[must_use]
     pub const fn result(self) -> Type {
         match self.shape() {
-            VectorShape::Mask => Type::I32,
+            VectorShape::Mask | VectorShape::BinaryTest => Type::I32,
             _ => Type::V128,
         }
     }

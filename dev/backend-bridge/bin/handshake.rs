@@ -420,9 +420,38 @@ fn packed_vectors(program: &mut Program) -> Result<(), &'static str> {
         (Vector::Cmppd, 1),
         (Vector::Cmpss, 3),
         (Vector::Cmpsd, 4),
+        (Vector::Dpps, 0xb5),
+        (Vector::Dppd, 0x32),
+        (Vector::Insertps, 0x99),
+        (Vector::Roundps, 1),
+        (Vector::Roundpd, 2),
+        (Vector::Roundss, 3),
+        (Vector::Roundsd, 8),
+        (Vector::Phminposuw, 0),
     ] {
-        value = body.vector(operation, value, right, predicate)?;
+        let second = operation
+            .shape()
+            .takes_right()
+            .then_some(parameter(Type::V128, 1));
+        value = body.vector(operation, value, second, predicate)?;
     }
+    body.terminate(Terminator::Return(Some(value)))?;
+    program.define(symbol, body.finish()?)
+}
+
+fn packed_tests(program: &mut Program) -> Result<(), &'static str> {
+    let signature = program.signature(&[Type::V128, Type::V128], Type::I32, false)?;
+    let symbol = program.declare("rg_library_packed_tests".into(), signature, false)?;
+    let mut body = program.body_builder();
+    let entry = body.block()?;
+    body.enter(entry)?;
+    let a = parameter(Type::V128, 0);
+    let b = Some(parameter(Type::V128, 1));
+    let zero = body.vector(Vector::Ptestz, a, b, 0)?;
+    let carry = body.vector(Vector::Ptestc, a, b, 0)?;
+    let mixed = body.vector(Vector::Ptestnzc, a, b, 0)?;
+    let set = body.binary(Binary::Or, zero, carry)?;
+    let value = body.binary(Binary::Or, set, mixed)?;
     body.terminate(Terminator::Return(Some(value)))?;
     program.define(symbol, body.finish()?)
 }
@@ -524,6 +553,7 @@ fn module() -> Result<Program, &'static str> {
     stop(&mut program)?;
     matched(&mut program)?;
     packed_vectors(&mut program)?;
+    packed_tests(&mut program)?;
     tick(&mut program)?;
     weak_bindings(&mut program)?;
     Ok(program)
