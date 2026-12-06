@@ -142,6 +142,5 @@ fn ordinary_owner(facts: &Declarations, body: &Body) -> Result<DefId, &'static s
         Owner::ClosureAdapter { .. } => {
             Err("adapter caller requires its checked source environment")
         }
-        Owner::GeneratorBody { .. } => Err("generator caller requires its checked state machine"),
     }
 }

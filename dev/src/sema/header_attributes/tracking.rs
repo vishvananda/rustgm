@@ -236,9 +236,7 @@ impl Declarations {
 
     /// Header data only; callers still prove the exact call/body/instance.
     pub(crate) fn recorded_caller_tracking(&self, definition: DefId) -> Result<bool, &'static str> {
-        if self.constructor_tracking_absent(definition)?
-            || self.authored_async_block_constructor(definition)?
-        {
+        if self.constructor_tracking_absent(definition)? {
             return Ok(false);
         }
         let origin = self
@@ -331,13 +329,6 @@ impl Declarations {
             .get(definition.0 as usize)
             .ok_or_else(|| Error::unlocated("caller policy has an invalid definition"))?;
         if actual.kind != DefKind::Function {
-            if actual.kind == DefKind::AsyncBlock
-                && self
-                    .authored_async_block_constructor(definition)
-                    .map_err(Error::unlocated)?
-            {
-                return Ok(Tracking::Untracked);
-            }
             if matches!(actual.kind, DefKind::Constructor | DefKind::Variant)
                 && actual.namespace == crate::resolve::model::Namespace::Value
                 && self

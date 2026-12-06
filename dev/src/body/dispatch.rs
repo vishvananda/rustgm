@@ -396,9 +396,7 @@ fn rewrite(
                 };
                 *id = DefId(item.0);
             }
-            Rvalue::Call { signature, .. }
-            | Rvalue::Invoke { signature, .. }
-            | Rvalue::Await { signature, .. } => {
+            Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } => {
                 *signature = fold.apply(&mut facts.types, *signature)?;
             }
             Rvalue::Intrinsic { instance, .. } => {

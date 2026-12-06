@@ -17,7 +17,7 @@ FOUNDATION = "pa31/tests/spec/source-enum-role-transport/provider.rs"
 ASSEMBLY_CASES = (
     "source-integer-assembly", "source-fixed-registers", "source-memory-assembly",
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
-    "source-unwinding-assembly", "source-protected-assembly",
+    "source-unwinding-assembly", "source-protected-assembly", "source-clobber-registers",
 )
 FOREIGN_CASES = ("source-variadic-import",)
 
@@ -126,7 +126,6 @@ def main():
                                  "source-static-aggregate-transport",
                                  "source-early-lifetime-transport",
                                  "source-private-c-import-transport",
-                                 "source-conditional-cleanup",
                                  "source-pointer-lint-transport",
                                  "source-final-method-transport",
                                  "source-specialization-transport",

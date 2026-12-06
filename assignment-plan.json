@@ -339,7 +339,8 @@
         "runtime-memory",
         "atomic-u32",
         "source-declarations",
-        "const-machine"
+        "const-machine",
+        "c-abi"
       ],
       "scope": "Full selected-source intrinsic signatures/effects/const eligibility, numeric/volatile/atomic width/type/fence/accessor families.",
       "requirements": [
@@ -377,7 +378,8 @@
       "implementation": "implemented",
       "publication": "released",
       "depends_on": [
-        "source-declarations"
+        "source-declarations",
+        "c-abi"
       ],
       "scope": "Authenticate per-site feature inputs, declared versus adjusted safety and actual caller-body features on Linux x86-64.",
       "requirements": [],
@@ -554,10 +556,7 @@
         "26.9",
         "28.6"
       ],
-      "implementation_evidence": [
-        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
-      ],
-      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
+      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Close genuine composite conditional Destruct definition eligibility (impro3.rs) without borrowing consumer precision policy or weakening the const cleanup/Code boundary; PA25/31 evidence is in docs/parallel/source-const-repair.md."
     },
     {
       "id": "core-artifact",
@@ -818,12 +817,17 @@
         "pa42/tests/hosted-float-extrema.json",
         "pa42/tests/hosted-sse41.json",
         "pa42/tests/hosted-reciprocal.json",
+        "pa42/tests/hosted-avx-zero.json",
+        "pa42/tests/hosted-avx-floating-tests.json",
+        "pa42/tests/hosted-x86-control.json",
         "pa42/tests/hosted-sse-integers.json",
         "pa42/tests/hosted-avx2-integers.json",
         "pa42/tests/hosted-packed-shifts.json",
         "pa42/tests/hosted-packed-shuffles.json",
         "pa42/tests/hosted-sliding-sad.json",
-        "pa42/tests/spec/asm-native/wide-scalar-float-native.json"
+        "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
+        "pa42/tests/spec/asm-native/clobber-class-native.json",
+        "pa42/tests/spec/source-clobber-registers/outcomes.json"
       ],
       "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
     },
@@ -831,23 +835,14 @@
       "id": "async",
       "owner": "pa43",
       "title": "Async lowering",
-      "implementation": "partial",
+      "implementation": "missing",
       "publication": "unpublished",
       "depends_on": [
         "operator-kernel",
         "source-runtime"
       ],
-      "scope": "Future and coroutine state machines, suspension and resumption, async functions and blocks, and generated iterators.",
+      "scope": "Future state machines, suspension/resume and async blocks/functions.",
       "requirements": [],
-      "manifest": "pa43/tests/units/async.json",
-      "implementation_evidence": [
-        "pa43/tests/hosted-async.json",
-        "pa43/tests/hosted-async-arguments.json",
-        "pa43/tests/hosted-generator-captures.json",
-        "pa43/tests/hosted-generator-storage.json",
-        "pa43/tests/hosted-generated-coroutine.json",
-        "pa43/tests/spec/generator-resume/native.rs"
-      ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
     {

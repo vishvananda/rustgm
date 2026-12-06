@@ -78,9 +78,6 @@ impl Engine<'_, '_> {
                     ..
                 }
                 | Rvalue::Invoke { .. }
-                | Rvalue::Await { .. }
-                | Rvalue::Yield { .. }
-                | Rvalue::Generator { .. }
                 | Rvalue::Assembly { .. }
                 | Rvalue::AssemblyOutput { .. }
                 | Rvalue::Intrinsic { .. }

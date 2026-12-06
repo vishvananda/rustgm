@@ -21,12 +21,6 @@ pub(super) fn emit(
         stage.charge(1)?;
         stage.prepare_type_arena(facts, value.ty)?;
         let kind = match value.kind {
-            ir::Rvalue::Await { .. } => {
-                return Err("await requires generated future body transport");
-            }
-            ir::Rvalue::Yield { .. } | ir::Rvalue::Generator { .. } => {
-                return Err("generator operations require generated body transport");
-            }
             ir::Rvalue::Read(_)
             | ir::Rvalue::Borrow { .. }
             | ir::Rvalue::Address(_)
