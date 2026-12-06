@@ -1,4 +1,4 @@
-name: PA43 owned async field captures
+name: PA43 aggregate async captures
 on:
   push:
     branches:
@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa43-async-field-capture-evidence
+          name: pa43-async-aggregate-evidence
           path: |
             obj/qualification/fast
             obj/qualification/pa43-generator-storage
