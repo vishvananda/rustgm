@@ -294,21 +294,40 @@ fn inputs(
 ) -> Result<(DefId, TypeId, NodeKey), &'static str> {
     let (definition, source) = origin(facts, future)?;
     let Some(Kind::FunctionItem {
-        item, signature, ..
+        item,
+        signature,
+        arguments,
     }) = facts.types.kind(instance.ty())
     else {
         return Err("future constructor requires its actual function item");
     };
+    let Some(Kind::Future {
+        identity,
+        arguments: captures,
+    }) = facts.types.kind(future)
+    else {
+        return Err("future constructor lost its actual application");
+    };
+    let Some((_, formal, _, _)) = facts.types.authored_future_template(identity)? else {
+        return Err("future constructor lost its defining callable signature");
+    };
     let Some(Kind::Function {
         parameters,
         result,
+        unsafe_,
+        convention,
         bound_regions: 0,
-        ..
     }) = facts.types.kind(signature)
     else {
         return Err("future constructor binder transport is not implemented");
     };
+    if !matches!(facts.types.kind(formal), Some(Kind::Function { unsafe_: required, convention: declared, .. })
+        if unsafe_ == required && convention == declared)
+    {
+        return Err("future constructor changed its defining safety or convention");
+    }
     if item.0 != definition.0
+        || arguments != captures
         || facts.types.contains_parameters(instance.ty()) != Some(false)
         || facts.types.contains_projections(instance.ty()) != Some(false)
         || facts.types.storage_head(result)? != future

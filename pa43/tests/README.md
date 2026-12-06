@@ -39,6 +39,8 @@ A future with no await returns a two-field result on its first poll. The
 observer checks both branches of its authored body. A generic no-await
 future returns its captured value and const parameter on the first poll. The
 observer checks two concrete types and drops a third instance before polling.
+Two specializations of a const-generic body restore the same physical frame
+layout after pending polls and use their distinct const values on resume.
 
 The unwind-profile case links the same C++ observer with each compiler.
 It checks normal completion, an exception during conversion, and a distinct

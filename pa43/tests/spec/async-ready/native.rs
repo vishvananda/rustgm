@@ -666,6 +666,25 @@ pub extern "C" fn rg_poll_generic_ready(small: u8, wide: u32) {
     }
 }
 
+async fn suspended_const<const N: u8>(result: u8) -> u8 {
+    let ready = StartPoll(result).await;
+    ready ^ N
+}
+
+fn poll_suspended_const<const N: u8>(result: u8) {
+    let mut future = suspended_const::<N>(result);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 70);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 71);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 72);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_const_specializations(result: u8) {
+    poll_suspended_const::<5>(result);
+    poll_suspended_const::<7>(result);
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

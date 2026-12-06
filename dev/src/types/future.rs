@@ -306,10 +306,10 @@ impl Store {
             Frame::Captures => Ok(self
                 .future_application(identity, arguments)?
                 .capture_storage),
-            Frame::Suspension(fields) if arguments == GenericArgs::EMPTY => Ok(fields),
-            Frame::Suspension(_) => {
-                Err("sealed suspension frame requires its exact future application")
-            }
+            Frame::Suspension(fields) => match shape.applications.get(&arguments) {
+                Some(Cached::Ready(_)) => Ok(fields),
+                _ => Err("sealed suspension frame requires a prepared future application"),
+            },
         }
     }
 
@@ -323,12 +323,19 @@ impl Store {
 
     pub(crate) fn seal_suspension_frame(
         &mut self,
-        identity: OpaqueId,
+        future: TypeId,
         arena: &super::arena::Identity,
         suspension: &[TypeId],
     ) -> Result<(), &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Err("suspension frame requires its authored future application");
+        };
         let captures = self
-            .future_application(identity, GenericArgs::EMPTY)?
+            .future_application(identity, arguments)?
             .capture_storage;
         let shape = self
             .opaques
@@ -336,10 +343,21 @@ impl Store {
             .and_then(|rows| rows.get(identity.0 as usize))
             .and_then(|entry| entry.future.as_deref())
             .ok_or("suspension frame lost its genuine authored shape")?;
+        if self.kind(shape.application) != Some(Kind::Opaque(identity, arguments)) {
+            return Err("suspension frame must be sealed with its defining captures");
+        }
         let budget = Rc::clone(&shape.budget);
         let captures = self
             .list(captures)
             .ok_or("suspension frame lost its capture storage")?;
+        // A single sealed frame can serve every application only if none of
+        // its coordinates can change when the declared arguments are mapped.
+        if captures.iter().chain(suspension).any(|&ty| {
+            self.contains_parameters(ty) != Some(false)
+                || self.contains_projections(ty) != Some(false)
+        }) {
+            return Err("suspension frame requires parameter-free physical fields");
+        }
         let count = captures.len().saturating_add(suspension.len());
         budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
         let mut fields = Vec::with_capacity(count);

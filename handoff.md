@@ -228,7 +228,9 @@ It also checks both branches of an async body that returns an aggregate on its
 first poll and calls a manual `Coroutine` implementation through the original
 trait, observing its yielded and completed values. Two concrete generic
 no-await futures preserve their distinct captured values and const arguments
-through construction, polling and cleanup.
+through construction, polling and cleanup. Two const specializations of a
+suspending body share a parameter-free physical frame and return distinct
+values after their child becomes ready.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated
