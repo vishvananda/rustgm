@@ -130,6 +130,9 @@ impl FeatureSet {
     pub(crate) fn supports_wide_masks(self) -> bool {
         self.contains_named("avx512bw")
     }
+    pub(super) fn supports_prefetch_write(self) -> bool {
+        self.contains_named("prfchw")
+    }
     fn contains_named(self, name: &str) -> bool {
         named(name).is_some_and(|feature| self.0 & (1_u128 << feature.0) != 0)
     }

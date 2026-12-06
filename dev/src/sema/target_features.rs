@@ -135,6 +135,21 @@ pub(crate) fn imported(
 ) -> Result<Option<FeatureSet>, &'static str> {
     header_attributes::imported_target_features(facts, definition)
 }
+/// Read the sealed target requirements of the body emitting a cache hint.
+pub(crate) fn write_prefetch(
+    facts: &Declarations,
+    definition: DefId,
+) -> Result<bool, &'static str> {
+    if crate::resolve::package::Package::target_features().any(|name| name == "prfchw") {
+        return Ok(true);
+    }
+    let enabled = if let Some(row) = facts.target_feature_functions.get(&definition) {
+        Some(row.features)
+    } else {
+        imported(facts, definition)?
+    };
+    Ok(enabled.is_some_and(FeatureSet::supports_prefetch_write))
+}
 pub(crate) fn imported_policy(
     facts: &Declarations,
     definition: DefId,

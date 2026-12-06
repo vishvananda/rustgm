@@ -18,6 +18,7 @@ pub enum Operation {
     Crc32(InputWidth),
     StringCompare(PackedStrings),
     Sse2MaskedStore,
+    CachePrefetch,
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
@@ -571,6 +572,12 @@ impl Intrinsic {
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let name = name.strip_prefix("llvm.")?;
+        if name == "prefetch.p0" {
+            return Some(Self {
+                operation: Operation::CachePrefetch,
+                bits: 0,
+            });
+        }
         if let Some(operation) = x86_operation(name) {
             return Some(Self { operation, bits: 0 });
         }

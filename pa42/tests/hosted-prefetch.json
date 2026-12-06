@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-prefetch/main.rs",
+  "source_sha256": "c3ea7a5b5f323032d7b49df6c41810082a1becfb441d1025c3fb7567b546ffc4",
+  "required_cpu_features": [
+    "sse2"
+  ],
+  "rustc_bootstrap": true,
+  "stdout": "all eight SSE cache hints preserved memory\n"
+}

@@ -77,6 +77,11 @@ masked SSE2 store to an unaligned address, including the high-bit mask,
 inactive bytes, and surrounding sentinels. Disassembly checks `ldmxcsr`,
 `stmxcsr`, `lfence`, `sfence`, `mfence`, `clflush`, and `maskmovdqu`.
 
+The [hosted prefetch fixture](tests/hosted-prefetch.json) runs all eight
+original SSE prefetch strategies. The emitted instructions retain all four
+localities on the baseline CPU. A separate object inspection checks
+`prefetchw` when the defining caller enables `prfchw`.
+
 The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
 original stdarch zero hints with live 256-bit operands. It checks all eight
 lanes against pinned Rust. Disassembly confirms `vzeroall` and `vzeroupper`
