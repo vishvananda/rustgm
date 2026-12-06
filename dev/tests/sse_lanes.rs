@@ -495,9 +495,9 @@ fn shapes_rustc_rejects_are_rejected() {
     }
 }
 
-/// Float equality and unsigned ordering use scalar comparisons within the lane limit.
+/// Float equality and unsigned ordering use scalar lanes, with a loop for wide shapes.
 #[test]
-fn comparisons_use_scalar_fallbacks_and_keep_their_lane_limit() -> Result {
+fn comparisons_use_scalar_lanes_and_count_wide_vectors() -> Result {
     for (body, operation) in [
         (
             "    pub extern \"C\" fn checked(a: f32x4, b: f32x4) -> i32x4 {\n        unsafe { simd_eq(a, b) }\n    }\n",
@@ -514,14 +514,20 @@ fn comparisons_use_scalar_fallbacks_and_keep_their_lane_limit() -> Result {
         assert!(text.contains(operation), "{operation}\n{text}");
     }
     let wide = control(
-        "pub fn fenced(a: Wide, b: Wide) -> Wide { unsafe { simd_gt(a, b) } }\n\
+        "pub fn checked_wide(a: Wide, b: Wide) -> Wide { unsafe { simd_gt(a, b) } }\n\
          #[repr(simd)] pub struct Wide([u8; 256]);\n",
     );
-    let found = failure(&wide);
-    assert!(
-        found.contains("SIMD comparison lowering covers up to 128"),
-        "{found}"
-    );
+    let mut text = Vec::new();
+    rustgm::lowir::writer::write(&program(&wide)?, &mut text)?;
+    let text = String::from_utf8(text)?;
+    let body = text
+        .split_once(" @checked_wide(")
+        .and_then(|(_, definition)| definition.split_once("\n}"))
+        .map(|(body, _)| body)
+        .ok_or("missing wide comparison body")?;
+    assert!(body.contains("cmp ugt i8 "), "{body}");
+    assert!(body.contains("cmp ult i64 "), "{body}");
+    assert!(body.lines().count() < 128, "{body}");
     Ok(())
 }
 

@@ -73,6 +73,11 @@ original stdarch zero hints with live 256-bit operands. It checks all eight
 lanes against pinned Rust. Disassembly confirms `vzeroall` and `vzeroupper`
 in their respective shims.
 
+The [hosted AVX floating tests](tests/hosted-avx-floating-tests.json) exercise
+all eight direct stdarch declarations. They check carry and zero polarity,
+sign bits across both halves, and payloads with no sign bits set. The object
+contains `vtestps` and `vtestpd` with XMM and YMM operands.
+
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases
 give the two 128-bit halves different window selectors and check that the
