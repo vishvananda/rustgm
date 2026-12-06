@@ -1,4 +1,4 @@
-name: PA43 aggregate async captures
+name: PA43 ready aggregate captures
 on:
   push:
     branches:
@@ -44,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa43-async-aggregate-evidence
+          name: pa43-ready-aggregate-evidence
           path: |
             obj/qualification/fast
             obj/qualification/pa43-generator-storage

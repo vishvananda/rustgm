@@ -48,7 +48,8 @@ after the enclosing binding has changed and the future has suspended twice.
 The [hosted async fixture](tests/hosted-async.json) checks captured values
 across two suspensions over original std.
 The [async field capture fixture](tests/hosted-async-field-captures.json)
-checks owned scalar fields and an owned aggregate field used after an await.
+checks owned scalar fields and owned aggregate fields on both a pending
+and an immediately ready path.
 The scalar captures survive writes to the original fields, and the caller
 can move a non-`Copy` sibling independently.
 
