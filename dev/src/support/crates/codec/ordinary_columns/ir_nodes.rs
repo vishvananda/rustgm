@@ -150,7 +150,8 @@ const SAFETIES: [s::CallSafety; 3] = [
     s::CallSafety::UnsafeFunction,
 ];
 const ACTION_FORMS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-const TERMINATOR_FORMS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+const TERMINATOR_FORMS: [u8; 6] = [0, 1, 2, 3, 4, 5];
+const V14_TERMINATOR_FORMS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
 const PROJECTION_FORMS: [u8; 2] = [1, 3];
 const V14_PROJECTION_FORMS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
@@ -891,9 +892,14 @@ pub(super) fn block_read(read: &mut Input<'_, '_>) -> Result<g::Block, &'static 
         }
         (7, []) if read.profile.declaration_policies() => g::Terminator::Resume,
         (code, _) => {
+            let supported: &[u8] = if read.profile.declaration_policies() {
+                &V14_TERMINATOR_FORMS
+            } else {
+                &TERMINATOR_FORMS
+            };
             return Err(rejected(
                 &TERMINATORS,
-                &TERMINATOR_FORMS,
+                supported,
                 code,
                 "body IR terminator node has malformed operands",
                 "unknown body IR terminator form",

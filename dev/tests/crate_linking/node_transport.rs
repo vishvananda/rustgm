@@ -114,9 +114,9 @@ fn version_thirteen_reencodes_branch_packets_without_changing_consumers() -> Res
     }
     Ok(())
 }
-/// Amended with the provider-guard checkpoint: terminator code 1 is now a
-/// reconstructable imaginary edge whose operands differ; code 6 is unknown.
-fn terminator_relabels(bytes: &[u8], branch: usize) -> [(&'static str, Vec<u8>, &'static str); 2] {
+/// The imaginary edge uses different operands, and the exceptional edge
+/// requires version fourteen.
+fn terminator_relabels(bytes: &[u8], branch: usize) -> [(&'static str, Vec<u8>, &'static str); 3] {
     [
         (
             "false-edge",
@@ -124,8 +124,13 @@ fn terminator_relabels(bytes: &[u8], branch: usize) -> [(&'static str, Vec<u8>, 
             "body IR terminator node has malformed operands",
         ),
         (
-            "unknown-terminator",
+            "unwind-terminator",
             set(bytes, branch, 6),
+            "encoded Terminator::Unwind is not reconstructable by this consumer",
+        ),
+        (
+            "unknown-terminator",
+            set(bytes, branch, u8::MAX),
             "unknown body IR terminator form",
         ),
     ]
