@@ -1,6 +1,6 @@
 #![feature(intrinsics,auto_traits,asm_native_fixture)]
 #![cfg_attr(rustc_oracle, no_main)]
-#![feature(repr_simd,simd_ffi)]
+#![feature(repr_simd,simd_ffi,min_adt_const_params)]
 #![feature(no_core,lang_items,rustc_attrs,fundamental,staged_api,const_trait_impl,const_destruct,decl_macro)]
 #![unstable(feature="asm_native_fixture",issue="none")]
 #![no_core]
@@ -1230,6 +1230,75 @@ const CONST_OFFSET_ADDRESSES: Words = unsafe {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_offset_addresses() -> Words { CONST_OFFSET_ADDRESSES }
+
+#[lang = "structural_peq"]
+pub trait Structural {}
+#[rustc_diagnostic_item = "Eq"]
+pub trait Equal {}
+#[lang = "const_param_ty"]
+pub trait ConstParameter: Structural + Equal {}
+
+pub enum SimdAlign {
+    Unaligned,
+    Element,
+    Vector,
+}
+
+impl Structural for SimdAlign {}
+impl Equal for SimdAlign {}
+impl ConstParameter for SimdAlign {}
+impl Structural for usize {}
+impl Equal for usize {}
+impl ConstParameter for usize {}
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_masked_load<V, U, T, const ALIGN: SimdAlign>(mask: V, ptr: U, val: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_masked_store<V, U, T, const ALIGN: SimdAlign>(mask: V, ptr: U, val: T);
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_contiguous_memory(base: *mut i32) -> Words {
+    unsafe {
+        let result = simd_masked_load::<Words, *const i32, Words, {SimdAlign::Vector}>(
+            Words([SET, 0, SET, 0]),
+            base as *const i32,
+            Words([8, 17, 31, 51]),
+        );
+        simd_masked_store::<Words, *mut i32, Words, {SimdAlign::Element}>(
+            Words([0, SET, 0, SET]),
+            base,
+            Words([17, 5, 23, 31]),
+        );
+        result
+    }
+}
+
+#[repr(C, packed)]
+struct PackedWords(u8, [i32; 4]);
+
+const CONST_CONTIGUOUS: Words = unsafe {
+    let mut packed = PackedWords(0, [3, 5, 7, 11]);
+    let base = (&raw mut packed.1) as *mut i32;
+    let result = simd_masked_load::<Words, *const i32, Words, {SimdAlign::Unaligned}>(
+        Words([0, SET, SET, 0]),
+        base as *const i32,
+        Words([23, 29, 31, 37]),
+    );
+    simd_masked_store::<Words, *mut i32, Words, {SimdAlign::Unaligned}>(
+        Words([SET, 0, 0, SET]),
+        base,
+        Words([19, 41, 43, 53]),
+    );
+    simd_masked_load::<Words, *const i32, Words, {SimdAlign::Unaligned}>(
+        Words([SET, 0, 0, SET]), base as *const i32, result,
+    )
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_contiguous_memory() -> Words { CONST_CONTIGUOUS }
 
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }

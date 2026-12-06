@@ -107,7 +107,7 @@ const fn fence(operation: SimdOperation) -> &'static str {
         }
         SimdOperation::Select => "simd_select requires up to 128 fixed-width lanes",
         SimdOperation::SelectBitmask => "simd_select_bitmask requires up to 128 fixed-width lanes",
-        SimdOperation::MaskedMemory { .. } => {
+        SimdOperation::MaskedMemory(_) => {
             "masked SIMD memory requires up to 128 native scalar lanes"
         }
         SimdOperation::Addresses(_) => "SIMD address lowering covers up to 128 thin pointer lanes",
@@ -283,7 +283,7 @@ impl Lower<'_, '_, '_> {
                     bitmask_carrier(self.context.types, mask, count, true)?.ok_or(PACKED_SELECT)?;
                 ScalarLanes::packed_selection_plan(count, self.lane_bits(lane)?, carrier)
             }
-            SimdOperation::MaskedMemory { .. } | SimdOperation::Addresses(_) => {
+            SimdOperation::MaskedMemory(_) | SimdOperation::Addresses(_) => {
                 self.address_plan(selected)
             }
             SimdOperation::Shuffle => self.shuffle_plan(selected),
@@ -365,8 +365,8 @@ impl Lower<'_, '_, '_> {
     }
     fn address_plan(&self, selected: &SimdSelection) -> Result<Plan, Refusal> {
         let (count, plan) = match selected.operation {
-            SimdOperation::MaskedMemory { store } => {
-                let memory = selected.masked_memory_lanes(self.context.ledger, store)?;
+            SimdOperation::MaskedMemory(operation) => {
+                let memory = selected.masked_memory_lanes(self.context.ledger, operation)?;
                 (memory.count, Plan::Memory(memory))
             }
             SimdOperation::Addresses(operation) => {
@@ -398,9 +398,12 @@ impl Lower<'_, '_, '_> {
             (SimdOperation::Cast { saturating }, Plan::Conversion(conversion)) => {
                 self.convert_lanes(output, conversion, first, saturating)
             }
-            (SimdOperation::MaskedMemory { store }, Plan::Memory(memory)) => {
-                self.masked_lane_memory(memory, [first, second, third], store)
-            }
+            (SimdOperation::MaskedMemory(operation), Plan::Memory(memory)) => self
+                .masked_lane_memory(
+                    memory,
+                    operation.operands([first, second, third]),
+                    operation.stores(),
+                ),
             (SimdOperation::Addresses(operation), Plan::Addresses(lanes)) => {
                 self.vector_addresses(lanes, output, [first, second], operation)
             }

@@ -58,8 +58,8 @@ impl Machine<'_, '_> {
             &selected,
         )?;
         let value = match selected.operation {
-            SimdOperation::MaskedMemory { store } => {
-                self.const_masked_memory(frame, &selected, inputs, store)?
+            SimdOperation::MaskedMemory(operation) => {
+                self.const_masked_memory(frame, &selected, inputs, operation)?
             }
             SimdOperation::Addresses(operation) => {
                 self.const_address_lanes(frame, &selected, inputs, operation, target)?

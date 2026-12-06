@@ -188,6 +188,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   unchecked conversions, and rejection of out-of-range unchecked CTFE.
   Native and constant SIMD gather and scatter skip masked-off null pointers.
   Scatter preserves lane order when pointers overlap.
+  Contiguous masked loads and stores cover all three declared alignment modes.
+  Constant evaluation checks base alignment even when every lane is masked off.
+  The typed selector now covers all 75 names in the pinned core SIMD
+  declarations. Native floating math uses f32 and f64 lanes, and pointer
+  operations use thin pointers.
   Saturating integer addition and subtraction cover signed and unsigned lanes.
   Vector shifts use signed or unsigned right shift as appropriate and reject
   out-of-range constant counts.

@@ -433,6 +433,17 @@ static void address_lanes(void) {
     words(rg_const_offset_addresses());
 }
 
+extern Words rg_contiguous_memory(int32_t *);
+extern Words rg_const_contiguous_memory(void);
+
+static void contiguous_memory_lanes(void) {
+    _Alignas(16) int32_t values[] = {11, 13, 19, 23};
+    words(rg_contiguous_memory(values));
+    printf("%" PRId32 " %" PRId32 " %" PRId32 " %" PRId32 "\n",
+           values[0], values[1], values[2], values[3]);
+    words(rg_const_contiguous_memory());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -468,6 +479,7 @@ void rg_observe_arithmetic(void) {
     floating_math_lanes();
     numeric_extrema_lanes();
     address_lanes();
+    contiguous_memory_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

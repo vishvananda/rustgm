@@ -1,6 +1,15 @@
 //! A masked-off lane never dereferences its pointer. Stores follow lane order.
 use super::{Address, LaneMemory, Lower, Selected, Type, ir};
-use crate::lowir::{program::Terminator, vocabulary::Predicate};
+use crate::lowir::{
+    program::{Terminator, Value},
+    vocabulary::Predicate,
+};
+
+#[derive(Clone, Copy)]
+enum Pointers {
+    Contiguous(Value),
+    Vector(Address),
+}
 
 impl Lower<'_, '_, '_> {
     pub(super) fn masked_lane_memory(
@@ -17,12 +26,18 @@ impl Lower<'_, '_, '_> {
         }
         let stride = |ty: Type| u64::from(ty.bits() / 8);
         let values_ty = self.input_type(values)?;
-        for (input, width) in [(values, ty), (pointers, pointer), (masks, mask)] {
+        for (input, width) in [(values, ty), (masks, mask)] {
             let input = self.input_type(input)?;
             self.require_lane_storage(input, memory.count * stride(width))?;
         }
         let input = self.vector_address(values)?;
-        let pointers = self.vector_address(pointers)?;
+        let pointers = if memory.alignment.is_some() {
+            Pointers::Contiguous(self.value(pointers)?.runtime()?)
+        } else {
+            let pointers_type = self.input_type(pointers)?;
+            self.require_lane_storage(pointers_type, memory.count * stride(pointer))?;
+            Pointers::Vector(self.vector_address(pointers)?)
+        };
         let masks = self.vector_address(masks)?;
         let gathered = if store {
             None
@@ -46,8 +61,18 @@ impl Lower<'_, '_, '_> {
                 no: next,
             })?;
             self.builder.enter(active)?;
-            let at = self.offset(pointers, lane * stride(pointer))?;
-            let address = self.builder.load(pointer, at.operand)?;
+            let address = match pointers {
+                Pointers::Contiguous(base) => {
+                    let displacement = self
+                        .builder
+                        .integer(Type::I64, u128::from(lane * stride(ty)))?;
+                    self.builder.index(Type::U8, base, displacement)?
+                }
+                Pointers::Vector(pointers) => {
+                    let at = self.offset(pointers, lane * stride(pointer))?;
+                    self.builder.load(pointer, at.operand)?
+                }
+            };
             self.transfer_masked_lane(ty, lane * stride(ty), input, gathered, address.operand)?;
             self.builder.terminate(Terminator::Jump(next))?;
             self.builder.enter(next)?;
