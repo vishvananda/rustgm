@@ -13,6 +13,8 @@ use crate::{
     },
 };
 
+use super::bit_counts::Effect;
+
 mod reduction;
 pub(crate) use reduction::LaneReduction;
 
@@ -76,8 +78,10 @@ pub(crate) enum SimdOperation {
     Add,
     Sub,
     Mul,
+    Divide { remainder: bool },
     Saturate { subtract: bool },
     Shift { right: bool },
+    Funnel { right: bool },
     Neg,
     Abs,
     Cast { saturating: bool },
@@ -90,6 +94,7 @@ pub(crate) enum SimdOperation {
     And,
     Or,
     Xor,
+    Bits(Effect),
     Bitmask,
     Reduce { all: bool },
     ReduceLanes(LaneReduction),
@@ -110,10 +115,14 @@ impl SimdOperation {
             "simd_add" => Self::Add,
             "simd_sub" => Self::Sub,
             "simd_mul" => Self::Mul,
+            "simd_div" => Self::Divide { remainder: false },
+            "simd_rem" => Self::Divide { remainder: true },
             "simd_saturating_add" => Self::Saturate { subtract: false },
             "simd_saturating_sub" => Self::Saturate { subtract: true },
             "simd_shl" => Self::Shift { right: false },
             "simd_shr" => Self::Shift { right: true },
+            "simd_funnel_shl" => Self::Funnel { right: false },
+            "simd_funnel_shr" => Self::Funnel { right: true },
             "simd_neg" => Self::Neg,
             "simd_fabs" => Self::Abs,
             "simd_as" => Self::Cast { saturating: true },
@@ -127,6 +136,11 @@ impl SimdOperation {
             "simd_and" => Self::And,
             "simd_or" => Self::Or,
             "simd_xor" => Self::Xor,
+            "simd_bswap" => Self::Bits(Effect::SwappedBytes),
+            "simd_bitreverse" => Self::Bits(Effect::ReversedBits),
+            "simd_ctlz" => Self::Bits(Effect::LeadingZeros),
+            "simd_ctpop" => Self::Bits(Effect::Ones),
+            "simd_cttz" => Self::Bits(Effect::TrailingZeros),
             "simd_bitmask" => Self::Bitmask,
             "simd_reduce_all" => Self::Reduce { all: true },
             "simd_reduce_any" => Self::Reduce { all: false },
@@ -157,6 +171,7 @@ impl SimdOperation {
         match self {
             Self::ReduceLanes(operation) => 1 + operation.seeded() as usize,
             Self::Bitmask
+            | Self::Bits(_)
             | Self::Neg
             | Self::Abs
             | Self::Cast { .. }
@@ -165,6 +180,7 @@ impl SimdOperation {
             Self::Add
             | Self::Sub
             | Self::Mul
+            | Self::Divide { .. }
             | Self::Saturate { .. }
             | Self::Shift { .. }
             | Self::Eq
@@ -178,6 +194,7 @@ impl SimdOperation {
             | Self::Xor
             | Self::Extract { .. } => 2,
             Self::Select
+            | Self::Funnel { .. }
             | Self::SelectBitmask
             | Self::MaskedMemory { .. }
             | Self::Shuffle
@@ -201,6 +218,8 @@ impl SimdOperation {
             Self::Add | Self::Saturate { subtract: false } => Some(Punctuation::Plus),
             Self::Sub | Self::Saturate { subtract: true } => Some(Punctuation::Minus),
             Self::Mul => Some(Punctuation::Star),
+            Self::Divide { remainder: false } => Some(Punctuation::Slash),
+            Self::Divide { remainder: true } => Some(Punctuation::Percent),
             Self::Shift { right: false } => Some(Punctuation::ShiftLeft),
             Self::Shift { right: true } => Some(Punctuation::ShiftRight),
             _ => None,
@@ -240,9 +259,11 @@ impl SimdOperation {
                 | Self::Abs
                 | Self::Cast { .. }
                 | Self::Splat
+                | Self::Bits(_)
                 | Self::Bitmask
                 | Self::Select
                 | Self::SelectBitmask
+                | Self::Funnel { .. }
                 | Self::MaskedMemory { .. }
                 | Self::Shuffle
                 | Self::Reduce { .. }
@@ -410,6 +431,11 @@ impl SimdSelection {
             {
                 Err("invalid monomorphization of simd_fabs: expected floating-point elements")
             }
+            kind if matches!(self.operation, SimdOperation::Bits(_))
+                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            {
+                Err("invalid monomorphization of SIMD bit operation: expected integer elements")
+            }
             kind if matches!(self.operation, SimdOperation::Saturate { .. })
                 && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
             {
@@ -417,8 +443,10 @@ impl SimdSelection {
                     "invalid monomorphization of saturating SIMD arithmetic: expected integer elements",
                 )
             }
-            kind if matches!(self.operation, SimdOperation::Shift { .. })
-                && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
+            kind if matches!(
+                self.operation,
+                SimdOperation::Shift { .. } | SimdOperation::Funnel { .. }
+            ) && !matches!(kind, Some(Kind::Primitive(primitive)) if primitive.integer().is_some()) =>
             {
                 Err("invalid monomorphization of SIMD shift: expected integer elements")
             }

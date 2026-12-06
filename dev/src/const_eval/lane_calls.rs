@@ -12,7 +12,7 @@ use crate::{
         values::Overflow,
     },
     syntax::ast::Unary,
-    types::{TypeId, aggregate::SimdShape, instance::Instance},
+    types::{Primitive, TypeId, aggregate::SimdShape, instance::Instance},
 };
 mod mask_values;
 mod memory_lanes;
@@ -125,9 +125,20 @@ impl Machine<'_, '_> {
             (&[first, second, third], _) => {
                 self.const_simd_ternary(body, frame, selected, [first, second, third])?
             }
-            (&[input], _) if matches!(operation, SimdOperation::Neg | SimdOperation::Abs) => {
-                let (lane, _, count) = selected.arithmetic_lanes(facts)?;
-                self.const_simd_unary(operation, lane, count, Self::value(frame, input)?)?
+            (&[input], _)
+                if matches!(
+                    operation,
+                    SimdOperation::Neg | SimdOperation::Abs | SimdOperation::Bits(_)
+                ) =>
+            {
+                let (lane, primitive, count) = selected.arithmetic_lanes(facts)?;
+                self.const_simd_unary(
+                    operation,
+                    lane,
+                    primitive,
+                    count,
+                    Self::value(frame, input)?,
+                )?
             }
             (&[input], &[lane_type]) => {
                 self.const_simd_splat(selected.output, lane_type, Self::value(frame, input)?)?
@@ -229,6 +240,21 @@ impl Machine<'_, '_> {
                     count,
                 )
             }
+            SimdOperation::Funnel { right } => {
+                let (_, primitive, count) = selected.arithmetic_lanes(facts)?;
+                let (_, width) = primitive
+                    .integer()
+                    .ok_or("SIMD funnel shift lost its lane width")?;
+                self.const_funnel_lanes(
+                    [
+                        Self::value(frame, first)?,
+                        Self::value(frame, second)?,
+                        Self::value(frame, third)?,
+                    ],
+                    (count, u32::from(width)),
+                    right,
+                )
+            }
             SimdOperation::Shuffle => {
                 if !is_immediate(body.values[third.0 as usize].kind) {
                     return Err(SHUFFLE_CONSTANT.into());
@@ -321,10 +347,43 @@ impl Machine<'_, '_> {
         self.evaluator.repeat(value, count)
     }
 
+    fn const_funnel_lanes(
+        &mut self,
+        [high, low, counts]: [Constant; 3],
+        (count, width): (u64, u32),
+        right: bool,
+    ) -> Result<Constant, Failure> {
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let high = self.evaluator.field(high, 0)?;
+        let low = self.evaluator.field(low, 0)?;
+        let counts = self.evaluator.field(counts, 0)?;
+        let mask = u128::MAX >> (128 - width);
+        let mut result = Vec::with_capacity(capacity);
+        for lane in 0..count {
+            let high = super::values::integer(self.evaluator.field(high, lane)?)? & mask;
+            let low = super::values::integer(self.evaluator.field(low, lane)?)? & mask;
+            let amount = super::values::integer(self.evaluator.field(counts, lane)?)?;
+            let amount = u32::try_from(amount)
+                .ok()
+                .filter(|&amount| amount < width)
+                .ok_or(Failure::Fault("constant shift amount is out of range"))?;
+            let bits = match (right, amount) {
+                (false, 0) => high,
+                (true, 0) => low,
+                (false, amount) => (high << amount) | (low >> (width - amount)),
+                (true, amount) => (low >> amount) | (high << (width - amount)),
+            };
+            result.push(Constant::scalar(Scalar::Integer(bits & mask)));
+        }
+        self.evaluator.fields(&result, None)
+    }
+
     fn const_simd_unary(
         &mut self,
         operation: SimdOperation,
         lane: TypeId,
+        primitive: Primitive,
         count: u64,
         input: Constant,
     ) -> Result<Constant, Failure> {
@@ -334,14 +393,28 @@ impl Machine<'_, '_> {
         let mut lanes = Vec::with_capacity(capacity);
         for index in 0..count {
             let value = self.evaluator.field(source, index)?;
-            let value = if operation == SimdOperation::Abs {
-                let Scalar::Float(bits) = value.as_scalar()? else {
-                    return Err("source SIMD absolute value requires a floating-point lane".into());
-                };
-                Constant::scalar(Scalar::Float(bits.abs()))
-            } else {
-                self.evaluator
-                    .unary(Unary::Negate, lane, value, false, Overflow::Wrapping)?
+            let value = match operation {
+                SimdOperation::Abs => {
+                    let Scalar::Float(bits) = value.as_scalar()? else {
+                        return Err(
+                            "source SIMD absolute value requires a floating-point lane".into()
+                        );
+                    };
+                    Constant::scalar(Scalar::Float(bits.abs()))
+                }
+                SimdOperation::Bits(effect) => {
+                    let (_, width) = primitive
+                        .integer()
+                        .ok_or("SIMD bit operation lost its lane width")?;
+                    let bits = super::values::integer(value)?;
+                    let bits = effect
+                        .evaluate(width, bits, false)
+                        .ok_or("invalid constant SIMD bit operation")?;
+                    Constant::scalar(Scalar::Integer(bits))
+                }
+                _ => self
+                    .evaluator
+                    .unary(Unary::Negate, lane, value, false, Overflow::Wrapping)?,
             };
             lanes.push(value);
         }
@@ -434,7 +507,13 @@ impl Machine<'_, '_> {
         self.charge(capacity)?;
         let left = self.evaluator.field(left, 0)?;
         let right = self.evaluator.field(right, 0)?;
-        let overflow = if matches!(operator, Punctuation::ShiftLeft | Punctuation::ShiftRight) {
+        let overflow = if matches!(
+            operator,
+            Punctuation::ShiftLeft
+                | Punctuation::ShiftRight
+                | Punctuation::Slash
+                | Punctuation::Percent
+        ) {
             Overflow::Checked
         } else {
             Overflow::Wrapping

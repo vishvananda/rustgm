@@ -191,6 +191,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   Saturating integer addition and subtraction cover signed and unsigned lanes.
   Vector shifts use signed or unsigned right shift as appropriate and reject
   out-of-range constant counts.
+  Funnel shifts preserve the selected half at zero and combine both operands
+  for nonzero shifts.
+  Integer division and remainder preserve signed and unsigned lane semantics.
+  Floating remainder reuses the scalar implementation, including signed zero.
+  SIMD bit counts and permutations run per lane in native code and CTFE.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
   The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum

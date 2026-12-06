@@ -322,6 +322,58 @@ static void shifted_lanes(void) {
     words(rg_const_shifted_words());
 }
 
+extern Words rg_divided_words(Words, Words);
+extern Words rg_word_remainders(Words, Words);
+extern Words rg_unsigned_division(Words, Words);
+extern Words rg_unsigned_remainders(Words, Words);
+extern Floats rg_divided_floats(Floats, Floats);
+extern Floats rg_float_remainders(Floats, Floats);
+extern Words rg_const_word_remainders(void);
+
+static void divided_lanes(void) {
+    const Words signed_numerators = {-7, 7, -7, INT32_MIN};
+    const Words signed_denominators = {3, -3, -3, 2};
+    const Words unsigned_numerators = {-1, INT32_MIN, 9, 24};
+    const Words unsigned_denominators = {3, 3, 4, 2};
+    const Floats numerators = {3.0f, -7.0f, 8.0f, -0.0f};
+    const Floats denominators = {2.0f, 2.0f, 4.0f, 2.0f};
+    words(rg_divided_words(signed_numerators, signed_denominators));
+    words(rg_word_remainders(signed_numerators, signed_denominators));
+    words(rg_unsigned_division(unsigned_numerators, unsigned_denominators));
+    words(rg_unsigned_remainders(unsigned_numerators, unsigned_denominators));
+    floats(rg_divided_floats(numerators, denominators));
+    floats(rg_float_remainders(numerators, denominators));
+    words(rg_const_word_remainders());
+}
+
+extern void rg_lane_bits(Words (*)[5], Words);
+extern Words rg_const_rearranged_bits(void);
+extern Words rg_const_counted_bits(void);
+
+static void counted_lanes(void) {
+    Words output[5];
+    rg_lane_bits(&output, (Words){0, INT32_MIN, 0x01020304, -1});
+    for (size_t lane = 0; lane < sizeof(output) / sizeof(output[0]); ++lane) {
+        words(output[lane]);
+    }
+    words(rg_const_rearranged_bits());
+    words(rg_const_counted_bits());
+}
+
+extern Words rg_funnel_left(Words, Words, Words);
+extern Words rg_funnel_right(Words, Words, Words);
+extern Words rg_const_funnel_shifted(void);
+
+static void funnel_lanes(void) {
+    const Words high = {0x13579bdf, 0x13579bdf, 0x13579bdf, INT32_MIN};
+    const int32_t lower_word = (int32_t)UINT32_C(0xfedcba98);
+    const Words low = {lower_word, lower_word, lower_word, 1};
+    const Words counts = {0, 8, 31, 1};
+    words(rg_funnel_left(high, low, counts));
+    words(rg_funnel_right(high, low, counts));
+    words(rg_const_funnel_shifted());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -351,6 +403,9 @@ void rg_observe_arithmetic(void) {
     saturating_lanes();
     masked_memory_lanes();
     shifted_lanes();
+    divided_lanes();
+    counted_lanes();
+    funnel_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

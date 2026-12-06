@@ -907,6 +907,128 @@ const SHIFTED_WORDS: Words = unsafe {
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_shifted_words() -> Words { SHIFTED_WORDS }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_div<T>(numerators: T, denominators: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_rem<T>(numerators: T, denominators: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_divided_words(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_div(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_word_remainders(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_rem(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unsigned_division(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_cast(simd_div::<UnsignedWords>(simd_cast(numerators), simd_cast(denominators))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_unsigned_remainders(numerators: Words, denominators: Words) -> Words {
+    unsafe { simd_cast(simd_rem::<UnsignedWords>(simd_cast(numerators), simd_cast(denominators))) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_divided_floats(numerators: __m128, denominators: __m128) -> __m128 {
+    unsafe { simd_div(numerators, denominators) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_float_remainders(numerators: __m128, denominators: __m128) -> __m128 {
+    unsafe { simd_rem(numerators, denominators) }
+}
+
+const CONST_WORD_REMAINDERS: Words = unsafe {
+    simd_rem(
+        simd_div(Words([9, 4294967287u32 as i32, 29, 11]), Words([2, 2, 3, 3])),
+        Words([3, 3, 5, 10]),
+    )
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_word_remainders() -> Words { CONST_WORD_REMAINDERS }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ctlz<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_cttz<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_ctpop<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_bswap<T>(value: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_bitreverse<T>(value: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_lane_bits(out: *mut [Words; 5], input: Words) {
+    unsafe {
+        *out = [
+            simd_ctlz(input),
+            simd_cttz(input),
+            simd_ctpop(input),
+            simd_bswap(input),
+            simd_bitreverse(input),
+        ];
+    }
+}
+
+const REARRANGED_BITS: Words = unsafe {
+    simd_bitreverse(simd_bswap(Words([1, 256, 32768, 2147483648u32 as i32])))
+};
+
+const COUNTED_BITS: Words = unsafe {
+    simd_ctlz(simd_cttz(simd_ctpop(Words([0, 2147483648u32 as i32, 0x01020304, SET]))))
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_rearranged_bits() -> Words { REARRANGED_BITS }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_counted_bits() -> Words { COUNTED_BITS }
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_funnel_shl<T>(high: T, low: T, count: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_funnel_shr<T>(high: T, low: T, count: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_funnel_left(high: Words, low: Words, count: Words) -> Words {
+    unsafe { simd_funnel_shl(high, low, count) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_funnel_right(high: Words, low: Words, count: Words) -> Words {
+    unsafe { simd_funnel_shr(high, low, count) }
+}
+
+const FUNNEL_SHIFTED: Words = unsafe {
+    let low = Words([5, 6, 7, 8]);
+    let counts = Words([0, 1, 31, 4]);
+    simd_funnel_shr(simd_funnel_shl(Words([1, 2, 3, 4]), low, counts), low, counts)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_funnel_shifted() -> Words { FUNNEL_SHIFTED }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }
@@ -923,6 +1045,11 @@ impl Clone for ByteMask { fn clone(&self) -> Self { *self } }
 impl Copy for ByteMask {}
 impl Clone for TenWords { fn clone(&self) -> Self { *self } }
 impl Copy for TenWords {}
+
+// The independent no_core oracle can lower floating remainder to libm.
+#[cfg(rustc_oracle)]
+#[link(name = "m")]
+unsafe extern "C" {}
 
 unsafe extern "C" {
     fn rg_observe_arithmetic();
