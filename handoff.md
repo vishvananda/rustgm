@@ -1,4 +1,4 @@
-# RustGM handoff · 2026-12-05
+# RustGM handoff · 2026-12-06
 
 ## Where things stand
 
@@ -36,10 +36,9 @@ handoff, with the November lane history, is
   [PA41 handout](pa41/README.md).
 - **PA42–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
   governs them, and `AGENTS.md` states its rules.
-- **Backend.** CPPGM v0.13.1 is pinned in `backend.lock.json` (2026-12-05).
-  It fixes v0.12.0's `-O1` miscompile of an `f32` constant reloaded as an
-  integer (`~/floatbug.md`), which had made a stage-1 compiler emit 0.0 for
-  its `powi::<f32>` shim's 1.0. The pin moves only when the user asks.
+- **Backend.** CPPGM v0.13.2 is pinned in `backend.lock.json`. It adds
+  SysV wide-vector argument and result classes and support for inline
+  assembly that can unwind. The pin moves only when the user asks.
 
 ## Remaining work through PA45
 
@@ -127,8 +126,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   exercises fallthrough, jumps with `noreturn`, and an initialized output on
   a jump edge under `asm_goto_with_outputs`.
   `may_unwind` requires the `asm_unwind` feature and excludes label operands.
-  The checked body keeps its exceptional edge. CPPGM v0.13.1 refuses this
-  operation, so native lowering reports a backend capability error.
+  The checked body keeps its exceptional edge. A linked C++ observer
+  checks that the normal path writes the output and that the exceptional
+  path runs cleanup once, skips the output write and resumes the original exception.
   Local naked functions select the backend's assembly-defined entry form.
   The native C observer checks direct and ordinary Rust calls, a constant
   operand, and a symbol tail jump.
@@ -180,9 +180,9 @@ The development checkpoints are on `origin/pa42-target-closure`.
   `ffi-closure` draft checks `repr(C)` union classification in both call
   directions. The SIMD observer
   checks a 128-bit vector union with an integer member overlapping its first
-  eightbyte. The locked backend's C ABI object
-  vocabulary has register classes through 128 bits. Wider C boundaries and
-  the `ffi-closure` and `intrinsic-closure` prerequisites are still pending.
+  eightbyte. The C++ observer checks 256-bit arguments and results in both
+  directions, and the 512-bit ABI is checked in the emitted object.
+  The `ffi-closure` and `intrinsic-closure` prerequisites remain open.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership (missing)

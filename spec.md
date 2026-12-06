@@ -215,9 +215,9 @@ source image -> Rust lexer -> token-tree/parser/expansion/resolution worklist
 
 The external LowIR serialization is an authorized temporary backend boundary.
 The [backend lock](backend.lock.json) pins all three CPPGM tools to
-release v0.13.1 (187a6d5ff). Its object profile also records the optional
-`assembly` capability. Rust `asm!` remains fenced until PA42 lowers checked
-assembly bodies to it. The lock also records the release's in-process LowIR
+release v0.13.2 (7168d7432). Its object profile records the optional
+`assembly` capability used by PA42's checked assembly bodies. The lock
+also records the release's in-process LowIR
 library, at interface version 5, as an optional capability
 with its own handshake. The optional crate `dev/backend-bridge`, outside the
 frontend library, states RustGM's LowIR to it in process; the frontend and

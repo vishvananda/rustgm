@@ -2,20 +2,20 @@
   "schema": 1,
   "compiler_head": "13df7b2a40191662b07a348aef64374333f38611",
   "rustc_commit": "88d9e12ae178fab0fb5cc050a94da85685d449ea",
-  "backend_commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+  "backend_commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
   "backend_lock": {
     "schema": 1,
     "repository": "https://github.com/vishvananda/cppgm",
-    "release": "v0.13.1",
-    "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+    "release": "v0.13.2",
+    "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
     "target": "x86_64-linux",
     "sha256": {
-      "lowir": "044780f80a1f2e4f3ea45bd89bdf1c48e9072b47faf32c460911d2fa7eab6756",
-      "lowir2native": "8380eb958375f5105cd52431d2413bb84740f86ad6ea99b8d38e4b43407bf522"
+      "lowir": "6ba737674753824ad2a64ce0b442e72c32e24fc225b986e042ba36d28ebf8292",
+      "lowir2native": "36a9fda4bdd19add3cfea567f31b97625ba18a325e76c4d3ac0bf7ba48a597a9"
     },
     "optional": {
       "object": {
-        "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+        "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
         "target": "x86_64-linux",
         "object_format": "elf64-x86-64",
         "capabilities": [
@@ -23,61 +23,61 @@
           "assembly"
         ],
         "sha256": {
-          "cppgm": "07ca9d59f3ae5e3581c52c15fa61d53c94af0c518416bf018b041ee52b734954"
+          "cppgm": "0c8c273164574c9163ab76d425e2da9d31ce61f1355cc266e753156493a21c5e"
         }
       },
       "library": {
-        "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+        "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
         "target": "x86_64-linux",
         "abi_version": 5,
         "sha256": {
-          "ir_symbol_model.h": "57f173eaa1ddba0ed03507d21eddd7b23889f829ee43586f5ff7bd562ab45f82",
-          "lowir_c_vocabulary.h": "7936b9b5b623ea130be4633f027415d1ea4828bbb83b2269e953a8328c044c57",
-          "lowir_interface.h": "962efdb24e6d443ef89cdadeb899bdb3ba9eac91811d19be74814b59f6ef532b",
+          "ir_symbol_model.h": "ead1c65b176606f3fdd0b321c6c0044ec77dbff85dfc873d55b32b2c45686cee",
+          "lowir_c_vocabulary.h": "e3859cec86cd88443eade91dedacd8f54489ece7c34ed69e933419f99fdf7072",
+          "lowir_interface.h": "cd1a952658032305c9a5be1150c7456681a6019389f6b33af416b58df7d860eb",
           "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
           "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
           "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-          "libcppgm_lowir.a": "c93bb395a30c9dd7670ec08c028d503b2b94ddc0786fe5f4962281c5efc8354e",
-          "libcppgm_lowir.so": "800d3f0e46f981cd5323056694381259f0bc979fc9533212e50fb30321331b14"
+          "libcppgm_lowir.a": "1234e692c476802384cf11dfae91786a8c691785db345b18baf42bb01d54d05b",
+          "libcppgm_lowir.so": "10a8329f27f5844e67570908bba423f8677a62473692030e8926807048689458"
         }
       }
     }
   },
   "sources": [
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/lowir_model.h",
       "sha256": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/lowir/instruction.h",
       "sha256": "2e30941cb73c98a9b6591ebd9bb8b58c9f7ba7cd08ef7f598d3ba3cb2abed689"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/lowir/text_parser_body.cpp",
       "sha256": "01b5ab592e736ee355e709b2bb0816267e8a908747f9bbf695bc4a876a32df6d"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/lowir/validator.cpp",
-      "sha256": "cd9eb4a10a0fdbbf0488319abf1a18b1358d4f862b63112f7a786830cf85dd8a"
+      "sha256": "2f03e7c009f0abe0e8acb3d12f48bac3e03db89362a467c37ada0769075bad14"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/native/select/emit_memory.cpp",
       "sha256": "61d8b581911ac54c3f025d5295ddff3aea55c94c73e9c781e024dfe1c8b26507"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "dev/src/lower/intrinsic_lowering.cpp",
       "sha256": "4b2d8c319468b0317a43c9173bdfd45bdcad7fb1310b4242b6ddc74ee0ea38c7"
     },
     {
-      "commit": "187a6d5ff7e981de3ed79821fc3d38606f5175db",
+      "commit": "7168d7432d2f4b6a49eb97a5e5077f339001dbc9",
       "path": "pa8/lowir.md",
-      "sha256": "3f154f3487432822da65ffb8583706ea4bda8c7fdfc90574231473e33fd87b9b"
+      "sha256": "e402dce373404a52dda84d039684f316585c290af02a9fe3a794aea84f277e06"
     }
   ],
   "cases": [
