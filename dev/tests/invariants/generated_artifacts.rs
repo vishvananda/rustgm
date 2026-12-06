@@ -137,7 +137,10 @@ fn fresh_client_reconstructs_the_real_deferred_async_body() -> Result {
     );
     assert_eq!(body.result, family.output);
     assert_eq!(body.source, family.origin);
-    assert_eq!(original.contract().key, body.key());
+    let inputs =
+        crate::pipeline::OriginalInput::prepare_imported(&mut facts, body, original.contract())?;
+    assert_eq!(inputs.key, body.key());
+    assert_eq!(inputs.source, body.source);
     assert!(facts.checked_future_origin(family.future).is_err());
     Ok(())
 }

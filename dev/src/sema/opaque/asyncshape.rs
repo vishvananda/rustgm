@@ -216,10 +216,10 @@ impl Declarations {
             .as_deref()
             .ok_or("deferred source body lost its actual declaration catalog")?;
         let future_role = catalog
-            .language(crate::support::bindings::LangItem::Future)
+            .role(crate::support::bindings::LangItem::Future)?
             .ok_or("deferred source body lost its actual Future declaration")?;
         let output_role = catalog
-            .language(crate::support::bindings::LangItem::FutureOutput)
+            .role(crate::support::bindings::LangItem::FutureOutput)?
             .ok_or("deferred source body lost its actual Output declaration")?;
         super::check_future_contract(
             &self.types,
