@@ -1,4 +1,4 @@
-name: PA42 SSE2 masked store
+name: PA42 scalar conversions and vector memory
 on:
   push:
     branches:
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  pa42-masked-store:
+  pa42-scalar-conversions:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -26,16 +26,16 @@ jobs:
       - name: Build the compiler for the hosted graph
         run: |
           python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust/hosted-shuffles
-      - name: Execute the original SSE2 masked store
+      - name: Execute original scalar conversions and vector memory operations
         shell: bash
         run: |
           app="$PWD/obj/rust/hosted-shuffles/dev-fast/rustgm"
           sha256sum "$app"
-          out=obj/qualification/pa42-masked-store
+          out=obj/qualification/pa42-scalar-conversions
           python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
             app=$1
             out=$2
-            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-x86-control.json --out "$out"
+            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-scalar-conversions.json --out "$out"
             binary=$(python3 - "$out" <<\PYTHON
           import json
           from pathlib import Path
@@ -45,10 +45,25 @@ jobs:
           PYTHON
             )
             objdump -d -M intel "$binary" > "$out/disassembly.txt"
-            for instruction in ldmxcsr stmxcsr lfence sfence mfence clflush; do
-              grep -Eim1 "[[:space:]]$instruction[[:space:]]" "$out/disassembly.txt"
+            for instruction in cvtss2si cvttss2si cvtsd2si cvttsd2si; do
+              grep -Eim1 "[[:space:]]$instruction[[:space:]]+eax[[:space:]]*,xmm0" "$out/disassembly.txt"
+              grep -Eim1 "[[:space:]]$instruction[[:space:]]+rax[[:space:]]*,xmm0" "$out/disassembly.txt"
             done
-            grep -Eim1 "[[:space:]]maskmovdqu[[:space:]]+xmm0[[:space:]]*,xmm1" "$out/disassembly.txt"
+            grep -Eim1 "[[:space:]]cvtsd2ss[[:space:]]+xmm0[[:space:]]*,xmm1" "$out/disassembly.txt"
+            python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-x86-control.json --out "$out/x86-control"
+            binary=$(python3 - "$out/x86-control" <<\PYTHON
+          import json
+          from pathlib import Path
+          import sys
+          record, = (Path(sys.argv[1]) / "cache").glob("*/tool.json")
+          print(json.loads(record.read_text())["executable"]["path"])
+          PYTHON
+            )
+            objdump -d -M intel "$binary" > "$out/x86-control/disassembly.txt"
+            for instruction in ldmxcsr stmxcsr lfence sfence mfence clflush; do
+              grep -Eim1 "[[:space:]]$instruction[[:space:]]" "$out/x86-control/disassembly.txt"
+            done
+            grep -Eim1 "[[:space:]]maskmovdqu[[:space:]]+xmm0[[:space:]]*,xmm1" "$out/x86-control/disassembly.txt"
             python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa42/tests/hosted-avx-unaligned-load.json --out "$out/unaligned"
           ' qualify-load "$app" "$out"
       - name: Verify course, independent Rust and native draft controls
@@ -62,10 +77,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa42-masked-store-evidence
+          name: pa42-vector-memory-evidence
           path: |
             obj/qualification/fast
-            obj/qualification/pa42-masked-store
+            obj/qualification/pa42-scalar-conversions
             obj/tests/pa42
             obj/rustc-syntax/pa42
             obj/native/pa42

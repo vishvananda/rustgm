@@ -2,9 +2,9 @@
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
+mod mxcsr_scalar;
 mod packed_conversions;
 mod packed_integers;
-mod scalar_conversions;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
