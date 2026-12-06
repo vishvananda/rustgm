@@ -74,12 +74,8 @@ impl Builder<'_> {
             return Ok(());
         };
         let facts = self.facts;
-        let super::Owner::Closure { identity, .. } = self.body.owner else {
-            return Err(self.error(site, "adjusted capture has no closure owner"));
-        };
-        let environment = facts
-            .closures
-            .environment(identity)
+        let environment = self
+            .capture_environment()
             .ok_or_else(|| self.error(site, "missing adjusted capture environment"))?;
         let original = environment
             .accesses

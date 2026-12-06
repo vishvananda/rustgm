@@ -85,7 +85,7 @@ impl Checker<'_> {
             return Ok(expected);
         }
         let mut captures =
-            self.closure_uses(source, metadata.root.node, &metadata.bindings, children)?;
+            self.capture_uses(source, metadata.root.node, &metadata.bindings, children)?;
         // A contextual FnOnce receiver owns its captures. Never grant a stronger
         // call permission than the body's checked uses allow.
         captures.kind = captures.kind.max(expected);

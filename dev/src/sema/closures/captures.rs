@@ -86,6 +86,22 @@ pub struct Plan {
     pub work: usize,
 }
 impl Plan {
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.paths
+            .capacity()
+            .saturating_mul(size_of::<Path>())
+            .saturating_add(
+                self.covering
+                    .capacity()
+                    .saturating_mul(size_of::<Option<u32>>()),
+            )
+            .saturating_add(
+                self.captures
+                    .capacity()
+                    .saturating_mul(size_of::<Capture>()),
+            )
+    }
+
     #[must_use]
     pub fn captures(&self) -> &[Capture] {
         &self.captures
