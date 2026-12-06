@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generator-storage/main.rs",
+  "source_sha256": "d329ef16f66259657193fb7e75f49c4c525c4533c16b0553b1d226aa0c3f9dfb",
+  "rustc_bootstrap": true,
+  "stdout": "generator stored 17, 102, and 70 across yields\n"
+}
