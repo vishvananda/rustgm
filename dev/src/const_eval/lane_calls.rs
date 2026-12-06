@@ -240,6 +240,21 @@ impl Machine<'_, '_> {
                     count,
                 )
             }
+            SimdOperation::Funnel { right } => {
+                let (_, primitive, count) = selected.arithmetic_lanes(facts)?;
+                let (_, width) = primitive
+                    .integer()
+                    .ok_or("SIMD funnel shift lost its lane width")?;
+                self.const_funnel_lanes(
+                    [
+                        Self::value(frame, first)?,
+                        Self::value(frame, second)?,
+                        Self::value(frame, third)?,
+                    ],
+                    (count, u32::from(width)),
+                    right,
+                )
+            }
             SimdOperation::Shuffle => {
                 if !is_immediate(body.values[third.0 as usize].kind) {
                     return Err(SHUFFLE_CONSTANT.into());
@@ -330,6 +345,38 @@ impl Machine<'_, '_> {
         }
         self.charge(usize::try_from(count).map_err(|_| "simd_splat lane count overflow")?)?;
         self.evaluator.repeat(value, count)
+    }
+
+    fn const_funnel_lanes(
+        &mut self,
+        [high, low, counts]: [Constant; 3],
+        (count, width): (u64, u32),
+        right: bool,
+    ) -> Result<Constant, Failure> {
+        let capacity = usize::try_from(count).map_err(|_| "SIMD lane count overflow")?;
+        self.charge(capacity)?;
+        let high = self.evaluator.field(high, 0)?;
+        let low = self.evaluator.field(low, 0)?;
+        let counts = self.evaluator.field(counts, 0)?;
+        let mask = u128::MAX >> (128 - width);
+        let mut result = Vec::with_capacity(capacity);
+        for lane in 0..count {
+            let high = super::values::integer(self.evaluator.field(high, lane)?)? & mask;
+            let low = super::values::integer(self.evaluator.field(low, lane)?)? & mask;
+            let amount = super::values::integer(self.evaluator.field(counts, lane)?)?;
+            let amount = u32::try_from(amount)
+                .ok()
+                .filter(|&amount| amount < width)
+                .ok_or(Failure::Fault("constant shift amount is out of range"))?;
+            let bits = match (right, amount) {
+                (false, 0) => high,
+                (true, 0) => low,
+                (false, amount) => (high << amount) | (low >> (width - amount)),
+                (true, amount) => (low >> amount) | (high << (width - amount)),
+            };
+            result.push(Constant::scalar(Scalar::Integer(bits & mask)));
+        }
+        self.evaluator.fields(&result, None)
     }
 
     fn const_simd_unary(

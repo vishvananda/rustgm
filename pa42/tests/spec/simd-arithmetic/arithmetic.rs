@@ -1002,6 +1002,33 @@ pub extern "C" fn rg_const_rearranged_bits() -> Words { REARRANGED_BITS }
 #[unsafe(no_mangle)]
 pub extern "C" fn rg_const_counted_bits() -> Words { COUNTED_BITS }
 
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_funnel_shl<T>(high: T, low: T, count: T) -> T;
+
+#[rustc_intrinsic]
+#[rustc_nounwind]
+pub const unsafe fn simd_funnel_shr<T>(high: T, low: T, count: T) -> T;
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_funnel_left(high: Words, low: Words, count: Words) -> Words {
+    unsafe { simd_funnel_shl(high, low, count) }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_funnel_right(high: Words, low: Words, count: Words) -> Words {
+    unsafe { simd_funnel_shr(high, low, count) }
+}
+
+const FUNNEL_SHIFTED: Words = unsafe {
+    let low = Words([5, 6, 7, 8]);
+    let counts = Words([0, 1, 31, 4]);
+    simd_funnel_shr(simd_funnel_shl(Words([1, 2, 3, 4]), low, counts), low, counts)
+};
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_const_funnel_shifted() -> Words { FUNNEL_SHIFTED }
+
 impl<T: Copy, const N: usize> Clone for [T; N] {
     fn clone(&self) -> Self { *self }
 }

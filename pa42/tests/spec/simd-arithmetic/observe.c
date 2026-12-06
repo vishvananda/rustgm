@@ -360,6 +360,20 @@ static void counted_lanes(void) {
     words(rg_const_counted_bits());
 }
 
+extern Words rg_funnel_left(Words, Words, Words);
+extern Words rg_funnel_right(Words, Words, Words);
+extern Words rg_const_funnel_shifted(void);
+
+static void funnel_lanes(void) {
+    const Words high = {0x13579bdf, 0x13579bdf, 0x13579bdf, INT32_MIN};
+    const int32_t lower_word = (int32_t)UINT32_C(0xfedcba98);
+    const Words low = {lower_word, lower_word, lower_word, 1};
+    const Words counts = {0, 8, 31, 1};
+    words(rg_funnel_left(high, low, counts));
+    words(rg_funnel_right(high, low, counts));
+    words(rg_const_funnel_shifted());
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -391,6 +405,7 @@ void rg_observe_arithmetic(void) {
     shifted_lanes();
     divided_lanes();
     counted_lanes();
+    funnel_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

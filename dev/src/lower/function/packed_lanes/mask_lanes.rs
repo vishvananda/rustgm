@@ -138,10 +138,12 @@ impl Lower<'_, '_, '_> {
         operation: SimdOperation,
         output: TypeId,
         lanes: &ScalarLanes,
-        first: ir::ValueId,
-        second: ir::ValueId,
+        inputs @ [first, second, _]: [ir::ValueId; 3],
     ) -> Result<Selected, &'static str> {
         let operation = match operation {
+            SimdOperation::Funnel { right } => {
+                return self.funnel_lanes(output, lanes, inputs, right);
+            }
             SimdOperation::Neg | SimdOperation::Abs | SimdOperation::Bits(_) => {
                 return self.unary_lanes(operation, output, lanes, first);
             }
@@ -159,6 +161,61 @@ impl Lower<'_, '_, '_> {
             _ => return Err("source SIMD operation has no scalar lane lowering"),
         };
         self.scalar_lane_pairs(Pair::Binary(operation), output, lanes, [first, second])
+    }
+
+    fn funnel_lanes(
+        &mut self,
+        output: TypeId,
+        lanes: &ScalarLanes,
+        [high, low, counts]: [ir::ValueId; 3],
+        right: bool,
+    ) -> Result<Selected, &'static str> {
+        let high = self.scalar_vector(high, lanes)?;
+        let low = self.scalar_vector(low, lanes)?;
+        let counts = self.scalar_vector(counts, lanes)?;
+        let destination = self.scalar_result(output, lanes)?;
+        let mask = self
+            .builder
+            .integer(lanes.ty, u128::from(lanes.ty.bits() - 1))?;
+        let zero = self.builder.integer(lanes.ty, 0)?;
+        for lane in 0..lanes.count {
+            let offset = lane * lanes.stride();
+            let mut value = |address| {
+                let address = self.offset(address, offset)?;
+                self.builder.load(lanes.ty, address.operand)
+            };
+            let high = value(high)?;
+            let low = value(low)?;
+            let count = value(counts)?;
+            let result = self.funnel_word([high, low, count], mask, zero, right)?;
+            let target = self.offset(destination, offset)?;
+            self.builder.store(result, target.operand)?;
+        }
+        Ok(Selected::Object(destination))
+    }
+
+    fn funnel_word(
+        &mut self,
+        [high, low, count]: [Value; 3],
+        mask: Value,
+        zero: Value,
+        right: bool,
+    ) -> Result<Value, &'static str> {
+        let inverse = self.builder.unary(Unary::Neg, count)?;
+        let inverse = self.builder.binary(Binary::And, inverse, mask)?;
+        let (primary_op, primary, spill_op, spill) = if right {
+            (Binary::Ushr, low, Binary::Shl, high)
+        } else {
+            (Binary::Shl, high, Binary::Ushr, low)
+        };
+        let primary = self.builder.binary(primary_op, primary, count)?;
+        let spill = self.builder.binary(spill_op, spill, inverse)?;
+        // At shift zero the modular inverse is also zero. Keep only the primary half.
+        let active = self.builder.compare(Predicate::Ne, count, zero)?;
+        let active = crate::lower::casts::integer(&mut self.builder, active, count.ty, false)?;
+        let keep = self.builder.unary(Unary::Neg, active)?;
+        let spill = self.builder.binary(Binary::And, spill, keep)?;
+        self.builder.binary(Binary::Or, primary, spill)
     }
 
     fn unary_lanes(
