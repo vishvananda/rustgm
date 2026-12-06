@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-async-field-captures/main.rs",
-  "source_sha256": "ce0949b61d4163513d1862c3880dc618179120943b97b58b760ae847842bccba",
-  "stdout": "async block returned 11 and 23; sibling remained 61\nasync block consumed the saved pair 26 and 520\n"
+  "source_sha256": "dbaa1571286cd0cbef1f5e2030212f6bcdbf106c210c0919e19b7404ceb1eea5",
+  "stdout": "async block returned 11 and 23; sibling remained 61\nasync block consumed the saved pair 26 and 520\nasync block consumed the ready pair 43 and 901\n"
 }
