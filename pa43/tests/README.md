@@ -25,6 +25,9 @@ A separate future chooses its child in an `if` before awaiting it. The
 observer checks that each arm reaches the expected result after pending polls.
 A second future restores a Boolean after its await and uses it to choose the
 return value. The observer exercises both outcomes.
+A third restores the condition after the first await and uses it to choose
+the input to the second child. The observer checks both conversions and both
+possible ready results.
 
 The await fixture keeps a local for use after the awaited value is ready.
 The deferred-body test checks the selected `IntoFuture` call, the typed

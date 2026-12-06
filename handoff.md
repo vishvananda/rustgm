@@ -166,9 +166,11 @@ select separate source panic hooks for completed and poisoned states. The
 native observer repolls a completed future and checks the abort path. It checks
 both arms of a branch that selects the child before an await. It also checks a
 branch that uses a restored condition after the child becomes ready.
-Await sites in different CFG blocks, generated unwind successors, async
-blocks, generated coroutines and executable future artifact transport remain
-open. PA44 owns pinning, cancellation with live destructors and `AsyncDrop`.
+A two-await case restores a Boolean after the first await, branches, and
+passes the selected value to the second child. Await sites on alternate paths,
+generated unwind successors, async blocks, generated coroutines and executable
+future artifact transport remain open. PA44 owns pinning, cancellation with
+live destructors and `AsyncDrop`.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

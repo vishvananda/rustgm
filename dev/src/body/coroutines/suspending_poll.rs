@@ -47,7 +47,9 @@ pub(super) struct Suspension {
 #[derive(Clone, Copy)]
 pub(super) struct SiteEvidence {
     suspension: Suspension,
+    source_first: BlockId,
     source_start: u32,
+    entry: BlockId,
     entry_offset: u32,
     resumed_offset: u32,
     child: ProjectionId,

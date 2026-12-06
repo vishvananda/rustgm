@@ -457,6 +457,38 @@ pub extern "C" fn rg_poll_then_branch(result: u8, direct: bool) {
     );
 }
 
+async fn branch_between_awaits(result: u8, direct: bool) -> u8 {
+    let first = StartPoll(result).await;
+    let chosen = if direct { first } else { 83 };
+    StartPoll(chosen).await
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_branch_between(result: u8, direct: bool) {
+    let mut future = branch_between_awaits(result, direct);
+    let mut cx = context();
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        30,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        31,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        32,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        33,
+    );
+    record_poll(
+        Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx),
+        34,
+    );
+}
+
 fn main() {
     unsafe { rg_observe_ready() }
 }

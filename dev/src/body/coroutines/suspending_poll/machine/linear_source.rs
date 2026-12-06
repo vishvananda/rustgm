@@ -43,10 +43,7 @@ impl<'a> Inventory<'a> {
         at: u32,
     ) -> Result<Suspension, &'static str> {
         let site = if let Some(previous) = self.previous {
-            if block != previous.source_block {
-                return Err("suspending poll requires awaits in the same authored block");
-            }
-            self.after(previous, awaited, at)?
+            self.after(previous, block, awaited, at)?
         } else {
             Suspension::checked(self.body, block, awaited)?
         };
@@ -60,6 +57,7 @@ impl<'a> Inventory<'a> {
     fn after(
         &self,
         previous: Suspension,
+        block: BlockId,
         awaited: ValueId,
         at: u32,
     ) -> Result<Suspension, &'static str> {
@@ -84,7 +82,12 @@ impl<'a> Inventory<'a> {
         let span = statements
             .get(start..method)
             .ok_or("suspending poll changed its ordered source spans")?;
-        if at >= self.body.blocks[previous.source_block.0 as usize].end
+        if block.0 < previous.source_block.0
+            || self
+                .body
+                .blocks
+                .get(block.0 as usize)
+                .is_none_or(|source| !((source.start + 1)..source.end).contains(&at))
             || statements.get(method).map(|stmt| stmt.action) != Some(Action::Evaluate(poll))
             || statements.get(at as usize).map(|stmt| stmt.action)
                 != Some(Action::Evaluate(awaited))
@@ -92,7 +95,7 @@ impl<'a> Inventory<'a> {
             return Err("suspending poll lost its actual poll and await statements");
         }
         Ok(Suspension {
-            source_block: previous.source_block,
+            source_block: block,
             source_blocks: previous.source_blocks,
             source_end: index(method)?,
             captures: previous.captures,
@@ -177,6 +180,20 @@ impl Original {
 
     pub(super) const fn end(&self) -> u32 {
         self.end
+    }
+
+    pub(super) fn block(&self, id: BlockId) -> Result<&Block, &'static str> {
+        let index = id.0 as usize;
+        let prefix = self.prefix.len();
+        if index == prefix {
+            return Ok(&self.continuation);
+        }
+        let block = if index < prefix {
+            self.prefix.get(index)
+        } else {
+            self.suffix.get(index - prefix - 1)
+        };
+        block.ok_or("suspending poll lost an authored block")
     }
 
     pub(super) fn append(
