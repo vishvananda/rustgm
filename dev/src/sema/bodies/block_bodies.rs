@@ -151,6 +151,7 @@ impl Checker<'_> {
         scope: crate::resolve::model::ScopeId,
     ) -> Result<Box<[BlockInput]>, Error> {
         let source = self.key(node);
+        let syntax = self.kind(node);
         let bindings = self
             .facts
             .closures
@@ -159,7 +160,7 @@ impl Checker<'_> {
         if bindings.is_empty() {
             return Ok(Box::default());
         }
-        let (body, allows_aggregate) = match self.kind(node) {
+        let (body, allows_aggregate) = match syntax {
             Syntax::Block {
                 flavor: BlockFlavor::AsyncMove,
                 ..
