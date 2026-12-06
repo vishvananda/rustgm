@@ -807,6 +807,24 @@ pub extern "C" fn rg_poll_authored_child(input: u8) {
     record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 113);
 }
 
+async fn poll_a_suspending_child(input: u8) -> u8 {
+    let ready = suspending_child(input).await;
+    ready ^ 5
+}
+
+async fn suspending_child(input: u8) -> u8 {
+    StartPoll(input).await
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rg_poll_authored_suspension(input: u8) {
+    let mut future = poll_a_suspending_child(input);
+    let mut cx = context();
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 113);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 114);
+    record_poll(Future::poll(unsafe { Pin::new_unchecked(&mut future) }, &mut cx), 115);
+}
+
 static mut UNRELATED: u8 = 0;
 
 fn main() {

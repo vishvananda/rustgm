@@ -187,7 +187,7 @@ fn classify(
         sites: Vec::new(),
     })
 }
-pub(crate) fn settle_capture_only_children(
+pub(crate) fn settle_cleanup_free_children(
     facts: &Declarations,
     body: &Body,
     needed: &mut NeedsDrop,
@@ -202,7 +202,7 @@ pub(crate) fn settle_capture_only_children(
     facts.charge_caller_inputs(count, 0)?;
     let before = needed.steps;
     for ty in types {
-        needed.settle_capture_only_child(&facts.types, &facts.aggregates, ty)?;
+        needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
     }
     facts.charge_caller_inputs(needed.steps.saturating_sub(before), 0)
 }

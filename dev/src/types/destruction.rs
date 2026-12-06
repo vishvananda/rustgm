@@ -116,17 +116,20 @@ impl NeedsDrop {
     pub(crate) fn settle_copied(&mut self, ty: TypeId) -> Result<(), &'static str> {
         self.settle_no_cleanup(ty)
     }
-    /// A capture-only child with no destructor-bearing fields has no observable
-    /// cleanup. Use this fact only in a generated poll's own cleanup query.
-    pub(crate) fn settle_capture_only_child(
+    /// A sealed child with cleanup-free started states and dormant captures
+    /// has no observable cleanup. This answer belongs to the poll's own query.
+    pub(crate) fn settle_cleanup_free_child(
         &mut self,
         types: &Store,
         definitions: &Definitions,
         ty: TypeId,
     ) -> Result<bool, &'static str> {
-        let Some(captures) = types.capture_only_frame(ty) else {
+        let Some(captures) = types.cleanup_free_frame_captures(ty) else {
             return Ok(false);
         };
+        if matches!(self.state(ty), State::Ready(false)) {
+            return Ok(true);
+        }
         for &capture in captures {
             if self.demand(types, definitions, capture)? {
                 return Ok(false);

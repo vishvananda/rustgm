@@ -270,8 +270,7 @@ impl Store {
             None => Err("future application requires its prepared complete captures"),
         }
     }
-    /// A future with no authored suspension can own only its captures when dropped.
-    pub(crate) fn capture_only_frame(&self, ty: TypeId) -> Option<&[TypeId]> {
+    fn frame_shape(&self, ty: TypeId) -> Option<(OpaqueId, GenericArgs, &Shape)> {
         let (Kind::Opaque(identity, arguments)
         | Kind::Future {
             identity,
@@ -286,7 +285,16 @@ impl Store {
             .get(identity.0 as usize)?
             .future
             .as_deref()?;
-        if shape.authored_await || !matches!(shape.frame, Frame::Captures) {
+        Some((identity, arguments, shape))
+    }
+
+    /// A closed suspension layout has proved all started states cleanup-free.
+    /// Dormant captures still need an exact destruction query.
+    pub(crate) fn cleanup_free_frame_captures(&self, ty: TypeId) -> Option<&[TypeId]> {
+        let (_, arguments, shape) = self.frame_shape(ty)?;
+        if matches!(shape.frame, Frame::Pending)
+            || matches!(shape.frame, Frame::Captures) && shape.authored_await
+        {
             return None;
         }
         let Cached::Ready(application) = shape.applications.get(&arguments)? else {
@@ -296,15 +304,14 @@ impl Store {
     }
 
     pub(crate) fn pending_future_frame(&self, future: TypeId) -> Option<OpaqueId> {
-        let Kind::Future { identity, .. } = self.kind(future)? else {
+        if !matches!(self.kind(future), Some(Kind::Future { .. })) {
             return None;
-        };
-        let shape = self
-            .opaques
-            .as_ref()?
-            .get(identity.0 as usize)?
-            .future
-            .as_deref()?;
+        }
+        self.pending_child_frame(future)
+    }
+
+    pub(crate) fn pending_child_frame(&self, future: TypeId) -> Option<OpaqueId> {
+        let (identity, _, shape) = self.frame_shape(future)?;
         matches!(shape.frame, Frame::Pending).then_some(identity)
     }
 

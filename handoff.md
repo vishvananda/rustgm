@@ -275,10 +275,10 @@ values after their child becomes ready.
 Two type specializations preserve different-width Copy captures across
 suspension. The frame layout uses each specialization's actual field types.
 The hosted fixture repeats both specializations against the original standard library.
-An authored async function can await a separate generated future whose captures
-need no destruction and whose body has no suspension. The native observer
-checks the child runs during the outer poll and returns the expected value.
-The hosted fixture checks the same composition through the original standard library.
+An authored async function can await a separate generated future whose frame
+needs no destruction. The native observer checks an immediate child and a
+child that remains pending across two outer polls before returning its value.
+The hosted fixture checks the immediate child through the original standard library.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. Async blocks, generated

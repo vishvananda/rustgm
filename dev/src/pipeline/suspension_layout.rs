@@ -138,7 +138,7 @@ fn cleanup_free(
     requirements.settle_copied(body, &mut needed)?;
     for (ty, &candidate) in candidates {
         if candidate
-            && !needed.settle_capture_only_child(&facts.types, &facts.aggregates, ty)?
+            && !needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?
             && needed.demand(&facts.types, &facts.aggregates, ty)?
         {
             facts.charge_caller_inputs(needed.steps, 0)?;

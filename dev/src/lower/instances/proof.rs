@@ -156,7 +156,7 @@ fn factory_requirements(
         && matches!(body.owner, Owner::FutureEntry { key, .. } if key.operation == Operation::Poll)
     {
         let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
-        drops::settle_capture_only_children(facts, body, &mut query)?;
+        drops::settle_cleanup_free_children(facts, body, &mut query)?;
         query
     } else {
         crate::types::destruction::NeedsDrop::new(custom)
