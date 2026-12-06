@@ -22,14 +22,14 @@ pub(in crate::sema) use closed_inputs::{closed_clause, open_closed_clause};
 pub(crate) enum ResultProfile {
     Primitive(Primitive),
     Unit,
-    Adt(TypeId),
+    Aggregate(TypeId),
 }
 impl ResultProfile {
     pub(crate) const fn ty(self) -> TypeId {
         match self {
             Self::Primitive(primitive) => TypeId::primitive(primitive),
             Self::Unit => TypeId::UNIT,
-            Self::Adt(ty) => ty,
+            Self::Aggregate(ty) => ty,
         }
     }
 }
@@ -127,26 +127,19 @@ pub(crate) fn profile(
         return Err("source const-call target is not a function item");
     };
     let definition = DefId(item.0);
-    // Intrinsic results retain their separate fresh-use witness and kernel.
-    // A paid ordinary-function call must never execute a source placeholder.
-    if facts
+    let catalog = facts
         .source_bindings
         .as_deref()
-        .ok_or("source const-call catalog is absent")?
-        .intrinsic_kind(definition)?
-        .is_some()
+        .ok_or("source const-call catalog is absent")?;
+    // Ordinary payment is available only for a validated, executable source fallback.
+    if let Some(kind) = catalog.intrinsic_kind(definition)?
+        && !catalog.uses_const_source_fallback(definition, kind)
     {
         return Err(
             "source conditional const-call payment for intrinsic targets is not implemented",
         );
     }
-    if !facts
-        .source_bindings
-        .as_deref()
-        .ok_or("source const-call catalog is absent")?
-        .requires_const_payment(definition)?
-        || !facts.is_const_function(definition)
-    {
+    if !catalog.requires_const_payment(definition)? || !facts.is_const_function(definition) {
         return Err("source const payment requires an actual conditional const declaration");
     }
     let Some(Kind::Function {
@@ -158,22 +151,7 @@ pub(crate) fn profile(
     else {
         return Err("source const payment currently requires a closed callable signature");
     };
-    let result = match facts.types.kind(result) {
-        Some(Kind::Primitive(primitive)) => ResultProfile::Primitive(primitive),
-        _ if result == TypeId::UNIT => ResultProfile::Unit,
-        Some(Kind::Adt(..) | Kind::Opaque(..))
-            if facts.types.needs_region_context(result) == Some(false)
-                && facts.types.contains_parameters(result) == Some(false)
-                && facts.types.contains_projections(result) == Some(false) =>
-        {
-            ResultProfile::Adt(result)
-        }
-        _ => {
-            return Err(
-                "source const payment currently requires a primitive, unit, or closed nominal result",
-            );
-        }
-    };
+    let result = closed_result(&facts.types, result, charge)?;
     if matches!(result, ResultProfile::Primitive(Primitive::Str))
         || !closed_arguments(&facts.types, parameters, charge)?
         || facts.types.needs_region_context(instance.ty()) != Some(false)
@@ -192,6 +170,40 @@ pub(crate) fn profile(
         return Err("source const payment requires complete concrete generic arguments");
     }
     Ok((definition, signature, arguments, result))
+}
+
+fn closed_result(
+    types: &crate::types::Store,
+    result: TypeId,
+    charge: &mut impl FnMut(usize) -> Result<(), &'static str>,
+) -> Result<ResultProfile, &'static str> {
+    match types.kind(result) {
+        Some(Kind::Primitive(primitive)) => Ok(ResultProfile::Primitive(primitive)),
+        _ if result == TypeId::UNIT => Ok(ResultProfile::Unit),
+        Some(Kind::Tuple(fields)) => {
+            let fields = types
+                .list(fields)
+                .ok_or("source const result has invalid tuple fields")?;
+            charge(fields.len())?;
+            if fields.iter().all(|&field| {
+                matches!(types.kind(field), Some(Kind::Primitive(kind)) if kind != Primitive::Str)
+            }) {
+                Ok(ResultProfile::Aggregate(result))
+            } else {
+                Err("source const payment for this tuple result is not implemented")
+            }
+        }
+        Some(Kind::Adt(..) | Kind::Opaque(..))
+            if types.needs_region_context(result) == Some(false)
+                && types.contains_parameters(result) == Some(false)
+                && types.contains_projections(result) == Some(false) =>
+        {
+            Ok(ResultProfile::Aggregate(result))
+        }
+        _ => Err(
+            "source const payment currently requires a primitive, unit, or closed aggregate result",
+        ),
+    }
 }
 pub(crate) fn prepare(
     facts: &mut Declarations,

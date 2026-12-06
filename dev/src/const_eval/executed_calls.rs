@@ -40,7 +40,8 @@ impl Machine<'_, '_> {
         else {
             return Ok(Selected::Unrelated);
         };
-        match catalog.intrinsic_kind(crate::resolve::model::DefId(item.0))? {
+        let definition = crate::resolve::model::DefId(item.0);
+        match catalog.intrinsic_kind(definition)? {
             Some(kind)
                 if crate::sema::compiler_items::scalar_arithmetic(kind)
                     || crate::sema::compiler_items::bit_counts::operation(kind)
@@ -65,6 +66,11 @@ impl Machine<'_, '_> {
                 if crate::sema::compiler_items::SimdOperation::of(kind)
                     .is_some_and(crate::sema::compiler_items::SimdOperation::const_executable) =>
             {
+                return Ok(Selected::Unrelated);
+            }
+            Some(kind) if catalog.uses_const_source_fallback(definition, kind) => {
+                // The marked source body still goes through the ordinary const
+                // call payment and the selected implementation's checked Code.
                 return Ok(Selected::Unrelated);
             }
             Some(crate::support::bindings::SourceIntrinsic::Declaration(_)) => {
