@@ -1,0 +1,28 @@
+{
+  "inputs": [
+    "native.rs",
+    "wide-scalar-float-native.rs",
+    "wide-scalar-float-observe.c"
+  ],
+  "target": "x86_64-unknown-linux-gnu",
+  "source_prefix_marker": "#[repr(simd)]",
+  "features": [
+    "asm_experimental_reg",
+    "f16",
+    "f128"
+  ],
+  "status": 0,
+  "stdout": "8000 fe35 7fff8123456789ab 0123456789abcdef\n",
+  "observer": true,
+  "required_lowir": [
+    "operand u32",
+    "operand v128",
+    "[classes=sse]) -> obj<2x2> [result_classes=sse]",
+    "[classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup]"
+  ],
+  "required_instructions": [
+    "\\bmovd\\s+\\w+,xmm\\d+",
+    "\\bmovd\\s+xmm\\d+,\\w+",
+    "\\bpshufd\\s+xmm\\d+,xmm\\d+,0x4e"
+  ]
+}

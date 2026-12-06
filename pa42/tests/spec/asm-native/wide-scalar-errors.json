@@ -15,7 +15,7 @@
       "features": ["f16"],
       "cfg": ["half"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "wide floating runtime lowering is not implemented"
+      "lowir": ["operand u32"]
     },
     {
       "name": "quad-precision-scalar",
@@ -23,7 +23,7 @@
       "features": ["f128"],
       "cfg": ["quad"],
       "rustc_status": 0,
-      "rustgm_diagnostic": "wide floating runtime lowering is not implemented"
+      "lowir": ["operand v128"]
     }
   ]
 }

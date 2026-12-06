@@ -3,7 +3,7 @@ use super::{Class, Field, Kind, Node, Query, TypeId};
 use crate::support::hash::HashSet;
 use crate::{
     abi::layout::{Layout, Shape},
-    types::{Kind as Type, aggregate::Representation},
+    types::{Kind as Type, Primitive, aggregate::Representation},
 };
 enum Work {
     Enter(TypeId),
@@ -68,13 +68,16 @@ impl Query<'_> {
             .types
             .kind(ty)
             .ok_or("missing C aggregate field type")?;
-        let kind = if super::super::scalar(kind)?
+        let kind = if kind == Type::Primitive(Primitive::F128) {
+            // The quad payload occupies one XMM register as SSE and SSEUP.
+            Kind::Vector
+        } else if super::super::scalar(kind)
             && matches!(layout.shape, Shape::Scalar)
             && layout.size != 0
         {
             Kind::Scalar(super::super::scalar_class(kind))
-        } else if let Some(class) = self.carrier_class(ty, layout)? {
-            Kind::Scalar(class)
+        } else if let Some(carrier) = self.carrier(ty, layout)? {
+            carrier
         } else if matches!(kind, Type::Array { .. } | Type::ArrayTerm { .. }) {
             self.array(layout)?
         } else if let Type::Adt(item, _) = kind {
@@ -132,19 +135,19 @@ impl Query<'_> {
             .get(&ty)
             .is_some_and(|child| child.contains_wide_vector)
     }
-    fn carrier_class(&mut self, ty: TypeId, layout: Layout) -> Result<Option<Class>, &'static str> {
+    fn carrier(&mut self, ty: TypeId, layout: Layout) -> Result<Option<Kind>, &'static str> {
         if self
             .layouts
             .fieldless_enum_scalar(self.types, self.definitions, ty)?
             .is_some()
         {
-            return Ok(Some(Class::Integer));
+            return Ok(Some(Kind::Scalar(Class::Integer)));
         }
         if let Some(niche) = self.layouts.niche(&layout)? {
             if niche.owner != ty {
                 return Err("nullable C field belongs to another type");
             }
-            return Ok(Some(Class::Integer));
+            return Ok(Some(Kind::Scalar(Class::Integer)));
         }
         let Some(Type::Adt(item, _)) = self.types.kind(ty) else {
             return Ok(None);
@@ -161,8 +164,11 @@ impl Query<'_> {
                 .types
                 .kind(leaf)
                 .ok_or("missing nested C scalar payload")?;
-            if super::super::scalar(kind)? {
-                return Ok(Some(super::super::scalar_class(kind)));
+            if kind == Type::Primitive(Primitive::F128) {
+                return Ok(Some(Kind::Vector));
+            }
+            if super::super::scalar(kind) {
+                return Ok(Some(Kind::Scalar(super::super::scalar_class(kind))));
             }
         }
         Ok(None)

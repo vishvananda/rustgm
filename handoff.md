@@ -275,6 +275,10 @@ The development checkpoints are on `origin/pa42-target-closure`.
   dot products, scalar insertion, minimum-word position and packed tests on
   original std. The AVX round and dot cases exercise both halves, and the
   packed test includes a case where the halves satisfy different flags.
+  The [scalar floating-point fixture](pa42/tests/spec/asm-native/wide-scalar-float-native.json)
+  checks `f16` through SysV SSE and `f128` through SSE/SSEUP. The C observer
+  checks the exact XMM payloads, signed zero and a NaN through direct and
+  indirect calls.
   The [hosted PA28 fixture](pa28/tests/hosted-atomics.json)
   checks Boolean, integer and pointer atomics and both fences through the same
   library. It also checks accepted and declined `AtomicU32::try_update`,

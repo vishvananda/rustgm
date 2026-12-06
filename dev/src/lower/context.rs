@@ -882,6 +882,16 @@ impl<'a> Context<'a> {
                 })
             });
         }
+        if matches!(
+            self.types.kind(ty),
+            Some(Kind::Primitive(Primitive::F16 | Primitive::F128))
+        ) {
+            let layout = self.layout(ty)?;
+            return Ok(Representation::Object(MemorySpan {
+                bytes: layout.size,
+                align: layout.align,
+            }));
+        }
         representation(self.types, ty).map(Representation::Scalar)
     }
     pub fn wide_referent(&mut self, ty: TypeId) -> Result<bool, &'static str> {

@@ -190,10 +190,13 @@ impl Plans {
             .map_err(|e| e.message)?;
         let layout = *layouts.at(id).ok_or("missing C ABI layout")?;
         let kind = types.kind(head).ok_or("missing C ABI type")?;
+        if object_float(kind) {
+            return self.composite(types, definitions, layouts, head, layout);
+        }
         if head == TypeId::UNIT
             || head == TypeId::NEVER
             || matches!(kind, Kind::FunctionItem { .. })
-            || matches!(layout.shape, Shape::Scalar) && scalar(kind)?
+            || matches!(layout.shape, Shape::Scalar) && scalar(kind)
         {
             return Ok(Passing::Scalar(ty));
         }
@@ -233,9 +236,14 @@ impl Plans {
         }
         if definition.repr.representation == Representation::Transparent
             && let Some(leaf) = layouts.transparent_scalar(types, definitions, head)?
-            && scalar(types.kind(leaf).ok_or("missing C scalar payload")?)?
         {
-            return Ok(Passing::Scalar(leaf));
+            let kind = types.kind(leaf).ok_or("missing C scalar payload")?;
+            if object_float(kind) {
+                return self.passing(types, definitions, layouts, leaf);
+            }
+            if scalar(kind) {
+                return Ok(Passing::Scalar(leaf));
+            }
         }
         if !matches!(
             definition.kind,
@@ -274,7 +282,7 @@ impl Plans {
             let field = types.storage_head(field)?;
             let kind = types.kind(field).ok_or("missing C field type")?;
             let child = layouts.get(field).ok_or("missing C field layout")?;
-            if !scalar(kind)? || !matches!(child.shape, Shape::Scalar) || child.size == 0 {
+            if !scalar(kind) || !matches!(child.shape, Shape::Scalar) || child.size == 0 {
                 return self.composite(types, definitions, layouts, head, layout);
             }
             let offset = *offsets.get(index).ok_or("missing C field offset")?;
@@ -349,23 +357,22 @@ fn scalar_class(kind: Kind) -> Class {
     }
 }
 
-fn scalar(kind: Kind) -> Result<bool, &'static str> {
-    if matches!(
+fn object_float(kind: Kind) -> bool {
+    matches!(
         kind,
         Kind::Primitive(types::Primitive::F16 | types::Primitive::F128)
-    ) {
-        return Err("wide floating C ABI is not implemented");
-    }
-    Ok(
-        matches!(kind,Kind::Primitive(p) if p!=types::Primitive::Str)
-            || matches!(
-                kind,
-                Kind::Pattern { .. }
-                    | Kind::Reference { .. }
-                    | Kind::Pointer { .. }
-                    | Kind::Function { .. }
-            ),
     )
+}
+
+fn scalar(kind: Kind) -> bool {
+    matches!(kind, Kind::Primitive(p) if !matches!(p, types::Primitive::Str | types::Primitive::F128))
+        || matches!(
+            kind,
+            Kind::Pattern { .. }
+                | Kind::Reference { .. }
+                | Kind::Pointer { .. }
+                | Kind::Function { .. }
+        )
 }
 
 fn account_work(steps: &mut usize, work: usize) -> Result<(), &'static str> {

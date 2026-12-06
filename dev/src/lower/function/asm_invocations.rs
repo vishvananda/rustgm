@@ -177,7 +177,7 @@ impl Lower<'_, '_, '_> {
         };
         let kind = self.assembly_kind(register, ty, operand.output.is_some())?;
         if let Some(input) = operand.input {
-            let value = self.assembly_input(input, kind)?;
+            let value = self.assembly_input(input, kind, ty)?;
             self.arguments.push(value);
         }
         if operand.output.is_some() {
@@ -190,7 +190,11 @@ impl Lower<'_, '_, '_> {
                     _ => native,
                 })?,
                 Representation::Object(span) if kind.is_vector() => {
-                    self.builder.object_slot(span)?
+                    if let Kind::VectorScalar(word) = kind {
+                        self.builder.slot(word)?
+                    } else {
+                        self.builder.object_slot(span)?
+                    }
                 }
                 _ => return Err(OUTPUT),
             };
@@ -208,9 +212,19 @@ impl Lower<'_, '_, '_> {
         &mut self,
         input: crate::body::ir::ValueId,
         kind: Kind,
+        ty: crate::types::TypeId,
     ) -> Result<Value, &'static str> {
         let selected = self.value(input)?;
         match kind {
+            Kind::VectorScalar(Type::U32)
+                if ty == crate::types::TypeId::primitive(Primitive::F16) =>
+            {
+                let Selected::Object(address) = selected else {
+                    return Err("half-precision register input lacks its exact payload");
+                };
+                let bits = self.builder.load(Type::U16, address.operand)?;
+                self.builder.convert(Convert::Zext, Type::U32, bits)
+            }
             Kind::Integer(native) | Kind::Abcd(native) | Kind::VectorScalar(native) => {
                 self.register_word(selected.runtime()?, native)
             }
@@ -291,6 +305,11 @@ impl Lower<'_, '_, '_> {
             return Ok(Kind::Mask(native));
         }
         if let Some(maximum) = assembly::profile::vector_bytes(register) {
+            if self.context.types.kind(ty) == Some(TypeKind::Primitive(Primitive::F16)) {
+                // The backend moves the low 32 bits with MOVD. The Rust operand
+                // exposes the low 16 and writes back only those two bytes.
+                return Ok(Kind::VectorScalar(Type::U32));
+            }
             let error = assembly::profile::class(register).unwrap_or(XMM);
             return match self.context.representation(ty)? {
                 Representation::Scalar(
