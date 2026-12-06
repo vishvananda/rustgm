@@ -71,7 +71,7 @@ impl Checker<'_> {
             return self.complete_async_block_expression(node, owner);
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
-        let captures = self.resumable_block_inputs(node, scope)?;
+        let captures = self.resumable_capture_inputs(node, scope)?;
         if self.state.body_binders != 0
             || self
                 .state
@@ -145,15 +145,12 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(super) fn resumable_block_inputs(
+    pub(super) fn resumable_capture_inputs(
         &mut self,
         node: NodeId,
         scope: crate::resolve::model::ScopeId,
     ) -> Result<Box<[BlockInput]>, Error> {
         let source = self.key(node);
-        let Syntax::Block { flavor, .. } = self.kind(node) else {
-            return Err(self.error(node, "capture checking requires its authored block"));
-        };
         let bindings = self
             .facts
             .closures
@@ -162,13 +159,29 @@ impl Checker<'_> {
         if bindings.is_empty() {
             return Ok(Box::default());
         }
-        let block = match flavor {
-            BlockFlavor::AsyncMove => "async",
-            BlockFlavor::GenMove => "gen",
-            BlockFlavor::Async => {
+        let (body, allows_aggregate) = match self.kind(node) {
+            Syntax::Block {
+                flavor: BlockFlavor::AsyncMove,
+                ..
+            } => ("async", false),
+            Syntax::Block {
+                flavor: BlockFlavor::GenMove,
+                ..
+            } => ("gen", true),
+            Syntax::Closure { moving: true, .. } => ("coroutine", true),
+            Syntax::Block {
+                flavor: BlockFlavor::Async,
+                ..
+            } => {
                 return Err(self.error(
                     node,
                     "borrowed async block captures require their checked future storage",
+                ));
+            }
+            Syntax::Closure { .. } => {
+                return Err(self.error(
+                    node,
+                    "coroutine closure captures require their checked storage",
                 ));
             }
             _ => {
@@ -192,12 +205,12 @@ impl Checker<'_> {
                 let term = self.state.locals[binding.0 as usize].ok_or_else(|| {
                     self.error(
                         node,
-                        format!("{block} capture is outside its enclosing body"),
+                        format!("{body} capture is outside its enclosing body"),
                     )
                 })?;
                 let ty = match self.head(node, term)? {
                     Some(Constructor::Primitive(ty)) => TypeId::primitive(ty),
-                    _ if flavor == BlockFlavor::GenMove => self
+                    _ if allows_aggregate => self
                         .state
                         .infer
                         .resolved(&mut self.facts.types, term)
@@ -205,25 +218,25 @@ impl Checker<'_> {
                     _ => {
                         return Err(self.error(
                             node,
-                            format!("{block} move capture requires its closed scalar type"),
+                            format!("{body} move capture requires its closed scalar type"),
                         ));
                     }
                 };
                 if self.facts.types.is_sized(ty) != Some(true) {
-                    return Err(self.error(
-                        node,
-                        format!("{block} move capture must have sized storage"),
-                    ));
+                    return Err(
+                        self.error(node, format!("{body} move capture must have sized storage"))
+                    );
                 }
                 if self.facts.types.contains_regions(ty) != Some(false) {
-                    return Err(
-                        self.error(node, "generator capture requires its lifetime interface")
-                    );
+                    return Err(self.error(
+                        node,
+                        format!("{body} capture requires its lifetime interface"),
+                    ));
                 }
                 let origin = self.report.resolution.definitions[binding.0 as usize]
                     .node
                     .ok_or_else(|| {
-                        self.error(node, format!("{block} capture has no actual binding"))
+                        self.error(node, format!("{body} capture has no actual binding"))
                     })?;
                 let syntax = self
                     .report
@@ -236,7 +249,7 @@ impl Checker<'_> {
                 let Syntax::Binding { mutable, .. } = syntax else {
                     return Err(self.error(
                         node,
-                        format!("{block} capture has a different binding owner"),
+                        format!("{body} capture has a different binding owner"),
                     ));
                 };
                 Ok(BlockInput {

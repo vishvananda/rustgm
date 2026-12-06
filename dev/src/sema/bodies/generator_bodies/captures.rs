@@ -52,8 +52,12 @@ impl Checker<'_> {
                 Ok((binding, term))
             })
             .collect::<Result<Vec<_>, Error>>()?;
+        let root = block
+            .coroutine
+            .as_ref()
+            .map_or(node, |body| body.source_body);
         block.pending_captures = Some(Box::new(
-            self.capture_uses(node, node, &bindings, children)?,
+            self.capture_uses(node, root, &bindings, children)?,
         ));
         Ok(())
     }
