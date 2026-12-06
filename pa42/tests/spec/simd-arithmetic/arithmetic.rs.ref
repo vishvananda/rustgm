@@ -1229,7 +1229,7 @@ function @rg_select_max(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i180(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i183(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup] {
@@ -1252,7 +1252,7 @@ function @rg_select_min(%p0 : obj<16x16> [classes=sse_sseup], %p1 : obj<16x16> [
     %t6 = addr $s4
     %t7 = addr $s2
     %t8 = addr $s3
-    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i181(%t6, %t7, %t8)
+    call void @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i184(%t6, %t7, %t8)
     return obj<16x16> $s4
 }
 function @rg_const_select() -> obj<16x16> [result_classes=sse_sseup] {
@@ -6730,6 +6730,50 @@ function @rg_rotate_vector_union(%p0 : obj<16x16> [classes=integer_sse]) -> obj<
     copyobj 16x16 %o0, %t3
     return obj<16x16> $s2
 }
+function @rg_long_lanes(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : obj<1024x1024>
+  slot $s4 : obj<1024x1024>
+  slot $s5 : obj<1024x1024>
+  slot $s6 : i64
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    store ptr %p2, $s2
+    %t0 = load ptr $s1
+    %t1 = addr $s3
+    copyobj 1024x1024 %t0, %t1
+    %t2 = load ptr $s2
+    %t3 = addr $s4
+    copyobj 1024x1024 %t2, %t3
+    %t4 = addr $s3
+    %t5 = addr $s4
+    %t6 = addr $s5
+    store i64 0, $s6
+    jump ^b1
+  block ^b1:
+    %t7 = load i64 $s6
+    %t8 = cmp ult i64 %t7, 256
+    branch %t8, ^b2, ^b3
+  block ^b2:
+    %t9 = index i32 %t4, %t7
+    %t10 = index i32 %t5, %t7
+    %t11 = load i32 %t9
+    %t12 = load i32 %t10
+    %t13 = binary add i32 %t11, %t12
+    %t14 = index i32 %t6, %t7
+    store i32 %t13, %t14
+    %t15 = binary add i64 %t7, 1
+    store i64 %t15, $s6
+    jump ^b1
+  block ^b3:
+    %t16 = load ptr $s0
+    %t17 = addr $s5
+    copyobj 1024x1024 %t17, %t16
+    return void
+}
 declare function @rg_observe_arithmetic() -> void
 function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.115(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
@@ -6955,7 +6999,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t36, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i180(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.95.i183(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -7044,7 +7088,7 @@ function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$
     copyobj 16x16 %t60, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i181(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134325f73696d645f61726974686d65746963$internal$rg.96.i184(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
   slot $s0 : obj<16x16>
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>

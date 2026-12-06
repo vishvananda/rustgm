@@ -444,6 +444,23 @@ static void contiguous_memory_lanes(void) {
     words(rg_const_contiguous_memory());
 }
 
+extern void rg_long_lanes(uint32_t *, const uint32_t *, const uint32_t *);
+
+static void long_lanes(void) {
+    _Alignas(1024) uint32_t a[256], b[256], output[256];
+    unsigned matches = 0;
+    for (uint32_t i = 0; i < 256; ++i) {
+        a[i] = UINT32_MAX - i;
+        b[i] = 3 * i + 2;
+    }
+    rg_long_lanes(output, a, b);
+    for (uint32_t i = 0; i < 256; ++i) {
+        matches += output[i] == 2 * i + 1;
+    }
+    printf("%" PRIu32 " %" PRIu32 " %" PRIu32 " %u\n",
+           output[0], output[128], output[255], matches);
+}
+
 void rg_observe_arithmetic(void) {
     floats(rg_float_arithmetic((Floats){1.5f, -2.0f, 10.0f, 1.0f},
                                 (Floats){2.0f, 0.5f, -1.0f, -2.0f},
@@ -480,6 +497,7 @@ void rg_observe_arithmetic(void) {
     numeric_extrema_lanes();
     address_lanes();
     contiguous_memory_lanes();
+    long_lanes();
 }
 
 /* The Rust oracle uses the same observer through a C entry point. */

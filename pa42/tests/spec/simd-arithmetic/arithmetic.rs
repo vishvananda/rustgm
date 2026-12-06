@@ -1335,3 +1335,13 @@ pub extern "C" fn rg_rotate_vector_union(value: VectorUnion) -> VectorUnion {
 fn main() {
     unsafe { rg_observe_arithmetic() }
 }
+
+#[repr(simd)]
+pub struct LongWords([i32; 256]);
+impl Clone for LongWords { fn clone(&self) -> Self { *self } }
+impl Copy for LongWords {}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_long_lanes(output: *mut LongWords, a: *const LongWords, b: *const LongWords) {
+    unsafe { *output = simd_add(*a, *b) }
+}
