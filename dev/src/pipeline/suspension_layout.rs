@@ -53,16 +53,7 @@ fn needs_checked_capture_frame(
     let captures = types
         .list(application.captures)
         .ok_or("capture frame lost its authored captures")?;
-    if !captures.iter().any(|&ty| {
-        matches!(
-            types.kind(ty),
-            Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. })
-        )
-    }) || !captures.iter().all(|&ty| {
-        frame_field(facts, ty)
-            && types.contains_parameters(ty) == Some(false)
-            && types.contains_regions(ty) == Some(false)
-    }) {
+    if !types.requires_checked_capture_layout(captures) {
         return Ok(false);
     }
     cleanup_free(facts, template, regions)

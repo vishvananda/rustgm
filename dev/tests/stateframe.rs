@@ -14,7 +14,7 @@ mod checks;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[test]
-fn the_coroutine_marker_reaches_the_checked_closure() -> Result {
+fn the_coroutine_marker_requires_genuine_source_declarations() -> Result {
     let input = source::fixture("pa43/tests/spec/generated-coroutines/coroutine-marker.rs")?;
     let report = source::resolve(&input, true)?;
     let declarations = sema::declarations::analyze(&report)?;
@@ -24,7 +24,7 @@ fn the_coroutine_marker_reaches_the_checked_closure() -> Result {
     assert!(
         error
             .to_string()
-            .contains("coroutine closures require generated coroutine lowering"),
+            .contains("generated coroutine requires genuine source declarations"),
         "{error}"
     );
     Ok(())
