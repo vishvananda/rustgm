@@ -46,7 +46,7 @@ pub(super) fn emit(
         return Err("source numbering omits actual allocations from the original contract");
     }
     let environment = match body.owner {
-        Owner::Function { .. } => {
+        Owner::Function { .. } | Owner::AsyncBody { .. } => {
             facts
                 .function_header(definition)?
                 .ok_or("source numbering lost its actual callable header")?

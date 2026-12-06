@@ -33,6 +33,8 @@ const BODIES_VERSION: u16 = 13;
 const BODY_OPERATIONS_VERSION: u16 = 14;
 /// The shared body rows in a crate that supplies no source language bindings.
 const BOOTSTRAP_BODIES_VERSION: u16 = 15;
+/// Checked generated body owners, their constructor and deferred body signatures.
+const GENERATED_BODIES_VERSION: u16 = 16;
 const DEFINING_RUST2024: u8 = 0;
 
 pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
@@ -57,6 +59,7 @@ pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
         | Profile::Source2024ModuleBranches
         | Profile::Source2024ModuleBodies
         | Profile::Source2024ModuleBodyOperations
+        | Profile::Source2024ModuleGeneratedBodies
         | Profile::Bootstrap2024ModuleBodies => TAG,
         Profile::Source2024ModuleCompilerOperations => OPERATIONS_TAG,
         Profile::Source2024Provided
@@ -88,6 +91,7 @@ pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
         Profile::Source2024ModuleBranches => BRANCHES_VERSION,
         Profile::Source2024ModuleBodies => BODIES_VERSION,
         Profile::Source2024ModuleBodyOperations => BODY_OPERATIONS_VERSION,
+        Profile::Source2024ModuleGeneratedBodies => GENERATED_BODIES_VERSION,
         Profile::Bootstrap2024ModuleBodies => BOOTSTRAP_BODIES_VERSION,
         Profile::Source2024ModuleCompilerOperations => OPERATIONS_VERSION,
         Profile::Source2024ModuleAvailability => AVAILABILITY_VERSION,
@@ -245,6 +249,7 @@ fn availability_version(version: u16) -> bool {
             | BRANCHES_VERSION
             | BODIES_VERSION
             | BODY_OPERATIONS_VERSION
+            | GENERATED_BODIES_VERSION
             | BOOTSTRAP_BODIES_VERSION
     )
 }
@@ -264,6 +269,7 @@ fn publish_availability(
         BRANCHES_VERSION => Payload::from_source_module_branches,
         BODIES_VERSION => Payload::from_source_module_bodies,
         BODY_OPERATIONS_VERSION => Payload::from_source_module_body_operations,
+        GENERATED_BODIES_VERSION => Payload::from_source_module_generated_bodies,
         BOOTSTRAP_BODIES_VERSION => Payload::from_bootstrap_module_bodies,
         OPERATIONS_VERSION => Payload::from_source_compiler_operations,
         DEFINITIONS_VERSION => Payload::from_source_module_definitions,
@@ -299,6 +305,11 @@ fn availability_packet(
             input,
             base,
             Profile::Source2024ModuleBodyOperations,
+        ),
+        GENERATED_BODIES_VERSION => ordinary_columns::decode_module_body_operations(
+            input,
+            base,
+            Profile::Source2024ModuleGeneratedBodies,
         ),
         BOOTSTRAP_BODIES_VERSION => ordinary_columns::decode_module_body_operations(
             input,
@@ -349,6 +360,7 @@ fn defining_version(
                     | BRANCHES_VERSION
                     | BODIES_VERSION
                     | BODY_OPERATIONS_VERSION
+                    | GENERATED_BODIES_VERSION
                     | BOOTSTRAP_BODIES_VERSION
             ))
         || input.u8()? != DEFINING_RUST2024
@@ -365,3 +377,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../tests/invariants/domain_artifacts.rs"]
 mod module_tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/invariants/generated_artifacts.rs"]
+mod generated_tests;

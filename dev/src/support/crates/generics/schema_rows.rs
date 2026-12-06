@@ -601,6 +601,8 @@ pub struct MemberLink {
 pub enum FunctionBody {
     Absent,
     Original(BodyRef),
+    /// The callable returns an opaque future; this authored body returns its Output.
+    GeneratedAsync(BodyRef),
     CompilerOperation(CompilerOperationRef),
     Intrinsic(BodylessIntrinsic),
 }
