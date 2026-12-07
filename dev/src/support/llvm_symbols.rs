@@ -34,6 +34,7 @@ pub enum Operation {
     TwoTablePermute(TwoTablePermute),
     MaskedCompaction(MaskedCompaction),
     MaskedNarrowing(MaskedNarrowing),
+    DotProduct(DotProduct),
     TernaryLogic {
         quadword: bool,
         width: VectorWidth,
@@ -152,6 +153,55 @@ pub enum PackedLane {
     Quadword,
     Single,
     Double,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DotProductLanes {
+    SignedBytes,
+    SignedUnsignedBytes,
+    UnsignedSignedBytes,
+    UnsignedBytes,
+    SignedWords,
+    SignedUnsignedWords,
+    UnsignedSignedWords,
+    UnsignedWords,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DotProduct {
+    pub lanes: DotProductLanes,
+    pub saturating: bool,
+    pub width: VectorWidth,
+}
+
+impl DotProduct {
+    fn named(name: &str) -> Option<Self> {
+        let (family, form) = name.split_once('.')?;
+        let (instruction, width) = form.strip_prefix("vpdp")?.split_once('.')?;
+        let (instruction, saturating) = instruction
+            .strip_suffix('s')
+            .map_or((instruction, false), |operation| (operation, true));
+        let width = VectorWidth::named(width)?;
+        let lanes = match (family, instruction) {
+            ("avx512", "busd") => DotProductLanes::UnsignedSignedBytes,
+            ("avx512", "wssd") => DotProductLanes::SignedWords,
+            ("avx2", form) if width != VectorWidth::Zmm => match form {
+                "bssd" => DotProductLanes::SignedBytes,
+                "bsud" => DotProductLanes::SignedUnsignedBytes,
+                "buud" => DotProductLanes::UnsignedBytes,
+                "wsud" => DotProductLanes::SignedUnsignedWords,
+                "wusd" => DotProductLanes::UnsignedSignedWords,
+                "wuud" => DotProductLanes::UnsignedWords,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(Self {
+            lanes,
+            saturating,
+            width,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -956,6 +1006,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
         .or_else(|| MaskedNarrowing::named(stem).map(Operation::MaskedNarrowing))
+        .or_else(|| DotProduct::named(stem).map(Operation::DotProduct))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
         .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
     {

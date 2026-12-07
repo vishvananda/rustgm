@@ -55,6 +55,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         Operation::MaskedNarrowing(_) => {
             "LLVM x86 masked narrowing requires its actual direct call"
         }
+        Operation::DotProduct(_) => "LLVM x86 dot product requires its actual direct call",
         Operation::TernaryLogic { .. } => "LLVM x86 ternary logic requires its actual direct call",
         Operation::PackedCrypto(_) => {
             "LLVM x86 packed cryptography requires its actual direct call"

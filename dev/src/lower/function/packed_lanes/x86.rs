@@ -5,6 +5,7 @@ mod comi;
 mod compaction;
 mod crc32;
 mod crypto;
+mod dot_product;
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
@@ -143,6 +144,9 @@ impl Lower<'_, '_, '_> {
             Operation::MaskedNarrowing(operation) => {
                 self.masked_narrowing(operation, parameters, inputs, result)
             }
+            Operation::DotProduct(operation) => {
+                self.x86_dot_product(operation, parameters, inputs, result)
+            }
             Operation::TernaryLogic { quadword, width } => {
                 self.ternary_logic(quadword, width, parameters, inputs, result)
             }
@@ -232,6 +236,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::TwoTablePermute(_)
                 | Operation::MaskedCompaction(_)
                 | Operation::MaskedNarrowing(_)
+                | Operation::DotProduct(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
