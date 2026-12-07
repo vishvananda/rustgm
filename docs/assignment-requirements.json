@@ -533,7 +533,7 @@
       "id": "27.2",
       "contract": "Runtime raw places and mutable statics",
       "implementation": "implemented_component",
-      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission",
+      "implemented": "Raw/reference capabilities, const-pointer writes, direct raw cancellation, actual static cleanup and permission. Raw pointer captures prove Copy while their referent type is still inferred.",
       "remaining": "Not all symbolic raw reference/reinterpretation profiles are complete",
       "source": [
         "dev/src/body/build/addresses.rs",
@@ -541,7 +541,8 @@
       ],
       "tests": [
         "dev/tests/unsafe_statics.rs",
-        "dev/tests/unsafe_precision.rs"
+        "dev/tests/unsafe_precision.rs",
+        "pa27/tests/spec/capture-native/raw-inferred-capture.rs"
       ],
       "evidence": [
         "pa27/MAINTAINER.md"
@@ -751,8 +752,8 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. AtomicU32 exercises get_mut, try_update, update, as_ptr, from_ptr and into_inner. A second thread forces try_update to retry with the observed replacement value. The original carrying_mul_add fallback executes for signed and unsigned 128-bit operands in CTFE and at runtime",
-      "remaining": "Remaining accessor and update variants, other numeric and bit intrinsics, and additional concurrent update variants",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. All ten selected integer types, AtomicBool and AtomicPtr exercise scalar and slice accessors, raw pointer access, ownership extraction, update and accepted and declined try_update. A second thread forces AtomicU32::try_update to retry with the observed replacement value. The original carrying_mul_add fallback executes for signed and unsigned 128-bit operands in CTFE and at runtime",
+      "remaining": "Additional concurrent update variants and the remaining numeric and bit intrinsics",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
@@ -763,6 +764,7 @@
         "pa28/tests/backend/atomics/README.md",
         "pa28/tests/units/intrinsic-closure.json",
         "pa28/tests/hosted-atomics.json",
+        "pa28/tests/hosted-atomic-accessors.json",
         "pa28/tests/hosted-wide-integers.json"
       ],
       "evidence": [
