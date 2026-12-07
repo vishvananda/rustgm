@@ -26,7 +26,10 @@ impl Machine<'_, '_> {
         {
             return self.shared_write_error(location.ty);
         }
-        if self.check_shared_writes(address, root, span)? {
+        let Some(cell) = self.evaluator.unsafe_cell_item()? else {
+            return self.shared_write_error(location.ty);
+        };
+        if self.check_shared_writes(address, root, cell, span)? {
             Ok(())
         } else {
             Err("constant shared-derived write is outside its UnsafeCell storage".into())
@@ -50,11 +53,9 @@ impl Machine<'_, '_> {
         &mut self,
         mut address: Constant,
         root: LocationId,
+        cell: ItemId,
         span: &Range<u64>,
     ) -> Result<bool, Failure> {
-        let Some(cell) = self.evaluator.unsafe_cell_item()? else {
-            return Ok(false);
-        };
         while let Some((origin, referent)) =
             address.shared_origin(Reader::new(self.evaluator.facts()))
         {
