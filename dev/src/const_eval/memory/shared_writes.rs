@@ -1,4 +1,4 @@
-//! A shared reference permits mutations only in the actual UnsafeCell bytes.
+//! A shared reference permits mutations only in the actual `UnsafeCell` bytes.
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
     sema::values::{StoredShape, WordTarget, WritePermission},
