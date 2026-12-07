@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-atomic-accessors/main.rs",
+  "source_sha256": "2ef1e558cff69040b0c0053294bbea1c277866b34bec53eefa7811db9f73dbcc",
+  "stdout": "all selected atomic accessors preserved scalar and slice storage\n"
+}

@@ -164,10 +164,11 @@ impl Checker<'_> {
             }
             None => {}
         }
-        // Copy depends on the reference kind, not on a determined pointee.
-        // Referent formation and all borrow/lifetime obligations remain ordinary.
-        if let Some(infer::Constructor::Reference { mutable, .. }) = self.head(node, term)? {
-            return Ok(!mutable);
+        // Pointer and reference Copy rules depend on their outer type.
+        match self.head(node, term)? {
+            Some(infer::Constructor::Pointer { .. }) => return Ok(true),
+            Some(infer::Constructor::Reference { mutable, .. }) => return Ok(!mutable),
+            _ => {}
         }
         let ty = self
             .state
