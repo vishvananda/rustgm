@@ -735,6 +735,24 @@ pub struct FunctionHeader {
     pub body: FunctionBody,
 }
 impl FunctionHeader {
+    /// An anonymous async constructor can inherit its enclosing function's
+    /// parameters through the scope column. Its associated parent is absent.
+    pub(crate) fn lexical_async_parent(
+        &self,
+        declarations: &[Declaration],
+    ) -> Option<DeclarationRef> {
+        let declaration = declarations.get(self.declaration.0 as usize)?;
+        let parent = declaration.definition.parent?;
+        (!declaration.public
+            && declaration.name.as_deref() == Some("_")
+            && self.parent.is_none()
+            && self.receiver.is_none()
+            && self.regions.total == 0
+            && matches!(self.body, FunctionBody::GeneratedAsync(_))
+            && declarations.get(parent.0 as usize)?.definition.kind == DefinitionKind::Function)
+            .then_some(parent)
+    }
+
     pub(crate) const fn opaque_future_result(&self) -> TypeRef {
         match self.body {
             FunctionBody::GeneratedAsync(_) => self.callable.result,

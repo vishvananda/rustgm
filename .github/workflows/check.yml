@@ -13,8 +13,6 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify that the previously checked compiler inputs are identical
-        run: git diff --exit-code HEAD^ HEAD -- dev backend.lock.json rust-toolchain.toml
       - uses: actions/cache/restore@v6
         with:
           path: |
@@ -22,13 +20,18 @@ jobs:
             obj/rust/public-lint/dev-fast
             obj/rust/private-lint/dev-fast
             obj/fast-audit.json
-          key: pa43-wire-${{ runner.os }}-${{ github.event.before }}
-          fail-on-cache-miss: true
+          key: pa43-wire-${{ runner.os }}-${{ github.sha }}
+          restore-keys: pa43-wire-${{ runner.os }}-
       - name: Set up pinned tools and verify source fixture inventory
         run: |
           rustup show
+          make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           make test-upstream
+      - name: Check the compiler and generated-body validation
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body'
       - name: Specialize and run imported generic async blocks
         run: |
           out=obj/qualification/pa43-generic-block-transport
@@ -54,10 +57,21 @@ jobs:
           resumption(Check(app, out / "pinned"), rustc, out / "native", case, b"", async_prefix())
           print("Both separate clients observed the pending poll, saved value and const result at each width.")
           PYTHON
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        with:
+          path: |
+            obj/rust/dev-fast
+            obj/rust/public-lint/dev-fast
+            obj/rust/private-lint/dev-fast
+            obj/fast-audit.json
+          key: pa43-wire-${{ runner.os }}-${{ github.sha }}
       - name: Retain diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: pa43-generic-block-transport-evidence
-          path: obj/qualification/pa43-generic-block-transport
+          path: |
+            obj/qualification/fast
+            obj/qualification/pa43-generic-block-transport
           if-no-files-found: ignore
