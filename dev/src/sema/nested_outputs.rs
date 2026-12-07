@@ -1,10 +1,12 @@
 //! Output ports are semantic identities, not lifetime proof or execution authority.
+mod imported_resumables;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId, unit::NodeKey},
     support::retained::Growth,
     types::{RegionId, TypeId},
 };
+pub(in crate::sema) use imported_resumables::ImportedHeader;
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -12,6 +14,7 @@ pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
     async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
     generators: Option<Box<HashMap<NodeKey, GeneratorBlock>>>,
+    imported_resumables: Option<Box<imported_resumables::Imported>>,
     coroutine_closures: Option<Box<HashSet<NodeKey>>>,
     pub ports: usize,
     pub bridges: usize,
@@ -181,12 +184,20 @@ impl super::model::Declarations {
 
     pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&ResumableBody> {
         use crate::types::{GenericArgs, Kind};
-        self.nested_outputs.as_deref()?.generators.as_deref()?;
         let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
             return None;
         };
         let declaration = self.opaques.declarations.get(&id)?;
-        let body = &self.generator_block(declaration.origin.source()?)?.body;
+        let body = if let Some(source) = declaration.origin.source() {
+            &self.generator_block(source)?.body
+        } else {
+            self.nested_outputs
+                .as_deref()?
+                .imported_resumables
+                .as_deref()?
+                .bodies
+                .get(&declaration.owner)?
+        };
         (declaration.application == ty && body.result == ty && declaration.owner == body.owner)
             .then_some(body)
     }

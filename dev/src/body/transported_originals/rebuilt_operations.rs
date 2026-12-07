@@ -1060,9 +1060,15 @@ fn same_invocation(
 fn same_extended_value(
     facts: &crate::sema::model::Declarations,
     view: &SourceOriginal<'_>,
-    (actual, record): (Rvalue, s::ValueKind),
+    (actual, record): (&Value, s::ValueKind),
     steps: &mut usize,
 ) -> Result<Option<bool>, &'static str> {
+    if matches!(
+        record,
+        s::ValueKind::Yield { .. } | s::ValueKind::Resumable { .. }
+    ) {
+        return same_generated(facts, view, (actual, record), steps).map(Some);
+    }
     if !matches!(
         record,
         s::ValueKind::DirectEnumCast(_)
@@ -1082,7 +1088,7 @@ fn same_extended_value(
     if !view.rows().descriptor().profile().declaration_policies() {
         return Ok(Some(false));
     }
-    Ok(Some(match (actual, record) {
+    Ok(Some(match (actual.kind, record) {
         (
             Rvalue::Cast {
                 kind: crate::sema::model::Cast::EnumToInteger,
@@ -1157,6 +1163,29 @@ fn same_extended_value(
         _ => false,
     }))
 }
+
+fn same_generated(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    (actual, record): (&Value, s::ValueKind),
+    steps: &mut usize,
+) -> Result<bool, &'static str> {
+    Ok(match (actual.kind, record) {
+        (Rvalue::Yield { value }, s::ValueKind::Yield { item }) => value.0 == item,
+        (
+            Rvalue::Generator { owner, inputs },
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            },
+        ) => {
+            owner == constructor(facts, view, actual.ty, declaration, steps)?.owner
+                && inputs.start == captures.start
+                && inputs.end == captures.end
+        }
+        _ => false,
+    })
+}
 fn same_value(
     facts: &crate::sema::model::Declarations,
     view: &SourceOriginal<'_>,
@@ -1174,7 +1203,7 @@ fn same_value(
     if let Some(same) = same_invocation(facts, view, (actual.kind, record.kind), steps)? {
         return Ok(same);
     }
-    if let Some(same) = same_extended_value(facts, view, (actual.kind, record.kind), steps)? {
+    if let Some(same) = same_extended_value(facts, view, (actual, record.kind), steps)? {
         return Ok(same);
     }
     Ok(match (actual.kind, record.kind) {
@@ -1232,18 +1261,6 @@ fn same_value(
             },
             s::ValueKind::ScalarCast(_) | s::ValueKind::PointerCast(_),
         ) => (kind, operand) == cast(view, record)?,
-        (Rvalue::Yield { value }, s::ValueKind::Yield { item }) => value.0 == item,
-        (
-            Rvalue::Generator { owner, inputs },
-            s::ValueKind::Resumable {
-                declaration,
-                captures,
-            },
-        ) => {
-            owner == constructor(facts, view, actual.ty, declaration, steps)?.owner
-                && inputs.start == captures.start
-                && inputs.end == captures.end
-        }
         (Rvalue::Constrain(actual), s::ValueKind::Constrain(record)) => actual.0 == record,
         (Rvalue::Reify(actual), s::ValueKind::Reify(record))
             if view.rows().descriptor().profile().body_nodes() =>

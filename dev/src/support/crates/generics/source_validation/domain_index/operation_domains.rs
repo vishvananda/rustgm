@@ -241,8 +241,10 @@ impl DomainIndex<'_, '_> {
                 }
                 self.value_place(original, index, place, work)?;
             }
-            s::ValueKind::Constrain(operand) | s::ValueKind::EnumCast(operand) => {
-                prefix_value(original, operand, index, work)?;
+            s::ValueKind::Constrain(operand)
+            | s::ValueKind::EnumCast(operand)
+            | s::ValueKind::Yield { item: operand } => {
+                prefix_value(original, operand, index, work)?
             }
             s::ValueKind::ScalarCast(operand) => {
                 prefix_value(original, operand, index, work)?;
@@ -279,6 +281,7 @@ impl DomainIndex<'_, '_> {
             | s::ValueKind::Union { .. }
             | s::ValueKind::Repeat { .. }
             | s::ValueKind::Unsize { .. }
+            | s::ValueKind::Resumable { .. }
             | s::ValueKind::InlineConstant(_) => {
                 self.extended_value(context, original, index, value, work)?;
             }
@@ -307,19 +310,6 @@ impl DomainIndex<'_, '_> {
             s::ValueKind::IsVariant { place, variant } => {
                 self.variant(variant, work)?;
                 self.value_place(original, index, place, work)?;
-            }
-            s::ValueKind::Yield { item } => prefix_value(original, item, index, work)?,
-            s::ValueKind::Resumable {
-                declaration,
-                captures,
-            } => {
-                self.resumable_construction(
-                    original,
-                    index,
-                    (declaration, captures),
-                    value.ty,
-                    work,
-                )?;
             }
             // Assembly's own indexed pass checks the exact earlier effect and output type.
             s::ValueKind::Unit | s::ValueKind::AssemblyOutput { .. } => {}
@@ -807,6 +797,16 @@ impl DomainIndex<'_, '_> {
                 value: operand,
                 conversion,
             } => self.unsize_value(context, original, index, operand, conversion, work),
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            } => self.resumable_construction(
+                original,
+                index,
+                (declaration, captures),
+                value.ty,
+                work,
+            ),
             s::ValueKind::InlineConstant(child) => {
                 let rows = self.headers.rows();
                 let Some((_, header)) = rows

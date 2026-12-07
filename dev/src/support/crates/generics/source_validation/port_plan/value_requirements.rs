@@ -105,13 +105,12 @@ impl Builder<'_, '_, '_> {
                 work,
             ),
             s::ValueKind::Function(application) => {
-                let rows = self.domains.headers.rows();
-                if rows.types.get(value.ty.0 as usize) != Some(&s::Type::FunctionItem(application))
+                if self.domains.headers.rows().types.get(value.ty.0 as usize)
+                    != Some(&s::Type::FunctionItem(application))
                 {
                     return Err("source Function operation has another actual application type");
                 }
-                self.node(original, value.ty, work)?;
-                Ok(())
+                self.node(original, value.ty, work).map(drop)
             }
             s::ValueKind::Reify(operand)
             | s::ValueKind::AddressCast {

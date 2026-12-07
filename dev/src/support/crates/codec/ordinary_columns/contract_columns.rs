@@ -296,7 +296,28 @@ pub(super) fn function_read(
             .policies
             .push(s::FunctionPolicy { declaration, kind });
     }
-    let body = match read.reader.u8()? {
+    let body = function_body_read(read, extras, declaration)?;
+    Ok(s::FunctionHeader {
+        declaration,
+        scope,
+        parent,
+        callable,
+        original,
+        regions,
+        inputs,
+        declared_inputs,
+        formals,
+        receiver,
+        constness,
+        body,
+    })
+}
+fn function_body_read(
+    read: &mut Input<'_, '_>,
+    extras: &mut FunctionExtras,
+    declaration: DeclarationRef,
+) -> Result<s::FunctionBody, &'static str> {
+    Ok(match read.reader.u8()? {
         2 if read.profile.compiler_operations() => {
             s::FunctionBody::CompilerOperation(s::CompilerOperationRef(read.id()?))
         }
@@ -334,20 +355,6 @@ pub(super) fn function_read(
             },
         },
         _ => return Err("invalid source required/provided body tag"),
-    };
-    Ok(s::FunctionHeader {
-        declaration,
-        scope,
-        parent,
-        callable,
-        original,
-        regions,
-        inputs,
-        declared_inputs,
-        formals,
-        receiver,
-        constness,
-        body,
     })
 }
 pub(super) fn formal_write(out: &mut Writer, row: &s::Formal) -> Result<(), &'static str> {

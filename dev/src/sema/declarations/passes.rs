@@ -26,7 +26,7 @@ pub(super) struct Lookahead {
 const VALIDATION: &str = "validate_trait_implementations";
 
 /// Each pass in its fixed order, named for census records.
-const PASSES: [(&str, Pass); 34] = [
+const PASSES: [(&str, Pass); 35] = [
     ("lint_legacy_or_patterns", |checker, _, _| {
         super::or_pattern_migration::check(checker.report, &mut checker.facts)
     }),
@@ -64,6 +64,9 @@ const PASSES: [(&str, Pass); 34] = [
     }),
     ("complete_pinning", |checker, _, _| {
         crate::sema::compiler_items::pinning::complete(checker.report, &mut checker.facts)
+    }),
+    ("complete_imported_resumables", |checker, _, _| {
+        checker.facts.complete_imported_resumables(checker.report)
     }),
     ("complete_interval_constructor", |checker, _, _| {
         crate::sema::compiler_items::interval_values::complete_constructor(

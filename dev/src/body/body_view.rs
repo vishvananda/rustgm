@@ -388,24 +388,7 @@ fn rvalue(
             write!(out, "await v{} poll=v{}", future.0, poll.0)
         }
         Rvalue::Yield { value } => write!(out, "yield v{}", value.0),
-        Rvalue::Generator { owner, inputs } => {
-            let site = body.source.proof_site(site).map_err(io::Error::other)?;
-            if let Some(source) = site.source() {
-                write!(
-                    out,
-                    "generator file={} node={}",
-                    source.file.0,
-                    source.node.get()
-                )?;
-            } else {
-                write!(out, "generator def={}", owner.0)?;
-            }
-            if inputs.start != inputs.end {
-                write!(out, " ")?;
-                value_list(body, inputs, out)?;
-            }
-            Ok(())
-        }
+        Rvalue::Generator { owner, inputs } => generator(body, owner, inputs, site, out),
         Rvalue::AssemblyOutput { effect, operand } => {
             write!(out, "assembly-output v{} operand={operand}", effect.0)
         }
@@ -476,6 +459,31 @@ fn rvalue(
         | Rvalue::Intrinsic { .. }
         | Rvalue::Call { .. } => call_value(body, value_kind, out),
     }
+}
+
+fn generator(
+    body: &Body,
+    owner: super::ir::DefId,
+    inputs: super::ir::ValueList,
+    site: super::ir::BodySite,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    let site = body.source.proof_site(site).map_err(io::Error::other)?;
+    if let Some(source) = site.source() {
+        write!(
+            out,
+            "generator file={} node={}",
+            source.file.0,
+            source.node.get()
+        )?;
+    } else {
+        write!(out, "generator def={}", owner.0)?;
+    }
+    if inputs.start != inputs.end {
+        write!(out, " ")?;
+        value_list(body, inputs, out)?;
+    }
+    Ok(())
 }
 fn write_place(name: &str, value: Place, out: &mut impl Write) -> io::Result<()> {
     write!(out, "{name} ")?;

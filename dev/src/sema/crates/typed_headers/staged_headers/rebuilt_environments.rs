@@ -251,26 +251,7 @@ pub(super) fn complete(
                 "source original environment lacks its actual function header",
             ));
         };
-        let (reference, original) = match rows.functions[index as usize].body {
-            s::FunctionBody::Original(reference)
-            | s::FunctionBody::GeneratedAsync(reference)
-            | s::FunctionBody::GeneratedResumable {
-                body: reference, ..
-            } => (reference, true),
-            s::FunctionBody::CompilerOperation(reference) => {
-                let operation = rows
-                    .compiler_operations
-                    .get(reference.0 as usize)
-                    .filter(|operation| operation.declaration == row)
-                    .ok_or_else(|| error("compiler operation lost its actual body owner"))?;
-                (operation.body, false)
-            }
-            s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => {
-                return Err(error(
-                    "source required method cannot acquire an original environment",
-                ));
-            }
-        };
+        let (reference, original) = original_body(rows, row, rows.functions[index as usize].body)?;
         let id = context.catalog.body_at(owner, reference).map_err(error)?;
         if context.catalog.origin(id).map_err(error)? != body {
             return Err(error(
@@ -327,6 +308,24 @@ pub(super) fn complete(
             .environment = Some(environment);
     }
     Ok(())
+}
+
+fn original_body(
+    rows: s::ValidatedView<'_>,
+    owner: crate::support::crates::owner_catalog::DeclarationRef,
+    body: s::FunctionBody,
+) -> Result<(crate::support::crates::owner_catalog::BodyRef, bool), Error> {
+    if let s::FunctionBody::CompilerOperation(reference) = body {
+        let operation = rows
+            .compiler_operations
+            .get(reference.0 as usize)
+            .filter(|operation| operation.declaration == owner)
+            .ok_or_else(|| error("compiler operation lost its actual body owner"))?;
+        return Ok((operation.body, false));
+    }
+    body.authored()
+        .map(|body| (body, true))
+        .ok_or_else(|| error("source required method cannot acquire an original environment"))
 }
 
 fn from_contract(

@@ -32,19 +32,13 @@ impl Stage {
         primitives: &[DefId],
     ) -> Result<Option<s::DefinitionKind>, &'static str> {
         let definition = &report.resolution.definitions[id.0 as usize];
-        if definition.kind == DefKind::GeneratorBlock && self.generated_bodies() {
-            return Ok(definition
-                .node
-                .and_then(|node| facts.generator_block(node))
-                .filter(|block| block.body.owner == id)
-                .map(|_| s::DefinitionKind::Function));
-        }
-        if definition.kind == DefKind::AsyncBlock && self.generated_bodies() {
-            return if facts.authored_async_block_constructor(id)? {
-                Ok(Some(s::DefinitionKind::Function))
-            } else {
-                Err("source async block lacks its checked constructor")
-            };
+        if self.generated_bodies()
+            && matches!(
+                definition.kind,
+                DefKind::GeneratorBlock | DefKind::AsyncBlock
+            )
+        {
+            return generated_kind(facts, definition, id);
         }
         if self.declaration_policies() {
             match definition.kind {
@@ -391,6 +385,25 @@ impl Stage {
         }
         Ok(referenced)
     }
+}
+
+fn generated_kind(
+    facts: &Declarations,
+    definition: &crate::resolve::model::Definition,
+    id: DefId,
+) -> Result<Option<s::DefinitionKind>, &'static str> {
+    let checked = if definition.kind == DefKind::AsyncBlock {
+        if !facts.authored_async_block_constructor(id)? {
+            return Err("source async block lacks its checked constructor");
+        }
+        true
+    } else {
+        definition
+            .node
+            .and_then(|node| facts.generator_block(node))
+            .is_some_and(|block| block.body.owner == id)
+    };
+    Ok(checked.then_some(s::DefinitionKind::Function))
 }
 
 /// Names and lexical scope owners are known on the same walk as admission.

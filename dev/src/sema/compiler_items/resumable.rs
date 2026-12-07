@@ -2,10 +2,10 @@
 use super::Catalog;
 use crate::{
     resolve::{
+        body_origin::ProofSite,
         expansion::Report,
         model::{DefId, DefKind},
         package::Error,
-        unit::NodeKey,
     },
     sema::{
         members::{FieldId, VariantId},
@@ -100,11 +100,11 @@ pub(crate) struct CoroutineOutput {
 pub(in crate::sema) fn coroutine_output(
     report: &Report,
     facts: &Declarations,
-    site: NodeKey,
+    site: ProofSite,
 ) -> Result<CoroutineOutput, Error> {
     use super::headers::{Flags, Trait};
 
-    let error = |message| Declarations::error(report, site, message);
+    let error = |message| report.body_error(site, message);
     let catalog = facts
         .source_bindings
         .as_deref()
