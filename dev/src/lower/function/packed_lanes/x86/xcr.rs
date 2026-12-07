@@ -1,9 +1,6 @@
 //! XGETBV reads the selected extended control register through EDX:EAX.
-use super::{Lower, Primitive, Selected, Type, TypeId, ir};
-use crate::lowir::{
-    asm,
-    vocabulary::{Binary, Convert},
-};
+use super::{Lower, Primitive, Selected, Type, TypeId, ir, processor::combine_register_words};
+use crate::lowir::asm;
 
 impl Lower<'_, '_, '_> {
     pub(super) fn read_xcr(
@@ -38,14 +35,6 @@ impl Lower<'_, '_, '_> {
         assembly.text(".byte 0x0f, 0x01, 0xd0")?;
         let assembly = assembly.finish_memory(asm::SIDE_EFFECT, 0, 0, false, asm::Memory::None)?;
         self.builder.asm(assembly, &arguments)?;
-        let low = self.builder.load(Type::U32, low.operand)?;
-        let high = self.builder.load(Type::U32, high.operand)?;
-        let low = self.builder.convert(Convert::Zext, Type::I64, low)?;
-        let high = self.builder.convert(Convert::Zext, Type::I64, high)?;
-        let shift = self.builder.integer(Type::I64, 32)?;
-        let high = self.builder.binary(Binary::Shl, high, shift)?;
-        self.builder
-            .binary(Binary::Or, high, low)
-            .map(Selected::Runtime)
+        combine_register_words(&mut self.builder, low, high).map(Selected::Runtime)
     }
 }

@@ -60,6 +60,9 @@ impl Context<'_> {
         if matches!(intrinsic.operation, Operation::SlidingSad { .. }) {
             return Err("LLVM sliding absolute differences require their actual direct call");
         }
+        if matches!(intrinsic.operation, Operation::ProcessorRead(_)) {
+            return Err("LLVM x86 processor reads require their actual direct call");
+        }
         if intrinsic.operation == Operation::ReadXcr {
             return Err("LLVM XGETBV requires its actual direct call");
         }

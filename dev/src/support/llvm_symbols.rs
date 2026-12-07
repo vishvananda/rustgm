@@ -20,6 +20,7 @@ pub enum Operation {
     Sse2MaskedStore,
     CachePrefetch,
     ReadXcr,
+    ProcessorRead(ProcessorRead),
     BitManipulation {
         instruction: BitManipulation,
         wide: bool,
@@ -71,6 +72,42 @@ pub enum InputWidth {
     Word,
     Doubleword,
     Quadword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntropyWidth {
+    Word,
+    Doubleword,
+    Quadword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProcessorRead {
+    Entropy { seed: bool, width: EntropyWidth },
+    Timestamp { auxiliary: bool },
+}
+
+impl ProcessorRead {
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "rdtsc" => return Some(Self::Timestamp { auxiliary: false }),
+            "rdtscp" => return Some(Self::Timestamp { auxiliary: true }),
+            _ => {}
+        }
+        let (name, width) = name.split_once('.')?;
+        let seed = match name {
+            "rdrand" => false,
+            "rdseed" => true,
+            _ => return None,
+        };
+        let width = match width {
+            "16" => EntropyWidth::Word,
+            "32" => EntropyWidth::Doubleword,
+            "64" => EntropyWidth::Quadword,
+            _ => return None,
+        };
+        Some(Self::Entropy { seed, width })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -698,6 +735,9 @@ fn x86_operation(name: &str) -> Option<Operation> {
     let stem = name.strip_prefix("x86.")?;
     if let Some(crypto) = PackedCrypto::named(stem) {
         return Some(Operation::PackedCrypto(crypto));
+    }
+    if let Some(operation) = ProcessorRead::named(stem) {
+        return Some(Operation::ProcessorRead(operation));
     }
     match stem {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),

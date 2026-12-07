@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-processor-reads/main.rs",
+  "source_sha256": "0ad77e1c2b87861919efab4961cc2aba9f030cb5273620a642617db9a3fd493f",
+  "required_cpu_features": [
+    "rdrand",
+    "rdseed",
+    "rdtscp"
+  ],
+  "stdout": "hardware entropy status and timestamp outputs matched their contracts\n"
+}

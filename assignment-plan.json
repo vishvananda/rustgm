@@ -820,6 +820,7 @@
         "pa42/tests/hosted-avx-zero.json",
         "pa42/tests/hosted-avx-floating-tests.json",
         "pa42/tests/hosted-x86-control.json",
+        "pa42/tests/hosted-processor-reads.json",
         "pa42/tests/hosted-fxsr.json",
         "pa42/tests/hosted-prefetch.json",
         "pa42/tests/hosted-sse-integers.json",
