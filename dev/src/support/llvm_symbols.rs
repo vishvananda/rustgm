@@ -33,6 +33,7 @@ pub enum Operation {
     PackedCrypto(PackedCrypto),
     TwoTablePermute(TwoTablePermute),
     MaskedCompaction(MaskedCompaction),
+    MaskedNarrowing(MaskedNarrowing),
     TernaryLogic {
         quadword: bool,
         width: VectorWidth,
@@ -183,6 +184,60 @@ pub enum Compaction {
     CompressStore,
     Expand,
     ExpandLoad,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Narrowing {
+    Truncate,
+    SignedSaturate,
+    UnsignedSaturate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NarrowingLanes {
+    WordByte,
+    DoublewordByte,
+    QuadwordByte,
+    DoublewordWord,
+    QuadwordWord,
+    QuadwordDoubleword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MaskedNarrowing {
+    pub kind: Narrowing,
+    pub lanes: NarrowingLanes,
+    pub width: VectorWidth,
+    pub store: bool,
+}
+
+impl MaskedNarrowing {
+    fn named(name: &str) -> Option<Self> {
+        let (operation, shape) = name.strip_prefix("avx512.mask.")?.split_once('.')?;
+        let kind = match operation {
+            "pmov" => Narrowing::Truncate,
+            "pmovs" => Narrowing::SignedSaturate,
+            "pmovus" => Narrowing::UnsignedSaturate,
+            _ => return None,
+        };
+        let (lanes, width) = shape.split_once('.')?;
+        let lanes = match lanes {
+            "wb" => NarrowingLanes::WordByte,
+            "db" => NarrowingLanes::DoublewordByte,
+            "qb" => NarrowingLanes::QuadwordByte,
+            "dw" => NarrowingLanes::DoublewordWord,
+            "qw" => NarrowingLanes::QuadwordWord,
+            "qd" => NarrowingLanes::QuadwordDoubleword,
+            _ => return None,
+        };
+        let memory_width = width.strip_prefix("mem.");
+        Some(Self {
+            kind,
+            lanes,
+            width: VectorWidth::named(memory_width.unwrap_or(width))?,
+            store: memory_width.is_some(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -900,6 +955,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
+        .or_else(|| MaskedNarrowing::named(stem).map(Operation::MaskedNarrowing))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
         .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
     {

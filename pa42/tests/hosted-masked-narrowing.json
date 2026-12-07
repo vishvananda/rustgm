@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-masked-narrowing/main.rs",
+  "source_sha256": "61840875d0c4ebf0f13395de5ade0cd057883c345894061d024654cbc1fb9fa6",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512bw",
+    "avx512vl"
+  ],
+  "stdout": "masked narrowing preserved saturation, merge lanes and exact stores\n"
+}
