@@ -5,5 +5,6 @@
   "panic_strategy": "abort",
   "source": "spec/hosted-ternary-logic/main.rs",
   "source_sha256": "1b145397361ad31ecf0540b9a77e309a0822643e7677869d86a67e573024d890",
+  "required_cpu_features": ["avx512f", "avx512vl"],
   "stdout": "ternary logic fixture completed\n"
 }
