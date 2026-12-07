@@ -1,5 +1,5 @@
 #![allow(internal_features)]
-#![feature(core_intrinsics, disjoint_bitor, uint_carryless_mul)]
+#![feature(const_trait_impl, core_intrinsics, disjoint_bitor, uint_carryless_mul)]
 
 use core::intrinsics::{carryless_mul, disjoint_bitor};
 use std::hint::black_box;
