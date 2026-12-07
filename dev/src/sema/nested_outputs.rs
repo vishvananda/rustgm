@@ -1,12 +1,12 @@
 //! Output ports are semantic identities, not lifetime proof or execution authority.
-mod imported_resumables;
+mod resumption_contracts;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId, unit::NodeKey},
     support::retained::Growth,
     types::{RegionId, TypeId},
 };
-pub(in crate::sema) use imported_resumables::ImportedHeader;
+pub(in crate::sema) use resumption_contracts::ImportedHeader;
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -14,7 +14,7 @@ pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
     async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
     generators: Option<Box<HashMap<NodeKey, GeneratorBlock>>>,
-    imported_resumables: Option<Box<imported_resumables::Imported>>,
+    imported_resumables: Option<Box<resumption_contracts::Imported>>,
     coroutine_closures: Option<Box<HashSet<NodeKey>>>,
     pub ports: usize,
     pub bridges: usize,
