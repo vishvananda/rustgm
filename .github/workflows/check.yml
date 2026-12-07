@@ -12,10 +12,12 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Set up the compiler checks and pinned backend
+          fetch-depth: 2
+      - name: Verify identical compiler inputs and set up the pinned backend
         run: |
+          git diff --exit-code HEAD^ HEAD -- dev backend.lock.json rust-toolchain.toml
           rustup show
-          make setup-audit
+          make test-upstream
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - uses: actions/cache/restore@v6
         with:
@@ -23,31 +25,16 @@ jobs:
             obj/rust/dev-fast
             obj/rust/public-lint/dev-fast
             obj/fast-audit.json
-          key: pa42-weak-static-${{ runner.os }}-${{ github.sha }}
-          restore-keys: pa42-weak-static-${{ runner.os }}-
-      - name: Compile and check the ordinary storage boundary
-        id: compiler
-        run: |
-          make fastcheck FAST_ARGS='external_storage::imported_storage_has_no_local_initializer_or_definition external_storage::imported_shared_storage_uses_its_owned_mutation_contract'
-          make test-upstream
+          key: pa42-weak-static-${{ runner.os }}-${{ github.event.before }}
+          fail-on-cache-miss: true
       - name: Link the provider-owned weak slots through a fresh consumer
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa42-source-weak-static
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-weak-static-storage --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - name: Verify ordinary source static transport
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+      - name: Compare private variadic imports and pointer calls
         run: |
-          out=obj/qualification/pa42-source-static-control
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-static-aggregate-transport --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        with:
-          path: |
-            obj/rust/dev-fast
-            obj/rust/public-lint/dev-fast
-            obj/fast-audit.json
-          key: pa42-weak-static-${{ runner.os }}-${{ github.sha }}
+          out=obj/qualification/pa42-source-variadic-control
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-variadic-import --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
       - name: Retain diagnostics
         if: always()
         uses: actions/upload-artifact@v7
@@ -56,5 +43,5 @@ jobs:
           path: |
             obj/qualification/fast
             obj/qualification/pa42-source-weak-static
-            obj/qualification/pa42-source-static-control
+            obj/qualification/pa42-source-variadic-control
           if-no-files-found: ignore

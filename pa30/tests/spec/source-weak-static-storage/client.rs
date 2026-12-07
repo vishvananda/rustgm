@@ -4,13 +4,13 @@
 extern crate base;
 
 #[unsafe(no_mangle)]
-pub extern "C" fn read_present() -> *const u8 {
-    base::present::<u8>()
+pub extern "C" fn read_present() -> usize {
+    base::present::<u8>() as usize
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn read_absent() -> *const u8 {
-    base::absent::<u8>()
+pub extern "C" fn read_absent() -> usize {
+    base::absent::<u8>() as usize
 }
 
 #[unsafe(no_mangle)]
