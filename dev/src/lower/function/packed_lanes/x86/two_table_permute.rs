@@ -2,7 +2,7 @@
 use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir, vector_register};
 use crate::{
     lowir::asm,
-    support::llvm_symbols::{PermuteLane, TwoTablePermute, VectorWidth},
+    support::llvm_symbols::{PackedLane, TwoTablePermute, VectorWidth},
 };
 
 enum Encoding {
@@ -76,7 +76,8 @@ impl Lower<'_, '_, '_> {
         let (&[first, selectors, last], &[a, index, b]) = (parameters, inputs) else {
             return Err("LLVM x86 two-table permutation requires three checked vectors");
         };
-        let (data, selector, bits, encoding) = lane(operation.lane);
+        let (data, bits) = super::packed_lane(operation.lane);
+        let (selector, encoding) = selection(operation.lane);
         let (kind, length) = vector_register(operation.width);
         let count = length / bits;
         let shape = |primitive| SimdShape::Ready {
@@ -110,23 +111,21 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-const fn lane(lane: PermuteLane) -> (Primitive, Primitive, u64, Encoding) {
-    use Primitive::{F32, F64, I8, I16, I32, I64};
+const fn selection(lane: PackedLane) -> (Primitive, Encoding) {
+    use Primitive::{I8, I16, I32, I64};
 
-    let (data, selector, bits, opcode) = match lane {
-        PermuteLane::Byte => (I8, I8, 8, 0x75),
-        PermuteLane::Word => (I16, I16, 16, 0x75),
-        PermuteLane::Doubleword => return (I32, I32, 32, Encoding::Mnemonic("vpermi2d")),
-        PermuteLane::Quadword => return (I64, I64, 64, Encoding::Mnemonic("vpermi2q")),
-        PermuteLane::Single => (F32, I32, 32, 0x77),
-        PermuteLane::Double => (F64, I64, 64, 0x77),
+    let (selector, opcode) = match lane {
+        PackedLane::Byte => (I8, 0x75),
+        PackedLane::Word => (I16, 0x75),
+        PackedLane::Doubleword => return (I32, Encoding::Mnemonic("vpermi2d")),
+        PackedLane::Quadword => return (I64, Encoding::Mnemonic("vpermi2q")),
+        PackedLane::Single => (I32, 0x77),
+        PackedLane::Double => (I64, 0x77),
     };
     (
-        data,
         selector,
-        bits,
         Encoding::Fixed {
-            word_bit: matches!(lane, PermuteLane::Word | PermuteLane::Double),
+            word_bit: matches!(lane, PackedLane::Word | PackedLane::Double),
             opcode,
         },
     )

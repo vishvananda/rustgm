@@ -32,6 +32,7 @@ pub enum Operation {
     },
     PackedCrypto(PackedCrypto),
     TwoTablePermute(TwoTablePermute),
+    MaskedCompaction(MaskedCompaction),
     TernaryLogic {
         quadword: bool,
         width: VectorWidth,
@@ -143,7 +144,7 @@ impl VectorWidth {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PermuteLane {
+pub enum PackedLane {
     Byte,
     Word,
     Doubleword,
@@ -154,7 +155,7 @@ pub enum PermuteLane {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TwoTablePermute {
-    pub lane: PermuteLane,
+    pub lane: PackedLane,
     pub width: VectorWidth,
 }
 
@@ -163,14 +164,63 @@ impl TwoTablePermute {
         let (lane, width) = name.strip_prefix("avx512.vpermi2var.")?.split_once('.')?;
         Some(Self {
             lane: match lane {
-                "qi" => PermuteLane::Byte,
-                "hi" => PermuteLane::Word,
-                "d" => PermuteLane::Doubleword,
-                "q" => PermuteLane::Quadword,
-                "ps" => PermuteLane::Single,
-                "pd" => PermuteLane::Double,
+                "qi" => PackedLane::Byte,
+                "hi" => PackedLane::Word,
+                "d" => PackedLane::Doubleword,
+                "q" => PackedLane::Quadword,
+                "ps" => PackedLane::Single,
+                "pd" => PackedLane::Double,
                 _ => return None,
             },
+            width: VectorWidth::named(width)?,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compaction {
+    Compress,
+    CompressStore,
+    Expand,
+    ExpandLoad,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MaskedCompaction {
+    pub kind: Compaction,
+    pub lane: PackedLane,
+    pub width: VectorWidth,
+}
+
+impl MaskedCompaction {
+    fn named(name: &str) -> Option<Self> {
+        let (kind, form) = name.strip_prefix("avx512.mask.")?.split_once('.')?;
+        let (kind, lanes) = match kind {
+            "compress" => form
+                .strip_prefix("store.")
+                .map_or((Compaction::Compress, form), |rest| {
+                    (Compaction::CompressStore, rest)
+                }),
+            "expand" => form
+                .strip_prefix("load.")
+                .map_or((Compaction::Expand, form), |rest| {
+                    (Compaction::ExpandLoad, rest)
+                }),
+            _ => return None,
+        };
+        let (lane, width) = lanes.split_once('.')?;
+        let lane = match lane {
+            "b" => PackedLane::Byte,
+            "w" => PackedLane::Word,
+            "d" => PackedLane::Doubleword,
+            "q" => PackedLane::Quadword,
+            "ps" => PackedLane::Single,
+            "pd" => PackedLane::Double,
+            _ => return None,
+        };
+        Some(Self {
+            kind,
+            lane,
             width: VectorWidth::named(width)?,
         })
     }
@@ -849,6 +899,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         .map(Operation::PackedCrypto)
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
+        .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
         .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
     {

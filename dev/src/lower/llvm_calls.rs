@@ -49,6 +49,9 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         Operation::TwoTablePermute(_) => {
             "LLVM x86 two-table permutation requires its actual direct call"
         }
+        Operation::MaskedCompaction(_) => {
+            "LLVM x86 masked compression or expansion requires its actual direct call"
+        }
         Operation::TernaryLogic { .. } => "LLVM x86 ternary logic requires its actual direct call",
         Operation::PackedCrypto(_) => {
             "LLVM x86 packed cryptography requires its actual direct call"

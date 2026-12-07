@@ -2,6 +2,7 @@
 mod bit_manipulation;
 mod carry;
 mod comi;
+mod compaction;
 mod crc32;
 mod crypto;
 mod extrema;
@@ -32,7 +33,7 @@ use crate::{
     sema::model::Cast,
     support::{
         linkage::{Linkage, Naming},
-        llvm_symbols::{FloatingLanes, Gather, GatherLane, Operation, VectorWidth},
+        llvm_symbols::{FloatingLanes, Gather, GatherLane, Operation, PackedLane, VectorWidth},
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
@@ -42,6 +43,17 @@ const fn vector_register(width: VectorWidth) -> (asm::Kind, u64) {
         VectorWidth::Xmm => (asm::Kind::Vector, 128),
         VectorWidth::Ymm => (asm::Kind::WideVector(asm::Wide::Ymm), 256),
         VectorWidth::Zmm => (asm::Kind::WideVector(asm::Wide::Zmm), 512),
+    }
+}
+
+const fn packed_lane(lane: PackedLane) -> (Primitive, u64) {
+    match lane {
+        PackedLane::Byte => (Primitive::I8, 8),
+        PackedLane::Word => (Primitive::I16, 16),
+        PackedLane::Doubleword => (Primitive::I32, 32),
+        PackedLane::Quadword => (Primitive::I64, 64),
+        PackedLane::Single => (Primitive::F32, 32),
+        PackedLane::Double => (Primitive::F64, 64),
     }
 }
 
@@ -123,6 +135,9 @@ impl Lower<'_, '_, '_> {
             }
             Operation::TwoTablePermute(operation) => {
                 self.two_table_permute(operation, parameters, inputs, result)
+            }
+            Operation::MaskedCompaction(operation) => {
+                self.masked_compaction(operation, parameters, inputs, result)
             }
             Operation::TernaryLogic { quadword, width } => {
                 self.ternary_logic(quadword, width, parameters, inputs, result)
@@ -211,6 +226,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
                 | Operation::TwoTablePermute(_)
+                | Operation::MaskedCompaction(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
