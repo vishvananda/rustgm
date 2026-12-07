@@ -32,6 +32,13 @@ impl Stage {
         primitives: &[DefId],
     ) -> Result<Option<s::DefinitionKind>, &'static str> {
         let definition = &report.resolution.definitions[id.0 as usize];
+        if definition.kind == DefKind::AsyncBlock && self.generated_bodies() {
+            return if facts.authored_async_block_constructor(id)? {
+                Ok(Some(s::DefinitionKind::Function))
+            } else {
+                Err("source async block lacks its checked constructor")
+            };
+        }
         if self.declaration_policies() {
             match definition.kind {
                 DefKind::TraitAlias => return Ok(Some(s::DefinitionKind::TraitAlias)),
@@ -50,17 +57,7 @@ impl Stage {
                     self.private_self_alias(report, id)?;
                     return Ok(None);
                 }
-                DefKind::Label => {
-                    // The checked CFG owns each destination as a block identity.
-                    if definition.namespace != Namespace::Label
-                        || definition.node.is_none()
-                        || definition.members.is_some()
-                        || !matches!(definition.access, Access::Within(_))
-                    {
-                        return Err("source label changed its actual lexical declaration");
-                    }
-                    return Ok(None);
-                }
+                DefKind::Label => return label(definition),
                 _ => {}
             }
         }
@@ -421,4 +418,18 @@ fn definition_scope_owner(
         owners[scope.0 as usize] = Some(id);
     }
     Ok(())
+}
+
+/// The checked CFG owns each destination as a block identity.
+fn label(
+    definition: &crate::resolve::model::Definition,
+) -> Result<Option<s::DefinitionKind>, &'static str> {
+    if definition.namespace != Namespace::Label
+        || definition.node.is_none()
+        || definition.members.is_some()
+        || !matches!(definition.access, Access::Within(_))
+    {
+        return Err("source label changed its actual lexical declaration");
+    }
+    Ok(None)
 }

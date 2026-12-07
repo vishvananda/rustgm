@@ -29,19 +29,26 @@ fn pinned<T>(future: &mut T) -> Pin<&mut T> {
     Pin { pointer: future }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn resume(value: u32) -> u32 {
-    let mut future = base::suspends(value);
-    let marker = ();
-    let mut context = context(&marker);
-    match Future::poll(pinned(&mut future), &mut context) {
-        Poll::Ready(_) => 0,
-        Poll::Pending => match Future::poll(pinned(&mut future), &mut context) {
-            Poll::Ready(result) => result,
-            Poll::Pending => 1,
-        },
-    }
+macro_rules! single {
+    ($name:ident, $constructor:ident) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $name(value: u32) -> u32 {
+            let mut future = base::$constructor(value);
+            let marker = ();
+            let mut context = context(&marker);
+            match Future::poll(pinned(&mut future), &mut context) {
+                Poll::Ready(_) => 0,
+                Poll::Pending => match Future::poll(pinned(&mut future), &mut context) {
+                    Poll::Ready(result) => result,
+                    Poll::Pending => 1,
+                },
+            }
+        }
+    };
 }
+
+single!(resume, suspends);
+single!(resume_block, suspends_in_block);
 
 macro_rules! sequence {
     ($name:ident, $ty:ty) => {
@@ -79,11 +86,13 @@ sequence!(resume_word, u32);
 fn main() {
     assert_eq!(resume(37), 37);
     assert_eq!(resume(0x8000_0007), 0x8000_0007);
+    assert_eq!(resume_block(29), 29);
+    assert_eq!(resume_block(0x8000_001f), 0x8000_001f);
     let (mut left, mut right) = (41, 0x8000_000b);
     assert_eq!(resume_byte(173, &mut left, &mut right), 173);
     assert_eq!((left, right), (41, 0x8000_000b));
     let (mut left, mut right) = (57, 0x8000_0011);
     assert_eq!(resume_word(0x8000_0019, &mut left, &mut right), 0x8000_0019);
     assert_eq!((left, right), (57, 0x8000_0011));
-    println!("separate client resumed imported futures and kept both widths of saved locals");
+    println!("separate client resumed imported functions and async blocks with their saved locals");
 }

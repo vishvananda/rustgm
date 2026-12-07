@@ -298,6 +298,10 @@ fn locals(
     raw: &mut s::Original,
     sites: &mut Sites,
 ) -> Result<(), &'static str> {
+    let implicit_captures = body
+        .source
+        .source()
+        .is_some_and(|source| facts.async_block(source).is_some());
     for (index, local) in body.locals.iter().enumerate() {
         stage.charge(1)?;
         stage.prepare_type_arena(facts, local.ty)?;
@@ -305,7 +309,10 @@ fn locals(
         // binding's own local carries the declaration.
         let definition = local
             .definition
-            .filter(|_| !matches!(local.kind, ir::LocalKind::Guard(_)))
+            .filter(|_| {
+                !(matches!(local.kind, ir::LocalKind::Guard(_))
+                    || implicit_captures && matches!(local.kind, ir::LocalKind::Parameter(_)))
+            })
             .map(|definition| stage.declaration(definition))
             .transpose()?;
         if let Some(declaration) = definition {

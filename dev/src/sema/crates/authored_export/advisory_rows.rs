@@ -79,6 +79,11 @@ impl Stage {
         let mut optimizations = 0;
         for index in 0..self.definitions.len() {
             self.charge(1).map_err(Error::unlocated)?;
+            if let Some(contract) = self.async_block_header_contract(report, facts, index)? {
+                let row = contract.declaration.0 as usize;
+                completed[row] = Some(contract);
+                continue;
+            }
             let selected = match mode {
                 Collection::Headers => self
                     .selected_header(report, facts, index)?
@@ -125,6 +130,50 @@ impl Stage {
         }
         self.finish_columns(completed)
     }
+
+    fn async_block_header_contract(
+        &mut self,
+        report: &Report,
+        facts: &Declarations,
+        index: usize,
+    ) -> Result<Option<s::HeaderContract>, Error> {
+        let Some(declaration) = self.definitions[index] else {
+            return Ok(None);
+        };
+        let actual = &report.resolution.definitions[index];
+        if !self.generated_bodies() || actual.kind != DefKind::AsyncBlock {
+            return Ok(None);
+        }
+        let owner = DefId(
+            u32::try_from(index)
+                .map_err(|_| Error::unlocated("source definition index overflow"))?,
+        );
+        let source = actual
+            .node
+            .ok_or_else(|| Error::unlocated("source async block has no defining expression"))?;
+        if !facts
+            .authored_async_block_constructor(owner)
+            .map_err(Error::unlocated)?
+        {
+            return Err(Error::unlocated(
+                "source async block lacks its actual generated constructor",
+            ));
+        }
+        // A generated constructor has no written callable-header attributes.
+        Ok(Some(s::HeaderContract {
+            declaration,
+            declaration_site: self.site(declaration, source).map_err(Error::unlocated)?,
+            must_use: None,
+            inline: None,
+            advisories: s::AdvisoryFlags::default(),
+            caller_tracking: false,
+            format_panic: false,
+            promotable: None,
+            callable: None,
+            optimization: None,
+        }))
+    }
+
     fn complete_header_contract(
         &mut self,
         report: &Report,
