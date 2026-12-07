@@ -5,15 +5,15 @@ use crate::types::{Kind, Primitive};
 impl Lower<'_, '_, '_> {
     pub(super) fn construct_generator(
         &mut self,
-        origin: crate::body::ir::BodyOrigin,
+        owner: crate::resolve::model::DefId,
         ty: TypeId,
         inputs: crate::body::ir::ValueList,
     ) -> Result<Selected, &'static str> {
         let ledger = self.context.ledger;
         let block = ledger
             .generated_resumable(ty)
-            .filter(|generator| generator.origin == origin)
-            .ok_or("generator construction changed its actual authored source or type")?;
+            .filter(|generator| generator.owner == owner)
+            .ok_or("generator construction changed its actual owner or type")?;
         let captures = block.captures(self.context.types)?;
         let values = self
             .body

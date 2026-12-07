@@ -40,10 +40,10 @@ pub(super) fn emit(
             ir::Rvalue::Yield { value } if stage.generated_bodies() => {
                 s::ValueKind::Yield { item: value.0 }
             }
-            ir::Rvalue::Generator { origin, inputs } if stage.generated_bodies() => {
+            ir::Rvalue::Generator { owner, inputs } if stage.generated_bodies() => {
                 let body = facts
                     .generated_resumable(value.ty)
-                    .filter(|body| body.origin == origin)
+                    .filter(|body| body.owner == owner)
                     .ok_or("source generator construction lost its actual authored constructor")?;
                 s::ValueKind::Resumable {
                     declaration: stage.declaration(body.owner)?,

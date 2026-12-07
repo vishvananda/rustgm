@@ -9,10 +9,16 @@ use crate::{
         drops::values,
         ir::{
             Action, Body, BorrowKind, GuardId, LocalId, Owner, Rvalue, Statement, Value, ValueId,
+            ValueList,
         },
     },
-    sema::{coroutine_methods, crates::SourceOriginal, model::Declarations},
-    support::crates::generics::source as s,
+    resolve::body_origin::BodyOrigin,
+    sema::{
+        coroutine_methods, crates::SourceOriginal, model::Declarations,
+        nested_outputs::ResumableBody,
+    },
+    support::crates::{generics::source as s, owner_catalog::DeclarationRef},
+    types::TypeId,
 };
 
 #[cfg(test)]
@@ -134,6 +140,30 @@ fn values_into(
                     value: ValueId(item),
                 }
             }
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            } => {
+                let target = constructor(facts, view, ty, declaration, &mut work.steps)?;
+                let capture_values = captures.slice(&view.raw().arguments)?;
+                let types = target.captures(&facts.types)?;
+                if types.len() != capture_values.len()
+                    || types.iter().zip(capture_values).any(|(&ty, &operand)| {
+                        values
+                            .get(operand as usize)
+                            .is_none_or(|value| value.ty != ty)
+                    })
+                {
+                    return Err("source construction changed its actual captured values");
+                }
+                Rvalue::Generator {
+                    owner: target.owner,
+                    inputs: ValueList {
+                        start: captures.start,
+                        end: captures.end,
+                    },
+                }
+            }
             _ => value_kind(view, value, body, work)?,
         };
         values.push(Value { ty, kind });
@@ -141,6 +171,21 @@ fn values_into(
     body.values = values;
     Ok(())
 }
+
+fn constructor<'a>(
+    facts: &'a Declarations,
+    view: &SourceOriginal<'_>,
+    ty: TypeId,
+    declaration: DeclarationRef,
+    steps: &mut usize,
+) -> Result<&'a ResumableBody, &'static str> {
+    let owner = view.declaration(declaration, steps)?;
+    facts
+        .generated_resumable(ty)
+        .filter(|body| body.owner == owner && matches!(body.origin, BodyOrigin::Imported(_)))
+        .ok_or("source construction lost its actual generated body")
+}
+
 fn await_value(
     facts: &Declarations,
     view: &SourceOriginal<'_>,
@@ -189,6 +234,16 @@ pub(super) fn owner(view: &SourceOriginal<'_>) -> Result<Owner, &'static str> {
         return Ok(Owner::AsyncBody {
             identity,
             future,
+            signature,
+        });
+    }
+    if let Some(generator) = view.resumable_owner()? {
+        let signature = view
+            .signature()
+            .ok_or("source resumption lost its actual deferred signature")?;
+        return Ok(Owner::GeneratorBody {
+            definition,
+            generator,
             signature,
         });
     }
@@ -1178,6 +1233,17 @@ fn same_value(
             s::ValueKind::ScalarCast(_) | s::ValueKind::PointerCast(_),
         ) => (kind, operand) == cast(view, record)?,
         (Rvalue::Yield { value }, s::ValueKind::Yield { item }) => value.0 == item,
+        (
+            Rvalue::Generator { owner, inputs },
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            },
+        ) => {
+            owner == constructor(facts, view, actual.ty, declaration, steps)?.owner
+                && inputs.start == captures.start
+                && inputs.end == captures.end
+        }
         (Rvalue::Constrain(actual), s::ValueKind::Constrain(record)) => actual.0 == record,
         (Rvalue::Reify(actual), s::ValueKind::Reify(record))
             if view.rows().descriptor().profile().body_nodes() =>

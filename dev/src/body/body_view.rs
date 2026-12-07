@@ -320,7 +320,7 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                 Action::Evaluate(id) => {
                     let value = &body.values[id.0 as usize];
                     write!(out, "v{} type={} = ", id.0, value.ty.0)?;
-                    rvalue(body, value.kind, out)?;
+                    rvalue(body, value.kind, statement.source, out)?;
                 }
             }
             writeln!(out, " source={}", statement.source.get())?;
@@ -367,7 +367,12 @@ pub(super) fn place(value: Place, out: &mut impl Write) -> io::Result<()> {
         Place::Projection(id) => write!(out, "p{}", id.0),
     }
 }
-fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<()> {
+fn rvalue(
+    body: &Body,
+    value_kind: Rvalue,
+    site: super::ir::BodySite,
+    out: &mut impl Write,
+) -> io::Result<()> {
     match value_kind {
         Rvalue::Union { field, value } => write!(out, "union field={field:?} value=v{}", value.0),
         Rvalue::Aggregate { variant, fields } => {
@@ -383,8 +388,9 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             write!(out, "await v{} poll=v{}", future.0, poll.0)
         }
         Rvalue::Yield { value } => write!(out, "yield v{}", value.0),
-        Rvalue::Generator { origin, inputs } => {
-            if let Some(source) = origin.source() {
+        Rvalue::Generator { owner, inputs } => {
+            let site = body.source.proof_site(site).map_err(io::Error::other)?;
+            if let Some(source) = site.source() {
                 write!(
                     out,
                     "generator file={} node={}",
@@ -392,7 +398,7 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
                     source.node.get()
                 )?;
             } else {
-                write!(out, "generator origin={origin:?}")?;
+                write!(out, "generator def={}", owner.0)?;
             }
             if inputs.start != inputs.end {
                 write!(out, " ")?;
