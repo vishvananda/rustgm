@@ -46,6 +46,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
             "LLVM x86 bit manipulation requires its actual direct call"
         }
         Operation::Carry { .. } => "LLVM x86 carry arithmetic requires its actual direct call",
+        Operation::TernaryLogic { .. } => "LLVM x86 ternary logic requires its actual direct call",
         Operation::PackedCrypto(_) => {
             "LLVM x86 packed cryptography requires its actual direct call"
         }

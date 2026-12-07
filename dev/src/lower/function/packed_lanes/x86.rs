@@ -17,6 +17,7 @@ mod shifts;
 mod shuffles;
 mod sliding_sad;
 mod sse41_operations;
+mod ternary_logic;
 mod vector_memory;
 mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
@@ -78,6 +79,16 @@ impl Lower<'_, '_, '_> {
             .arguments
             .get(arguments.start as usize..arguments.end as usize)
             .ok_or("LLVM x86 call has invalid evaluated inputs")?;
+        self.lower_x86_operation(operation, parameters, inputs, result)
+    }
+
+    fn lower_x86_operation(
+        &mut self,
+        operation: Operation,
+        parameters: &[TypeId],
+        inputs: &[ir::ValueId],
+        result: TypeId,
+    ) -> Result<Option<Selected>, &'static str> {
         let value = match operation {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
@@ -100,6 +111,9 @@ impl Lower<'_, '_, '_> {
             }
             Operation::Carry { subtract, wide } => {
                 self.x86_carry(subtract, wide, parameters, inputs, result)
+            }
+            Operation::TernaryLogic { quadword, width } => {
+                self.ternary_logic(quadword, width, parameters, inputs, result)
             }
             Operation::PackedCrypto(operation) => {
                 self.packed_crypto(operation, parameters, inputs, result)
@@ -184,6 +198,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
+                | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
