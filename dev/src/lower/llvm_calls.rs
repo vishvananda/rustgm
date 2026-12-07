@@ -1,4 +1,6 @@
 //! Reached LLVM calls use validated typed shims, never an unresolved native symbol.
+mod xstate;
+
 use super::{
     bit_kernels,
     context::{Context, Representation},
@@ -74,6 +76,9 @@ impl Context<'_> {
         }
         if let Operation::X86Control(control) = intrinsic.operation {
             return self.demand_x86_control(instance, function, control);
+        }
+        if let Operation::X86State(state) = intrinsic.operation {
+            return self.demand_x86_state(instance, function, state);
         }
         let Some(Kind::Function {
             parameters,
