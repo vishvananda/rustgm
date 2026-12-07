@@ -594,6 +594,21 @@ pub(super) fn value_read(read: &mut Input<'_, '_>) -> Result<s::Value, &'static 
             s::ValueKind::PointerCast(value)
         }
         (29 | 30, operands) => callable_value(node.code, operands)?,
+        (
+            AWAIT,
+            &[
+                Operand::Value(future),
+                Operand::Value(poll),
+                Operand::Type(signature),
+            ],
+        ) if read.profile.generated_bodies() => s::ValueKind::Await {
+            future,
+            poll,
+            signature: g::TypeRef(signature),
+        },
+        (AWAIT, _) if read.profile.generated_bodies() => {
+            return Err("body IR await node has malformed operands");
+        }
         (code, operands) => extended_value_read(code, operands, read.profile)?,
     };
     Ok(s::Value { ty, kind })
@@ -682,21 +697,6 @@ fn extended_value_read(
         ) if v14 => unsize_read(value, flag, g::TypeRef(first), g::TypeRef(second)),
         (20, &[Operand::Flag(body)]) if v14 => {
             s::ValueKind::InlineConstant(crate::support::crates::owner_catalog::BodyRef(body))
-        }
-        (
-            AWAIT,
-            &[
-                Operand::Value(future),
-                Operand::Value(poll),
-                Operand::Type(signature),
-            ],
-        ) if profile.generated_bodies() => s::ValueKind::Await {
-            future,
-            poll,
-            signature: g::TypeRef(signature),
-        },
-        (AWAIT, _) if profile.generated_bodies() => {
-            return Err("body IR await node has malformed operands");
         }
         _ => {
             let forms: &[u8] = if v14 { &V14_VALUE_FORMS } else { &VALUE_FORMS };

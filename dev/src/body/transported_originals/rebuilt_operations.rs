@@ -902,11 +902,30 @@ fn same_variant_value(
 /// Direct calls, calls through a fn pointer and call operators keep their
 /// signature, operands and argument range.
 fn same_invocation(
+    facts: &Declarations,
     view: &SourceOriginal<'_>,
     (actual, record): (Rvalue, s::ValueKind),
     steps: &mut usize,
 ) -> Result<Option<bool>, &'static str> {
     Ok(Some(match (actual, record) {
+        (
+            Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ready,
+            },
+            s::ValueKind::Await {
+                future: raw_future,
+                poll: raw_poll,
+                signature: raw_signature,
+            },
+        ) => {
+            future.0 == raw_future
+                && poll.0 == raw_poll
+                && signature == view.ty(raw_signature, steps)?
+                && ready == coroutine_methods::checked_ready(facts)?
+        }
         (
             Rvalue::Call {
                 signature,
@@ -1076,31 +1095,13 @@ fn same_value(
     if let Some(same) = encoded_assembly::same(actual.kind, record.kind) {
         return Ok(same);
     }
-    if let Some(same) = same_invocation(view, (actual.kind, record.kind), steps)? {
+    if let Some(same) = same_invocation(facts, view, (actual.kind, record.kind), steps)? {
         return Ok(same);
     }
     if let Some(same) = same_extended_value(facts, view, (actual.kind, record.kind), steps)? {
         return Ok(same);
     }
     Ok(match (actual.kind, record.kind) {
-        (
-            Rvalue::Await {
-                future,
-                poll,
-                signature,
-                ready,
-            },
-            s::ValueKind::Await {
-                future: raw_future,
-                poll: raw_poll,
-                signature: raw_signature,
-            },
-        ) => {
-            future.0 == raw_future
-                && poll.0 == raw_poll
-                && signature == view.ty(raw_signature, steps)?
-                && ready == coroutine_methods::checked_ready(facts)?
-        }
         // Each literal and its ordinal are compared with the arena afterwards.
         (Rvalue::Unit, s::ValueKind::Unit) | (Rvalue::Text(_), s::ValueKind::Text(_)) => true,
         (

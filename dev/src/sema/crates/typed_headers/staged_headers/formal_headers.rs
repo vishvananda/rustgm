@@ -173,35 +173,46 @@ pub(super) fn header(
         comptime: rows.is_comptime(owner),
     };
     if let s::FunctionBody::GeneratedAsync(reference) = raw.body {
-        budget.reserve(
-            crate::types::Store::future_shape_allocation()
-                + facts.types.node_allocation_bound(2)
-                + crate::support::retained::new_map::<
-                    crate::resolve::model::DefId,
-                    crate::types::TypeId,
-                >(1),
-        )?;
-        let original = rows.original(reference).map_err(error)?;
-        budget.charge(original.values.len())?;
-        let has_await = original
-            .values
-            .iter()
-            .any(|value| matches!(value.kind, s::ValueKind::Await { .. }));
-        facts
-            .register_imported_async(
-                definition,
-                header.declaration,
-                header.callable,
-                signature,
-                has_await,
-            )
-            .map_err(error)?;
+        install_async_shape(facts, rows, definition, &header, reference, budget)?;
     }
     Ok(Some(Callable {
         header,
         regions,
         receiver,
     }))
+}
+
+fn install_async_shape(
+    facts: &mut Declarations,
+    rows: s::ValidatedView<'_>,
+    definition: crate::resolve::model::DefId,
+    header: &Header,
+    reference: crate::support::crates::owner_catalog::BodyRef,
+    budget: &mut Headers,
+) -> Result<(), Error> {
+    budget.reserve(
+        crate::types::Store::future_shape_allocation()
+            + facts.types.node_allocation_bound(2)
+            + crate::support::retained::new_map::<
+                crate::resolve::model::DefId,
+                crate::types::TypeId,
+            >(1),
+    )?;
+    let original = rows.original(reference).map_err(error)?;
+    budget.charge(original.values.len())?;
+    let has_await = original
+        .values
+        .iter()
+        .any(|value| matches!(value.kind, s::ValueKind::Await { .. }));
+    facts
+        .register_imported_async(
+            definition,
+            header.declaration,
+            header.callable,
+            header.signature,
+            has_await,
+        )
+        .map_err(error)
 }
 
 fn install_written_signature(

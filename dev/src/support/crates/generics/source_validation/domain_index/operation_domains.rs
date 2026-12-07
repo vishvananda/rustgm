@@ -68,31 +68,31 @@ impl DomainIndex<'_, '_> {
                 self.projection_operands(context, original, projection.kind, work)?;
             }
             for (index, value) in original.values.iter().enumerate() {
-                if matches!(value.kind, s::ValueKind::Await { .. }) && !async_body {
-                    return Err("source await requires its actual version-sixteen async original");
-                }
-                snapshots |= matches!(
-                    value.kind,
-                    s::ValueKind::Await { .. }
-                        | s::ValueKind::Read(s::Place::Temporary(_))
-                        | s::ValueKind::Borrow(s::Place::Temporary(_))
-                        | s::ValueKind::TwoPhaseBorrow(s::Place::Temporary(_))
-                        | s::ValueKind::UniqueBorrow(s::Place::Temporary(_))
-                        | s::ValueKind::Address(s::Place::Temporary(_))
-                        | s::ValueKind::Length(s::Place::Temporary(_))
-                        | s::ValueKind::Validate(s::Place::Temporary(_))
-                        | s::ValueKind::TextEquals {
-                            place: s::Place::Temporary(_),
-                            ..
-                        }
-                );
-                tested_temporary |= matches!(
-                    value.kind,
-                    s::ValueKind::IsVariant {
-                        place: s::Place::Temporary(_),
-                        ..
+                use s::{Place::Temporary, ValueKind};
+                match value.kind {
+                    ValueKind::Await { .. } if !async_body => {
+                        return Err(
+                            "source await requires its actual version-sixteen async original",
+                        );
                     }
-                );
+                    ValueKind::Await { .. }
+                    | ValueKind::Read(Temporary(_))
+                    | ValueKind::Borrow(Temporary(_))
+                    | ValueKind::TwoPhaseBorrow(Temporary(_))
+                    | ValueKind::UniqueBorrow(Temporary(_))
+                    | ValueKind::Address(Temporary(_))
+                    | ValueKind::Length(Temporary(_))
+                    | ValueKind::Validate(Temporary(_))
+                    | ValueKind::TextEquals {
+                        place: Temporary(_),
+                        ..
+                    } => snapshots = true,
+                    ValueKind::IsVariant {
+                        place: Temporary(_),
+                        ..
+                    } => tested_temporary = true,
+                    _ => {}
+                }
                 self.value(context, original, index, value, work)?;
             }
             self.calls(context, original, work, conversions)?;
