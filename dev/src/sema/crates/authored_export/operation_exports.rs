@@ -288,7 +288,8 @@ impl Stage {
             }
             Kind::Projection(app) => Ok(self.transportable_hidden_projection(facts, app, pending)),
             Kind::Opaque(id, arguments) => Ok(!facts.is_named_opaque(id)
-                && facts.types.authored_future_template(id)?.is_none()
+                && (self.generated_bodies()
+                    || facts.types.authored_future_template(id)?.is_none())
                 && self.transportable_hidden_args(facts, arguments, pending)),
             Kind::Dynamic {
                 shape,

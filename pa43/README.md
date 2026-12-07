@@ -115,7 +115,10 @@ await result live until the final poll. The artifact validator checks the
 position of each poll evaluation before sealing the provider body.
 The client also polls two authored async blocks inside a separately compiled
 function, including an owned scalar capture and a block that completes on its
-first poll.
+first poll. A generic function returns an owned async block through `impl
+Future`. Fresh consumers instantiate it with `u8` and `u32` captures and two
+different const values. They verify the pending poll, the two copies of the
+captured value, and the const-specialized result.
 The v16 fixture also passes an authored `gen move` iterator and a static
 coroutine to fresh consumers. The iterator keeps a captured value across a
 yield and stays exhausted. The coroutine keeps its capture, receives a new

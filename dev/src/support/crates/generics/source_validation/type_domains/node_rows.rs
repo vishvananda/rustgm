@@ -339,6 +339,9 @@ impl Builder<'_, '_> {
                 let child = match argument {
                     s::Argument::Type(ty) => self.child(*ty, work)?,
                     s::Argument::Region(region) => self.region(*region, work)?,
+                    s::Argument::Const(term) if self.profile.generated_bodies() => {
+                        self.const_argument_summary(*term, work)?.1
+                    }
                     s::Argument::Const(_) => return Err(OUTSIDE_APPLICATIONS),
                 };
                 result = self.merge(result, child, work)?;

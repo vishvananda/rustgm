@@ -44,10 +44,14 @@ fn translated_environment(
     }
     validate_environment(facts, definition, body_source, environment)?;
     // A completed body cache does not turn a contract-derived scope into a
-    // declaration environment. Feature premises still require explicit rows.
-    if !facts.generics.environments.contains_key(&definition)
-        && !environment.has_feature_assumptions()
-    {
+    // declaration environment. The synthetic async constructor's exact
+    // enclosing declaration premises are carried through its lexical scope.
+    let declaration_premises = facts.generics.environments.contains_key(&definition)
+        || environment.has_feature_assumptions()
+        || (stage.generated_bodies()
+            && facts.generics.has_parameters(definition)
+            && facts.authored_async_block_constructor(definition)?);
+    if !declaration_premises {
         return Ok(s::EnvironmentOrigin::Contract);
     }
     let member = stage.declaration(definition)?;

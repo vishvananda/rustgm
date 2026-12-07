@@ -83,6 +83,9 @@ pointer types. The raw-pointer capture correction belongs to PA27's released
 [Compaction](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa42/tests/hosted-masked-compaction.json),
 [narrowing](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa42/tests/hosted-masked-narrowing.json),
 [atomic accessors](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa28/tests/hosted-atomic-accessors.json).
+The branch also transports private weak data and callback storage through a
+provider-owned allocation. A fresh consumer observes both defined and absent
+native symbols. [PA30 weak static fixture](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa30/tests/spec/source-weak-static-storage/outcomes.json)
 
 - `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
   The native observer checks three 128-bit lane families through C, with a
@@ -405,9 +408,11 @@ from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. A [fresh v16 client](pa43/tests/spec/source-generated-transport/outcomes.json)
 can reconstruct and poll imported async functions, including two distinct
 `async move` blocks nested in a separately compiled function. The consumer
-proves each body and computes its suspension frame. Metadata transport for
-generators and coroutine closures, general captured storage, and the
-`source-runtime` prerequisite remain open.
+proves each body and computes its suspension frame. A generic `async move`
+block returned through `impl Future` also carries its enclosing `Copy` bound
+and const argument into the consumer. The fixture covers closed generated
+iterators and static coroutines. Broader generated types, general captured
+storage, and the `source-runtime` prerequisite remain open.
 The syntax cases retain `yield`, static coroutine closures, and both `gen`
 block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
