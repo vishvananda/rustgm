@@ -11,7 +11,7 @@ use crate::{
             Action, Body, BorrowKind, GuardId, LocalId, Owner, Rvalue, Statement, Value, ValueId,
         },
     },
-    sema::crates::SourceOriginal,
+    sema::{coroutine_methods, crates::SourceOriginal, model::Declarations},
     support::crates::generics::source as s,
 };
 
@@ -20,6 +20,7 @@ use crate::{
 mod effect_tests;
 
 pub(super) fn build(
+    facts: &Declarations,
     view: &SourceOriginal<'_>,
     work: &mut ImportedOriginals,
 ) -> Result<Body, &'static str> {
@@ -65,13 +66,7 @@ pub(super) fn build(
     body.static_types = regional_records::static_types(view, &mut work.steps)?;
     body.projections = regional_records::projections(view, work)?;
     encoded_literals::allocate(record, &mut body, work)?;
-    let mut values = Vec::with_capacity(record.values.len());
-    for value in &record.values {
-        let ty = view.ty(value.ty, &mut work.steps)?;
-        let kind = value_kind(view, *value, &mut body, work)?;
-        values.push(Value { ty, kind });
-    }
-    body.values = values;
+    values_into(facts, view, &mut body, work)?;
     encoded_assembly::payload(view, &mut body, work)?;
     work.charge(record.arguments.len())?;
     body.arguments = record.arguments.iter().copied().map(ValueId).collect();
@@ -104,6 +99,55 @@ pub(super) fn build(
     )?;
     owned(view, &mut body, work)?;
     Ok(body)
+}
+
+fn values_into(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    body: &mut Body,
+    work: &mut ImportedOriginals,
+) -> Result<(), &'static str> {
+    let mut values: Vec<Value> = Vec::with_capacity(view.raw().values.len());
+    for &value in &view.raw().values {
+        let ty = view.ty(value.ty, &mut work.steps)?;
+        let kind = if let s::ValueKind::Await {
+            future,
+            poll,
+            signature,
+        } = value.kind
+        {
+            let future = ValueId(future);
+            let poll = ValueId(poll);
+            let operand = |id: ValueId| {
+                values
+                    .get(id.0 as usize)
+                    .ok_or("source await lost a prior operand")
+            };
+            let signature = view.ty(signature, &mut work.steps)?;
+            let method = operand(poll)?;
+            if !matches!(method.kind, Rvalue::Function(_)) {
+                return Err("source await requires an actual poll function-item value");
+            }
+            coroutine_methods::check_suspension(
+                facts,
+                method.ty,
+                signature,
+                operand(future)?.ty,
+                ty,
+            )?;
+            Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ready: coroutine_methods::checked_ready(facts)?,
+            }
+        } else {
+            value_kind(view, value, body, work)?
+        };
+        values.push(Value { ty, kind });
+    }
+    body.values = values;
+    Ok(())
 }
 pub(super) fn owner(view: &SourceOriginal<'_>) -> Result<Owner, &'static str> {
     if view.is_anonymous() {
@@ -858,11 +902,30 @@ fn same_variant_value(
 /// Direct calls, calls through a fn pointer and call operators keep their
 /// signature, operands and argument range.
 fn same_invocation(
+    facts: &Declarations,
     view: &SourceOriginal<'_>,
     (actual, record): (Rvalue, s::ValueKind),
     steps: &mut usize,
 ) -> Result<Option<bool>, &'static str> {
     Ok(Some(match (actual, record) {
+        (
+            Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ready,
+            },
+            s::ValueKind::Await {
+                future: raw_future,
+                poll: raw_poll,
+                signature: raw_signature,
+            },
+        ) => {
+            future.0 == raw_future
+                && poll.0 == raw_poll
+                && signature == view.ty(raw_signature, steps)?
+                && ready == coroutine_methods::checked_ready(facts)?
+        }
         (
             Rvalue::Call {
                 signature,
@@ -1032,7 +1095,7 @@ fn same_value(
     if let Some(same) = encoded_assembly::same(actual.kind, record.kind) {
         return Ok(same);
     }
-    if let Some(same) = same_invocation(view, (actual.kind, record.kind), steps)? {
+    if let Some(same) = same_invocation(facts, view, (actual.kind, record.kind), steps)? {
         return Ok(same);
     }
     if let Some(same) = same_extended_value(facts, view, (actual.kind, record.kind), steps)? {

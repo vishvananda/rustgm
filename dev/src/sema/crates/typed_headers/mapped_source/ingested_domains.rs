@@ -552,6 +552,7 @@ fn operation_types(
         require_type(cursor, port, store, value.ty, work)?;
         match value.kind {
             s::ValueKind::Call { signature, .. }
+            | s::ValueKind::Await { signature, .. }
             | s::ValueKind::PointerCall { signature, .. }
             | s::ValueKind::Invoke { signature, .. } => {
                 require_type(cursor, port, store, signature, work)?;

@@ -3,6 +3,9 @@
   "consumer": "client.rs",
   "sha256": {
     "ready.rs": "529b1089ba7a399663353a87f79d12451e10e5f7fde6016f7453e6666a57151e",
+    "suspended.rs": "934793af75e881de3381391c20ff500646214f924adc2a0f64ec851baa65c1a4",
+    "suspended-client.rs": "74a16fa3ca03b98c94a7d265d26645d14b18fe674245fb3ac5ac318cba602413",
+    "suspended-observe.c": "9aa756ca196d2e3a78e2c3b98aff2aaf7705b1552be69ac073fb333623568bb2",
     "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce",
     "native-client.rs": "6aa6f4ac581626374ddfc31d5e4078a7bd43f51386d260e741ebfeb0ca334676",
     "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4"
@@ -10,5 +13,11 @@
   "legacy_diagnostic": "authored async state-machine construction/storage export requires its complete typed ownership profile",
   "stdout": "separate client polled both generated future instances\n",
   "native_consumer": "native-client.rs",
-  "observer": "observe.c"
+  "observer": "observe.c",
+  "suspending": {
+    "provider": "suspended.rs",
+    "consumer": "suspended-client.rs",
+    "observer": "suspended-observe.c",
+    "stdout": "separate client resumed the imported future after pending\n"
+  }
 }
