@@ -162,6 +162,8 @@ pub enum X86Control {
     FullFence,
     LoadMxcsr,
     StoreMxcsr,
+    SaveFxState { wide: bool },
+    RestoreFxState { wide: bool },
     ZeroVectors,
     ZeroVectorUpper,
 }
@@ -177,6 +179,10 @@ impl X86Control {
             Self::FullFence => "mfence",
             Self::LoadMxcsr => "ldmxcsr",
             Self::StoreMxcsr => "stmxcsr",
+            Self::SaveFxState { wide: false } => "fxsave",
+            Self::SaveFxState { wide: true } => "fxsave64",
+            Self::RestoreFxState { wide: false } => "fxrstor",
+            Self::RestoreFxState { wide: true } => "fxrstor64",
             Self::ZeroVectors => "vzeroall",
             Self::ZeroVectorUpper => "vzeroupper",
         }
@@ -186,8 +192,8 @@ impl X86Control {
     #[must_use]
     pub const fn pointer_mutability(self) -> Option<bool> {
         match self {
-            Self::FlushCacheLine | Self::LoadMxcsr => Some(false),
-            Self::StoreMxcsr => Some(true),
+            Self::FlushCacheLine | Self::LoadMxcsr | Self::RestoreFxState { .. } => Some(false),
+            Self::StoreMxcsr | Self::SaveFxState { .. } => Some(true),
             _ => None,
         }
     }
@@ -662,6 +668,18 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
         "sse.ldmxcsr" => Some(Operation::X86Control(X86Control::LoadMxcsr)),
         "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
+        "fxsave" => Some(Operation::X86Control(X86Control::SaveFxState {
+            wide: false,
+        })),
+        "fxsave64" => Some(Operation::X86Control(X86Control::SaveFxState {
+            wide: true,
+        })),
+        "fxrstor" => Some(Operation::X86Control(X86Control::RestoreFxState {
+            wide: false,
+        })),
+        "fxrstor64" => Some(Operation::X86Control(X86Control::RestoreFxState {
+            wide: true,
+        })),
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "xgetbv" => Some(Operation::ReadXcr),

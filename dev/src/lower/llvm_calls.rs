@@ -134,38 +134,26 @@ impl Context<'_> {
         if has_operand {
             assembly.operand(asm::Kind::Pointer)?;
         }
-        let clears_vectors = matches!(
-            control,
-            X86Control::ZeroVectors | X86Control::ZeroVectorUpper
-        );
-        if clears_vectors {
-            // LowIR tracks vector aliases by register. An upper-half write
-            // conservatively invalidates the entire register for allocation.
-            for number in 0..16 {
-                assembly.bind(
-                    asm::Kind::Vector,
-                    asm::Registers::Fixed(asm::FixedRegister::Vector(number)),
-                    false,
-                    asm::Output::Discard,
-                    true,
-                )?;
-            }
-        }
+        control_clobbers(&mut assembly, control)?;
         assembly.text(instruction)?;
         if has_operand {
-            let size = if control == X86Control::FlushCacheLine {
-                " BYTE PTR ["
-            } else {
-                " DWORD PTR ["
-            };
-            assembly.text(size)?;
+            assembly.text(match control {
+                X86Control::FlushCacheLine => " BYTE PTR [",
+                X86Control::LoadMxcsr | X86Control::StoreMxcsr => " DWORD PTR [",
+                // The opcode alone sets the 512-byte FXSR area width.
+                _ => " [",
+            })?;
             assembly.operand_use(0)?;
             assembly.text("]")?;
         }
         let mxcsr = asm::MXCSR_STATUS | asm::MXCSR_CONTROL;
         let (reads, writes, memory) = match control {
-            X86Control::LoadMxcsr => (0, mxcsr, asm::Memory::ReadOnly),
-            X86Control::StoreMxcsr => (mxcsr, 0, asm::Memory::ReadWrite),
+            X86Control::LoadMxcsr | X86Control::RestoreFxState { .. } => {
+                (0, mxcsr, asm::Memory::ReadOnly)
+            }
+            X86Control::StoreMxcsr | X86Control::SaveFxState { .. } => {
+                (mxcsr, 0, asm::Memory::ReadWrite)
+            }
             X86Control::ZeroVectors | X86Control::ZeroVectorUpper => (0, 0, asm::Memory::None),
             _ => (0, 0, asm::Memory::ReadWrite),
         };
@@ -186,6 +174,35 @@ impl Context<'_> {
         self.intrinsic_symbols.insert(instance, symbol);
         Ok(symbol)
     }
+}
+
+fn control_clobbers(
+    assembly: &mut asm::Draft<'_>,
+    control: X86Control,
+) -> Result<(), &'static str> {
+    if matches!(
+        control,
+        X86Control::ZeroVectors | X86Control::ZeroVectorUpper | X86Control::RestoreFxState { .. }
+    ) {
+        // LowIR tracks vector aliases by register. A partial write
+        // conservatively invalidates the entire register for allocation.
+        for number in 0..16 {
+            assembly.bind(
+                asm::Kind::Vector,
+                asm::Registers::Fixed(asm::FixedRegister::Vector(number)),
+                false,
+                asm::Output::Discard,
+                true,
+            )?;
+        }
+    }
+    if matches!(control, X86Control::RestoreFxState { .. }) {
+        for number in 0..8 {
+            assembly.clobber(asm::Clobber::X87(number))?;
+            assembly.clobber(asm::Clobber::Mmx(number))?;
+        }
+    }
+    Ok(())
 }
 
 fn control_operand(
@@ -209,10 +226,9 @@ fn control_operand(
             if types.kind(parameter)
                 == Some(Kind::Pointer {
                     mutable,
-                    pointee: TypeId::primitive(if control == X86Control::FlushCacheLine {
-                        Primitive::U8
-                    } else {
-                        Primitive::I8
+                    pointee: TypeId::primitive(match control {
+                        X86Control::LoadMxcsr | X86Control::StoreMxcsr => Primitive::I8,
+                        _ => Primitive::U8,
                     }),
                 }) =>
         {

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-fxsr/main.rs",
+  "source_sha256": "6163a4eece0d8ffe204b7b03de8089e9a9885f983348a9093168627b8d2ce414",
+  "required_cpu_features": [
+    "fxsr"
+  ],
+  "stdout": "saved and restored both FXSR formats with intact sentinels\n"
+}
