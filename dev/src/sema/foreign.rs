@@ -118,7 +118,7 @@ impl Registry {
         for (&id, &item) in &self.items {
             match item {
                 Item::Function(function) if function.linkage == Linkage::Export => {
-                    functions.push(id)
+                    functions.push(id);
                 }
                 Item::Global(global)
                     if global.linkage == Linkage::Export
