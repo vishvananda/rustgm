@@ -3,7 +3,7 @@ use crate::{
     resolve::model::DefId,
     sema::{
         model::Declarations,
-        nested_outputs::{GeneratorBlock, GeneratorProtocol},
+        nested_outputs::{GeneratorProtocol, ResumableBody},
     },
     types::{
         GenericArgs, Kind, TypeId,
@@ -19,13 +19,12 @@ pub(super) fn applies(
     callable: TypeId,
     method: DefId,
     predicate: Predicate,
-    block: &GeneratorBlock,
+    block: &ResumableBody,
 ) -> Result<bool, &'static str> {
     let GeneratorProtocol::Coroutine {
         output,
         resume,
         returned,
-        ..
     } = block.protocol
     else {
         return Ok(false);

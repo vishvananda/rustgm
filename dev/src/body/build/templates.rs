@@ -585,7 +585,7 @@ impl Prepared {
         source: crate::resolve::unit::NodeKey,
         generator: &crate::sema::nested_outputs::GeneratorBlock,
     ) -> Result<Template, Error> {
-        let environment = environment(report, facts, generator.owner, source)?;
+        let environment = environment(report, facts, generator.body.owner, source)?;
         let query = self.query.get_or_insert_with(|| {
             NeedsDrop::new(facts.destructors.implementations().iter().map(|i| i.item))
         });
