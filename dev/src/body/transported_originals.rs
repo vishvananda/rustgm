@@ -313,6 +313,11 @@ fn source_view<'a>(
             crate::sema::crates::source_original(facts, definition, steps)?
                 .ok_or("source async original lost its actual deferred body")?
         }
+        Owner::GeneratorBody { .. } => {
+            let definition = crate::body::generators::original(facts, body)?.owner;
+            crate::sema::crates::source_original(facts, definition, steps)?
+                .ok_or("source resumable original lost its actual deferred body")?
+        }
         Owner::Function { definition, .. } | Owner::Initializer { definition, .. } => {
             if !crate::sema::crates::is_source_original(facts, definition, steps)? {
                 return Ok(None);
@@ -396,7 +401,7 @@ pub(crate) fn lazy_source_originals(report: &Report) -> bool {
 }
 
 /// Defer ordinary imports. Generated originals must join the defining proof
-/// batch before executable callers can ask for their future storage.
+/// batch before executable callers can ask for their frame storage.
 pub(crate) fn build_resumable_originals(
     report: &Report,
     facts: &mut Declarations,

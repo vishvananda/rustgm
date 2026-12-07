@@ -321,7 +321,9 @@ impl DomainIndex<'_, '_> {
         if matches!(value.kind, s::ValueKind::PointerCast(_)) {
             self.pointer_cast(original.values[operand as usize].ty, value.ty)
         } else {
-            value.scalar_cast_types(original, &self.headers.rows().types)
+            value
+                .scalar_cast_types(original, &self.headers.rows().types)
+                .map(drop)
         }
     }
 
