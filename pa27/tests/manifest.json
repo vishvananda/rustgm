@@ -4784,6 +4784,27 @@
    "prelude": "tests/prelude/check.rs"
   },
   {
+   "path": "tests/spec/capture-native/raw-inferred-capture.rs",
+   "source_sha256": "f7a82ff801db71cd069a0efb7bc711dfafae906e9d9d89d76e6fff5eb0b6e162",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
    "path": "tests/spec/capture-native/union.rs",
    "source_sha256": "a79cf936caa213ed1413e9f5e378e5ddf6189e047eda2aef7a33bada426fbb1a",
    "exit_status": 0,

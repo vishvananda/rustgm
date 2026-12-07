@@ -20,8 +20,36 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Build and check the compiler
+        id: compiler
         run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+      - name: Qualify and generate the new PA27 pointer capture reference
+        run: |
+          out=obj/qualification/pa27-raw-inferred-capture
+          python3 scripts/storage.py run --prune-under "$out" -- python3 - <<'PYTHON'
+          from pathlib import Path
+          import json
+          import sys
+
+          sys.path.insert(0, str(Path.cwd() / "scripts"))
+          from check_native import check_case, load_tools
+
+          app = Path("obj/rust/dev-fast/rustgm").resolve()
+          manifest = json.loads(Path("pa27/tests/manifest.json").read_text())
+          fixture = "tests/spec/capture-native/raw-inferred-capture.rs"
+          case, = (case for case in manifest["cases"] if case["path"] == fixture)
+          out = Path("obj/qualification/pa27-raw-inferred-capture")
+          tools = load_tools(("lowir", "lowir2native"))
+          result = check_case("pa27", manifest["mode"], case, app, out, tools, observed_warnings=True)
+          (out / "evidence.json").write_text(json.dumps(result, indent=2) + "\n")
+          if not result["passed"]:
+              raise ValueError(result["error"])
+          print("Pinned Rust and native RustGM agreed on the inferred raw pointer captures")
+          PYTHON
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/tests/pa27 -- python3 scripts/course.py pa27 --app "$app" --case tests/spec/capture-native/raw-inferred-capture.rs --bless --jobs 1
+          python3 scripts/storage.py run --prune-under obj/tests/pa27 -- python3 scripts/course.py pa27 --app "$app" --jobs 2
       - name: Compare the atomic storage round trips with pinned Rust
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa28-atomic-accessors
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --manifest pa28/tests/hosted-atomic-accessors.json --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out"
@@ -33,5 +61,8 @@ jobs:
           path: |
             obj/qualification/fast
             obj/qualification/pa28-atomic-accessors
+            obj/qualification/pa27-raw-inferred-capture
+            obj/tests/pa27
+            pa27/tests/spec/capture-native/raw-inferred-capture.rs.ref*
           if-no-files-found: ignore
           retention-days: 7
