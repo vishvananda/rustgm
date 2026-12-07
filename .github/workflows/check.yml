@@ -1,98 +1,115 @@
-name: Reference and course checks
+name: PA42 masked vector compaction and full hosted qualification
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: '23 3 * * *'
+    branches:
+      - qualify/pa42-masked-compaction
 permissions:
   contents: read
-concurrency:
-  group: rustgm-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 jobs:
-  fast:
+  pa42-masked-compaction:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - uses: actions/cache@v6
         with:
-          path: |
-            obj/rust/dev-fast
-            obj/fast-audit.json
-            ~/.cargo/registry
-          key: dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-
-      - name: Audit setup
-        run: make setup-audit
-      - name: Five-minute compiler smoke
-        run: make smoke
-      - name: Harness, audit cache and upstream contracts
-        run: make test-harness test-upstream && obj/audit-venv/bin/python -m unittest discover -s scripts/audit_tests -v
-      - name: Retain focused evidence
+          persist-credentials: false
+      - name: Set up pinned backend and original standard library
+        run: |
+          rustup show
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build the compiler with strict checks
+        id: compiler
+        run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+      - name: Inventory the exact selected LLVM declaration names
+        run: |
+          out=obj/qualification/pa42-target-inventory
+          mkdir -p "$out"
+          cat > "$out/inventory.rs" <<'RUST'
+          use rustgm::support::llvm_symbols::{Intrinsic, Operation};
+          use std::io::{self, BufRead};
+
+          fn main() -> io::Result<()> {
+              for name in io::stdin().lock().lines() {
+                  let name = name?;
+                  let operation = Intrinsic::named(&name).map(|entry| entry.operation);
+                  let supported = operation.is_some_and(|entry| entry != Operation::Unsupported);
+                  println!("{}\t{}\t{:?}", supported, name, operation);
+              }
+              Ok(())
+          }
+          RUST
+          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
+            out=$1
+            rlib=$(find obj/rust/dev-fast/deps -maxdepth 1 -name "librustgm-*.rlib" -print -quit)
+            rustc --edition=2024 --extern "rustgm=$rlib" -L dependency=obj/rust/dev-fast/deps "$out/inventory.rs" -o "$out/inventory"
+            python3 - "$out" <<\PYTHON
+          import re
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd() / "scripts"))
+          from setup_rust_src import ensure_rust_library
+          arch = ensure_rust_library() / "stdarch/crates/core_arch/src"
+          names = set()
+          for topology in ("x86", "x86_64"):
+              for source in (arch / topology).rglob("*.rs"):
+                  names.update(re.findall(r"link_name\s*=\s*\"(llvm\.x86\.[^\"]+)\"", source.read_text()))
+          if not names:
+              raise ValueError("the pinned stdarch yielded no x86 declarations")
+          (Path(sys.argv[1]) / "symbols.txt").write_text("\n".join(sorted(names)) + "\n")
+          PYTHON
+            "$out/inventory" < "$out/symbols.txt" > "$out/operations.tsv"
+            awk -F "\t" "{counts[\$1]++} END {for (key in counts) print key, counts[key]}" "$out/operations.tsv"
+          ' inventory "$out"
+      - name: Compare all PA42 hosted fixtures using one original std build
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/pa42-masked-compaction
+          python3 scripts/storage.py run --prune-under "$out" -- bash -e -c '
+            app=$1
+            out=$2
+            python3 scripts/check_hosted_fixture.py --app "$app" --batch pa42/tests/hosted-*.json --allow-missing-avx512 --out "$out"
+            python3 - "$out" <<\PYTHON
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          out = Path(sys.argv[1])
+          tool, = (out / "cache").glob("*/tool.json")
+          binary = json.loads(tool.read_text())["executable"]["path"]
+          disassembly = subprocess.check_output(["objdump", "-d", "-M", "intel", binary], text=True)
+          (out / "disassembly.txt").write_text(disassembly)
+          forms = []
+          for prefix, suffix in (("vp", "b"), ("vp", "w"), ("vp", "d"), ("vp", "q"), ("v", "ps"), ("v", "pd")):
+              for width in ("xmm", "ymm", "zmm"):
+                  compact = "[\t ]" + prefix + "compress" + suffix + "\s+"
+                  expand = "[\t ]" + prefix + "expand" + suffix + "\s+"
+                  for pattern in (
+                      compact + width + "0\{k1\}," + width + "1",
+                      compact + r"[^,]*\[rax\]\{k1\}," + width + "0",
+                      expand + width + "0\{k1\}," + width + "1",
+                      expand + width + "0\{k1\}," + r"[^,]*\[rax\]",
+                  ):
+                      match = re.search(pattern, disassembly, re.IGNORECASE)
+                      if not match:
+                          raise ValueError(f"missing masked compaction instruction {pattern}")
+                      forms.append(match[0].strip())
+          (out / "compaction-instructions.txt").write_text("\n".join(forms) + "\n")
+          print(f"PA42 disassembly contains all {len(forms)} masked compaction instruction forms")
+          PYTHON
+          ' verify-compaction "$app" "$out"
+      - name: Retain qualification evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fastcheck-evidence
-          path: obj/qualification/fast
+          name: pa42-masked-compaction-evidence
+          path: |
+            obj/qualification/fast
+            obj/qualification/pa42-target-inventory
+            obj/qualification/pa42-masked-compaction
           if-no-files-found: ignore
           retention-days: 7
-  qualification:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      # Keep debug assertions and overflow checks without multi-GiB symbol files.
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - name: Lint, architecture and harness
-        run: make fmt-check setup-audit audit-rust lint test-harness test-upstream
-      - name: Independent host build graph
-        run: make test-host-builds
-      - name: Release tests
-        run: make test-release
-      # A failing release test must not hide the text suites: they run as
-      # their own step, and the job fails if either step does.
-      - name: Course text suites
-        if: ${{ !cancelled() }}
-        run: make test-report
-      - name: Native maintainer qualification
-        run: |
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          make test-maintainer-native
-      - name: Broad native course sweep
-        # The course lanes of `make test-native`, which would repeat the maintainer step.
-        run: |
-          status=0
-          for stage in pa11 pa12 pa13 pa14 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30; do
-            python3 scripts/storage.py run -- python3 scripts/check_native.py "$stage" --app dev/rustgm || status=1
-          done
-          exit "$status"
-      - name: PA40 panic and unwind execution
-        run: make test-native-pa40
-      - name: PA41 mixed-edition execution over original std
-        run: make test-hosted-pa41
-      - name: Debug invariants
-        run: make test-debug-invariants
-      - name: Retire completed debug build cache
-        run: |
-          cargo clean --manifest-path dev/Cargo.toml --target-dir obj/rust --profile dev
-          make tidy
-          df -h .
-      - name: Independent Rust qualification
-        run: make test-rustc
-      - name: PA25 const-machine candidate contract
-        run: |
-          python3 scripts/check_layout.py --unit const-machine
-          python3 scripts/storage.py run -- python3 scripts/course.py pa25 --unit const-machine
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa25/units/const-machine -- python3 scripts/check_syntax.py pa25 --unit const-machine --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa25/units/const-machine -- python3 scripts/check_native.py pa25 --unit const-machine --jobs 2

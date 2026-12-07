@@ -837,6 +837,7 @@
         "pa42/tests/hosted-vaes.json",
         "pa42/tests/hosted-ternary-logic.json",
         "pa42/tests/hosted-two-table-permute.json",
+        "pa42/tests/hosted-masked-compaction.json",
         "pa42/tests/hosted-packed-strings.json",
         "pa42/tests/hosted-packed-conversions.json",
         "pa42/tests/hosted-scalar-conversions.json",

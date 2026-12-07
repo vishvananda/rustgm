@@ -5,5 +5,6 @@
   "panic_strategy": "abort",
   "source": "spec/hosted-two-table-permute/main.rs",
   "source_sha256": "dab6b9e8d23f9b5a6bae790e509eb7cebd81f655d25fb223bd8d2852870b60bd",
+  "required_cpu_features": ["avx512f", "avx512vl", "avx512bw", "avx512vbmi"],
   "stdout": "two-table vector permutation fixture completed\n"
 }
