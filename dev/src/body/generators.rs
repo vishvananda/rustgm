@@ -47,7 +47,12 @@ impl Permit {
             || !matches!(body.owner, Owner::Function { definition, signature: public, .. }
                 if definition.0 == item.0 && public == signature)
             || !body.locals.first().is_some_and(|local| {
-                interface::receiver_matches(types, signature, local.ty, self.selected.generator())
+                interface::receiver_matches(
+                    types,
+                    signature,
+                    local.ty,
+                    self.selected.receiver_subject(),
+                )
             })
         {
             return Err("generator entry changed its actual selected owner or receiver");
@@ -198,7 +203,7 @@ impl Places {
         let frame = project(
             body,
             pointer,
-            selected.generator(),
+            selected.receiver_subject(),
             ProjectionKind::Dereference {
                 region: receiver.region,
                 mutable: true,

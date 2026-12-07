@@ -1,7 +1,7 @@
 //! A generator's required iteration method uses its authored result guarantee.
 mod resume_protocol;
 use super::{Declarations, Dispatcher, Failure, Preparation, selection};
-use crate::sema::nested_outputs::GeneratorProtocol;
+use crate::sema::nested_outputs::{GeneratorProtocol, ResumableBody};
 use crate::{
     resolve::model::DefId,
     types::{
@@ -21,6 +21,7 @@ mod tests;
 pub(crate) struct Method {
     instance: Instance,
     generator: TypeId,
+    receiver_subject: TypeId,
 }
 impl Method {
     pub(crate) const fn instance(self) -> Instance {
@@ -29,17 +30,47 @@ impl Method {
     pub(crate) const fn generator(self) -> TypeId {
         self.generator
     }
+    pub(crate) const fn receiver_subject(self) -> TypeId {
+        self.receiver_subject
+    }
 }
 
-pub(super) fn applies(
+pub(super) fn target(
+    facts: &Declarations,
+    context: &mut crate::types::infer::Context,
+    callable: TypeId,
+    method: DefId,
+    predicate: Predicate,
+) -> Result<Option<TypeId>, Failure> {
+    let mut ty = predicate.ty;
+    loop {
+        if let Some(block) = facts.generated_resumable(ty) {
+            return Ok(applies(facts, callable, method, predicate, block)?.then_some(block.result));
+        }
+        let Some(Kind::Opaque(id, GenericArgs::EMPTY)) = facts.types.kind(ty) else {
+            return Ok(None);
+        };
+        let Some(hidden) = facts
+            .opaques
+            .declarations
+            .get(&id)
+            .filter(|declaration| declaration.application == ty)
+            .and_then(|declaration| declaration.hidden)
+        else {
+            return Ok(None);
+        };
+        context.account_work(1).map_err(|error| error.to_string())?;
+        ty = hidden;
+    }
+}
+
+fn applies(
     facts: &Declarations,
     callable: TypeId,
     method: DefId,
     predicate: Predicate,
+    block: &ResumableBody,
 ) -> Result<bool, &'static str> {
-    let Some(block) = facts.generated_resumable(predicate.ty) else {
-        return Ok(false);
-    };
     let GeneratorProtocol::Iterator(iteration) = block.protocol else {
         return resume_protocol::applies(facts, callable, method, predicate, block);
     };
@@ -72,7 +103,7 @@ pub(super) fn applies(
         return Err("generator next requires its actual receiver");
     };
     if !matches!(types.kind(*receiver), Some(Kind::Reference { mutable: true, referent, region })
-        if referent == block.result && region.bound_parts() == Some((0, 0)))
+        if referent == predicate.ty && region.bound_parts() == Some((0, 0)))
     {
         return Err("generator next changed its actual mutable Self input");
     }
@@ -88,7 +119,7 @@ pub(super) fn applies(
     let item_matches = item == block.item
         || matches!(types.kind(item), Some(Kind::Projection(application))
             if application.item.0 == iteration.item.0
-                && application.subject == block.result
+                && application.subject == predicate.ty
                 && application.trait_application == trait_
                 && application.arguments == GenericArgs::EMPTY);
     if option != iteration.option || !item_matches {
@@ -103,11 +134,15 @@ impl Dispatcher {
         facts: &mut Declarations,
         callable: TypeId,
         predicate: Predicate,
+        generator: TypeId,
         preparation: Option<&mut dyn Preparation>,
     ) -> Result<TypeId, Failure> {
-        let evidence = self.source_evidence(facts, predicate, preparation)?;
-        if !matches!(evidence.source, selection::Source::ResultBound(actual) if actual == predicate)
-        {
+        let goal = Predicate {
+            ty: generator,
+            ..predicate
+        };
+        let evidence = self.source_evidence(facts, goal, preparation)?;
+        if !matches!(evidence.source, selection::Source::ResultBound(actual) if actual == goal) {
             return Err("generator next requires its actual generated result guarantee".into());
         }
         self.extend_evidence(evidence.proof)?;
@@ -116,7 +151,8 @@ impl Dispatcher {
             facts,
             Method {
                 instance,
-                generator: predicate.ty,
+                generator,
+                receiver_subject: predicate.ty,
             },
         )?;
         self.selected.insert(callable, callable);

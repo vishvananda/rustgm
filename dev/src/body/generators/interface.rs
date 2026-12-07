@@ -193,7 +193,9 @@ fn receiver(
     else {
         return Err("resumption lost its unique frame pointer");
     };
-    if referent != selected.generator() {
+    if referent != selected.receiver_subject()
+        || facts.types.storage_head(referent)? != facts.types.storage_head(selected.generator())?
+    {
         return Err("resumption receiver changed frame type");
     }
     Ok(Receiver {
@@ -208,7 +210,7 @@ pub(super) fn receiver_matches(
     types: &Store,
     signature: TypeId,
     actual: TypeId,
-    generator: TypeId,
+    subject: TypeId,
 ) -> bool {
     let Some(Kind::Function { parameters, .. }) = types.kind(signature) else {
         return false;
@@ -232,5 +234,5 @@ pub(super) fn receiver_matches(
         (Some(Kind::Reference { .. }), Some(Kind::Reference { .. })) => actual,
         _ => return false,
     };
-    matches!(types.kind(pointer), Some(Kind::Reference { referent, mutable: true, .. }) if referent == generator)
+    matches!(types.kind(pointer), Some(Kind::Reference { referent, mutable: true, .. }) if referent == subject)
 }
