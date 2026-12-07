@@ -231,6 +231,13 @@ fn function_write(
             out.u8(12)?;
             id(out, body.0)
         }
+        s::FunctionBody::GeneratedResumable { body, kind } => {
+            out.u8(match kind {
+                s::ResumableKind::Iterator => 13,
+                s::ResumableKind::Coroutine => 14,
+            })?;
+            id(out, body.0)
+        }
     }
 }
 pub(super) fn function_read(
@@ -289,7 +296,28 @@ pub(super) fn function_read(
             .policies
             .push(s::FunctionPolicy { declaration, kind });
     }
-    let body = match read.reader.u8()? {
+    let body = function_body_read(read, extras, declaration)?;
+    Ok(s::FunctionHeader {
+        declaration,
+        scope,
+        parent,
+        callable,
+        original,
+        regions,
+        inputs,
+        declared_inputs,
+        formals,
+        receiver,
+        constness,
+        body,
+    })
+}
+fn function_body_read(
+    read: &mut Input<'_, '_>,
+    extras: &mut FunctionExtras,
+    declaration: DeclarationRef,
+) -> Result<s::FunctionBody, &'static str> {
+    Ok(match read.reader.u8()? {
         2 if read.profile.compiler_operations() => {
             s::FunctionBody::CompilerOperation(s::CompilerOperationRef(read.id()?))
         }
@@ -318,21 +346,15 @@ pub(super) fn function_read(
         12 if read.profile.generated_bodies() => {
             s::FunctionBody::GeneratedAsync(BodyRef(read.id()?))
         }
+        tag @ (13 | 14) if read.profile.generated_bodies() => s::FunctionBody::GeneratedResumable {
+            body: BodyRef(read.id()?),
+            kind: if tag == 13 {
+                s::ResumableKind::Iterator
+            } else {
+                s::ResumableKind::Coroutine
+            },
+        },
         _ => return Err("invalid source required/provided body tag"),
-    };
-    Ok(s::FunctionHeader {
-        declaration,
-        scope,
-        parent,
-        callable,
-        original,
-        regions,
-        inputs,
-        declared_inputs,
-        formals,
-        receiver,
-        constness,
-        body,
     })
 }
 pub(super) fn formal_write(out: &mut Writer, row: &s::Formal) -> Result<(), &'static str> {

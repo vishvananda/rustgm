@@ -29,6 +29,7 @@ pub(super) struct Interface {
 pub(super) struct Receiver {
     pub(super) ty: TypeId,
     pub(super) pointer: TypeId,
+    pub(super) subject: TypeId,
     pub(super) field: Option<FieldId>,
     pub(super) region: RegionId,
 }
@@ -171,13 +172,8 @@ fn receiver(
         let Some(Kind::Adt(owner, args)) = facts.types.kind(ty) else {
             return Err("coroutine execution requires its checked Pin receiver");
         };
-        let mut args = facts
-            .types
-            .arguments(args)
-            .ok_or("coroutine Pin receiver lost its arguments")?;
-        let (Some(Argument::Type(pointer)), None) = (args.next(), args.next()) else {
-            return Err("coroutine Pin receiver lost its pointer argument");
-        };
+        let pointer = pin_pointer(&facts.types, args)
+            .ok_or("coroutine Pin receiver lost its pointer argument")?;
         if owner != pin {
             return Err("coroutine execution changed its actual Pin declaration");
         }
@@ -193,23 +189,19 @@ fn receiver(
     else {
         return Err("resumption lost its unique frame pointer");
     };
-    if referent != selected.generator() {
+    if facts.types.storage_head(referent)? != facts.types.storage_head(selected.generator())? {
         return Err("resumption receiver changed frame type");
     }
     Ok(Receiver {
         ty,
         pointer,
+        subject: referent,
         field,
         region,
     })
 }
 
-pub(super) fn receiver_matches(
-    types: &Store,
-    signature: TypeId,
-    actual: TypeId,
-    generator: TypeId,
-) -> bool {
+pub(super) fn receiver_matches(types: &Store, signature: TypeId, actual: TypeId) -> bool {
     let Some(Kind::Function { parameters, .. }) = types.kind(signature) else {
         return false;
     };
@@ -219,18 +211,24 @@ pub(super) fn receiver_matches(
     else {
         return false;
     };
-    let pointer = match (types.kind(public), types.kind(actual)) {
-        (Some(Kind::Adt(pin, _)), Some(Kind::Adt(owner, arguments))) if owner == pin => {
-            let Some(mut arguments) = types.arguments(arguments) else {
-                return false;
-            };
-            let (Some(Argument::Type(pointer)), None) = (arguments.next(), arguments.next()) else {
-                return false;
-            };
-            pointer
+    let pointers = match (types.kind(public), types.kind(actual)) {
+        (Some(Kind::Adt(pin, arguments)), Some(Kind::Adt(owner, opened))) if owner == pin => {
+            pin_pointer(types, arguments).zip(pin_pointer(types, opened))
         }
-        (Some(Kind::Reference { .. }), Some(Kind::Reference { .. })) => actual,
+        (Some(Kind::Reference { .. }), Some(Kind::Reference { .. })) => Some((public, actual)),
         _ => return false,
     };
-    matches!(types.kind(pointer), Some(Kind::Reference { referent, mutable: true, .. }) if referent == generator)
+    pointers.is_some_and(|(public, actual)| {
+        matches!((types.kind(public), types.kind(actual)),
+            (Some(Kind::Reference { referent: declared, mutable: true, .. }),
+             Some(Kind::Reference { referent: opened, mutable: true, .. })) if declared == opened)
+    })
+}
+
+fn pin_pointer(types: &Store, arguments: crate::types::GenericArgs) -> Option<TypeId> {
+    let mut arguments = types.arguments(arguments)?;
+    match (arguments.next(), arguments.next()) {
+        (Some(Argument::Type(pointer)), None) => Some(pointer),
+        _ => None,
+    }
 }

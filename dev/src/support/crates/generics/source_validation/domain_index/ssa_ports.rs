@@ -609,11 +609,15 @@ fn dependency(
         | s::ValueKind::Union { value, .. }
         | s::ValueKind::Repeat { value, .. }
         | s::ValueKind::Unsize { value, .. }
-        | s::ValueKind::Reify(value) => (ordinal == 0).then_some(value),
+        | s::ValueKind::Reify(value)
+        | s::ValueKind::Yield { item: value } => (ordinal == 0).then_some(value),
         s::ValueKind::Binary { left, right, .. } => [left, right].get(ordinal).copied(),
         s::ValueKind::Await { future, poll, .. } => [future, poll].get(ordinal).copied(),
         s::ValueKind::Aggregate { fields }
         | s::ValueKind::VariantAggregate { fields, .. }
+        | s::ValueKind::Resumable {
+            captures: fields, ..
+        }
         | s::ValueKind::Invoke {
             arguments: fields, ..
         }

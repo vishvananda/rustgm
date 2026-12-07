@@ -15,6 +15,7 @@ use crate::{
         compiler_items::FutureGuards,
         dispatch::GeneratorMethod,
         model::{Declarations, Scalar},
+        nested_outputs::ResumableBody,
     },
     types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
@@ -45,9 +46,10 @@ impl Permit {
             || signature != self.signature
             || !matches!(body.owner, Owner::Function { definition, signature: public, .. }
                 if definition.0 == item.0 && public == signature)
-            || !body.locals.first().is_some_and(|local| {
-                interface::receiver_matches(types, signature, local.ty, self.selected.generator())
-            })
+            || !body
+                .locals
+                .first()
+                .is_some_and(|local| interface::receiver_matches(types, signature, local.ty))
         {
             return Err("generator entry changed its actual selected owner or receiver");
         }
@@ -61,6 +63,33 @@ pub(crate) struct Constructed {
     pub(crate) permit: Permit,
 }
 
+pub(crate) fn original<'a>(
+    facts: &'a Declarations,
+    body: &Body,
+) -> Result<&'a ResumableBody, &'static str> {
+    let Owner::GeneratorBody {
+        definition,
+        generator,
+        signature,
+    } = body.owner
+    else {
+        return Err("generated resumption requires its actual authored original");
+    };
+    let block = facts
+        .generated_resumable(generator)
+        .ok_or("generated resumption lost its checked body identity")?;
+    if definition != block.owner
+        || signature != block.signature
+        || body.instance.is_some()
+        || body.const_context
+        || body.result != block.returned()
+        || body.source != block.origin
+    {
+        return Err("generated resumption changed its checked authored original");
+    }
+    Ok(block)
+}
+
 pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
@@ -68,16 +97,9 @@ pub(crate) fn build(
     points: &[YieldPoint],
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
-    let block = facts
-        .generated_resumable(selected.generator())
-        .ok_or("generator next lost its checked body identity")?;
-    if !matches!(original.owner, Owner::GeneratorBody { definition, generator, signature }
-        if definition == block.owner && generator == block.result && signature == block.signature)
-        || original.instance.is_some()
-        || original.result != block.returned()
-        || original.source != block.origin
-    {
-        return Err("generator next requires its actual checked authored body");
+    let block = self::original(facts, original)?;
+    if block.result != selected.generator() {
+        return Err("generator next requires the selected authored body");
     }
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
@@ -177,7 +199,7 @@ impl Places {
         let frame = project(
             body,
             pointer,
-            selected.generator(),
+            receiver.subject,
             ProjectionKind::Dereference {
                 region: receiver.region,
                 mutable: true,

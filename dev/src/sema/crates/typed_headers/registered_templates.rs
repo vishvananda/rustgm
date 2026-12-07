@@ -176,6 +176,11 @@ impl Prepared {
         }
         let body = match header.body {
             s::FunctionBody::Original(body) => Some(view.body(body, work)?),
+            s::FunctionBody::GeneratedResumable { .. } => {
+                return Err(error(
+                    "generated resumption requires its checked deferred body",
+                ));
+            }
             s::FunctionBody::GeneratedAsync(_) => {
                 return Err(error(
                     "generated async templates require their checked deferred body",

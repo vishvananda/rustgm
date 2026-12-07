@@ -432,6 +432,7 @@ impl Source {
             }
             source.collect_body(facts, &template.body, input)?;
         }
+        source.collect_generator_originals(facts, checked)?;
         source.collect_constant_originals(facts, checked)?;
         source.collect_closure_originals(facts, checked)?;
         source.collect_anonymous_originals(facts, checked)?;
@@ -452,6 +453,40 @@ impl Source {
             return Err("source async original changed its checked defining owner");
         }
         self.collect_body(facts, &template.body, input)
+    }
+
+    fn collect_generator_originals(
+        &mut self,
+        facts: &mut Declarations,
+        checked: &Checked<'_>,
+    ) -> Result<(), &'static str> {
+        if !self.stage.generated_bodies() {
+            return Ok(());
+        }
+        let mut generators: Vec<_> = facts
+            .generator_blocks()
+            .map(|(_, block)| block.body.owner)
+            .collect();
+        let ordering = generators
+            .len()
+            .checked_ilog2()
+            .map_or(1, |log| 1 + log as usize);
+        self.stage
+            .charge(generators.len().saturating_mul(ordering))?;
+        self.stage
+            .reserve(generators.len().saturating_mul(size_of::<DefId>()))?;
+        generators.sort_unstable_by_key(|owner| owner.0);
+        for owner in generators {
+            let key = ir::BodyKey::GeneratorBody(owner);
+            let (template, input, proof) = checked
+                .generator_body(key)
+                .ok_or("source resumption lost its checked authored original")?;
+            if proof.key != input.key || proof.source != input.source || proof.instance.is_some() {
+                return Err("source resumption changed its checked defining owner");
+            }
+            self.collect_body(facts, &template.body, input)?;
+        }
+        Ok(())
     }
 
     fn collect_closure_originals(
@@ -892,6 +927,13 @@ impl Source {
             Owner::AsyncBody { signature, .. } if self.stage.generated_bodies() => {
                 let definition = crate::body::coroutines::original(facts, body)?;
                 Ok(BodyTarget::Declaration(definition, Some(signature)))
+            }
+            Owner::GeneratorBody { .. } if self.stage.generated_bodies() => {
+                let original = crate::body::generators::original(facts, body)?;
+                Ok(BodyTarget::Declaration(
+                    original.owner,
+                    Some(original.signature),
+                ))
             }
             Owner::Function {
                 definition,

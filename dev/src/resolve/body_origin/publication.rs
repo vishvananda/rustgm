@@ -204,7 +204,7 @@ fn rows(
         if !matches!(
             (owner.kind, kind, owner.parent.is_some()),
             (
-                BodyKind::Function | BodyKind::Async,
+                BodyKind::Function | BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine,
                 DefKind::Function,
                 false
             ) | (BodyKind::Constant, DefKind::Const, false)

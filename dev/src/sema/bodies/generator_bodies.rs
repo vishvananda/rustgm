@@ -373,7 +373,7 @@ impl Checker<'_> {
                     "coroutine lost its solved input or return type",
                 )
             })?;
-            let output = resumable::coroutine_output(self.report, self.facts, source)?;
+            let output = resumable::coroutine_output(self.report, self.facts, source.into())?;
             let arguments = self
                 .facts
                 .types
@@ -403,7 +403,7 @@ impl Checker<'_> {
                 },
             ));
         }
-        let output = for_roles::generator_output(self.report, self.facts, source)?;
+        let output = for_roles::generator_output(self.report, self.facts, source.into())?;
         let result = self.facts.bind_generated_result(
             self.report,
             source,

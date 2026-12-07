@@ -12,18 +12,14 @@ from crate_qualification import Check, sha
 import host_tools
 
 
-def require_cpu_features(required):
-    if not required:
-        return
+def cpu_features():
     cpu = Path("/proc/cpuinfo").read_text()
     flags = [set(line.partition(":")[2].split())
              for line in cpu.splitlines() if line.partition(":")[0].strip() == "flags"]
-    missing = set(required) - (set.intersection(*flags) if flags else set())
-    if missing:
-        raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
+    return set.intersection(*flags) if flags else set()
 
 
-def qualify(app, manifest, out):
+def fixture(manifest):
     tests = manifest.parent
     name = f"{tests.parent.name}-{manifest.stem}"
     plan = json.loads(manifest.read_text())
@@ -35,39 +31,121 @@ def qualify(app, manifest, out):
     source = (tests / path).resolve(strict=True)
     if not source.is_relative_to(tests) or sha(source) != plan["source_sha256"]:
         raise ValueError(f"hosted source changed: {path}")
-    require_cpu_features(plan.get("required_cpu_features", []))
+    return name, plan, source
 
-    check = Check(app, out)
+
+def oracle(check, plan, source, expected):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
-    check.run("rustc", ["rustc", f"--edition={edition}", f"--target={target}", f"-Cpanic={panic}",
+    check.run("rustc", ["rustc", f"--edition={plan['edition']}", f"--target={plan['target']}",
+                        f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
               timeout=30, environment=bootstrap)
-    expected = plan["stdout"].encode()
     compare(check, "rustc-run", oracle, expected)
 
-    guests = [{"name": "app", "edition": edition, "path": "main.rs", "cfg": []}]
+
+def qualify(app, manifest, out):
+    name, plan, source = fixture(manifest)
+    required = set(plan.get("required_cpu_features", []))
+    missing = required - cpu_features() if required else set()
+    if missing:
+        raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
+    check = Check(app, out)
+    expected = plan["stdout"].encode()
+    oracle(check, plan, source, expected)
+    guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": []}]
     result = host_tools.build(name, guests, {"main.rs": source}, check.app,
                               cache=check.folder / "cache", timeout=300, optimization=0,
-                              panic_strategy=panic)
+                              panic_strategy=plan["panic_strategy"])
     compare(check, "rustgm-run", result["executable"]["path"], expected)
     print(f"PASS: {name} matches pinned Rust over original std. Evidence {check.folder}")
 
 
-def compare(check, name, program, expected):
-    result = check.run(name, [program], timeout=10)
+def compare(check, name, program, expected, args=()):
+    result = check.run(name, [program, *args], timeout=10)
     if result.stdout != expected or result.stderr:
         raise ValueError(f"{name} produced stdout {result.stdout!r} and stderr {result.stderr!r}")
+
+
+def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
+    """Build one hosted graph and run every fixture in its own process."""
+    cases = [fixture(path.resolve(strict=True)) for path in manifests]
+    names = [name for name, _, _ in cases]
+    if not cases or len(set(names)) != len(cases):
+        raise ValueError("hosted batch requires unique fixture identities")
+    folder = out.resolve()
+    folder.mkdir(parents=True, exist_ok=False)
+    inputs, guests, executable = batch_sources(cases, folder)
+    supported = cpu_features()
+    runtime = []
+    omitted = []
+    for name, plan, source in cases:
+        missing = set(plan.get("required_cpu_features", [])) - supported
+        if missing:
+            if allow_missing_avx512 and all(feature.startswith("avx512") for feature in missing):
+                omitted.append((name, sorted(missing)))
+                continue
+            raise ValueError(f"{name} requires CPU features {', '.join(sorted(missing))}")
+        check = Check(app, folder / name)
+        expected = plan["stdout"].encode()
+        oracle(check, plan, source, expected)
+        runtime.append((name, check, expected))
+    result = host_tools.build("hosted-fixture-batch", guests, inputs, app,
+                              cache=folder / "cache", timeout=300, optimization=0)
+    program = result["executable"]["path"]
+    for name, check, expected in runtime:
+        compare(check, "rustgm-run", program, expected, (executable[name],))
+    for name, features in omitted:
+        print(f"Compiled {name}. CPU lacks {', '.join(features)} for execution.")
+    print(f"Hosted batch compiled {len(cases)} fixtures over original std and compared "
+          f"{len(runtime)} native results with pinned Rust.")
+    return result
+
+
+def batch_sources(cases, folder):
+    generated = folder / "guests"
+    generated.mkdir()
+    inputs = {}
+    guests = []
+    selectors = {}
+    arms = []
+    for index, (name, plan, original) in enumerate(cases):
+        crate = f"fixture_{index}"
+        relative = f"{crate}.rs"
+        root = generated / relative
+        root.write_bytes(original.read_bytes() + b"\npub fn run_fixture() { main(); }\n")
+        inputs[relative] = root
+        guests.append({"name": crate, "edition": plan["edition"], "path": relative, "cfg": []})
+        selectors[name] = str(index)
+        arms.append(f'        Some("{index}") => {crate}::run_fixture(),\n')
+    main = generated / "main.rs"
+    main.write_text(
+        "fn main() {\n    match std::env::args().nth(1).as_deref() {\n"
+        + "".join(arms)
+        + "        _ => std::process::exit(64),\n    }\n}\n"
+    )
+    inputs["main.rs"] = main
+    guests.append({"name": "app", "edition": "2024", "path": "main.rs", "cfg": []})
+    return inputs, guests, selectors
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", required=True, type=Path)
-    parser.add_argument("--manifest", required=True, type=Path)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--manifest", type=Path)
+    selection.add_argument("--batch", type=Path, nargs="+")
+    parser.add_argument("--allow-missing-avx512", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "obj/hosted-fixtures" / str(time.time_ns()))
     args = parser.parse_args()
     try:
-        qualify(args.app, args.manifest.resolve(strict=True), args.out)
+        if args.batch:
+            qualify_batch(args.app, args.batch, args.out,
+                          allow_missing_avx512=args.allow_missing_avx512)
+        else:
+            if args.allow_missing_avx512:
+                parser.error("--allow-missing-avx512 requires --batch")
+            qualify(args.app, args.manifest.resolve(strict=True), args.out)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"FAIL: hosted fixture: {error}", file=sys.stderr)
         return 1

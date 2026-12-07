@@ -37,6 +37,22 @@ pub(super) fn emit(
                     signature: stage.ty(facts, signature, context)?,
                 }
             }
+            ir::Rvalue::Yield { value } if stage.generated_bodies() => {
+                s::ValueKind::Yield { item: value.0 }
+            }
+            ir::Rvalue::Generator { owner, inputs } if stage.generated_bodies() => {
+                let body = facts
+                    .generated_resumable(value.ty)
+                    .filter(|body| body.owner == owner)
+                    .ok_or("source generator construction lost its actual authored constructor")?;
+                s::ValueKind::Resumable {
+                    declaration: stage.declaration(body.owner)?,
+                    captures: g::Range {
+                        start: inputs.start,
+                        end: inputs.end,
+                    },
+                }
+            }
             ir::Rvalue::Yield { .. } | ir::Rvalue::Generator { .. } => {
                 return Err("generator operations require generated body transport");
             }

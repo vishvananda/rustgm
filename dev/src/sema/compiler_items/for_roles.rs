@@ -6,6 +6,7 @@ use super::Catalog;
 use crate::{
     resolve::{
         bindings::Declaration,
+        body_origin::ProofSite,
         expansion::Report,
         model::{DefId, DefKind},
         package::Error,
@@ -47,12 +48,12 @@ pub(crate) struct GeneratorOutput {
 pub(in crate::sema) fn generator_output(
     report: &Report,
     facts: &Declarations,
-    site: NodeKey,
+    site: ProofSite,
 ) -> Result<GeneratorOutput, Error> {
     use super::headers::{Flags, Trait};
     use crate::support::constness::Constness;
 
-    let error = |message| Declarations::error(report, site, message);
+    let error = |message| report.body_error(site, message);
     let catalog = facts.source_bindings.as_deref().ok_or_else(|| {
         error("generator block requires actual Iterator and FusedIterator declarations")
     })?;
@@ -62,7 +63,10 @@ pub(in crate::sema) fn generator_output(
             .map_err(error)?
             .ok_or_else(|| error("generator block lost an actual iteration declaration"))
     };
-    let protocol = source(report, facts, site)?;
+    let protocol = match site.source() {
+        Some(site) => source(report, facts, site)?,
+        None => imported_protocol(report, facts, site)?,
+    };
     let mut steps = 6;
     let result = (|| {
         let iterator =
@@ -260,7 +264,7 @@ pub(in crate::sema) fn source(
     site: NodeKey,
 ) -> Result<Protocol, Error> {
     if report.package.source_client().is_some() || report.package.staged_consumer().is_some() {
-        return imported_protocol(report, facts, site);
+        return imported_protocol(report, facts, site.into());
     }
     let query = Query {
         report,
@@ -288,10 +292,10 @@ pub(in crate::sema) fn source(
 fn imported_protocol(
     report: &Report,
     facts: &Declarations,
-    site: NodeKey,
+    site: ProofSite,
 ) -> Result<Protocol, Error> {
     crate::sema::crates::charge_source_header_query(facts, 6)?;
-    let error = |message| Declarations::error(report, site, message);
+    let error = |message| report.body_error(site, message);
     let catalog = facts
         .source_bindings
         .as_deref()

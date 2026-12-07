@@ -308,6 +308,27 @@ impl Original<'_> {
             .ok_or("source async body lost its reconstructed future shape")?;
         Ok(Some((identity, future)))
     }
+    pub(crate) fn resumable_owner(&self) -> Result<Option<TypeId>, &'static str> {
+        use crate::support::crates::owner_catalog::BodyKind;
+
+        let Some(owner) = self.rows.body_owners().get(self.raw().body.0 as usize) else {
+            return Err("source original lost its actual body owner");
+        };
+        if !matches!(owner.kind, BodyKind::Generator | BodyKind::Coroutine) {
+            return Ok(None);
+        }
+        let (OriginalHeader::Function(header), Mapping::Ordinary { store, .. }) =
+            (&self.header, &self.mapping)
+        else {
+            return Err("source resumption requires its actual private callable");
+        };
+        self.catalog
+            .validate_function_body(self.definition, self.source()?, owner.kind)?;
+        let Some(crate::types::Kind::Function { result, .. }) = store.kind(header.callable) else {
+            return Err("source resumption lost its actual constructor signature");
+        };
+        Ok(Some(result))
+    }
     pub(crate) const fn closure_owner(
         &self,
     ) -> Option<(crate::types::closure::ClosureId, TypeId, Option<TypeId>)> {

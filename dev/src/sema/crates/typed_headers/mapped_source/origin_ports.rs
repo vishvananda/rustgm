@@ -343,6 +343,19 @@ pub(in crate::sema::crates::typed_headers) fn require_function(
             }
             catalog.validate_async_origin(definition, body)?;
         }
+        (
+            s::FunctionBody::GeneratedResumable {
+                body: reference,
+                kind,
+            },
+            Some(body),
+        ) => {
+            let id = catalog.body_at(owner, reference)?;
+            if catalog.origin(id)? != body {
+                return Err("generated resumption changed its exact original body");
+            }
+            catalog.validate_function_body(definition, body, kind.body_kind())?;
+        }
         _ => return Err("source function omitted or invented an actual provided body"),
     }
     Ok(true)

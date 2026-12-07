@@ -51,6 +51,13 @@ impl Stage {
         if facts.types.authored_future_template(id)?.is_some() {
             return self.opaque_future(facts, id, captures, context);
         }
+        if self.generated_bodies()
+            && let Some(body) = facts.generated_resumable(contract.application)
+            && body.owner == contract.owner
+            && captures == GenericArgs::EMPTY
+        {
+            return self.opaque_result(facts, id, contract.owner, captures, context);
+        }
         let function = facts
             .function_indices
             .get(&contract.owner)
@@ -162,7 +169,10 @@ impl Stage {
             let end = u32::try_from(self.rows.clauses.len())
                 .map_err(|_| "opaque bound table overflow")?;
             let hidden = match contract.hidden {
-                Some(ty) if self.transportable_hidden_type(facts, ty)? => {
+                Some(ty)
+                    if facts.generated_resumable(contract.application).is_none()
+                        && self.transportable_hidden_type(facts, ty)? =>
+                {
                     Some(self.ty(facts, ty, context)?)
                 }
                 _ => None,

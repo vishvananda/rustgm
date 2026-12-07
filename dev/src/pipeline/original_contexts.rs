@@ -33,7 +33,10 @@ impl Original {
         raw: &Contract,
     ) -> Result<Contract, String> {
         let mut contract = Self::prepare_imported(facts, &template.body, raw)?;
-        if matches!(template.body.owner, Owner::AsyncBody { .. }) {
+        if matches!(
+            template.body.owner,
+            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
+        ) {
             Self::prove_imported_operations(facts, template, &mut contract)?;
         }
         Ok(contract)

@@ -116,6 +116,8 @@ fn body_write(out: &mut Writer, row: &BodyOwner, profile: s::Profile) -> Result<
         BodyKind::Closure => 3,
         BodyKind::Anonymous => 4,
         BodyKind::Async if profile.generated_bodies() => 5,
+        BodyKind::Generator if profile.generated_bodies() => 6,
+        BodyKind::Coroutine if profile.generated_bodies() => 7,
         BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
             return Err("generated body owners require their complete transport profile");
         }
@@ -132,6 +134,8 @@ pub(super) fn body_read(read: &mut Input<'_, '_>) -> Result<BodyOwner, &'static 
         3 => BodyKind::Closure,
         4 => BodyKind::Anonymous,
         5 if read.profile.generated_bodies() => BodyKind::Async,
+        6 if read.profile.generated_bodies() => BodyKind::Generator,
+        7 if read.profile.generated_bodies() => BodyKind::Coroutine,
         _ => return Err("unknown source body owner kind"),
     };
     Ok(BodyOwner {

@@ -79,7 +79,7 @@ impl Stage {
         let mut optimizations = 0;
         for index in 0..self.definitions.len() {
             self.charge(1).map_err(Error::unlocated)?;
-            if let Some(contract) = self.async_block_header_contract(report, facts, index)? {
+            if let Some(contract) = self.generated_header_contract(report, facts, index)? {
                 let row = contract.declaration.0 as usize;
                 completed[row] = Some(contract);
                 continue;
@@ -131,7 +131,7 @@ impl Stage {
         self.finish_columns(completed)
     }
 
-    fn async_block_header_contract(
+    fn generated_header_contract(
         &mut self,
         report: &Report,
         facts: &Declarations,
@@ -141,7 +141,9 @@ impl Stage {
             return Ok(None);
         };
         let actual = &report.resolution.definitions[index];
-        if !self.generated_bodies() || actual.kind != DefKind::AsyncBlock {
+        if !self.generated_bodies()
+            || !matches!(actual.kind, DefKind::AsyncBlock | DefKind::GeneratorBlock)
+        {
             return Ok(None);
         }
         let owner = DefId(
@@ -151,12 +153,18 @@ impl Stage {
         let source = actual
             .node
             .ok_or_else(|| Error::unlocated("source async block has no defining expression"))?;
-        if !facts
-            .authored_async_block_constructor(owner)
-            .map_err(Error::unlocated)?
-        {
+        let generated = if actual.kind == DefKind::AsyncBlock {
+            facts
+                .authored_async_block_constructor(owner)
+                .map_err(Error::unlocated)?
+        } else {
+            facts.generator_block(source).is_some_and(|block| {
+                block.body.owner == owner && block.body.origin == source.into()
+            })
+        };
+        if !generated {
             return Err(Error::unlocated(
-                "source async block lacks its actual generated constructor",
+                "source resumable body lacks its actual generated constructor",
             ));
         }
         // A generated constructor has no written callable-header attributes.

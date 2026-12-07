@@ -764,7 +764,9 @@ fn functions(
             || associated_method(rows, headers, header, work, profile, roles, bodies)?;
         if matches!(
             header.body,
-            FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
+            FunctionBody::Original(_)
+                | FunctionBody::GeneratedAsync(_)
+                | FunctionBody::GeneratedResumable { .. }
         ) && header.parent.is_some()
             && !associated
         {
@@ -777,7 +779,9 @@ fn functions(
                 || header.regions.early.start == header.regions.early.end);
         if matches!(
             header.body,
-            FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
+            FunctionBody::Original(_)
+                | FunctionBody::GeneratedAsync(_)
+                | FunctionBody::GeneratedResumable { .. }
         ) && header.regions.total != 0
             && !(profile.conversions() && (associated || free_regions))
         {
@@ -811,7 +815,9 @@ fn check_body_owner(
         {
             return Err("source body absence is supported only for actual required trait members");
         }
-        FunctionBody::Original(_) | FunctionBody::GeneratedAsync(_)
+        FunctionBody::Original(_)
+        | FunctionBody::GeneratedAsync(_)
+        | FunctionBody::GeneratedResumable { .. }
             if parent_kind != super::super::DefinitionKind::Module
                 && !associated
                 && !(bodies
@@ -2637,6 +2643,8 @@ fn original_value(
         | ValueKind::InlineConstant(_)
         // The original's domain pass checks exact generated ownership.
         | ValueKind::Await { .. }
+        | ValueKind::Yield { .. }
+        | ValueKind::Resumable { .. }
         | ValueKind::UniqueBorrow(_) => declaration_policies,
     }
 }

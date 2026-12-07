@@ -781,8 +781,8 @@ impl Lower<'_, '_, '_> {
             }
             Rvalue::Repeat { value: operand, .. } => return self.repeat(value.ty, operand),
             Rvalue::Await { .. } => return Err("await requires a generated suspension entry"),
-            Rvalue::Generator { source, inputs } => {
-                return self.construct_generator(source, value.ty, inputs);
+            Rvalue::Generator { owner, inputs } => {
+                return self.construct_generator(owner, value.ty, inputs);
             }
             Rvalue::Yield { .. } => return Err("yield requires its checked generator entry"),
             Rvalue::Function(definition) => {

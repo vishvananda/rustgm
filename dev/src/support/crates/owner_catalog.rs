@@ -196,7 +196,7 @@ fn root_kind(declaration: DeclarationBody, row: BodyOwner) -> Result<(), &'stati
         (declaration, row.kind),
         (
             DeclarationBody::Function,
-            BodyKind::Function | BodyKind::Async
+            BodyKind::Function | BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine
         ) | (DeclarationBody::Constant, BodyKind::Constant)
             | (DeclarationBody::Static, BodyKind::Static)
     );

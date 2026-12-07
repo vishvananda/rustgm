@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check separately compiled async polling and the earlier export fence."""
+"""Check separately compiled resumption and the earlier async export fence."""
 import argparse
 import json
 from pathlib import Path
@@ -13,14 +13,14 @@ FIXTURE = ROOT / "pa43/tests/spec/source-generated-transport"
 ROLES = FIXTURES / "source-async-drop-transport"
 
 
-def oracle(check, rustc, provider, consumer, expected, cfg=()):
+def oracle(check, rustc, provider, consumer, expected, cfg=(), *, environment=None):
     common = [rustc, "--edition=2024", "-Cpanic=abort", *cfg]
     metadata = check.folder / "libbase.rlib"
     program = check.folder / "consumer"
     check.run("provider", [*common, "--crate-type=rlib", "--crate-name", "base",
-                           "-o", metadata, provider], timeout=30)
+                           "-o", metadata, provider], timeout=30, environment=environment)
     check.run("consumer", [*common, "--extern", f"base={metadata}", "-o", program, consumer],
-              timeout=30)
+              timeout=30, environment=environment)
     observed = check.run("poll", [program], timeout=10)
     if observed.stdout != expected or observed.stderr:
         raise ValueError(f"separate compiled oracle produced {observed.stdout!r}, {observed.stderr!r}")
@@ -42,12 +42,17 @@ def legacy(check, provider, expected):
         raise ValueError("version fourteen published part of a generated future artifact")
 
 
-def native(check, provider, consumer, observer, expected):
-    root = check.folder / "provider.rs"
+def async_prefix():
     roles = source_prefix(ROLES / "provider.rs", '#[lang = "async_drop"]')
-    root.write_bytes(b"#![feature(auto_traits,fundamental)]\n"
-                     + source_prefix(FOUNDATION, '#[lang="tuple_trait"]')
-                     + roles + provider.read_bytes())
+    return (b"#![feature(auto_traits,fundamental)]\n"
+            + source_prefix(FOUNDATION, '#[lang="tuple_trait"]') + roles)
+
+
+def native(check, provider, consumer, observer, expected, *, prefix=None):
+    root = check.folder / "provider.rs"
+    if prefix is None:
+        prefix = async_prefix()
+    root.write_bytes(prefix + provider.read_bytes())
     packet = check.folder / "base.rgcrate"
     library = check.folder / "base.lowir"
     client = check.folder / "client.lowir"
@@ -68,6 +73,40 @@ def native(check, provider, consumer, observer, expected):
     observed = check.run("poll", [program], timeout=15)
     if observed.stdout != expected or observed.stderr:
         raise ValueError(f"separate native client produced {observed.stdout!r}, {observed.stderr!r}")
+
+
+def resumption(check, rustc, out, fixture, feature, prefix):
+    provider, client, observer = (FIXTURE / fixture[key] for key in ("provider", "consumer", "observer"))
+    expected = fixture["stdout"].encode()
+    oracle_provider = check.folder / "provider.rs"
+    oracle_provider.write_bytes(feature + provider.read_bytes())
+    oracle(check, rustc, oracle_provider, client, expected, ("--cfg", "rustc_oracle"),
+           environment={"RUSTC_BOOTSTRAP": "1"})
+    native(Check(check.app, out), provider, client, observer, expected, prefix=feature + prefix)
+
+
+def iterator(check, rustc, out, fixture):
+    foundation = source_prefix(FIXTURES / "source-iteration/native-protocol.rs", "impl Clone for u8")
+    roles = (FIXTURES / "source-iteration-transport/provider.rs").read_bytes()
+    prefix = (foundation + b'#[lang="freeze"] pub unsafe auto trait Freeze {}\n'
+              + roles + b'\n#[lang="fused_iterator"] pub trait FusedIterator: Iterator {}\n')
+    resumption(check, rustc, out, fixture, b"#![feature(gen_blocks)]\n", prefix)
+    print("The Rust oracle and fresh native v16 client both observed the saved iterator "
+          "value and fused exhaustion")
+
+
+def coroutine(check, rustc, out, fixture):
+    definitions = source_prefix(FIXTURES / "source-coroutines/native.rs", "pub struct Machine")
+    start = b'#[lang="coroutine_state"]'
+    _, marker, protocol = definitions.partition(start)
+    if marker != start:
+        raise ValueError("missing the source coroutine protocol")
+    feature = (b"#![feature(coroutines,stmt_expr_attributes)]\n"
+               b"#![cfg_attr(rustc_oracle,feature(coroutine_trait))]\n")
+    pin = b"mod pin { pub use crate::Pin; }\n"
+    resumption(check, rustc, out, fixture, feature, async_prefix() + pin + marker + protocol)
+    print("The Rust oracle and fresh native v16 client both observed the coroutine's "
+          "initial input, saved capture, later resume input and returned value")
 
 
 def main():
@@ -98,6 +137,10 @@ def main():
            provider, consumer, expected, ("--cfg", "rustc_oracle"))
     native(Check(args.app, args.out / "suspending-v16"), provider, consumer, observer, expected)
     print("The Rust oracle and fresh native v16 client both observed Pending then Ready")
+    iterator(Check(args.app, args.out / "iterator-rustc"), args.rustc.resolve(strict=True),
+             args.out / "iterator-v16", outcome["iterator"])
+    coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
+              args.out / "coroutine-v16", outcome["coroutine"])
 
 
 if __name__ == "__main__":

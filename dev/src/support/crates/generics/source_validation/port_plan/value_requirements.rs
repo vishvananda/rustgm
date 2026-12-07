@@ -49,8 +49,8 @@ impl Builder<'_, '_, '_> {
             // an assembly effect's unit type and operand types, and a constant
             // read's declared scalar type.
             // Formation above remains an ordinary unpaid request.
-            // Suspension typing proves the actual Future::Output in the
-            // rebuilt body environment.
+            // Suspension typing proves the actual output or resume type in
+            // the rebuilt body environment.
             s::ValueKind::Scalar(_)
             | s::ValueKind::ScalarCast(_)
             | s::ValueKind::PointerCast(_)
@@ -70,6 +70,8 @@ impl Builder<'_, '_, '_> {
             | s::ValueKind::AssociatedConstant { .. }
             | s::ValueKind::ConstArgument(_)
             | s::ValueKind::Await { .. }
+            | s::ValueKind::Yield { .. }
+            | s::ValueKind::Resumable { .. }
             | s::ValueKind::InlineConstant(_) => Ok(()),
             s::ValueKind::Read(place) => self.read_input(
                 original,
@@ -103,13 +105,12 @@ impl Builder<'_, '_, '_> {
                 work,
             ),
             s::ValueKind::Function(application) => {
-                let rows = self.domains.headers.rows();
-                if rows.types.get(value.ty.0 as usize) != Some(&s::Type::FunctionItem(application))
+                if self.domains.headers.rows().types.get(value.ty.0 as usize)
+                    != Some(&s::Type::FunctionItem(application))
                 {
                     return Err("source Function operation has another actual application type");
                 }
-                self.node(original, value.ty, work)?;
-                Ok(())
+                self.node(original, value.ty, work).map(drop)
             }
             s::ValueKind::Reify(operand)
             | s::ValueKind::AddressCast {

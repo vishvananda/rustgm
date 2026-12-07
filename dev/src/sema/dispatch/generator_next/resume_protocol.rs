@@ -65,7 +65,7 @@ pub(super) fn applies(
     }
     let pointer = crate::sema::compiler_items::drop_pin_pointer(facts, receiver)?;
     if !matches!(types.kind(pointer), Some(Kind::Reference { mutable: true, referent, region })
-        if referent == block.result && region.bound_parts() == Some((0, 0)))
+        if referent == predicate.ty && region.bound_parts() == Some((0, 0)))
     {
         return Err("coroutine resume changed its checked pinned mutable Self");
     }
@@ -83,14 +83,14 @@ pub(super) fn applies(
     if state != output.state
         || !projection(
             types,
-            (block.result, trait_),
+            (predicate.ty, trait_),
             output.yield_member,
             block.item,
             yield_ty,
         )
         || !projection(
             types,
-            (block.result, trait_),
+            (predicate.ty, trait_),
             output.return_member,
             returned,
             return_ty,

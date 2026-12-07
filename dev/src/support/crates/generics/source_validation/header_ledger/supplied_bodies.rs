@@ -70,6 +70,15 @@ pub(super) fn validate(
             s::FunctionBody::GeneratedAsync(body) => {
                 claim_original(rows, &mut seen, body, function.declaration, BodyKind::Async)?;
             }
+            s::FunctionBody::GeneratedResumable { body, kind } => {
+                claim_original(
+                    rows,
+                    &mut seen,
+                    body,
+                    function.declaration,
+                    kind.body_kind(),
+                )?;
+            }
         }
     }
     work.charge(rows.constants().len())?;

@@ -135,7 +135,11 @@ pub(super) fn header(
             Some(context.catalog.origin(id).map_err(error)?)
         }
         s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => None,
-        s::FunctionBody::Original(reference) | s::FunctionBody::GeneratedAsync(reference) => {
+        s::FunctionBody::Original(reference)
+        | s::FunctionBody::GeneratedAsync(reference)
+        | s::FunctionBody::GeneratedResumable {
+            body: reference, ..
+        } => {
             let id = context
                 .imported
                 .generic_body(context.descriptor.identity(), reference)
@@ -172,14 +176,44 @@ pub(super) fn header(
         conditional: raw.constness == crate::support::constness::Constness::Conditional,
         comptime: rows.is_comptime(owner),
     };
-    if let s::FunctionBody::GeneratedAsync(reference) = raw.body {
-        install_async_shape(facts, rows, definition, &header, reference, budget)?;
+    match raw.body {
+        s::FunctionBody::GeneratedAsync(reference) => {
+            install_async_shape(facts, rows, definition, &header, reference, budget)?;
+        }
+        s::FunctionBody::GeneratedResumable { kind, .. } => {
+            retain_resumable(facts, definition, &header, kind, budget)?;
+        }
+        _ => {}
     }
     Ok(Some(Callable {
         header,
         regions,
         receiver,
     }))
+}
+
+fn retain_resumable(
+    facts: &mut Declarations,
+    owner: crate::resolve::model::DefId,
+    header: &Header,
+    kind: s::ResumableKind,
+    budget: &mut Headers,
+) -> Result<(), Error> {
+    let origin = header
+        .body
+        .ok_or_else(|| error("imported resumption lost its actual body origin"))?;
+    let growth = facts.imported_resumable_growth();
+    budget.charge(growth.work)?;
+    budget.reserve(growth.bytes)?;
+    facts
+        .retain_imported_resumable(crate::sema::nested_outputs::ImportedHeader {
+            owner,
+            origin,
+            constructor: header.callable,
+            signature: header.signature,
+            kind,
+        })
+        .map_err(error)
 }
 
 fn install_async_shape(

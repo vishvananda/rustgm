@@ -603,17 +603,39 @@ pub enum FunctionBody {
     Original(BodyRef),
     /// The callable returns an opaque future; this authored body returns its Output.
     GeneratedAsync(BodyRef),
+    /// A private constructor and its separately typed resumable original.
+    GeneratedResumable {
+        body: BodyRef,
+        kind: ResumableKind,
+    },
     CompilerOperation(CompilerOperationRef),
     Intrinsic(BodylessIntrinsic),
 }
 impl FunctionBody {
     pub(crate) const fn authored(self) -> Option<BodyRef> {
         match self {
-            Self::Original(body) | Self::GeneratedAsync(body) => Some(body),
+            Self::Original(body)
+            | Self::GeneratedAsync(body)
+            | Self::GeneratedResumable { body, .. } => Some(body),
             Self::Absent | Self::CompilerOperation(_) | Self::Intrinsic(_) => None,
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumableKind {
+    Iterator,
+    Coroutine,
+}
+impl ResumableKind {
+    pub(crate) const fn body_kind(self) -> crate::support::crates::owner_catalog::BodyKind {
+        use crate::support::crates::owner_catalog::BodyKind;
+        match self {
+            Self::Iterator => BodyKind::Generator,
+            Self::Coroutine => BodyKind::Coroutine,
+        }
+    }
+}
+
 /// Checked bodyless Rust intrinsics in the version-fourteen profile.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -113,3 +113,8 @@ position of each poll evaluation before sealing the provider body.
 The client also polls two authored async blocks inside a separately compiled
 function, including an owned scalar capture and a block that completes on its
 first poll.
+The v16 fixture also passes an authored `gen move` iterator and a static
+coroutine to fresh consumers. The iterator keeps a captured value across a
+yield and stays exhausted. The coroutine keeps its capture, receives a new
+input at each resume, and returns a value of a different type from its yields.
+The consumers construct the frames from the checked bodies in the packet.

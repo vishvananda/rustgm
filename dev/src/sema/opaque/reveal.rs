@@ -166,7 +166,11 @@ impl Declarations {
                         declaration.hidden.map(|hidden| (declaration, hidden))
                     })
                 else {
-                    preparation.wait(id, ty)?;
+                    if self.generated_resumable(ty).is_none()
+                        || self.types.storage_head(ty).is_err()
+                    {
+                        preparation.wait(id, ty)?;
+                    }
                     return Ok(None);
                 };
                 preparation.scratch(roots.len().saturating_add(1), replay_capacity)?;
