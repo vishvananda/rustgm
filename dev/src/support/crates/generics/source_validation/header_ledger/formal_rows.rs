@@ -16,19 +16,7 @@ pub(super) fn validate(
         let formals = header.formals.slice(&rows.formals)?;
         let original = header.original.parameters.slice(&rows.roots)?;
         let callable = header.callable.parameters.slice(&rows.roots)?;
-        let valid_callable = match header.body {
-            s::FunctionBody::GeneratedResumable { kind, .. } => {
-                let initial = usize::from(kind == s::ResumableKind::Coroutine);
-                original
-                    .strip_prefix(callable)
-                    .is_some_and(|rest| rest.len() <= initial)
-                    && formals.get(..callable.len()).is_some_and(|captures| {
-                        captures.iter().all(|formal| formal.declaration.is_none())
-                    })
-            }
-            _ => formals.len() == callable.len(),
-        };
-        if formals.len() != original.len() || !valid_callable {
+        if !matches_arity(header.body, formals, original, callable) {
             return Err("source formal inventory differs from its actual callable/original arity");
         }
         for (ordinal, formal) in formals.iter().enumerate() {
@@ -110,6 +98,27 @@ pub(super) fn validate(
         }
     }
     Ok(())
+}
+
+fn matches_arity(
+    body: s::FunctionBody,
+    formals: &[s::Formal],
+    original: &[g::TypeRef],
+    callable: &[g::TypeRef],
+) -> bool {
+    if formals.len() != original.len() {
+        return false;
+    }
+    let s::FunctionBody::GeneratedResumable { kind, .. } = body else {
+        return formals.len() == callable.len();
+    };
+    let initial = usize::from(kind == s::ResumableKind::Coroutine);
+    original
+        .strip_prefix(callable)
+        .is_some_and(|rest| rest.len() <= initial)
+        && formals[..callable.len()]
+            .iter()
+            .all(|formal| formal.declaration.is_none())
 }
 
 fn anonymous_bindings(original: &s::Original, work: &mut Work) -> Result<(), &'static str> {
