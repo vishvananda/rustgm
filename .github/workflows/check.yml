@@ -30,7 +30,7 @@ jobs:
       - name: Build the CLI with strict checks
         id: compiler
         run: |
-          make fastcheck FAST_ARGS='stateframe::authored_generator_cfg_keeps_yields_separate_from_construction --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body'
+          make fastcheck FAST_ARGS='crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts stateframe::authored_generator_cfg_keeps_yields_separate_from_construction --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body'
       - name: Check fixture inventory
         run: make test-upstream
       - name: Compare generic async blocks over original std with pinned Rust
