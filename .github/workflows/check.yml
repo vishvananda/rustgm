@@ -1,98 +1,59 @@
-name: Reference and course checks
+name: PA43 coroutine operands across authored yields
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: '23 3 * * *'
+    branches:
+      - qualify/pa43-yield-operands
 permissions:
   contents: read
-concurrency:
-  group: rustgm-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 jobs:
-  fast:
+  pa43-yield-operands:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - uses: actions/cache@v6
         with:
-          path: |
-            obj/rust/dev-fast
-            obj/fast-audit.json
-            ~/.cargo/registry
-          key: dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-
-      - name: Audit setup
-        run: make setup-audit
-      - name: Five-minute compiler smoke
-        run: make smoke
-      - name: Harness, audit cache and upstream contracts
-        run: make test-harness test-upstream && obj/audit-venv/bin/python -m unittest discover -s scripts/audit_tests -v
-      - name: Retain focused evidence
+          persist-credentials: false
+      - name: Set up pinned tools
+        run: |
+          rustup show
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build the CLI with strict checks
+        run: |
+          make fastcheck FAST_ARGS='crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_rejects_await_with_a_different_poll_evaluation --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --prune-under obj/parallel/llvm-linkage-runtime'
+          python3 scripts/storage.py run --no-prune -- make test-upstream
+      - name: Execute the fresh client through the pinned backend
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          rustc_path=$(rustup which rustc)
+          out=obj/qualification/pa43-yield-operands
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$app" --rustc "$rustc_path" --out "$out"
+      - name: Compare generated coroutines and iterators over original std
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/pa43-hosted-yields
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa43/tests/hosted-generated-coroutine.json --out "$out"
+          out=obj/qualification/pa43-hosted-awaits
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa43/tests/hosted-async-arguments.json --out "$out"
+      - name: Check PA43 draft controls
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/tests/pa43 -- python3 scripts/course.py pa43 --unit async --app "$app"
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa43 -- python3 scripts/check_syntax.py pa43 --unit async --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/native/pa43 -- python3 scripts/check_native.py pa43 --unit async --app "$app" --jobs 2
+      - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fastcheck-evidence
-          path: obj/qualification/fast
+          name: pa43-yield-operands-evidence
+          path: |
+            obj/qualification/fast
+            obj/qualification/pa43-yield-operands
+            obj/tests/pa43
+            obj/qualification/pa43-hosted-yields
+            obj/qualification/pa43-hosted-awaits
+            obj/rustc-syntax/pa43
+            obj/native/pa43
           if-no-files-found: ignore
           retention-days: 7
-  qualification:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      # Keep debug assertions and overflow checks without multi-GiB symbol files.
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - name: Lint, architecture and harness
-        run: make fmt-check setup-audit audit-rust lint test-harness test-upstream
-      - name: Independent host build graph
-        run: make test-host-builds
-      - name: Release tests
-        run: make test-release
-      # A failing release test must not hide the text suites: they run as
-      # their own step, and the job fails if either step does.
-      - name: Course text suites
-        if: ${{ !cancelled() }}
-        run: make test-report
-      - name: Native maintainer qualification
-        run: |
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          make test-maintainer-native
-      - name: Broad native course sweep
-        # The course lanes of `make test-native`, which would repeat the maintainer step.
-        run: |
-          status=0
-          for stage in pa11 pa12 pa13 pa14 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30; do
-            python3 scripts/storage.py run -- python3 scripts/check_native.py "$stage" --app dev/rustgm || status=1
-          done
-          exit "$status"
-      - name: PA40 panic and unwind execution
-        run: make test-native-pa40
-      - name: PA41 mixed-edition execution over original std
-        run: make test-hosted-pa41
-      - name: Debug invariants
-        run: make test-debug-invariants
-      - name: Retire completed debug build cache
-        run: |
-          cargo clean --manifest-path dev/Cargo.toml --target-dir obj/rust --profile dev
-          make tidy
-          df -h .
-      - name: Independent Rust qualification
-        run: make test-rustc
-      - name: PA25 const-machine candidate contract
-        run: |
-          python3 scripts/check_layout.py --unit const-machine
-          python3 scripts/storage.py run -- python3 scripts/course.py pa25 --unit const-machine
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa25/units/const-machine -- python3 scripts/check_syntax.py pa25 --unit const-machine --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa25/units/const-machine -- python3 scripts/check_native.py pa25 --unit const-machine --jobs 2

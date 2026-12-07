@@ -380,10 +380,11 @@ different-width captures after both have survived suspension in original std.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
 exceptions during conversion and after resumption. A [fresh v16 client](pa43/tests/spec/source-generated-transport/outcomes.json)
-can reconstruct and poll an imported async function with an authored await.
-The consumer proves the body and computes the suspension frame. Metadata
-transport for async blocks, generators and coroutine closures remains open,
-along with general captured storage and the `source-runtime` prerequisite.
+can reconstruct and poll imported async functions, including two distinct
+`async move` blocks nested in a separately compiled function. The consumer
+proves each body and computes its suspension frame. Metadata transport for
+generators and coroutine closures, general captured storage, and the
+`source-runtime` prerequisite remain open.
 The syntax cases retain `yield`, static coroutine closures, and both `gen`
 block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and

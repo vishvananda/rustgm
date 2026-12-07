@@ -1,4 +1,4 @@
-//! Keep the selected conversion and suspension point in the authored async body.
+//! Preserve evaluation order around suspension in authored resumable bodies.
 use super::{
     Action, Builder, Error, Kind as Syntax, LocalId, LocalKind, NodeFacts, NodeId, NodeKey,
     Operation, Owner, Place, Rvalue, Type, ValueId, Work,
@@ -33,7 +33,7 @@ pub(super) enum Operands {
 }
 
 impl Suspensions {
-    /// Record whether an expression reaches an await in this body.
+    /// Record whether an expression reaches a suspension in this body.
     fn contains(&mut self, unit: &Unit, facts: &[NodeFacts], root: NodeId) -> bool {
         self.pending.push((root, false));
         let ast = &unit.configured.ast;
@@ -42,14 +42,17 @@ impl Suspensions {
                 continue;
             }
             let index = node.get() as usize;
-            if !unit.configured.active[index] || deferred(ast.node(node).kind) {
+            let syntax = ast.node(node).kind;
+            if !unit.configured.active[index] || deferred(syntax) {
                 self.nodes.insert(node, false);
                 continue;
             }
-            if matches!(
-                facts.get(index).and_then(|fact| fact.operation),
-                Some(Operation::Await { .. })
-            ) {
+            if matches!(syntax, Syntax::Yield(_))
+                || matches!(
+                    facts.get(index).and_then(|fact| fact.operation),
+                    Some(Operation::Await { .. })
+                )
+            {
                 self.nodes.insert(node, true);
                 continue;
             }
@@ -113,16 +116,16 @@ impl Builder<'_> {
         };
         let restore = self.scratch.work.len();
         self.scratch.work.extend(base.map(Work::Place));
-        if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
+        if !self.resumable_operands() {
             self.scratch.work.extend(operands.rev().map(Work::Enter));
             return Ok(());
         }
-        let mut later_await = base.is_some_and(|base| self.reaches_await(base));
+        let mut later_suspension = base.is_some_and(|base| self.reaches_suspension(base));
         for entry in operands.rev() {
             if !self.active(entry) {
                 continue;
             }
-            if later_await {
+            if later_suspension {
                 let mut operand = entry;
                 if matches!(form, Operands::Fields { .. }) {
                     while let Syntax::Attributed { value, .. } = self.kind(operand) {
@@ -136,11 +139,11 @@ impl Builder<'_> {
                     self.scratch.work.push(Work::SaveOperand { owner, operand });
                 }
             } else {
-                later_await = self.reaches_await(entry);
+                later_suspension = self.reaches_suspension(entry);
             }
             self.scratch.work.push(Work::Enter(entry));
         }
-        if later_await {
+        if later_suspension {
             let callee = match form {
                 Operands::Call(callee) => Some(callee),
                 _ => None,
@@ -152,7 +155,14 @@ impl Builder<'_> {
         Ok(())
     }
 
-    fn reaches_await(&mut self, node: NodeId) -> bool {
+    fn resumable_operands(&self) -> bool {
+        matches!(
+            self.body.owner,
+            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
+        )
+    }
+
+    fn reaches_suspension(&mut self, node: NodeId) -> bool {
         let suspensions = self.suspension_nodes.get_or_insert_with(Box::default);
         suspensions.contains(self.unit, self.node_facts, node)
     }
@@ -283,13 +293,13 @@ impl Builder<'_> {
         Ok(())
     }
 
-    pub(super) fn binary_awaits(
+    pub(super) fn binary_suspends(
         &mut self,
         node: NodeId,
         left: NodeId,
         right: NodeId,
     ) -> Result<bool, Error> {
-        if !matches!(self.body.owner, Owner::AsyncBody { .. })
+        if !self.resumable_operands()
             || !matches!(self.fact(node)?.operation, Some(Operation::Binary { .. }))
             || !matches!(
                 self.facts.types.kind(self.ty(left)?),
@@ -298,7 +308,7 @@ impl Builder<'_> {
         {
             return Ok(false);
         }
-        Ok(self.reaches_await(right))
+        Ok(self.reaches_suspension(right))
     }
 
     pub(super) fn save_binary_left(
@@ -311,8 +321,8 @@ impl Builder<'_> {
         let value = self.value(left)?;
         let ty = self.body.values[value.0 as usize].ty;
         let saved = self.local(node, ty, LocalKind::Binding, None, false)?;
-        // This storage keeps the evaluated value through any pending poll,
-        // including when the original left operand read mutable memory.
+        // Preserve the evaluated value across suspension even when the
+        // original left operand read mutable memory.
         self.store(node, Place::Local(saved), value)?;
         self.scratch.work.push(Work::FinishSavedBinary {
             node,

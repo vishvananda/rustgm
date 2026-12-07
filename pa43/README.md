@@ -63,6 +63,9 @@ static coroutine through the actual `Coroutine` and `Pin` declarations.
 It checks the initial parameter, new inputs at successive yields, the saved
 initial parameter across suspension, and a return type distinct from the
 yield type. It also observes dormant construction and the number of effects.
+A separate coroutine changes an input between three yields and checks that
+previously evaluated call, binary, and tuple operands retain their values. A
+`gen` block checks call operands on both sides of a yield and fused exhaustion.
 The [owned coroutine captures](tests/hosted-coroutine-field-captures.json)
 case separates fields captured at construction from the initial and later
 resume inputs. It also checks that an uncaptured sibling can move independently.
@@ -107,3 +110,6 @@ The same fixture checks a separate consumer polling through one or two
 suspensions. The two-suspension cases keep `u8` and `u32` locals and an earlier
 await result live until the final poll. The artifact validator checks the
 position of each poll evaluation before sealing the provider body.
+The client also polls two authored async blocks inside a separately compiled
+function, including an owned scalar capture and a block that completes on its
+first poll.
