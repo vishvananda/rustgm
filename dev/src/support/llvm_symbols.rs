@@ -90,6 +90,8 @@ pub enum PackedCrypto {
     InverseMix,
     KeyAssist,
     CarrylessMultiply,
+    CarrylessMultiply256,
+    CarrylessMultiply512,
 }
 
 impl BitManipulation {
@@ -690,6 +692,8 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "aesni.aesimc" => Some(Operation::PackedCrypto(PackedCrypto::InverseMix)),
         "aesni.aeskeygenassist" => Some(Operation::PackedCrypto(PackedCrypto::KeyAssist)),
         "pclmulqdq" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply)),
+        "pclmulqdq.256" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply256)),
+        "pclmulqdq.512" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply512)),
         "addcarry.32" => Some(Operation::Carry {
             subtract: false,
             wide: false,

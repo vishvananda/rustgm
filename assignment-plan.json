@@ -831,6 +831,7 @@
         "pa42/tests/hosted-bmi.json",
         "pa42/tests/hosted-carry.json",
         "pa42/tests/hosted-crypto.json",
+        "pa42/tests/hosted-vpclmul.json",
         "pa42/tests/hosted-packed-strings.json",
         "pa42/tests/hosted-packed-conversions.json",
         "pa42/tests/hosted-scalar-conversions.json",
