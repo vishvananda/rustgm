@@ -65,7 +65,7 @@ pub(in super::super) fn emit(
 
 struct CompletedCall {
     key: NodeKey,
-    source_use: crate::sema::model::SourceCallUse,
+    source_use: Option<crate::sema::model::SourceCallUse>,
     check_method: bool,
     // Safety was discharged against the semantic signature before dispatch.
     semantic_signature: crate::types::TypeId,
@@ -148,7 +148,7 @@ impl Ports<'_> {
             let (key, source_use) = self.completed(statement, signature)?;
             return Ok(CompletedCall {
                 key,
-                source_use,
+                source_use: Some(source_use),
                 check_method: true,
                 semantic_signature: signature,
                 protocol_callable: None,
@@ -161,12 +161,24 @@ impl Ports<'_> {
             .source()
             .ok_or("source Call has no actual source operation")?;
         self.source.stage.charge(2)?;
+        if self.source.stage.generated_bodies()
+            && let Some(block) = self.facts.async_block(key)
+        {
+            self.check_async_constructor(block.owner, callable, signature)?;
+            return Ok(CompletedCall {
+                key,
+                source_use: None,
+                check_method: false,
+                semantic_signature: signature,
+                protocol_callable: None,
+            });
+        }
         if let Some((source_use, original)) =
             self.conversion_or_index_step(key, callable, signature)?
         {
             return Ok(CompletedCall {
                 key,
-                source_use,
+                source_use: Some(source_use),
                 check_method: false,
                 semantic_signature: signature,
                 protocol_callable: Some(original),
@@ -186,7 +198,7 @@ impl Ports<'_> {
             self.source.stage.charge(1)?;
             return Ok(CompletedCall {
                 key,
-                source_use,
+                source_use: Some(source_use),
                 check_method: true,
                 semantic_signature: retained,
                 protocol_callable: None,
@@ -196,11 +208,43 @@ impl Ports<'_> {
             self.protocol_plan_call(key, operation, callable, signature)?;
         Ok(CompletedCall {
             key,
-            source_use,
+            source_use: Some(source_use),
             check_method,
             semantic_signature: signature,
             protocol_callable: Some(original),
         })
+    }
+
+    fn check_async_constructor(
+        &self,
+        owner: crate::resolve::model::DefId,
+        callable: crate::types::TypeId,
+        signature: crate::types::TypeId,
+    ) -> Result<(), &'static str> {
+        let actual = self
+            .facts
+            .definitions
+            .get(owner.0 as usize)
+            .copied()
+            .flatten();
+        if actual != Some(callable)
+            || !self.facts.authored_async_block_constructor(owner)?
+            || !matches!(self.facts.types.kind(callable), Some(Type::FunctionItem {
+                item, signature: declared, ..
+            }) if item.0 == owner.0 && declared == signature)
+            || !matches!(
+                self.facts.types.kind(signature),
+                Some(Type::Function {
+                    unsafe_: false,
+                    bound_regions: 0,
+                    convention: crate::types::callable::Convention::RUST,
+                    ..
+                })
+            )
+        {
+            return Err("source async block construction changed its checked callable");
+        }
+        Ok(())
     }
     fn protocol_plan_call(
         &mut self,
@@ -397,10 +441,18 @@ impl Ports<'_> {
             semantic_signature,
             protocol_callable,
         } = self.completed_call(statement, callable_type, signature)?;
-        let effect = source_use.effect_for(self.facts, self.owner)?;
         self.source.stage.charge(32)?;
-        let safety =
-            source_use.call_safety(self.facts, self.owner, key.node, semantic_signature)?;
+        let (effect, safety) = if let Some(source_use) = source_use {
+            (
+                source_use.effect_for(self.facts, self.owner)?,
+                source_use.call_safety(self.facts, self.owner, key.node, semantic_signature)?,
+            )
+        } else {
+            (
+                crate::support::constness::Constness::Ordinary,
+                s::CallSafety::Safe,
+            )
+        };
         if effect != self.raw.context.request() {
             return Err("source Call effect differs from its actual original defining context");
         }
