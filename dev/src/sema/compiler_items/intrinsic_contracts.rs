@@ -494,7 +494,8 @@ impl Catalog {
         definition: DefId,
         kind: SourceIntrinsic,
     ) -> bool {
-        matches!(kind, SourceIntrinsic::Declaration(identity) if identity.name() == "carrying_mul_add")
+        matches!(kind, SourceIntrinsic::Declaration(identity)
+            if matches!(identity.name(), "carrying_mul_add" | "carryless_mul" | "disjoint_bitor"))
             && self.uses_source_fallback(definition)
     }
 
