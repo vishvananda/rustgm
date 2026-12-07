@@ -21,7 +21,6 @@ mod tests;
 pub(crate) struct Method {
     instance: Instance,
     generator: TypeId,
-    receiver_subject: TypeId,
 }
 impl Method {
     pub(crate) const fn instance(self) -> Instance {
@@ -29,9 +28,6 @@ impl Method {
     }
     pub(crate) const fn generator(self) -> TypeId {
         self.generator
-    }
-    pub(crate) const fn receiver_subject(self) -> TypeId {
-        self.receiver_subject
     }
 }
 
@@ -152,7 +148,6 @@ impl Dispatcher {
             Method {
                 instance,
                 generator,
-                receiver_subject: predicate.ty,
             },
         )?;
         self.selected.insert(callable, callable);
