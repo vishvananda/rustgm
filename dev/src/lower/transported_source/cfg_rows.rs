@@ -310,8 +310,8 @@ fn locals(
         let definition = local
             .definition
             .filter(|_| {
-                !matches!(local.kind, ir::LocalKind::Guard(_))
-                    && !(implicit_captures && matches!(local.kind, ir::LocalKind::Parameter(_)))
+                !(matches!(local.kind, ir::LocalKind::Guard(_))
+                    || implicit_captures && matches!(local.kind, ir::LocalKind::Parameter(_)))
             })
             .map(|definition| stage.declaration(definition))
             .transpose()?;

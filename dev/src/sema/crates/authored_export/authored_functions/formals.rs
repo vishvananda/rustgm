@@ -68,27 +68,7 @@ impl Stage {
                 });
                 Some(actual.definition)
             } else {
-                let Syntax::Parameter { pattern, .. } = ast.node(node).kind else {
-                    return Err("source function parameter has no actual formal syntax");
-                };
-                match ast.node(pattern).kind {
-                    Syntax::Wildcard => None,
-                    Syntax::Binding {
-                        by_ref: false,
-                        subpattern: None,
-                        ..
-                    } => Some(
-                        facts
-                            .node(NodeKey {
-                                node: pattern,
-                                ..source
-                            })
-                            .and_then(|facts| facts.binding)
-                            .ok_or("source formal has no actual resolver binding")?,
-                    ),
-                    _ if self.declaration_policies() => None,
-                    _ => return Err("source destructured parameter transport is not implemented"),
-                }
+                parameter_binding(facts, unit, source, self.declaration_policies())?
             };
             let declaration = binding
                 .map(|binding| self.declaration(binding))
@@ -135,5 +115,34 @@ impl Stage {
                 declaration: None,
             }));
         Ok((g::Range { start, end }, None))
+    }
+}
+
+fn parameter_binding(
+    facts: &Declarations,
+    unit: &crate::resolve::unit::Unit,
+    source: NodeKey,
+    declaration_policies: bool,
+) -> Result<Option<crate::resolve::model::DefId>, &'static str> {
+    let ast = &unit.configured.ast;
+    let Syntax::Parameter { pattern, .. } = ast.node(source.node).kind else {
+        return Err("source function parameter has no actual formal syntax");
+    };
+    match ast.node(pattern).kind {
+        Syntax::Wildcard => Ok(None),
+        Syntax::Binding {
+            by_ref: false,
+            subpattern: None,
+            ..
+        } => facts
+            .node(NodeKey {
+                node: pattern,
+                ..source
+            })
+            .and_then(|facts| facts.binding)
+            .map(Some)
+            .ok_or("source formal has no actual resolver binding"),
+        _ if declaration_policies => Ok(None),
+        _ => Err("source destructured parameter transport is not implemented"),
     }
 }

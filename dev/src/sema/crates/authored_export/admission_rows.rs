@@ -57,17 +57,7 @@ impl Stage {
                     self.private_self_alias(report, id)?;
                     return Ok(None);
                 }
-                DefKind::Label => {
-                    // The checked CFG owns each destination as a block identity.
-                    if definition.namespace != Namespace::Label
-                        || definition.node.is_none()
-                        || definition.members.is_some()
-                        || !matches!(definition.access, Access::Within(_))
-                    {
-                        return Err("source label changed its actual lexical declaration");
-                    }
-                    return Ok(None);
-                }
+                DefKind::Label => return label(definition),
                 _ => {}
             }
         }
@@ -428,4 +418,18 @@ fn definition_scope_owner(
         owners[scope.0 as usize] = Some(id);
     }
     Ok(())
+}
+
+/// The checked CFG owns each destination as a block identity.
+fn label(
+    definition: &crate::resolve::model::Definition,
+) -> Result<Option<s::DefinitionKind>, &'static str> {
+    if definition.namespace != Namespace::Label
+        || definition.node.is_none()
+        || definition.members.is_some()
+        || !matches!(definition.access, Access::Within(_))
+    {
+        return Err("source label changed its actual lexical declaration");
+    }
+    Ok(None)
 }
