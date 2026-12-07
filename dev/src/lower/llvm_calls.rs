@@ -16,6 +16,43 @@ use crate::{
     support::llvm_symbols::{Intrinsic, Operation, X86Control},
     types::{Kind, Primitive, TypeId, callable::Convention, instance::Instance},
 };
+fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
+    Some(match operation {
+        Operation::Avx2Gather(_) => "LLVM AVX2 gather requires its actual direct call",
+        Operation::FloatingCompare(_) => "LLVM floating comparison requires its actual direct call",
+        Operation::FloatingExtremum { .. } => {
+            "LLVM x86 minimum or maximum requires its actual direct call"
+        }
+        Operation::FloatingApproximation { .. } => {
+            "LLVM x86 reciprocal approximation requires its actual direct call"
+        }
+        Operation::FloatingImmediate { .. }
+        | Operation::MinimumWordPosition
+        | Operation::PackedTest { .. }
+        | Operation::FloatingTest { .. } => {
+            "LLVM SSE4.1 or AVX operation requires its actual direct call"
+        }
+        Operation::PackedInteger(_) => {
+            "LLVM packed integer operation requires its actual direct call"
+        }
+        Operation::PackedShift(_) => "LLVM packed shift requires its actual direct call",
+        Operation::PackedShuffle(_) => "LLVM packed shuffle requires its actual direct call",
+        Operation::SlidingSad { .. } => {
+            "LLVM sliding absolute differences require their actual direct call"
+        }
+        Operation::ProcessorRead(_) => "LLVM x86 processor reads require their actual direct call",
+        Operation::ReadXcr => "LLVM XGETBV requires its actual direct call",
+        Operation::BitManipulation { .. } => {
+            "LLVM x86 bit manipulation requires its actual direct call"
+        }
+        Operation::Carry { .. } => "LLVM x86 carry arithmetic requires its actual direct call",
+        Operation::PackedCrypto(_) => {
+            "LLVM x86 packed cryptography requires its actual direct call"
+        }
+        _ => return None,
+    })
+}
+
 impl Context<'_> {
     pub(super) fn demand_llvm(
         &mut self,
@@ -29,53 +66,8 @@ impl Context<'_> {
         if intrinsic.operation == Operation::Unsupported {
             return Err("selected LLVM intrinsic operation is not implemented");
         }
-        if matches!(intrinsic.operation, Operation::Avx2Gather(_)) {
-            return Err("LLVM AVX2 gather requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::FloatingCompare(_)) {
-            return Err("LLVM floating comparison requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::FloatingExtremum { .. }) {
-            return Err("LLVM x86 minimum or maximum requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::FloatingApproximation { .. }) {
-            return Err("LLVM x86 reciprocal approximation requires its actual direct call");
-        }
-        if matches!(
-            intrinsic.operation,
-            Operation::FloatingImmediate { .. }
-                | Operation::MinimumWordPosition
-                | Operation::PackedTest { .. }
-                | Operation::FloatingTest { .. }
-        ) {
-            return Err("LLVM SSE4.1 or AVX operation requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::PackedInteger(_)) {
-            return Err("LLVM packed integer operation requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::PackedShift(_)) {
-            return Err("LLVM packed shift requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::PackedShuffle(_)) {
-            return Err("LLVM packed shuffle requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::SlidingSad { .. }) {
-            return Err("LLVM sliding absolute differences require their actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::ProcessorRead(_)) {
-            return Err("LLVM x86 processor reads require their actual direct call");
-        }
-        if intrinsic.operation == Operation::ReadXcr {
-            return Err("LLVM XGETBV requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::BitManipulation { .. }) {
-            return Err("LLVM x86 bit manipulation requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::Carry { .. }) {
-            return Err("LLVM x86 carry arithmetic requires its actual direct call");
-        }
-        if matches!(intrinsic.operation, Operation::PackedCrypto(_)) {
-            return Err("LLVM x86 packed cryptography requires its actual direct call");
+        if let Some(reason) = direct_x86_call_required(intrinsic.operation) {
+            return Err(reason);
         }
         if let Operation::X86Control(control) = intrinsic.operation {
             return self.demand_x86_control(instance, function, control);
