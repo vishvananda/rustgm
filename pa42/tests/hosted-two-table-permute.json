@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-two-table-permute/main.rs",
+  "source_sha256": "dab6b9e8d23f9b5a6bae790e509eb7cebd81f655d25fb223bd8d2852870b60bd",
+  "stdout": "two-table vector permutation fixture completed\n"
+}

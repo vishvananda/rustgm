@@ -1,5 +1,5 @@
 //! Ternary logic consumes three vectors and an immediate truth table.
-use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir};
+use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir, vector_register};
 use crate::{lowir::asm, support::llvm_symbols::VectorWidth};
 
 impl Lower<'_, '_, '_> {
@@ -14,11 +14,7 @@ impl Lower<'_, '_, '_> {
         let &[first, second, third, table] = inputs else {
             return Err("LLVM x86 ternary logic requires three vectors and an immediate");
         };
-        let (kind, bits) = match width {
-            VectorWidth::Xmm => (asm::Kind::Vector, 128),
-            VectorWidth::Ymm => (asm::Kind::WideVector(asm::Wide::Ymm), 256),
-            VectorWidth::Zmm => (asm::Kind::WideVector(asm::Wide::Zmm), 512),
-        };
+        let (kind, bits) = vector_register(width);
         let (lane, lane_bits, instruction) = if quadword {
             (Primitive::I64, 64, "vpternlogq")
         } else {

@@ -31,6 +31,7 @@ pub enum Operation {
         wide: bool,
     },
     PackedCrypto(PackedCrypto),
+    TwoTablePermute(TwoTablePermute),
     TernaryLogic {
         quadword: bool,
         width: VectorWidth,
@@ -138,6 +139,40 @@ impl VectorWidth {
             "512" => Some(Self::Zmm),
             _ => None,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PermuteLane {
+    Byte,
+    Word,
+    Doubleword,
+    Quadword,
+    Single,
+    Double,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TwoTablePermute {
+    pub lane: PermuteLane,
+    pub width: VectorWidth,
+}
+
+impl TwoTablePermute {
+    fn named(name: &str) -> Option<Self> {
+        let (lane, width) = name.strip_prefix("avx512.vpermi2var.")?.split_once('.')?;
+        Some(Self {
+            lane: match lane {
+                "qi" => PermuteLane::Byte,
+                "hi" => PermuteLane::Word,
+                "d" => PermuteLane::Doubleword,
+                "q" => PermuteLane::Quadword,
+                "ps" => PermuteLane::Single,
+                "pd" => PermuteLane::Double,
+                _ => return None,
+            },
+            width: VectorWidth::named(width)?,
+        })
     }
 }
 
@@ -813,6 +848,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
     if let Some(operation) = PackedCrypto::named(stem)
         .map(Operation::PackedCrypto)
         .or_else(|| packed_ternary_logic(stem))
+        .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
         .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
     {
