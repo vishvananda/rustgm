@@ -43,9 +43,47 @@ pub extern "C" fn resume(value: u32) -> u32 {
     }
 }
 
+macro_rules! sequence {
+    ($name:ident, $ty:ty) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $name(saved: $ty, left: &mut u32, right: &mut u32) -> $ty {
+            let marker = ();
+            let mut context = context(&marker);
+            let mut future = base::suspends_twice(saved, *left, *right);
+            match Future::poll(pinned(&mut future), &mut context) {
+                Poll::Pending => {}
+                Poll::Ready(_) => return 0,
+            }
+            *left = 0;
+            match Future::poll(pinned(&mut future), &mut context) {
+                Poll::Pending => {}
+                Poll::Ready(_) => return 1,
+            }
+            *right = 0;
+            match Future::poll(pinned(&mut future), &mut context) {
+                Poll::Ready((kept, first, second)) => {
+                    *left = first;
+                    *right = second;
+                    kept
+                }
+                Poll::Pending => 2,
+            }
+        }
+    };
+}
+
+sequence!(resume_byte, u8);
+sequence!(resume_word, u32);
+
 #[cfg(rustc_oracle)]
 fn main() {
     assert_eq!(resume(37), 37);
     assert_eq!(resume(0x8000_0007), 0x8000_0007);
-    println!("separate client resumed the imported future after pending");
+    let (mut left, mut right) = (41, 0x8000_000b);
+    assert_eq!(resume_byte(173, &mut left, &mut right), 173);
+    assert_eq!((left, right), (41, 0x8000_000b));
+    let (mut left, mut right) = (57, 0x8000_0011);
+    assert_eq!(resume_word(0x8000_0019, &mut left, &mut right), 0x8000_0019);
+    assert_eq!((left, right), (57, 0x8000_0011));
+    println!("separate client resumed imported futures and kept both widths of saved locals");
 }

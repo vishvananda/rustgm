@@ -54,3 +54,10 @@ impl Future for Child {
 pub async fn suspends(value: u32) -> u32 {
     Start(value).await
 }
+
+pub async fn suspends_twice<T: Copy>(saved: T, left: u32, right: u32) -> (T, u32, u32) {
+    let kept = saved;
+    let first_result = Start(left).await;
+    let second_result = Start(right).await;
+    (kept, first_result, second_result)
+}

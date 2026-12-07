@@ -70,7 +70,7 @@ impl DomainIndex<'_, '_> {
                 self.value_roots(context, original, async_body, work)?;
             snapshots |= value_snapshots;
             self.calls(context, original, work, conversions)?;
-            let has_exceptional = self.storage_ports(original, work)?;
+            let has_exceptional = self.storage_ports(original, async_body, work)?;
             self.assembly(
                 context,
                 original,
