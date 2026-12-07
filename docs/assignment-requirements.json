@@ -312,8 +312,8 @@
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
       "implementation": "partial",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components",
-      "remaining": "Deref, remaining unary/reference methods, tuple/str comparisons, general range indexing, unsuffixed assignment inference and additional constants",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing.",
+      "remaining": "Broader dereference and range-index forms, remaining unary/reference methods, tuple/str comparisons, unsuffixed assignment inference and additional constants",
       "source": [
         "dev/src/sema/compiler_items",
         "dev/src/sema/primitive_methods"
@@ -321,6 +321,7 @@
       "tests": [
         "pa26/tests/primitive-binary-outcomes.json",
         "pa26/tests/primitive-constant-outcomes.json",
+        "pa26/tests/hosted-owned-iteration.json",
         "pa31/tests/spec/source-location/neg-contract.json"
       ],
       "evidence": [
@@ -387,14 +388,15 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std",
-      "remaining": "Owned arrays/collections, other ranges/helpers and all required Clone/iteration forms remain",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate.",
+      "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
         "pa26/tests/integer-range-outcomes.json",
         "pa26/tests/shared-iteration-outcomes.json",
+        "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
@@ -411,8 +413,8 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop",
-      "remaining": "Imported protocol transport, heterogeneous inference and broader adapters/const contexts remain",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles.",
+      "remaining": "Heterogeneous inference and broader adapter and const contexts",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
         "dev/src/body/build/residual_edges.rs"
@@ -420,6 +422,7 @@
       "tests": [
         "dev/tests/invariants/residual_protocol.rs",
         "pa31/tests/spec/source-try-blocks/contract.json",
+        "pa31/tests/spec/source-try-protocol-transport/outcomes.json",
         "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
