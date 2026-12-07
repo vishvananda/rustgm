@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-bit-arithmetic/main.rs",
+  "source_sha256": "d0804a2d5f6e50cf5a32e2289a4a4c8b1d686ad43a83c1828718c2b5b42f410b",
+  "stdout": "bit arithmetic matched at every selected width in constants and at runtime\n"
+}
