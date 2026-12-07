@@ -3,9 +3,9 @@
   "consumer": "client.rs",
   "sha256": {
     "ready.rs": "529b1089ba7a399663353a87f79d12451e10e5f7fde6016f7453e6666a57151e",
-    "suspended.rs": "a754846289559e47a1ae1a70d0b26309cae3c671ad273655342657de95d79ac4",
-    "suspended-client.rs": "aa143f959b0433d7e495af69341de199e3aaceaac737eb7f7eccef1005e2688f",
-    "suspended-observe.c": "4d1542b553204e801cb39c1d407b4f3aa767ce4dfce95e286a4b7d3e574fd800",
+    "suspended.rs": "e434af83c08a443b172b32d7623b803386a69f9bee64d7c41779930e1adc1fff",
+    "suspended-client.rs": "cd9cc60aa56998acf4a6fa035337584c1082e24028d7e0af88f922f87e4ce26b",
+    "suspended-observe.c": "ecd2ac71fe4adeb39ffaf52c9b1cbec449e38949a97025ad0b1684f788d2439f",
     "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce",
     "native-client.rs": "6aa6f4ac581626374ddfc31d5e4078a7bd43f51386d260e741ebfeb0ca334676",
     "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4"
@@ -18,6 +18,6 @@
     "provider": "suspended.rs",
     "consumer": "suspended-client.rs",
     "observer": "suspended-observe.c",
-    "stdout": "separate client resumed imported futures and kept both widths of saved locals\n"
+    "stdout": "separate client resumed imported functions and async blocks with their saved locals\n"
   }
 }

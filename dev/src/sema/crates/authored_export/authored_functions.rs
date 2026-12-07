@@ -310,6 +310,9 @@ impl Stage {
         facts: &Declarations,
         function: &crate::sema::model::Function,
     ) -> Result<Constness, &'static str> {
+        if self.generated_bodies() && facts.authored_async_block_constructor(function.definition)? {
+            return Ok(Constness::Ordinary);
+        }
         if self.callable_effects() {
             self.charge(if self.conversion_roles() { 20 } else { 4 })?;
             let roles = RequiredRoles {

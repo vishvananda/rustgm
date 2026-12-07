@@ -358,9 +358,12 @@ impl Checker<'_> {
             .function_header(owner)
             .map_err(|e| self.error(node, e))?
             .ok_or_else(|| self.error(node, "async block constructor was not published"))?;
-        let Some(Kind::Function { result, .. }) = self.facts.types.kind(header.signature) else {
+        let signature = header.signature;
+        let Some(Kind::Function { result, .. }) = self.facts.types.kind(signature) else {
             return Err(self.error(node, "async block constructor lost its future type"));
         };
+        let constructor = self.known(node, signature)?;
+        self.state.calls.push((node, constructor));
         let term = self.known(node, result)?;
         self.save(node, term);
         Ok(())

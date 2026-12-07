@@ -14,6 +14,16 @@ pub trait IntoFuture {
     fn into_future(self) -> Self::IntoFuture;
 }
 
+#[cfg(not(rustc_oracle))]
+impl<F: Future> IntoFuture for F {
+    type Output = F::Output;
+    type IntoFuture = F;
+
+    fn into_future(self) -> F {
+        self
+    }
+}
+
 struct Start(u32);
 
 struct Child {
@@ -60,4 +70,9 @@ pub async fn suspends_twice<T: Copy>(saved: T, left: u32, right: u32) -> (T, u32
     let first_result = Start(left).await;
     let second_result = Start(right).await;
     (kept, first_result, second_result)
+}
+
+pub async fn suspends_in_block(value: u32) -> u32 {
+    let first = async move { Start(value).await }.await;
+    async move { first }.await
 }

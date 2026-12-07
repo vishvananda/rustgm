@@ -27,6 +27,14 @@ impl Stage {
         let ast = &unit.configured.ast;
         let start =
             u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
+        if self.generated_bodies() && facts.authored_async_block_constructor(function.definition)? {
+            let count = facts
+                .types
+                .list(parameters)
+                .ok_or("source async block capture types are unknown")?
+                .len();
+            return self.capture_formals(start, count);
+        }
         let mut receiver = None;
         for &parameter in ast.list(function.parameters) {
             self.charge(1)?;
@@ -107,5 +115,25 @@ impl Stage {
             return Err("source formal inventory disagrees with the actual function signature");
         }
         Ok((g::Range { start, end }, receiver))
+    }
+
+    fn capture_formals(
+        &mut self,
+        start: u32,
+        count: usize,
+    ) -> Result<(g::Range, Option<s::Receiver>), &'static str> {
+        let count = u32::try_from(count).map_err(|_| "source capture formal count overflow")?;
+        let end = start
+            .checked_add(count)
+            .ok_or("source capture formal table overflow")?;
+        self.charge(count as usize)?;
+        self.reserve((count as usize).saturating_mul(4 * size_of::<s::Formal>()))?;
+        self.rows
+            .formals
+            .extend((0..count).map(|ordinal| s::Formal {
+                ordinal,
+                declaration: None,
+            }));
+        Ok((g::Range { start, end }, None))
     }
 }

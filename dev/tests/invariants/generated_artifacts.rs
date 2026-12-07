@@ -293,6 +293,35 @@ fn fresh_client_rebuilds_suspension_for_polling_an_imported_async_body() -> Resu
     let rows = descriptor.rows();
     assert!(rows.originals.iter().flat_map(|original| &original.values).any(|value|
         matches!(value.kind, s::ValueKind::Await { future, poll, .. } if future != poll)));
+    let outer = rows
+        .functions
+        .iter()
+        .find(|header| {
+            rows.declarations[header.declaration.0 as usize]
+                .name
+                .as_deref()
+                == Some("suspends_in_block")
+        })
+        .ok_or("actual enclosing async function")?;
+    let blocks = rows
+        .functions
+        .iter()
+        .filter_map(|header| {
+            let declaration = &rows.declarations[header.declaration.0 as usize];
+            if declaration.public || declaration.definition.parent != Some(outer.declaration) {
+                return None;
+            }
+            if let s::FunctionBody::GeneratedAsync(body) = header.body {
+                Some(body)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let [first, second] = blocks.as_slice() else {
+        return Err("the two async blocks lost their private original owners".into());
+    };
+    assert_ne!(first, second);
     let source = crate::test_source::fixture(
         "pa43/tests/spec/source-generated-transport/suspended-client.rs",
     )?;
@@ -307,7 +336,10 @@ fn fresh_client_rebuilds_suspension_for_polling_an_imported_async_body() -> Resu
         &mut facts,
         crate::lower::Roots {
             entry: None,
-            exports: &[find_definition(&report, "resume", false)?],
+            exports: &[
+                find_definition(&report, "resume", false)?,
+                find_definition(&report, "resume_block", false)?,
+            ],
         },
         analysis.prepared,
     )?;
