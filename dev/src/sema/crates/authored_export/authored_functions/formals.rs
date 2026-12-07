@@ -97,7 +97,48 @@ impl Stage {
         Ok((g::Range { start, end }, receiver))
     }
 
-    pub(super) fn capture_formals(
+    pub(super) fn resumable_formals(
+        &mut self,
+        report: &Report,
+        facts: &Declarations,
+        source: NodeKey,
+        block: &crate::sema::nested_outputs::GeneratorBlock,
+        captured: usize,
+    ) -> Result<g::Range, &'static str> {
+        let start =
+            u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
+        let (mut formals, _) = self.capture_formals(start, captured)?;
+        if !block.body.initial_parameter {
+            return Ok(formals);
+        }
+        let unit = report.package.unit(source.file);
+        let ast = &unit.configured.ast;
+        let coroutine = block
+            .coroutine
+            .ok_or("source resumption lost its written parameters")?;
+        let [mut node] = *ast.list(coroutine.parameters) else {
+            return Err("source coroutine resumption requires its actual initial parameter");
+        };
+        while let Syntax::Attributed { value, .. } = ast.node(node).kind {
+            self.charge(1)?;
+            node = value;
+        }
+        let declaration = parameter_binding(facts, unit, NodeKey { node, ..source }, true)?
+            .map(|binding| self.declaration(binding))
+            .transpose()?;
+        self.reserve(4 * size_of::<s::Formal>())?;
+        self.rows.formals.push(s::Formal {
+            declaration,
+            ordinal: formals.end - formals.start,
+        });
+        formals.end = formals
+            .end
+            .checked_add(1)
+            .ok_or("source formal table overflow")?;
+        Ok(formals)
+    }
+
+    fn capture_formals(
         &mut self,
         start: u32,
         count: usize,

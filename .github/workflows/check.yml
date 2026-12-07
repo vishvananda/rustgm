@@ -19,96 +19,51 @@ jobs:
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            obj/rust/dev-fast
+            obj/rust/public-lint/dev-fast
+            obj/rust/private-lint/dev-fast
+            obj/fast-audit.json
+          key: pa43-wire-${{ runner.os }}-${{ github.sha }}
+          restore-keys: pa43-wire-${{ runner.os }}-
       - name: Build the CLI with strict checks
+        id: compiler
         run: |
           make fastcheck FAST_ARGS='stateframe::authored_generator_cfg_keeps_yields_separate_from_construction crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case sema::dispatch::generator_next::tests::generated_next_keeps_the_original_iterator_member_and_result --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_rejects_a_yield_in_the_async_original --prune-under obj/parallel/llvm-linkage-runtime'
-      - name: Compile and execute a fresh iterator artifact client
+      - name: Verify a generated iterator in separate provider and consumer invocations
         run: |
-          python3 scripts/storage.py run --prune-under obj/qualification/pa43-iterator-packet -- python3 - <<'PY'
+          out=obj/qualification/pa43-iterator-packet
+          python3 scripts/storage.py run --prune-under "$out" -- python3 - <<'PYTHON'
           from pathlib import Path
           import sys
+          import json
+          from subprocess import check_output
 
           sys.path.insert(0, str(Path.cwd() / "scripts"))
-          import backend
-          from check_source_nominal_transport import RUSTGM, source_prefix
-          from crate_qualification import Check
+          from check_pa43_source_transport import FIXTURE, iterator
+          from crate_qualification import Check, sha
 
-          check = Check(Path("obj/rust/dev-fast/rustgm"), Path("obj/qualification/pa43-iterator-packet"))
-          folder = check.folder
-          provider = folder / "provider.rs"
-          foundation = source_prefix(
-              "pa31/tests/spec/source-iteration/native-protocol.rs", "impl Clone for u8"
-          )
-          protocol = Path("pa31/tests/spec/source-iteration-transport/provider.rs").read_bytes()
-          provider.write_bytes(b"#![feature(gen_blocks)]\n" + foundation + b"""
-          #[lang="freeze"] pub unsafe auto trait Freeze {}
-          """ + protocol + b"""
-          #[lang="fused_iterator"] pub trait FusedIterator: Iterator {}
-
-          pub fn stream(seed: u8) -> impl FusedIterator<Item = u8> {
-              gen move {
-                  let remembered = seed ^ 17u8;
-                  yield remembered;
-                  yield remembered ^ 5u8;
-              }
-          }
-          """)
-          consumer = folder / "consumer.rs"
-          consumer.write_text("""#![feature(no_core)]
-          #![no_core]
-          extern crate base;
-
-          fn item(value: base::Maybe<u8>) -> u8 {
-              match value {
-                  base::Maybe::Present(value) => value,
-                  base::Maybe::Absent => 255u8,
-              }
-          }
-
-          #[unsafe(no_mangle)]
-          pub extern "C" fn inspect_generator(out: &mut [u8; 4]) {
-              let mut iterator = base::stream(7u8);
-              out[0] = item(base::Iterator::next(&mut iterator));
-              out[1] = item(base::Iterator::next(&mut iterator));
-              out[2] = item(base::Iterator::next(&mut iterator));
-              out[3] = item(base::Iterator::next(&mut iterator));
-          }
-          """)
-          observer = folder / "observer.c"
-          observer.write_text("""#include <stdint.h>
-          #include <stdio.h>
-          extern void inspect_generator(uint8_t (*out)[4]);
-          int main(void) {
-              uint8_t values[4] = {0};
-              inspect_generator(&values);
-              printf("%u %u %u %u\\n", values[0], values[1], values[2], values[3]);
-              return 0;
-          }
-          """)
-          packet = folder / "base.rgcrate"
-          provider_ir = folder / "provider.lowir"
-          client_ir = folder / "client.lowir"
-          identity = "base@pa43_iterator_packet"
-          common = [check.app, *RUSTGM, "--crate-type=lib", "--panic=abort"]
-          check.run("provider", [
-              *common, "--crate-name", "base", "--crate-disambiguator", "pa43_iterator_packet",
-              "--source-core", identity, "--source-profile", "module-generated-bodies-v16",
-              "--metadata-output", packet, "-o", provider_ir, provider,
-          ], timeout=30)
-          if packet.read_bytes()[13:15] != (16).to_bytes(2, "little"):
-              raise ValueError("iterator provider must publish a version 16 packet")
-          check.run("consumer", [
-              *common, "--crate-name", "client", "--crate-disambiguator", "pa43_client",
-              "--source-client", identity, "--extern", f"base={packet}", "-o", client_ir, consumer,
-          ], timeout=30)
-          observer_obj = folder / "observer.o"
-          check.run("observer", ["cc", "-c", observer, "-o", observer_obj], timeout=15)
-          result = folder / "observe"
-          backend.build_many([provider_ir, client_ir], result, native_objects=[observer_obj])
-          observed = check.run("execute", [result], timeout=15)
-          if observed.stdout != b"22 19 255 255\n" or observed.stderr:
-              raise ValueError(f"unexpected iterator results: {observed.stdout!r} {observed.stderr!r}")
-          PY
+          binary = Path("obj/rust/dev-fast/rustgm")
+          out = Path("obj/qualification/pa43-iterator-packet")
+          rustc = Path(check_output(["rustup", "which", "rustc"], text=True).strip())
+          outcomes = json.loads((FIXTURE / "outcomes.json").read_text())
+          for key in ("provider", "consumer", "observer"):
+              name = outcomes["iterator"][key]
+              if sha(FIXTURE / name) != outcomes["sha256"][name]:
+                  raise ValueError(f"source fixture changed: {name}")
+          iterator(Check(binary, out / "pinned"), rustc, out / "native", outcomes["iterator"])
+          PYTHON
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        with:
+          path: |
+            obj/rust/dev-fast
+            obj/rust/public-lint/dev-fast
+            obj/rust/private-lint/dev-fast
+            obj/fast-audit.json
+          key: pa43-wire-${{ runner.os }}-${{ github.sha }}
       - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7

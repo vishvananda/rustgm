@@ -463,13 +463,19 @@ impl Source {
         if !self.stage.generated_bodies() {
             return Ok(());
         }
-        let generators: Vec<_> = facts
+        let mut generators: Vec<_> = facts
             .generator_blocks()
             .map(|(_, block)| block.body.owner)
             .collect();
-        self.stage.charge(generators.len())?;
+        let ordering = generators
+            .len()
+            .checked_ilog2()
+            .map_or(1, |log| 1 + log as usize);
+        self.stage
+            .charge(generators.len().saturating_mul(ordering))?;
         self.stage
             .reserve(generators.len().saturating_mul(size_of::<DefId>()))?;
+        generators.sort_unstable_by_key(|owner| owner.0);
         for owner in generators {
             let key = ir::BodyKey::GeneratorBody(owner);
             let (template, input, proof) = checked

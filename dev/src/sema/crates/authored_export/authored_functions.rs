@@ -293,11 +293,11 @@ impl Stage {
         let source = report.resolution.definitions[definition.0 as usize]
             .node
             .ok_or("source resumable declaration has no defining expression")?;
-        let resumable = &facts
+        let block = facts
             .generator_block(source)
             .filter(|block| block.body.owner == definition && block.body.origin == source.into())
-            .ok_or("source resumable declaration lacks its checked body")?
-            .body;
+            .ok_or("source resumable declaration lacks its checked body")?;
+        let resumable = &block.body;
         let signature = resumable.signature;
         let result = resumable.result;
         let kind = if resumable.iteration().is_some() {
@@ -327,9 +327,7 @@ impl Stage {
         let regions =
             self.function_regions(&crate::sema::lifetimes::FunctionRegions::empty(), context)?;
         let inputs = self.function_inputs(facts, definition, context)?;
-        let start =
-            u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
-        let (formals, receiver) = self.capture_formals(start, captured + initial as usize)?;
+        let formals = self.resumable_formals(report, facts, source, block, captured)?;
         let body = self.reserve_original(definition, context, kind.body_kind())?;
         let header = s::FunctionHeader {
             declaration,
@@ -341,7 +339,7 @@ impl Stage {
             inputs,
             declared_inputs: 0,
             formals,
-            receiver,
+            receiver: None,
             constness: Constness::Ordinary,
             body: s::FunctionBody::GeneratedResumable { body, kind },
         };

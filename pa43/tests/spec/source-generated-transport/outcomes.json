@@ -8,7 +8,10 @@
     "suspended-observe.c": "ecd2ac71fe4adeb39ffaf52c9b1cbec449e38949a97025ad0b1684f788d2439f",
     "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce",
     "native-client.rs": "6aa6f4ac581626374ddfc31d5e4078a7bd43f51386d260e741ebfeb0ca334676",
-    "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4"
+    "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4",
+    "iterator.rs": "466901506daf749d98e897c9d1cc43bef9fd18dad7a1b1090d022e1bac9a7535",
+    "iterator-client.rs": "ef8d0bbb2670f933d1ebd5691e221debf39b218b1cf2cc6fe49cae1112617636",
+    "iterator-observe.c": "d5a8da8514625b542e8655606406feb806811a1218086554b1f3d6f04c39376b"
   },
   "legacy_diagnostic": "authored async state-machine construction/storage export requires its complete typed ownership profile",
   "stdout": "separate client polled both generated future instances\n",
@@ -19,5 +22,11 @@
     "consumer": "suspended-client.rs",
     "observer": "suspended-observe.c",
     "stdout": "separate client resumed imported functions and async blocks with their saved locals\n"
+  },
+  "iterator": {
+    "provider": "iterator.rs",
+    "consumer": "iterator-client.rs",
+    "observer": "iterator-observe.c",
+    "stdout": "22 19 255 255\n"
   }
 }
