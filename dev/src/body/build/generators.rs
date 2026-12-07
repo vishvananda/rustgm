@@ -1,7 +1,7 @@
 //! Build authored generator control flow separately from its construction site.
 use super::{
     Body, Builder, Declarations, Error, NodeId, NodeKey, Owner, Program, Report, Rvalue, Scratch,
-    TypeId, ValueId, scopes,
+    ValueId, scopes,
 };
 use crate::{
     sema::nested_outputs::GeneratorBlock,
