@@ -2635,6 +2635,8 @@ fn original_value(
         | ValueKind::Repeat { .. }
         | ValueKind::Unsize { .. }
         | ValueKind::InlineConstant(_)
+        // The original's domain pass checks exact generated ownership.
+        | ValueKind::Await { .. }
         | ValueKind::UniqueBorrow(_) => declaration_policies,
     }
 }

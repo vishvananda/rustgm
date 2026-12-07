@@ -5,7 +5,7 @@ use crate::{
     sema::{iteration::Call, members::VariantId, model::Declarations, protocol_plans},
     support::bindings::LangItem,
     syntax::ast::{Kind as Syntax, Unary},
-    types::{ItemId, Kind, TypeId, callable::Convention},
+    types::{ItemId, Kind, TypeId, arguments::Argument, callable::Convention},
 };
 
 pub(in crate::sema) struct Protocol {
@@ -111,9 +111,6 @@ fn check_calls(
             .validated_language(item)?
             .ok_or("await lost a completed source role")
     };
-    let poll_method = role(LangItem::FuturePoll)?;
-    let pin = ItemId(role(LangItem::Pin)?.definition.0);
-    let poll_type = ItemId(role(LangItem::Poll)?.definition.0);
     let [ready, pending] = variants;
     if facts.members.at_node(role(LangItem::PollReady)?.origin) != Some(ready)
         || facts.members.at_node(role(LangItem::PollPending)?.origin) != Some(pending)
@@ -121,26 +118,10 @@ fn check_calls(
         return Err("await changed its actual Ready and Pending variants");
     }
     let (inputs, result) = call(facts, into, into_future(facts)?)?;
-    let (parameters, polled) = call(facts, poll, poll_method.definition)?;
-    let [receiver, context] = parameters else {
-        return Err("await poll changed its actual receiver and context");
-    };
-    let context_type = ItemId(role(LangItem::Context)?.definition.0);
-    let context = matches!(facts.types.kind(*context), Some(Kind::Reference { mutable: true, referent, .. })
-        if matches!(facts.types.kind(referent), Some(Kind::Adt(item, arguments)) if item == context_type
-            && facts.types.arguments(arguments).is_some_and(|mut args|
-                matches!(args.next(), Some(crate::types::arguments::Argument::Lifetime(_))) && args.next().is_none())));
-    if inputs.len() != 1
-        || !context
-        || result != future
-        || field(facts, *receiver, pin).is_none_or(|pointer| {
-            !matches!(facts.types.kind(pointer), Some(Kind::Reference { mutable: true, referent, .. }) if referent==future)
-        })
-        || field(facts, polled, poll_type) != Some(output)
-    {
+    if inputs.len() != 1 || result != future {
         return Err("await changed its converted future or polled output type");
     }
-    Ok(())
+    poll_shape(facts, poll, future, output)
 }
 
 fn call(
@@ -178,9 +159,82 @@ fn field(facts: &Declarations, ty: TypeId, expected: ItemId) -> Option<TypeId> {
     };
     let mut arguments = facts.types.arguments(arguments)?;
     match (arguments.next(), arguments.next()) {
-        (Some(crate::types::arguments::Argument::Type(field)), None) if item == expected => {
-            Some(field)
-        }
+        (Some(Argument::Type(field)), None) if item == expected => Some(field),
         _ => None,
     }
+}
+
+fn checked_role(facts: &Declarations, item: LangItem) -> Result<DefId, &'static str> {
+    facts
+        .source_bindings
+        .as_deref()
+        .ok_or("source await requires the actual compiler bindings")?
+        .validated_role(item)?
+        .map(|role| role.definition)
+        .ok_or("source await requires its actual completed protocol role")
+}
+
+pub(crate) fn checked_ready(facts: &Declarations) -> Result<VariantId, &'static str> {
+    facts
+        .members
+        .constructor(checked_role(facts, LangItem::PollReady)?)
+        .ok_or("source await lost the actual Poll::Ready constructor")
+}
+
+/// The imported value carries no dispatch or conversion proof. Its poll
+/// operand must be the actual trait method applied to the converted child.
+pub(crate) fn check_suspension(
+    facts: &Declarations,
+    poll: TypeId,
+    signature: TypeId,
+    future: TypeId,
+    output: TypeId,
+) -> Result<(), &'static str> {
+    let Some(Kind::FunctionItem { arguments, .. }) = facts.types.kind(poll) else {
+        return Err("source await requires an applied Future::poll item");
+    };
+    let mut args = facts
+        .types
+        .arguments(arguments)
+        .ok_or("source await lost the child Self argument")?;
+    if args.next() != Some(Argument::Type(future)) || args.next().is_some() {
+        return Err("source await changed its actual child poll application");
+    }
+    poll_shape(
+        facts,
+        Call {
+            callable: poll,
+            signature,
+        },
+        future,
+        output,
+    )
+}
+
+fn poll_shape(
+    facts: &Declarations,
+    selected: Call,
+    future: TypeId,
+    output: TypeId,
+) -> Result<(), &'static str> {
+    let nominal = |role| checked_role(facts, role).map(|definition| ItemId(definition.0));
+    let pin = nominal(LangItem::Pin)?;
+    let poll_type = nominal(LangItem::Poll)?;
+    let context_type = nominal(LangItem::Context)?;
+    let (parameters, result) = call(facts, selected, checked_role(facts, LangItem::FuturePoll)?)?;
+    let [receiver, context] = parameters else {
+        return Err("source await poll lost its receiver and context");
+    };
+    let context = matches!(facts.types.kind(*context), Some(Kind::Reference { mutable: true, referent, .. })
+        if matches!(facts.types.kind(referent), Some(Kind::Adt(item, arguments)) if item == context_type
+            && facts.types.arguments(arguments).is_some_and(|mut args|
+                matches!(args.next(), Some(Argument::Lifetime(_))) && args.next().is_none())));
+    if !context || field(facts, result, poll_type) != Some(output)
+        || field(facts, *receiver, pin).is_none_or(|pointer| {
+            !matches!(facts.types.kind(pointer), Some(Kind::Reference { mutable: true, referent, .. }) if referent == future)
+        })
+    {
+        return Err("source await changed its child poll receiver, context or result");
+    }
+    Ok(())
 }

@@ -267,6 +267,15 @@ impl Ports<'_> {
                 .map(|original| (key, plan.source_use, false, original))
                 .ok_or("source iteration protocol call changed its completed signature or target")
             }
+            Some(Operation::Await { plan: id }) if self.source.stage.generated_bodies() => {
+                let plan = id.current(self.facts, self.owner, key)?;
+                let Kind::Await { into_future, .. } = plan.kind else {
+                    return Err("source await plan changed its protocol kind");
+                };
+                self.matches_plan_call(key, into_future, callable, signature)?
+                    .map(|original| (key, plan.source_use, false, original))
+                    .ok_or("source await conversion changed its completed signature or target")
+            }
             Some(Operation::OffsetOf { plan: id }) => {
                 let plan = id.current(self.facts, self.owner, key)?;
                 self.matches_plan_call(key, plan.call, callable, signature)?

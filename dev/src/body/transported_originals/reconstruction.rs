@@ -70,8 +70,8 @@ fn demand_with(
     let mut decoded = None;
     let result = access(service, facts, &mut |facts, view| {
         let source = view.source().map_err(Error::unlocated)?;
-        let body =
-            rebuilt_operations::build(view, &mut work).map_err(|e| report.body_error(source, e))?;
+        let body = rebuilt_operations::build(facts, view, &mut work)
+            .map_err(|e| report.body_error(source, e))?;
         let (contract, quantified_assumptions) =
             rebuilt_inputs::build(facts, view, &body, &mut work)
                 .map_err(|e| report.body_error(source, e))?;

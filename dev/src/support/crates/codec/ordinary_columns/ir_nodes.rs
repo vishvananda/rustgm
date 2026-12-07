@@ -26,7 +26,7 @@ enum Operand {
 }
 
 /// Stable value-form codes, in typed body IR order.
-const VALUES: [&str; 32] = [
+const VALUES: [&str; 33] = [
     "encoded Rvalue::Assembly is not reconstructable by this consumer",
     "encoded Rvalue::AssemblyOutput is not reconstructable by this consumer",
     "encoded Rvalue::Unit is not reconstructable by this consumer",
@@ -59,7 +59,9 @@ const VALUES: [&str; 32] = [
     "encoded Rvalue::Invoke is not reconstructable by this consumer",
     "encoded Rvalue::Call is not reconstructable by this consumer",
     "encoded Rvalue::Intrinsic is not reconstructable by this consumer",
+    "encoded Rvalue::Await is not reconstructable by this consumer",
 ];
+const AWAIT: u8 = 32;
 const ACTIONS: [&str; 13] = [
     "encoded Action::CheckInitialized is not reconstructable by this consumer",
     "encoded Action::Mention is not reconstructable by this consumer",
@@ -419,6 +421,19 @@ fn extended_value_write(out: &mut Writer, kind: s::ValueKind) -> Result<(), &'st
         ),
         s::ValueKind::Unsize { value, conversion } => unsize_write(out, value, conversion),
         s::ValueKind::InlineConstant(body) => node_write(out, 20, &[Operand::Flag(body.0)]),
+        s::ValueKind::Await {
+            future,
+            poll,
+            signature,
+        } => node_write(
+            out,
+            AWAIT,
+            &[
+                Operand::Value(future),
+                Operand::Value(poll),
+                Operand::Type(signature.0),
+            ],
+        ),
         _ => Err("body IR extended value changed its form"),
     }
 }
@@ -667,6 +682,21 @@ fn extended_value_read(
         ) if v14 => unsize_read(value, flag, g::TypeRef(first), g::TypeRef(second)),
         (20, &[Operand::Flag(body)]) if v14 => {
             s::ValueKind::InlineConstant(crate::support::crates::owner_catalog::BodyRef(body))
+        }
+        (
+            AWAIT,
+            &[
+                Operand::Value(future),
+                Operand::Value(poll),
+                Operand::Type(signature),
+            ],
+        ) if profile.generated_bodies() => s::ValueKind::Await {
+            future,
+            poll,
+            signature: g::TypeRef(signature),
+        },
+        (AWAIT, _) if profile.generated_bodies() => {
+            return Err("body IR await node has malformed operands");
         }
         _ => {
             let forms: &[u8] = if v14 { &V14_VALUE_FORMS } else { &VALUE_FORMS };

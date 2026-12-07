@@ -240,6 +240,41 @@ fn find_definition(
 }
 
 fn seed() -> Result<crates::Interface> {
+    seed_from("ready.rs")
+}
+
+#[test]
+fn fresh_client_rebuilds_suspension_for_polling_an_imported_async_body() -> Result {
+    let packet = crates::decode(&crates::encode(&seed_from("suspended.rs")?)?)?;
+    let descriptor = packet
+        .source_descriptor()
+        .ok_or("generated suspension descriptor")?;
+    let rows = descriptor.rows();
+    assert!(rows.originals.iter().flat_map(|original| &original.values).any(|value|
+        matches!(value.kind, s::ValueKind::Await { future, poll, .. } if future != poll)));
+    let source = crate::test_source::fixture(
+        "pa43/tests/spec/source-generated-transport/suspended-client.rs",
+    )?;
+    let (report, analysis, _) = crate::source_packets::client_analysis(packet, &source)?;
+    let mut facts = analysis.facts;
+    let definition = find_definition(&report, "suspends", true)?;
+    let family = facts
+        .authored_async_family(definition)?
+        .ok_or("imported async shape")?;
+    crate::lower::instances::build_roots_prepared(
+        &report,
+        &mut facts,
+        crate::lower::Roots {
+            entry: None,
+            exports: &[find_definition(&report, "resume", false)?],
+        },
+        analysis.prepared,
+    )?;
+    assert!(facts.types.has_suspension_frame(family.future));
+    Ok(())
+}
+
+fn seed_from(file: &str) -> Result<crates::Interface> {
     let foundation =
         crate::test_source::fixture("pa31/tests/spec/source-enum-role-transport/provider.rs")?;
     let foundation = foundation
@@ -252,8 +287,10 @@ fn seed() -> Result<crates::Interface> {
         .split_once("#[lang = \"async_drop\"]")
         .ok_or("actual future role group")?
         .0;
-    let ready = crate::test_source::fixture("pa43/tests/spec/source-generated-transport/ready.rs")?;
-    let source = format!("#![feature(auto_traits,fundamental)]\n{foundation}{roles}\n{ready}");
+    let authored = crate::test_source::fixture(&format!(
+        "pa43/tests/spec/source-generated-transport/{file}"
+    ))?;
+    let source = format!("#![feature(auto_traits,fundamental)]\n{foundation}{roles}\n{authored}");
     test::exported_profile(
         &source,
         SourcePublication::ModuleGeneratedBodies,

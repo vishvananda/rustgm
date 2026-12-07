@@ -13,8 +13,8 @@ FIXTURE = ROOT / "pa43/tests/spec/source-generated-transport"
 ROLES = FIXTURES / "source-async-drop-transport"
 
 
-def oracle(check, rustc, provider, consumer, expected):
-    common = [rustc, "--edition=2024", "-Cpanic=abort"]
+def oracle(check, rustc, provider, consumer, expected, cfg=()):
+    common = [rustc, "--edition=2024", "-Cpanic=abort", *cfg]
     metadata = check.folder / "libbase.rlib"
     program = check.folder / "consumer"
     check.run("provider", [*common, "--crate-type=rlib", "--crate-name", "base",
@@ -79,8 +79,9 @@ def main():
     outcome = json.loads((FIXTURE / "outcomes.json").read_text())
     provider, consumer = (FIXTURE / outcome[key] for key in ("provider", "consumer"))
     native_consumer, observer = (FIXTURE / outcome[key] for key in ("native_consumer", "observer"))
-    for path in (provider, consumer, native_consumer, observer):
-        if sha(path) != outcome["sha256"][path.name]:
+    for name, expected in outcome["sha256"].items():
+        path = FIXTURE / name
+        if sha(path) != expected:
             raise ValueError(f"source-transport fixture source changed: {path}")
     oracle(Check(args.app, args.out / "rustc"), args.rustc.resolve(strict=True),
            provider, consumer, outcome["stdout"].encode())
@@ -89,6 +90,14 @@ def main():
     native(Check(args.app, args.out / "v16"), provider, native_consumer, observer,
            outcome["stdout"].encode())
     print("The fresh native v16 client polled both imported future instances")
+    suspending = outcome["suspending"]
+    provider, consumer, observer = (FIXTURE / suspending[key]
+                                    for key in ("provider", "consumer", "observer"))
+    expected = suspending["stdout"].encode()
+    oracle(Check(args.app, args.out / "suspending-rustc"), args.rustc.resolve(strict=True),
+           provider, consumer, expected, ("--cfg", "rustc_oracle"))
+    native(Check(args.app, args.out / "suspending-v16"), provider, consumer, observer, expected)
+    print("The Rust oracle and fresh native v16 client both observed Pending then Ready")
 
 
 if __name__ == "__main__":
