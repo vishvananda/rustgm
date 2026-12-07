@@ -694,6 +694,8 @@ impl Arena {
                 signature: tail,
                 bound_regions,
                 unsafe_: signature.unsafe_,
+                convention: signature.convention,
+                variadic: signature.variadic,
             },
             work,
         )
@@ -800,11 +802,19 @@ fn function_domain(
             let caller = key
                 .caller
                 .ok_or("source Function omitted its actual formation owner")?;
-            let owner = match domains.original_header(caller.owner, work)? {
-                OriginalHeader::Function(header) => header.declaration,
-                OriginalHeader::Constant { .. } => caller.owner,
-                OriginalHeader::Closure { header, .. } => header.owner,
-                OriginalHeader::Anonymous { header, .. } => header.owner,
+            let owner = if caller.body.is_none()
+                && matches!(
+                    domains.headers.header(caller.owner, work)?,
+                    Some(s::HeaderRef::Static(_))
+                ) {
+                caller.owner
+            } else {
+                match domains.original_header(caller.owner, work)? {
+                    OriginalHeader::Function(header) => header.declaration,
+                    OriginalHeader::Constant { .. } => caller.owner,
+                    OriginalHeader::Closure { header, .. } => header.owner,
+                    OriginalHeader::Anonymous { header, .. } => header.owner,
+                }
             };
             (owner, caller)
         }

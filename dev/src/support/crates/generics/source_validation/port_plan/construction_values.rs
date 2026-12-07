@@ -494,11 +494,7 @@ impl Builder<'_, '_, '_> {
         work: &mut Work,
     ) -> Result<(), &'static str> {
         let result = self.node(original, ty, work)?;
-        let base = self.node(
-            original,
-            super::ports::Ports::place_type(self.domains.headers, original, place, work)?,
-            work,
-        )?;
+        let (_, base) = self.place_node(original, place, work)?;
         let Some(Node::Nominal { declaration, .. }) =
             self.arena.nodes.get(base.0 as usize).copied()
         else {

@@ -739,13 +739,19 @@ fn callable_children(
                 signature: ac,
                 bound_regions: ab,
                 unsafe_: au,
+                convention: aa,
+                variadic: av,
             },
             Node::Function {
                 signature: bc,
                 bound_regions: bb,
                 unsafe_: bu,
+                convention: ba,
+                variadic: bv,
             },
         ) if au == bu
+            && aa == ba
+            && av == bv
             && (ab == bb
                 || (domains.declaration_policies
                     && matches!(

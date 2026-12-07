@@ -128,6 +128,28 @@ impl<'a, 'index, 'rows> Builder<'a, 'index, 'rows> {
         let key = uses::key(self.domains, root, Rewrite::Original, Some(context), work)?;
         self.arena.root(self.domains, key, work)
     }
+    pub(super) fn place_node(
+        &mut self,
+        original: &s::Original,
+        place: s::Place,
+        work: &mut Work,
+    ) -> Result<(g::TypeRef, NodeId), &'static str> {
+        let ty = super::ports::Ports::place_type(self.domains.headers, original, place, work)?;
+        let node = if let s::Place::Static(owner) = place {
+            // The static header owns its closed type recipe, including any
+            // nested callable frames. Its user owns the operation itself.
+            let context = Context {
+                owner,
+                frame: None,
+                body: None,
+            };
+            let key = uses::key(self.domains, ty, Rewrite::Original, Some(context), work)?;
+            self.arena.root(self.domains, key, work)?
+        } else {
+            self.node(original, ty, work)?
+        };
+        Ok((ty, node))
+    }
     fn declaration_inputs(
         &mut self,
         original: &s::Original,

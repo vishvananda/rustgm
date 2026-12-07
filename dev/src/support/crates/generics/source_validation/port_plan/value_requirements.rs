@@ -334,14 +334,25 @@ impl Builder<'_, '_, '_> {
         work: &mut Work,
     ) -> Result<(), &'static str> {
         let OperationSite { port, site } = location;
-        let expected = Ports::place_type(self.domains.headers, original, place, work)?;
-        self.exact_relation(original, port, site, ty, expected, work)?;
+        let (expected, storage) = self.place_node(original, place, work)?;
+        let node = self.node(original, ty, work)?;
+        if node != storage {
+            return Err("source operation type differs without an explicit supported Constrain");
+        }
+        self.emit(
+            port,
+            s::InputSite::Body(site),
+            RequiredKind::Relation {
+                actual: ty,
+                expected,
+            },
+            work,
+        )?;
         if self.domains.bootstrap_bindings {
             // The ordinary template proof classifies this read in its rebuilt
             // environment, using the compiler's own Copy and move rules.
             return Ok(());
         }
-        let node = self.node(original, ty, work)?;
         self.coverage.copy(original.body, node, work)?;
         let copy = self.domains.headers.rows().body_inputs
             [self.domains.headers.original_index(original.body)?]
@@ -380,7 +391,7 @@ impl Builder<'_, '_, '_> {
         else {
             return Err("source Borrow has no actual reference result");
         };
-        let actual = Ports::place_type(self.domains.headers, original, place, work)?;
+        let (_, actual) = self.place_node(original, place, work)?;
         let referent = self.node(original, referent, work)?;
         let allow_temporary = self.domains.declaration_policies;
         let access_ok = match mode {
@@ -392,7 +403,7 @@ impl Builder<'_, '_, '_> {
             }
             BorrowMode::Unique => mutable && ports.unique(place),
         };
-        if self.node(original, actual, work)? != referent
+        if actual != referent
             && !self.coerced_reborrow(original, place, referent, two_phase, work)?
             || !access_ok
         {
@@ -653,8 +664,8 @@ impl Builder<'_, '_, '_> {
         let Node::RawPointer { pointee, .. } = self.arena.nodes[result.0 as usize] else {
             return Err("source Address result is not a raw pointer");
         };
-        let actual = Ports::place_type(self.domains.headers, original, place, work)?;
-        if self.node(original, actual, work)? != pointee {
+        let (_, actual) = self.place_node(original, place, work)?;
+        if actual != pointee {
             return Err("source Address pointee differs from its place type");
         }
         Ok(())
@@ -672,8 +683,7 @@ impl Builder<'_, '_, '_> {
         {
             return Err("source Length result is not usize");
         }
-        let actual = Ports::place_type(self.domains.headers, original, place, work)?;
-        let base = self.node(original, actual, work)?;
+        let (_, base) = self.place_node(original, place, work)?;
         if !matches!(
             self.arena.nodes[base.0 as usize],
             Node::Slice(_) | Node::Array { .. }
@@ -695,8 +705,7 @@ impl Builder<'_, '_, '_> {
         {
             return Err("source TextEquals result is not bool");
         }
-        let actual = Ports::place_type(self.domains.headers, original, place, work)?;
-        let base = self.node(original, actual, work)?;
+        let (_, base) = self.place_node(original, place, work)?;
         match self.arena.nodes[base.0 as usize] {
             Node::Str => {
                 let bytes = original
