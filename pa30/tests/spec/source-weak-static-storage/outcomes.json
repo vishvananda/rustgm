@@ -1,5 +1,12 @@
 {
   "prefix_marker": "#[rustc_diagnostic_item = \"Result\"]",
-  "features": ["linkage"],
-  "stdout": "71 42 255\n"
+  "features": [
+    "linkage"
+  ],
+  "stdout": "71 42 255\n",
+  "inputs": [
+    "provider.rs",
+    "client.rs",
+    "observe.c"
+  ]
 }
