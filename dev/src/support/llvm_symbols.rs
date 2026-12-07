@@ -82,16 +82,49 @@ pub enum BitManipulation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PackedCrypto {
+pub enum CryptoWidth {
+    Xmm,
+    Ymm,
+    Zmm,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AesRound {
     Encrypt,
     EncryptLast,
     Decrypt,
     DecryptLast,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackedCrypto {
+    Round(AesRound, CryptoWidth),
     InverseMix,
     KeyAssist,
-    CarrylessMultiply,
-    CarrylessMultiply256,
-    CarrylessMultiply512,
+    CarrylessMultiply(CryptoWidth),
+}
+
+impl PackedCrypto {
+    fn named(name: &str) -> Option<Self> {
+        use AesRound::{Decrypt, DecryptLast, Encrypt, EncryptLast};
+        use CryptoWidth::{Xmm, Ymm, Zmm};
+
+        let (name, width) = match name.rsplit_once('.') {
+            Some((name, "256")) => (name, Ymm),
+            Some((name, "512")) => (name, Zmm),
+            _ => (name, Xmm),
+        };
+        Some(match name {
+            "aesni.aesenc" => Self::Round(Encrypt, width),
+            "aesni.aesenclast" => Self::Round(EncryptLast, width),
+            "aesni.aesdec" => Self::Round(Decrypt, width),
+            "aesni.aesdeclast" => Self::Round(DecryptLast, width),
+            "aesni.aesimc" if width == Xmm => Self::InverseMix,
+            "aesni.aeskeygenassist" if width == Xmm => Self::KeyAssist,
+            "pclmulqdq" => Self::CarrylessMultiply(width),
+            _ => return None,
+        })
+    }
 }
 
 impl BitManipulation {
@@ -662,7 +695,11 @@ impl Intrinsic {
 }
 
 fn x86_operation(name: &str) -> Option<Operation> {
-    match name.strip_prefix("x86.")? {
+    let stem = name.strip_prefix("x86.")?;
+    if let Some(crypto) = PackedCrypto::named(stem) {
+        return Some(Operation::PackedCrypto(crypto));
+    }
+    match stem {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
         "sse2.clflush" => Some(Operation::X86Control(X86Control::FlushCacheLine)),
         "sse2.lfence" => Some(Operation::X86Control(X86Control::LoadFence)),
@@ -685,15 +722,6 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
         "xgetbv" => Some(Operation::ReadXcr),
-        "aesni.aesenc" => Some(Operation::PackedCrypto(PackedCrypto::Encrypt)),
-        "aesni.aesenclast" => Some(Operation::PackedCrypto(PackedCrypto::EncryptLast)),
-        "aesni.aesdec" => Some(Operation::PackedCrypto(PackedCrypto::Decrypt)),
-        "aesni.aesdeclast" => Some(Operation::PackedCrypto(PackedCrypto::DecryptLast)),
-        "aesni.aesimc" => Some(Operation::PackedCrypto(PackedCrypto::InverseMix)),
-        "aesni.aeskeygenassist" => Some(Operation::PackedCrypto(PackedCrypto::KeyAssist)),
-        "pclmulqdq" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply)),
-        "pclmulqdq.256" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply256)),
-        "pclmulqdq.512" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply512)),
         "addcarry.32" => Some(Operation::Carry {
             subtract: false,
             wide: false,

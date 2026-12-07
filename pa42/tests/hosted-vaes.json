@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-vaes/main.rs",
+  "source_sha256": "90c293c78cf687b69d81f6d8ad1cde95b7dd6c42e6b48a3b8974e37e649a1d3d",
+  "required_cpu_features": [
+    "aes",
+    "vaes"
+  ],
+  "stdout": "wide AES rounds matched the 128-bit AES rounds in every lane\n"
+}
