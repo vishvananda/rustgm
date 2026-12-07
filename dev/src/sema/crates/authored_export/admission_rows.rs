@@ -325,6 +325,14 @@ impl Stage {
             }
             definition_scope_owner(report, facts, owners, id, self.declaration_policies())?;
             if let Some(kind) = self.exported_kind(report, facts, id, mode, &primitives)? {
+                if self.generated_bodies()
+                    && matches!(
+                        definition.kind,
+                        DefKind::AsyncBlock | DefKind::GeneratorBlock
+                    )
+                {
+                    owners[definition.scope.0 as usize] = Some(id);
+                }
                 let name = if id == root {
                     root_name
                 } else {

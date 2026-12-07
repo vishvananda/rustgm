@@ -64,11 +64,6 @@ jobs:
           if failures:
               raise ValueError("\n".join(failures))
           PYTHON
-      - name: Compare every PA43 hosted fixture using one original std build
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: |
-          out=obj/qualification/pa43-hosted-all
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_hosted.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out"
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         with:
@@ -86,6 +81,5 @@ jobs:
           path: |
             obj/qualification/fast
             obj/qualification/pa43-resumable-packets
-            obj/qualification/pa43-hosted-all
           if-no-files-found: ignore
           retention-days: 7

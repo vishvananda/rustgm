@@ -102,7 +102,8 @@ def coroutine(check, rustc, out, fixture):
     if marker != start:
         raise ValueError("missing the source coroutine protocol")
     feature = b"#![feature(coroutines,coroutine_trait,stmt_expr_attributes)]\n"
-    resumption(check, rustc, out, fixture, feature, async_prefix() + marker + protocol)
+    pin = b"mod pin { pub use crate::Pin; }\n"
+    resumption(check, rustc, out, fixture, feature, async_prefix() + pin + marker + protocol)
     print("The Rust oracle and fresh native v16 client both observed the coroutine's "
           "initial input, saved capture, later resume input and returned value")
 
