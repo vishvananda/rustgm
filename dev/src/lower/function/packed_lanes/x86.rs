@@ -12,6 +12,7 @@ mod packed_conversions;
 mod packed_integers;
 mod pcmpstr;
 mod prefetch;
+mod processor;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -91,6 +92,9 @@ impl Lower<'_, '_, '_> {
             Operation::Sse2MaskedStore => self.sse2_masked_store(parameters, inputs, result),
             Operation::CachePrefetch => self.prefetch(parameters, inputs, result),
             Operation::ReadXcr => self.read_xcr(parameters, inputs, result),
+            Operation::ProcessorRead(operation) => {
+                self.processor_read(operation, parameters, inputs, result)
+            }
             Operation::BitManipulation { instruction, wide } => {
                 self.bit_manipulation(instruction, wide, parameters, inputs, result)
             }
@@ -176,6 +180,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::Sse2MaskedStore
                 | Operation::CachePrefetch
                 | Operation::ReadXcr
+                | Operation::ProcessorRead(_)
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
