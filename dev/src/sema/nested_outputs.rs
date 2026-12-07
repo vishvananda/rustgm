@@ -184,6 +184,7 @@ impl super::model::Declarations {
 
     pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&ResumableBody> {
         use crate::types::{GenericArgs, Kind};
+        let registry = self.nested_outputs.as_deref()?;
         let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
             return None;
         };
@@ -191,8 +192,7 @@ impl super::model::Declarations {
         let body = if let Some(source) = declaration.origin.source() {
             &self.generator_block(source)?.body
         } else {
-            self.nested_outputs
-                .as_deref()?
+            registry
                 .imported_resumables
                 .as_deref()?
                 .bodies
@@ -200,6 +200,14 @@ impl super::model::Declarations {
         };
         (declaration.application == ty && body.result == ty && declaration.owner == body.owner)
             .then_some(body)
+    }
+
+    pub(crate) fn imported_resumables(&self) -> impl Iterator<Item = &ResumableBody> {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.imported_resumables.as_deref())
+            .into_iter()
+            .flat_map(|imported| imported.bodies.values())
     }
 
     pub(in crate::sema) fn has_async_blocks(&self) -> bool {

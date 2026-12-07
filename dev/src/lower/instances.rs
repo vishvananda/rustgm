@@ -902,7 +902,7 @@ fn prepare_template_inputs(
         std::mem::take(&mut prepared.templates).finish_selected(report, facts, selection)?;
     let imported = match prepared.imported.take() {
         None if body::transported_originals::lazy_source_originals(report) => {
-            body::transported_originals::build_async_originals(
+            body::transported_originals::build_resumable_originals(
                 report,
                 facts,
                 &mut prepared.promotions,

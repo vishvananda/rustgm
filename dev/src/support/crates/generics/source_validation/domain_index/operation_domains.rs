@@ -244,15 +244,11 @@ impl DomainIndex<'_, '_> {
             s::ValueKind::Constrain(operand)
             | s::ValueKind::EnumCast(operand)
             | s::ValueKind::Yield { item: operand } => {
-                prefix_value(original, operand, index, work)?
-            }
-            s::ValueKind::ScalarCast(operand) => {
                 prefix_value(original, operand, index, work)?;
-                value.scalar_cast_types(original, &self.headers.rows().types)?;
             }
-            s::ValueKind::PointerCast(operand) => {
+            s::ValueKind::ScalarCast(operand) | s::ValueKind::PointerCast(operand) => {
                 prefix_value(original, operand, index, work)?;
-                self.pointer_cast(original.values[operand as usize].ty, value.ty)?;
+                self.cast_value(original, operand, value)?;
             }
             s::ValueKind::Binary {
                 operator,
@@ -316,6 +312,19 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
+    fn cast_value(
+        &self,
+        original: &s::Original,
+        operand: u32,
+        value: &s::Value,
+    ) -> Result<(), &'static str> {
+        if matches!(value.kind, s::ValueKind::PointerCast(_)) {
+            self.pointer_cast(original.values[operand as usize].ty, value.ty)
+        } else {
+            value.scalar_cast_types(original, &self.headers.rows().types)
+        }
+    }
+
     fn resumable_construction(
         &self,
         original: &s::Original,

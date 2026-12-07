@@ -31,14 +31,13 @@ mod untupled_calls;
 mod variant_facts;
 mod versioned_calls;
 use crate::{
-    body::{regions::Contract, templates::Template},
+    body::{ir::BodyKey, regions::Contract, templates::Template},
     resolve::{expansion::Report, model::DefId, package::Error},
     sema::model::Declarations,
     support::{
         crates,
         hash::{HashMap, HashSet},
     },
-    types::opaque::OpaqueId,
 };
 use std::rc::Rc;
 pub(crate) use versioned_calls::{
@@ -65,7 +64,7 @@ pub(crate) struct ImportedOriginals {
     index: HashMap<DefId, usize>,
     closures: HashMap<crate::types::closure::ClosureId, usize>,
     anonymous: HashMap<crate::resolve::body_origin::ImportedBodyId, usize>,
-    async_bodies: Option<Box<HashSet<OpaqueId>>>,
+    resumable_bodies: Option<Box<HashSet<BodyKey>>>,
     steps: usize,
     payload: usize,
 }
@@ -107,8 +106,8 @@ impl ImportedOriginals {
             .saturating_add(crate::support::retained::map(&self.index))
             .saturating_add(crate::support::retained::map(&self.closures))
             .saturating_add(crate::support::retained::map(&self.anonymous))
-            .saturating_add(self.async_bodies.as_ref().map_or(0, |ids| {
-                size_of::<HashSet<OpaqueId>>() + ids.capacity() * size_of::<OpaqueId>()
+            .saturating_add(self.resumable_bodies.as_ref().map_or(0, |ids| {
+                size_of::<HashSet<BodyKey>>() + ids.capacity() * size_of::<BodyKey>()
             }))
             .saturating_add(self.payload)
     }
@@ -175,13 +174,13 @@ impl ImportedOriginals {
                 };
                 slot.insert(self.rows.len());
             }
-            Owner::AsyncBody { identity, .. } => {
+            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. } => {
                 if !self
-                    .async_bodies
+                    .resumable_bodies
                     .get_or_insert_with(Default::default)
-                    .insert(identity)
+                    .insert(row.template.body.key())
                 {
-                    return Err("duplicate imported deferred async original");
+                    return Err("duplicate imported resumable original");
                 }
             }
             _ => {
@@ -398,7 +397,7 @@ pub(crate) fn lazy_source_originals(report: &Report) -> bool {
 
 /// Defer ordinary imports. Generated originals must join the defining proof
 /// batch before executable callers can ask for their future storage.
-pub(crate) fn build_async_originals(
+pub(crate) fn build_resumable_originals(
     report: &Report,
     facts: &mut Declarations,
     scratch: &mut crate::body::promote::Scratch,
@@ -406,7 +405,11 @@ pub(crate) fn build_async_originals(
     let Some(linkage) = facts.crates.as_deref() else {
         return Ok(None);
     };
-    let count = facts.opaques.body_results.len();
+    let count = facts
+        .opaques
+        .body_results
+        .len()
+        .saturating_add(facts.imported_resumables().count());
     let pay = |facts: &Declarations, work, bytes| {
         facts
             .pay_lowering_growth(work, bytes)
@@ -419,6 +422,7 @@ pub(crate) fn build_async_originals(
         .keys()
         .copied()
         .filter(|&definition| linkage.original_callable(definition).is_some())
+        .chain(facts.imported_resumables().map(|body| body.owner))
         .collect::<Vec<_>>();
     if definitions.is_empty() {
         return Ok(None);
@@ -428,7 +432,7 @@ pub(crate) fn build_async_originals(
         facts,
         count.saturating_mul(1 + count.ilog2() as usize),
         size_of::<ImportedOriginals>().saturating_add(
-            count.saturating_mul(4 * (size_of::<Original>() + size_of::<OpaqueId>())),
+            count.saturating_mul(4 * (size_of::<Original>() + size_of::<BodyKey>())),
         ),
     )?;
     definitions.sort_unstable_by_key(|definition| definition.0);
@@ -441,8 +445,24 @@ pub(crate) fn build_async_originals(
             scratch,
         )?;
         let source = row.template.body.source;
-        crate::body::coroutines::original_template(facts, &row.template, &row.contract)
-            .map_err(|e| report.body_error(source, e))?;
+        match row.template.body.owner {
+            crate::body::ir::Owner::AsyncBody { .. } => {
+                crate::body::coroutines::original_template(facts, &row.template, &row.contract)
+                    .map_err(|e| report.body_error(source, e))?;
+            }
+            crate::body::ir::Owner::GeneratorBody { .. } => {
+                let body = crate::body::generators::original(facts, &row.template.body)
+                    .map_err(|e| report.body_error(source, e))?;
+                if body.owner != definition {
+                    return Err(report.body_error(source, "imported resumable body changed owner"));
+                }
+            }
+            _ => {
+                return Err(
+                    report.body_error(source, "imported resumable lost its actual original")
+                );
+            }
+        }
         pay(
             facts,
             1,
@@ -461,7 +481,7 @@ pub(crate) fn build_async_originals(
         {
             return Err(report.body_error(
                 source,
-                "imported async originals exceed aggregate storage budget",
+                "imported resumable originals exceed aggregate storage budget",
             ));
         }
     }

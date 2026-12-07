@@ -6,7 +6,7 @@ use crate::{
     },
     borrow::{liveness::suspension::YieldPoint, templates::Checked},
     resolve::{expansion::Report, unit::NodeKey},
-    sema::{model::Declarations, nested_outputs::GeneratorBlock},
+    sema::{model::Declarations, nested_outputs::ResumableBody},
     support::hash::HashSet,
     types::{GenericArgs, Kind, Primitive, TypeId},
 };
@@ -16,20 +16,20 @@ pub(crate) fn prepare(
     facts: &mut Declarations,
     checked: &Checked<'_>,
 ) -> Result<(), &'static str> {
-    let mut sources = facts
+    let mut bodies = facts
         .generator_blocks()
-        .map(|(source, block)| (source, block.body.owner))
+        .map(|(_, block)| &block.body)
+        .chain(facts.imported_resumables())
+        .map(|body| (body.owner, body.origin))
         .collect::<Vec<_>>();
-    sources.sort_unstable_by_key(|(_, owner)| owner.0);
-    for (source, owner) in sources {
+    bodies.sort_unstable_by_key(|(owner, _)| owner.0);
+    for (owner, origin) in bodies {
         let key = BodyKey::GeneratorBody(owner);
         let (template, input, proof) = checked
             .generator_body(key)
             .ok_or("generator frame requires its actual checked original")?;
-        let block = facts
-            .generator_block(source)
-            .ok_or("generator frame lost its actual source block")?;
         let body = &template.body;
+        let original = crate::body::generators::original(facts, body)?;
         let Owner::GeneratorBody {
             definition,
             generator,
@@ -39,12 +39,7 @@ pub(crate) fn prepare(
             return Err("generator frame requires its distinct authored body");
         };
         if definition != owner
-            || generator != block.body.result
-            || signature != block.body.signature
-            || body.source != block.body.origin
-            || body.instance.is_some()
-            || body.const_context
-            || body.result != block.body.returned()
+            || body.source != origin
             || input.key != body.key()
             || proof.key != input.key
             || proof.source != body.source
@@ -58,14 +53,21 @@ pub(crate) fn prepare(
             return Err("generator frame requires checked cancellation for live destruction");
         }
         let points = checked.yield_points(&facts.types, key)?;
-        let fields = fields(facts, body, block, points)?;
+        let fields = fields(facts, body, original, points)?;
         let shape = {
             let (types, payments) = facts.caller_input_store()?;
             let pay = |work, bytes| payments.charge(work, bytes);
             let fields = types.intern_list_observed::<true>(&fields, &pay)?;
             types.intern_observed::<true>(Kind::Tuple(fields), &pay)?
         };
-        publish(report, facts, source, generator, shape)?;
+        if let Some(source) = origin.source() {
+            publish(report, facts, source, generator, shape)?;
+        } else {
+            publish_imported(facts, generator, shape)?;
+        }
+    }
+    if facts.imported_resumables().next().is_some() {
+        facts.prepare_opaque_storage()?;
     }
     Ok(())
 }
@@ -73,7 +75,7 @@ pub(crate) fn prepare(
 fn fields(
     facts: &Declarations,
     body: &crate::body::ir::Body,
-    block: &GeneratorBlock,
+    original: &ResumableBody,
     points: &[YieldPoint],
 ) -> Result<Vec<TypeId>, &'static str> {
     let final_state = points
@@ -88,7 +90,11 @@ fn fields(
         u32::try_from(final_state).map_err(|_| "too many generator states")?;
         Primitive::U32
     };
-    let captures = block.body.captures(&facts.types)?;
+    let captures = original.captures(&facts.types)?;
+    let source = original
+        .origin
+        .source()
+        .and_then(|source| facts.generator_block(source));
     let size = points
         .iter()
         .fold(1_usize.saturating_add(captures.len()), |count, point| {
@@ -114,7 +120,9 @@ fn fields(
             .ok_or("generator lost its authored capture")?;
         if local.kind != LocalKind::Parameter(id)
             || local.ty != ty
-            || local.definition != block.inputs.get(index).map(|input| input.binding)
+            || source.is_some_and(|block| {
+                local.definition != block.inputs.get(index).map(|input| input.binding)
+            })
             || facts.types.is_sized(local.ty) != Some(true)
         {
             return Err("generator frame requires its checked sized capture");
@@ -142,6 +150,18 @@ fn fields(
         fields.push(ty);
     }
     Ok(fields)
+}
+
+fn publish_imported(
+    facts: &mut Declarations,
+    generator: TypeId,
+    shape: TypeId,
+) -> Result<(), &'static str> {
+    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(generator) else {
+        return Err("imported generator storage requires its actual closed opaque result");
+    };
+    facts.types.publish_storage_head(generator, shape)?;
+    facts.wake_opaque_applications(identity)
 }
 
 fn publish(
