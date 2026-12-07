@@ -70,6 +70,46 @@ async fn generic<T: Copy, const N: u8>(capture: T) -> (T, u8) {
     (capture, N)
 }
 
+fn generic_block<T: Copy, const N: u8>(capture: T) -> impl Future<Output = (T, T, u8)> {
+    async move {
+        let copied = capture;
+        let ready = Start(N).await;
+        (capture, copied, ready)
+    }
+}
+
+async fn await_generic_block<T: Copy, const N: u8>(capture: T) -> (T, T, u8) {
+    (async move {
+        let copied = capture;
+        let ready = Start(N).await;
+        (capture, copied, ready)
+    })
+    .await
+}
+
+fn check_generic_blocks() {
+    let mut small = generic_block::<u8, 11>(23);
+    let mut wide = await_generic_block::<u32, 13>(513);
+    let mut small = unsafe { Pin::new_unchecked(&mut small) };
+    let mut wide = unsafe { Pin::new_unchecked(&mut wide) };
+    let mut context = Context::from_waker(Waker::noop());
+    for _ in 0..2 {
+        match (
+            small.as_mut().poll(&mut context),
+            wide.as_mut().poll(&mut context),
+        ) {
+            (Poll::Pending, Poll::Pending) => (),
+            _ => panic!("generic block completed before its child"),
+        }
+    }
+    match (small.poll(&mut context), wide.poll(&mut context)) {
+        (Poll::Ready((a, b, c)), Poll::Ready((d, e, f))) => {
+            println!("generic blocks {a} {b} {c} {d} {e} {f}");
+        }
+        _ => panic!("generic block failed to resume"),
+    }
+}
+
 fn check_generic() {
     let mut small = generic::<u8, 5>(17);
     let mut wide = generic::<u32, 7>(258);
@@ -245,6 +285,7 @@ fn main() {
     check_immediate(false);
     check_manual();
     check_generic();
+    check_generic_blocks();
     check_const_suspension::<5>(47);
     check_const_suspension::<7>(47);
     check_type_suspension();

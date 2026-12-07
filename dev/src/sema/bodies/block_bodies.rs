@@ -13,7 +13,8 @@ use crate::{
     },
     syntax::ast::{BlockFlavor, Kind as Syntax, List},
     types::{
-        GenericArgs, ItemId, Kind,
+        ItemId, Kind,
+        arguments::Argument,
         callable::Convention,
         infer::{Solved, refinement::Refinement},
     },
@@ -76,19 +77,15 @@ impl Checker<'_> {
         let select_captures = captures
             .iter()
             .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
-        if self.state.body_binders != 0
-            || self
-                .state
-                .environment_owner
-                .is_some_and(|owner| self.facts.generics.has_parameters(owner))
-        {
+        if self.state.body_binders != 0 {
             return Err(self.error(
                 node,
-                "async blocks in generic bodies require their enclosing binder",
+                "async blocks in lifetime-generic bodies require their enclosing binder",
             ));
         }
 
         let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
+        self.inherit_async_scope(node, owner, &mut child)?;
         let result = child
             .infer
             .variable(Domain::Any)
@@ -110,6 +107,11 @@ impl Checker<'_> {
             },
         )?;
         self.facts.body_regions.activate(source);
+        if let Some(environment) = self.state.method_environment.clone()
+            && self.facts.source_bindings.is_some()
+        {
+            self.prepare_source_copy_context(node, Some(environment))?;
+        }
         if select_captures {
             self.state.work.push(Work::CollectResumableCaptures);
         }
@@ -134,6 +136,44 @@ impl Checker<'_> {
         child.completion = super::readiness::Completion::Ordinary;
         child.infer = std::mem::take(&mut inputs.context);
         Ok((child, inputs, lifetimes))
+    }
+
+    fn inherit_async_scope(
+        &mut self,
+        node: NodeId,
+        owner: DefId,
+        child: &mut State,
+    ) -> Result<(), Error> {
+        let Some(parent) = self
+            .state
+            .environment_owner
+            .filter(|parent| self.facts.generics.has_parameters(*parent))
+        else {
+            return Ok(());
+        };
+        let parents = &self.facts.generics.parents;
+        let growth = crate::support::retained::Growth::map::<DefId, DefId>(
+            parents.len(),
+            parents.capacity(),
+            1,
+        );
+        crate::sema::header_attributes::reserve_source_contracts(
+            self.facts,
+            growth.work,
+            growth.bytes,
+        )?;
+        self.facts.generics.parents.insert(owner, parent);
+        let environment =
+            self.state.method_environment.clone().ok_or_else(|| {
+                self.error(node, "generic async block lost its enclosing premises")
+            })?;
+        self.retain_body_environment(node, owner, environment.clone())?;
+        child.method_environment = Some(environment);
+        child
+            .trait_environment
+            .clone_from(&self.state.trait_environment);
+        child.prepare_parameter_queries();
+        Ok(())
     }
 
     pub(super) fn seed_block_inputs(
@@ -212,7 +252,7 @@ impl Checker<'_> {
                         .resolved(&mut self.facts.types, term)
                         .map_err(|e| self.error(node, e))?,
                 };
-                if self.facts.types.is_sized(ty) != Some(true) {
+                if !self.body_is_sized(node, ty)? {
                     return Err(
                         self.error(node, format!("{body} move capture must have sized storage"))
                     );
@@ -293,15 +333,38 @@ impl Checker<'_> {
         )?;
         let roles =
             crate::sema::compiler_items::resumable::signature_roles(self.report, self.facts)?;
+        let error = |message| Self::async_block_error(self.report, source, message);
+        let (owners, formals) = self
+            .facts
+            .generics
+            .callable_parameters(&self.facts.types, owner)
+            .map_err(error)?;
+        let arguments = owners
+            .iter()
+            .flat_map(|item| {
+                self.facts
+                    .generics
+                    .parameters
+                    .get(&DefId(item.0))
+                    .into_iter()
+                    .flatten()
+            })
+            .map(|parameter| parameter.argument)
+            .filter(|argument| !matches!(argument, Argument::Lifetime(_)))
+            .collect::<Vec<_>>();
+        let arguments = self
+            .facts
+            .types
+            .intern_arguments(&arguments)
+            .map_err(error)?;
         let future = self.facts.bind_authored_future(
             self.report,
             source,
             owner,
-            GenericArgs::EMPTY,
+            arguments,
             self.state.result,
             roles,
         )?;
-        let error = |message| Self::async_block_error(self.report, source, message);
         let parameters = self
             .facts
             .async_block(source)
@@ -326,9 +389,16 @@ impl Checker<'_> {
             .intern(Kind::FunctionItem {
                 item: ItemId(owner.0),
                 signature,
-                arguments: GenericArgs::EMPTY,
+                arguments,
             })
             .map_err(error)?;
+        if !formals.is_empty() {
+            self.facts
+                .lifetimes
+                .callables
+                .insert_scoped(&self.facts.types, &owners, signature, 0, &[], &formals)
+                .map_err(error)?;
+        }
         let function = Function {
             definition: owner,
             node: source,
