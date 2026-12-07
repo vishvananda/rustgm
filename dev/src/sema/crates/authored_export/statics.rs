@@ -168,7 +168,7 @@ impl Stage {
 
     fn static_initializer(
         &mut self,
-        facts: &Declarations,
+        facts: &mut Declarations,
         definition: DefId,
         ty: TypeId,
         bytes: &mut Vec<u8>,
