@@ -168,7 +168,7 @@ impl Collector {
             if index.insert(source, bodies.len()).is_some() {
                 return Err("duplicate generator lifetime owner");
             }
-            let mut contract = super::generator_contract(source, generator);
+            let mut contract = super::generator_contract(facts, source, generator)?;
             self.populate(facts, &mut contract)?;
             bodies.push(contract);
         }

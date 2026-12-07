@@ -79,6 +79,7 @@ pub(crate) fn original<'a>(
         .generated_resumable(generator)
         .ok_or("generated resumption lost its checked body identity")?;
     if definition != block.owner
+        || generator != block.result
         || signature != block.signature
         || body.instance.is_some()
         || body.const_context

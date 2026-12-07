@@ -175,16 +175,11 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(super) fn resumable_parameters(
+    pub(super) fn resumable_arguments(
         &mut self,
         node: NodeId,
-        owner: DefId,
-    ) -> Result<(GenericArgs, Vec<crate::types::parameters::ParameterId>), Error> {
-        let (owners, formals) = self
-            .facts
-            .generics
-            .callable_parameters(&self.facts.types, owner)
-            .map_err(|e| self.error(node, e))?;
+        owners: &[ItemId],
+    ) -> Result<GenericArgs, Error> {
         let arguments = owners
             .iter()
             .flat_map(|item| {
@@ -198,12 +193,10 @@ impl Checker<'_> {
             .map(|parameter| parameter.argument)
             .filter(|argument| !matches!(argument, Argument::Lifetime(_)))
             .collect::<Vec<_>>();
-        let arguments = self
-            .facts
+        self.facts
             .types
             .intern_arguments(&arguments)
-            .map_err(|e| self.error(node, e))?;
-        Ok((arguments, formals))
+            .map_err(|e| self.error(node, e))
     }
 
     pub(super) fn seed_block_inputs(
@@ -365,7 +358,12 @@ impl Checker<'_> {
             crate::sema::compiler_items::resumable::signature_roles(self.report, self.facts)?;
         let report = self.report;
         let error = |message| Self::async_block_error(report, source, message);
-        let (arguments, formals) = self.resumable_parameters(source.node, owner)?;
+        let (owners, formals) = self
+            .facts
+            .generics
+            .callable_parameters(&self.facts.types, owner)
+            .map_err(error)?;
+        let arguments = self.resumable_arguments(source.node, &owners)?;
         let future = self.facts.bind_authored_future(
             self.report,
             source,

@@ -373,7 +373,12 @@ impl Checker<'_> {
         item: TypeId,
         coroutine: Option<&Coroutine>,
     ) -> Result<(TypeId, GeneratorProtocol), Error> {
-        let (captures, _) = self.resumable_parameters(source.node, owner)?;
+        let (owners, _) = self
+            .facts
+            .generics
+            .callable_parameters(&self.facts.types, owner)
+            .map_err(|e| self.error(source.node, e))?;
+        let captures = self.resumable_arguments(source.node, &owners)?;
         if let Some(coroutine) = coroutine {
             let (resume, returned) = coroutine.types.ok_or_else(|| {
                 self.error(

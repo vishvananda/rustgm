@@ -53,6 +53,11 @@ pub(super) fn target(
         let Some(hidden) = declaration.hidden else {
             return Ok(None);
         };
+        if declaration.application == ty {
+            context.account_work(1).map_err(|error| error.to_string())?;
+            ty = hidden;
+            continue;
+        }
         let mut fold = declaration.substitution(&facts.types, arguments)?;
         ty = fold.apply(&mut facts.types, hidden)?;
         context
