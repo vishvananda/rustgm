@@ -379,10 +379,13 @@ pending polls. The [hosted fixture](pa43/tests/hosted-async.json) checks two
 different-width captures after both have survived suspension in original std.
 For cleanup-free frames, generated polls preserve the authored unwind edge
 from `IntoFuture` and the selected child poll. The native observer catches
-exceptions during conversion and after resumption. Borrowed captures,
-general owned capture types, executable future artifact transport, and the
-`source-runtime` prerequisite remain open. The syntax cases retain `yield`,
-static coroutine closures, and both `gen` block forms.
+exceptions during conversion and after resumption. A [fresh v16 client](pa43/tests/spec/source-generated-transport/outcomes.json)
+can reconstruct and poll an imported async function with an authored await.
+The consumer proves the body and computes the suspension frame. Metadata
+transport for async blocks, generators and coroutine closures remains open,
+along with general captured storage and the `source-runtime` prerequisite.
+The syntax cases retain `yield`, static coroutine closures, and both `gen`
+block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
 unit resume values. The suspension liveness pass records the locals and
 temporaries used after each reachable yield. Construction stays deferred in

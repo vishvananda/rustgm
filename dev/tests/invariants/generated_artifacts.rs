@@ -244,6 +244,47 @@ fn seed() -> Result<crates::Interface> {
 }
 
 #[test]
+fn generated_async_packet_rejects_await_with_a_different_poll_evaluation() -> Result {
+    let provider = seed_from("suspended.rs")?;
+    let (mut raw, attributes, modules) = test::raw(&provider)?;
+    let await_value = raw
+        .originals
+        .iter_mut()
+        .flat_map(|original| &mut original.values)
+        .find(|value| matches!(value.kind, s::ValueKind::Await { .. }))
+        .ok_or("actual await in generated original")?;
+    let s::ValueKind::Await {
+        future, signature, ..
+    } = await_value.kind
+    else {
+        return Err("await changed operation".into());
+    };
+    await_value.kind = s::ValueKind::Await {
+        future,
+        poll: future,
+        signature,
+    };
+    let availability = provider
+        .source_descriptor()
+        .ok_or("generated descriptor")?
+        .availability()?;
+    let result = g::Payload::from_source_module_generated_bodies(
+        provider.identity(),
+        raw,
+        attributes,
+        modules,
+        availability.clone(),
+        0,
+        &mut g::Work::default(),
+    );
+    assert_eq!(
+        result.err(),
+        Some("source await lost the immediately preceding poll evaluation in its block")
+    );
+    Ok(())
+}
+
+#[test]
 fn fresh_client_rebuilds_suspension_for_polling_an_imported_async_body() -> Result {
     let packet = crates::decode(&crates::encode(&seed_from("suspended.rs")?)?)?;
     let descriptor = packet
