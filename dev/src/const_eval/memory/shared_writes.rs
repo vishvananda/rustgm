@@ -218,10 +218,11 @@ impl Search {
                 union: false,
                 ..
             } => {
-                self.report_capacity(machine, fields.len())?;
-                machine.charge(fields.len())?;
+                let count = fields.len();
+                self.report_capacity(machine, count)?;
+                machine.charge(count)?;
                 let reader = Reader::new(machine.evaluator.facts());
-                for index in 0..fields.len() {
+                for index in 0..count {
                     let field = reader.projection_layout(ty, index as u64)?;
                     let address = offset
                         .checked_add(field.offset)
