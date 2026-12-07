@@ -18,7 +18,7 @@ pub(crate) fn prepare(
 ) -> Result<(), &'static str> {
     let mut sources = facts
         .generator_blocks()
-        .map(|(source, block)| (source, block.owner))
+        .map(|(source, block)| (source, block.body.owner))
         .collect::<Vec<_>>();
     sources.sort_unstable_by_key(|(_, owner)| owner.0);
     for (source, owner) in sources {
@@ -39,12 +39,12 @@ pub(crate) fn prepare(
             return Err("generator frame requires its distinct authored body");
         };
         if definition != owner
-            || generator != block.result
-            || signature != block.signature
-            || body.source != source.into()
+            || generator != block.body.result
+            || signature != block.body.signature
+            || body.source != block.body.origin
             || body.instance.is_some()
             || body.const_context
-            || body.result != block.returned()
+            || body.result != block.body.returned()
             || input.key != body.key()
             || proof.key != input.key
             || proof.source != body.source
@@ -88,10 +88,12 @@ fn fields(
         u32::try_from(final_state).map_err(|_| "too many generator states")?;
         Primitive::U32
     };
-    let size = points.iter().fold(
-        1_usize.saturating_add(block.capture_count()),
-        |count, point| count.saturating_add(point.live_after.len()),
-    );
+    let captures = block.body.captures(&facts.types)?;
+    let size = points
+        .iter()
+        .fold(1_usize.saturating_add(captures.len()), |count, point| {
+            count.saturating_add(point.live_after.len())
+        });
     facts.charge_caller_inputs(
         size.saturating_add(body.projections.len()),
         size.saturating_mul(size_of::<LocalId>() + size_of::<TypeId>())
@@ -104,7 +106,7 @@ fn fields(
     let mut fields = Vec::with_capacity(size);
     fields.push(TypeId::primitive(state));
     let mut recorded = HashSet::default();
-    for (index, ty) in block.capture_types().enumerate() {
+    for (index, &ty) in captures.iter().enumerate() {
         let id = u32::try_from(index).map_err(|_| "too many generator inputs")?;
         let local = body
             .locals
@@ -158,10 +160,10 @@ fn publish(
         .get(&identity)
         .ok_or("generator frame lost its actual opaque owner")?;
     declaration.require_current(facts, identity)?;
-    let GeneratorBlock { owner, .. } = facts
-        .generator_block(source)
-        .ok_or("generator storage lost its authored body")?;
-    let owner = *owner;
+    let owner = facts
+        .generated_resumable(generator)
+        .ok_or("generator storage lost its authored body")?
+        .owner;
     if declaration.owner != owner
         || declaration.source()? != source
         || declaration.application != generator

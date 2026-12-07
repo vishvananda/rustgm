@@ -15,7 +15,6 @@ use crate::{
         compiler_items::FutureGuards,
         dispatch::GeneratorMethod,
         model::{Declarations, Scalar},
-        nested_outputs::GeneratorProtocol,
     },
     types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
@@ -76,27 +75,21 @@ pub(crate) fn build(
         if definition == block.owner && generator == block.result && signature == block.signature)
         || original.instance.is_some()
         || original.result != block.returned()
+        || original.source != block.origin
     {
         return Err("generator next requires its actual checked authored body");
     }
-    let capture_count = block.capture_count();
-    let initial = match block.protocol {
-        GeneratorProtocol::Coroutine { parameters, .. } if parameters.start != parameters.end => {
-            Some(LocalId(number(capture_count)?))
-        }
-        _ => None,
+    let capture_count = block.captures(&facts.types)?.len();
+    let initial = if block.initial_parameter {
+        Some(LocalId(number(capture_count)?))
+    } else {
+        None
     };
     let interface = Interface::new(facts, selected)?;
-    let authored = original
-        .source
-        .source()
-        .ok_or("generator next lacks its authored source")?;
-    let mut body = Body::new(interface.owner, authored, interface.result);
+    let mut body = Body::original(interface.owner, original.source, interface.result);
     body.instance = Some(selected.instance());
-    body.storage = Some(super::storage::Facts::new(super::scopes::Facts::synthetic(
-        authored.node,
-    )));
     let source = body.root_site();
+    body.storage = Some(super::storage::Facts::entry(source));
     for (index, ty) in std::iter::once(interface.receiver.ty)
         .chain(interface.resume)
         .enumerate()

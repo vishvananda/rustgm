@@ -35,15 +35,29 @@ impl AsyncBlock {
     }
 }
 
-pub(crate) struct GeneratorBlock {
+/// A generated body's typed interface, independent of the provider's syntax.
+pub(crate) struct ResumableBody {
     pub owner: DefId,
+    pub origin: BodyOrigin,
     pub result: TypeId,
     pub item: TypeId,
     pub signature: TypeId,
-    pub root: super::inline_constants::RootFacts,
     pub protocol: GeneratorProtocol,
+    pub initial_parameter: bool,
+}
+
+pub(crate) struct GeneratorBlock {
+    pub body: ResumableBody,
+    pub root: super::inline_constants::RootFacts,
+    pub coroutine: Option<CoroutineSource>,
     pub inputs: Box<[BlockInput]>,
     pub environment: Option<Box<super::closures::Environment>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CoroutineSource {
+    pub body: crate::syntax::ast::NodeId,
+    pub parameters: crate::syntax::ast::List,
 }
 
 #[derive(Clone, Copy)]
@@ -53,33 +67,52 @@ pub(crate) enum GeneratorProtocol {
         output: super::compiler_items::resumable::CoroutineOutput,
         resume: TypeId,
         returned: TypeId,
-        body: crate::syntax::ast::NodeId,
-        parameters: crate::syntax::ast::List,
     },
 }
 
 impl GeneratorBlock {
-    pub(crate) fn capture_types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.inputs.iter().map(|input| input.ty).chain(
-            self.environment
-                .iter()
-                .flat_map(|environment| environment.field_types.iter().copied()),
-        )
+    pub(crate) fn authored_body(
+        &self,
+        source: crate::syntax::ast::NodeId,
+    ) -> crate::syntax::ast::NodeId {
+        self.coroutine.map_or(source, |coroutine| coroutine.body)
     }
+}
 
-    pub(crate) fn capture_type(&self, index: usize) -> Option<TypeId> {
-        self.environment.as_ref().map_or_else(
-            || self.inputs.get(index).map(|input| input.ty),
-            |environment| environment.field_types.get(index).copied(),
-        )
-    }
+impl ResumableBody {
+    pub(crate) fn captures<'a>(
+        &self,
+        types: &'a crate::types::Store,
+    ) -> Result<&'a [TypeId], &'static str> {
+        use crate::types::{Kind, callable::Convention};
 
-    pub(crate) fn capture_count(&self) -> usize {
-        self.environment
-            .as_ref()
-            .map_or(self.inputs.len(), |environment| {
-                environment.field_types.len()
-            })
+        let Some(Kind::Function {
+            parameters,
+            result,
+            unsafe_: false,
+            convention: Convention::RUST,
+            bound_regions: 0,
+        }) = types.kind(self.signature)
+        else {
+            return Err("generated body requires its actual typed signature");
+        };
+        let parameters = types
+            .list(parameters)
+            .ok_or("generated body lost its actual inputs")?;
+        if result != self.returned() {
+            return Err("generated body changed its actual return type");
+        }
+        if !self.initial_parameter {
+            return Ok(parameters);
+        }
+        let Some((&initial, captures)) = parameters.split_last() else {
+            return Err("generated body lost its initial resume formal");
+        };
+        if !matches!(self.protocol, GeneratorProtocol::Coroutine { resume, .. } if resume == initial)
+        {
+            return Err("generated body changed its initial resume formal");
+        }
+        Ok(captures)
     }
 
     pub(crate) const fn iteration(
@@ -91,20 +124,17 @@ impl GeneratorBlock {
         }
     }
 
-    pub(crate) const fn authored_body(
-        &self,
-        source: crate::syntax::ast::NodeId,
-    ) -> crate::syntax::ast::NodeId {
-        match self.protocol {
-            GeneratorProtocol::Iterator(_) => source,
-            GeneratorProtocol::Coroutine { body, .. } => body,
-        }
-    }
-
     pub(crate) const fn returned(&self) -> TypeId {
         match self.protocol {
             GeneratorProtocol::Iterator(_) => TypeId::UNIT,
             GeneratorProtocol::Coroutine { returned, .. } => returned,
+        }
+    }
+
+    pub(crate) const fn resumed(&self) -> TypeId {
+        match self.protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { resume, .. } => resume,
         }
     }
 }
@@ -149,16 +179,16 @@ impl super::model::Declarations {
             .map(|(&source, block)| (source, block))
     }
 
-    pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&GeneratorBlock> {
+    pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&ResumableBody> {
         use crate::types::{GenericArgs, Kind};
         self.nested_outputs.as_deref()?.generators.as_deref()?;
         let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
             return None;
         };
         let declaration = self.opaques.declarations.get(&id)?;
-        let block = self.generator_block(declaration.origin.source()?)?;
-        (declaration.application == ty && block.result == ty && declaration.owner == block.owner)
-            .then_some(block)
+        let body = &self.generator_block(declaration.origin.source()?)?.body;
+        (declaration.application == ty && body.result == ty && declaration.owner == body.owner)
+            .then_some(body)
     }
 
     pub(in crate::sema) fn has_async_blocks(&self) -> bool {

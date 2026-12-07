@@ -324,8 +324,8 @@ fn generator_contract(
     generator: &crate::sema::nested_outputs::GeneratorBlock,
 ) -> Contract {
     let mut contract = Contract::constant(source);
-    contract.key = super::ir::BodyKey::GeneratorBody(generator.owner);
-    contract.signature = Some(generator.signature);
+    contract.key = super::ir::BodyKey::GeneratorBody(generator.body.owner);
+    contract.signature = Some(generator.body.signature);
     contract
 }
 fn closure_contract(

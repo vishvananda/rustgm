@@ -4,7 +4,7 @@ use super::{
     TypeId, ValueId, scopes,
 };
 use crate::{
-    sema::nested_outputs::{GeneratorBlock, GeneratorProtocol},
+    sema::nested_outputs::GeneratorBlock,
     types::{GenericArgs, Kind},
 };
 
@@ -17,7 +17,7 @@ pub(super) fn concrete(
     retained: &impl Fn(crate::resolve::model::DefId) -> bool,
 ) -> Result<(), Error> {
     for (source, block) in ordered(facts) {
-        if !retained(block.owner) {
+        if !retained(block.body.owner) {
             program.bodies.push(original(
                 report,
                 facts,
@@ -33,7 +33,7 @@ pub(super) fn concrete(
 
 pub(super) fn ordered(facts: &Declarations) -> Vec<(NodeKey, &GeneratorBlock)> {
     let mut generators: Vec<_> = facts.generator_blocks().collect();
-    generators.sort_unstable_by_key(|(_, block)| block.owner.0);
+    generators.sort_unstable_by_key(|(_, block)| block.body.owner.0);
     generators
 }
 
@@ -54,15 +54,12 @@ pub(super) fn original(
         std::mem::take(&mut scratch.scopes),
     )?;
     let owner = Owner::GeneratorBody {
-        definition: block.owner,
-        generator: block.result,
-        signature: block.signature,
+        definition: block.body.owner,
+        generator: block.body.result,
+        signature: block.body.signature,
     };
-    let body = Body::new(owner, source, block.returned());
-    let parameters = match block.protocol {
-        GeneratorProtocol::Iterator(_) => None,
-        GeneratorProtocol::Coroutine { parameters, .. } => Some(parameters),
-    };
+    let body = Body::original(owner, block.body.origin, block.body.returned());
+    let parameters = block.coroutine.map(|coroutine| coroutine.parameters);
     let mut body = Builder::new(report, facts, scratch, body, scope_plan, drops)?
         .run_root(block.authored_body(source.node), parameters)
         .map_err(|e| report.diagnostic(e))?;
@@ -77,7 +74,8 @@ fn require_current(
     source: NodeKey,
     block: &GeneratorBlock,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(block.result) else {
+    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(block.body.result)
+    else {
         return Err("generator body lost its actual closed expression type");
     };
     let declaration = facts
@@ -86,10 +84,11 @@ fn require_current(
         .get(&identity)
         .ok_or("generator body lost its actual opaque declaration")?;
     declaration.require_current(facts, identity)?;
-    if declaration.owner != block.owner
-        || declaration.application != block.result
+    if declaration.owner != block.body.owner
+        || declaration.application != block.body.result
         || declaration.source()? != source
-        || block.root.node.ty != Some(block.returned())
+        || block.body.origin != source.into()
+        || block.root.node.ty != Some(block.body.returned())
     {
         return Err("generator body changed its authored expression or storage owner");
     }
@@ -108,7 +107,7 @@ impl Builder<'_> {
             .ok_or_else(|| self.error(node, "generator construction has no checked body"))?;
         require_current(self.facts, source, block).map_err(|e| self.error(node, e))?;
         let ty = self.ty(node)?;
-        if block.result != ty {
+        if block.body.result != ty {
             return Err(self.error(node, "generator construction changed its checked result"));
         }
         let inputs = if let Some(environment) = block.environment.as_deref() {
@@ -131,18 +130,15 @@ impl Builder<'_> {
         let block = self
             .facts
             .generator_block(self.source)
-            .filter(|block| block.owner == definition)
+            .filter(|block| block.body.owner == definition)
             .ok_or_else(|| self.error(node, "yield lost its actual generator owner"))?;
         let value = if let Some(written) = written {
             self.value(written)?
         } else {
             self.unit(node)?
         };
-        let resume = match block.protocol {
-            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
-            GeneratorProtocol::Coroutine { resume, .. } => resume,
-        };
-        if self.body.values[value.0 as usize].ty != block.item || self.ty(node)? != resume {
+        let resume = block.body.resumed();
+        if self.body.values[value.0 as usize].ty != block.body.item || self.ty(node)? != resume {
             return Err(self.error(node, "yield changed its proved item or resume type"));
         }
         self.evaluate(node, resume, Rvalue::Yield { value })

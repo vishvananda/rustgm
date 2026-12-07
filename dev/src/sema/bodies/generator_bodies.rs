@@ -10,7 +10,7 @@ use crate::{
     sema::{
         compiler_items::{for_roles, resumable},
         header_attributes,
-        nested_outputs::{GeneratorBlock, GeneratorProtocol},
+        nested_outputs::{CoroutineSource, GeneratorBlock, GeneratorProtocol, ResumableBody},
         opaque::GeneratedResult,
     },
     syntax::{
@@ -400,8 +400,6 @@ impl Checker<'_> {
                     output,
                     resume,
                     returned,
-                    body: coroutine.source_body,
-                    parameters: coroutine.parameters,
                 },
             ));
         }
@@ -443,9 +441,17 @@ impl Checker<'_> {
             output,
             metadata.coroutine.as_ref(),
         )?;
-        let (body, returned) = match protocol {
-            GeneratorProtocol::Iterator(_) => (source, TypeId::UNIT),
-            GeneratorProtocol::Coroutine { body, returned, .. } => (body, returned),
+        let coroutine = metadata
+            .coroutine
+            .as_ref()
+            .map(|coroutine| CoroutineSource {
+                body: coroutine.source_body,
+                parameters: coroutine.parameters,
+            });
+        let body = coroutine.map_or(source, |coroutine| coroutine.body);
+        let returned = match protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { returned, .. } => returned,
         };
         let root = self.resumable_root(self.key(body))?;
         if self.facts.types.existing_arena_identity().is_none() {
@@ -461,11 +467,9 @@ impl Checker<'_> {
             || captures.iter().map(|input| input.ty).collect(),
             |environment| environment.field_types.clone(),
         );
-        if let GeneratorProtocol::Coroutine {
-            resume, parameters, ..
-        } = protocol
-            && parameters.start != parameters.end
-        {
+        let initial_parameter =
+            coroutine.is_some_and(|source| source.parameters.start != source.parameters.end);
+        if initial_parameter && let GeneratorProtocol::Coroutine { resume, .. } = protocol {
             inputs.push(resume);
         }
         let parameters = self
@@ -490,12 +494,17 @@ impl Checker<'_> {
             .retain_generator_block(
                 key,
                 GeneratorBlock {
-                    owner: metadata.owner,
-                    result,
-                    item: output,
-                    signature,
+                    body: ResumableBody {
+                        owner: metadata.owner,
+                        origin: key.into(),
+                        result,
+                        item: output,
+                        signature,
+                        protocol,
+                        initial_parameter,
+                    },
                     root,
-                    protocol,
+                    coroutine,
                     inputs: captures,
                     environment,
                 },

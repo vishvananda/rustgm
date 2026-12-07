@@ -6,7 +6,7 @@ use crate::{
         dispatch::GeneratorMethod,
         members::{FieldId, VariantId},
         model::Declarations,
-        nested_outputs::{GeneratorBlock, GeneratorProtocol},
+        nested_outputs::{GeneratorProtocol, ResumableBody},
     },
     types::{
         ItemId, Kind, ListId, RegionId, Store, TypeId, arguments::Argument, substitute::Bound,
@@ -120,7 +120,7 @@ struct Protocol {
     pin: Option<Pin>,
 }
 
-fn protocol(block: &GeneratorBlock) -> Protocol {
+fn protocol(block: &ResumableBody) -> Protocol {
     match block.protocol {
         GeneratorProtocol::Iterator(output) => Protocol {
             method: output.next,
@@ -136,7 +136,6 @@ fn protocol(block: &GeneratorBlock) -> Protocol {
             output,
             resume,
             returned,
-            ..
         } => Protocol {
             method: output.resume,
             state: output.state,
