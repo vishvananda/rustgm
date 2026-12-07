@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-xstate/main.rs",
+  "source_sha256": "2a033be4ad326a736ea54eb45820192f42309aceb0f22eb47837fb52cda7b55d",
+  "required_cpu_features": [
+    "xsave"
+  ],
+  "stdout": "extended state instructions restored MXCSR and preserved the surrounding bytes\n"
+}

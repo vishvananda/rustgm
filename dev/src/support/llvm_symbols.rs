@@ -11,6 +11,7 @@ pub enum Operation {
     ReverseBits,
     SwapBytes,
     X86Control(X86Control),
+    X86State(X86State),
     Avx2Gather(Gather),
     UnalignedIntegerLoad {
         wide: bool,
@@ -230,6 +231,54 @@ impl X86Control {
             Self::FlushCacheLine | Self::LoadMxcsr | Self::RestoreFxState { .. } => Some(false),
             Self::StoreMxcsr | Self::SaveFxState { .. } => Some(true),
             _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum X86State {
+    Save { wide: bool },
+    OptimizedSave { wide: bool },
+    CompactSave { wide: bool },
+    SupervisorSave { wide: bool },
+    Restore { wide: bool },
+    SupervisorRestore { wide: bool },
+    WriteXcr,
+}
+
+impl X86State {
+    fn named(name: &str) -> Option<Self> {
+        let (stem, wide) = name
+            .strip_suffix("64")
+            .map_or((name, false), |stem| (stem, true));
+        Some(match stem {
+            "xsave" => Self::Save { wide },
+            "xsaveopt" => Self::OptimizedSave { wide },
+            "xsavec" => Self::CompactSave { wide },
+            "xsaves" => Self::SupervisorSave { wide },
+            "xrstor" => Self::Restore { wide },
+            "xrstors" => Self::SupervisorRestore { wide },
+            "xsetbv" if !wide => Self::WriteXcr,
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub const fn instruction(self) -> &'static str {
+        match self {
+            Self::Save { wide: false } => "xsave",
+            Self::Save { wide: true } => "xsave64",
+            Self::OptimizedSave { wide: false } => "xsaveopt",
+            Self::OptimizedSave { wide: true } => "xsaveopt64",
+            Self::CompactSave { wide: false } => "xsavec",
+            Self::CompactSave { wide: true } => "xsavec64",
+            Self::SupervisorSave { wide: false } => "xsaves",
+            Self::SupervisorSave { wide: true } => "xsaves64",
+            Self::Restore { wide: false } => "xrstor",
+            Self::Restore { wide: true } => "xrstor64",
+            Self::SupervisorRestore { wide: false } => "xrstors",
+            Self::SupervisorRestore { wide: true } => "xrstors64",
+            Self::WriteXcr => "xsetbv",
         }
     }
 }
@@ -698,6 +747,9 @@ fn x86_operation(name: &str) -> Option<Operation> {
     let stem = name.strip_prefix("x86.")?;
     if let Some(crypto) = PackedCrypto::named(stem) {
         return Some(Operation::PackedCrypto(crypto));
+    }
+    if let Some(state) = X86State::named(stem) {
+        return Some(Operation::X86State(state));
     }
     match stem {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
