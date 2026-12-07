@@ -1,4 +1,4 @@
-//! Original AES and carryless multiplication calls keep full XMM storage.
+//! Original AES and carryless multiplication calls keep their full vector storage.
 use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir};
 use crate::{lowir::asm, support::llvm_symbols::PackedCrypto};
 
@@ -11,10 +11,13 @@ impl Lower<'_, '_, '_> {
         result: TypeId,
     ) -> Result<Selected, &'static str> {
         use PackedCrypto::{
-            CarrylessMultiply, Decrypt, DecryptLast, Encrypt, EncryptLast, InverseMix, KeyAssist,
+            CarrylessMultiply, CarrylessMultiply256, CarrylessMultiply512, Decrypt, DecryptLast,
+            Encrypt, EncryptLast, InverseMix, KeyAssist,
         };
-        let (parameters, inputs, immediate) = if matches!(operation, KeyAssist | CarrylessMultiply)
-        {
+        let (parameters, inputs, immediate) = if matches!(
+            operation,
+            KeyAssist | CarrylessMultiply | CarrylessMultiply256 | CarrylessMultiply512
+        ) {
             let (Some((&ty, parameters)), Some((&imm, inputs))) =
                 (parameters.split_last(), inputs.split_last())
             else {
@@ -30,9 +33,18 @@ impl Lower<'_, '_, '_> {
         } else {
             (parameters, inputs, None)
         };
+        let wide = match operation {
+            CarrylessMultiply256 => Some(asm::Wide::Ymm),
+            CarrylessMultiply512 => Some(asm::Wide::Zmm),
+            _ => None,
+        };
         let shape = SimdShape::Ready {
             lane: TypeId::primitive(Primitive::I64),
-            count: 2,
+            count: match wide {
+                Some(asm::Wide::Ymm) => 4,
+                Some(asm::Wide::Zmm) => 8,
+                None => 2,
+            },
         };
         if parameters.len() != inputs.len()
             || parameters.iter().any(|&ty| ty != result)
@@ -43,6 +55,14 @@ impl Lower<'_, '_, '_> {
                 != shape
         {
             return Err("LLVM x86 packed cryptography differs from its actual signature");
+        }
+        if let Some(wide) = wide {
+            let (&[left, right], Some(immediate)) = (inputs, immediate) else {
+                return Err(
+                    "LLVM x86 wide carryless multiplication requires two vectors and its immediate",
+                );
+            };
+            return self.carryless_wide([left, right], result, wide, immediate);
         }
         let (left, right) = match (operation, inputs) {
             (InverseMix | KeyAssist, &[left]) => (left, None),
@@ -59,8 +79,44 @@ impl Lower<'_, '_, '_> {
             InverseMix => "aesimc",
             KeyAssist => "aeskeygenassist",
             CarrylessMultiply => "pclmulqdq",
+            CarrylessMultiply256 | CarrylessMultiply512 => {
+                return Err("LLVM x86 wide carryless multiplication lost its register class");
+            }
         };
         self.crypto_xmm(left, right, result, instruction, immediate)
+    }
+
+    fn carryless_wide(
+        &mut self,
+        [left, right]: [ir::ValueId; 2],
+        result: TypeId,
+        wide: asm::Wide,
+        immediate: u8,
+    ) -> Result<Selected, &'static str> {
+        let left = self.vector_address(left)?;
+        let right = self.vector_address(right)?;
+        let output = self
+            .allocate(result)?
+            .ok_or("LLVM x86 wide carryless multiplication lost its output storage")?;
+        let pointers = [
+            self.pointer(output)?,
+            self.pointer(left)?,
+            self.pointer(right)?,
+        ];
+        let registers = asm::Kind::WideVector(wide);
+        let mut draft = self.context.output.assembly()?;
+        draft.binding(registers, None, false, true, true)?;
+        draft.operand(registers)?;
+        draft.operand(registers)?;
+        draft.text("vpclmulqdq ")?;
+        for index in 0..3 {
+            draft.operand_use(index)?;
+            draft.text(", ")?;
+        }
+        draft.text(&immediate.to_string())?;
+        let assembly = draft.finish_memory(asm::DUPLICABLE, 0, 0, false, asm::Memory::None)?;
+        self.builder.asm(assembly, &pointers)?;
+        Ok(Selected::Object(output))
     }
 
     fn crypto_xmm(
