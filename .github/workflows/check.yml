@@ -20,7 +20,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Build the CLI with strict checks
         run: |
-          make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --prune-under obj/parallel/llvm-linkage-runtime'
+          make fastcheck FAST_ARGS='crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --prune-under obj/parallel/llvm-linkage-runtime'
           python3 scripts/storage.py run --no-prune -- make test-upstream
       - name: Execute the fresh client through the pinned backend
         run: |
