@@ -37,7 +37,7 @@ impl Machine<'_, '_> {
                 self.check_raw_write_authority(
                     span.address,
                     span.root,
-                    span.offset..span.offset + span.bytes,
+                    &(span.offset..span.offset + span.bytes),
                 )?;
                 self.fill_byte_root(span.root, span.offset, bytes, byte)?;
             }

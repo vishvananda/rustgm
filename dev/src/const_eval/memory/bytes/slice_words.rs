@@ -155,7 +155,7 @@ impl Machine<'_, '_> {
             return Err("symbolic slice reference exceeds allocation bounds".into());
         }
         if mutable {
-            self.check_raw_write_authority(address, path.root, start..end)?;
+            self.check_raw_write_authority(address, path.root, &(start..end))?;
         }
         if root.align < leaf.align || !start.is_multiple_of(u64::from(leaf.align)) {
             return Err("constant symbolic slice reference is unaligned".into());

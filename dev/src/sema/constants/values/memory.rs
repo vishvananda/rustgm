@@ -187,6 +187,15 @@ impl Evaluator<'_> {
             .intern(crate::types::Kind::Array { element, length })?)
     }
 
+    pub(crate) fn unsafe_cell_item(&self) -> Result<Option<crate::types::ItemId>, Failure> {
+        let Some(catalog) = self.facts().source_bindings.as_deref() else {
+            return Ok(None);
+        };
+        Ok(catalog
+            .validated_role(crate::support::bindings::LangItem::UnsafeCell)?
+            .map(|role| crate::types::ItemId(role.definition.0)))
+    }
+
     /// Reserve storage identity independently of initialization or reads.
     /// # Errors
     /// Diagnoses exhausted location identities.

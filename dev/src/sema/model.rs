@@ -420,6 +420,7 @@ pub struct UnionWork {
 /// The ABI layout cache replaces its inline state vector with one cold pointer.
 ///
 /// Imported closure declarations live out of line in one cold `Option<Box<...>>`.
+/// Constant shared-reference views use one cold pointer to their intern table.
 #[cfg(test)]
 pub(crate) const DECLARATIONS_SIZE: usize = 7048 - size_of::<Vec<()>>()
     + size_of::<Option<Box<()>>>()
@@ -427,7 +428,7 @@ pub(crate) const DECLARATIONS_SIZE: usize = 7048 - size_of::<Vec<()>>()
     + 6 * size_of::<usize>()
     + 2 * size_of::<usize>()
     + 2 * size_of::<usize>()
-    + 8 * size_of::<Option<Box<()>>>()
+    + 9 * size_of::<Option<Box<()>>>()
     + size_of::<Option<crate::types::ItemId>>();
 pub struct Declarations {
     pub(crate) panic_strategy: crate::support::runtime_checks::PanicStrategy,

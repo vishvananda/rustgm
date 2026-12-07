@@ -2,7 +2,6 @@
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
     sema::values::{StoredShape, WordTarget, WritePermission},
-    support::bindings::LangItem,
     types::{ItemId, Kind},
 };
 use std::ops::Range;
@@ -12,7 +11,7 @@ impl Machine<'_, '_> {
         &mut self,
         address: Constant,
         root: LocationId,
-        span: Range<u64>,
+        span: &Range<u64>,
     ) -> Result<(), Failure> {
         let location = Reader::new(self.evaluator.facts()).location(root)?;
         if matches!(location.origin, Origin::Static(_)) {
@@ -21,10 +20,17 @@ impl Machine<'_, '_> {
         if address.write_permission() == Some(WritePermission::Writable) {
             return Ok(());
         }
-        if !self.check_shared_writes(address, root, &span)? {
+        if address
+            .shared_origin(Reader::new(self.evaluator.facts()))
+            .is_none()
+        {
             return self.shared_write_error(location.ty);
         }
-        Ok(())
+        if self.check_shared_writes(address, root, span)? {
+            Ok(())
+        } else {
+            Err("constant shared-derived write is outside its UnsafeCell storage".into())
+        }
     }
 
     pub(in crate::const_eval) fn check_typed_write_authority(
@@ -37,7 +43,7 @@ impl Machine<'_, '_> {
         let end = offset
             .checked_add(self.footprint(ty)?.size)
             .ok_or("constant write span overflow")?;
-        self.check_raw_write_authority(address, root, offset..end)
+        self.check_raw_write_authority(address, root, &(offset..end))
     }
 
     fn check_shared_writes(
@@ -46,17 +52,9 @@ impl Machine<'_, '_> {
         root: LocationId,
         span: &Range<u64>,
     ) -> Result<bool, Failure> {
-        let facts = self.evaluator.facts();
-        let Some(role) = facts
-            .source_bindings
-            .as_deref()
-            .map(|catalog| catalog.validated_role(LangItem::UnsafeCell))
-            .transpose()?
-            .flatten()
-        else {
+        let Some(cell) = self.evaluator.unsafe_cell_item()? else {
             return Ok(false);
         };
-        let cell = ItemId(role.definition.0);
         while let Some((origin, referent)) =
             address.shared_origin(Reader::new(self.evaluator.facts()))
         {

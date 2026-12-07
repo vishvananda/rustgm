@@ -249,7 +249,7 @@ impl Machine<'_, '_> {
             return Err("constant reference is outside allocation bounds".into());
         }
         if mutable {
-            self.check_raw_write_authority(place.address, root, offset..offset + leaf.size)?;
+            self.check_raw_write_authority(place.address, root, &(offset..offset + leaf.size))?;
         }
         // A packed raw base may permit a by-value field read. Creating a
         // reference additionally requires the actual selected leaf's alignment.
@@ -328,7 +328,7 @@ impl Machine<'_, '_> {
             .into());
         }
         if write {
-            self.check_raw_write_authority(place.address, root, offset..offset + target.size)?;
+            self.check_raw_write_authority(place.address, root, &(offset..offset + target.size))?;
         }
         let location = access
             .location
