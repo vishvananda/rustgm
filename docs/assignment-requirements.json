@@ -1075,7 +1075,7 @@
       "id": "30.5",
       "contract": "Foreign signature/storage/array/variadic metadata",
       "implementation": "implemented_component",
-      "implemented": "Profiles 4, 5, 7 and 8 extend identity graphs and preserve the earlier encoding. Source profile 14 preserves fixed-arity C-unwind imports and function pointer signatures. A fresh consumer instantiates generic bodies that call a private C variadic import directly and through a reified function pointer with promoted integer and floating arguments.",
+      "implemented": "Profiles 4, 5, 7 and 8 extend identity graphs and preserve the earlier encoding. Source profile 14 preserves fixed-arity C and C-unwind function pointer signatures, C-unwind imports, and provider-owned storage for private weak data and callback imports. Fresh consumers observe present and absent weak symbols and instantiate generic bodies that call a private C variadic import directly and through a reified function pointer.",
       "remaining": "Wider source signatures and storage, imported variadic definitions, and additional variadic tail types remain.",
       "source": [
         "dev/src/support/crates",
@@ -1086,6 +1086,7 @@
         "pa30/tests/storage-metadata-outcomes.json",
         "pa30/tests/variadic-metadata-outcomes.json",
         "pa30/tests/spec/source-variadic-import/outcomes.json",
+        "pa30/tests/spec/source-weak-static-storage/outcomes.json",
         "pa42/tests/spec/source-unwinding-assembly/outcomes.json"
       ],
       "evidence": [

@@ -22,11 +22,13 @@ impl Roots<'_> {
 pub(crate) struct Selected<'a> {
     pub functions: Roots<'a>,
     pub globals: &'a [DefId],
+    pub weak_storage: &'a [DefId],
     pub startup: Option<crate::sema::entry::Startup>,
 }
 pub(super) struct Exports {
     functions: Vec<DefId>,
     globals: Vec<DefId>,
+    weak_storage: Vec<DefId>,
 }
 impl Exports {
     pub(super) fn prepare_unwind_terminators(
@@ -73,6 +75,7 @@ impl Exports {
                 exports: &self.functions,
             },
             globals: &self.globals,
+            weak_storage: &self.weak_storage,
             startup: None,
         }
     }
@@ -86,9 +89,17 @@ pub(super) fn exports(facts: &Declarations, explicit: &[DefId]) -> Result<Export
     if explicit.len() > LIMIT {
         return Err(EXCEEDED);
     }
-    let (mut functions, mut globals) = facts.foreign.as_deref().map_or_else(
-        || (Vec::new(), Vec::new()),
-        crate::sema::foreign::Registry::all_exports,
+    let (mut functions, mut globals, weak_storage) = facts.foreign.as_deref().map_or_else(
+        || (Vec::new(), Vec::new(), Vec::new()),
+        |registry| {
+            registry.all_exports(|definition| {
+                facts
+                    .crates
+                    .as_deref()
+                    .and_then(|linkage| linkage.rust_symbol(definition))
+                    .is_some()
+            })
+        },
     );
     if let Some(assembly) = facts.assembly_facts.as_deref() {
         use crate::sema::bodies::global_assembly::Operand;
@@ -113,6 +124,7 @@ pub(super) fn exports(facts: &Declarations, explicit: &[DefId]) -> Result<Export
         .len()
         .saturating_add(explicit.len())
         .saturating_add(globals.len())
+        .saturating_add(weak_storage.len())
         .saturating_add(retained.len())
         > LIMIT
     {
@@ -129,5 +141,9 @@ pub(super) fn exports(facts: &Declarations, explicit: &[DefId]) -> Result<Export
         globals.sort_unstable_by_key(|id| id.0);
         globals.dedup();
     }
-    Ok(Exports { functions, globals })
+    Ok(Exports {
+        functions,
+        globals,
+        weak_storage,
+    })
 }

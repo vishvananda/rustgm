@@ -694,6 +694,8 @@ impl Arena {
                 signature: tail,
                 bound_regions,
                 unsafe_: signature.unsafe_,
+                convention: signature.convention,
+                variadic: signature.variadic,
             },
             work,
         )
@@ -800,11 +802,19 @@ fn function_domain(
             let caller = key
                 .caller
                 .ok_or("source Function omitted its actual formation owner")?;
-            let owner = match domains.original_header(caller.owner, work)? {
-                OriginalHeader::Function(header) => header.declaration,
-                OriginalHeader::Constant { .. } => caller.owner,
-                OriginalHeader::Closure { header, .. } => header.owner,
-                OriginalHeader::Anonymous { header, .. } => header.owner,
+            let owner = if caller.body.is_none()
+                && matches!(
+                    domains.headers.header(caller.owner, work)?,
+                    Some(s::HeaderRef::Static(_))
+                ) {
+                caller.owner
+            } else {
+                match domains.original_header(caller.owner, work)? {
+                    OriginalHeader::Function(header) => header.declaration,
+                    OriginalHeader::Constant { .. } => caller.owner,
+                    OriginalHeader::Closure { header, .. } => header.owner,
+                    OriginalHeader::Anonymous { header, .. } => header.owner,
+                }
             };
             (owner, caller)
         }
@@ -864,10 +874,7 @@ fn function_domain(
     let abi = (signature.convention, signature.variadic);
     let convention = abi == (g::Convention::Rust, false)
         || domains.declaration_policies
-            && matches!(
-                abi,
-                (g::Convention::CUnwind, false) | (g::Convention::C, true)
-            );
+            && matches!(abi, (g::Convention::CUnwind, false) | (g::Convention::C, _));
     if frame.kind != s::BinderKind::CallableType || !valid_frame || !valid_owner || !convention {
         return Err("source Function input lost its exact zero-slot Rust formation domain");
     }

@@ -440,7 +440,7 @@ impl<'a> Context<'a> {
         for definition in roots.functions.iter() {
             context.demand_definition(definition).map_err(error)?;
         }
-        for &definition in roots.globals {
+        for &definition in roots.globals.iter().chain(roots.weak_storage) {
             context.static_data(definition).map_err(error)?;
         }
         context.emit_module_assemblies()?;

@@ -110,20 +110,29 @@ impl Registry {
         self.global(definition)
             .is_some_and(|global| global.linkage == Linkage::Import)
     }
-    pub(crate) fn all_exports(&self) -> (Vec<DefId>, Vec<DefId>) {
-        let (mut functions, mut globals) = (Vec::new(), Vec::new());
+    pub(crate) fn all_exports(
+        &self,
+        exports_weak_storage: impl Fn(DefId) -> bool,
+    ) -> (Vec<DefId>, Vec<DefId>, Vec<DefId>) {
+        let (mut functions, mut globals, mut weak_storage) = (Vec::new(), Vec::new(), Vec::new());
         for (&id, &item) in &self.items {
-            if item.descriptor().1 != Linkage::Export {
-                continue;
-            }
             match item {
-                Item::Function(_) => functions.push(id),
-                Item::Global(_) => globals.push(id),
+                Item::Function(function) if function.linkage == Linkage::Export => {
+                    functions.push(id);
+                }
+                Item::Global(global) if global.linkage == Linkage::Export => {
+                    globals.push(id);
+                }
+                Item::Global(global) if global.weak.is_some() && exports_weak_storage(id) => {
+                    weak_storage.push(id);
+                }
+                _ => {}
             }
         }
         functions.sort_unstable_by_key(|id| id.0);
         globals.sort_unstable_by_key(|id| id.0);
-        (functions, globals)
+        weak_storage.sort_unstable_by_key(|id| id.0);
+        (functions, globals, weak_storage)
     }
     /// Canonical callable export roots in deterministic definition order.
     #[must_use]

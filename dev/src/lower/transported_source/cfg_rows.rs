@@ -493,15 +493,6 @@ fn validate(
         .as_ref()
         .filter(|values| !values.is_empty())
     {
-        if let Some(registry) = &facts.foreign
-            && values.keys().any(|&definition| {
-                registry
-                    .global(definition)
-                    .is_some_and(|global| global.weak.is_some())
-            })
-        {
-            return Err("selected source body needs weak foreign static storage transport");
-        }
         if !stage.declaration_policies() {
             return Err("source static type facts require a wider transport profile");
         }

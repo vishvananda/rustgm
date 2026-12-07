@@ -55,7 +55,7 @@ pub struct Binder {
     pub kind: BinderKind,
     pub count: u32,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Convention {
     Rust,
     RustCall,

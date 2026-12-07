@@ -130,6 +130,8 @@ pub(super) enum Node {
         signature: NodeId,
         bound_regions: u32,
         unsafe_: bool,
+        convention: g::Convention,
+        variadic: bool,
     },
     /// Version fourteen: an applied closure type; formation is re-proved on import.
     Closure {
