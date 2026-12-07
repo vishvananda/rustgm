@@ -3,7 +3,7 @@ use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
     body::ir::Body,
     borrow::liveness::suspension::{self, Await, YieldPoint},
-    types::{GenericArgs, Kind, Store, arena::Identity, opaque::OpaqueId},
+    types::{Kind, Store, arena::Identity, opaque::OpaqueId},
 };
 
 #[derive(Default)]
@@ -91,12 +91,7 @@ impl CheckedSuspensions {
         let Owner::GeneratorBody { generator, .. } = body.owner else {
             return Err("checked yields require the actual authored generator body");
         };
-        if body.key() != key
-            || !matches!(
-                types.kind(generator),
-                Some(Kind::Opaque(_, GenericArgs::EMPTY))
-            )
-        {
+        if body.key() != key || !matches!(types.kind(generator), Some(Kind::Opaque(..))) {
             return Err("checked yield sites changed their actual generator identity");
         }
         let generators = match &mut self.generators {

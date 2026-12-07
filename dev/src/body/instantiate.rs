@@ -7,8 +7,10 @@ mod anonymous;
 mod caller_transport;
 mod initializers;
 mod parent_results;
+mod resumable;
 mod rigid_values;
 pub(crate) use parent_results::prepare as source_inline_results;
+pub(crate) use resumable::generator_application;
 #[cfg(test)]
 #[path = "../../tests/invariants/seals.rs"]
 mod seals;

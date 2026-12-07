@@ -93,14 +93,14 @@ pub(crate) fn original<'a>(
 pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
-    original: &Body,
+    (template, input): (&super::templates::Template, &Contract),
     points: &[YieldPoint],
     guards: FutureGuards,
-) -> Result<Constructed, &'static str> {
-    let block = self::original(facts, original)?;
-    if block.result != selected.generator() {
-        return Err("generator next requires the selected authored body");
-    }
+) -> Result<Constructed, String> {
+    let specialized =
+        super::instantiate::generator_application(facts, template, input, selected.generator())?;
+    let original = specialized.as_ref().unwrap_or(&template.body);
+    let block = facts.resumable_application(selected.generator())?;
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
         Some(LocalId(number(capture_count)?))
@@ -441,6 +441,7 @@ impl Entry {
                 Rvalue::Yield { .. } if value.ty == TypeId::UNIT => Rvalue::Unit,
                 Rvalue::Unit
                 | Rvalue::Scalar(_)
+                | Rvalue::ConstArgument(_)
                 | Rvalue::Unary { .. }
                 | Rvalue::Binary { .. }
                 | Rvalue::Cast { .. }

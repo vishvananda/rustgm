@@ -47,9 +47,7 @@ impl Interface {
         else {
             return Err("generator next lost its actual source method");
         };
-        let block = facts
-            .generated_resumable(selected.generator())
-            .ok_or("resumption lost its checked result family")?;
+        let block = facts.resumable_application(selected.generator())?;
         let Protocol {
             method: definition,
             state,
@@ -59,7 +57,7 @@ impl Interface {
             returned,
             resume,
             pin,
-        } = protocol(block);
+        } = protocol(&block);
         if selected_item.0 != definition.0 {
             return Err("resumption changed its required declaration");
         }

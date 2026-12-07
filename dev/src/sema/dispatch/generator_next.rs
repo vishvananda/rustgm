@@ -32,7 +32,7 @@ impl Method {
 }
 
 pub(super) fn target(
-    facts: &Declarations,
+    facts: &mut Declarations,
     context: &mut crate::types::infer::Context,
     callable: TypeId,
     method: DefId,
@@ -40,23 +40,24 @@ pub(super) fn target(
 ) -> Result<Option<TypeId>, Failure> {
     let mut ty = predicate.ty;
     loop {
-        if let Some(block) = facts.generated_resumable(ty) {
-            return Ok(applies(facts, callable, method, predicate, block)?.then_some(block.result));
+        if facts.generated_resumable(ty).is_some() {
+            let block = facts.resumable_application(ty)?;
+            return Ok(applies(facts, callable, method, predicate, &block)?.then_some(ty));
         }
-        let Some(Kind::Opaque(id, GenericArgs::EMPTY)) = facts.types.kind(ty) else {
+        let Some(Kind::Opaque(id, arguments)) = facts.types.kind(ty) else {
             return Ok(None);
         };
-        let Some(hidden) = facts
-            .opaques
-            .declarations
-            .get(&id)
-            .filter(|declaration| declaration.application == ty)
-            .and_then(|declaration| declaration.hidden)
-        else {
+        let Some(declaration) = facts.opaques.declarations.get(&id) else {
             return Ok(None);
         };
-        context.account_work(1).map_err(|error| error.to_string())?;
-        ty = hidden;
+        let Some(hidden) = declaration.hidden else {
+            return Ok(None);
+        };
+        let mut fold = declaration.substitution(&facts.types, arguments)?;
+        ty = fold.apply(&mut facts.types, hidden)?;
+        context
+            .account_work(fold.steps.saturating_add(1))
+            .map_err(|error| error.to_string())?;
     }
 }
 
