@@ -9,6 +9,6 @@
   },
   "generated_coroutine": {
     "fixture": "hosted-generated-coroutine.json",
-    "templates": [["coroutine", 2]]
+    "templates": [["coroutine", 2], ["coroutine", 3], ["generator", 2]]
   }
 }

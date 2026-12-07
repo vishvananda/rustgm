@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-generated-coroutine/main.rs",
-  "source_sha256": "c8877323e68e06f3a5c872a76599fa677be0cccb943567950663c8b4bdbb2197",
+  "source_sha256": "b1a9b2540cca9689046ce6fe670daa617478f2efa1ea28aee012c3ae3ef1728d",
   "rustc_bootstrap": true,
-  "stdout": "yielded 11 33, returned 1131, effects 2\n"
+  "stdout": "yielded 11 33, returned 1131, effects 2\ncall, binary and tuple operands survived three yields\n"
 }

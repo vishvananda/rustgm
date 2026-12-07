@@ -1581,7 +1581,7 @@ impl<'a> Builder<'a> {
                 left,
                 right,
             } => self.choice(node, left, Some(left), Some(right))?,
-            Kind::Binary { left, right, .. } if self.binary_awaits(node, left, right)? => {
+            Kind::Binary { left, right, .. } if self.binary_suspends(node, left, right)? => {
                 self.scratch
                     .work
                     .push(Work::SaveBinaryLeft { node, left, right });
