@@ -32,6 +32,13 @@ impl Stage {
         primitives: &[DefId],
     ) -> Result<Option<s::DefinitionKind>, &'static str> {
         let definition = &report.resolution.definitions[id.0 as usize];
+        if definition.kind == DefKind::GeneratorBlock && self.generated_bodies() {
+            return Ok(definition
+                .node
+                .and_then(|node| facts.generator_block(node))
+                .filter(|block| block.body.owner == id)
+                .map(|_| s::DefinitionKind::Function));
+        }
         if definition.kind == DefKind::AsyncBlock && self.generated_bodies() {
             return if facts.authored_async_block_constructor(id)? {
                 Ok(Some(s::DefinitionKind::Function))

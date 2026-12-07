@@ -35,10 +35,11 @@ fn generated_next_keeps_the_original_iterator_member_and_result() -> Result {
         .next()
         .ok_or("missing actual generated iterator")?;
     let next = generator
+        .body
         .iteration()
         .ok_or("expected an iterator protocol")?
         .next;
-    let owner = generator.owner;
+    let owner = generator.body.owner;
     let requested = program
         .bodies
         .iter()

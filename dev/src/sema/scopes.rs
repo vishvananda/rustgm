@@ -226,11 +226,9 @@ pub(crate) fn generator_with_scratch(
     block: &super::nested_outputs::GeneratorBlock,
     scratch: Scratch,
 ) -> Result<Facts, Error> {
-    use super::nested_outputs::GeneratorProtocol;
-    let parameters = match block.protocol {
-        GeneratorProtocol::Iterator(_) => List { start: 0, end: 0 },
-        GeneratorProtocol::Coroutine { parameters, .. } => parameters,
-    };
+    let parameters = block
+        .coroutine
+        .map_or(List { start: 0, end: 0 }, |source| source.parameters);
     let body = NodeKey {
         node: block.authored_body(source.node),
         ..source

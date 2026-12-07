@@ -97,7 +97,7 @@ impl Stage {
         Ok((g::Range { start, end }, receiver))
     }
 
-    fn capture_formals(
+    pub(super) fn capture_formals(
         &mut self,
         start: u32,
         count: usize,

@@ -5,21 +5,22 @@ use crate::types::{Kind, Primitive};
 impl Lower<'_, '_, '_> {
     pub(super) fn construct_generator(
         &mut self,
-        source: crate::body::ir::NodeKey,
+        origin: crate::body::ir::BodyOrigin,
         ty: TypeId,
         inputs: crate::body::ir::ValueList,
     ) -> Result<Selected, &'static str> {
         let ledger = self.context.ledger;
         let block = ledger
-            .generator_block(source)
-            .filter(|generator| generator.result == ty)
+            .generated_resumable(ty)
+            .filter(|generator| generator.origin == origin)
             .ok_or("generator construction changed its actual authored source or type")?;
+        let captures = block.captures(self.context.types)?;
         let values = self
             .body
             .arguments
             .get(inputs.start as usize..inputs.end as usize)
             .ok_or("generator construction lost its evaluated captures")?;
-        if values.len() != block.capture_count() {
+        if values.len() != captures.len() {
             return Err("generator construction changed its capture count");
         }
         let types = self.context.types;
@@ -52,7 +53,7 @@ impl Lower<'_, '_, '_> {
                 .checked_sub(1)
                 .and_then(|i| values.get(i).map(|&v| (i, v)))
             {
-                if block.capture_type(input) != Some(field)
+                if captures.get(input) != Some(&field)
                     || self.body.values[value.0 as usize].ty != field
                 {
                     return Err("generator construction changed its checked capture type");

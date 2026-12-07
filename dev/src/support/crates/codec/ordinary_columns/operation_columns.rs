@@ -396,6 +396,12 @@ fn value_write(out: &mut Writer, row: &s::Value) -> Result<(), &'static str> {
         s::ValueKind::Await { .. } => {
             Err("source await requires the version-sixteen generated body profile")
         }
+        s::ValueKind::Resumable { .. } => {
+            Err("source resumable construction requires the version-sixteen generated body profile")
+        }
+        s::ValueKind::Yield { .. } => {
+            Err("source yield requires the version-sixteen generated body profile")
+        }
         s::ValueKind::AssemblyOutput { .. }
         | s::ValueKind::Unary { .. }
         | s::ValueKind::Address(_)

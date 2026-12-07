@@ -383,13 +383,17 @@ fn rvalue(body: &Body, value_kind: Rvalue, out: &mut impl Write) -> io::Result<(
             write!(out, "await v{} poll=v{}", future.0, poll.0)
         }
         Rvalue::Yield { value } => write!(out, "yield v{}", value.0),
-        Rvalue::Generator { source, inputs } => {
-            write!(
-                out,
-                "generator file={} node={}",
-                source.file.0,
-                source.node.get()
-            )?;
+        Rvalue::Generator { origin, inputs } => {
+            if let Some(source) = origin.source() {
+                write!(
+                    out,
+                    "generator file={} node={}",
+                    source.file.0,
+                    source.node.get()
+                )?;
+            } else {
+                write!(out, "generator origin={origin:?}")?;
+            }
             if inputs.start != inputs.end {
                 write!(out, " ")?;
                 value_list(body, inputs, out)?;

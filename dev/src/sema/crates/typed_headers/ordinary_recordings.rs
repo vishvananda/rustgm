@@ -174,7 +174,7 @@ impl OrdinaryRecords {
             return Ok(None);
         };
         let record = match owner.kind {
-            BodyKind::Function | BodyKind::Async => {
+            BodyKind::Function | BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
                 if let Some(s::HeaderRef::Function(index)) =
                     rows.header(owner.declaration).map_err(error)?
                 {
@@ -191,11 +191,6 @@ impl OrdinaryRecords {
             BodyKind::Closure => self.closures.get(&body).cloned(),
             BodyKind::Anonymous => self.anonymous.get(&body).cloned(),
             BodyKind::Static => None,
-            BodyKind::Generator | BodyKind::Coroutine => {
-                return Err(error(
-                    "generated original requires its own authenticated numbering domain",
-                ));
-            }
         };
         Ok(record.map(|record| OrdinaryDomain { record }))
     }
@@ -534,7 +529,9 @@ impl OrdinaryDomain {
             return Ok(self.record.raw());
         };
         match expected.header.body {
-            s::FunctionBody::Original(body) | s::FunctionBody::GeneratedAsync(body) => Ok(body),
+            s::FunctionBody::Original(body)
+            | s::FunctionBody::GeneratedAsync(body)
+            | s::FunctionBody::GeneratedResumable { body, .. } => Ok(body),
             s::FunctionBody::CompilerOperation(_) => Err(error(
                 "compiler-operation execution requires genuine future state ownership",
             )),

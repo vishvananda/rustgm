@@ -26,7 +26,7 @@ enum Operand {
 }
 
 /// Stable value-form codes, in typed body IR order.
-const VALUES: [&str; 33] = [
+const VALUES: [&str; 35] = [
     "encoded Rvalue::Assembly is not reconstructable by this consumer",
     "encoded Rvalue::AssemblyOutput is not reconstructable by this consumer",
     "encoded Rvalue::Unit is not reconstructable by this consumer",
@@ -60,8 +60,12 @@ const VALUES: [&str; 33] = [
     "encoded Rvalue::Call is not reconstructable by this consumer",
     "encoded Rvalue::Intrinsic is not reconstructable by this consumer",
     "encoded Rvalue::Await is not reconstructable by this consumer",
+    "encoded Rvalue::Yield is not reconstructable by this consumer",
+    "encoded Rvalue::Generator is not reconstructable by this consumer",
 ];
 const AWAIT: u8 = 32;
+const YIELD: u8 = 33;
+const RESUMABLE: u8 = 34;
 const ACTIONS: [&str; 13] = [
     "encoded Action::CheckInitialized is not reconstructable by this consumer",
     "encoded Action::Mention is not reconstructable by this consumer",
@@ -434,6 +438,18 @@ fn extended_value_write(out: &mut Writer, kind: s::ValueKind) -> Result<(), &'st
                 Operand::Type(signature.0),
             ],
         ),
+        s::ValueKind::Yield { item } => node_write(out, YIELD, &[Operand::Value(item)]),
+        s::ValueKind::Resumable {
+            declaration,
+            captures,
+        } => node_write(
+            out,
+            RESUMABLE,
+            &[
+                Operand::Declaration(declaration.0),
+                Operand::Range(captures),
+            ],
+        ),
         _ => Err("body IR extended value changed its form"),
     }
 }
@@ -608,6 +624,23 @@ pub(super) fn value_read(read: &mut Input<'_, '_>) -> Result<s::Value, &'static 
         },
         (AWAIT, _) if read.profile.generated_bodies() => {
             return Err("body IR await node has malformed operands");
+        }
+        (YIELD, &[Operand::Value(item)]) if read.profile.generated_bodies() => {
+            s::ValueKind::Yield { item }
+        }
+        (YIELD, _) if read.profile.generated_bodies() => {
+            return Err("body IR yield node has malformed operands");
+        }
+        (RESUMABLE, &[Operand::Declaration(declaration), Operand::Range(captures)])
+            if read.profile.generated_bodies() =>
+        {
+            s::ValueKind::Resumable {
+                declaration: DeclarationRef(declaration),
+                captures,
+            }
+        }
+        (RESUMABLE, _) if read.profile.generated_bodies() => {
+            return Err("body IR resumable constructor has malformed operands");
         }
         (code, operands) => extended_value_read(code, operands, read.profile)?,
     };

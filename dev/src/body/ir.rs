@@ -293,7 +293,7 @@ pub enum Rvalue {
     },
     /// Construct the dormant instance and snapshot its authored captures.
     Generator {
-        source: NodeKey,
+        origin: BodyOrigin,
         inputs: ValueList,
     },
     /// A canonical language operation, with independent unsafe and const permissions.

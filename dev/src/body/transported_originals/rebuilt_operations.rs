@@ -107,48 +107,69 @@ fn values_into(
     body: &mut Body,
     work: &mut ImportedOriginals,
 ) -> Result<(), &'static str> {
+    let resumable = if matches!(body.owner, Owner::GeneratorBody { .. }) {
+        Some(crate::body::generators::original(facts, body)?)
+    } else {
+        None
+    };
     let mut values: Vec<Value> = Vec::with_capacity(view.raw().values.len());
     for &value in &view.raw().values {
         let ty = view.ty(value.ty, &mut work.steps)?;
-        let kind = if let s::ValueKind::Await {
-            future,
-            poll,
-            signature,
-        } = value.kind
-        {
-            let future = ValueId(future);
-            let poll = ValueId(poll);
-            let operand = |id: ValueId| {
-                values
-                    .get(id.0 as usize)
-                    .ok_or("source await lost a prior operand")
-            };
-            let signature = view.ty(signature, &mut work.steps)?;
-            let method = operand(poll)?;
-            if !matches!(method.kind, Rvalue::Function(_)) {
-                return Err("source await requires an actual poll function-item value");
-            }
-            coroutine_methods::check_suspension(
-                facts,
-                method.ty,
-                signature,
-                operand(future)?.ty,
-                ty,
-            )?;
-            Rvalue::Await {
+        let kind = match value.kind {
+            s::ValueKind::Await {
                 future,
                 poll,
                 signature,
-                ready: coroutine_methods::checked_ready(facts)?,
+            } => await_value(facts, view, &values, (future, poll, signature), ty, work)?,
+            s::ValueKind::Yield { item } => {
+                let original =
+                    resumable.ok_or("source yield requires its actual generated original")?;
+                let item_value = values
+                    .get(item as usize)
+                    .ok_or("source yield lost a prior item")?;
+                if item_value.ty != original.item || ty != original.resumed() {
+                    return Err("source yield changed its actual item or resume type");
+                }
+                Rvalue::Yield {
+                    value: ValueId(item),
+                }
             }
-        } else {
-            value_kind(view, value, body, work)?
+            _ => value_kind(view, value, body, work)?,
         };
         values.push(Value { ty, kind });
     }
     body.values = values;
     Ok(())
 }
+fn await_value(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    values: &[Value],
+    (future, poll, signature): (u32, u32, crate::support::crates::generics::TypeRef),
+    output: crate::types::TypeId,
+    work: &mut ImportedOriginals,
+) -> Result<Rvalue, &'static str> {
+    let future = ValueId(future);
+    let poll = ValueId(poll);
+    let operand = |id: ValueId| {
+        values
+            .get(id.0 as usize)
+            .ok_or("source await lost a prior operand")
+    };
+    let signature = view.ty(signature, &mut work.steps)?;
+    let method = operand(poll)?;
+    if !matches!(method.kind, Rvalue::Function(_)) {
+        return Err("source await requires an actual poll function-item value");
+    }
+    coroutine_methods::check_suspension(facts, method.ty, signature, operand(future)?.ty, output)?;
+    Ok(Rvalue::Await {
+        future,
+        poll,
+        signature,
+        ready: coroutine_methods::checked_ready(facts)?,
+    })
+}
+
 pub(super) fn owner(view: &SourceOriginal<'_>) -> Result<Owner, &'static str> {
     if view.is_anonymous() {
         return Ok(Owner::AnonymousConstant);
@@ -1156,6 +1177,7 @@ fn same_value(
             },
             s::ValueKind::ScalarCast(_) | s::ValueKind::PointerCast(_),
         ) => (kind, operand) == cast(view, record)?,
+        (Rvalue::Yield { value }, s::ValueKind::Yield { item }) => value.0 == item,
         (Rvalue::Constrain(actual), s::ValueKind::Constrain(record)) => actual.0 == record,
         (Rvalue::Reify(actual), s::ValueKind::Reify(record))
             if view.rows().descriptor().profile().body_nodes() =>

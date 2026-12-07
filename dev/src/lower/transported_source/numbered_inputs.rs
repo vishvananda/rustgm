@@ -28,9 +28,11 @@ pub(super) fn emit(
         && facts
             .async_block(source)
             .is_some_and(|block| block.owner == definition);
+    let generator = stage.generated_bodies() && matches!(body.owner, Owner::GeneratorBody { .. });
     if facts.body_regions.unit_of(source) != source
         && !(allow_gaps
             && (async_block
+                || generator
                 || matches!(
                     body.owner,
                     Owner::Closure { .. }
@@ -57,6 +59,7 @@ pub(super) fn emit(
                 .environment
         }
         Owner::Initializer { .. } => facts.generics.body_environment(definition),
+        Owner::GeneratorBody { .. } if generator => None,
         Owner::Closure { .. } | Owner::AnonymousConstant if allow_gaps => None,
         _ => return Err("source numbering lost its actual declaration body"),
     };

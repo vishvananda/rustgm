@@ -49,8 +49,8 @@ impl Builder<'_, '_, '_> {
             // an assembly effect's unit type and operand types, and a constant
             // read's declared scalar type.
             // Formation above remains an ordinary unpaid request.
-            // Suspension typing proves the actual Future::Output in the
-            // rebuilt body environment.
+            // Suspension typing proves the actual output or resume type in
+            // the rebuilt body environment.
             s::ValueKind::Scalar(_)
             | s::ValueKind::ScalarCast(_)
             | s::ValueKind::PointerCast(_)
@@ -70,6 +70,8 @@ impl Builder<'_, '_, '_> {
             | s::ValueKind::AssociatedConstant { .. }
             | s::ValueKind::ConstArgument(_)
             | s::ValueKind::Await { .. }
+            | s::ValueKind::Yield { .. }
+            | s::ValueKind::Resumable { .. }
             | s::ValueKind::InlineConstant(_) => Ok(()),
             s::ValueKind::Read(place) => self.read_input(
                 original,

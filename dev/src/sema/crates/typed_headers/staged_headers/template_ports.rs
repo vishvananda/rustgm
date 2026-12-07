@@ -415,17 +415,13 @@ pub(in crate::sema::crates::typed_headers) fn symbol_from(
     let id = context.catalog.declaration(definition).map_err(error)?;
     let (owner, row, _) = context.catalog.declaration_coordinate(id).map_err(error)?;
     let rows = context.descriptor.rows();
-    if let Some((reference, generated_async)) =
-        private_body(context.descriptor.profile(), rows, row)?
-    {
+    if let Some((reference, kind)) = private_body(context.descriptor.profile(), rows, row)? {
         let body = context.catalog.body_at(owner, reference).map_err(error)?;
         let origin = context.catalog.origin(body).map_err(error)?;
-        if generated_async {
-            context.catalog.validate_async_origin(definition, origin)
-        } else {
-            context.catalog.validate_function_origin(definition, origin)
-        }
-        .map_err(error)?;
+        context
+            .catalog
+            .validate_function_body(definition, origin, kind)
+            .map_err(error)?;
         let growth = 4 * (owner.name().len() + owner.disambiguator().len() + 64);
         budget.charge(growth)?;
         budget.reserve(growth)?;
@@ -458,7 +454,14 @@ fn private_body(
     profile: s::Profile,
     rows: s::ValidatedView<'_>,
     row: crate::support::crates::owner_catalog::DeclarationRef,
-) -> Result<Option<(crate::support::crates::owner_catalog::BodyRef, bool)>, Error> {
+) -> Result<
+    Option<(
+        crate::support::crates::owner_catalog::BodyRef,
+        crate::support::crates::owner_catalog::BodyKind,
+    )>,
+    Error,
+> {
+    use crate::support::crates::owner_catalog::BodyKind;
     if !profile.feature_predicates() {
         return Ok(None);
     }
@@ -469,10 +472,12 @@ fn private_body(
     if profile.declaration_policies()
         && let Some(body) = s::nested_original(&rows.declarations, header)
     {
-        return Ok(Some((
-            body,
-            matches!(header.body, s::FunctionBody::GeneratedAsync(_)),
-        )));
+        let kind = match header.body {
+            s::FunctionBody::GeneratedAsync(_) => BodyKind::Async,
+            s::FunctionBody::GeneratedResumable { kind, .. } => kind.body_kind(),
+            _ => BodyKind::Function,
+        };
+        return Ok(Some((body, kind)));
     }
     if header.parent.is_some_and(|parent| {
         matches!(
@@ -483,7 +488,7 @@ fn private_body(
         let s::FunctionBody::Original(body) = header.body else {
             return Err(error("private source method omitted its actual original"));
         };
-        return Ok(Some((body, false)));
+        return Ok(Some((body, BodyKind::Function)));
     }
     Ok(None)
 }

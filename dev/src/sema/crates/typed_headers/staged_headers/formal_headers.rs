@@ -135,7 +135,11 @@ pub(super) fn header(
             Some(context.catalog.origin(id).map_err(error)?)
         }
         s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => None,
-        s::FunctionBody::Original(reference) | s::FunctionBody::GeneratedAsync(reference) => {
+        s::FunctionBody::Original(reference)
+        | s::FunctionBody::GeneratedAsync(reference)
+        | s::FunctionBody::GeneratedResumable {
+            body: reference, ..
+        } => {
             let id = context
                 .imported
                 .generic_body(context.descriptor.identity(), reference)

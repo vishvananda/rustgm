@@ -117,8 +117,10 @@ impl Owner {
             return Err("deferred source caller requires its actual generator owner");
         };
         if instance.is_some()
-            || facts.generator_block(source).is_none_or(|body| {
-                body.owner != definition || body.result != generator || body.signature != signature
+            || facts.generated_resumable(generator).is_none_or(|body| {
+                body.owner != definition
+                    || body.origin != source.into()
+                    || body.signature != signature
             })
         {
             return Err("source caller does not match its authored generator body");

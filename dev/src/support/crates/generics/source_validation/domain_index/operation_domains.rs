@@ -6,7 +6,10 @@ mod calls;
 #[path = "body_ports/cfg_storage.rs"]
 mod storage;
 use super::{Context, DomainIndex, HeaderRef, OriginalHeader, Work, g, s};
-use crate::support::{bindings::LangItem, crates::owner_catalog::DeclarationRef};
+use crate::support::{
+    bindings::LangItem,
+    crates::owner_catalog::{BodyKind, DeclarationRef},
+};
 
 impl DomainIndex<'_, '_> {
     pub(super) fn originals(
@@ -66,8 +69,13 @@ impl DomainIndex<'_, '_> {
                     .root(self.headers, context, projection.ty, work)?;
                 self.projection_operands(context, original, projection.kind, work)?;
             }
+            let body_kind = rows
+                .body_owners
+                .get(original.body.0 as usize)
+                .ok_or("source operation domain lost its actual original owner")?
+                .kind;
             let (value_snapshots, tested_temporary) =
-                self.value_roots(context, original, async_body, work)?;
+                self.value_roots(context, original, body_kind, work)?;
             snapshots |= value_snapshots;
             self.calls(context, original, work, conversions)?;
             let has_exceptional = self.storage_ports(original, async_body, work)?;
@@ -154,7 +162,7 @@ impl DomainIndex<'_, '_> {
         &mut self,
         context: Context,
         original: &s::Original,
-        async_body: bool,
+        body_kind: BodyKind,
         work: &mut Work,
     ) -> Result<(bool, bool), &'static str> {
         use s::{Place::Temporary, ValueKind};
@@ -163,10 +171,16 @@ impl DomainIndex<'_, '_> {
         let mut tested_temporary = false;
         for (index, value) in original.values.iter().enumerate() {
             match value.kind {
-                ValueKind::Await { .. } if !async_body => {
+                ValueKind::Await { .. } if body_kind != BodyKind::Async => {
                     return Err("source await requires its actual version-sixteen async original");
                 }
+                ValueKind::Yield { .. }
+                    if !matches!(body_kind, BodyKind::Generator | BodyKind::Coroutine) =>
+                {
+                    return Err("source yield requires its actual generated original");
+                }
                 ValueKind::Await { .. }
+                | ValueKind::Yield { .. }
                 | ValueKind::Read(Temporary(_))
                 | ValueKind::Borrow(Temporary(_))
                 | ValueKind::TwoPhaseBorrow(Temporary(_))
@@ -294,11 +308,58 @@ impl DomainIndex<'_, '_> {
                 self.variant(variant, work)?;
                 self.value_place(original, index, place, work)?;
             }
+            s::ValueKind::Yield { item } => prefix_value(original, item, index, work)?,
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            } => {
+                self.resumable_construction(
+                    original,
+                    index,
+                    (declaration, captures),
+                    value.ty,
+                    work,
+                )?;
+            }
             // Assembly's own indexed pass checks the exact earlier effect and output type.
             s::ValueKind::Unit | s::ValueKind::AssemblyOutput { .. } => {}
         }
         Ok(())
     }
+    fn resumable_construction(
+        &self,
+        original: &s::Original,
+        index: usize,
+        (declaration, captures): (DeclarationRef, g::Range),
+        result: g::TypeRef,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        const INVALID: &str =
+            "source resumable construction differs from its actual private declaration";
+        let Some(HeaderRef::Function(row)) = self.headers.header(declaration, work)? else {
+            return Err(INVALID);
+        };
+        let rows = self.headers.rows();
+        let constructor = &rows.functions[row as usize];
+        if !matches!(constructor.body, s::FunctionBody::GeneratedResumable { .. })
+            || constructor.callable.result != result
+        {
+            return Err(INVALID);
+        }
+        let parameters = constructor.callable.parameters.slice(&rows.roots)?;
+        let captures = captures.slice(&original.arguments)?;
+        if parameters.len() != captures.len() {
+            return Err(INVALID);
+        }
+        for (&parameter, &capture) in parameters.iter().zip(captures) {
+            prefix_value(original, capture, index, work)?;
+            if original.values[capture as usize].ty != parameter {
+                return Err(INVALID);
+            }
+        }
+        Ok(())
+    }
+
     fn read_place(
         &mut self,
         original: &s::Original,

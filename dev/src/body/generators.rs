@@ -15,7 +15,7 @@ use crate::{
         compiler_items::FutureGuards,
         dispatch::GeneratorMethod,
         model::{Declarations, Scalar},
-        nested_outputs::GeneratorProtocol,
+        nested_outputs::ResumableBody,
     },
     types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
@@ -62,6 +62,33 @@ pub(crate) struct Constructed {
     pub(crate) permit: Permit,
 }
 
+pub(crate) fn original<'a>(
+    facts: &'a Declarations,
+    body: &Body,
+) -> Result<&'a ResumableBody, &'static str> {
+    let Owner::GeneratorBody {
+        definition,
+        generator,
+        signature,
+    } = body.owner
+    else {
+        return Err("generated resumption requires its actual authored original");
+    };
+    let block = facts
+        .generated_resumable(generator)
+        .ok_or("generated resumption lost its checked body identity")?;
+    if definition != block.owner
+        || signature != block.signature
+        || body.instance.is_some()
+        || body.const_context
+        || body.result != block.returned()
+        || body.source != block.origin
+    {
+        return Err("generated resumption changed its checked authored original");
+    }
+    Ok(block)
+}
+
 pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
@@ -69,34 +96,21 @@ pub(crate) fn build(
     points: &[YieldPoint],
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
-    let block = facts
-        .generated_resumable(selected.generator())
-        .ok_or("generator next lost its checked body identity")?;
-    if !matches!(original.owner, Owner::GeneratorBody { definition, generator, signature }
-        if definition == block.owner && generator == block.result && signature == block.signature)
-        || original.instance.is_some()
-        || original.result != block.returned()
-    {
-        return Err("generator next requires its actual checked authored body");
+    let block = self::original(facts, original)?;
+    if block.result != selected.generator() {
+        return Err("generator next requires the selected authored body");
     }
-    let capture_count = block.capture_count();
-    let initial = match block.protocol {
-        GeneratorProtocol::Coroutine { parameters, .. } if parameters.start != parameters.end => {
-            Some(LocalId(number(capture_count)?))
-        }
-        _ => None,
+    let capture_count = block.captures(&facts.types)?.len();
+    let initial = if block.initial_parameter {
+        Some(LocalId(number(capture_count)?))
+    } else {
+        None
     };
     let interface = Interface::new(facts, selected)?;
-    let authored = original
-        .source
-        .source()
-        .ok_or("generator next lacks its authored source")?;
-    let mut body = Body::new(interface.owner, authored, interface.result);
+    let mut body = Body::original(interface.owner, original.source, interface.result);
     body.instance = Some(selected.instance());
-    body.storage = Some(super::storage::Facts::new(super::scopes::Facts::synthetic(
-        authored.node,
-    )));
     let source = body.root_site();
+    body.storage = Some(super::storage::Facts::entry(source));
     for (index, ty) in std::iter::once(interface.receiver.ty)
         .chain(interface.resume)
         .enumerate()

@@ -95,8 +95,18 @@ fn bodyless_intrinsics(
     work.charge(rows.functions.len())?;
     let mut seen = [false; BodylessIntrinsic::ALL.len()];
     for header in &rows.functions {
-        if !profile.generated_bodies() && matches!(header.body, FunctionBody::GeneratedAsync(_)) {
-            return Err("generated async originals require their version-sixteen profile");
+        if !profile.generated_bodies() {
+            match header.body {
+                FunctionBody::GeneratedAsync(_) => {
+                    return Err("generated async originals require their version-sixteen profile");
+                }
+                FunctionBody::GeneratedResumable { .. } => {
+                    return Err(
+                        "generated resumable originals require their version-sixteen profile",
+                    );
+                }
+                _ => {}
+            }
         }
         let FunctionBody::Intrinsic(operation) = header.body else {
             continue;
@@ -191,7 +201,8 @@ fn declared_intrinsics(
             }
             FunctionBody::Intrinsic(_)
             | FunctionBody::CompilerOperation(_)
-            | FunctionBody::GeneratedAsync(_) => false,
+            | FunctionBody::GeneratedAsync(_)
+            | FunctionBody::GeneratedResumable { .. } => false,
         };
         let valid_signature =
             |sig: super::super::Signature| sig.convention == Convention::Rust && !sig.variadic;
@@ -476,6 +487,10 @@ pub(super) fn function_signatures(
     function: &super::FunctionHeader,
     work: &mut Work,
 ) -> Result<bool, &'static str> {
+    if let FunctionBody::GeneratedResumable { kind, .. } = function.body {
+        resumable_signature(rows, headers, function, kind, work)?;
+        return Ok(true);
+    }
     let FunctionBody::CompilerOperation(reference) = function.body else {
         return Ok(false);
     };
@@ -489,6 +504,223 @@ pub(super) fn function_signatures(
     operation_contract(rows, headers, operation, work)?;
     Ok(true)
 }
+fn resumable_signature(
+    rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
+    function: &super::FunctionHeader,
+    kind: super::ResumableKind,
+    work: &mut Work,
+) -> Result<(), &'static str> {
+    let callable = function.callable;
+    let original = function.original;
+    let declaration = &rows.declarations[function.declaration.0 as usize];
+    if declaration.public
+        || function.parent.is_some()
+        || function.receiver.is_some()
+        || function.constness != Constness::Ordinary
+        || function.regions.total != 0
+        || headers.scopes().complete_slots(function.scope, work)? != 0
+        || [original, callable].iter().any(|signature| {
+            signature.convention != Convention::Rust || signature.variadic || signature.unsafe_
+        })
+    {
+        return Err("generated resumption requires its actual private fixed Rust constructor");
+    }
+    let captures = callable.parameters.slice(&rows.roots)?;
+    let parameters = original.parameters.slice(&rows.roots)?;
+    work.charge(parameters.len())?;
+    let initial = parameters
+        .strip_prefix(captures)
+        .ok_or("generated resumption changed the constructor's capture formals")?;
+    let opaque = resumable_opaque(rows, function, work)?;
+    let [main, item, complete] = opaque.bounds.slice(&rows.clauses)? else {
+        return Err("generated resumption requires its complete declared result contract");
+    };
+    if [main, item, complete]
+        .iter()
+        .any(|clause| clause.owner != function.declaration || clause.binder.is_some())
+    {
+        return Err("generated resumption bounds belong to another constructor");
+    }
+    let roles = if kind == super::ResumableKind::Iterator {
+        5
+    } else {
+        3
+    };
+    work.charge(rows.roles.len().saturating_mul(roles))?;
+    match kind {
+        super::ResumableKind::Iterator => {
+            let (iterator, arguments) =
+                resumable_trait(rows, main, LangItem::Iterator, opaque.application)?;
+            let (_, fused) =
+                resumable_trait(rows, complete, LangItem::FusedIterator, opaque.application)?;
+            let member = iterator_item_role(rows, headers, work)?;
+            resumable_projection(rows, item, member, iterator, opaque.application)?;
+            if !initial.is_empty()
+                || !arguments.is_empty()
+                || !fused.is_empty()
+                || !unit_type(rows, original.result)
+            {
+                return Err("generated iterator changed its unit resume or return contract");
+            }
+        }
+        super::ResumableKind::Coroutine => {
+            let (coroutine, arguments) =
+                resumable_trait(rows, main, LangItem::Coroutine, opaque.application)?;
+            let &[super::Argument::Type(resume)] = arguments else {
+                return Err("generated coroutine lacks its actual resume argument");
+            };
+            let yield_member = role(rows, LangItem::CoroutineYield)?;
+            resumable_projection(rows, item, yield_member, coroutine, opaque.application)?;
+            let return_member = role(rows, LangItem::CoroutineReturn)?;
+            let returned =
+                resumable_projection(rows, complete, return_member, coroutine, opaque.application)?;
+            if returned != original.result
+                || match initial {
+                    [] => !unit_type(rows, resume),
+                    &[parameter] => parameter != resume,
+                    _ => true,
+                }
+            {
+                return Err("generated coroutine changed its actual resume or return types");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn iterator_item_role(
+    rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
+    work: &mut Work,
+) -> Result<super::DeclarationAddress, &'static str> {
+    const INVALID: &str = "generated iterator lost the actual Item selected by Iterator::next";
+    let next = role(rows, LangItem::IteratorNext)?;
+    let iterator = role(rows, LangItem::Iterator)?;
+    let option = role(rows, LangItem::Option)?;
+    let Some(HeaderRef::Function(index)) = headers.header(next.declaration, work)? else {
+        return Err(INVALID);
+    };
+    let next_header = &rows.functions[index as usize];
+    if next.artifact.0 != 0
+        || iterator.artifact.0 != 0
+        || next_header.parent != Some(iterator.declaration)
+    {
+        return Err(INVALID);
+    }
+    let Some(Type::Nominal {
+        declaration,
+        arguments,
+    }) = rows.types.get(next_header.callable.result.0 as usize)
+    else {
+        return Err(INVALID);
+    };
+    let &[super::Argument::Type(item)] = arguments.slice(&rows.arguments)? else {
+        return Err(INVALID);
+    };
+    let Some(Type::Projection(projection)) = rows.types.get(item.0 as usize) else {
+        return Err(INVALID);
+    };
+    let projection = rows.projections.get(projection.0 as usize).ok_or(INVALID)?;
+    let application = rows
+        .trait_applications
+        .get(projection.trait_application.0 as usize)
+        .ok_or(INVALID)?;
+    if *declaration != option || application.declaration != iterator {
+        return Err(INVALID);
+    }
+    Ok(projection.declaration)
+}
+
+fn unit_type(rows: &SourceRows, ty: super::TypeRef) -> bool {
+    rows.types.get(ty.0 as usize) == Some(&Type::Scalar(crate::support::crates::Scalar::Unit))
+}
+
+fn resumable_opaque<'a>(
+    rows: &'a SourceRows,
+    function: &super::FunctionHeader,
+    work: &mut Work,
+) -> Result<&'a super::OpaqueDeclaration, &'static str> {
+    let opaques = &rows.cold().opaques;
+    let result = function.callable.result;
+    let Some(Type::OpaqueResult(application)) = rows.types.get(result.0 as usize) else {
+        return Err("generated constructor requires its actual declared opaque result");
+    };
+    let application = opaques
+        .applications
+        .get(application.0 as usize)
+        .filter(|row| {
+            row.declaration == function.declaration
+                && row.ordinal == 0
+                && row.captures.start == row.captures.end
+        })
+        .ok_or("generated constructor changed its opaque owner or applications")?;
+    work.charge(opaques.declarations.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
+    let index = opaques
+        .declarations
+        .binary_search_by_key(&(application.declaration.0, application.ordinal), |row| {
+            (row.declaration.0, row.ordinal)
+        })
+        .map_err(|_| "generated constructor lost its canonical opaque declaration")?;
+    let opaque = &opaques.declarations[index];
+    if opaque.application != result
+        || opaque.flags != super::OpaqueFlags::new(true, false)
+        || opaque.hidden.is_some()
+    {
+        return Err("generated constructor requires its declared opaque before frame layout");
+    }
+    Ok(opaque)
+}
+
+fn resumable_trait<'a>(
+    rows: &'a SourceRows,
+    clause: &super::Clause,
+    expected: LangItem,
+    subject: super::TypeRef,
+) -> Result<(super::TraitApplicationRef, &'a [super::Argument]), &'static str> {
+    let super::Requirement::Trait {
+        application,
+        effect: Constness::Ordinary,
+    } = clause.requirement
+    else {
+        return Err("generated resumption requires its actual ordinary source trait");
+    };
+    let declaration = role(rows, expected)?;
+    let applied = rows
+        .trait_applications
+        .get(application.0 as usize)
+        .filter(|row| row.declaration == declaration && row.subject == subject)
+        .ok_or("generated resumption changed its actual trait or Self")?;
+    Ok((application, applied.arguments.slice(&rows.arguments)?))
+}
+
+fn resumable_projection(
+    rows: &SourceRows,
+    clause: &super::Clause,
+    member: super::DeclarationAddress,
+    application: super::TraitApplicationRef,
+    subject: super::TypeRef,
+) -> Result<super::TypeRef, &'static str> {
+    let super::Requirement::ProjectionEqual { projection, value } = clause.requirement else {
+        return Err("generated resumption lacks its actual associated type equality");
+    };
+    let Some(Type::Projection(reference)) = rows.types.get(projection.0 as usize) else {
+        return Err("generated resumption has no actual associated projection");
+    };
+    let row = rows
+        .projections
+        .get(reference.0 as usize)
+        .ok_or("generated resumption lost its actual projection recipe")?;
+    if row.declaration != member
+        || row.trait_application != application
+        || row.subject != subject
+        || row.arguments.start != row.arguments.end
+    {
+        return Err("generated resumption changed its actual associated declaration");
+    }
+    Ok(value)
+}
+
 fn operation_contract(
     rows: &SourceRows,
     headers: &HeaderIndex<'_>,

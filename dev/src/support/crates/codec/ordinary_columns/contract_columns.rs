@@ -231,6 +231,13 @@ fn function_write(
             out.u8(12)?;
             id(out, body.0)
         }
+        s::FunctionBody::GeneratedResumable { body, kind } => {
+            out.u8(match kind {
+                s::ResumableKind::Iterator => 13,
+                s::ResumableKind::Coroutine => 14,
+            })?;
+            id(out, body.0)
+        }
     }
 }
 pub(super) fn function_read(
@@ -318,6 +325,14 @@ pub(super) fn function_read(
         12 if read.profile.generated_bodies() => {
             s::FunctionBody::GeneratedAsync(BodyRef(read.id()?))
         }
+        tag @ (13 | 14) if read.profile.generated_bodies() => s::FunctionBody::GeneratedResumable {
+            body: BodyRef(read.id()?),
+            kind: if tag == 13 {
+                s::ResumableKind::Iterator
+            } else {
+                s::ResumableKind::Coroutine
+            },
+        },
         _ => return Err("invalid source required/provided body tag"),
     };
     Ok(s::FunctionHeader {

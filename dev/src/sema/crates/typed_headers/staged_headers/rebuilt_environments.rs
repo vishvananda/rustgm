@@ -252,9 +252,11 @@ pub(super) fn complete(
             ));
         };
         let (reference, original) = match rows.functions[index as usize].body {
-            s::FunctionBody::Original(reference) | s::FunctionBody::GeneratedAsync(reference) => {
-                (reference, true)
-            }
+            s::FunctionBody::Original(reference)
+            | s::FunctionBody::GeneratedAsync(reference)
+            | s::FunctionBody::GeneratedResumable {
+                body: reference, ..
+            } => (reference, true),
             s::FunctionBody::CompilerOperation(reference) => {
                 let operation = rows
                     .compiler_operations

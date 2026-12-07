@@ -416,7 +416,10 @@ fn call_context(
             s::CallContext::Runtime
         });
     }
-    if matches!(body.owner, Owner::AsyncBody { .. }) {
+    if matches!(
+        body.owner,
+        Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
+    ) {
         return Ok(s::CallContext::Runtime);
     }
     let Owner::Function { definition, .. } = body.owner else {
@@ -453,6 +456,10 @@ fn validate(
             facts.is_const_function(definition) && !unchecked_const
         }
         Owner::AsyncBody { .. } if stage.generated_bodies() => false,
+        Owner::GeneratorBody { .. } if stage.generated_bodies() => {
+            crate::body::generators::original(facts, body)?;
+            false
+        }
         Owner::Initializer {
             kind: super::InitializerKind::Const,
             ..

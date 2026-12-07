@@ -272,7 +272,7 @@ impl Catalog {
     ) -> Result<(), &'static str> {
         self.validate_function_body(definition, origin, BodyKind::Async)
     }
-    fn validate_function_body(
+    pub(crate) fn validate_function_body(
         &self,
         definition: DefId,
         origin: BodyOrigin,
