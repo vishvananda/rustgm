@@ -9,6 +9,7 @@ mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
 mod mxcsr_scalar;
+mod narrowing;
 mod packed_conversions;
 mod packed_integers;
 mod pcmpstr;
@@ -139,6 +140,9 @@ impl Lower<'_, '_, '_> {
             Operation::MaskedCompaction(operation) => {
                 self.masked_compaction(operation, parameters, inputs, result)
             }
+            Operation::MaskedNarrowing(operation) => {
+                self.masked_narrowing(operation, parameters, inputs, result)
+            }
             Operation::TernaryLogic { quadword, width } => {
                 self.ternary_logic(quadword, width, parameters, inputs, result)
             }
@@ -227,6 +231,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::PackedCrypto(_)
                 | Operation::TwoTablePermute(_)
                 | Operation::MaskedCompaction(_)
+                | Operation::MaskedNarrowing(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
