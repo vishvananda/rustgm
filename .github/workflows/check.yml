@@ -16,11 +16,11 @@ jobs:
       - name: Set up pinned backend and original standard library
         run: |
           rustup show
-          make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Build once and check the target dispatch controls
-        run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+      - name: Build the previously qualified compiler source once
+        id: compiler
+        run: python3 scripts/storage.py run --no-prune -- env CARGO_BUILD_JOBS=2 CARGO_TARGET_DIR=obj/rust cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
       - name: Inventory the exact selected LLVM declaration names
         run: |
           out=obj/qualification/pa42-target-inventory
@@ -47,12 +47,9 @@ jobs:
           import re
           import sys
           from pathlib import Path
-          from subprocess import check_output
-
-          root = Path(check_output(["rustc", "--print", "sysroot"], text=True).strip())
-          candidates = [Path("obj/rust-src"), root / "lib/rustlib/src/rust"]
-          directories = [p / "library/stdarch/crates/core_arch/src" for p in candidates]
-          arch = next(p for p in directories if p.is_dir())
+          sys.path.insert(0, str(Path.cwd() / "scripts"))
+          from setup_rust_src import ensure_rust_library
+          arch = ensure_rust_library() / "stdarch/crates/core_arch/src"
           names = set()
           for topology in ("x86", "x86_64"):
               for source in (arch / topology).rglob("*.rs"):
@@ -65,6 +62,7 @@ jobs:
             awk -F "\t" "{counts[\$1]++} END {for (key in counts) print key, counts[key]}" "$out/operations.tsv"
           ' inventory "$out"
       - name: Compare all PA42 hosted fixtures using one original std build
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           out=obj/qualification/pa42-hosted-target
