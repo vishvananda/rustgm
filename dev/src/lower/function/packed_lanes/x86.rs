@@ -18,6 +18,7 @@ mod shuffles;
 mod sliding_sad;
 mod sse41_operations;
 mod ternary_logic;
+mod two_table_permute;
 mod vector_memory;
 mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
@@ -31,10 +32,18 @@ use crate::{
     sema::model::Cast,
     support::{
         linkage::{Linkage, Naming},
-        llvm_symbols::{FloatingLanes, Gather, GatherLane, Operation},
+        llvm_symbols::{FloatingLanes, Gather, GatherLane, Operation, VectorWidth},
     },
     types::{Kind, aggregate::SimdShape, callable::Convention, instance::Instance},
 };
+
+const fn vector_register(width: VectorWidth) -> (asm::Kind, u64) {
+    match width {
+        VectorWidth::Xmm => (asm::Kind::Vector, 128),
+        VectorWidth::Ymm => (asm::Kind::WideVector(asm::Wide::Ymm), 256),
+        VectorWidth::Zmm => (asm::Kind::WideVector(asm::Wide::Zmm), 512),
+    }
+}
 
 fn mxcsr_conversion(assembly: asm::Draft<'_>) -> Result<asm::AssemblyId, &'static str> {
     assembly.finish_memory(
@@ -111,6 +120,9 @@ impl Lower<'_, '_, '_> {
             }
             Operation::Carry { subtract, wide } => {
                 self.x86_carry(subtract, wide, parameters, inputs, result)
+            }
+            Operation::TwoTablePermute(operation) => {
+                self.two_table_permute(operation, parameters, inputs, result)
             }
             Operation::TernaryLogic { quadword, width } => {
                 self.ternary_logic(quadword, width, parameters, inputs, result)
@@ -198,6 +210,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
+                | Operation::TwoTablePermute(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::ScalarCompare(_)
