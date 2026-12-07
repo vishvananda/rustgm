@@ -21,21 +21,25 @@ pub(super) fn emit(
         .body()
         .ok_or("source numbering lacks an original body")?;
     let allow_gaps = stage.declaration_policies();
-    // An initializer rooted in a closure or inline constant has a separate
-    // semantic owner in the syntax root's numbering unit. collect_body_contract
-    // already matched that owner to its exact checked initializer. Preserve its
-    // own allocations and omit nested-body gaps just as for the nested originals.
+    // Nested originals have separate semantic owners in the syntax root's
+    // numbering unit. Keep only the actual owner's allocations.
+    let async_block = stage.generated_bodies()
+        && matches!(body.owner, Owner::AsyncBody { .. })
+        && facts
+            .async_block(source)
+            .is_some_and(|block| block.owner == definition);
     if facts.body_regions.unit_of(source) != source
         && !(allow_gaps
-            && matches!(
-                body.owner,
-                Owner::Closure { .. }
-                    | Owner::AnonymousConstant
-                    | Owner::Initializer {
-                        kind: crate::sema::model::InitializerKind::Const,
-                        ..
-                    }
-            ))
+            && (async_block
+                || matches!(
+                    body.owner,
+                    Owner::Closure { .. }
+                        | Owner::AnonymousConstant
+                        | Owner::Initializer {
+                            kind: crate::sema::model::InitializerKind::Const,
+                            ..
+                        }
+                )))
     {
         return Err("nested source numbering requires complete parent/unit transport");
     }

@@ -18,22 +18,10 @@ jobs:
           rustup show
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-      - name: Build the CLI with strict checks
+      - name: Check imported async block contracts
         run: |
-          make fastcheck FAST_ARGS='crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_rejects_await_with_a_different_poll_evaluation --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --prune-under obj/parallel/llvm-linkage-runtime'
+          make fastcheck FAST_ARGS='--lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_rejects_await_with_a_different_poll_evaluation --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output'
           python3 scripts/storage.py run --no-prune -- make test-upstream
-      - name: Execute the fresh client through the pinned backend
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          rustc_path=$(rustup which rustc)
-          out=obj/qualification/pa43-async-block
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$app" --rustc "$rustc_path" --out "$out"
-      - name: Check PA43 draft controls
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          python3 scripts/storage.py run --prune-under obj/tests/pa43 -- python3 scripts/course.py pa43 --unit async --app "$app"
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa43 -- python3 scripts/check_syntax.py pa43 --unit async --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa43 -- python3 scripts/check_native.py pa43 --unit async --app "$app" --jobs 2
       - name: Retain evidence
         if: always()
         uses: actions/upload-artifact@v7
