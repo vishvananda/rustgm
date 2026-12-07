@@ -61,16 +61,8 @@ fn prepare<'a>(
             demands.push((id, static_));
         }
     };
-    let imported_static = |facts: &Declarations, id| {
-        facts
-            .foreign
-            .as_deref()
-            .is_some_and(|registry| registry.imports_global(id))
-    };
     for &id in globals {
-        if !imported_static(facts, id) {
-            demand(id, true);
-        }
+        demand(id, true);
     }
     for body in bodies.clone() {
         eligibility_charged(report, facts, body)?;
@@ -109,7 +101,12 @@ fn prepare<'a>(
             }
         }
         for (id, static_) in references(body) {
-            if static_ && imported_static(facts, id) {
+            if static_
+                && facts
+                    .foreign
+                    .as_deref()
+                    .is_some_and(|r| r.imports_global(id))
+            {
                 continue;
             }
             demand(id, static_);
