@@ -3,9 +3,9 @@
   "consumer": "client.rs",
   "sha256": {
     "ready.rs": "529b1089ba7a399663353a87f79d12451e10e5f7fde6016f7453e6666a57151e",
-    "suspended.rs": "e434af83c08a443b172b32d7623b803386a69f9bee64d7c41779930e1adc1fff",
-    "suspended-client.rs": "cd9cc60aa56998acf4a6fa035337584c1082e24028d7e0af88f922f87e4ce26b",
-    "suspended-observe.c": "ecd2ac71fe4adeb39ffaf52c9b1cbec449e38949a97025ad0b1684f788d2439f",
+    "suspended.rs": "b1f0cd633f434aa0821d1b4d004a2c5b629f0446782a38657dd7f33e08a34b8d",
+    "suspended-client.rs": "05397cfc589fda52b6b259c3ab9e84a1a4ec86576c6dfe4c5339c777b1b3f716",
+    "suspended-observe.c": "eaad6d6e550e189108d18824a5bef189b87e4b956d3f04bae0065ba60e2d6eff",
     "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce",
     "native-client.rs": "6aa6f4ac581626374ddfc31d5e4078a7bd43f51386d260e741ebfeb0ca334676",
     "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4",

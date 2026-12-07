@@ -46,7 +46,10 @@ poll. Both defer their body effects through construction. A separate
 `async move` case checks two owned scalar captures, including a value used
 after the enclosing binding has changed and the future has suspended twice.
 The [hosted async fixture](tests/hosted-async.json) checks captured values
-across two suspensions over original std.
+across two suspensions over original std. Its generic functions return and
+await owned async blocks with type and const parameters. The native checks
+poll the `u8` and `u32` captures twice before reading both copies and each
+const-specialized result.
 The [async field capture fixture](tests/hosted-async-field-captures.json)
 checks owned scalar fields and owned aggregate fields on both a pending
 and an immediately ready path.

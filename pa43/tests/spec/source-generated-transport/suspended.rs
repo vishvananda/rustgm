@@ -76,3 +76,11 @@ pub async fn suspends_in_block(value: u32) -> u32 {
     let first = async move { Start(value).await }.await;
     async move { first }.await
 }
+
+pub fn generic_block<T: Copy, const N: u32>(saved: T) -> impl Future<Output = (T, T, u32)> {
+    async move {
+        let kept = saved;
+        let result = Start(N).await;
+        (saved, kept, result)
+    }
+}

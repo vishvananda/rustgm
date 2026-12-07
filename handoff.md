@@ -73,6 +73,17 @@ provider's own instances, and no test checks that.
 
 The development checkpoints are on `origin/pa42-target-closure`.
 
+The masked compression, expansion, and integer narrowing fixtures exercise
+original stdarch through native AVX-512 at 128, 256, and 512 bits. They verify
+passthrough bits, saturation, narrow-result padding, and the exact memory
+footprint of masked stores. The PA28 accessor fixture additionally covers
+scalar and slice storage for the selected atomic integers, Boolean, and
+pointer types. The raw-pointer capture correction belongs to PA27's released
+`unsafe-places` component.
+[Compaction](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa42/tests/hosted-masked-compaction.json),
+[narrowing](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa42/tests/hosted-masked-narrowing.json),
+[atomic accessors](https://github.com/vishvananda/rustgm/blob/pa42-target-closure/pa28/tests/hosted-atomic-accessors.json).
+
 - `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
   The native observer checks three 128-bit lane families through C, with a
   separate Rust-indirect call for four single-precision lanes.
@@ -293,6 +304,18 @@ The development checkpoints are on `origin/pa42-target-closure`.
   PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership
+
+The PA43 development branch transports authored iterators and static
+coroutines through v16 metadata. Fresh ordinary clients rebuild the frames
+from the checked original bodies and dispatch through opaque return types.
+The iterator preserves its capture and stays exhausted. The coroutine
+preserves its capture and observes each supplied resume input before its
+distinct completion value. The [PA26 owned-iteration fixture](pa26/tests/hosted-owned-iteration.json)
+covers array and Vec destruction, inclusive range exhaustion, and mutable
+source dereference through Box. Owned async blocks now retain the enclosing
+type and const parameters. The hosted fixture polls two layouts, including
+a future returned through `impl Future` and a block awaited from a generic
+async function. [Hosted async fixture](pa43/tests/hosted-async.json)
 
 The draft [PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
