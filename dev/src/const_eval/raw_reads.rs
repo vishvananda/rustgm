@@ -210,6 +210,10 @@ impl Machine<'_, '_> {
             }
             if place.address.write_permission()
                 != Some(crate::sema::values::WritePermission::Writable)
+                && place
+                    .address
+                    .shared_origin(Reader::new(self.evaluator.facts()))
+                    .is_none()
             {
                 return Err("constant mutable raw references from shared-derived pointers are not implemented".into());
             }
@@ -244,6 +248,9 @@ impl Machine<'_, '_> {
         {
             return Err("constant reference is outside allocation bounds".into());
         }
+        if mutable {
+            self.check_raw_write_authority(place.address, root, offset..offset + leaf.size)?;
+        }
         // A packed raw base may permit a by-value field read. Creating a
         // reference additionally requires the actual selected leaf's alignment.
         if root_layout.align < leaf.align || !offset.is_multiple_of(u64::from(leaf.align)) {
@@ -263,19 +270,23 @@ impl Machine<'_, '_> {
         Ok(Some(if mutable {
             place.address
         } else {
-            place.address.restrict_shared()
+            self.evaluator.share_reference(place.address, place.ty)?
         }))
     }
     pub(super) fn check_raw_write(&mut self, place: Resolved) -> Result<(), Failure> {
         if let Some(selected) = self.byte_place(place)? {
-            self.check_raw_write_authority(place.address, selected.root)?;
+            self.check_typed_write_authority(
+                place.address,
+                selected.root,
+                selected.offset,
+                selected.ty,
+            )?;
             return self.check_byte_access(place, selected, false);
         }
         let access = place
             .raw
             .ok_or("constant raw write lacks its access anchor")?;
         let (root, path) = self.path(place.address)?.fields_only()?;
-        self.check_raw_write_authority(place.address, root)?;
         self.check_raw_access(
             Resolved {
                 ty: place.union.map_or(place.ty, |union| union.owner),
@@ -287,39 +298,6 @@ impl Machine<'_, '_> {
             &path,
             true,
         )
-    }
-    pub(super) fn check_raw_write_authority(
-        &mut self,
-        address: crate::sema::values::Constant,
-        root: LocationId,
-    ) -> Result<(), Failure> {
-        let location = Reader::new(self.evaluator.facts()).location(root)?;
-        if matches!(location.origin, crate::sema::values::Origin::Static(_)) {
-            return Err("constant execution cannot write static storage".into());
-        }
-        if address.write_permission() != Some(crate::sema::values::WritePermission::Writable) {
-            let (answer, work) = {
-                let facts = self.evaluator.facts();
-                let mut query =
-                    crate::types::interior_mutability::Query::new(&facts.types, &facts.aggregates);
-                let answer = query.contains(location.ty)?;
-                (answer, query.work().steps)
-            };
-            self.charge(work)?;
-            return Err(match answer {
-                crate::types::interior_mutability::Answer::Ordinary => {
-                    "constant raw pointer write is derived from a shared reference"
-                }
-                crate::types::interior_mutability::Answer::Interior => {
-                    "constant shared-derived interior-mutable raw writes are not implemented"
-                }
-                crate::types::interior_mutability::Answer::Unresolved => {
-                    "constant raw write requires completed interior-mutability facts"
-                }
-            }
-            .into());
-        }
-        Ok(())
     }
     fn check_raw_access(
         &mut self,
@@ -348,6 +326,9 @@ impl Machine<'_, '_> {
                 "constant read is outside allocation bounds"
             }
             .into());
+        }
+        if write {
+            self.check_raw_write_authority(place.address, root, offset..offset + target.size)?;
         }
         let location = access
             .location

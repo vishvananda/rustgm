@@ -146,7 +146,12 @@ impl Machine<'_, '_> {
     ) -> Result<Option<Constant>, Failure> {
         let location = Reader::new(self.evaluator.facts()).location(selected.root)?;
         if mutable {
-            self.check_raw_write_authority(place.address, selected.root)?;
+            self.check_typed_write_authority(
+                place.address,
+                selected.root,
+                selected.offset,
+                selected.ty,
+            )?;
         }
         if let crate::sema::values::Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
@@ -185,7 +190,7 @@ impl Machine<'_, '_> {
         Ok(Some(if mutable {
             address
         } else {
-            address.restrict_shared()
+            self.evaluator.share_reference(address, place.ty)?
         }))
     }
     pub(in crate::const_eval) fn byte_projecting(&self, place: Resolved) -> Result<bool, Failure> {

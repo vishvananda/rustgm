@@ -34,7 +34,11 @@ impl Machine<'_, '_> {
             .ok_or("constant fill span retention overflow")?;
         let result = (|| {
             if bytes != 0 {
-                self.check_raw_write_authority(span.address, span.root)?;
+                self.check_raw_write_authority(
+                    span.address,
+                    span.root,
+                    span.offset..span.offset + span.bytes,
+                )?;
                 self.fill_byte_root(span.root, span.offset, bytes, byte)?;
             }
             Ok(Some(self.evaluator.fields(&[], None)?))

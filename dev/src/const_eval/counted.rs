@@ -98,7 +98,11 @@ impl Machine<'_, '_> {
         {
             return Err("constant copy_nonoverlapping regions overlap".into());
         }
-        self.check_raw_write_authority(destination.address, destination.root)?;
+        self.check_raw_write_authority(
+            destination.address,
+            destination.root,
+            destination.offset..destination.offset + destination.bytes,
+        )?;
         if self.needs_byte_transfer(source, destination)? {
             return self.copy_byte_spans(source, destination);
         }

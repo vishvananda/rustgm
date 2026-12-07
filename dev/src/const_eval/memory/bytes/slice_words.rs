@@ -46,7 +46,7 @@ impl Machine<'_, '_> {
                 Read::Value(_) => Read::Value(if mutable {
                     nominal
                 } else {
-                    nominal.restrict_shared()
+                    self.evaluator.share_reference(nominal, referent)?
                 }),
             },
         )
@@ -112,9 +112,6 @@ impl Machine<'_, '_> {
             return Err("symbolic slice metadata differs from its retained range".into());
         }
         let location = Reader::new(self.evaluator.facts()).location(path.root)?;
-        if mutable {
-            self.check_raw_write_authority(address, path.root)?;
-        }
         if let Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
             if self.active_initializers.contains(&id) {
@@ -157,6 +154,9 @@ impl Machine<'_, '_> {
         if end > root.size {
             return Err("symbolic slice reference exceeds allocation bounds".into());
         }
+        if mutable {
+            self.check_raw_write_authority(address, path.root, start..end)?;
+        }
         if root.align < leaf.align || !start.is_multiple_of(u64::from(leaf.align)) {
             return Err("constant symbolic slice reference is unaligned".into());
         }
@@ -167,12 +167,13 @@ impl Machine<'_, '_> {
             ty,
             ReadPurpose::ReferenceValidation,
         )?;
-        Ok(value.map_or(Read::Pending, |_| {
-            Read::Value(if mutable {
-                address
-            } else {
-                address.restrict_shared()
-            })
+        let Some(_) = value else {
+            return Ok(Read::Pending);
+        };
+        Ok(Read::Value(if mutable {
+            address
+        } else {
+            self.evaluator.share_reference(address, ty)?
         }))
     }
 }

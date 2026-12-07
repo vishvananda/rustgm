@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-writes/main.rs",
+  "source_sha256": "4d415d6b8d1c921bd570f24b246ed9febeb9b9831971ea18aadc265dcb9f95dc",
+  "stdout": "const 91 30 23\nruntime 91 44 37\ncells 31 47\n"
+}

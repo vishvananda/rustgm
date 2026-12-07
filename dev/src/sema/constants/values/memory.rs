@@ -33,7 +33,7 @@ impl Constant {
     #[must_use]
     pub const fn write_permission(self) -> Option<super::WritePermission> {
         if let Value::Reference(pointer) = self.0 {
-            Some(pointer.write)
+            Some(pointer.write.permission())
         } else {
             None
         }
@@ -42,9 +42,17 @@ impl Constant {
     #[must_use]
     pub const fn restrict_shared(mut self) -> Self {
         if let Value::Reference(pointer) = &mut self.0 {
-            pointer.write = super::WritePermission::SharedDerived;
+            pointer.write = super::super::references::Authority::IMMUTABLE;
         }
         self
+    }
+    /// Retain the checked reference view for a later shared-derived write.
+    pub(crate) fn shared_origin(self, reader: Reader<'_>) -> Option<(Self, TypeId)> {
+        let Value::Reference(pointer) = self.0 else {
+            return None;
+        };
+        let (origin, ty) = reader.facts.constant_references.shared_view(pointer)?;
+        Some((Self(origin), ty))
     }
     /// Follow only this pointer's retained ordinary projection ancestry.
     /// The incoming write restriction belongs to the value, not the allocation.
@@ -98,7 +106,7 @@ impl Evaluator<'_> {
     /// # Errors
     /// Rejects an array-to-slice conversion whose value has no address representation.
     pub fn constrain(
-        &self,
+        &mut self,
         value: Constant,
         source: TypeId,
         target: TypeId,
@@ -124,7 +132,7 @@ impl Evaluator<'_> {
     /// # Errors
     /// Rejects a non-reference target or a metadata conversion without an address.
     pub fn adjust_reference(
-        &self,
+        &mut self,
         mut value: Constant,
         source: TypeId,
         target: TypeId,
@@ -137,16 +145,48 @@ impl Evaluator<'_> {
         else {
             return Err("constant reference adjustment lacks a reference target".into());
         };
-        if !mutable {
-            value = value.restrict_shared();
-        }
         if let (Some(Kind::Array { length, .. }), Some(Kind::Slice(_))) =
             (types.kind(source), types.kind(referent))
         {
-            return value.unsize(length);
+            value = value.unsize(length)?;
+        }
+        if !mutable {
+            value = self.share_reference(value, referent)?;
         }
         Ok(value)
     }
+
+    pub(crate) fn share_reference(
+        &mut self,
+        value: Constant,
+        referent: TypeId,
+    ) -> Result<Constant, Failure> {
+        let Value::Reference(pointer) = value.0 else {
+            return Ok(value);
+        };
+        let facts = &mut *self.queries.typing.facts;
+        if !facts.aggregates.has_shared_mutation() {
+            return Ok(value.restrict_shared());
+        }
+        facts
+            .constant_references
+            .share(pointer, referent)
+            .map(Constant)
+            .map_err(Into::into)
+    }
+    pub(crate) fn intern_shared_array(
+        &mut self,
+        element: TypeId,
+        length: u64,
+    ) -> Result<TypeId, Failure> {
+        Ok(self
+            .queries
+            .typing
+            .facts
+            .types
+            .intern(crate::types::Kind::Array { element, length })?)
+    }
+
     /// Reserve storage identity independently of initialization or reads.
     /// # Errors
     /// Diagnoses exhausted location identities.

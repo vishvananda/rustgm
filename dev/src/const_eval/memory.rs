@@ -10,6 +10,7 @@ mod ranges;
 mod raw_slices;
 mod reinterpretation;
 mod sequences;
+mod shared_writes;
 mod tails;
 mod validity;
 use super::{Constant, Failure, Frame, Machine};
@@ -364,9 +365,25 @@ impl Machine<'_, '_> {
     }
     pub(super) fn write_place(&mut self, place: Resolved, value: Constant) -> Result<(), Failure> {
         if let Some(selected) = self.byte_place(place)? {
-            self.check_raw_write_authority(place.address, selected.root)?;
+            self.check_typed_write_authority(
+                place.address,
+                selected.root,
+                selected.offset,
+                selected.ty,
+            )?;
             self.check_byte_access(place, selected, false)?;
             return self.write_byte_access(selected.root, selected.offset, selected.ty, value);
+        }
+        if place.raw.is_none()
+            && place
+                .address
+                .shared_origin(Reader::new(self.evaluator.facts()))
+                .is_some()
+        {
+            let (root, path) = self.path(place.address)?.fields_only()?;
+            let root_ty = Reader::new(self.evaluator.facts()).location(root)?.ty;
+            let (_, offset) = self.storage_offset(root_ty, &path)?;
+            self.check_typed_write_authority(place.address, root, offset, place.ty)?;
         }
         if self.write_byte_place(place, value)? {
             return Ok(());
