@@ -349,7 +349,8 @@
       ],
       "manifest": "pa28/tests/units/intrinsic-closure.json",
       "implementation_evidence": [
-        "pa28/tests/hosted-atomics.json"
+        "pa28/tests/hosted-atomics.json",
+        "pa28/tests/hosted-atomic-accessors.json"
       ],
       "exit": "Close every retained positive, qualify native capabilities and distinguish const eligibility from runtime operations."
     },
