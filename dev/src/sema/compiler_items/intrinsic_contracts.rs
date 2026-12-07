@@ -321,6 +321,7 @@ fn source_fallback(
     }
     match identity.name() {
         "carrying_mul_add"
+        | "carryless_mul"
         | "disjoint_bitor"
         | "select_unpredictable"
         | "rotate_left"
