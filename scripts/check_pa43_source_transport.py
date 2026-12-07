@@ -101,7 +101,8 @@ def coroutine(check, rustc, out, fixture):
     _, marker, protocol = definitions.partition(start)
     if marker != start:
         raise ValueError("missing the source coroutine protocol")
-    feature = b"#![feature(coroutines,coroutine_trait,stmt_expr_attributes)]\n"
+    feature = (b"#![feature(coroutines,stmt_expr_attributes)]\n"
+               b"#![cfg_attr(rustc_oracle,feature(coroutine_trait))]\n")
     pin = b"mod pin { pub use crate::Pin; }\n"
     resumption(check, rustc, out, fixture, feature, async_prefix() + pin + marker + protocol)
     print("The Rust oracle and fresh native v16 client both observed the coroutine's "

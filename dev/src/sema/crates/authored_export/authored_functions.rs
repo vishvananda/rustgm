@@ -315,7 +315,6 @@ impl Stage {
         } else {
             None
         };
-        let initial = u32::from(written.is_some());
         let captured = resumable.captures(&facts.types)?.len();
         self.prepare_signature_arena(facts, signature)?;
         self.prepare_type_arena(facts, result)?;
@@ -326,14 +325,7 @@ impl Stage {
         };
         let (original, context) = self.signature(facts, signature, parent, false, Some(0))?;
         self.record_opaque_context(definition, context)?;
-        let mut callable = original;
-        callable.parameters.end = callable
-            .parameters
-            .end
-            .checked_sub(initial)
-            .filter(|end| *end >= callable.parameters.start)
-            .ok_or("source resumable constructor lost its capture formals")?;
-        callable.result = self.ty(facts, result, context)?;
+        let callable = self.resumable_constructor(facts, signature, result, captured, parent)?;
         let regions =
             self.function_regions(&crate::sema::lifetimes::FunctionRegions::empty(), context)?;
         let inputs = self.function_inputs(facts, definition, context)?;
