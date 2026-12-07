@@ -2,7 +2,7 @@
 use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir};
 use crate::{
     lowir::asm,
-    support::llvm_symbols::{AesRound, CryptoWidth, PackedCrypto},
+    support::llvm_symbols::{AesRound, PackedCrypto, VectorWidth},
 };
 
 enum WideEncoding {
@@ -89,10 +89,10 @@ impl Lower<'_, '_, '_> {
                 (parameters, inputs, None)
             };
         let wide = match operation {
-            Round(_, CryptoWidth::Ymm) | CarrylessMultiply(CryptoWidth::Ymm) => {
+            Round(_, VectorWidth::Ymm) | CarrylessMultiply(VectorWidth::Ymm) => {
                 Some(asm::Wide::Ymm)
             }
-            Round(_, CryptoWidth::Zmm) | CarrylessMultiply(CryptoWidth::Zmm) => {
+            Round(_, VectorWidth::Zmm) | CarrylessMultiply(VectorWidth::Zmm) => {
                 Some(asm::Wide::Zmm)
             }
             _ => None,

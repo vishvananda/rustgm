@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-ternary-logic/main.rs",
+  "source_sha256": "1b145397361ad31ecf0540b9a77e309a0822643e7677869d86a67e573024d890",
+  "stdout": "ternary logic fixture completed\n"
+}

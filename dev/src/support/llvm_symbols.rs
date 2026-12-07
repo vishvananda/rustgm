@@ -31,6 +31,10 @@ pub enum Operation {
         wide: bool,
     },
     PackedCrypto(PackedCrypto),
+    TernaryLogic {
+        quadword: bool,
+        width: VectorWidth,
+    },
     FloatingCompare(FloatingLanes),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
@@ -120,10 +124,34 @@ pub enum BitManipulation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CryptoWidth {
+pub enum VectorWidth {
     Xmm,
     Ymm,
     Zmm,
+}
+
+impl VectorWidth {
+    fn named(width: &str) -> Option<Self> {
+        match width {
+            "128" => Some(Self::Xmm),
+            "256" => Some(Self::Ymm),
+            "512" => Some(Self::Zmm),
+            _ => None,
+        }
+    }
+}
+
+fn packed_ternary_logic(name: &str) -> Option<Operation> {
+    let (lane, width) = name.strip_prefix("avx512.pternlog.")?.split_once('.')?;
+    let quadword = match lane {
+        "d" => false,
+        "q" => true,
+        _ => return None,
+    };
+    Some(Operation::TernaryLogic {
+        quadword,
+        width: VectorWidth::named(width)?,
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,16 +164,16 @@ pub enum AesRound {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PackedCrypto {
-    Round(AesRound, CryptoWidth),
+    Round(AesRound, VectorWidth),
     InverseMix,
     KeyAssist,
-    CarrylessMultiply(CryptoWidth),
+    CarrylessMultiply(VectorWidth),
 }
 
 impl PackedCrypto {
     fn named(name: &str) -> Option<Self> {
         use AesRound::{Decrypt, DecryptLast, Encrypt, EncryptLast};
-        use CryptoWidth::{Xmm, Ymm, Zmm};
+        use VectorWidth::{Xmm, Ymm, Zmm};
 
         let (name, width) = match name.rsplit_once('.') {
             Some((name, "256")) => (name, Ymm),
@@ -782,14 +810,13 @@ impl Intrinsic {
 
 fn x86_operation(name: &str) -> Option<Operation> {
     let stem = name.strip_prefix("x86.")?;
-    if let Some(crypto) = PackedCrypto::named(stem) {
-        return Some(Operation::PackedCrypto(crypto));
-    }
-    if let Some(state) = X86State::named(stem) {
-        return Some(Operation::X86State(state));
-    }
-    if let Some(operation) = ProcessorRead::named(stem) {
-        return Some(Operation::ProcessorRead(operation));
+    if let Some(operation) = PackedCrypto::named(stem)
+        .map(Operation::PackedCrypto)
+        .or_else(|| packed_ternary_logic(stem))
+        .or_else(|| X86State::named(stem).map(Operation::X86State))
+        .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
+    {
+        return Some(operation);
     }
     match stem {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
