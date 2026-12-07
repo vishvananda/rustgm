@@ -282,15 +282,20 @@ fn defining_future(facts: &mut Declarations, ty: TypeId) -> Result<TypeId, &'sta
                 .get(&identity)
                 .ok_or("poll Self opaque lost its actual declaration")?
                 .require_current(facts, identity)?;
-            let payments = header_attributes::source_payments(facts.must_use_contracts.as_deref())
-                .map_err(|_| "poll Self mapping lost its actual source payer")?;
-            facts.types.intern_observed::<true>(
-                Kind::Future {
-                    identity,
-                    arguments,
-                },
-                &|work, bytes| payments.charge(work, bytes),
-            )?
+            if facts.types.authored_future_template(identity)?.is_some() {
+                let payments =
+                    header_attributes::source_payments(facts.must_use_contracts.as_deref())
+                        .map_err(|_| "poll Self mapping lost its actual source payer")?;
+                facts.types.intern_observed::<true>(
+                    Kind::Future {
+                        identity,
+                        arguments,
+                    },
+                    &|work, bytes| payments.charge(work, bytes),
+                )?
+            } else {
+                facts.types.storage_head(ty)?
+            }
         }
         _ => return Err("poll Self requires its actual authored future representation"),
     };
