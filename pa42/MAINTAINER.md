@@ -48,6 +48,11 @@ exercises eight original SSE, SSE2, and AVX comparisons. It checks ordered
 and unordered predicates, including AVX predicates above seven, and checks
 that scalar compares preserve the original upper lanes and their exact bits.
 
+The [hosted scalar status fixture](tests/hosted-scalar-status.json) checks
+all 24 original SSE and SSE2 COMI and UCOMI declarations. It observes
+ordered and unordered predicates, equality of signed zeros, ignored
+upper lanes, and the invalid-operation flag for quiet and signaling NaNs.
+
 The [hosted floating extrema fixture](tests/hosted-float-extrema.json) runs
 12 original SSE, SSE2, and AVX minima and maxima. It checks second-operand
 selection for NaNs and equal signed zero, plus exact upper-lane preservation
@@ -67,8 +72,15 @@ the scalar forms. The two halves of the AVX operands use different inputs.
 The [hosted x86 control fixture](tests/hosted-x86-control.json) checks original
 stdarch's MXCSR load and store, three x86 memory fences, and a cache line
 flush on a readable byte. The test changes the rounding-control bits, reads
-them back, and restores the saved register. Disassembly confirms `ldmxcsr`,
-`stmxcsr`, `lfence`, `sfence`, `mfence`, and `clflush`.
+them back, and restores the saved register. It also checks the non-temporal
+masked SSE2 store to an unaligned address, including the high-bit mask,
+inactive bytes, and surrounding sentinels. Disassembly checks `ldmxcsr`,
+`stmxcsr`, `lfence`, `sfence`, `mfence`, `clflush`, and `maskmovdqu`.
+
+The [hosted prefetch fixture](tests/hosted-prefetch.json) runs all eight
+original SSE prefetch strategies. The emitted instructions retain all four
+localities on the baseline CPU. A separate object inspection checks
+`prefetchw` when the defining caller enables `prfchw`.
 
 The [hosted AVX register fixture](tests/hosted-avx-zero.json) runs both
 original stdarch zero hints with live 256-bit operands. It checks all eight
@@ -84,10 +96,39 @@ The [hosted AVX unaligned load fixture](tests/hosted-avx-unaligned-load.json)
 checks every byte of two unaligned reads, including one that crosses a cache
 line. Disassembly checks the `vlddqu` load through the typed pointer operand.
 
+The [hosted SSE3 and SSE4.2 fixture](tests/hosted-sse3-sse42.json)
+checks a 16-byte `lddqu` spanning a cache line and all four SSE4.2 CRC32C
+input widths. The 64-bit form ignores the high half of the initial
+remainder and zero-extends the result.
+
+The [hosted BMI fixture](tests/hosted-bmi.json) checks the original 32-bit
+and 64-bit bit-field extraction, high-bit zeroing, masked deposit and
+masked extraction. It exercises control truncation, out-of-range fields,
+and masks spanning the low and high register bits.
+
+The [hosted carry fixture](tests/hosted-carry.json) checks original stdarch's
+32-bit and 64-bit carry and borrow operations, including the ADX wrappers.
+It observes the written result and returned flag separately, and checks a
+nonzero input flag whose low bit is clear.
+
+The [hosted AES and carryless multiplication fixture](tests/hosted-crypto.json)
+checks every result bit of all six original AES operations. It also exercises
+all four carryless multiplication selectors and the ignored immediate bits.
+
+The [hosted packed string fixture](tests/hosted-packed-strings.json) checks
+all 14 SSE4.2 declarations with implicit or explicit lengths. It observes
+all five selected flags, both index directions, byte and word masks,
+and the handling of negative and saturating explicit lengths.
+
 The [hosted packed conversions](tests/hosted-packed-conversions.json) exercise
 all eight direct SSE2 and AVX conversions from packed floating-point values
 to signed doublewords. They cover rounding, truncation, invalid values, the
 unused SSE2 double-precision result lanes, and changes to MXCSR.
+
+The [hosted scalar conversions](tests/hosted-scalar-conversions.json) check
+the eight SSE and SSE2 signed integer conversions at both result widths.
+They also check that double-to-single narrowing preserves the three upper
+lanes and follows MXCSR rounding and exception status.
 
 The [hosted sliding SAD fixture](tests/hosted-sliding-sad.json) checks the
 SSE4.1 and AVX2 sliding sums of absolute byte differences. The AVX2 cases

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-vpclmul/main.rs",
+  "source_sha256": "f599c36b6eacf6a9a10f3b2f9f8a025a5a5a6b8be241ef286374c9abde5ee183",
+  "required_cpu_features": [
+    "vpclmulqdq"
+  ],
+  "stdout": "carryless multiplication preserved each 128-bit lane and its selector\n"
+}

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-crypto/main.rs",
+  "source_sha256": "46be18a77985e4b0ad5dc98545d5204436255bfd4d23e08194bab932ce82f7b0",
+  "required_cpu_features": [
+    "aes",
+    "pclmulqdq"
+  ],
+  "stdout": "433f813b7a47c0a846257838564e7b7a\n347161e2de6dce286cbd14e665757a73\n4e85a0daa9e8560f793f0c3a0f84b203\ncabb5d9de0702fa789c11c242bb1e242\n0104030605000702090c0b0e0d080f0a\nfe76abcc76abd7fef2c56f70c56f6bf2\n00651054002110100075104400311000\n00dd18f400b9189000cd18e400a91880\n005d187400391810004d186400291800\n00a5109400e110d000b5108400f110c0\n00a5109400e110d000b5108400f110c0\n"
+}

@@ -12,8 +12,26 @@ pub enum Operation {
     SwapBytes,
     X86Control(X86Control),
     Avx2Gather(Gather),
-    AvxUnalignedLoad,
+    UnalignedIntegerLoad {
+        wide: bool,
+    },
+    Crc32(InputWidth),
+    StringCompare(PackedStrings),
+    Sse2MaskedStore,
+    CachePrefetch,
+    ReadXcr,
+    BitManipulation {
+        instruction: BitManipulation,
+        wide: bool,
+    },
+    Carry {
+        subtract: bool,
+        wide: bool,
+    },
+    PackedCrypto(PackedCrypto),
     FloatingCompare(FloatingLanes),
+    ScalarCompare(ScalarCompare),
+    ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
         lanes: FloatingLanes,
         truncate: bool,
@@ -48,6 +66,96 @@ pub enum Operation {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputWidth {
+    Byte,
+    Word,
+    Doubleword,
+    Quadword,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BitManipulation {
+    ExtractRange,
+    ZeroHigh,
+    Deposit,
+    ExtractMasked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackedCrypto {
+    Encrypt,
+    EncryptLast,
+    Decrypt,
+    DecryptLast,
+    InverseMix,
+    KeyAssist,
+    CarrylessMultiply,
+    CarrylessMultiply256,
+    CarrylessMultiply512,
+}
+
+impl BitManipulation {
+    fn named(name: &str) -> Option<Operation> {
+        let (instruction, width) = name.strip_prefix("x86.bmi.")?.rsplit_once('.')?;
+        let wide = match width {
+            "32" => false,
+            "64" => true,
+            _ => return None,
+        };
+        let instruction = match instruction {
+            "bextr" => Self::ExtractRange,
+            "bzhi" => Self::ZeroHigh,
+            "pdep" => Self::Deposit,
+            "pext" => Self::ExtractMasked,
+            _ => return None,
+        };
+        Some(Operation::BitManipulation { instruction, wide })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StringResult {
+    Mask,
+    Index,
+    Above,
+    Carry,
+    Overflow,
+    Sign,
+    Zero,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PackedStrings {
+    pub explicit_lengths: bool,
+    pub result: StringResult,
+}
+
+impl PackedStrings {
+    fn named(name: &str) -> Option<Self> {
+        let operation = name.strip_prefix("x86.sse42.pcmp")?.strip_suffix("128")?;
+        let (explicit_lengths, result) = if let Some(result) = operation.strip_prefix("estr") {
+            (true, result)
+        } else {
+            (false, operation.strip_prefix("istr")?)
+        };
+        let result = match result {
+            "m" => StringResult::Mask,
+            "i" => StringResult::Index,
+            "ia" => StringResult::Above,
+            "ic" => StringResult::Carry,
+            "io" => StringResult::Overflow,
+            "is" => StringResult::Sign,
+            "iz" => StringResult::Zero,
+            _ => return None,
+        };
+        Some(Self {
+            explicit_lengths,
+            result,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum X86Control {
     Pause,
     FlushCacheLine,
@@ -56,6 +164,8 @@ pub enum X86Control {
     FullFence,
     LoadMxcsr,
     StoreMxcsr,
+    SaveFxState { wide: bool },
+    RestoreFxState { wide: bool },
     ZeroVectors,
     ZeroVectorUpper,
 }
@@ -71,6 +181,10 @@ impl X86Control {
             Self::FullFence => "mfence",
             Self::LoadMxcsr => "ldmxcsr",
             Self::StoreMxcsr => "stmxcsr",
+            Self::SaveFxState { wide: false } => "fxsave",
+            Self::SaveFxState { wide: true } => "fxsave64",
+            Self::RestoreFxState { wide: false } => "fxrstor",
+            Self::RestoreFxState { wide: true } => "fxrstor64",
             Self::ZeroVectors => "vzeroall",
             Self::ZeroVectorUpper => "vzeroupper",
         }
@@ -80,8 +194,8 @@ impl X86Control {
     #[must_use]
     pub const fn pointer_mutability(self) -> Option<bool> {
         match self {
-            Self::FlushCacheLine | Self::LoadMxcsr => Some(false),
-            Self::StoreMxcsr => Some(true),
+            Self::FlushCacheLine | Self::LoadMxcsr | Self::RestoreFxState { .. } => Some(false),
+            Self::StoreMxcsr | Self::SaveFxState { .. } => Some(true),
             _ => None,
         }
     }
@@ -92,6 +206,87 @@ pub struct FloatingLanes {
     pub doubles: bool,
     pub scalar: bool,
     pub wide: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScalarPredicate {
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScalarCompare {
+    pub doubles: bool,
+    pub signaling: bool,
+    pub predicate: ScalarPredicate,
+}
+
+impl ScalarCompare {
+    fn named(name: &str) -> Option<Self> {
+        let (extension, compare) = name.strip_prefix("x86.")?.split_once('.')?;
+        let (condition, lane) = compare.split_once('.')?;
+        let doubles = match (extension, lane) {
+            ("sse", "ss") => false,
+            ("sse2", "sd") => true,
+            _ => return None,
+        };
+        let (signaling, condition) = if let Some(condition) = condition.strip_prefix("comi") {
+            (true, condition)
+        } else {
+            (false, condition.strip_prefix("ucomi")?)
+        };
+        let predicate = match condition {
+            "eq" => ScalarPredicate::Equal,
+            "neq" => ScalarPredicate::NotEqual,
+            "lt" => ScalarPredicate::Less,
+            "le" => ScalarPredicate::LessEqual,
+            "gt" => ScalarPredicate::Greater,
+            "ge" => ScalarPredicate::GreaterEqual,
+            _ => return None,
+        };
+        Some(Self {
+            doubles,
+            signaling,
+            predicate,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScalarConversion {
+    ToInteger {
+        doubles: bool,
+        truncate: bool,
+        wide: bool,
+    },
+    NarrowDouble,
+}
+
+impl ScalarConversion {
+    fn named(name: &str) -> Option<Self> {
+        if name == "x86.sse2.cvtsd2ss" {
+            return Some(Self::NarrowDouble);
+        }
+        let (name, wide) = name
+            .strip_suffix("64")
+            .map_or((name, false), |stem| (stem, true));
+        let (doubles, truncate) = match name {
+            "x86.sse.cvtss2si" => (false, false),
+            "x86.sse.cvttss2si" => (false, true),
+            "x86.sse2.cvtsd2si" => (true, false),
+            "x86.sse2.cvttsd2si" => (true, true),
+            _ => return None,
+        };
+        Some(Self::ToInteger {
+            doubles,
+            truncate,
+            wide,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -433,6 +628,12 @@ impl Intrinsic {
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let name = name.strip_prefix("llvm.")?;
+        if name == "prefetch.p0" {
+            return Some(Self {
+                operation: Operation::CachePrefetch,
+                bits: 0,
+            });
+        }
         if let Some(operation) = x86_operation(name) {
             return Some(Self { operation, bits: 0 });
         }
@@ -469,9 +670,53 @@ fn x86_operation(name: &str) -> Option<Operation> {
         "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
         "sse.ldmxcsr" => Some(Operation::X86Control(X86Control::LoadMxcsr)),
         "sse.stmxcsr" => Some(Operation::X86Control(X86Control::StoreMxcsr)),
+        "fxsave" => Some(Operation::X86Control(X86Control::SaveFxState {
+            wide: false,
+        })),
+        "fxsave64" => Some(Operation::X86Control(X86Control::SaveFxState {
+            wide: true,
+        })),
+        "fxrstor" => Some(Operation::X86Control(X86Control::RestoreFxState {
+            wide: false,
+        })),
+        "fxrstor64" => Some(Operation::X86Control(X86Control::RestoreFxState {
+            wide: true,
+        })),
         "avx.vzeroall" => Some(Operation::X86Control(X86Control::ZeroVectors)),
         "avx.vzeroupper" => Some(Operation::X86Control(X86Control::ZeroVectorUpper)),
-        "avx.ldu.dq.256" => Some(Operation::AvxUnalignedLoad),
+        "xgetbv" => Some(Operation::ReadXcr),
+        "aesni.aesenc" => Some(Operation::PackedCrypto(PackedCrypto::Encrypt)),
+        "aesni.aesenclast" => Some(Operation::PackedCrypto(PackedCrypto::EncryptLast)),
+        "aesni.aesdec" => Some(Operation::PackedCrypto(PackedCrypto::Decrypt)),
+        "aesni.aesdeclast" => Some(Operation::PackedCrypto(PackedCrypto::DecryptLast)),
+        "aesni.aesimc" => Some(Operation::PackedCrypto(PackedCrypto::InverseMix)),
+        "aesni.aeskeygenassist" => Some(Operation::PackedCrypto(PackedCrypto::KeyAssist)),
+        "pclmulqdq" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply)),
+        "pclmulqdq.256" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply256)),
+        "pclmulqdq.512" => Some(Operation::PackedCrypto(PackedCrypto::CarrylessMultiply512)),
+        "addcarry.32" => Some(Operation::Carry {
+            subtract: false,
+            wide: false,
+        }),
+        "addcarry.64" => Some(Operation::Carry {
+            subtract: false,
+            wide: true,
+        }),
+        "subborrow.32" => Some(Operation::Carry {
+            subtract: true,
+            wide: false,
+        }),
+        "subborrow.64" => Some(Operation::Carry {
+            subtract: true,
+            wide: true,
+        }),
+        "sse2.maskmov.dqu" => Some(Operation::Sse2MaskedStore),
+        "sse3.ldu.dq" => Some(Operation::UnalignedIntegerLoad { wide: false }),
+        "avx.ldu.dq.256" => Some(Operation::UnalignedIntegerLoad { wide: true }),
+        "sse42.crc32.32.8" => Some(Operation::Crc32(InputWidth::Byte)),
+        "sse42.crc32.32.16" => Some(Operation::Crc32(InputWidth::Word)),
+        "sse42.crc32.32.32" => Some(Operation::Crc32(InputWidth::Doubleword)),
+        "sse42.crc32.64.64" => Some(Operation::Crc32(InputWidth::Quadword)),
         "sse41.mpsadbw" => Some(Operation::SlidingSad { wide: false }),
         "avx2.mpsadbw" => Some(Operation::SlidingSad { wide: true }),
         "sse41.ptestnzc" => Some(Operation::PackedTest { wide: false }),
@@ -481,12 +726,16 @@ fn x86_operation(name: &str) -> Option<Operation> {
             .strip_prefix("x86.avx2.gather.")
             .and_then(Gather::named)
             .map(Operation::Avx2Gather)
+            .or_else(|| BitManipulation::named(name))
             .or_else(|| PackedShuffle::named(name).map(Operation::PackedShuffle))
+            .or_else(|| PackedStrings::named(name).map(Operation::StringCompare))
             .or_else(|| {
                 FloatingTest::named(name)
                     .map(|(lanes, condition)| Operation::FloatingTest { lanes, condition })
             })
             .or_else(|| FloatingLanes::comparison(name).map(Operation::FloatingCompare))
+            .or_else(|| ScalarConversion::named(name).map(Operation::ScalarConversion))
+            .or_else(|| ScalarCompare::named(name).map(Operation::ScalarCompare))
             .or_else(|| {
                 FloatingLanes::to_packed_integer(name)
                     .map(|(lanes, truncate)| Operation::PackedFloatToInteger { lanes, truncate })

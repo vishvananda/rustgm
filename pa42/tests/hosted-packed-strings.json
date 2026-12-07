@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-packed-strings/main.rs",
+  "source_sha256": "38a15a79359abf49f7654da1a07823744fe1d92c2376329e6961781b2f119312",
+  "required_cpu_features": [
+    "sse4_2"
+  ],
+  "stdout": "14 packed string operations preserved lengths, indices, masks and flags\n"
+}
