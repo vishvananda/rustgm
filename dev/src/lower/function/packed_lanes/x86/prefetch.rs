@@ -39,7 +39,8 @@ impl Lower<'_, '_, '_> {
         }
         let address = self.value(address)?.runtime()?;
         let write = if let ir::Owner::Function { definition, .. } = self.body.owner {
-            access == 1 && target_features::write_prefetch(self.context.ledger, definition)?
+            access == 1
+                && target_features::enabled_in_body(self.context.ledger, definition, "prfchw")?
         } else {
             false
         };

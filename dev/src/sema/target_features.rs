@@ -135,12 +135,13 @@ pub(crate) fn imported(
 ) -> Result<Option<FeatureSet>, &'static str> {
     header_attributes::imported_target_features(facts, definition)
 }
-/// Read the sealed target requirements of the body emitting a cache hint.
-pub(crate) fn write_prefetch(
+/// Read the configured baseline and the sealed target requirements of a body.
+pub(crate) fn enabled_in_body(
     facts: &Declarations,
     definition: DefId,
+    feature: &str,
 ) -> Result<bool, &'static str> {
-    if crate::resolve::package::Package::target_features().any(|name| name == "prfchw") {
+    if crate::resolve::package::Package::target_features().any(|name| name == feature) {
         return Ok(true);
     }
     let enabled = if let Some(row) = facts.target_feature_functions.get(&definition) {
@@ -148,7 +149,7 @@ pub(crate) fn write_prefetch(
     } else {
         imported(facts, definition)?
     };
-    Ok(enabled.is_some_and(FeatureSet::supports_prefetch_write))
+    Ok(enabled.is_some_and(|features| features.contains_named(feature)))
 }
 pub(crate) fn imported_policy(
     facts: &Declarations,
