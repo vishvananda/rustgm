@@ -28,10 +28,17 @@ impl Context<'_> {
         self.data.charge(4)?;
         let name = self.data_name(Key::Definition(id))?;
         let target = self.weak_address_target(name, &layout, ty, weak)?;
-        let cell = self.internal_name(format!("rg.weak.storage.{}", id.0))?;
-        let global = self
-            .output
-            .internal_global(cell, POINTER, GlobalStorage::Readonly)?;
+        // The native provider owns the cell. An imported generic body names
+        // that storage, while the relocation still names the exact weak target.
+        let source_symbol = self.crates.and_then(|linkage| linkage.rust_symbol(id));
+        let global = if let Some(symbol) = source_symbol {
+            self.output
+                .global(symbol.to_owned(), POINTER, GlobalStorage::Readonly)?
+        } else {
+            let cell = self.internal_name(format!("rg.weak.storage.{}", id.0))?;
+            self.output
+                .internal_global(cell, POINTER, GlobalStorage::Readonly)?
+        };
         self.output
             .initialize(global, &[Item::Address { target, addend: 0 }])?;
         self.data.globals.insert(Key::Definition(id), global);

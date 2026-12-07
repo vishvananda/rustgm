@@ -88,7 +88,15 @@ pub(super) fn exports(facts: &Declarations, explicit: &[DefId]) -> Result<Export
     }
     let (mut functions, mut globals) = facts.foreign.as_deref().map_or_else(
         || (Vec::new(), Vec::new()),
-        crate::sema::foreign::Registry::all_exports,
+        |registry| {
+            registry.all_exports(|definition| {
+                facts
+                    .crates
+                    .as_deref()
+                    .and_then(|linkage| linkage.rust_symbol(definition))
+                    .is_some()
+            })
+        },
     );
     if let Some(assembly) = facts.assembly_facts.as_deref() {
         use crate::sema::bodies::global_assembly::Operand;

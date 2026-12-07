@@ -3,6 +3,7 @@ use super::{
     Context, CrateIdentity, DeclarationRef, Declarations, DefId, Namespace, Report, Stage, g, s,
 };
 use crate::{
+    resolve::model::Access,
     sema::{
         foreign::Global,
         members::{Field, VariantId},
@@ -40,6 +41,23 @@ pub(super) fn require_definition(
         return Err("source static transport requires process-wide storage");
     }
     let source = &report.resolution.definitions[definition.0 as usize];
+    if let Some(global) = facts
+        .foreign
+        .as_deref()
+        .and_then(|registry| registry.global(definition))
+        .filter(|global| global.weak.is_some())
+    {
+        if source.namespace != Namespace::Value
+            || source.access == Access::Public
+            || !report.resolution.foreign_owners.contains_key(&definition)
+            || global.linkage != Linkage::Import
+            || global.mutable
+            || facts.definitions[definition.0 as usize] != Some(global.ty)
+        {
+            return Err("weak source static requires its private immutable foreign import");
+        }
+        return Ok(());
+    }
     let initializer = facts
         .initializer_index(definition)
         .and_then(|index| facts.initializers.get(index))
@@ -115,37 +133,67 @@ impl Stage {
                     body: None,
                 },
             )?;
-            let value = Reader::new(facts)
-                .definition(definition)
-                .ok_or("source static requires its completed value")?;
-            let initializer = if matches!(
-                facts.types.kind(ty),
-                Some(Kind::Adt(..) | Kind::Pointer { .. })
-            ) && let Some((location, work)) =
-                super::super::relocated_initializers::checked_pointer(facts, ty, value)?
-            {
-                self.charge(work)?;
-                InitializerDraft::Promotion(location)
+            let weak = facts
+                .foreign
+                .as_deref()
+                .and_then(|registry| registry.global(definition))
+                .is_some_and(|global| global.weak.is_some());
+            let initializer = if weak {
+                InitializerDraft::ProviderOwned
             } else {
-                let start = offset(&draft.values)?;
-                if self.try_scalar_aggregate_bytes(facts, ty, value, &mut draft.values)? {
-                    InitializerDraft::Scalars(g::Range {
-                        start,
-                        end: offset(&draft.values)?,
-                    })
-                } else {
-                    draft.values.truncate(start as usize);
-                    InitializerDraft::ProviderOwned
-                }
+                self.static_initializer(facts, definition, ty, &mut draft.values)?
             };
             draft.headers.push(HeaderDraft {
                 declaration: row,
                 ty: raw,
                 initializer,
             });
-            self.install_static_symbol(facts, identity, row, definition, ty)?;
+            self.install_static_symbol(facts, identity, row, definition)?;
+            if !weak {
+                facts.foreign.get_or_insert_default().insert_global(
+                    definition,
+                    Global {
+                        ty,
+                        mutable: false,
+                        safety: Safety::Safe,
+                        naming: Naming::Rust,
+                        linkage: Linkage::Export,
+                        weak: None,
+                    },
+                )?;
+            }
         }
         Ok(Some(draft))
+    }
+
+    fn static_initializer(
+        &mut self,
+        facts: &Declarations,
+        definition: DefId,
+        ty: TypeId,
+        bytes: &mut Vec<u8>,
+    ) -> Result<InitializerDraft, &'static str> {
+        let value = Reader::new(facts)
+            .definition(definition)
+            .ok_or("source static requires its completed value")?;
+        if matches!(
+            facts.types.kind(ty),
+            Some(Kind::Adt(..) | Kind::Pointer { .. })
+        ) && let Some((location, work)) =
+            super::super::relocated_initializers::checked_pointer(facts, ty, value)?
+        {
+            self.charge(work)?;
+            return Ok(InitializerDraft::Promotion(location));
+        }
+        let start = offset(bytes)?;
+        if self.try_scalar_aggregate_bytes(facts, ty, value, bytes)? {
+            return Ok(InitializerDraft::Scalars(g::Range {
+                start,
+                end: offset(bytes)?,
+            }));
+        }
+        bytes.truncate(start as usize);
+        Ok(InitializerDraft::ProviderOwned)
     }
 
     /// Evaluated constant data may finish after callable headers; resolve its
@@ -199,7 +247,6 @@ impl Stage {
         identity: &CrateIdentity,
         row: DeclarationRef,
         definition: DefId,
-        ty: TypeId,
     ) -> Result<(), &'static str> {
         let symbol = super::super::static_symbol(identity, row);
         self.reserve(
@@ -217,17 +264,7 @@ impl Stage {
             return Err("source static changed its canonical native symbol");
         }
         linkage.symbols.insert(definition, symbol);
-        facts.foreign.get_or_insert_default().insert_global(
-            definition,
-            Global {
-                ty,
-                mutable: false,
-                safety: Safety::Safe,
-                naming: Naming::Rust,
-                linkage: Linkage::Export,
-                weak: None,
-            },
-        )
+        Ok(())
     }
 
     pub(super) fn scalar_aggregate_bytes(
