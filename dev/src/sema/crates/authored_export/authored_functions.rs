@@ -305,7 +305,17 @@ impl Stage {
         } else {
             s::ResumableKind::Coroutine
         };
-        let initial = u32::from(resumable.initial_parameter);
+        let written = if resumable.initial_parameter {
+            Some(
+                block
+                    .coroutine
+                    .ok_or("source resumption lost its written parameters")?
+                    .parameters,
+            )
+        } else {
+            None
+        };
+        let initial = u32::from(written.is_some());
         let captured = resumable.captures(&facts.types)?.len();
         self.prepare_signature_arena(facts, signature)?;
         self.prepare_type_arena(facts, result)?;
@@ -327,7 +337,7 @@ impl Stage {
         let regions =
             self.function_regions(&crate::sema::lifetimes::FunctionRegions::empty(), context)?;
         let inputs = self.function_inputs(facts, definition, context)?;
-        let formals = self.resumable_formals(report, facts, source, block, captured)?;
+        let formals = self.resumable_formals(report, facts, source, written, captured)?;
         let body = self.reserve_original(definition, context, kind.body_kind())?;
         let header = s::FunctionHeader {
             declaration,

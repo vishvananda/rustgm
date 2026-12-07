@@ -102,21 +102,18 @@ impl Stage {
         report: &Report,
         facts: &Declarations,
         source: NodeKey,
-        block: &crate::sema::nested_outputs::GeneratorBlock,
+        written: Option<crate::syntax::ast::List>,
         captured: usize,
     ) -> Result<g::Range, &'static str> {
         let start =
             u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
         let (mut formals, _) = self.capture_formals(start, captured)?;
-        if !block.body.initial_parameter {
+        let Some(written) = written else {
             return Ok(formals);
-        }
+        };
         let unit = report.package.unit(source.file);
         let ast = &unit.configured.ast;
-        let coroutine = block
-            .coroutine
-            .ok_or("source resumption lost its written parameters")?;
-        let [mut node] = *ast.list(coroutine.parameters) else {
+        let [mut node] = *ast.list(written) else {
             return Err("source coroutine resumption requires its actual initial parameter");
         };
         while let Syntax::Attributed { value, .. } = ast.node(node).kind {

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from check_hosted_fixture import qualify
+from check_hosted_fixture import qualify_batch
 from course import ROOT
 
 
@@ -15,21 +15,22 @@ def main():
     parser.add_argument("--app", required=True, type=Path)
     parser.add_argument("--out", type=Path, default=ROOT / "obj/pa43-hosted-async" / str(time.time_ns()))
     args = parser.parse_args()
+    fixtures = (
+        "hosted-async",
+        "hosted-async-field-captures",
+        "hosted-async-arguments",
+        "hosted-wide-state",
+        "hosted-generator-captures",
+        "hosted-generator-storage",
+        "hosted-generator-field-captures",
+        "hosted-generated-coroutine",
+        "hosted-coroutine-field-captures",
+    )
     try:
-        for fixture in (
-            "hosted-async",
-            "hosted-async-field-captures",
-            "hosted-async-arguments",
-            "hosted-wide-state",
-            "hosted-generator-captures",
-            "hosted-generator-storage",
-            "hosted-generator-field-captures",
-            "hosted-generated-coroutine",
-            "hosted-coroutine-field-captures",
-        ):
-            qualify(args.app, ROOT / "pa43/tests" / f"{fixture}.json", args.out / fixture)
+        qualify_batch(args.app, (ROOT / "pa43/tests" / f"{fixture}.json" for fixture in fixtures),
+                      args.out)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"FAIL: PA43 hosted {fixture}: {error}", file=sys.stderr)
+        print(f"FAIL: PA43 hosted fixtures: {error}", file=sys.stderr)
         return 1
     return 0
 

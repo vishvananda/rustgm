@@ -42,12 +42,16 @@ def legacy(check, provider, expected):
         raise ValueError("version fourteen published part of a generated future artifact")
 
 
+def async_prefix():
+    roles = source_prefix(ROLES / "provider.rs", '#[lang = "async_drop"]')
+    return (b"#![feature(auto_traits,fundamental)]\n"
+            + source_prefix(FOUNDATION, '#[lang="tuple_trait"]') + roles)
+
+
 def native(check, provider, consumer, observer, expected, *, prefix=None):
     root = check.folder / "provider.rs"
     if prefix is None:
-        roles = source_prefix(ROLES / "provider.rs", '#[lang = "async_drop"]')
-        prefix = (b"#![feature(auto_traits,fundamental)]\n"
-                  + source_prefix(FOUNDATION, '#[lang="tuple_trait"]') + roles)
+        prefix = async_prefix()
     root.write_bytes(prefix + provider.read_bytes())
     packet = check.folder / "base.rgcrate"
     library = check.folder / "base.lowir"
@@ -71,22 +75,36 @@ def native(check, provider, consumer, observer, expected, *, prefix=None):
         raise ValueError(f"separate native client produced {observed.stdout!r}, {observed.stderr!r}")
 
 
-def iterator(check, rustc, out, fixture):
+def resumption(check, rustc, out, fixture, feature, prefix):
     provider, client, observer = (FIXTURE / fixture[key] for key in ("provider", "consumer", "observer"))
     expected = fixture["stdout"].encode()
     oracle_provider = check.folder / "provider.rs"
-    feature = b"#![feature(gen_blocks)]\n"
     oracle_provider.write_bytes(feature + provider.read_bytes())
     oracle(check, rustc, oracle_provider, client, expected, ("--cfg", "rustc_oracle"),
            environment={"RUSTC_BOOTSTRAP": "1"})
+    native(Check(check.app, out), provider, client, observer, expected, prefix=feature + prefix)
 
+
+def iterator(check, rustc, out, fixture):
     foundation = source_prefix(FIXTURES / "source-iteration/native-protocol.rs", "impl Clone for u8")
     roles = (FIXTURES / "source-iteration-transport/provider.rs").read_bytes()
-    prefix = (feature + foundation + b'#[lang="freeze"] pub unsafe auto trait Freeze {}\n'
+    prefix = (foundation + b'#[lang="freeze"] pub unsafe auto trait Freeze {}\n'
               + roles + b'\n#[lang="fused_iterator"] pub trait FusedIterator: Iterator {}\n')
-    native(Check(check.app, out), provider, client, observer, expected, prefix=prefix)
+    resumption(check, rustc, out, fixture, b"#![feature(gen_blocks)]\n", prefix)
     print("The Rust oracle and fresh native v16 client both observed the saved iterator "
           "value and fused exhaustion")
+
+
+def coroutine(check, rustc, out, fixture):
+    definitions = source_prefix(FIXTURES / "source-coroutines/native.rs", "pub struct Machine")
+    start = b'#[lang="coroutine_state"]'
+    _, marker, protocol = definitions.partition(start)
+    if marker != start:
+        raise ValueError("missing the source coroutine protocol")
+    feature = b"#![feature(coroutines,coroutine_trait,stmt_expr_attributes)]\n"
+    resumption(check, rustc, out, fixture, feature, async_prefix() + marker + protocol)
+    print("The Rust oracle and fresh native v16 client both observed the coroutine's "
+          "initial input, saved capture, later resume input and returned value")
 
 
 def main():
@@ -119,6 +137,8 @@ def main():
     print("The Rust oracle and fresh native v16 client both observed Pending then Ready")
     iterator(Check(args.app, args.out / "iterator-rustc"), args.rustc.resolve(strict=True),
              args.out / "iterator-v16", outcome["iterator"])
+    coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
+              args.out / "coroutine-v16", outcome["coroutine"])
 
 
 if __name__ == "__main__":
