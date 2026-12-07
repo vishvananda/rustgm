@@ -44,6 +44,7 @@ pub(super) fn require_profile(
     work.charge(rows.types.len().saturating_add(rows.functions.len()))?;
     bodyless_intrinsics(rows, profile, work)?;
     declared_intrinsics(rows, profile, work)?;
+    await_owners(rows, profile, work)?;
     // Version thirteen carries declared results and their projections; only
     // version eleven carries opaque futures and symbolic operations.
     let results = profile.compiler_operations() || profile.body_nodes();
@@ -83,6 +84,30 @@ pub(super) fn require_profile(
         return Err(
             "compiler operations and declared results require their explicit version-eleven profile",
         );
+    }
+    Ok(())
+}
+
+fn await_owners(rows: &SourceRows, profile: Profile, work: &mut Work) -> Result<(), &'static str> {
+    use super::ValueKind;
+    use crate::support::crates::owner_catalog::BodyKind;
+
+    for original in &rows.originals {
+        let authored = profile.generated_bodies()
+            && rows
+                .body_owners
+                .get(original.body.0 as usize)
+                .is_some_and(|owner| owner.kind == BodyKind::Async);
+        if !authored {
+            work.charge(original.values.len())?;
+            if original
+                .values
+                .iter()
+                .any(|value| matches!(value.kind, ValueKind::Await { .. }))
+            {
+                return Err("source await requires its actual version-sixteen async original");
+            }
+        }
     }
     Ok(())
 }

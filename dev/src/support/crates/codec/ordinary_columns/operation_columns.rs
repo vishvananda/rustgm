@@ -393,6 +393,9 @@ fn value_write(out: &mut Writer, row: &s::Value) -> Result<(), &'static str> {
         s::ValueKind::ConstArgument(_) => {
             Err("source const argument reads require the version-fourteen declaration profile")
         }
+        s::ValueKind::Await { .. } => {
+            Err("source await requires the version-sixteen generated body profile")
+        }
         s::ValueKind::AssemblyOutput { .. }
         | s::ValueKind::Unary { .. }
         | s::ValueKind::Address(_)

@@ -1,7 +1,7 @@
 //! Imported nominal fields prove their types after interpreting the declaration.
 use crate::{
     body::{
-        ir::{Body, Projection, ProjectionKind, Rvalue, ValueList},
+        ir::{Body, Owner, Projection, ProjectionKind, Rvalue, ValueList},
         regions::{Contract, Proof},
     },
     sema::{
@@ -29,33 +29,12 @@ pub(crate) fn prove(
     environment: &Arc<Environment>,
     calls: Vec<super::remapped_call_results::CallResult>,
 ) -> Result<Option<Proof>, &'static str> {
-    if !crate::support::sealed::self_check() {
-        return Ok(None);
-    }
     let mut goals = Vec::new();
-    facts.body_work.canonical_steps = facts
-        .body_work
-        .canonical_steps
-        .saturating_add(body.projections.len());
-    for projection in &body.projections {
-        let ProjectionKind::Field(Selection::Nominal(field)) = projection.kind else {
-            continue;
-        };
-        let declared = field_type(facts, body, projection, field)?;
-        add_goal(&mut goals, declared, projection.ty)?;
+    if matches!(body.owner, Owner::AsyncBody { .. }) {
+        suspension_results(facts, body, &mut goals)?;
     }
-    facts.body_work.canonical_steps = facts
-        .body_work
-        .canonical_steps
-        .saturating_add(body.values.len());
-    for value in &body.values {
-        if let Rvalue::Aggregate { variant, fields } = value.kind {
-            aggregate_goals(facts, body, value.ty, variant, fields, &mut goals)?;
-        }
-    }
-    for call in calls {
-        let (declared, actual) = call.open(facts)?;
-        add_goal(&mut goals, declared, actual)?;
+    if crate::support::sealed::self_check() {
+        collect_self_check_goals(facts, body, calls, &mut goals)?;
     }
     if goals.is_empty() {
         return Ok(None);
@@ -69,6 +48,81 @@ pub(crate) fn prove(
         goals.into_iter(),
     )?;
     Ok((!proof.is_empty()).then(|| Proof::new(body.source, proof)))
+}
+
+fn collect_self_check_goals(
+    facts: &mut Declarations,
+    body: &Body,
+    calls: Vec<super::remapped_call_results::CallResult>,
+    goals: &mut Vec<Predicate>,
+) -> Result<(), &'static str> {
+    facts.body_work.canonical_steps = facts
+        .body_work
+        .canonical_steps
+        .saturating_add(body.projections.len());
+    for projection in &body.projections {
+        let ProjectionKind::Field(Selection::Nominal(field)) = projection.kind else {
+            continue;
+        };
+        let declared = field_type(facts, body, projection, field)?;
+        add_goal(goals, declared, projection.ty)?;
+    }
+    facts.body_work.canonical_steps = facts
+        .body_work
+        .canonical_steps
+        .saturating_add(body.values.len());
+    for value in &body.values {
+        if let Rvalue::Aggregate { variant, fields } = value.kind {
+            aggregate_goals(facts, body, value.ty, variant, fields, goals)?;
+        }
+    }
+    for call in calls {
+        let (declared, actual) = call.open(facts)?;
+        add_goal(goals, declared, actual)?;
+    }
+    Ok(())
+}
+
+fn suspension_results(
+    facts: &mut Declarations,
+    body: &Body,
+    goals: &mut Vec<Predicate>,
+) -> Result<(), &'static str> {
+    facts.body_work.canonical_steps = facts
+        .body_work
+        .canonical_steps
+        .saturating_add(body.values.len());
+    for value in &body.values {
+        let Rvalue::Await {
+            poll, signature, ..
+        } = value.kind
+        else {
+            continue;
+        };
+        let Some(Kind::FunctionItem {
+            signature: declared,
+            ..
+        }) = body
+            .values
+            .get(poll.0 as usize)
+            .and_then(|operand| facts.types.kind(operand.ty))
+        else {
+            return Err("source await lost its instantiated poll declaration");
+        };
+        let Some(Kind::Function { result: actual, .. }) = facts.types.kind(signature) else {
+            return Err("source await lost its opened poll signature");
+        };
+        let Some(Kind::Function {
+            result: declared, ..
+        }) = facts.types.kind(declared)
+        else {
+            return Err("source await lost its declared poll result");
+        };
+        // Poll's result depends on Self::Output and cannot use the late
+        // receiver or Context regions of this invocation.
+        add_goal(goals, declared, actual)?;
+    }
+    Ok(())
 }
 
 fn add_goal(

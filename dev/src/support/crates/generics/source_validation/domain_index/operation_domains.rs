@@ -68,7 +68,8 @@ impl DomainIndex<'_, '_> {
             for (index, value) in original.values.iter().enumerate() {
                 snapshots |= matches!(
                     value.kind,
-                    s::ValueKind::Read(s::Place::Temporary(_))
+                    s::ValueKind::Await { .. }
+                        | s::ValueKind::Read(s::Place::Temporary(_))
                         | s::ValueKind::Borrow(s::Place::Temporary(_))
                         | s::ValueKind::TwoPhaseBorrow(s::Place::Temporary(_))
                         | s::ValueKind::UniqueBorrow(s::Place::Temporary(_))
@@ -251,6 +252,7 @@ impl DomainIndex<'_, '_> {
             s::ValueKind::Function(_)
             | s::ValueKind::Reify(_)
             | s::ValueKind::Call { .. }
+            | s::ValueKind::Await { .. }
             | s::ValueKind::PointerCall { .. }
             | s::ValueKind::Invoke { .. } => {
                 self.callable(context, original, index, value, work)?;
@@ -317,6 +319,15 @@ impl DomainIndex<'_, '_> {
         work: &mut Work,
     ) -> Result<(), &'static str> {
         match value.kind {
+            s::ValueKind::Await {
+                future,
+                poll,
+                signature,
+            } => {
+                prefix_value(original, future, index, work)?;
+                prefix_value(original, poll, index, work)?;
+                self.call_signature(context, signature, work)?;
+            }
             s::ValueKind::Function(application) => {
                 self.function_use(context, application, work)?;
                 if self.headers.rows().types.get(value.ty.0 as usize)

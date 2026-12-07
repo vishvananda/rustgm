@@ -79,8 +79,9 @@ def main():
     outcome = json.loads((FIXTURE / "outcomes.json").read_text())
     provider, consumer = (FIXTURE / outcome[key] for key in ("provider", "consumer"))
     native_consumer, observer = (FIXTURE / outcome[key] for key in ("native_consumer", "observer"))
-    for path in (provider, consumer, native_consumer, observer):
-        if sha(path) != outcome["sha256"][path.name]:
+    for name, expected in outcome["sha256"].items():
+        path = FIXTURE / name
+        if sha(path) != expected:
             raise ValueError(f"source-transport fixture source changed: {path}")
     oracle(Check(args.app, args.out / "rustc"), args.rustc.resolve(strict=True),
            provider, consumer, outcome["stdout"].encode())

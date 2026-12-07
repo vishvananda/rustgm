@@ -1,8 +1,10 @@
 {
   "provider": "ready.rs",
+  "suspending_provider": "suspended.rs",
   "consumer": "client.rs",
   "sha256": {
     "ready.rs": "529b1089ba7a399663353a87f79d12451e10e5f7fde6016f7453e6666a57151e",
+    "suspended.rs": "711c9bf8f090700f55cb257674a3b5d928a8d2d548ac3d8d6d93267aff29ad4e",
     "client.rs": "f80d30fe04cebe69fe2cd83ab93bdc2f0e00d133fb3c2bdb6de5db901da491ce",
     "native-client.rs": "6aa6f4ac581626374ddfc31d5e4078a7bd43f51386d260e741ebfeb0ca334676",
     "observe.c": "d95515e81550f2c5a3d4c0af70b73eb2f0dcb2efda927015f33555b3b1a4c5a4"

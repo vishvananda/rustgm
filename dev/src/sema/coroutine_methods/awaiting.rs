@@ -1,5 +1,6 @@
 //! An await consumes the defining provider's actual by-value conversion and poll methods.
 use super::protocol;
+use crate::types::arguments::Argument;
 use crate::{
     resolve::{expansion::Report, model::DefId, package::Error},
     sema::{iteration::Call, members::VariantId, model::Declarations, protocol_plans},
@@ -183,4 +184,73 @@ fn field(facts: &Declarations, ty: TypeId, expected: ItemId) -> Option<TypeId> {
         }
         _ => None,
     }
+}
+
+fn imported_role(facts: &Declarations, item: LangItem) -> Result<DefId, &'static str> {
+    facts
+        .source_bindings
+        .as_deref()
+        .ok_or("source await requires the actual compiler bindings")?
+        .validated_role(item)?
+        .map(|role| role.definition)
+        .ok_or("source await requires its actual completed protocol role")
+}
+
+pub(crate) fn checked_ready(facts: &Declarations) -> Result<VariantId, &'static str> {
+    facts
+        .members
+        .constructor(imported_role(facts, LangItem::PollReady)?)
+        .ok_or("source await lost the actual Poll::Ready constructor")
+}
+
+/// The imported value carries no dispatch or conversion proof. Its poll
+/// operand must be the actual trait method applied to the converted child.
+pub(crate) fn check_suspension(
+    facts: &Declarations,
+    poll: TypeId,
+    signature: TypeId,
+    future: TypeId,
+    output: TypeId,
+) -> Result<(), &'static str> {
+    let method = imported_role(facts, LangItem::FuturePoll)?;
+    let ready = |role| imported_role(facts, role).map(|definition| ItemId(definition.0));
+    let pin = ready(LangItem::Pin)?;
+    let poll_type = ready(LangItem::Poll)?;
+    let context_type = ready(LangItem::Context)?;
+    let Some(Kind::FunctionItem {
+        item, arguments, ..
+    }) = facts.types.kind(poll)
+    else {
+        return Err("source await requires an applied Future::poll item");
+    };
+    let mut args = facts
+        .types
+        .arguments(arguments)
+        .ok_or("source await lost the child Self argument")?;
+    if item.0 != method.0 || args.next() != Some(Argument::Type(future)) || args.next().is_some() {
+        return Err("source await changed its actual child poll application");
+    }
+    let (parameters, result) = call(
+        facts,
+        Call {
+            callable: poll,
+            signature,
+        },
+        method,
+    )?;
+    let [receiver, context] = parameters else {
+        return Err("source await poll lost its receiver and context");
+    };
+    let context = matches!(facts.types.kind(*context), Some(Kind::Reference { mutable: true, referent, .. })
+        if matches!(facts.types.kind(referent), Some(Kind::Adt(item, arguments)) if item == context_type
+            && facts.types.arguments(arguments).is_some_and(|mut args|
+                matches!(args.next(), Some(Argument::Lifetime(_))) && args.next().is_none())));
+    if !context || field(facts, result, poll_type) != Some(output)
+        || field(facts, *receiver, pin).is_none_or(|pointer| {
+            !matches!(facts.types.kind(pointer), Some(Kind::Reference { mutable: true, referent, .. }) if referent == future)
+        })
+    {
+        return Err("source await changed its child poll receiver, context or result");
+    }
+    Ok(())
 }

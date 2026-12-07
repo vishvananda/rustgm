@@ -28,6 +28,7 @@ impl Declarations {
         origin: DeclarationOrigin,
         constructor: TypeId,
         body_signature: TypeId,
+        has_await: bool,
     ) -> Result<(), &'static str> {
         use crate::types::parameters::{clauses::Clause, predicates::Bound};
 
@@ -64,15 +65,13 @@ impl Declarations {
         let Bound::ProjectionEqual(output) = output.bound else {
             return Err("imported async constructor changed its Output equality");
         };
-        // The current wire profile admits no suspension operations. Frame storage
-        // and the hidden result still require the consumer's checked original.
         self.types.declare_future_shape(
             identity,
             application,
             constructor,
             output,
             body_output,
-            false,
+            has_await,
         )?;
         if self
             .types

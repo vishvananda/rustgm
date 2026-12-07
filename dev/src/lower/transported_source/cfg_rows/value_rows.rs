@@ -21,8 +21,21 @@ pub(super) fn emit(
         stage.charge(1)?;
         stage.prepare_type_arena(facts, value.ty)?;
         let kind = match value.kind {
-            ir::Rvalue::Await { .. } => {
-                return Err("await requires generated future body transport");
+            ir::Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ..
+            } => {
+                if !stage.generated_bodies() || !matches!(body.owner, ir::Owner::AsyncBody { .. }) {
+                    return Err("await requires generated future body transport");
+                }
+                stage.prepare_type_arena(facts, signature)?;
+                s::ValueKind::Await {
+                    future: future.0,
+                    poll: poll.0,
+                    signature: stage.ty(facts, signature, context)?,
+                }
             }
             ir::Rvalue::Yield { .. } | ir::Rvalue::Generator { .. } => {
                 return Err("generator operations require generated body transport");
