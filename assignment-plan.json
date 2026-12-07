@@ -307,6 +307,9 @@
         "26.10",
         "26.1"
       ],
+      "implementation_evidence": [
+        "pa26/tests/hosted-owned-iteration.json"
+      ],
       "exit": "Execute required upstream operator/iterator/Try implementations with wrong-owner and ordinary-user controls."
     },
     {

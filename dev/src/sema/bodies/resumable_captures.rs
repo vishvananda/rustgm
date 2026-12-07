@@ -145,7 +145,7 @@ impl Checker<'_> {
             .map(|capture| {
                 let ty = path_types[capture.path.index()];
                 if capture.mode != Mode::Value
-                    || self.facts.types.is_sized(ty) != Some(true)
+                    || !self.body_is_sized(node, ty)?
                     || self.facts.types.contains_regions(ty) != Some(false)
                 {
                     return Err(self.error(node, "capture requires closed owned storage"));

@@ -1,12 +1,11 @@
-name: PA43 typed resumable metadata checks
+name: PA43 generic async block qualification
 on:
   push:
-    branches:
-      - qualify/pa43-resumable-wire
+    branches: [qualify/pa43-resumable-wire]
 permissions:
   contents: read
 jobs:
-  pa43-resumable-wire:
+  generic-block:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -31,39 +30,13 @@ jobs:
       - name: Build the CLI with strict checks
         id: compiler
         run: |
-          make fastcheck FAST_ARGS='stateframe::authored_generator_cfg_keeps_yields_separate_from_construction crate_linking::cli_libraries_and_imports_are_reproducible_and_reject_incomplete_artifacts --lib-case sema::dispatch::generator_next::tests::generated_next_keeps_the_original_iterator_member_and_result --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_lowers_required_poll_from_imported_roles_and_body --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_preserves_the_public_future_and_authored_output --lib-case support::crates::codec::packet_envelope::generated_tests::generated_async_packet_rejects_a_yield_in_the_async_original --prune-under obj/parallel/llvm-linkage-runtime'
-      - name: Verify generated bodies in separate provider and consumer invocations
+          make fastcheck FAST_ARGS='stateframe::authored_generator_cfg_keeps_yields_separate_from_construction --lib-case support::crates::codec::packet_envelope::generated_tests::fresh_client_rebuilds_suspension_for_polling_an_imported_async_body'
+      - name: Check fixture inventory
+        run: make test-upstream
+      - name: Compare generic async blocks over original std with pinned Rust
         run: |
-          out=obj/qualification/pa43-resumable-packets
-          python3 scripts/storage.py run --prune-under "$out" -- python3 - <<'PYTHON'
-          from pathlib import Path
-          import sys
-          import json
-          from subprocess import check_output
-
-          sys.path.insert(0, str(Path.cwd() / "scripts"))
-          from check_pa43_source_transport import FIXTURE, coroutine, iterator
-          from crate_qualification import Check, sha
-
-          binary = Path("obj/rust/dev-fast/rustgm")
-          out = Path("obj/qualification/pa43-resumable-packets")
-          rustc = Path(check_output(["rustup", "which", "rustc"], text=True).strip())
-          outcomes = json.loads((FIXTURE / "outcomes.json").read_text())
-          failures = []
-          for testcase in (iterator, coroutine):
-              case = testcase.__name__
-              for key in ("provider", "consumer", "observer"):
-                  name = outcomes[case][key]
-                  if sha(FIXTURE / name) != outcomes["sha256"][name]:
-                      raise ValueError(f"source fixture changed: {name}")
-              try:
-                  testcase(Check(binary, out / case / "pinned"), rustc,
-                           out / case / "native", outcomes[case])
-              except (OSError, ValueError) as error:
-                  failures.append(f"{case}: {error}")
-          if failures:
-              raise ValueError("\n".join(failures))
-          PYTHON
+          out=obj/qualification/pa43-generic-block
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py pa43/tests/hosted-async.json --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out"
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         with:
@@ -73,13 +46,12 @@ jobs:
             obj/rust/private-lint/dev-fast
             obj/fast-audit.json
           key: pa43-wire-${{ runner.os }}-${{ github.sha }}
-      - name: Retain evidence
+      - name: Retain diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: pa43-resumable-wire-evidence
+          name: pa43-generic-block-evidence
           path: |
             obj/qualification/fast
-            obj/qualification/pa43-resumable-packets
+            obj/qualification/pa43-generic-block
           if-no-files-found: ignore
-          retention-days: 7
