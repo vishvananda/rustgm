@@ -28,20 +28,20 @@ jobs:
       - name: Compile and check the ordinary storage boundary
         id: compiler
         run: |
-          make fastcheck FAST_ARGS='external_storage::imported_storage_has_no_local_initializer_or_definition external_storage::foreign_globals_and_initializer_callbacks_interoperate_with_c'
+          make fastcheck FAST_ARGS='external_storage::imported_storage_has_no_local_initializer_or_definition external_storage::imported_shared_storage_uses_its_owned_mutation_contract'
           make test-upstream
       - name: Link the provider-owned weak slots through a fresh consumer
-        if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa42-source-weak-static
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-weak-static-storage --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
       - name: Verify ordinary source static transport
-        if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa42-source-static-control
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-static-aggregate-transport --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
       - uses: actions/cache/save@v6
-        if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         with:
           path: |
             obj/rust/dev-fast
