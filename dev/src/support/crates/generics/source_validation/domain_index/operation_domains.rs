@@ -57,7 +57,6 @@ impl DomainIndex<'_, '_> {
                 self.types.root(self.headers, context, local.ty, work)?;
             }
             let mut snapshots = false;
-            let mut tested_temporary = false;
             let async_body = matches!(header, OriginalHeader::Function(function)
                 if function.body == s::FunctionBody::GeneratedAsync(original.body));
             for (index, projection) in original.projections.iter().enumerate() {
@@ -67,34 +66,9 @@ impl DomainIndex<'_, '_> {
                     .root(self.headers, context, projection.ty, work)?;
                 self.projection_operands(context, original, projection.kind, work)?;
             }
-            for (index, value) in original.values.iter().enumerate() {
-                use s::{Place::Temporary, ValueKind};
-                match value.kind {
-                    ValueKind::Await { .. } if !async_body => {
-                        return Err(
-                            "source await requires its actual version-sixteen async original",
-                        );
-                    }
-                    ValueKind::Await { .. }
-                    | ValueKind::Read(Temporary(_))
-                    | ValueKind::Borrow(Temporary(_))
-                    | ValueKind::TwoPhaseBorrow(Temporary(_))
-                    | ValueKind::UniqueBorrow(Temporary(_))
-                    | ValueKind::Address(Temporary(_))
-                    | ValueKind::Length(Temporary(_))
-                    | ValueKind::Validate(Temporary(_))
-                    | ValueKind::TextEquals {
-                        place: Temporary(_),
-                        ..
-                    } => snapshots = true,
-                    ValueKind::IsVariant {
-                        place: Temporary(_),
-                        ..
-                    } => tested_temporary = true,
-                    _ => {}
-                }
-                self.value(context, original, index, value, work)?;
-            }
+            let (value_snapshots, tested_temporary) =
+                self.value_roots(context, original, async_body, work)?;
+            snapshots |= value_snapshots;
             self.calls(context, original, work, conversions)?;
             let has_exceptional = self.storage_ports(original, work)?;
             self.assembly(
@@ -175,6 +149,46 @@ impl DomainIndex<'_, '_> {
             }
         })
     }
+    /// Validate every value and collect the need for CFG dominance checks.
+    fn value_roots(
+        &mut self,
+        context: Context,
+        original: &s::Original,
+        async_body: bool,
+        work: &mut Work,
+    ) -> Result<(bool, bool), &'static str> {
+        use s::{Place::Temporary, ValueKind};
+
+        let mut snapshots = false;
+        let mut tested_temporary = false;
+        for (index, value) in original.values.iter().enumerate() {
+            match value.kind {
+                ValueKind::Await { .. } if !async_body => {
+                    return Err("source await requires its actual version-sixteen async original");
+                }
+                ValueKind::Await { .. }
+                | ValueKind::Read(Temporary(_))
+                | ValueKind::Borrow(Temporary(_))
+                | ValueKind::TwoPhaseBorrow(Temporary(_))
+                | ValueKind::UniqueBorrow(Temporary(_))
+                | ValueKind::Address(Temporary(_))
+                | ValueKind::Length(Temporary(_))
+                | ValueKind::Validate(Temporary(_))
+                | ValueKind::TextEquals {
+                    place: Temporary(_),
+                    ..
+                } => snapshots = true,
+                ValueKind::IsVariant {
+                    place: Temporary(_),
+                    ..
+                } => tested_temporary = true,
+                _ => {}
+            }
+            self.value(context, original, index, value, work)?;
+        }
+        Ok((snapshots, tested_temporary))
+    }
+
     fn value(
         &mut self,
         context: Context,
