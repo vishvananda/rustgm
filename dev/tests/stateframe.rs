@@ -1,4 +1,6 @@
 //! Genuine source storage shape is independent of executable state-machine proof.
+#[path = "stateframe/awaiting.rs"]
+mod awaiting;
 #[path = "stateframe/poll_observers.rs"]
 mod poll_observers;
 use crate::resolve as source;
@@ -10,6 +12,150 @@ use rustgm::{
 #[path = "helpers/asynccheck.rs"]
 mod checks;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[test]
+fn the_coroutine_marker_requires_genuine_source_declarations() -> Result {
+    let input = source::fixture("pa43/tests/spec/generated-coroutines/coroutine-marker.rs")?;
+    let report = source::resolve(&input, true)?;
+    let declarations = sema::declarations::analyze(&report)?;
+    let error = sema::bodies::analyze(&report, declarations)
+        .err()
+        .ok_or("the marked coroutine was checked as an ordinary closure")?;
+    assert!(
+        error
+            .to_string()
+            .contains("generated coroutine requires genuine source declarations"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn generator_blocks_keep_distinct_authored_owners() -> Result {
+    use rustgm::{
+        resolve::model::{DefId, DefKind, ScopeDeclaration},
+        syntax::ast::{BlockFlavor, Kind},
+    };
+
+    let input = "#![feature(gen_blocks)] fn main() { \
+        let _ = gen { yield 3u8; }; let _ = gen move { yield 7u8; }; \
+    }";
+    let report = source::resolve(input, true)?;
+    let mut flavors = Vec::new();
+    for (index, definition) in report.resolution.definitions.iter().enumerate() {
+        if definition.kind != DefKind::GeneratorBlock {
+            continue;
+        }
+        let key = definition
+            .node
+            .ok_or("generated owner has no source block")?;
+        let scope = &report.resolution.scopes[definition.scope.0 as usize];
+        assert!(scope.label_barrier);
+        assert!(scope.declaration == ScopeDeclaration::GeneratorBlock(DefId(index.try_into()?)));
+        let ast = &report.package.unit(key.file).configured.ast;
+        let Kind::Block { flavor, .. } = ast.node(key.node).kind else {
+            return Err("generated owner has the wrong source syntax".into());
+        };
+        flavors.push(flavor);
+    }
+    assert!(matches!(
+        flavors.as_slice(),
+        [BlockFlavor::Gen, BlockFlavor::GenMove]
+    ));
+    let declarations = sema::declarations::analyze(&report)?;
+    let error = sema::bodies::analyze(&report, declarations)
+        .err()
+        .ok_or("a generator block ran as an ordinary body")?;
+    assert!(
+        error
+            .to_string()
+            .contains("generator block requires actual Iterator and FusedIterator declarations"),
+        "{error}"
+    );
+    Ok(())
+}
+
+#[test]
+fn authored_generator_cfg_keeps_yields_separate_from_construction() -> Result {
+    use rustgm::body::ir::{Action, LocalId, LocalKind, Owner, Place, Rvalue};
+
+    let foundation = source::fixture("pa31/tests/spec/source-iteration/native-protocol.rs")?;
+    let (headers, _) = foundation
+        .split_once("impl Clone for u8")
+        .ok_or("missing iteration source headers")?;
+    let iteration = source::fixture("pa31/tests/spec/source-iteration-transport/provider.rs")?;
+    let input = format!(
+        "#![feature(gen_blocks)]\n{headers}
+         #[lang=\"freeze\"] pub unsafe auto trait Freeze {{}}
+         {iteration}
+         #[lang=\"fused_iterator\"] pub trait FusedIterator: Iterator {{}}
+         fn checked() {{
+             let _generator = gen {{
+                 let item = 7u8;
+                 yield item;
+                 yield item;
+             }};
+         }}"
+    );
+    let report = source::source_provider(&input, "generator_cfg")?;
+    let rustgm::pipeline::Analysis { facts, .. } = rustgm::pipeline::analyze_source(&report)?;
+    let program = rustgm::body::build(&report, &facts)?;
+    let generator = program
+        .bodies
+        .iter()
+        .find(|body| matches!(body.owner, Owner::GeneratorBody { .. }))
+        .ok_or("missing authored generator body")?;
+    assert_eq!(generator.result, TypeId::UNIT);
+    let mut yields = 0;
+    for instruction in &generator.values {
+        if let Rvalue::Yield { value } = instruction.kind {
+            assert_eq!(
+                generator.values[value.0 as usize].ty,
+                TypeId::primitive(types::Primitive::U8)
+            );
+            assert_eq!(instruction.ty, TypeId::UNIT);
+            yields += 1;
+        }
+    }
+    assert_eq!(yields, 2);
+    let sites = rustgm::borrow::liveness::suspension::yields(generator, &mut 10_000)?;
+    let [first, last] = sites.as_ref() else {
+        return Err("expected two reachable generator suspensions".into());
+    };
+    let slot = generator
+        .locals
+        .iter()
+        .position(|local| matches!(local.kind, LocalKind::Binding))
+        .ok_or("expected the authored item binding")?;
+    assert!(
+        first
+            .live_after
+            .contains(&Place::Local(LocalId(u32::try_from(slot)?)))
+    );
+    assert!(last.live_after.is_empty());
+    for site in &sites {
+        let block = generator.blocks[site.block.0 as usize];
+        assert!((block.start..block.end).contains(&site.statement));
+        assert_eq!(
+            generator.statements[site.statement as usize].action,
+            Action::Evaluate(site.result)
+        );
+        assert!(
+            matches!(generator.values[site.result.0 as usize].kind, Rvalue::Yield { value } if value == site.item)
+        );
+        assert!(!site.live_after.contains(&Place::Temporary(site.result)));
+    }
+    assert_eq!(
+        program
+            .bodies
+            .iter()
+            .flat_map(|body| &body.values)
+            .filter(|value| { matches!(value.kind, Rvalue::Generator { .. }) })
+            .count(),
+        1
+    );
+    Ok(())
+}
 
 #[test]
 fn ordinary_opaque_results_do_not_request_authored_future_preparation() -> Result {

@@ -187,6 +187,26 @@ fn classify(
         sites: Vec::new(),
     })
 }
+pub(crate) fn settle_cleanup_free_children(
+    facts: &Declarations,
+    body: &Body,
+    needed: &mut NeedsDrop,
+) -> Result<(), &'static str> {
+    let types = body
+        .locals
+        .iter()
+        .map(|local| local.ty)
+        .chain(body.values.iter().map(|value| value.ty))
+        .chain(body.projections.iter().map(|projection| projection.ty));
+    let count = body.locals.len() + body.values.len() + body.projections.len();
+    facts.charge_caller_inputs(count, 0)?;
+    let before = needed.steps;
+    for ty in types {
+        needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
+    }
+    facts.charge_caller_inputs(needed.steps.saturating_sub(before), 0)
+}
+
 pub(crate) fn requirements(
     facts: &Declarations,
     body: &Body,

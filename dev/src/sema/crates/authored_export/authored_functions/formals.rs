@@ -27,6 +27,14 @@ impl Stage {
         let ast = &unit.configured.ast;
         let start =
             u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
+        if self.generated_bodies() && facts.authored_async_block_constructor(function.definition)? {
+            let count = facts
+                .types
+                .list(parameters)
+                .ok_or("source async block capture types are unknown")?
+                .len();
+            return self.capture_formals(start, count);
+        }
         let mut receiver = None;
         for &parameter in ast.list(function.parameters) {
             self.charge(1)?;
@@ -60,27 +68,7 @@ impl Stage {
                 });
                 Some(actual.definition)
             } else {
-                let Syntax::Parameter { pattern, .. } = ast.node(node).kind else {
-                    return Err("source function parameter has no actual formal syntax");
-                };
-                match ast.node(pattern).kind {
-                    Syntax::Wildcard => None,
-                    Syntax::Binding {
-                        by_ref: false,
-                        subpattern: None,
-                        ..
-                    } => Some(
-                        facts
-                            .node(NodeKey {
-                                node: pattern,
-                                ..source
-                            })
-                            .and_then(|facts| facts.binding)
-                            .ok_or("source formal has no actual resolver binding")?,
-                    ),
-                    _ if self.declaration_policies() => None,
-                    _ => return Err("source destructured parameter transport is not implemented"),
-                }
+                parameter_binding(facts, unit, source, self.declaration_policies())?
             };
             let declaration = binding
                 .map(|binding| self.declaration(binding))
@@ -107,5 +95,92 @@ impl Stage {
             return Err("source formal inventory disagrees with the actual function signature");
         }
         Ok((g::Range { start, end }, receiver))
+    }
+
+    pub(super) fn resumable_formals(
+        &mut self,
+        report: &Report,
+        facts: &Declarations,
+        source: NodeKey,
+        written: Option<crate::syntax::ast::List>,
+        captured: usize,
+    ) -> Result<g::Range, &'static str> {
+        let start =
+            u32::try_from(self.rows.formals.len()).map_err(|_| "source formal table overflow")?;
+        let (mut formals, _) = self.capture_formals(start, captured)?;
+        let Some(written) = written else {
+            return Ok(formals);
+        };
+        let unit = report.package.unit(source.file);
+        let ast = &unit.configured.ast;
+        let [mut node] = *ast.list(written) else {
+            return Err("source coroutine resumption requires its actual initial parameter");
+        };
+        while let Syntax::Attributed { value, .. } = ast.node(node).kind {
+            self.charge(1)?;
+            node = value;
+        }
+        let declaration = parameter_binding(facts, unit, NodeKey { node, ..source }, true)?
+            .map(|binding| self.declaration(binding))
+            .transpose()?;
+        self.reserve(4 * size_of::<s::Formal>())?;
+        self.rows.formals.push(s::Formal {
+            declaration,
+            ordinal: formals.end - formals.start,
+        });
+        formals.end = formals
+            .end
+            .checked_add(1)
+            .ok_or("source formal table overflow")?;
+        Ok(formals)
+    }
+
+    fn capture_formals(
+        &mut self,
+        start: u32,
+        count: usize,
+    ) -> Result<(g::Range, Option<s::Receiver>), &'static str> {
+        let count = u32::try_from(count).map_err(|_| "source capture formal count overflow")?;
+        let end = start
+            .checked_add(count)
+            .ok_or("source capture formal table overflow")?;
+        self.charge(count as usize)?;
+        self.reserve((count as usize).saturating_mul(4 * size_of::<s::Formal>()))?;
+        self.rows
+            .formals
+            .extend((0..count).map(|ordinal| s::Formal {
+                ordinal,
+                declaration: None,
+            }));
+        Ok((g::Range { start, end }, None))
+    }
+}
+
+fn parameter_binding(
+    facts: &Declarations,
+    unit: &crate::resolve::unit::Unit,
+    source: NodeKey,
+    declaration_policies: bool,
+) -> Result<Option<crate::resolve::model::DefId>, &'static str> {
+    let ast = &unit.configured.ast;
+    let Syntax::Parameter { pattern, .. } = ast.node(source.node).kind else {
+        return Err("source function parameter has no actual formal syntax");
+    };
+    match ast.node(pattern).kind {
+        Syntax::Wildcard => Ok(None),
+        Syntax::Binding {
+            by_ref: false,
+            subpattern: None,
+            ..
+        } => facts
+            .node(NodeKey {
+                node: pattern,
+                ..source
+            })
+            .and_then(|facts| facts.binding)
+            .map(Some)
+            .ok_or("source formal has no actual resolver binding"),
+        _ if declaration_policies => Ok(None),
+        _ => Err("source destructured parameter transport is not implemented"),
     }
 }

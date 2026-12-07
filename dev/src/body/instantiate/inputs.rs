@@ -51,7 +51,9 @@ pub(crate) fn prepare_signature(
     owner: Owner,
 ) -> Result<(), &'static str> {
     match owner {
-        Owner::Function { signature, .. } => prepare_signature_roots(facts, signature),
+        Owner::Function { signature, .. } | Owner::FutureEntry { signature, .. } => {
+            prepare_signature_roots(facts, signature)
+        }
         // A closure's entry ABI reads its public callable and its specialized
         // execution, whose captured lifetimes stay bound beneath the public
         // binder, so neither is a type of the body itself.

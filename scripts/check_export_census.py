@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Check strict source export observation against a prebuilt RustGM."""
 import argparse
+from collections import defaultdict
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -14,6 +16,8 @@ COMMAND = ["--emit-lowir", "--edition=2024", "--crate-type=lib", "--crate-name",
 HEADER = "rustgm-export-census\t1\tdeclaration-admission\tanalysis-only"
 PREFLIGHT_HEADER = "rustgm-export-census\t2\tdeclaration-admission\tanalysis-only"
 ASSEMBLY_HEADER = "rustgm-export-census\t3\tdeclaration-and-inline-assembly-admission\tanalysis-only"
+BODY_HEADER = "rustgm-export-census\t4\tdeclaration-and-checked-body-census\tanalysis-only"
+GENERATED_FIXTURES = ROOT / "pa43/tests"
 
 
 def observe(app, out, source, expected, guest=None, preflight=()):
@@ -121,7 +125,7 @@ def assembly(app, out, rustc):
     print(f"Export census admitted all {expected['instructions']} checked template instructions")
 
 
-def hosted(app, out, scope):
+def hosted(app, out, scope, extra_guests=()):
     """Use the qualified hosted configuration to observe the original library graph."""
     from grade_consumers import CORE_DISAMBIGUATOR, CORE_IDENTITY, SOURCE_LIMITS, whole_graph_guests
     from setup_rust_src import ensure_rust_library
@@ -134,7 +138,7 @@ def hosted(app, out, scope):
         app, "--emit-lowir", "--edition=2024", "--cap-lints=allow",
         "--crate-type=lib", "--crate-name", "core", "--crate-disambiguator", CORE_DISAMBIGUATOR,
         "--source-core", CORE_IDENTITY, "--source-profile", "module-body-operations-v14",
-        "--export-census", census, *SOURCE_LIMITS, *cfg, *guests, *guest_cfg,
+        "--export-census", census, *SOURCE_LIMITS, *cfg, *guests, *extra_guests, *guest_cfg,
         library / "core/src/lib.rs",
     ]
     (out / "command.json").write_text(json.dumps(list(map(str, command)), indent=2) + "\n")
@@ -144,14 +148,60 @@ def hosted(app, out, scope):
     if result.returncode != 1 or result.stdout or not census.is_file():
         raise ValueError(f"{scope} census produced no analysis report: {result.stderr.decode(errors='replace')}")
     lines = census.read_text().splitlines()
-    if not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER, ASSEMBLY_HEADER) or not lines[-1].startswith("summary\t"):
+    if (not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER, ASSEMBLY_HEADER, BODY_HEADER)
+            or not lines[-1].startswith("summary\t")):
         raise ValueError(f"{scope} export census is incomplete")
     if lines[0] == ASSEMBLY_HEADER:
         if not lines[-2].startswith("assembly-summary\t"):
             raise ValueError(f"{scope} assembly census is incomplete")
         print(lines[-2])
     print(lines[-1])
+    if lines[0] == BODY_HEADER:
+        if not lines[-2].startswith("generated-summary\t"):
+            raise ValueError(f"{scope} generated template census is incomplete")
+        print(lines[-2])
     print(f"Analysis report: {census}")
+    return lines
+
+
+def generated(app, out):
+    """Size the sealed async and resumable templates from original std clients."""
+    contract = json.loads((GENERATED_FIXTURES / "generated-export-census.json").read_text())
+    expected = {}
+    guests = []
+    for guest, outcome in contract.items():
+        manifest = json.loads((GENERATED_FIXTURES / outcome["fixture"]).read_text())
+        source = GENERATED_FIXTURES / manifest["source"]
+        if sha256(source.read_bytes()).hexdigest() != manifest["source_sha256"]:
+            raise ValueError(f"{source}: hosted input digest changed")
+        guests.extend(("--source-guest", f"{guest}@{manifest['edition']}={source}"))
+        expected[source] = sorted(tuple(template) for template in outcome["templates"])
+    lines = hosted(app, out, "std", guests)
+    if lines[0] != BODY_HEADER:
+        raise ValueError("generated census found no checked templates")
+    observed = defaultdict(list)
+    total = 0
+    for line in lines:
+        if not line.startswith("generated-body\t"):
+            continue
+        _, kind, location, blocks, locals_, values, suspensions, live = line.split("\t")
+        assert_generated_shape(line, blocks, locals_, values, live)
+        source, _, _ = location.rsplit(":", 2)
+        path = Path(source)
+        if path in expected:
+            observed[path].append((kind, int(suspensions)))
+        total += 1
+    for path, templates in expected.items():
+        if sorted(observed[path]) != templates:
+            raise ValueError(f"{path}: expected {templates}, found {observed[path]}")
+    if lines[-2] != f"generated-summary\ttemplates\t{total}":
+        raise ValueError("generated census summary differs from its checked rows")
+    print(f"Observed {sum(map(len, expected.values()))} checked PA43 templates over original std")
+
+
+def assert_generated_shape(row, blocks, locals_, values, live):
+    if int(blocks) < 1 or int(values) < 1 or int(locals_) < 0 or int(live) < 0:
+        raise ValueError(f"invalid checked template shape: {row}")
 
 
 def main():
@@ -160,6 +210,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
+    mode.add_argument("--generated", action="store_true", help="observe PA43 checked templates")
     mode.add_argument("--assembly", action="store_true", help="observe the checked assembly controls")
     parser.add_argument("--rustc", type=Path, help="pinned compiler for the assembly control")
     args = parser.parse_args()
@@ -168,7 +219,9 @@ def main():
     app = args.app.resolve(strict=True)
     out = args.out.resolve()
     try:
-        if args.hosted:
+        if args.generated:
+            generated(app, out)
+        elif args.hosted:
             hosted(app, out, args.hosted)
         elif args.assembly:
             assembly(app, out, args.rustc.resolve(strict=True))

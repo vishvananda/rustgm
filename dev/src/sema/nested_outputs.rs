@@ -1,19 +1,287 @@
 //! Output ports are semantic identities, not lifetime proof or execution authority.
-use crate::support::hash::HashMap;
+mod resumption_contracts;
+use crate::support::hash::{HashMap, HashSet};
 use crate::{
-    resolve::{body_origin::BodyOrigin, unit::NodeKey},
-    types::RegionId,
+    resolve::{body_origin::BodyOrigin, model::DefId, unit::NodeKey},
+    support::retained::Growth,
+    types::{RegionId, TypeId},
 };
+pub(in crate::sema) use resumption_contracts::ImportedHeader;
 use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Registry {
     links: HashMap<NodeKey, Arc<Link>>,
+    async_blocks: Option<Box<HashMap<NodeKey, AsyncBlock>>>,
+    generators: Option<Box<HashMap<NodeKey, GeneratorBlock>>>,
+    imported_resumables: Option<Box<resumption_contracts::Imported>>,
+    coroutine_closures: Option<Box<HashSet<NodeKey>>>,
     pub ports: usize,
     pub bridges: usize,
     pub retained_bytes: usize,
 }
+
+pub(crate) struct AsyncBlock {
+    pub owner: DefId,
+    pub root: super::inline_constants::RootFacts,
+    pub inputs: Box<[BlockInput]>,
+    pub environment: Option<Box<super::closures::Environment>>,
+}
+
+impl AsyncBlock {
+    pub(crate) fn capture_types(&self) -> impl Iterator<Item = TypeId> + '_ {
+        self.inputs.iter().map(|input| input.ty).chain(
+            self.environment
+                .iter()
+                .flat_map(|environment| environment.field_types.iter().copied()),
+        )
+    }
+}
+
+/// A generated body's typed interface, independent of the provider's syntax.
+pub(crate) struct ResumableBody {
+    pub owner: DefId,
+    pub origin: BodyOrigin,
+    pub result: TypeId,
+    pub item: TypeId,
+    pub signature: TypeId,
+    pub protocol: GeneratorProtocol,
+    pub initial_parameter: bool,
+}
+
+pub(crate) struct GeneratorBlock {
+    pub body: ResumableBody,
+    pub root: super::inline_constants::RootFacts,
+    pub coroutine: Option<CoroutineSource>,
+    pub inputs: Box<[BlockInput]>,
+    pub environment: Option<Box<super::closures::Environment>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CoroutineSource {
+    pub body: crate::syntax::ast::NodeId,
+    pub parameters: crate::syntax::ast::List,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum GeneratorProtocol {
+    Iterator(super::compiler_items::for_roles::GeneratorOutput),
+    Coroutine {
+        output: super::compiler_items::resumable::CoroutineOutput,
+        resume: TypeId,
+        returned: TypeId,
+    },
+}
+
+impl GeneratorBlock {
+    pub(crate) fn authored_body(
+        &self,
+        source: crate::syntax::ast::NodeId,
+    ) -> crate::syntax::ast::NodeId {
+        self.coroutine.map_or(source, |coroutine| coroutine.body)
+    }
+}
+
+impl ResumableBody {
+    pub(crate) fn captures<'a>(
+        &self,
+        types: &'a crate::types::Store,
+    ) -> Result<&'a [TypeId], &'static str> {
+        use crate::types::{Kind, callable::Convention};
+
+        let Some(Kind::Function {
+            parameters,
+            result,
+            unsafe_: false,
+            convention: Convention::RUST,
+            bound_regions: 0,
+        }) = types.kind(self.signature)
+        else {
+            return Err("generated body requires its actual typed signature");
+        };
+        let parameters = types
+            .list(parameters)
+            .ok_or("generated body lost its actual inputs")?;
+        if result != self.returned() {
+            return Err("generated body changed its actual return type");
+        }
+        if !self.initial_parameter {
+            return Ok(parameters);
+        }
+        let Some((&initial, captures)) = parameters.split_last() else {
+            return Err("generated body lost its initial resume formal");
+        };
+        if !matches!(self.protocol, GeneratorProtocol::Coroutine { resume, .. } if resume == initial)
+        {
+            return Err("generated body changed its initial resume formal");
+        }
+        Ok(captures)
+    }
+
+    pub(crate) const fn iteration(
+        &self,
+    ) -> Option<super::compiler_items::for_roles::GeneratorOutput> {
+        match self.protocol {
+            GeneratorProtocol::Iterator(output) => Some(output),
+            GeneratorProtocol::Coroutine { .. } => None,
+        }
+    }
+
+    pub(crate) const fn returned(&self) -> TypeId {
+        match self.protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { returned, .. } => returned,
+        }
+    }
+
+    pub(crate) const fn resumed(&self) -> TypeId {
+        match self.protocol {
+            GeneratorProtocol::Iterator(_) => TypeId::UNIT,
+            GeneratorProtocol::Coroutine { resume, .. } => resume,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct BlockInput {
+    pub binding: DefId,
+    pub ty: TypeId,
+    pub mutable: bool,
+}
+
+impl super::model::Declarations {
+    pub(in crate::sema) fn marked_coroutine(&self, source: NodeKey) -> bool {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.coroutine_closures.as_deref())
+            .is_some_and(|closures| closures.contains(&source))
+    }
+
+    pub(crate) fn async_block(&self, source: NodeKey) -> Option<&AsyncBlock> {
+        self.nested_outputs
+            .as_deref()?
+            .async_blocks
+            .as_deref()?
+            .get(&source)
+    }
+
+    pub(crate) fn generator_block(&self, source: NodeKey) -> Option<&GeneratorBlock> {
+        self.nested_outputs
+            .as_deref()?
+            .generators
+            .as_deref()?
+            .get(&source)
+    }
+
+    pub(crate) fn generator_blocks(&self) -> impl Iterator<Item = (NodeKey, &GeneratorBlock)> {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.generators.as_deref())
+            .into_iter()
+            .flatten()
+            .map(|(&source, block)| (source, block))
+    }
+
+    pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&ResumableBody> {
+        use crate::types::{GenericArgs, Kind};
+        let registry = self.nested_outputs.as_deref()?;
+        let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
+            return None;
+        };
+        let declaration = self.opaques.declarations.get(&id)?;
+        let body = if let Some(source) = declaration.origin.source() {
+            &self.generator_block(source)?.body
+        } else {
+            registry
+                .imported_resumables
+                .as_deref()?
+                .bodies
+                .get(&declaration.owner)?
+        };
+        (declaration.application == ty && body.result == ty && declaration.owner == body.owner)
+            .then_some(body)
+    }
+
+    pub(crate) fn imported_resumables(&self) -> impl Iterator<Item = &ResumableBody> {
+        self.nested_outputs
+            .as_deref()
+            .and_then(|registry| registry.imported_resumables.as_deref())
+            .into_iter()
+            .flat_map(|imported| imported.bodies.values())
+    }
+
+    pub(in crate::sema) fn has_async_blocks(&self) -> bool {
+        self.nested_outputs
+            .as_deref()
+            .is_some_and(|registry| registry.async_blocks.is_some())
+    }
+}
+
 impl Registry {
+    pub(in crate::sema) fn retain_generator_block(
+        &mut self,
+        source: NodeKey,
+        block: GeneratorBlock,
+    ) -> Result<(), &'static str> {
+        let (len, capacity) = self
+            .generators
+            .as_ref()
+            .map_or((0, 0), |blocks| (blocks.len(), blocks.capacity()));
+        if len >= 65_536
+            || self
+                .generators
+                .as_ref()
+                .is_some_and(|blocks| blocks.contains_key(&source))
+        {
+            return Err("generator body is duplicate or exceeds budget");
+        }
+        let bytes = Growth::map::<NodeKey, GeneratorBlock>(len, capacity, 1)
+            .bytes
+            .saturating_add(size_of_val(block.inputs.as_ref()));
+        self.charge(bytes)?;
+        self.generators
+            .get_or_insert_with(Box::default)
+            .insert(source, block);
+        Ok(())
+    }
+
+    pub(in crate::sema) fn retain_coroutine_marker(
+        &mut self,
+        source: NodeKey,
+    ) -> Result<(), &'static str> {
+        let closures = self.coroutine_closures.as_deref();
+        let (len, capacity) =
+            closures.map_or((0, 0), |closures| (closures.len(), closures.capacity()));
+        if closures.is_some_and(|closures| closures.contains(&source)) {
+            return Err("multiple coroutine attributes on one closure");
+        }
+        self.charge(Growth::map::<NodeKey, ()>(len, capacity, 1).bytes)?;
+        self.coroutine_closures
+            .get_or_insert_with(Box::default)
+            .insert(source);
+        Ok(())
+    }
+
+    pub(in crate::sema) fn retain_async_block(
+        &mut self,
+        source: NodeKey,
+        block: AsyncBlock,
+    ) -> Result<(), &'static str> {
+        let blocks = self.async_blocks.as_deref();
+        let (len, capacity) = blocks.map_or((0, 0), |blocks| (blocks.len(), blocks.capacity()));
+        if len >= 65_536 || blocks.is_some_and(|blocks| blocks.contains_key(&source)) {
+            return Err("nested async body is duplicate or exceeds budget");
+        }
+        let bytes = Growth::map::<NodeKey, AsyncBlock>(len, capacity, 1)
+            .bytes
+            .saturating_add(block.inputs.len().saturating_mul(size_of::<BlockInput>()));
+        self.charge(bytes)?;
+        self.async_blocks
+            .get_or_insert_with(Box::default)
+            .insert(source, block);
+        Ok(())
+    }
+
     pub(crate) fn reserve_port(&mut self) -> Result<(), &'static str> {
         if self.ports >= 65_536 {
             return Err("nested output port budget exceeded");

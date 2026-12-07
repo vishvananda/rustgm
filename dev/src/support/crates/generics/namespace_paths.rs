@@ -18,9 +18,7 @@ pub(crate) fn nested_original(
     declarations: &[Declaration],
     header: &FunctionHeader,
 ) -> Option<BodyRef> {
-    let FunctionBody::Original(body) = header.body else {
-        return None;
-    };
+    let body = header.body.authored()?;
     let declaration = nested_function(declarations, header.declaration)?;
     (!declaration.public && header.parent.is_none() && header.scope == header.declaration)
         .then_some(body)

@@ -12,12 +12,12 @@ use crate::{
         scalar,
     },
     support::call_traits::CallTrait,
-    syntax::ast::{List, Unary},
+    syntax::ast::{BlockFlavor, List, Unary},
     types::{closure::CallKind, infer},
 };
-pub(super) use nested::children;
+pub(in crate::sema::bodies) use nested::children;
 
-pub(super) struct Captures {
+pub(in crate::sema::bodies) struct Captures {
     pub plan: Plan,
     pub types: Vec<TermId>,
     pub accesses: HashMap<NodeKey, PathId>,
@@ -56,18 +56,24 @@ struct Collector<'a> {
     adjusted_accesses: HashMap<(NodeKey, AccessKind), AdjustedAccess>,
     kind: CallKind,
     moving: bool,
+    resumable: Option<NodeId>,
     work: usize,
 }
 impl Checker<'_> {
-    pub(super) fn closure_uses(
+    pub(in crate::sema::bodies) fn capture_uses(
         &mut self,
         source: NodeId,
         root: NodeId,
         bindings: &[(DefId, TermId)],
         children: HashMap<NodeId, Option<&Captures>>,
     ) -> Result<Captures, Error> {
-        let Kind::Closure { moving, .. } = self.kind(source) else {
-            return Err(self.error(source, "missing closure capture owner"));
+        let (moving, resumable) = match self.kind(source) {
+            Kind::Closure { moving, .. } => (moving, None),
+            Kind::Block {
+                flavor: BlockFlavor::AsyncMove | BlockFlavor::GenMove,
+                ..
+            } => (true, Some(source)),
+            _ => return Err(self.error(source, "missing body capture owner")),
         };
         let reference_uses = receivers::reference_uses(self, source)?;
         let mut collector = Collector {
@@ -116,6 +122,7 @@ impl Checker<'_> {
             adjusted_accesses: HashMap::default(),
             kind: CallKind::Shared,
             moving,
+            resumable,
             work: 0,
         };
         // The closure introducer's own edition selects its capture precision.
@@ -345,6 +352,19 @@ impl Collector<'_> {
                 ..
             } => {}
             Kind::Block {
+                flavor:
+                    BlockFlavor::Async
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
+                ..
+            } if self.resumable.is_some_and(|owner| node != owner) => {
+                return Err(checker.error(
+                    node,
+                    "nested resumable captures require their separate interfaces",
+                ));
+            }
+            Kind::Block {
                 statements, tail, ..
             }
             | Kind::Expansion {
@@ -492,7 +512,10 @@ impl Collector<'_> {
                 self.push(body, Use::Value);
                 self.push(condition, Use::Value);
             }
-            Kind::Return(value) | Kind::Break { value, .. } | Kind::LibraryValue { value, .. } => {
+            Kind::Return(value)
+            | Kind::Yield(value)
+            | Kind::Break { value, .. }
+            | Kind::LibraryValue { value, .. } => {
                 if let Some(value) = value {
                     self.push(value, Use::Value);
                 }

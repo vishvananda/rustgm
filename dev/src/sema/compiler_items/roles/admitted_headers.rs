@@ -650,9 +650,10 @@ fn free_marker(
         if !facts
             .associated
             .imported_denies_implementation(declaration.definition)?
-            || !header
-                .attributes
-                .contains(crate::resolve::bindings::HeaderAttribute::DynIncompatible)
+            || (!descriptor.profile().declaration_policies()
+                && !header
+                    .attributes
+                    .contains(crate::resolve::bindings::HeaderAttribute::DynIncompatible))
         {
             return Err("source Destruct changed its actual declaration restrictions");
         }

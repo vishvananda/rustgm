@@ -1,0 +1,635 @@
+//! Authored blocks keep their execution edges and lexical scope exits.
+use super::super::super::framing::relocate_place;
+use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
+use crate::body::{
+    ir::{
+        Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
+        Terminator, ValueId, VariantId,
+    },
+    storage::{End, Location},
+};
+use std::ops::Range;
+
+pub(super) fn sites(
+    body: &Body,
+    points: &[AwaitPoint],
+    captures: u32,
+    ready: VariantId,
+) -> Result<Vec<Suspension>, &'static str> {
+    // Only the materialized application must have empty owned storage.
+    // The original graph may retain conservative destructor candidates.
+    if body.owned.is_some() {
+        return Err("suspending poll requires cleanup-free local storage");
+    }
+    let mut inventory = Inventory::new(body)?;
+    if inventory.captures != captures {
+        return Err("generated poll lost its actual capture inventory");
+    }
+    points
+        .iter()
+        .map(|point| {
+            let suspension = inventory.next(point.block, point.result, point.statement)?;
+            if point.future != suspension.converted {
+                return Err("suspending poll lost its ordered checked await sites");
+            }
+            if suspension.ready != ready {
+                return Err("suspending poll changed its actual child Ready variant");
+            }
+            Ok(suspension)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum BlockStorage {
+    Unreached,
+    Live(Option<LocalId>),
+}
+impl BlockStorage {
+    fn top(self) -> Result<Option<LocalId>, &'static str> {
+        match self {
+            Self::Unreached => Err("suspend site is outside the reachable source CFG"),
+            Self::Live(top) => Ok(top),
+        }
+    }
+}
+
+pub(super) struct Inventory<'a> {
+    body: &'a Body,
+    pub(super) captures: u32,
+    entries: Vec<BlockStorage>,
+    roots: Vec<LocalId>,
+    previous: Option<Suspension>,
+}
+impl<'a> Inventory<'a> {
+    pub(super) fn new(body: &'a Body) -> Result<Self, &'static str> {
+        let captures = check_locals(body)?;
+        Ok(Self {
+            body,
+            captures,
+            entries: local_entries(body)?,
+            roots: storage_roots(body)?,
+            previous: None,
+        })
+    }
+
+    pub(super) fn next(
+        &mut self,
+        block: BlockId,
+        awaited: ValueId,
+        at: u32,
+    ) -> Result<Suspension, &'static str> {
+        let Some(Rvalue::Await {
+            future,
+            poll,
+            signature,
+            ready,
+        }) = self
+            .body
+            .values
+            .get(awaited.0 as usize)
+            .map(|value| value.kind)
+        else {
+            return Err("suspending poll lost its actual await");
+        };
+        let source = self
+            .body
+            .blocks
+            .get(block.0 as usize)
+            .ok_or("suspending poll lost its source await block")?;
+        let method = at
+            .checked_sub(1)
+            .ok_or("suspending poll lost its actual poll site")?;
+        if !(source.start..source.end).contains(&method)
+            || at >= source.end
+            || self.body.statements[method as usize].action != Action::Evaluate(poll)
+            || self.body.statements[at as usize].action != Action::Evaluate(awaited)
+        {
+            return Err("suspending poll lost its actual poll and await statements");
+        }
+        let storage = self.storage_before(block, source.start, method)?;
+        let cleanup = match source.terminator {
+            Terminator::Unwind { cleanup, .. } if at + 1 == source.end => Some(cleanup),
+            _ => None,
+        };
+        let site = Suspension {
+            source_block: block,
+            source_end: method,
+            storage,
+            cleanup,
+            converted: future,
+            method: poll,
+            signature,
+            ready,
+            awaited,
+        };
+        self.previous = Some(site);
+        Ok(site)
+    }
+
+    fn storage_before(
+        &self,
+        block: BlockId,
+        start: u32,
+        end: u32,
+    ) -> Result<Option<(LocalId, LocalId)>, &'static str> {
+        let (start, mut top) = match self.previous {
+            Some(site) if site.source_block == block => {
+                (site.source_end + 2, site.storage.map(|(_, last)| last))
+            }
+            _ => (start, self.entries[block.0 as usize].top()?),
+        };
+        let span = self
+            .body
+            .statements
+            .get(start as usize..end as usize)
+            .ok_or("suspending poll changed the authored await order")?;
+        for statement in span {
+            top = advance_local(self.body, top, statement.action)?;
+        }
+        Ok(top.map(|last| (self.roots[last.0 as usize], last)))
+    }
+}
+
+pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
+    let captures = body
+        .locals
+        .iter()
+        .take_while(|local| matches!(local.kind, LocalKind::Parameter(_)))
+        .count();
+    if body
+        .blocks
+        .first()
+        .is_none_or(|block| block.start != 0 || (block.end as usize) < captures)
+    {
+        return Err("suspending poll lost its authored capture entry");
+    }
+    let transfers = body
+        .statements
+        .get(..captures)
+        .ok_or("suspending poll lost its capture transfers")?;
+    for (ordinal, (local, statement)) in (0..).zip(body.locals.iter().zip(transfers)) {
+        if local.kind != LocalKind::Parameter(ordinal)
+            || statement.action != Action::StorageLive(LocalId(ordinal))
+        {
+            return Err("suspending poll changed the authored capture transfers");
+        }
+    }
+    index(captures)
+}
+
+fn local_selections(body: &Body) -> bool {
+    body.projections
+        .iter()
+        .enumerate()
+        .all(|(ordinal, projection)| {
+            matches!(
+                projection.kind,
+                ProjectionKind::Field(_)
+                    | ProjectionKind::ConstantIndex(_)
+                    | ProjectionKind::Index { .. }
+                    | ProjectionKind::RawDereference { .. }
+            ) && match projection.base {
+                Place::Local(id) => (id.0 as usize) < body.locals.len(),
+                Place::Projection(id) => (id.0 as usize) < ordinal,
+                Place::Temporary(_) | Place::Static(_) => false,
+            }
+        })
+}
+
+fn check_locals(body: &Body) -> Result<u32, &'static str> {
+    let captures = capture_count(body)?;
+    if !local_selections(body)
+        || !body.temporaries.is_empty()
+        || body.assembly.is_some()
+        || body.locals[captures as usize..].iter().any(|local| {
+            !matches!(
+                local.kind,
+                LocalKind::Binding | LocalKind::Merge | LocalKind::Guard(_)
+            )
+        })
+    {
+        return Err("suspending poll requires cleanup-free local storage");
+    }
+    Ok(captures)
+}
+
+fn storage_roots(body: &Body) -> Result<Vec<LocalId>, &'static str> {
+    let mut roots = Vec::with_capacity(body.locals.len());
+    for (ordinal, local) in (0..).zip(&body.locals) {
+        let root = if let Some(parent) = local.storage_parent {
+            *roots
+                .get(parent.0 as usize)
+                .ok_or("invalid authored storage ancestry")?
+        } else {
+            LocalId(ordinal)
+        };
+        roots.push(root);
+    }
+    Ok(roots)
+}
+
+fn local_entries(body: &Body) -> Result<Vec<BlockStorage>, &'static str> {
+    let mut entries = vec![BlockStorage::Unreached; body.blocks.len()];
+    entries[0] = BlockStorage::Live(None);
+    let mut work = vec![BlockId(0)];
+    while let Some(id) = work.pop() {
+        let block = &body.blocks[id.0 as usize];
+        let mut top = entries[id.0 as usize].top()?;
+        for statement in body.statements(block) {
+            top = advance_local(body, top, statement.action)?;
+        }
+        let targets = match block.terminator {
+            Terminator::Jump(target) | Terminator::Unwind { normal: target, .. } => {
+                [Some(target), None]
+            }
+            Terminator::Branch { yes, no, .. }
+            | Terminator::FalseEdge {
+                real: yes,
+                imaginary: no,
+            } => [Some(yes), Some(no)],
+            Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => [None; 2],
+            _ => return Err("suspending poll requires a non-unwinding source CFG"),
+        };
+        for target in targets.into_iter().flatten() {
+            let entry = entries
+                .get_mut(target.0 as usize)
+                .ok_or("suspending poll lost an authored branch target")?;
+            match *entry {
+                BlockStorage::Live(known) if known == top => {}
+                BlockStorage::Live(_) => {
+                    return Err("suspending poll requires equal local storage at source joins");
+                }
+                BlockStorage::Unreached => {
+                    *entry = BlockStorage::Live(top);
+                    work.push(target);
+                }
+            }
+        }
+    }
+    Ok(entries)
+}
+
+fn advance_local(
+    body: &Body,
+    top: Option<LocalId>,
+    action: Action,
+) -> Result<Option<LocalId>, &'static str> {
+    let parent = |local: LocalId| {
+        body.locals
+            .get(local.0 as usize)
+            .map(|row| row.storage_parent)
+            .ok_or("suspending poll lost an authored local storage endpoint")
+    };
+    match action {
+        Action::StorageLive(local) if parent(local)? == top => Ok(Some(local)),
+        Action::StorageDead(local) if top == Some(local) => parent(local),
+        Action::StorageEnd { first, last } if top == Some(last) => parent(first),
+        Action::Evaluate(_)
+        | Action::Project(_)
+        | Action::Select { .. }
+        | Action::GuardStart(_)
+        | Action::GuardUse(_)
+        | Action::BindView { .. }
+        | Action::CheckInitialized(_)
+        | Action::Mention(_)
+        | Action::Store {
+            place: Place::Local(_) | Place::Projection(_),
+            ..
+        } => Ok(top),
+        _ => Err("suspending poll changed the authored local storage stack"),
+    }
+}
+
+pub(super) struct Original {
+    pub(super) statements: Vec<Statement>,
+    pub(super) blocks: Vec<Block>,
+    exits: Vec<Exit>,
+    edges: Vec<Exit>,
+    projection_offset: u32,
+}
+
+impl Original {
+    pub(super) fn take(body: &mut Body, first: u32) -> Result<Self, &'static str> {
+        let exits = &mut body
+            .storage
+            .as_mut()
+            .ok_or("suspending poll lost its actual scope exits")?
+            .exits;
+        let mut previous = first;
+        let mut valid_edges = true;
+        for exit in &*exits {
+            if !matches!(exit.end, End::Scopes(_)) {
+                return Err("suspending poll requires lexical source scope exits");
+            }
+            match exit.location {
+                Location::At { block, before } => {
+                    if previous > before
+                        || body
+                            .blocks
+                            .get(block.0 as usize)
+                            .is_none_or(|data| !(data.start..=data.end).contains(&before))
+                    {
+                        return Err("suspending poll changed the authored scope order");
+                    }
+                    previous = before;
+                }
+                Location::Edge { block, target } => {
+                    valid_edges &= (block.0 as usize + 1) < body.blocks.len()
+                        && (target.0 as usize) < body.blocks.len();
+                }
+            }
+        }
+        if !valid_edges {
+            return Err("suspending poll changed an authored scope edge");
+        }
+        let (exits, mut edges): (Vec<_>, Vec<_>) = std::mem::take(exits)
+            .into_iter()
+            .partition(|exit| matches!(exit.location, Location::At { .. }));
+        edges.sort_by_key(edge_from);
+        Ok(Self {
+            statements: std::mem::take(&mut body.statements),
+            blocks: std::mem::take(&mut body.blocks),
+            exits,
+            edges,
+            projection_offset: first + 3,
+        })
+    }
+
+    pub(super) fn append(
+        &self,
+        emit: &mut Emit<'_>,
+        original: BlockId,
+        range: Range<u32>,
+    ) -> Result<(), &'static str> {
+        self.relocate(emit, original, range.clone())?;
+        for &source in &self.statements[range.start as usize..range.end as usize] {
+            emit.body.statements.push(Statement {
+                source: source.source,
+                action: shift_action(source.action, self.projection_offset)?,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn relocate(
+        &self,
+        emit: &mut Emit<'_>,
+        original: BlockId,
+        range: Range<u32>,
+    ) -> Result<(), &'static str> {
+        let destination = index(emit.body.statements.len())?;
+        let block = BlockId(index(emit.body.blocks.len())?);
+        let exits = &mut emit
+            .body
+            .storage
+            .as_mut()
+            .ok_or("suspending poll lost its actual scope exits")?
+            .exits;
+        let index = self.exits.partition_point(
+            |exit| matches!(exit.location, Location::At { before, .. } if before < range.start),
+        );
+        for exit in &self.exits[index..] {
+            let Location::At {
+                block: source,
+                before,
+            } = exit.location
+            else {
+                return Err("suspending poll lost an authored scope exit");
+            };
+            if before >= range.end {
+                break;
+            }
+            if source != original {
+                continue;
+            }
+            exits.push(Exit {
+                location: Location::At {
+                    block,
+                    before: destination + before - range.start,
+                },
+                end: exit.end,
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn relocate_edges(
+        &self,
+        body: &mut Body,
+        original: BlockId,
+        target: impl Fn(BlockId) -> Result<Option<BlockId>, &'static str>,
+    ) -> Result<(), &'static str> {
+        let generated = BlockId(index(body.blocks.len())?);
+        let exits = &mut body
+            .storage
+            .as_mut()
+            .ok_or("suspending poll lost its authored edge exits")?
+            .exits;
+        let first = self
+            .edges
+            .partition_point(|exit| edge_from(exit) < original.0);
+        for exit in self.edges[first..]
+            .iter()
+            .take_while(|exit| edge_from(exit) == original.0)
+        {
+            let Location::Edge {
+                target: destination,
+                ..
+            } = exit.location
+            else {
+                return Err("suspending poll lost its source edge");
+            };
+            if let Some(target) = target(destination)? {
+                exits.push(Exit {
+                    location: Location::Edge {
+                        block: generated,
+                        target,
+                    },
+                    end: exit.end,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn endpoints(
+        &self,
+        emit: &mut Emit<'_>,
+        original: BlockId,
+        block: &Block,
+        target: impl Fn(BlockId) -> Result<Option<BlockId>, &'static str>,
+    ) -> Result<(), &'static str> {
+        self.relocate(emit, original, block.end..block.end + 1)?;
+        self.relocate_edges(emit.body, original, target)
+    }
+}
+
+fn edge_from(exit: &Exit) -> u32 {
+    if let Location::Edge { block, .. } = exit.location {
+        block.0
+    } else {
+        u32::MAX
+    }
+}
+
+pub(super) fn after_await(
+    terminator: Terminator,
+    moved_cleanup: Option<BlockId>,
+) -> Result<Terminator, &'static str> {
+    let Some(moved) = moved_cleanup else {
+        return Ok(terminator);
+    };
+    match terminator {
+        Terminator::Unwind { normal, cleanup } if cleanup == moved => Ok(Terminator::Jump(normal)),
+        _ => Err("suspending poll lost the source await's unwind successor"),
+    }
+}
+
+pub(super) fn terminator(
+    terminator: Terminator,
+    target: impl Fn(BlockId) -> Result<BlockId, &'static str>,
+) -> Result<Terminator, &'static str> {
+    Ok(match terminator {
+        Terminator::Jump(block) => Terminator::Jump(target(block)?),
+        Terminator::Branch { condition, yes, no } => Terminator::Branch {
+            condition,
+            yes: target(yes)?,
+            no: target(no)?,
+        },
+        Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
+            real: target(real)?,
+            imaginary: target(imaginary)?,
+        },
+        Terminator::Unwind { normal, cleanup } => Terminator::Unwind {
+            normal: target(normal)?,
+            cleanup: target(cleanup)?,
+        },
+        Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => terminator,
+        _ => return Err("suspending poll requires cleanup-free source edges"),
+    })
+}
+
+fn shift_local(local: LocalId) -> LocalId {
+    LocalId(local.0 + 2)
+}
+
+fn shift_action(action: Action, projections: u32) -> Result<Action, &'static str> {
+    Ok(match action {
+        Action::StorageLive(local) => Action::StorageLive(shift_local(local)),
+        Action::StorageDead(local) => Action::StorageDead(shift_local(local)),
+        Action::StorageEnd { first, last } => {
+            Action::end_storage(shift_local(first), shift_local(last))
+        }
+        Action::Project(id) => Action::Project(ProjectionId(id.0 + projections)),
+        Action::Select { projection, anchor } => Action::Select {
+            projection: ProjectionId(projection.0 + projections),
+            anchor: relocate_place(anchor, projections),
+        },
+        Action::CheckInitialized(place) => {
+            Action::CheckInitialized(relocate_place(place, projections))
+        }
+        Action::Mention(place) => Action::Mention(relocate_place(place, projections)),
+        Action::BindView { view, place } => Action::BindView {
+            view: shift_local(view),
+            place: relocate_place(place, projections),
+        },
+        Action::Store {
+            place: place @ (Place::Local(_) | Place::Projection(_)),
+            value,
+        } => Action::Store {
+            place: relocate_place(place, projections),
+            value,
+        },
+        Action::Evaluate(_) | Action::GuardStart(_) | Action::GuardUse(_) => action,
+        _ => return Err("suspending poll requires a straight-line local operation"),
+    })
+}
+
+pub(super) fn require_retained(
+    body: &Body,
+    start: usize,
+    source: &[Statement],
+    projection_offset: u32,
+) -> Result<(), &'static str> {
+    let retained = body
+        .statements
+        .get(start..start + source.len())
+        .ok_or("suspending poll lost its checked source expressions")?;
+    for (source, actual) in source.iter().zip(retained) {
+        if source.source != actual.source
+            || shift_action(source.action, projection_offset)? != actual.action
+        {
+            return Err("suspending poll changed the source's execution order");
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn require_guards(
+    original: &Body,
+    body: &Body,
+    offset: u32,
+) -> Result<(), &'static str> {
+    if original.guards.len() != body.guards.len()
+        || original.guard_places.len() != body.guard_places.len()
+    {
+        return Err("suspending poll changed its source guard inventory");
+    }
+    for (source, target) in original.guards.iter().zip(&body.guards) {
+        if source.tested_start != target.tested_start
+            || source.tested_end != target.tested_end
+            || source.views_start.checked_add(2) != Some(target.views_start)
+            || source.views_end.checked_add(2) != Some(target.views_end)
+        {
+            return Err("suspending poll changed its source guard range");
+        }
+    }
+    for (&source, &target) in original.guard_places.iter().zip(&body.guard_places) {
+        if target != relocate_place(source, offset) {
+            return Err("suspending poll changed its source guard place");
+        }
+    }
+    Ok(())
+}
+
+/// Revalidate local projections against the authored graph. Replay of the
+/// specialized body proves their concrete types, bounds and access permissions.
+pub(super) fn require_selections(
+    original: &Body,
+    body: &Body,
+    offset: u32,
+) -> Result<(), &'static str> {
+    if !local_selections(original) {
+        return Err("suspending poll requires supported authored local projections");
+    }
+    let start = offset as usize;
+    let relocated = body
+        .projections
+        .get(start..start + original.projections.len())
+        .ok_or("suspending poll lost its authored projections")?;
+    for (source, target) in original.projections.iter().zip(relocated) {
+        let same_selection = match (source.kind, target.kind) {
+            (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) => expected == actual,
+            (ProjectionKind::ConstantIndex(expected), ProjectionKind::ConstantIndex(actual)) => {
+                expected == actual
+            }
+            (
+                ProjectionKind::Index { index, length },
+                ProjectionKind::Index {
+                    index: actual_index,
+                    length: actual_length,
+                },
+            ) => index == actual_index && length == actual_length,
+            (
+                ProjectionKind::RawDereference { mutable },
+                ProjectionKind::RawDereference { mutable: actual },
+            ) => mutable == actual,
+            _ => false,
+        };
+        if target.base != relocate_place(source.base, offset) || !same_selection {
+            return Err("suspending poll changed an authored projection");
+        }
+    }
+    Ok(())
+}

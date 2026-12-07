@@ -322,18 +322,16 @@ fn prepare_runtime_entries(
                 "future body requires its checked generated runtime entry before native lowering",
             ));
         }
+        if matches!(body.owner, Owner::GeneratorBody { .. }) {
+            return Err(error(
+                "generator body requires its checked runtime entry before native lowering",
+            ));
+        }
         let Owner::Function { definition, .. } = body.owner else {
             continue;
         };
-        let Some(function) = facts
-            .function_indices
-            .get(&definition)
-            .and_then(|&index| facts.functions.get(index))
-        else {
-            continue;
-        };
         if facts
-            .authored_async_body(function)
+            .authored_async_family(definition)
             .map_err(error)?
             .is_none()
         {

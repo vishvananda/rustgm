@@ -19,6 +19,7 @@ mod caller_location;
 mod cleanup;
 mod compare_values;
 mod coroutine;
+mod generator;
 pub(super) use bytewise_call::checked as checked_raw_equality;
 mod inhabited_runtime;
 mod intrinsics;
@@ -779,6 +780,11 @@ impl Lower<'_, '_, '_> {
                 return self.union(value.ty, field, operand);
             }
             Rvalue::Repeat { value: operand, .. } => return self.repeat(value.ty, operand),
+            Rvalue::Await { .. } => return Err("await requires a generated suspension entry"),
+            Rvalue::Generator { owner, inputs } => {
+                return self.construct_generator(owner, value.ty, inputs);
+            }
+            Rvalue::Yield { .. } => return Err("yield requires its checked generator entry"),
             Rvalue::Function(definition) => {
                 if !matches!(self.context.types.kind(value.ty), Some(Kind::FunctionItem { item, .. }) if item.0 == definition.0)
                 {

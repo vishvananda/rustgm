@@ -315,6 +315,7 @@ fn record<L>(source: &str, ast: &Syntax<L>, kind: Kind, output: &mut impl Write)
             write!(output, " {}", value.get())
         }
         Kind::Return(value) => write!(output, "return {}", Optional(value)),
+        Kind::Yield(value) => write!(output, "yield {}", Optional(value)),
         Kind::Break { label: name, value } => {
             write!(output, "break ")?;
             label(source, name, output)?;
@@ -344,9 +345,11 @@ fn record<L>(source: &str, ast: &Syntax<L>, kind: Kind, output: &mut impl Write)
             body,
             moving,
             asynchronous,
+            immovable,
         } => write!(
             output,
-            "closure {moving} {asynchronous} {} {} {}",
+            "{}closure {moving} {asynchronous} {} {} {}",
+            if immovable { "static-" } else { "" },
             Children(ast, parameters),
             Optional(result),
             body.get()

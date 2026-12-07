@@ -251,9 +251,11 @@ The development checkpoints are on `origin/pa42-target-closure`.
   that the count uses the low 64 bits of the XMM operand and that oversized
   counts zero logical results and sign-fill arithmetic results.
   The [packed shuffle fixture](pa42/tests/hosted-packed-shuffles.json) checks
-  SSSE3 and AVX2 byte shuffles and AVX2 integer and floating permutations over
-  original std. It covers zeroing masks, the two independent 128-bit halves
-  of the AVX2 byte shuffle, ignored index bits, and exact floating-point bits.
+  SSSE3 and AVX2 byte shuffles, AVX2 whole-vector permutations, and AVX
+  variable permutations within 128-bit halves over original std. It covers
+  zeroing masks, ignored index bits, and exact floating-point payloads.
+  The [unaligned load fixture](pa42/tests/hosted-avx-unaligned-load.json)
+  checks all loaded bytes and the `vlddqu` instruction across a cache line.
   The [AVX2 integer fixture](pa42/tests/hosted-avx2-integers.json) checks
   packed multiply-add, rounded multiply, sums of absolute differences, and
   sign through the original library. Disassembly confirms all seven YMM
@@ -290,10 +292,134 @@ The development checkpoints are on `origin/pa42-target-closure`.
   checks that the closure retries with the new value.
   PA42 grading is still planned.
 
-### PA43 Async lowering and PA44 Async ownership (missing)
+### PA43 Async lowering and PA44 Async ownership
 
-These cover coroutine state machines, suspension liveness, pinning,
-cancellation and `AsyncDrop`. Nothing on the self-hosting path needs them.
+The draft [PA43 async component](pa43/tests/units/async.json) checks
+async functions returning a scalar through the authenticated `Future::poll`
+signature. Scalar parameters are stored during construction and transferred
+to their authored bindings after the first poll marks the frame running.
+A C observer polls different captures and drops a separate unpolled future.
+It reads integer, Boolean and floating-point results,
+including both words of a `u128`. The generated poll evaluates checked
+integer conversions and floating-point addition in the authored order.
+The type checker retains the selected `IntoFuture` and `Future::poll` calls
+and their `Poll` variants for `.await`. A custom conversion produces a
+`u16` output, and the controls reject an await outside an async body and
+an incompatible return type. The deferred CFG records the selected
+`IntoFuture` call and the typed suspension operation. The deferred poll call
+uses ordinary dispatch when the future body is instantiated. After template
+ownership and loan verification, a backward CFG walk records the converted
+future and storage used after each reachable await. The fixture checks that the saved
+local survives and the await result is produced on resume. Physical frame
+layout reserves slots for the converted future and saved values in closed,
+cleanup-free frames. A native observer constructs and drops such a future
+before its first poll and checks that conversion stays deferred. In a
+straight-line cleanup-free future, generated native polling runs each
+conversion once and keeps each child in the same frame slot across pending
+polls. A two-await case starts the second child in the poll that completes the
+first and returns a scalar local saved across both suspensions. The observer
+also drops a cleanup-free future after its first pending poll. Generated polls
+select separate source panic hooks for completed and poisoned states. The
+native observer repolls a completed future and checks the abort path. It checks
+both arms of a branch that selects the child before an await. It also checks a
+branch that uses a restored condition after the child becomes ready.
+A two-await case restores a Boolean after the first await, branches, and
+passes the selected value to the second child. A separate future checks
+suspension on either arm of a branch. It restores an arm-local scalar on one
+path and a shared capture on both paths before the original continuation joins.
+A native poll also moves a cleanup-free, non-`Copy` aggregate through its frame
+and returns both saved fields with the child result. This also works for an
+owned argument captured during construction. A separate program reads a field
+before suspension, then reads and updates fields of the restored owned value
+after resumption. An enum match moves the selected payload into an arm-local
+binding and saves it across that arm's suspension. The observer exercises
+both variants. A loop suspends twice at the same await site and destructures
+a saved array after the second child completes. Another observer updates a
+saved array at a runtime index after resumption and checks the bounds abort.
+A native observer passes a raw pointer by value, changes the pointed byte
+while the future is pending and verifies the resumed load and store.
+A guarded match keeps its selected read-only binding views through the
+guard, then runs the accepted, rejected and fallback arms through a later
+await. A primitive binary operation saves its evaluated left operand in an
+owned scalar slot when its right operand contains an await. The observer
+changes the pointed byte while one conditional arm is pending and checks
+the resumed expression against the original byte. It also runs the other
+arm to completion on the first poll. A direct call saves evaluated primitive
+arguments through later arguments' awaits. The observer changes the pointed
+byte between polls and checks the two reads and both child results in argument
+order. The [hosted call-argument fixture](pa43/tests/hosted-async-arguments.json)
+checks the same order over original std and includes an immediately ready
+control. Other expression contexts still need saved operands.
+The wide-state hosted fixture passes 256 distinct await sites and reaches
+completion after 256 pending polls. The frame uses a wider state field when
+the authored site count requires it.
+The [hosted fixture](pa43/tests/hosted-async.json)
+compiles original std and checks both fields and the result after two pending polls.
+It also checks both branches of an async body that returns an aggregate on its
+first poll and calls a manual `Coroutine` implementation through the original
+trait, observing its yielded and completed values. Two concrete generic
+no-await futures preserve their distinct captured values and const arguments
+through construction, polling and cleanup. Two const specializations of a
+suspending body share a parameter-free physical frame and return distinct
+values after their child becomes ready.
+Two type specializations preserve different-width Copy captures across
+suspension. The frame layout uses each specialization's actual field types.
+The hosted fixture repeats both specializations against the original standard library.
+An authored async function can await a separate generated future whose frame
+needs no destruction. The native observer checks an immediate child and a
+child that remains pending across two outer polls before returning its value.
+The hosted fixture checks both child poll sequences through the original standard library.
+Two capture-free blocks also have separate native future bodies. The first
+defers its effects until polling, returns pending twice, and then returns its
+scalar output. The separate `async move` block returns on its first poll.
+An owned scalar `async move` block captures a `u8` and a `u32` at
+construction. Its native observer changes the enclosing binding before
+polling, sees the `u32` used on entry, and checks the original `u8` after two
+pending polls. The [hosted fixture](pa43/tests/hosted-async.json) checks two
+different-width captures after both have survived suspension in original std.
+For cleanup-free frames, generated polls preserve the authored unwind edge
+from `IntoFuture` and the selected child poll. The native observer catches
+exceptions during conversion and after resumption. A [fresh v16 client](pa43/tests/spec/source-generated-transport/outcomes.json)
+can reconstruct and poll imported async functions, including two distinct
+`async move` blocks nested in a separately compiled function. The consumer
+proves each body and computes its suspension frame. Metadata transport for
+generators and coroutine closures, general captured storage, and the
+`source-runtime` prerequisite remain open.
+The syntax cases retain `yield`, static coroutine closures, and both `gen`
+block forms.
+Capture-free `gen` blocks have a distinct authored CFG with typed yields and
+unit resume values. The suspension liveness pass records the locals and
+temporaries used after each reachable yield. Construction stays deferred in
+the enclosing CFG. The type checker binds the original `Iterator::Item` and
+`FusedIterator` contracts. `Iterator::next` keeps the actual mutable receiver
+and `Option<Item>` signature when dispatch selects a generated block.
+The authored body has its own region and loan proof. A cleanup-free generator
+with scalar live storage gets a physical frame after that proof. The
+[native construction case](pa43/tests/spec/generator-construction/native.rs)
+initializes the dormant frame and observes zero calls to the body's effect.
+The [native resume case](pa43/tests/spec/generator-resume/native.rs) checks both
+method and UFCS calls to `Iterator::next`, a scalar restored after a yield, and
+fused exhaustion. It also exercises both branch arms, a shared continuation,
+stack-only bindings, and repeated suspension at the same site in a loop.
+An owned `gen move` block snapshots two scalar captures on construction and
+checks them after the enclosing variables change and the block yields.
+The [hosted coroutine case](pa43/tests/hosted-generated-coroutine.json)
+executes a compiler-generated static closure through the original std
+`Coroutine::resume`. It retains the initial parameter across two suspension
+sites, admits a different input on each resume, and returns a distinct type
+through `CoroutineState::Complete`. Borrowed captures, general capture types,
+cleanup-bearing generator paths, and context-dependent generator item types
+remain open. PA44 owns pinning, cancellation with live destructors, and
+`AsyncDrop`.
+
+The [generator storage fixture](pa43/tests/hosted-generator-storage.json)
+checks a nested field saved and written across yields. The hosted
+[async block](pa43/tests/hosted-async-field-captures.json),
+[generator](pa43/tests/hosted-generator-field-captures.json), and
+[coroutine](pa43/tests/hosted-coroutine-field-captures.json) cases capture
+individual fields by value and move a disjoint non-`Copy` sibling afterward.
+The coroutine case also separates captured fields from the initial and
+subsequent resume inputs through the original `Coroutine` trait.
 
 ### PA45 Frontend acceptance (unit `frontend-acceptance`, missing)
 

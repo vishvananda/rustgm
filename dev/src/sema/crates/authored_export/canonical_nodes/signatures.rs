@@ -88,6 +88,25 @@ impl Stage {
         self.signature_roots(facts, Parts::actual(facts, ty)?, context, Roots::Demand)
     }
 
+    pub(in super::super) fn resumable_constructor(
+        &mut self,
+        facts: &Declarations,
+        signature: TypeId,
+        result: TypeId,
+        captured: usize,
+        parent: Context,
+    ) -> Result<g::Signature, &'static str> {
+        let mut parts = Parts::actual(facts, signature)?;
+        parts.result = result;
+        let parameters = facts
+            .types
+            .list(parts.parameters)
+            .and_then(|parameters| parameters.get(..captured))
+            .ok_or("source resumable constructor lost its capture formals")?;
+        let context = self.frame(parent.owner, parent.frame, s::BinderKind::PublicFunction, 0)?;
+        self.signature_roots_with_inputs(facts, parts, parameters, context, Roots::Demand)
+    }
+
     pub(crate) fn call_signature(
         &mut self,
         facts: &Declarations,
@@ -211,6 +230,17 @@ impl Stage {
             .types
             .list(parts.parameters)
             .ok_or("source callable input list is unknown")?;
+        self.signature_roots_with_inputs(facts, parts, parameter_types, context, mode)
+    }
+
+    fn signature_roots_with_inputs(
+        &mut self,
+        facts: &Declarations,
+        parts: Parts,
+        parameter_types: &[TypeId],
+        context: Context,
+        mode: Roots,
+    ) -> Result<g::Signature, &'static str> {
         // A nested type recipe may append its own root range while being emitted.
         // Reserve the signature's exact parameter range before demanding children.
         self.reserve(

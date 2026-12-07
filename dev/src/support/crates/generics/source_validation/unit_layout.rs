@@ -117,7 +117,7 @@ fn original_scheme(
     match headers.header(original.declaration, work)? {
         Some(HeaderRef::Function(index)) => {
             let function = &rows.functions[index as usize];
-            if function.body != s::FunctionBody::Original(original.body) {
+            if function.body.authored() != Some(original.body) {
                 return Err("source numbering unit changed its complete body/signature domain");
             }
             Ok((function.original.binder, function.regions.total))

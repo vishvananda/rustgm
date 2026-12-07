@@ -202,6 +202,22 @@ pub enum ValueKind {
         value: u32,
         conversion: UnsizeConversion,
     },
+    /// Version sixteen: suspend on a converted child and call its `Future::poll`.
+    /// The consumer supplies the actual Ready constructor and frame layout.
+    Await {
+        future: u32,
+        poll: u32,
+        signature: TypeRef,
+    },
+    /// Version sixteen: yield this item and use the row's type on resumption.
+    Yield {
+        item: u32,
+    },
+    /// Version sixteen: construct the dormant frame with the declared captures.
+    Resumable {
+        declaration: DeclarationRef,
+        captures: Range,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnsizeConversion {

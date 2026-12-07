@@ -1,7 +1,7 @@
 //! Compiler construction origin is distinct from the one checked deferred body.
 use crate::{
-    body::ir::{Body, Owner},
-    resolve::unit::NodeKey,
+    body::ir::{Body, BodyOrigin, Owner},
+    sema::compiler_items::FutureGuards,
     types::{Kind, Store, TypeId, arena::Identity as Arena, instance::Instance, opaque::OpaqueId},
 };
 
@@ -10,7 +10,7 @@ pub(crate) struct Permit {
     pub(super) future: TypeId,
     pub(super) public: TypeId,
     pub(super) execution: TypeId,
-    pub(super) source: NodeKey,
+    pub(super) source: BodyOrigin,
     pub(super) arena: Arena,
 }
 pub(super) enum Identity {
@@ -19,28 +19,51 @@ pub(super) enum Identity {
         instance: Instance,
         pin_field: crate::sema::members::FieldId,
         ready: crate::sema::members::VariantId,
+        guards: FutureGuards,
+    },
+    SuspendingPoll {
+        instance: Instance,
+        evidence: super::suspending_poll::GraphEvidence,
+        guards: FutureGuards,
     },
     Drop,
 }
 impl Permit {
     pub(crate) const fn instance(&self) -> Option<Instance> {
         match self.identity {
-            Identity::Constructor(instance) | Identity::Poll { instance, .. } => Some(instance),
+            Identity::Constructor(instance)
+            | Identity::Poll { instance, .. }
+            | Identity::SuspendingPoll { instance, .. } => Some(instance),
             Identity::Drop => None,
         }
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
         match self.identity {
             Identity::Constructor(_) => None,
-            Identity::Poll { .. } => Some(crate::types::future::EntryKey {
-                future: self.future,
-                operation: crate::types::future::Operation::Poll,
-            }),
+            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => {
+                Some(crate::types::future::EntryKey {
+                    future: self.future,
+                    operation: crate::types::future::Operation::Poll,
+                })
+            }
             Identity::Drop => Some(crate::types::future::EntryKey {
                 future: self.future,
                 operation: crate::types::future::Operation::Drop,
             }),
         }
+    }
+    /// A validated poll starts storage for each new child at its initial
+    /// conversion edge. There is no prior value to replace on that edge.
+    pub(crate) fn initializes_child(
+        &self,
+        body: &Body,
+        place: crate::body::ir::Place,
+        location: crate::body::storage::Location,
+    ) -> bool {
+        matches!(&self.identity, Identity::SuspendingPoll { evidence, .. }
+            if matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
+                && body.source == self.source
+                && evidence.initializes_child(body, place, location))
     }
     /// The validated immutable family lends only its actual compiler state read.
     pub(crate) fn state_read(
@@ -52,14 +75,14 @@ impl Permit {
         use crate::body::ir::{Place, ProjectionId, ProjectionKind};
         let coordinate = match self.identity {
             Identity::Constructor(_) => return Ok(false),
-            Identity::Poll { .. } => 2,
+            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => 2,
             Identity::Drop => 1,
         };
         if place != Place::Projection(ProjectionId(coordinate)) {
             return Ok(false);
         }
         self.family(types)?;
-        if body.source != self.source.into()
+        if body.source != self.source
             || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if Some(key)==self.entry() && signature==self.public && execution==self.execution)
         {
             return Err("compiler state read changed its actual generated family");
@@ -68,7 +91,7 @@ impl Permit {
             return Err("compiler state read lost its actual place");
         };
         if state.base != Place::Projection(ProjectionId(coordinate - 1))
-            || state.ty != TypeId::primitive(crate::types::Primitive::U8)
+            || state.ty != types.future_state_type(self.future)?
             || !matches!(state.kind, ProjectionKind::FutureField(0))
         {
             return Err("compiler state read differs from its actual typed state coordinate");
@@ -78,7 +101,7 @@ impl Permit {
     pub(crate) const fn future(&self) -> TypeId {
         self.future
     }
-    pub(crate) const fn source(&self) -> NodeKey {
+    pub(crate) const fn source(&self) -> BodyOrigin {
         self.source
     }
     pub(crate) fn require_original(
@@ -86,8 +109,14 @@ impl Permit {
         original: &Body,
         body: &Body,
     ) -> Result<(), &'static str> {
-        if matches!(self.identity, Identity::Poll { .. }) {
-            super::resumption::require_original(original, body)?;
+        match self.identity {
+            Identity::Poll { guards, .. } => {
+                super::resumption::require_original(original, body, guards)?;
+            }
+            Identity::SuspendingPoll { ref evidence, .. } => {
+                super::suspending_poll::require_original(evidence, original, body)?;
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -113,9 +142,17 @@ impl Permit {
         if matches!(self.identity, Identity::Poll { .. }) {
             return super::resumption::validate(types, body, self);
         }
+        if let Identity::SuspendingPoll {
+            ref evidence,
+            guards,
+            ..
+        } = self.identity
+        {
+            return super::suspending_poll::validate(types, body, self, evidence, guards);
+        }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
-                || body.source != self.source.into()
+                || body.source != self.source
                 || body.result != TypeId::UNIT
                 || body.const_context
                 || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if Some(key)==self.entry() && signature==self.public && execution==self.execution)
@@ -132,7 +169,7 @@ impl Permit {
         };
         if signature != self.public
             || body.instance != Some(instance)
-            || body.source != self.source.into()
+            || body.source != self.source
             || body.result != self.future
             || body.const_context
             || !matches!(body.owner, Owner::Function {definition, signature, execution:Some(execution)}
@@ -142,65 +179,9 @@ impl Permit {
                 "future constructor changed its checked origin, full instance or signature worlds",
             );
         }
-        construction(types, body, self.future, self.source)
+        super::creation::require_body(types, body, self)
     }
 }
 
-fn construction(
-    types: &Store,
-    body: &Body,
-    future: TypeId,
-    source: NodeKey,
-) -> Result<(), &'static str> {
-    use crate::body::{
-        ir::{Action, BlockId, Rvalue, ScalarId, Value, ValueId, ValueList},
-        scopes::{Id, Lifetime},
-        storage::{End, Location, Range},
-    };
-    let Some(Kind::Future {
-        identity,
-        arguments,
-    }) = types.kind(future)
-    else {
-        return Err("future construction lost its actual identity");
-    };
-    let storage = types.future_application(identity, arguments)?.storage;
-    let byte = TypeId::primitive(crate::types::Primitive::U8);
-    let facts = body
-        .storage
-        .as_ref()
-        .ok_or("future construction lost its actual storage scope")?;
-    let valid_scopes = matches!(facts.scopes.as_slice(), [scope] if scope.parent.is_none() && scope.kind==crate::body::scopes::Kind::Body && scope.source==source.node.into());
-    let valid_exit = matches!(facts.exits.as_slice(), [exit] if exit.location==Location::At {block:BlockId(0),before:2} && exit.end==End::Scopes(Range {inner:Id(0),outer:None}));
-    let valid_values = matches!(body.values.as_slice(), [Value {ty:state,kind:Rvalue::Scalar(ScalarId(0))},Value {ty:actual,kind:Rvalue::Aggregate {variant:None,fields:ValueList {start:0,end:1}}}] if *state==byte && *actual==future);
-    let valid_actions = matches!(body.statements.as_slice(), [first,second] if first.source==source.node.into() && second.source==source.node.into()
-        && matches!(first.action,Action::Evaluate(ValueId(0))) && matches!(second.action,Action::Evaluate(ValueId(1))));
-    let owned = body
-        .owned
-        .as_deref()
-        .ok_or("future construction lost its actual owned return")?;
-    let owned_valid = matches!(owned.created.as_slice(), [value] if value.value==ValueId(1) && value.lifetime==Lifetime::Scope(Id(0)) && value.block==BlockId(0) && value.before==2 && value.exits_before==0)
-        && matches!(owned.returned.as_slice(), [value] if value.value==ValueId(1) && value.location==Location::At {block:BlockId(0),before:2} && value.exits_before==0);
-    if types.list(storage) != Some([byte].as_slice())
-        || body.assembly.is_some()
-        || !body.locals.is_empty()
-        || !body.projections.is_empty()
-        || !body.temporaries.is_empty()
-        || !body.guards.is_empty()
-        || !body.guard_places.is_empty()
-        || body.values.len() != 2
-        || body.scalars != [crate::sema::model::Scalar::Integer(0)]
-        || body.arguments != [ValueId(0)]
-        || !valid_values
-        || !valid_actions
-        || !valid_scopes
-        || !valid_exit
-        || !owned_valid
-        || !matches!(body.blocks.as_slice(), [block] if block.start==0 && block.end==2 && matches!(block.terminator,crate::body::ir::Terminator::Return(ValueId(1))))
-    {
-        return Err("future construction differs from its exact dormant storage/return contract");
-    }
-    Ok(())
-}
 #[cfg(test)]
-const _: [(); 48] = [(); size_of::<Permit>()];
+const _: [(); 88] = [(); size_of::<Permit>()];

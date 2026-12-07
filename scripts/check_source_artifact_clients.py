@@ -126,6 +126,7 @@ def main():
                                  "source-static-aggregate-transport",
                                  "source-early-lifetime-transport",
                                  "source-private-c-import-transport",
+                                 "source-conditional-cleanup",
                                  "source-pointer-lint-transport",
                                  "source-final-method-transport",
                                  "source-specialization-transport",

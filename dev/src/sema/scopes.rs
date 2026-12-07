@@ -218,6 +218,23 @@ pub(crate) fn closure_with_scratch(
         scratch,
     )
 }
+
+pub(crate) fn generator_with_scratch(
+    report: &Report,
+    facts: &Declarations,
+    source: NodeKey,
+    block: &super::nested_outputs::GeneratorBlock,
+    scratch: Scratch,
+) -> Result<Facts, Error> {
+    let parameters = block
+        .coroutine
+        .map_or(List { start: 0, end: 0 }, |source| source.parameters);
+    let body = NodeKey {
+        node: block.authored_body(source.node),
+        ..source
+    };
+    analyze_at(report, facts, source, body, Some(parameters), scratch)
+}
 /// Compute a const/static initializer's endpoints, including static extension.
 ///
 /// # Errors

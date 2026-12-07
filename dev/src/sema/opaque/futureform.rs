@@ -2,10 +2,48 @@
 use crate::{
     resolve::model::DefId,
     sema::{declaration_inputs, model::Declarations, nominals::traits::State},
-    types::{TypeId, lifetime_proof::Obligations, parameters::clauses::Clause, substitute::Bound},
+    types::{
+        Kind, TypeId, lifetime_proof::Obligations, parameters::clauses::Clause, substitute::Bound,
+    },
 };
 
 impl Declarations {
+    pub(crate) fn require_closed_future_formation(
+        &mut self,
+        future: TypeId,
+    ) -> Result<(), &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.types.kind(future)
+        else {
+            return Err("future formation requires its actual complete application");
+        };
+        let Some((application, _, _, _)) = self.types.authored_future_template(identity)? else {
+            return Err("future formation lost its actual defining capture frame");
+        };
+        let Some(Kind::Opaque(formal, captures)) = self.types.kind(application) else {
+            return Err("future formation lost its canonical defining capture frame");
+        };
+        if formal != identity
+            || self.types.contains_parameters(future) != Some(false)
+            || self.types.contains_projections(future) != Some(false)
+        {
+            return Err("future formation requires closed normalized captures");
+        }
+        let mut fold =
+            Bound::captured_arguments_charged(&self.types, captures, arguments, &|work, bytes| {
+                self.charge_caller_inputs(work, bytes)
+            })?;
+        if !self
+            .authored_future_requirements(future, &mut fold, 0)?
+            .is_empty()
+        {
+            return Err("future operation requires its actual closed formation proof");
+        }
+        Ok(())
+    }
+
     /// Return a private proof unit, never insert these debts under callee assumptions.
     pub(crate) fn authored_future_requirements(
         &mut self,

@@ -57,7 +57,10 @@ impl Declarations {
                     path.push(current);
                     current = hidden;
                 }
-                if let Some(blocker) = preparation.blocker(current) {
+                if let Some(blocker) = preparation
+                    .blocker(current)
+                    .or_else(|| self.types.pending_future_frame(current))
+                {
                     // Every forwarding application depends on the same
                     // unpublished definition, including those found in later batches.
                     for ty in path.drain(..) {
@@ -163,7 +166,11 @@ impl Declarations {
                         declaration.hidden.map(|hidden| (declaration, hidden))
                     })
                 else {
-                    preparation.wait(id, ty)?;
+                    if self.generated_resumable(ty).is_none()
+                        || self.types.storage_head(ty).is_err()
+                    {
+                        preparation.wait(id, ty)?;
+                    }
                     return Ok(None);
                 };
                 preparation.scratch(roots.len().saturating_add(1), replay_capacity)?;

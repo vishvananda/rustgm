@@ -165,6 +165,12 @@ pub(crate) fn collect_except(
         anonymous_header(facts, &mut contract, &mut creators)?;
         bodies.push(contract);
     }
+    for (source, generator) in facts.generator_blocks() {
+        if index.insert(source, bodies.len()).is_some() {
+            return Err("duplicate generator lifetime owner");
+        }
+        bodies.push(generator_contract(source, generator));
+    }
     constructors(facts, &mut bodies, &mut index)?;
     for contract in &mut bodies {
         output_interface(facts, contract)?;
@@ -312,6 +318,15 @@ fn function_contract(
     creators.inherit_impl(facts, owner, &mut contract)?;
     super::defining_cleanups::mark_required(facts, function, &mut contract)?;
     Ok(contract)
+}
+fn generator_contract(
+    source: NodeKey,
+    generator: &crate::sema::nested_outputs::GeneratorBlock,
+) -> Contract {
+    let mut contract = Contract::constant(source);
+    contract.key = super::ir::BodyKey::GeneratorBody(generator.body.owner);
+    contract.signature = Some(generator.body.signature);
+    contract
 }
 fn closure_contract(
     facts: &Declarations,

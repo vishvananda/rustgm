@@ -263,6 +263,21 @@ impl Catalog {
         definition: DefId,
         origin: BodyOrigin,
     ) -> Result<(), &'static str> {
+        self.validate_function_body(definition, origin, BodyKind::Function)
+    }
+    pub(crate) fn validate_async_origin(
+        &self,
+        definition: DefId,
+        origin: BodyOrigin,
+    ) -> Result<(), &'static str> {
+        self.validate_function_body(definition, origin, BodyKind::Async)
+    }
+    pub(crate) fn validate_function_body(
+        &self,
+        definition: DefId,
+        origin: BodyOrigin,
+        kind: BodyKind,
+    ) -> Result<(), &'static str> {
         let BodyOrigin::Imported(imported) = origin else {
             return Err("imported function requires its actual imported body");
         };
@@ -270,7 +285,7 @@ impl Catalog {
             origin,
             &Expected {
                 definition,
-                kind: BodyKind::Function,
+                kind,
                 parent: None,
                 unit: imported.id(),
             },

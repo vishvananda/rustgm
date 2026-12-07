@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async/main.rs",
+  "source_sha256": "ca0139050fa4d386680d6aadca23923db3da71fce45b3eef59a4b09a8ed9c266",
+  "stdout": "pending 1\npending 2\nready 83 9 47\nimmediate 20 30\nimmediate 30 20\nmanual yielded 11\nmanual returned 47\ngeneric 17 5 258 7\nconst resume 5 42\nconst resume 7 40\ntype resume 17 47 258 83\nchild ready 45\nchild resume 42\nblocks 4 21 124 258\n",
+  "rustc_bootstrap": true
+}

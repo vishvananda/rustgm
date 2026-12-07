@@ -66,6 +66,8 @@ pub enum DefKind {
     BuiltinTrait,
     Module,
     Function,
+    AsyncBlock,
+    GeneratorBlock,
     Struct,
     Constructor,
     Enum,
@@ -94,6 +96,8 @@ impl DefKind {
             Self::BuiltinTrait => "builtin-trait",
             Self::Module => "module",
             Self::Function => "function",
+            Self::AsyncBlock => "async-block",
+            Self::GeneratorBlock => "generator-block",
             Self::Struct => "struct",
             Self::Constructor => "constructor",
             Self::Enum => "enum",
@@ -119,6 +123,8 @@ impl DefKind {
         matches!(
             self,
             Self::Local
+                | Self::AsyncBlock
+                | Self::GeneratorBlock
                 | Self::Parameter
                 | Self::Generic
                 | Self::Lifetime
@@ -196,8 +202,25 @@ pub struct Scope {
     pub associated: bool,
     /// Direct trait members inherit the trait's access; nested items do not.
     pub trait_access: Option<Access>,
-    pub nominal_self: Option<DefId>,
+    /// The actual declaration introduced by this lexical scope, when it has one.
+    pub declaration: ScopeDeclaration,
     pub label_barrier: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ScopeDeclaration {
+    None,
+    NominalSelf(DefId),
+    AsyncBlock(DefId),
+    GeneratorBlock(DefId),
+}
+impl Scope {
+    #[must_use]
+    pub const fn nominal_self(&self) -> Option<DefId> {
+        match self.declaration {
+            ScopeDeclaration::NominalSelf(owner) => Some(owner),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Debug)]
 pub struct ImportContexts {

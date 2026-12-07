@@ -90,7 +90,8 @@ fn solved_original_targets_stay_out_of_fresh_raw_bodies() -> Result {
     let mut steps = 0;
     let view = crate::sema::crates::source_original(&analysis.facts, definition, &mut steps)?
         .ok_or("actual fresh source original")?;
-    let body = rebuilt_operations::build(&view, &mut ImportedOriginals::default())?;
+    let body =
+        rebuilt_operations::build(&analysis.facts, &view, &mut ImportedOriginals::default())?;
     rebuilt_operations::validate(&analysis.facts, &view, &body, &mut steps)?;
     assert!(body.callable_targets().is_empty());
     assert!(body.has_only_caller_sites());
