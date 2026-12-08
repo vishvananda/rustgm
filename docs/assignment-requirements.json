@@ -643,6 +643,7 @@
         "dev/src/sema/bodies/cast_validity.rs"
       ],
       "tests": [
+        "pa27/tests/units/raw-validity.json",
         "pa27/tests/hosted-interior-writes.json",
         "pa27/tests/hosted-interior-slices.json",
         "pa27/tests/hosted-interior-dst.json",
@@ -683,6 +684,7 @@
         "dev/src/const_eval/raw_reads.rs"
       ],
       "tests": [
+        "pa27/tests/units/raw-validity.json",
         "dev/tests/raw_slice_indexing.rs",
         "dev/tests/reference_reconstruction.rs",
         "pa27/tests/hosted-interior-dst-prefixed-cell.json",

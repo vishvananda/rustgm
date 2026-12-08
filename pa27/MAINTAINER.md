@@ -27,6 +27,12 @@ contract and `--unit unsafe-places` selects one component. `make test`,
 
 Not released: `raw-validity` is partial.
 
+The draft [raw-validity suite](tests/units/raw-validity.json) covers raw slice
+element selection, raw stores, shared and mutable reference formation, and
+stored reference cells. It preserves the archive's 13 executable outcomes,
+and other positives use object generation only. The complete unsized value
+and reference-formation rules remain required.
+
 PA27 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa27` rewrites it when a

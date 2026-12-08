@@ -238,6 +238,7 @@
         "runtime-memory"
       ],
       "scope": "UnsafeCell/shared-derived permissions, validity lints, raw slices/ranges and reconstructed wide values.",
+      "manifest": "pa27/tests/units/raw-validity.json",
       "requirements": [
         "27.6",
         "27.7"
