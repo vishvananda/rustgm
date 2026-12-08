@@ -320,6 +320,13 @@ type and const parameters. The hosted fixture polls two layouts, including
 a future returned through `impl Future` and a block awaited from a generic
 async function. [Hosted async fixture](pa43/tests/hosted-async.json)
 
+Owned generic iterators and static coroutines also retain their enclosing
+type and const parameters. The hosted cases compare both forms against pinned
+Rust with original std. A separate v16 provider retains the lexical generic
+owner and its `Copy` premises so fresh clients can rebuild the selected frames.
+[Hosted cases](pa43/tests/hosted-generic-resumables.json) and
+[separate-crate cases](pa43/tests/spec/source-generated-transport/outcomes.json).
+
 The draft [PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
 signature. Scalar parameters are stored during construction and transferred

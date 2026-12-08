@@ -312,10 +312,7 @@ impl Verifier {
 }
 
 pub(crate) fn no_cleanup(requirements: &crate::body::drops::Requirements) -> bool {
-    !requirements.locals.contains(&true)
-        && !requirements.values.contains(&true)
-        && !requirements.projections.contains(&true)
-        && requirements.sites.is_empty()
+    requirements.is_empty()
 }
 
 pub(crate) fn validate(template: &crate::body::templates::Template) -> Result<(), &'static str> {

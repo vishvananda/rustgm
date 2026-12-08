@@ -39,6 +39,7 @@ impl AsyncBlock {
 }
 
 /// A generated body's typed interface, independent of the provider's syntax.
+#[derive(Clone, Copy)]
 pub(crate) struct ResumableBody {
     pub owner: DefId,
     pub origin: BodyOrigin,
@@ -183,9 +184,9 @@ impl super::model::Declarations {
     }
 
     pub(crate) fn generated_resumable(&self, ty: TypeId) -> Option<&ResumableBody> {
-        use crate::types::{GenericArgs, Kind};
+        use crate::types::Kind;
         let registry = self.nested_outputs.as_deref()?;
-        let Kind::Opaque(id, GenericArgs::EMPTY) = self.types.kind(ty)? else {
+        let Kind::Opaque(id, _) = self.types.kind(ty)? else {
             return None;
         };
         let declaration = self.opaques.declarations.get(&id)?;
@@ -198,8 +199,36 @@ impl super::model::Declarations {
                 .bodies
                 .get(&declaration.owner)?
         };
-        (declaration.application == ty && body.result == ty && declaration.owner == body.owner)
-            .then_some(body)
+        (declaration.application == body.result && declaration.owner == body.owner).then_some(body)
+    }
+
+    pub(crate) fn resumable_application(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<ResumableBody, &'static str> {
+        use crate::types::Kind;
+        let mut body = *self
+            .generated_resumable(ty)
+            .ok_or("resumption requires its checked body family")?;
+        if body.result == ty {
+            return Ok(body);
+        }
+        let Some(Kind::Opaque(id, arguments)) = self.types.kind(ty) else {
+            return Err("resumption lost its opaque application");
+        };
+        let mut fold = self.opaques.declarations[&id].substitution(&self.types, arguments)?;
+        body.result = ty;
+        body.signature = fold.apply(&mut self.types, body.signature)?;
+        body.item = fold.apply(&mut self.types, body.item)?;
+        if let GeneratorProtocol::Coroutine {
+            resume, returned, ..
+        } = &mut body.protocol
+        {
+            *resume = fold.apply(&mut self.types, *resume)?;
+            *returned = fold.apply(&mut self.types, *returned)?;
+        }
+        self.charge_caller_inputs(fold.steps, 0)?;
+        Ok(body)
     }
 
     pub(crate) fn imported_resumables(&self) -> impl Iterator<Item = &ResumableBody> {

@@ -79,6 +79,7 @@ pub(crate) fn original<'a>(
         .generated_resumable(generator)
         .ok_or("generated resumption lost its checked body identity")?;
     if definition != block.owner
+        || generator != block.result
         || signature != block.signature
         || body.instance.is_some()
         || body.const_context
@@ -93,21 +94,20 @@ pub(crate) fn original<'a>(
 pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
-    original: &Body,
+    (template, input): (&super::templates::Template, &Contract),
     points: &[YieldPoint],
     guards: FutureGuards,
-) -> Result<Constructed, &'static str> {
-    let block = self::original(facts, original)?;
-    if block.result != selected.generator() {
-        return Err("generator next requires the selected authored body");
-    }
+) -> Result<Constructed, String> {
+    let block = facts.resumable_application(selected.generator())?;
+    let specialized = super::instantiate::generator_application(facts, template, input, block)?;
+    let original = specialized.as_ref().unwrap_or(&template.body);
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
         Some(LocalId(number(capture_count)?))
     } else {
         None
     };
-    let interface = Interface::new(facts, selected)?;
+    let interface = Interface::new(facts, selected, &block)?;
     let mut body = Body::original(interface.owner, original.source, interface.result);
     body.instance = Some(selected.instance());
     let source = body.root_site();
@@ -441,6 +441,7 @@ impl Entry {
                 Rvalue::Yield { .. } if value.ty == TypeId::UNIT => Rvalue::Unit,
                 Rvalue::Unit
                 | Rvalue::Scalar(_)
+                | Rvalue::ConstArgument(_)
                 | Rvalue::Unary { .. }
                 | Rvalue::Binary { .. }
                 | Rvalue::Cast { .. }

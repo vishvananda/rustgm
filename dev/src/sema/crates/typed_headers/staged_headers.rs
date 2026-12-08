@@ -318,9 +318,9 @@ impl Walk<'_, '_> {
             )),
             Some(s::HeaderRef::Function(index)) => {
                 let header = &rows.functions[index as usize];
-                let lexical_async = raw.parent.is_some()
-                    && raw.parent == header.lexical_async_parent(&rows.declarations);
-                if !lexical_async && (header.parent != raw.parent || self.active.len() > 2) {
+                let lexical_generated = raw.parent.is_some()
+                    && raw.parent == header.lexical_generated_parent(&rows.declarations);
+                if !lexical_generated && (header.parent != raw.parent || self.active.len() > 2) {
                     return Err(error(
                         "source function has an unsupported parameter-scope owner chain",
                     ));

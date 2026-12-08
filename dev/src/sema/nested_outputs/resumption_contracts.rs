@@ -175,8 +175,8 @@ impl ImportedHeader {
         facts: &'a Declarations,
         result: TypeId,
     ) -> Result<&'a [Clause], &'static str> {
-        let Some(Kind::Opaque(id, GenericArgs::EMPTY)) = facts.types.kind(result) else {
-            return Err("imported resumable constructor requires its actual closed opaque result");
+        let Some(Kind::Opaque(id, _)) = facts.types.kind(result) else {
+            return Err("imported resumable constructor requires its actual opaque result");
         };
         let catalog = facts
             .crates

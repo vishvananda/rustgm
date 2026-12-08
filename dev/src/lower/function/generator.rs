@@ -53,7 +53,7 @@ impl Lower<'_, '_, '_> {
                 .checked_sub(1)
                 .and_then(|i| values.get(i).map(|&v| (i, v)))
             {
-                if captures.get(input) != Some(&field)
+                if (block.result == ty && captures.get(input) != Some(&field))
                     || self.body.values[value.0 as usize].ty != field
                 {
                     return Err("generator construction changed its checked capture type");

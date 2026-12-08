@@ -14,7 +14,11 @@
     "iterator-observe.c": "d5a8da8514625b542e8655606406feb806811a1218086554b1f3d6f04c39376b",
     "coroutine.rs": "6a35970213346bf7f4e266f0effc9876269d1dcb29dabed209e943ee9c9bcfbd",
     "coroutine-client.rs": "623a08357c0d4f51ed0aae6af69d14d346b518c96eab0faa4c567984a3fb8ac0",
-    "coroutine-observe.c": "41322c6240970356b36f6b489e1d5e81a75901d1e9fc942dc6f31e50e1bb2b9b"
+    "coroutine-observe.c": "41322c6240970356b36f6b489e1d5e81a75901d1e9fc942dc6f31e50e1bb2b9b",
+    "generic-iterator.rs": "498b66192050a58f29b467b121c792b30af561e09c88439eac5ab4009a4fc289",
+    "generic-iterator-client.rs": "fe4a8e42762bb451d5d41e1b63efb20edd60f919e2a5580a24ed9804c878de72",
+    "generic-coroutine.rs": "92f263ef142dff85aed86e21079d0b0d6262a1fc7b61c09293658d8e2cb0e7a1",
+    "generic-coroutine-client.rs": "622448d90afef838c37be9b2f3979f0b407722abda079a15a329b0ff175c1b7d"
   },
   "legacy_diagnostic": "authored async state-machine construction/storage export requires its complete typed ownership profile",
   "stdout": "separate client polled both generated future instances\n",
@@ -37,5 +41,17 @@
     "consumer": "coroutine-client.rs",
     "observer": "coroutine-observe.c",
     "stdout": "11 42 19 7\n"
+  },
+  "generic_iterator": {
+    "provider": "generic-iterator.rs",
+    "consumer": "generic-iterator-client.rs",
+    "observer": "iterator-observe.c",
+    "stdout": "11 19 4 20\n"
+  },
+  "generic_coroutine": {
+    "provider": "generic-coroutine.rs",
+    "consumer": "generic-coroutine-client.rs",
+    "observer": "coroutine-observe.c",
+    "stdout": "3 19 3 170003\n"
   }
 }

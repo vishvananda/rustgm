@@ -49,7 +49,7 @@ pub(crate) fn prepare(
         {
             return Err("generator frame changed its checked source or lifetime owner");
         }
-        if !crate::borrow::loans::templates::no_cleanup(&template.destruction) {
+        if !super::frame_cleanup::cleanup_free(facts, template, proof)? {
             return Err("generator frame requires checked cancellation for live destruction");
         }
         let points = checked.yield_points(&facts.types, key)?;
@@ -66,7 +66,11 @@ pub(crate) fn prepare(
             publish_imported(facts, generator, shape)?;
         }
     }
-    if facts.imported_resumables().next().is_some() {
+    if facts.imported_resumables().next().is_some()
+        || facts.generator_blocks().any(|(_, block)| {
+            matches!(facts.types.kind(block.body.result), Some(Kind::Opaque(_, arguments)) if arguments != GenericArgs::EMPTY)
+        })
+    {
         facts.prepare_opaque_storage()?;
     }
     Ok(())
@@ -157,8 +161,8 @@ fn publish_imported(
     generator: TypeId,
     shape: TypeId,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(generator) else {
-        return Err("imported generator storage requires its actual closed opaque result");
+    let Some(Kind::Opaque(identity, _)) = facts.types.kind(generator) else {
+        return Err("imported generator storage requires its actual opaque result");
     };
     facts.types.publish_storage_head(generator, shape)?;
     facts.wake_opaque_applications(identity)
@@ -171,8 +175,8 @@ fn publish(
     generator: TypeId,
     shape: TypeId,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(generator) else {
-        return Err("generator storage requires its actual closed opaque result");
+    let Some(Kind::Opaque(identity, arguments)) = facts.types.kind(generator) else {
+        return Err("generator storage requires its actual opaque result");
     };
     let declaration = facts
         .opaques
@@ -200,5 +204,8 @@ fn publish(
         .ok_or("generator frame lost its actual opaque owner")?;
     declaration.inferred = Some(shape);
     facts.close_opaque_results(report, owner, &[])?;
-    facts.types.publish_storage_head(generator, shape)
+    if arguments == GenericArgs::EMPTY {
+        facts.types.publish_storage_head(generator, shape)?;
+    }
+    Ok(())
 }

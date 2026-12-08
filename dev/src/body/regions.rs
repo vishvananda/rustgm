@@ -169,7 +169,7 @@ pub(crate) fn collect_except(
         if index.insert(source, bodies.len()).is_some() {
             return Err("duplicate generator lifetime owner");
         }
-        bodies.push(generator_contract(source, generator));
+        bodies.push(generator_contract(facts, source, generator)?);
     }
     constructors(facts, &mut bodies, &mut index)?;
     for contract in &mut bodies {
@@ -320,13 +320,18 @@ fn function_contract(
     Ok(contract)
 }
 fn generator_contract(
+    facts: &Declarations,
     source: NodeKey,
     generator: &crate::sema::nested_outputs::GeneratorBlock,
-) -> Contract {
-    let mut contract = Contract::constant(source);
+) -> Result<Contract, &'static str> {
+    let mut contract = parameter_contract(
+        facts,
+        generator.body.owner,
+        source,
+        Some(generator.body.signature),
+    )?;
     contract.key = super::ir::BodyKey::GeneratorBody(generator.body.owner);
-    contract.signature = Some(generator.body.signature);
-    contract
+    Ok(contract)
 }
 fn closure_contract(
     facts: &Declarations,

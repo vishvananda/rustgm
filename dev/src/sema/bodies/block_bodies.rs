@@ -13,7 +13,7 @@ use crate::{
     },
     syntax::ast::{BlockFlavor, Kind as Syntax, List},
     types::{
-        ItemId, Kind,
+        GenericArgs, ItemId, Kind,
         arguments::Argument,
         callable::Convention,
         infer::{Solved, refinement::Refinement},
@@ -85,7 +85,7 @@ impl Checker<'_> {
         }
 
         let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
-        self.inherit_async_scope(node, owner, &mut child)?;
+        self.inherit_resumable_scope(node, owner, &mut child)?;
         let result = child
             .infer
             .variable(Domain::Any)
@@ -138,7 +138,7 @@ impl Checker<'_> {
         Ok((child, inputs, lifetimes))
     }
 
-    fn inherit_async_scope(
+    pub(super) fn inherit_resumable_scope(
         &mut self,
         node: NodeId,
         owner: DefId,
@@ -163,10 +163,9 @@ impl Checker<'_> {
             growth.bytes,
         )?;
         self.facts.generics.parents.insert(owner, parent);
-        let environment =
-            self.state.method_environment.clone().ok_or_else(|| {
-                self.error(node, "generic async block lost its enclosing premises")
-            })?;
+        let environment = self.state.method_environment.clone().ok_or_else(|| {
+            self.error(node, "generic resumable body lost its enclosing premises")
+        })?;
         self.retain_body_environment(node, owner, environment.clone())?;
         child.method_environment = Some(environment);
         child
@@ -174,6 +173,30 @@ impl Checker<'_> {
             .clone_from(&self.state.trait_environment);
         child.prepare_parameter_queries();
         Ok(())
+    }
+
+    pub(super) fn resumable_arguments(
+        &mut self,
+        node: NodeId,
+        owners: &[ItemId],
+    ) -> Result<GenericArgs, Error> {
+        let arguments = owners
+            .iter()
+            .flat_map(|item| {
+                self.facts
+                    .generics
+                    .parameters
+                    .get(&DefId(item.0))
+                    .into_iter()
+                    .flatten()
+            })
+            .map(|parameter| parameter.argument)
+            .filter(|argument| !matches!(argument, Argument::Lifetime(_)))
+            .collect::<Vec<_>>();
+        self.facts
+            .types
+            .intern_arguments(&arguments)
+            .map_err(|e| self.error(node, e))
     }
 
     pub(super) fn seed_block_inputs(
@@ -333,30 +356,14 @@ impl Checker<'_> {
         )?;
         let roles =
             crate::sema::compiler_items::resumable::signature_roles(self.report, self.facts)?;
-        let error = |message| Self::async_block_error(self.report, source, message);
+        let report = self.report;
+        let error = |message| Self::async_block_error(report, source, message);
         let (owners, formals) = self
             .facts
             .generics
             .callable_parameters(&self.facts.types, owner)
             .map_err(error)?;
-        let arguments = owners
-            .iter()
-            .flat_map(|item| {
-                self.facts
-                    .generics
-                    .parameters
-                    .get(&DefId(item.0))
-                    .into_iter()
-                    .flatten()
-            })
-            .map(|parameter| parameter.argument)
-            .filter(|argument| !matches!(argument, Argument::Lifetime(_)))
-            .collect::<Vec<_>>();
-        let arguments = self
-            .facts
-            .types
-            .intern_arguments(&arguments)
-            .map_err(error)?;
+        let arguments = self.resumable_arguments(source.node, &owners)?;
         let future = self.facts.bind_authored_future(
             self.report,
             source,

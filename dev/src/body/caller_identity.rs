@@ -119,6 +119,7 @@ impl Owner {
         if instance.is_some()
             || facts.generated_resumable(generator).is_none_or(|body| {
                 body.owner != definition
+                    || body.result != generator
                     || body.origin != source.into()
                     || body.signature != signature
             })

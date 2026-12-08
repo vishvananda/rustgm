@@ -53,16 +53,15 @@ impl Checker<'_> {
         let select_captures = captures
             .iter()
             .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
-        if self.state.body_binders != 0
-            || self
-                .state
-                .environment_owner
-                .is_some_and(|owner| self.facts.generics.has_parameters(owner))
-        {
-            return Err(self.error(node, "generator blocks require their enclosing binder"));
+        if self.state.body_binders != 0 {
+            return Err(self.error(
+                node,
+                "generator blocks require their enclosing lifetime binder",
+            ));
         }
         header_attributes::reserve_source_contracts(self.facts, 1, size_of::<Metadata>())?;
         let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
+        self.inherit_resumable_scope(node, owner, &mut child)?;
         child.result_term = Some(
             child
                 .infer
@@ -87,6 +86,7 @@ impl Checker<'_> {
             },
         )?;
         self.facts.body_regions.activate(source);
+        self.prepare_generator_copy_context(node)?;
         if select_captures {
             self.state.work.push(Work::CollectResumableCaptures);
         }
@@ -117,16 +117,15 @@ impl Checker<'_> {
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
         let captures = self.resumable_capture_inputs(node, scope)?;
         let select_captures = !captures.is_empty();
-        if self.state.body_binders != 0
-            || self
-                .state
-                .environment_owner
-                .is_some_and(|owner| self.facts.generics.has_parameters(owner))
-        {
-            return Err(self.error(node, "coroutine closure requires its enclosing binder"));
+        if self.state.body_binders != 0 {
+            return Err(self.error(
+                node,
+                "coroutine closure requires its enclosing lifetime binder",
+            ));
         }
         header_attributes::reserve_source_contracts(self.facts, 1, size_of::<Metadata>())?;
         let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
+        self.inherit_resumable_scope(node, owner, &mut child)?;
         child.in_function = true;
         let resume = child
             .infer
@@ -162,11 +161,21 @@ impl Checker<'_> {
             },
         )?;
         self.facts.body_regions.activate(source);
+        self.prepare_generator_copy_context(node)?;
         self.coroutine_parameters(node, parameters, resume, result)?;
         if select_captures {
             self.state.work.push(Work::CollectResumableCaptures);
         }
         self.start_body(body)
+    }
+
+    fn prepare_generator_copy_context(&mut self, node: NodeId) -> Result<(), Error> {
+        if let Some(environment) = self.state.method_environment.clone()
+            && self.facts.source_bindings.is_some()
+        {
+            self.prepare_source_copy_context(node, Some(environment))?;
+        }
+        Ok(())
     }
 
     fn coroutine_parameters(
@@ -338,16 +347,14 @@ impl Checker<'_> {
                 Ok::<_, Error>((solve(coroutine.resume)?, solve(returned)?))
             })
             .transpose()?;
-        if item
-            .into_iter()
-            .chain(
-                coroutine
-                    .into_iter()
-                    .flat_map(|(resume, returned)| [resume, returned]),
-            )
-            .any(|ty| self.facts.types.is_sized(ty) != Some(true))
-        {
-            return Err(self.error(node, "generated body requires sized interface types"));
+        for ty in item.into_iter().chain(
+            coroutine
+                .into_iter()
+                .flat_map(|(resume, returned)| [resume, returned]),
+        ) {
+            if !self.body_is_sized(node, ty)? {
+                return Err(self.error(node, "generated body requires sized interface types"));
+            }
         }
         self.seal_resumable_captures(node, solved)?;
         let Some(metadata) = self.current_generator_mut() else {
@@ -366,6 +373,12 @@ impl Checker<'_> {
         item: TypeId,
         coroutine: Option<&Coroutine>,
     ) -> Result<(TypeId, GeneratorProtocol), Error> {
+        let (owners, _) = self
+            .facts
+            .generics
+            .callable_parameters(&self.facts.types, owner)
+            .map_err(|e| self.error(source.node, e))?;
+        let captures = self.resumable_arguments(source.node, &owners)?;
         if let Some(coroutine) = coroutine {
             let (resume, returned) = coroutine.types.ok_or_else(|| {
                 self.error(
@@ -383,7 +396,7 @@ impl Checker<'_> {
                 self.report,
                 source,
                 owner,
-                GenericArgs::EMPTY,
+                captures,
                 GeneratedResult {
                     trait_: output.trait_,
                     arguments,
@@ -408,7 +421,7 @@ impl Checker<'_> {
             self.report,
             source,
             owner,
-            GenericArgs::EMPTY,
+            captures,
             GeneratedResult {
                 trait_: output.iterator,
                 arguments: GenericArgs::EMPTY,

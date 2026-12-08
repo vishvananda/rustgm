@@ -3,10 +3,7 @@ use super::{
     Body, Builder, Declarations, Error, NodeId, NodeKey, Owner, Program, Report, Rvalue, Scratch,
     ValueId, scopes,
 };
-use crate::{
-    sema::nested_outputs::GeneratorBlock,
-    types::{GenericArgs, Kind},
-};
+use crate::{sema::nested_outputs::GeneratorBlock, types::Kind};
 
 pub(super) fn concrete(
     report: &Report,
@@ -74,9 +71,8 @@ fn require_current(
     source: NodeKey,
     block: &GeneratorBlock,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(block.body.result)
-    else {
-        return Err("generator body lost its actual closed expression type");
+    let Some(Kind::Opaque(identity, _)) = facts.types.kind(block.body.result) else {
+        return Err("generator body lost its actual expression type");
     };
     let declaration = facts
         .opaques
