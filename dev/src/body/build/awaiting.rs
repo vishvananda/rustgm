@@ -132,10 +132,7 @@ impl Builder<'_> {
                         operand = value;
                     }
                 }
-                if matches!(
-                    self.facts.types.kind(self.ty(operand)?),
-                    Some(Type::Primitive(primitive)) if primitive != crate::types::Primitive::Str
-                ) {
+                if self.storable_operand(operand)? {
                     self.scratch.work.push(Work::SaveOperand { owner, operand });
                 }
             } else {
@@ -145,7 +142,17 @@ impl Builder<'_> {
         }
         if later_suspension {
             let callee = match form {
-                Operands::Call(callee) => Some(callee),
+                Operands::Call(callee) => {
+                    // An indirect target is an evaluated value, not an item
+                    // identity we can re-form in the continuation.
+                    if self.storable_operand(callee)? {
+                        self.scratch.work.push(Work::SaveOperand {
+                            owner,
+                            operand: callee,
+                        });
+                    }
+                    Some(callee)
+                }
                 _ => None,
             };
             self.scratch
@@ -153,6 +160,50 @@ impl Builder<'_> {
                 .insert(restore, Work::RestoreOperands { owner, callee });
         }
         Ok(())
+    }
+
+    /// The authored place is evaluated after the assignment's value. Keep
+    /// that value if computing the place suspends, including compound and
+    /// aggregate assignment, without replaying either operand.
+    pub(super) fn stage_assignment_value(
+        &mut self,
+        owner: NodeId,
+        place: NodeId,
+        value: NodeId,
+    ) -> Result<(), Error> {
+        if self.resumable_operands()
+            && self.reaches_suspension(place)
+            && self.storable_operand(value)?
+        {
+            self.scratch.work.push(Work::RestoreOperands {
+                owner,
+                callee: None,
+            });
+            self.scratch.work.push(Work::Place(place));
+            self.scratch.work.push(Work::SaveOperand {
+                owner,
+                operand: value,
+            });
+        } else {
+            self.scratch.work.push(Work::Place(place));
+        }
+        self.scratch.work.push(Work::Enter(value));
+        Ok(())
+    }
+
+    fn storable_operand(&self, operand: NodeId) -> Result<bool, Error> {
+        let ty = self.ty(operand)?;
+        let types = &self.facts.types;
+        // The original ownership proof checks the synthetic local exactly
+        // like an authored local. Lifetimes and destruction across suspend
+        // still require their generated-frame proofs.
+        Ok(ty != crate::types::TypeId::UNIT
+            && types.is_sized(ty) == Some(true)
+            && types.contains_regions(ty) == Some(false)
+            && !matches!(
+                types.kind(ty),
+                Some(Type::Never | Type::FunctionItem { .. })
+            ))
     }
 
     fn resumable_operands(&self) -> bool {

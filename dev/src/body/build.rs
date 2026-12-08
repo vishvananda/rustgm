@@ -1701,8 +1701,7 @@ impl<'a> Builder<'a> {
                             self.fact(node)?.operation,
                             Some(Operation::AssignPlace { .. })
                         ) {
-                            self.scratch.work.push(Work::Place(left));
-                            self.scratch.work.push(Work::Enter(right));
+                            self.stage_assignment_value(node, left, right)?;
                             return Ok(());
                         }
                         if self.fact(node)?.operation == Some(Operation::Destructure) {
