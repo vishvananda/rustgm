@@ -79,6 +79,12 @@ executes the original counted copy, byte fill and pointer offset intrinsics
 in constant evaluation. [PA27 controls](pa27/tests/hosted-interior-writes.json)
 and [PA28 transfer control](pa28/tests/hosted-interior-transfers.json).
 
+The [hosted indexed-memory controls](pa42/tests/hosted-indexed-memory.json)
+cover all 48 pinned stdarch AVX-512 masked gather and scatter declarations.
+The original wrappers preserve signed offsets, all four address scales,
+masked lanes, exact floating payloads and untouched memory. The native run
+matches pinned Rust and object inspection confirms the XMM, YMM and ZMM forms.
+
 - `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
   The native observer checks three 128-bit lane families through C, with a
   separate Rust-indirect call for four single-precision lanes.

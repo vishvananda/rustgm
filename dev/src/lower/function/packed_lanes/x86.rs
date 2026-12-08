@@ -23,6 +23,7 @@ mod sse41_operations;
 mod ternary_logic;
 mod two_table_permute;
 mod vector_memory;
+mod vsib;
 mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
@@ -115,6 +116,9 @@ impl Lower<'_, '_, '_> {
         let value = match operation {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
+            }
+            Operation::Avx512IndexedMemory(memory) => {
+                self.indexed_memory(memory, parameters, inputs, result)
             }
             Operation::UnalignedIntegerLoad { wide } => {
                 self.unaligned_integer_load(wide, parameters, inputs, result)
@@ -223,6 +227,7 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
+                | Operation::Avx512IndexedMemory(_)
                 | Operation::UnalignedIntegerLoad { .. }
                 | Operation::Crc32(_)
                 | Operation::StringCompare(_)

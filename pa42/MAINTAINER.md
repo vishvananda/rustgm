@@ -139,6 +139,17 @@ top two immediate bits are ignored. Together the hosted fixtures cover all
 Run these fixtures on an AVX2 host with `scripts/check_hosted_fixture.py`
 and the corresponding manifest.
 
+The [indexed-memory fixture](tests/hosted-indexed-memory.json) checks all
+48 masked AVX-512 gather and scatter declarations in the pinned stdarch.
+It covers dword and qword indices, integer and floating-point payloads,
+all three encoding widths, and the four legal address scales. Disabled
+lanes carry out-of-range indices, gathering preserves passthrough bits,
+and every untouched destination element retains its sentinel. The 128-bit
+qword-index/dword-data forms also check the inactive upper lanes. The
+batch checker can emit the program without executing AVX-512 using
+`--allow-missing-avx512`, so the encodings can still be inspected with
+`objdump -d -M intel`.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 
