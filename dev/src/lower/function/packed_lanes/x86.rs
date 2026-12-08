@@ -10,6 +10,7 @@ mod evex_integer;
 mod extrema;
 mod floating_tests;
 mod fp_arithmetic;
+mod fp_cast;
 mod fp_fused;
 mod fp_transform;
 mod galois;
@@ -120,6 +121,7 @@ impl Lower<'_, '_, '_> {
             Operation::FloatInteger(op) => {
                 self.convert_float_vector(op, parameters, inputs, result)
             }
+            Operation::FloatCast(op) => self.fp_cast(op, parameters, inputs, result),
             Operation::FloatTransform(op) => self.fp_transform(op, parameters, inputs, result),
             Operation::RoundedMath(op) => self.fp_arithmetic(op, parameters, inputs, result),
             Operation::FusedMath(op) => self.fp_fused(op, parameters, inputs, result),
@@ -281,6 +283,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)
                 | Operation::FloatTransform(_)
+                | Operation::FloatCast(_)
                 | Operation::RoundedMath(_)
                 | Operation::FusedMath(_)
                 | Operation::ComplexHalf(_)

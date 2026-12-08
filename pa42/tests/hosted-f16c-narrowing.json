@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "required_cpu_features": [
+    "f16c"
+  ],
+  "source": "spec/hosted-f16c-narrowing/main.rs",
+  "source_sha256": "8bd9f6557da62ce7e791d22ab43005e63cc808a56fd6932fffa574b5bcafb2c7",
+  "stdout": "F16C narrows with directed rounding and clears its unused lanes\n"
+}
