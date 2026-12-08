@@ -663,15 +663,18 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding",
-      "remaining": "Whole raw/unsized ranges and full object-reference/cyclic reconstruction remain",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable whole-object raw reborrows in cyclic static graphs",
+      "remaining": "Whole raw/unsized ranges, cyclic subobjects, and byte- or sequence-reconstructed references in cyclic storage remain",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
-        "dev/src/const_eval/memory/ranges.rs"
+        "dev/src/const_eval/memory/ranges.rs",
+        "dev/src/const_eval/raw_reads.rs"
       ],
       "tests": [
         "dev/tests/raw_slice_indexing.rs",
-        "pa27/tests/raw-slice-outcomes.json"
+        "dev/tests/reference_reconstruction.rs",
+        "pa27/tests/raw-slice-outcomes.json",
+        "pa27/tests/hosted-raw-static-cycles.json"
       ],
       "evidence": [
         "docs/pa27-raw-slice-review.md"

@@ -243,7 +243,8 @@
         "27.7"
       ],
       "implementation_evidence": [
-        "pa27/tests/hosted-interior-slices.json"
+        "pa27/tests/hosted-interior-slices.json",
+        "pa27/tests/hosted-raw-static-cycles.json"
       ],
       "exit": "Close retained valid unsupported cases with ordinary proof, memory and native opponents."
     },

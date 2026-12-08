@@ -96,13 +96,7 @@ const CASES: &[(&str, i32, i32, i32, &str)] = &[
         1,
         "reference to an unaligned packed field",
     ),
-    (
-        "cyclic-static",
-        0,
-        1,
-        1,
-        "constant raw shared references to cyclic static storage are not implemented",
-    ),
+    ("cyclic-static", 0, 0, 0, ""),
 ];
 fn root() -> Result<PathBuf, Box<dyn std::error::Error>> {
     Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))

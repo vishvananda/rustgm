@@ -142,7 +142,7 @@ impl Machine<'_, '_> {
     ) -> Result<Option<crate::sema::values::Constant>, Failure> {
         self.raw_reference(place, true)
     }
-    /// The initial reference profile requires completed, fully initialized storage.
+    /// Validate a raw reborrow without treating a symbolic address as a value read.
     fn raw_reference(
         &mut self,
         place: Resolved,
@@ -225,11 +225,11 @@ impl Machine<'_, '_> {
             // static-reference profiles need a separate deferred validity path.
             return Err("constant raw shared references to mutable or external static storage are not implemented".into());
         }
-        if let crate::sema::values::Origin::Static(id) = location.origin
-            && self.active_initializers.contains(&id)
-        {
+        let active_static = matches!(location.origin,
+            crate::sema::values::Origin::Static(id) if self.active_initializers.contains(&id));
+        if active_static && !path.is_empty() {
             return Err(
-                "constant raw shared references to cyclic static storage are not implemented"
+                "constant raw shared references to cyclic static subobjects are not implemented"
                     .into(),
             );
         }
@@ -261,9 +261,12 @@ impl Machine<'_, '_> {
             }
             .into());
         }
-        if self
-            .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
-            .is_none()
+        // The same typed immutable static validates its contents when the
+        // active initializer completes. Forming its address does not read it.
+        if !active_static
+            && self
+                .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
+                .is_none()
         {
             return Ok(None);
         }

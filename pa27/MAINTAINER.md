@@ -77,6 +77,11 @@ through raw slices obtained from the actual shared UnsafeCell in original
 std. Both runtime and constant execution update the selected bytes and
 words while preserving unselected elements of the backing arrays.
 
+The [immutable static fixture](tests/hosted-raw-static-cycles.json) forms
+typed shared references through raw pointers to whole objects. Self and
+mutual cycles retain address identity, while reading the value of an
+unfinished initializer still fails.
+
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own
 context. An unsafe function requires unsafe permission at every call site,
