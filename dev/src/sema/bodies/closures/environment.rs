@@ -73,7 +73,7 @@ impl Checker<'_> {
         &mut self,
         entry: &mut Entry,
         parent: NodeKey,
-        children: HashMap<NodeId, Option<&super::uses::Captures>>,
+        children: HashMap<NodeId, Option<super::uses::Formation<'_>>>,
     ) -> Result<CallKind, Error> {
         let source = entry.source;
         let metadata = entry

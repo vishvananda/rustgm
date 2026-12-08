@@ -15,11 +15,13 @@ use crate::{
     types::{TypeId, infer::Solved},
 };
 
+use std::sync::Arc;
+
 #[derive(Default)]
 pub(super) struct CaptureState {
     inputs: Box<[BlockInput]>,
     pending: Option<Box<Captures>>,
-    environment: Option<Box<Environment>>,
+    environment: Option<Arc<Environment>>,
 }
 
 impl CaptureState {
@@ -30,8 +32,17 @@ impl CaptureState {
         }
     }
 
-    pub(super) fn finish(&mut self) -> (Box<[BlockInput]>, Option<Box<Environment>>) {
-        let environment = self.environment.take();
+    pub(super) fn environment(&self) -> Result<Option<&Environment>, &'static str> {
+        if self.environment.is_none() && !self.inputs.is_empty() {
+            return Err("nested resumable has not sealed its capture environment");
+        }
+        Ok(self.environment.as_deref())
+    }
+
+    pub(super) fn finish(&mut self) -> (Box<[BlockInput]>, Option<Arc<Environment>>) {
+        // Both CFG publication and the immediate parent's capture collection
+        // consume this one sealed environment.
+        let environment = self.environment.clone();
         let inputs = if environment.is_some() {
             Box::default()
         } else {
@@ -77,8 +88,16 @@ impl Checker<'_> {
             .active
             .ok_or_else(|| self.error(node, "missing resumable capture owner"))?;
         let (owners, descendants) = scheduler.entries.split_at_mut(index + 1);
-        let children = uses::children(descendants, index + 1, &self.state.closure_children)
-            .map_err(|e| self.error(node, e))?;
+        let children = uses::children(
+            descendants,
+            index + 1,
+            &self.state.closure_children,
+            scheduler
+                .resumable_children
+                .get(&index)
+                .map_or(&[], Vec::as_slice),
+        )
+        .map_err(|e| self.error(node, e))?;
         let (captures, root) = owners[index]
             .payload
             .resumable_captures(node)
@@ -154,6 +173,7 @@ impl Checker<'_> {
             })
             .collect::<Result<Vec<_>, _>>()?;
         let bytes = size_of::<Environment>()
+            .saturating_add(2 * size_of::<usize>())
             .saturating_add(captures.plan.retained_bytes())
             .saturating_add(
                 (path_types.len() + field_types.len()).saturating_mul(2 * size_of::<TypeId>()),
@@ -174,7 +194,7 @@ impl Checker<'_> {
             captures.work.saturating_add(captures.plan.work),
             bytes,
         )?;
-        let environment = Box::new(Environment {
+        let environment = Arc::new(Environment {
             plan: captures.plan,
             formation_types: path_types.clone(),
             path_types,

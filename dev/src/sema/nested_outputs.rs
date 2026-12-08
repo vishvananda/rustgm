@@ -25,7 +25,7 @@ pub(crate) struct AsyncBlock {
     pub owner: DefId,
     pub root: super::inline_constants::RootFacts,
     pub inputs: Box<[BlockInput]>,
-    pub environment: Option<Box<super::closures::Environment>>,
+    pub environment: Option<Arc<super::closures::Environment>>,
 }
 
 impl AsyncBlock {
@@ -55,7 +55,7 @@ pub(crate) struct GeneratorBlock {
     pub root: super::inline_constants::RootFacts,
     pub coroutine: Option<CoroutineSource>,
     pub inputs: Box<[BlockInput]>,
-    pub environment: Option<Box<super::closures::Environment>>,
+    pub environment: Option<Arc<super::closures::Environment>>,
 }
 
 #[derive(Clone, Copy)]
