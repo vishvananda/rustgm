@@ -19,6 +19,7 @@ mod pcmpstr;
 mod predicate_masks;
 mod prefetch;
 mod processor;
+mod rounded_conversions;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -116,10 +117,8 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Option<Selected>, &'static str> {
-        let value = match operation {
-            Operation::Avx2Gather(gather) => {
-                self.avx2_gather_call(gather, parameters, inputs, result)
-            }
+        match operation {
+            Operation::Avx2Gather(op) => self.avx2_gather_call(op, parameters, inputs, result),
             Operation::Avx512IndexedMemory(memory) => {
                 self.indexed_memory(memory, parameters, inputs, result)
             }
@@ -163,11 +162,12 @@ impl Lower<'_, '_, '_> {
             Operation::Galois(operation, width) => {
                 self.galois((operation, width), parameters, inputs, result)
             }
-            Operation::HashRounds(operation) => {
-                self.hash_rounds(operation, parameters, inputs, result)
-            }
+            Operation::HashRounds(op) => self.hash_rounds(op, parameters, inputs, result),
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
+            }
+            Operation::IntegerFloat(operation) => {
+                self.convert_integer_vector(operation, parameters, inputs, result)
             }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
@@ -212,8 +212,8 @@ impl Lower<'_, '_, '_> {
                 self.sliding_sad_call(wide, parameters, inputs, result)
             }
             _ => return Ok(None),
-        };
-        value.map(Some)
+        }
+        .map(Some)
     }
 
     fn declared_x86_operation(
@@ -259,6 +259,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
+                | Operation::IntegerFloat(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
