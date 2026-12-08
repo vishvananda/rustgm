@@ -1,0 +1,50 @@
+name: PA27 retained raw validity publication qualification
+on:
+  push:
+    branches: [qualify/pa42-raw-validity-closure]
+permissions:
+  contents: read
+jobs:
+  raw-validity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Set up pinned tools
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Qualify direct and indirect scalar union views
+        run: |
+          make fastcheck FAST_ARGS='memory::direct_union_borrows::direct_union_borrows_matches_independent_objects memory::union_references::union_references_match_independent_objects memory::union_references::union_reference_work_is_bounded'
+          make test-upstream
+      - name: Observe the complete declared local raw-validity release inventory
+        if: ${{ !cancelled() }}
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          test -x "$app"
+          ulimit -c 0
+          python3 scripts/unit_release.py inventory raw-validity
+          python3 scripts/storage.py run --prune-under obj/publication/raw-validity -- python3 scripts/unit_release.py probe raw-validity --app "$app" --jobs 2
+          python3 scripts/unit_release.py review raw-validity
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: raw-validity-closure-evidence
+          path: |
+            obj/publication/raw-validity/candidates.json
+            obj/publication/raw-validity/probe.json
+            obj/qualification/fast/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
