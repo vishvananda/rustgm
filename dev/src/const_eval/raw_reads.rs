@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     resolve::model::DefId,
-    sema::values::{LocationId, Reader},
+    sema::values::{LocationId, Reader, View},
     types::TypeId,
 };
 impl Machine<'_, '_> {
@@ -177,6 +177,19 @@ impl Machine<'_, '_> {
     ) -> Result<Option<crate::sema::values::Constant>, Failure> {
         if place.raw.is_none() {
             return Err("constant raw shared reference lacks its access anchor".into());
+        }
+        if place.address.metadata().is_none()
+            && let View::Address { bits } =
+                Reader::new(self.evaluator.facts()).view(place.address)?
+            && self.evaluator.facts().types.is_sized(place.ty) == Some(true)
+        {
+            let layout = self.footprint(place.ty)?;
+            if layout.size == 0 {
+                // No data bytes are accessible, so no allocation is needed.
+                // Keep the original bits without creating symbolic provenance.
+                Self::check_numeric_reference_bits(bits, layout.align)?;
+                return Ok(Some(place.address));
+            }
         }
         self.checked_reference(place, mutable)
     }

@@ -37,13 +37,7 @@ const CASES: &[(&str, i32, i32, i32, &str)] = &[
         "constant raw shared reference is unaligned",
     ),
     ("symbolic-zst", 0, 0, 0, ""),
-    (
-        "numeric-zst",
-        0,
-        1,
-        1,
-        "constant pointer has no allocation provenance",
-    ),
+    ("numeric-zst", 0, 0, 0, ""),
     (
         "null",
         1,

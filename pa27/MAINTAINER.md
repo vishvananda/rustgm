@@ -206,8 +206,10 @@ function calls and a separate shared reborrow preserve an original writable alia
 This initial profile checks initialized storage even for unused references. Pinned
 Rust accepts some unused null/expired/unaligned mutable borrows and read-only uses
 of shared-derived mutable borrows; those forms remain explicit unsupported cases,
-not qualified language rejections. Numeric nonnull ZST pointers, raw mutable
-references to statics, and byte-reconstructed or active-variant-dependent
+not qualified language rejections. The [numeric ZST fixture](tests/hosted-numeric-empty-reborrow.json)
+checks an aligned nonnull raw reborrow without giving it allocation provenance.
+The [alignment opponent](tests/hosted-numeric-empty-misaligned.json) still
+rejects. Byte-reconstructed or active-variant-dependent
 references in cyclic storage remain boundaries.
 
 Raw-derived references into scalar union Images retain the canonical typed

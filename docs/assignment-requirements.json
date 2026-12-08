@@ -665,7 +665,7 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
       "remaining": "Whole raw/unsized ranges, active-variant-dependent cyclic subobjects, and byte- or sequence-reconstructed references in cyclic storage remain",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
@@ -676,7 +676,9 @@
         "dev/tests/raw_slice_indexing.rs",
         "dev/tests/reference_reconstruction.rs",
         "pa27/tests/raw-slice-outcomes.json",
-        "pa27/tests/hosted-raw-static-cycles.json"
+        "pa27/tests/hosted-raw-static-cycles.json",
+        "pa27/tests/hosted-numeric-empty-reborrow.json",
+        "pa27/tests/hosted-numeric-empty-misaligned.json"
       ],
       "evidence": [
         "docs/pa27-raw-slice-review.md"
