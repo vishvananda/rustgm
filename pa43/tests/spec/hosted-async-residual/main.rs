@@ -1,6 +1,6 @@
 use std::{
     future::{Future, poll_fn},
-    pin::pin,
+    pin::Pin,
     sync::atomic::{AtomicU32, Ordering::Relaxed},
     task::{Context, Poll, Waker},
 };
@@ -56,7 +56,8 @@ async fn request(fail: bool) -> Result<u8, Outer> {
 
 fn main() {
     let mut cx = Context::from_waker(Waker::noop());
-    let mut failure = pin!(request(true));
+    let mut failure = request(true);
+    let mut failure = unsafe { Pin::new_unchecked(&mut failure) };
     assert_eq!(TRACE.load(Relaxed), 0);
     assert_eq!(failure.as_mut().poll(&mut cx), Poll::Pending);
     assert_eq!(TRACE.load(Relaxed), 1);
@@ -64,7 +65,8 @@ fn main() {
     let failed = TRACE.swap(0, Relaxed);
     assert_eq!(failed, 1246);
 
-    let mut success = pin!(request(false));
+    let mut success = request(false);
+    let mut success = unsafe { Pin::new_unchecked(&mut success) };
     assert_eq!(TRACE.load(Relaxed), 0);
     assert_eq!(success.as_mut().poll(&mut cx), Poll::Pending);
     assert_eq!(TRACE.load(Relaxed), 1);
