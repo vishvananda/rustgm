@@ -8,6 +8,8 @@ mod crypto;
 mod dot_product;
 mod extrema;
 mod floating_tests;
+mod galois;
+mod hash_rounds;
 mod immediate_comparisons;
 mod mxcsr_scalar;
 mod narrowing;
@@ -157,6 +159,12 @@ impl Lower<'_, '_, '_> {
             Operation::PackedCrypto(operation) => {
                 self.packed_crypto(operation, parameters, inputs, result)
             }
+            Operation::Galois(operation, width) => {
+                self.galois((operation, width), parameters, inputs, result)
+            }
+            Operation::HashRounds(operation) => {
+                self.hash_rounds(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -238,6 +246,8 @@ impl Lower<'_, '_, '_> {
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
+                | Operation::Galois(..)
+                | Operation::HashRounds(_)
                 | Operation::TwoTablePermute(_)
                 | Operation::MaskedCompaction(_)
                 | Operation::MaskedNarrowing(_)
@@ -409,19 +419,47 @@ impl Lower<'_, '_, '_> {
         }
     }
 
-    fn x86_immediate_byte(&self, input: ir::ValueId) -> Result<Option<u8>, &'static str> {
-        let value = self.value(input)?.runtime()?;
-        let mut bits = self.builder.integer_bits(value);
-        if bits.is_none()
-            && let ir::Rvalue::Cast {
-                kind: Cast::IntegerToInteger,
-                operand,
-                ..
-            } = self.body.values[input.0 as usize].kind
-        {
-            bits = self.builder.integer_bits(self.value(operand)?.runtime()?);
+    fn x86_immediate_byte(&self, mut input: ir::ValueId) -> Result<Option<u8>, &'static str> {
+        let mut remaining = self.body.values.len();
+        loop {
+            if let Ok(Selected::Runtime(value)) = self.value(input)
+                && let Some(bits) = self.builder.integer_bits(value)
+            {
+                return Ok(Some(bits.to_le_bytes()[0]));
+            }
+            let value = self
+                .body
+                .values
+                .get(input.0 as usize)
+                .ok_or("missing x86 immediate")?;
+            input = match value.kind {
+                // Every source integer cast retains its low byte.
+                ir::Rvalue::Cast {
+                    kind: Cast::IntegerToInteger,
+                    operand,
+                    ..
+                } => operand,
+                ir::Rvalue::Read(ir::Place::Local(id)) => {
+                    let Some(initializer) = self.addresses.immediate_initializer(self.body, id)
+                    else {
+                        return Ok(None);
+                    };
+                    initializer
+                }
+                ir::Rvalue::Scalar(id) => {
+                    return Ok(match self.body.scalars.get(id.0 as usize) {
+                        Some(crate::sema::model::Scalar::Integer(bits)) => {
+                            Some(bits.to_le_bytes()[0])
+                        }
+                        _ => None,
+                    });
+                }
+                _ => return Ok(None),
+            };
+            remaining = remaining
+                .checked_sub(1)
+                .ok_or("x86 immediate provenance is cyclic")?;
         }
-        Ok(bits.map(|bits| bits.to_le_bytes()[0]))
     }
 }
 

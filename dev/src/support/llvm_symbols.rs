@@ -32,6 +32,8 @@ pub enum Operation {
         wide: bool,
     },
     PackedCrypto(PackedCrypto),
+    Galois(Galois, VectorWidth),
+    HashRounds(HashRounds),
     TwoTablePermute(TwoTablePermute),
     MaskedCompaction(MaskedCompaction),
     MaskedNarrowing(MaskedNarrowing),
@@ -359,6 +361,54 @@ pub enum PackedCrypto {
     InverseMix,
     KeyAssist,
     CarrylessMultiply(VectorWidth),
+}
+
+/// Operations on independent byte lanes in the x86 GF(2^8) field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Galois {
+    Multiply,
+    Affine,
+    InverseAffine,
+}
+
+impl Galois {
+    fn named(name: &str) -> Option<Operation> {
+        let (stem, width) = name.rsplit_once('.')?;
+        let operation = match stem {
+            "vgf2p8mulb" => Self::Multiply,
+            "vgf2p8affineqb" => Self::Affine,
+            "vgf2p8affineinvqb" => Self::InverseAffine,
+            _ => return None,
+        };
+        Some(Operation::Galois(operation, VectorWidth::named(width)?))
+    }
+}
+
+/// Fixed 128-bit SHA-1 and SHA-256 operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HashRounds {
+    Sha1Message1,
+    Sha1Message2,
+    Sha1NextE,
+    Sha1Rounds4,
+    Sha256Message1,
+    Sha256Message2,
+    Sha256Rounds2,
+}
+
+impl HashRounds {
+    fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "sha1msg1" => Self::Sha1Message1,
+            "sha1msg2" => Self::Sha1Message2,
+            "sha1nexte" => Self::Sha1NextE,
+            "sha1rnds4" => Self::Sha1Rounds4,
+            "sha256msg1" => Self::Sha256Message1,
+            "sha256msg2" => Self::Sha256Message2,
+            "sha256rnds2" => Self::Sha256Rounds2,
+            _ => return None,
+        })
+    }
 }
 
 impl PackedCrypto {
@@ -1094,10 +1144,16 @@ impl Intrinsic {
     }
 }
 
+fn packed_crypto_operation(stem: &str) -> Option<Operation> {
+    PackedCrypto::named(stem)
+        .map(Operation::PackedCrypto)
+        .or_else(|| Galois::named(stem))
+        .or_else(|| HashRounds::named(stem).map(Operation::HashRounds))
+}
+
 fn x86_operation(name: &str) -> Option<Operation> {
     let stem = name.strip_prefix("x86.")?;
-    if let Some(operation) = PackedCrypto::named(stem)
-        .map(Operation::PackedCrypto)
+    if let Some(operation) = packed_crypto_operation(stem)
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))

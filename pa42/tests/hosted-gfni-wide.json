@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-gfni-wide/main.rs",
+  "source_sha256": "e138e00c110275c4d4d3419882f3e09ee2a0122bc5d84b3d10b3dc1b95e1a303",
+  "required_cpu_features": [
+    "avx512f",
+    "gfni"
+  ],
+  "stdout": "0021f4111de673b2afa01827b92fbcf5a62bd6683d7b75c3c71a200376fd2ecebbc31465b3172bfe09ce307c8b50fd71b664a623640c6d786755ee1fc20bf3f0\na5b89ff2d1340b6e74afe1db1d5788c2e6128d39b4205ccb600b32ddc4ef96b9af7e08dae4b64113b411fd5e3a8663cfb9c60f549ce5226b891fec72c351a634\n5a1a7ae54a30885e4afeee68f8ba5385b31bfe7dee235c7877849b64db79eb5ee5911692c30ec4a7294dbf37e3bd960304dade99eb1ae1815680436bd77de7a2\n"
+}

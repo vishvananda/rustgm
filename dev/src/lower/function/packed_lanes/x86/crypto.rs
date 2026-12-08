@@ -164,7 +164,7 @@ impl Lower<'_, '_, '_> {
         Ok(Selected::Object(output))
     }
 
-    fn crypto_xmm(
+    pub(super) fn crypto_xmm(
         &mut self,
         left: ir::ValueId,
         right: Option<ir::ValueId>,

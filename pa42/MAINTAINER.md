@@ -115,6 +115,17 @@ The [hosted AES and carryless multiplication fixture](tests/hosted-crypto.json)
 checks every result bit of all six original AES operations. It also exercises
 all four carryless multiplication selectors and the ignored immediate bits.
 
+The [hosted SHA fixture](tests/hosted-sha.json) exercises all seven direct
+SHA-1 and SHA-256 declarations in original stdarch. It checks every output
+word, all four SHA1 round selectors, and the SHA256 round input in XMM0.
+
+The [hosted GFNI fixture](tests/hosted-gfni.json) checks the 128- and 256-bit
+byte multiplication and affine forms. The [wide fixture](tests/hosted-gfni-wide.json)
+checks the three 512-bit forms. Independently specified outputs cover every
+byte, distinct matrices per eight-byte group, inverse zero and nonzero control
+bytes. The affine calls retain the constant value of stdarch's immutable
+control-byte binding through lowering.
+
 The [hosted packed string fixture](tests/hosted-packed-strings.json) checks
 all 14 SSE4.2 declarations with implicit or explicit lengths. It observes
 all five selected flags, both index directions, byte and word masks,
