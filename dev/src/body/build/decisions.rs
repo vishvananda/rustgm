@@ -291,7 +291,7 @@ impl Builder<'_> {
                         .copied(),
                 ),
                 Kind::Wildcard | Kind::Range(_) | Kind::Text(_) => {}
-                Kind::Pending => {
+                Kind::Pending | Kind::DeferredConstant => {
                     return Err(self.error(pattern.source.node, "incomplete constructor pattern"));
                 }
             }
@@ -709,7 +709,9 @@ impl Builder<'_> {
                 });
             }
             Kind::Wildcard | Kind::Range(_) | Kind::Text(_) | Kind::Or(_) => {}
-            Kind::Pending => return Err(self.error(node, "incomplete capture selection")),
+            Kind::Pending | Kind::DeferredConstant => {
+                return Err(self.error(node, "incomplete capture selection"));
+            }
         }
         Ok(())
     }

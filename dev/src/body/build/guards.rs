@@ -97,7 +97,7 @@ impl Builder<'_> {
                 }
                 Kind::Text(_) => self.body.guard_places.push(place),
                 Kind::Wildcard => {}
-                Kind::Pending => {
+                Kind::Pending | Kind::DeferredConstant => {
                     return Err(self.error(pattern.source.node, "incomplete guarded pattern"));
                 }
             }

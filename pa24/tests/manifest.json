@@ -15181,7 +15181,7 @@
     },
     {
       "path": "tests/spec/match-captures/deferred-text-loan.rs",
-      "source_sha256": "c18d1faeda36be9fba0b41c9290036f480c357959a9098ec2faadda2219f8dae",
+      "source_sha256": "eb43eb241c6f7eef8e0eb60348acccf045856a4f3694590f556157753138a2a4",
       "exit_status": 1,
       "input": "file",
       "rustc": {
