@@ -735,9 +735,9 @@ pub struct FunctionHeader {
     pub body: FunctionBody,
 }
 impl FunctionHeader {
-    /// An anonymous async constructor can inherit its enclosing function's
+    /// An anonymous generated constructor can inherit its enclosing function's
     /// parameters through the scope column. Its associated parent is absent.
-    pub(crate) fn lexical_async_parent(
+    pub(crate) fn lexical_generated_parent(
         &self,
         declarations: &[Declaration],
     ) -> Option<DeclarationRef> {
@@ -748,7 +748,10 @@ impl FunctionHeader {
             && self.parent.is_none()
             && self.receiver.is_none()
             && self.regions.total == 0
-            && matches!(self.body, FunctionBody::GeneratedAsync(_))
+            && matches!(
+                self.body,
+                FunctionBody::GeneratedAsync(_) | FunctionBody::GeneratedResumable { .. }
+            )
             && declarations.get(parent.0 as usize)?.definition.kind == DefinitionKind::Function)
             .then_some(parent)
     }

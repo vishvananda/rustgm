@@ -173,12 +173,14 @@ impl<'a> HeaderIndex<'a> {
         for header in &rows.functions {
             scopes.complete_slots(header.scope, work)?;
             let mut parent = header.parent;
-            if let Some(lexical) = header.lexical_async_parent(&rows.declarations)
+            if let Some(lexical) = header.lexical_generated_parent(&rows.declarations)
                 && scopes.complete_slots(lexical, work)? != 0
             {
                 let slots = scopes.declared_slots(header.scope, work)?;
                 if slots.start != slots.end {
-                    return Err("source anonymous async constructor cannot declare its own slots");
+                    return Err(
+                        "source anonymous generated constructor cannot declare its own slots",
+                    );
                 }
                 parent = Some(lexical);
             }

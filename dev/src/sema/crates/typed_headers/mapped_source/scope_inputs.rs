@@ -28,7 +28,7 @@ impl Graph {
         let parent = match rows.header(row)? {
             Some(s::HeaderRef::Function(index)) => {
                 let function = &rows.functions[index as usize];
-                if let Some(lexical) = function.lexical_async_parent(&rows.declarations) {
+                if let Some(lexical) = function.lexical_generated_parent(&rows.declarations) {
                     let enclosing = catalog.definition_at(owner, lexical)?;
                     generics
                         .parameters_in_scope(enclosing)
