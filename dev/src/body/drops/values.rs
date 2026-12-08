@@ -28,18 +28,26 @@ pub(in crate::body) fn direct_return(body: &Body, release: Release) -> Result<bo
         .get(block.0 as usize)
         .filter(|source| (source.start..=source.end).contains(&before))
         .ok_or("owned return lies outside its authored block")?;
-    match source.terminator {
-        Terminator::Return(value) if value == release.value => Ok(true),
-        Terminator::UnwindCleanup { normal, .. }
-            if body
-                .blocks
-                .get(normal.0 as usize)
-                .is_some_and(|next| next.terminator == Terminator::Return(release.value)) =>
-        {
-            Ok(false)
-        }
-        _ => Err("owned return lost its actual cleanup or delivery edge"),
+    if source.terminator == Terminator::Return(release.value) {
+        return Ok(true);
     }
+    // Scope exits and the subsequent StorageEnd can each have an
+    // exceptional edge. No other kind of action can deliver this result.
+    let mut terminator = source.terminator;
+    for _ in 0..body.blocks.len() {
+        let Terminator::UnwindCleanup { normal, .. } = terminator else {
+            break;
+        };
+        terminator = body
+            .blocks
+            .get(normal.0 as usize)
+            .ok_or("owned return lost its normal cleanup successor")?
+            .terminator;
+        if terminator == Terminator::Return(release.value) {
+            return Ok(false);
+        }
+    }
+    Err("owned return lost its actual cleanup or delivery edge")
 }
 
 pub(in crate::body) fn needs_output(
