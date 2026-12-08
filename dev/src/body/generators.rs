@@ -678,6 +678,20 @@ impl Entry {
                 resumed = Some(site.result);
             }
             let start = self.segment_start(index, resumed)?;
+            let completed = match self
+                .lexical
+                .as_ref()
+                .and_then(|map| map.authored_return(ordinal))
+            {
+                Some(release) => Some(self.prepare_owned_return(
+                    original,
+                    ordinal,
+                    &mut first,
+                    release,
+                    &mut births,
+                )?),
+                None => None,
+            };
             self.copy_statements(original, first..block.end, &mut births)?;
             if let Some(lexical) = &mut self.lexical {
                 lexical.end(index, &self.body)?;
@@ -685,7 +699,14 @@ impl Entry {
             if births.next().is_some() {
                 return Err("generator temporary lost its checked materialization point");
             }
-            self.complete_block(original, &segments, start, block.terminator, ordinal)?;
+            self.complete_block(
+                original,
+                &segments,
+                start,
+                block.terminator,
+                ordinal,
+                completed,
+            )?;
         }
         if let Some(lexical) = &self.lexical {
             lexical.finish(original, &mut self.body, &self.places, |id| {
@@ -693,6 +714,34 @@ impl Entry {
             })?;
         }
         Ok(())
+    }
+
+    fn prepare_owned_return<'a>(
+        &mut self,
+        original: &Body,
+        block: BlockId,
+        cursor: &mut u32,
+        release: super::drops::values::Release,
+        births: &mut std::iter::Peekable<impl Iterator<Item = &'a Temporary>>,
+    ) -> Result<ValueId, &'static str> {
+        use super::storage::Location;
+        let Location::At { before, .. } = release.location else {
+            return Err("generator lost its checked owned return point");
+        };
+        if before < *cursor || !self.owned_result || self.resume.is_none() {
+            return Err("generator cannot transfer its actual owned return");
+        }
+        self.copy_statements(original, *cursor..before, births)?;
+        let source = relocation::generated_point(&self.body)?;
+        self.set_state(EXHAUSTED)?;
+        let completed = self.aggregate(self.complete, Some(release.value))?;
+        relocation::return_owned(&mut self.body, completed, Some(release.exits_before))?;
+        self.lexical
+            .as_mut()
+            .ok_or("generator lost its return relocation")?
+            .finish_return(block, source, &self.body)?;
+        *cursor = before;
+        Ok(completed)
     }
 
     fn segment_start(
@@ -724,7 +773,11 @@ impl Entry {
         start: u32,
         source: Terminator,
         ordinal: BlockId,
+        prepared: Option<ValueId>,
     ) -> Result<(), &'static str> {
+        if let Some(prepared) = prepared {
+            return super::build::finish_factory_block(&mut self.body, start, prepared);
+        }
         let terminator = match source {
             Terminator::Return(result) => {
                 if original
@@ -852,7 +905,7 @@ impl Entry {
 
     fn return_from(&mut self, start: u32, result: ValueId) -> Result<(), &'static str> {
         if self.owned_result {
-            relocation::return_owned(&mut self.body, result)?;
+            relocation::return_owned(&mut self.body, result, None)?;
         }
         super::build::finish_factory_block(&mut self.body, start, result)
     }
