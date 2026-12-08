@@ -149,7 +149,7 @@ impl Machine<'_, '_> {
         }
         let size = length
             .checked_mul(layout.size)
-            .filter(|&size| size <= i64::MAX as u64)
+            .filter(|&size| i64::try_from(size).is_ok())
             .ok_or("shared cell slice exceeds its target object size")?;
         Ok(offset.checked_add(size).is_some_and(|end| span.end <= end))
     }
