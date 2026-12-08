@@ -66,6 +66,10 @@ jobs:
         with:
           name: pa27-shared-interior-evidence
           path: |
-            obj/qualification/pa27-shared-interior
+            obj/qualification/pa27-shared-interior/**/*.stderr
+            obj/qualification/pa27-shared-interior/**/*.stdout
+            obj/qualification/pa27-shared-interior/**/receipt.json
+            obj/qualification/pa27-shared-interior/**/runs.json
+            obj/qualification/pa27-shared-interior/**/graph.json
             obj/qualification/fast
           if-no-files-found: ignore

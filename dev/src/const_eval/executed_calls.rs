@@ -219,6 +219,16 @@ impl Machine<'_, '_> {
         if let Some(answer) = self.source_runtime_check(body, frame, position, target)? {
             return Ok(answer);
         }
+        self.source_layout_answer(body, frame, position, target)
+    }
+
+    fn source_layout_answer(
+        &mut self,
+        body: &Code,
+        frame: &Frame,
+        position: u32,
+        target: Instance,
+    ) -> Result<Answer, Failure> {
         let value = if let Some(call) =
             super::reached_layout::validate(self.evaluator.facts(), body, frame, position, target)?
         {
