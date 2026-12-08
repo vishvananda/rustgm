@@ -5,11 +5,17 @@ use crate::{
         ir::{BodyKey, LocalId, LocalKind, Owner, Place},
     },
     borrow::{liveness::suspension::YieldPoint, templates::Checked},
-    resolve::{expansion::Report, unit::NodeKey},
+    resolve::{body_origin::BodyOrigin, expansion::Report, model::DefId, unit::NodeKey},
     sema::{model::Declarations, nested_outputs::ResumableBody},
     support::hash::HashSet,
     types::{GenericArgs, Kind, Primitive, TypeId},
 };
+
+#[derive(Clone, Copy)]
+enum FrameStep {
+    Visit(DefId, BodyOrigin),
+    Seal(DefId, BodyOrigin),
+}
 
 pub(crate) fn prepare(
     report: &Report,
@@ -23,47 +29,33 @@ pub(crate) fn prepare(
         .map(|body| (body.owner, body.origin))
         .collect::<Vec<_>>();
     bodies.sort_unstable_by_key(|(owner, _)| owner.0);
-    for (owner, origin) in bodies {
-        let key = BodyKey::GeneratorBody(owner);
-        let (template, input, proof) = checked
-            .generator_body(key)
-            .ok_or("generator frame requires its actual checked original")?;
-        let body = &template.body;
-        let original = crate::body::generators::original(facts, body)?;
-        let Owner::GeneratorBody {
-            definition,
-            generator,
-            signature,
-        } = body.owner
-        else {
-            return Err("generator frame requires its distinct authored body");
-        };
-        if definition != owner
-            || body.source != origin
-            || input.key != body.key()
-            || proof.key != input.key
-            || proof.source != body.source
-            || input.source != body.source
-            || input.signature != Some(signature)
-            || !proof.hidden_regions.is_empty()
-        {
-            return Err("generator frame changed its checked source or lifetime owner");
-        }
-        if !super::frame_cleanup::cleanup_free(facts, template, proof)? {
-            return Err("generator frame requires checked cancellation for live destruction");
-        }
-        let points = checked.yield_points(&facts.types, key)?;
-        let fields = fields(facts, body, original, points)?;
-        let shape = {
-            let (types, payments) = facts.caller_input_store()?;
-            let pay = |work, bytes| payments.charge(work, bytes);
-            let fields = types.intern_list_observed::<true>(&fields, &pay)?;
-            types.intern_observed::<true>(Kind::Tuple(fields), &pay)?
-        };
-        if let Some(source) = origin.source() {
-            publish(report, facts, source, generator, shape)?;
-        } else {
-            publish_imported(facts, generator, shape)?;
+    facts.charge_caller_inputs(
+        bodies.len(),
+        bodies.len().saturating_mul(size_of::<FrameStep>()),
+    )?;
+    let mut work = bodies
+        .into_iter()
+        .rev()
+        .map(|(owner, origin)| FrameStep::Visit(owner, origin))
+        .collect::<Vec<_>>();
+    let mut active = HashSet::default();
+    let mut sealed = HashSet::default();
+    while let Some(step) = work.pop() {
+        match step {
+            FrameStep::Visit(owner, _) if sealed.contains(&owner) => {}
+            FrameStep::Visit(owner, origin) => {
+                if !active.insert(owner) {
+                    return Err("recursive by-value generator destruction dependency");
+                }
+                facts.charge_caller_inputs(1, 2 * size_of::<FrameStep>())?;
+                work.push(FrameStep::Seal(owner, origin));
+                schedule_children(facts, checked, owner, &mut work)?;
+            }
+            FrameStep::Seal(owner, origin) => {
+                seal(report, facts, checked, owner, origin)?;
+                active.remove(&owner);
+                sealed.insert(owner);
+            }
         }
     }
     if facts.imported_resumables().next().is_some()
@@ -72,6 +64,81 @@ pub(crate) fn prepare(
         })
     {
         facts.prepare_opaque_storage()?;
+    }
+    Ok(())
+}
+
+fn schedule_children(
+    facts: &Declarations,
+    checked: &Checked<'_>,
+    owner: DefId,
+    work: &mut Vec<FrameStep>,
+) -> Result<(), &'static str> {
+    let (template, _, _) = checked
+        .generator_body(BodyKey::GeneratorBody(owner))
+        .ok_or("generator frame requires its actual checked original")?;
+    let body = &template.body;
+    let count = body.locals.len() + body.values.len() + body.projections.len();
+    facts.charge_caller_inputs(count, 0)?;
+    let mut children = HashSet::default();
+    for ty in super::frame_cleanup::candidates(template) {
+        if let Some(child) = facts.generated_resumable(ty)
+            && children.insert(child.owner)
+        {
+            facts.charge_caller_inputs(1, 2 * size_of::<FrameStep>())?;
+            work.push(FrameStep::Visit(child.owner, child.origin));
+        }
+    }
+    Ok(())
+}
+
+fn seal(
+    report: &Report,
+    facts: &mut Declarations,
+    checked: &Checked<'_>,
+    owner: DefId,
+    origin: BodyOrigin,
+) -> Result<(), &'static str> {
+    let key = BodyKey::GeneratorBody(owner);
+    let (template, input, proof) = checked
+        .generator_body(key)
+        .ok_or("generator frame requires its actual checked original")?;
+    let body = &template.body;
+    let original = crate::body::generators::original(facts, body)?;
+    let Owner::GeneratorBody {
+        definition,
+        generator,
+        signature,
+    } = body.owner
+    else {
+        return Err("generator frame requires its distinct authored body");
+    };
+    if definition != owner
+        || body.source != origin
+        || input.key != body.key()
+        || proof.key != input.key
+        || proof.source != body.source
+        || input.source != body.source
+        || input.signature != Some(signature)
+        || !proof.hidden_regions.is_empty()
+    {
+        return Err("generator frame changed its checked source or lifetime owner");
+    }
+    if !super::frame_cleanup::cleanup_free(facts, template, proof)? {
+        return Err("generator frame requires checked cancellation for live destruction");
+    }
+    let points = checked.yield_points(&facts.types, key)?;
+    let fields = fields(facts, body, original, points)?;
+    let shape = {
+        let (types, payments) = facts.caller_input_store()?;
+        let pay = |work, bytes| payments.charge(work, bytes);
+        let fields = types.intern_list_observed::<true>(&fields, &pay)?;
+        types.intern_observed::<true>(Kind::Tuple(fields), &pay)?
+    };
+    if let Some(source) = origin.source() {
+        publish(report, facts, source, generator, shape)?;
+    } else {
+        publish_imported(facts, generator, shape)?;
     }
     Ok(())
 }
