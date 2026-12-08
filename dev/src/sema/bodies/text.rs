@@ -123,7 +123,7 @@ impl Checker<'_> {
         self.equate_pattern(node, literal, term)?;
         self.request_pattern_literal(node, id);
         self.state.pattern_refutable = true;
-        Ok(Pattern::Pending)
+        Ok(Pattern::DeferredConstant)
     }
     pub(super) fn array_reference_slice(
         &mut self,

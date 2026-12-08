@@ -104,7 +104,7 @@ pub fn match_key(
             };
             key.push(u64::from(id.0.wrapping_sub(base)) << 32 | u64::from(node_ty.0));
             match pattern.kind {
-                Kind::Pending => return false,
+                Kind::Pending | Kind::DeferredConstant => return false,
                 Kind::Wildcard => key.push(0),
                 Kind::Range(range) => {
                     let interval = facts.patterns.ranges[range.0 as usize];
@@ -526,7 +526,7 @@ impl<'a> Coverage<'a> {
                     self.children.push(Query { pattern, ..query });
                 }
             }
-            Kind::Pending => return Err("incomplete coverage pattern"),
+            Kind::Pending | Kind::DeferredConstant => return Err("incomplete coverage pattern"),
         }
         Ok(Work::Finish {
             query,

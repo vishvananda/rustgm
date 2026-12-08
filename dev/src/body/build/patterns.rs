@@ -159,7 +159,9 @@ impl Builder<'_> {
                     .pattern_work
                     .push(Work::Enter(first, place, None));
             }
-            Kind::Pending => return Err(self.error(node, "incomplete pattern selection")),
+            Kind::Pending | Kind::DeferredConstant => {
+                return Err(self.error(node, "incomplete pattern selection"));
+            }
         }
         Ok(())
     }

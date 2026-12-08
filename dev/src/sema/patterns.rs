@@ -86,6 +86,8 @@ pub enum Capture {
 #[derive(Clone, Copy, Debug)]
 pub enum Kind {
     Pending,
+    /// A checked constant test still waiting for the value query. It has no bindings.
+    DeferredConstant,
     Wildcard,
     Range(RangeId),
     Text(super::text::Id),

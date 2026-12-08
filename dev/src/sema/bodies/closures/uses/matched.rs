@@ -186,7 +186,11 @@ fn pattern_use(checker: &Checker<'_>, scrutinee: NodeId, kind: Kind) -> Result<O
         Kind::Pending => {
             return Err(checker.error(scrutinee, "capture pattern is not selected"));
         }
-        Kind::Range(_) | Kind::Text(_) | Kind::Slice { .. } => Some(Use::Shared),
+        // A selected constant test reads the matched place even when its
+        // eventual decision tree still depends on constant evaluation.
+        Kind::DeferredConstant | Kind::Range(_) | Kind::Text(_) | Kind::Slice { .. } => {
+            Some(Use::Shared)
+        }
         Kind::Product {
             variant: Some(variant),
             ..

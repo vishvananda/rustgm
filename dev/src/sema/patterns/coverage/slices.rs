@@ -61,7 +61,9 @@ impl Coverage<'_> {
                 Kind::Or(alternatives) => {
                     work.extend(self.facts.patterns.alternatives(alternatives));
                 }
-                Kind::Pending => return Err("incomplete slice coverage pattern"),
+                Kind::Pending | Kind::DeferredConstant => {
+                    return Err("incomplete slice coverage pattern");
+                }
                 Kind::Wildcard | Kind::Range(_) | Kind::Text(_) => {}
             }
         }
