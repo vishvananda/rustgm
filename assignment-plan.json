@@ -565,7 +565,8 @@
       ],
       "implementation_evidence": [
         "pa26/tests/hosted-format-runtime.json",
-        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
+        "pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty.rs"
       ],
       "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
     },

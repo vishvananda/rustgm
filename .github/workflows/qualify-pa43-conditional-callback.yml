@@ -1,0 +1,57 @@
+name: PA43 prerequisite PA31 conditional callback with an owned argument
+on:
+  push:
+    branches: [qualify/pa43-conditional-callback]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare audit and the pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Exact selector checks including unproved static-lifetime opponent
+        run: make fastcheck FAST_ARGS='ctfe_selector::source_ctfe_selector_uses_owned_tuple_and_actual_callback_without_placeholder ctfe_selector::source_ctfe_selector_keeps_reached_fault_and_argument_ownership ctfe_selector::source_ctfe_selector_does_not_invent_a_static_callback_lifetime'
+      - name: Check native conditional F and ordinary runtime G with the same C observer
+        run: |
+          out=obj/qualification/conditional-callback
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            folder="$1"
+            fixture=pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty
+            mkdir -p "$folder"
+            RUSTC_BOOTSTRAP=1 rustc --edition=2024 --crate-name base --crate-type lib --emit=obj -Cpanic=abort "$fixture.rs" -o "$folder/rustc.o" 2>"$folder/rustc.stderr"
+            "$PWD/obj/rust/dev-fast/rustgm" --emit-lowir --edition=2024 --cap-lints=allow --crate-type=lib --crate-name base --crate-disambiguator const_nonempty --source-core base@const_nonempty "$fixture.rs" -o "$folder/candidate.lowir" 2>"$folder/lowering.stderr"
+            python3 scripts/backend.py --emit-object "$folder/candidate.lowir" -o "$folder/candidate.o" 2>"$folder/backend.stderr"
+            for impl in rustc candidate; do
+              cc "$fixture.c" "$folder/$impl.o" -o "$folder/$impl.bin" 2>"$folder/$impl-link.stderr"
+              "$folder/$impl.bin" >"$folder/$impl.stdout" 2>"$folder/$impl-execution.stderr"
+              test ! -s "$folder/$impl-execution.stderr"
+            done
+            printf "37 9\n" >"$folder/declared.stdout"
+            cmp "$folder/declared.stdout" "$folder/rustc.stdout"
+            cmp "$folder/rustc.stdout" "$folder/candidate.stdout"
+            cat "$folder/candidate.stdout"
+          ' _ "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-conditional-callback-evidence
+          path: |
+            obj/qualification/conditional-callback/*.stdout
+            obj/qualification/conditional-callback/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
