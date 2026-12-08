@@ -31,6 +31,7 @@ jobs:
           make fastcheck FAST_ARGS='mutable_reconstruction dst_tail_metadata wide_layouts --pa pa27'
           make test-upstream
       - name: Compare prefixed and ordinary mutable slice cells over original std
+        if: ${{ !cancelled() }}
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0

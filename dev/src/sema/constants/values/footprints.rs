@@ -2,8 +2,8 @@
 use super::{Evaluator, Failure, Reader};
 use crate::{
     abi::{
-        layout::{PENDING_STORAGE_FIELDS, STORAGE_WORK_LIMIT, Shape, StorageReadiness},
-        tails::Extent,
+        layout::{PENDING_STORAGE_FIELDS, STORAGE_WORK_LIMIT, Shape, StorageReadiness, padded},
+        tails::Offset,
     },
     types::{Kind, ListId, TypeId},
 };
@@ -12,6 +12,20 @@ use crate::{
 pub(crate) struct StorageLayout {
     pub size: u64,
     pub align: u32,
+}
+pub(crate) struct FixedStorageTail {
+    pub ty: TypeId,
+    prefix: u64,
+    align: u32,
+}
+impl FixedStorageTail {
+    pub(crate) fn including_prefix(&self, tail_size: u64) -> Result<u64, Failure> {
+        let size = self
+            .prefix
+            .checked_add(tail_size)
+            .ok_or("shared cell slice exceeds its target object size")?;
+        Ok(padded(size, self.align)?)
+    }
 }
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectionStorage {
@@ -88,8 +102,11 @@ impl Evaluator<'_> {
         Ok(work)
     }
 
-    /// Return the next tail and its checked layout without reading a value.
-    pub(crate) fn unsized_storage_extent(&mut self, ty: TypeId) -> Result<(Extent, usize), Failure> {
+    /// Return the next tail when its offset and enclosing alignment are fixed.
+    pub(crate) fn fixed_storage_tail(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<(Option<FixedStorageTail>, usize), Failure> {
         let facts = &mut *self.queries.typing.facts;
         let before = facts
             .layouts
@@ -98,12 +115,22 @@ impl Evaluator<'_> {
         let extent = facts
             .layouts
             .unsized_extent(&facts.types, &facts.aggregates, ty)?;
+        let selected = match extent.tail {
+            Some((ty, Offset::Fixed(prefix))) if !extent.alignment.is_dynamic() => {
+                Some(FixedStorageTail {
+                    ty,
+                    prefix,
+                    align: extent.alignment.minimum,
+                })
+            }
+            _ => None,
+        };
         let work = facts
             .layouts
             .tail_steps()
             .saturating_add(facts.layouts.steps)
             .saturating_sub(before);
-        Ok((extent, work.saturating_add(1)))
+        Ok((selected, work.saturating_add(1)))
     }
 
     /// Pending definitions are checked before invoking the stable ABI cache.
