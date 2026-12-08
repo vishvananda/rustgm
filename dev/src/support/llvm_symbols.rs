@@ -6,9 +6,9 @@ use super::{
 };
 
 mod evex_integer;
-mod float_cast;
+mod precision_cast;
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
-pub use float_cast::{FloatCast, FloatCastKind};
+pub use precision_cast::{FloatCast, FloatCastKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
