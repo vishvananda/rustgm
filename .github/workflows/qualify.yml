@@ -27,7 +27,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Qualify direct and indirect scalar union views
         run: |
-          make fastcheck FAST_ARGS='memory::direct_union_borrows::direct_union_borrows_matches_independent_objects memory::union_references::union_references_match_independent_objects memory::union_references::union_reference_work_is_bounded'
+          make fastcheck FAST_ARGS='direct_union_borrows::direct_union_borrows_matches_independent_objects union_references::union_references_match_independent_objects union_references::union_reference_work_is_bounded'
           make test-upstream
       - name: Observe the complete declared local raw-validity release inventory
         if: ${{ !cancelled() }}
