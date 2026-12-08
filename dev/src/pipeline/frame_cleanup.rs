@@ -1,7 +1,9 @@
 //! Refine possible frame destruction with the original body's checked Copy facts.
 use crate::{
-    body::templates::Template, borrow::regions, sema::model::Declarations,
-    types::destruction::NeedsDrop,
+    body::templates::Template,
+    borrow::regions,
+    sema::model::Declarations,
+    types::{Kind, TypeId, destruction::NeedsDrop},
 };
 
 pub(super) fn cleanup_free(
@@ -16,22 +18,7 @@ pub(super) fn cleanup_free(
     {
         return Ok(true);
     }
-    let Some(requirements) = regions.builtins.as_deref() else {
-        return Ok(false);
-    };
     let body = &template.body;
-    let candidates = body
-        .locals
-        .iter()
-        .map(|local| local.ty)
-        .zip(&drops.locals)
-        .chain(body.values.iter().map(|value| value.ty).zip(&drops.values))
-        .chain(
-            body.projections
-                .iter()
-                .map(|projection| projection.ty)
-                .zip(&drops.projections),
-        );
     let implementations = facts.destructors.implementations();
     let count = body.locals.len() + body.values.len() + body.projections.len();
     facts.charge_caller_inputs(count.saturating_add(implementations.len()), 0)?;
@@ -41,16 +28,52 @@ pub(super) fn cleanup_free(
     );
     // Template candidates precede body-local source Copy selection. Use the
     // completed proof and preserve every remaining cleanup requirement.
-    requirements.settle_copied(body, &mut needed)?;
-    for (ty, &candidate) in candidates {
-        if candidate
-            && !needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?
-            && needed.demand(&facts.types, &facts.aggregates, ty)?
-        {
+    if let Some(requirements) = regions.builtins.as_deref() {
+        requirements.settle_copied(body, &mut needed)?;
+    }
+    for ty in candidates(template) {
+        if needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)? {
+            continue;
+        }
+        let storage = sealed_generator_storage(facts, ty).unwrap_or(ty);
+        if needed.demand(&facts.types, &facts.aggregates, storage)? {
             facts.charge_caller_inputs(needed.steps, 0)?;
             return Ok(false);
         }
     }
     facts.charge_caller_inputs(needed.steps, 0)?;
     Ok(true)
+}
+
+pub(super) fn candidates(template: &Template) -> impl Iterator<Item = TypeId> + '_ {
+    let body = &template.body;
+    let drops = &template.destruction;
+    body.locals
+        .iter()
+        .map(|local| local.ty)
+        .zip(&drops.locals)
+        .chain(body.values.iter().map(|value| value.ty).zip(&drops.values))
+        .chain(
+            body.projections
+                .iter()
+                .map(|projection| projection.ty)
+                .zip(&drops.projections),
+        )
+        .filter_map(|(ty, &candidate)| candidate.then_some(ty))
+}
+
+fn sealed_generator_storage(facts: &Declarations, ty: TypeId) -> Option<TypeId> {
+    let generator = facts.generated_resumable(ty)?;
+    if let Ok(shape) = facts.types.storage_head(ty) {
+        return Some(shape);
+    }
+    // A checked generic family already has a sealed symbolic shape. A concrete
+    // application still needs its exact substituted storage, never this fallback.
+    let Kind::Opaque(identity, _) = facts.types.kind(ty)? else {
+        return None;
+    };
+    if generator.result != ty {
+        return None;
+    }
+    facts.opaques.declarations.get(&identity)?.hidden
 }

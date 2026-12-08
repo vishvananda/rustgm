@@ -74,9 +74,7 @@ impl Checker<'_> {
         }
         let scope = resolution.definitions[owner.0 as usize].scope;
         let captures = self.resumable_capture_inputs(node, scope)?;
-        let select_captures = captures
-            .iter()
-            .any(|input| !matches!(self.facts.types.kind(input.ty), Some(Kind::Primitive(_))));
+        let select_captures = !captures.is_empty();
         if self.state.body_binders != 0 {
             return Err(self.error(
                 node,

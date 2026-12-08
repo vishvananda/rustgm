@@ -15,7 +15,7 @@ use crate::{
     syntax::ast::{BlockFlavor, List, Unary},
     types::{closure::CallKind, infer},
 };
-pub(in crate::sema::bodies) use nested::children;
+pub(in crate::sema::bodies) use nested::{Formation, children};
 
 pub(in crate::sema::bodies) struct Captures {
     pub plan: Plan,
@@ -42,7 +42,7 @@ struct Work {
     receiver: Option<(NodeId, AccessKind)>,
 }
 struct Collector<'a> {
-    children: HashMap<NodeId, Option<&'a Captures>>,
+    children: HashMap<NodeId, Option<Formation<'a>>>,
     nested_accesses: HashMap<(NodeKey, PathId), PathId>,
     places: Places,
     mentions: Vec<PathId>,
@@ -65,7 +65,7 @@ impl Checker<'_> {
         source: NodeId,
         root: NodeId,
         bindings: &[(DefId, TermId)],
-        children: HashMap<NodeId, Option<&Captures>>,
+        children: HashMap<NodeId, Option<Formation<'_>>>,
     ) -> Result<Captures, Error> {
         let (moving, resumable) = match self.kind(source) {
             Kind::Closure { moving, .. } => (moving, None),
@@ -358,12 +358,7 @@ impl Collector<'_> {
                     | BlockFlavor::Gen
                     | BlockFlavor::GenMove,
                 ..
-            } if self.resumable.is_some_and(|owner| node != owner) => {
-                return Err(checker.error(
-                    node,
-                    "nested resumable captures require their separate interfaces",
-                ));
-            }
+            } if self.resumable != Some(node) => self.nested(checker, node)?,
             Kind::Block {
                 statements, tail, ..
             }

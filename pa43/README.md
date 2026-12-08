@@ -128,3 +128,13 @@ The [generic hosted fixture](tests/hosted-generic-resumables.json) also
 checks `gen move` and static coroutine bodies with enclosing type and const
 parameters over original std. Fresh v16 consumers replay both forms with
 their inherited `Copy` premises and independently selected const arguments.
+
+The [nested owned capture fixture](tests/hosted-nested-resumables.json)
+polls an outer async block through two distinct suspensions, including an
+inner future that captures an enclosing field, a scalar, and a local. It
+also calls a nested generator through the actual `Iterator::next`, matches
+the temporary result, and checks outer exhaustion. Both cases can move an
+uncaptured sibling independently. The compiler consumes the child's sealed
+capture paths and frame before emission, and executes stack-only temporary
+materialization in authored order. General borrowed captures, computed
+addresses across yield, and cleanup-bearing nested frames remain open.

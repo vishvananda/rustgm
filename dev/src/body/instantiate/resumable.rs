@@ -1,7 +1,7 @@
 //! Specialize the checked generator before copying it into the resume entry.
 use super::{Bound, Cleanup, Context, Declarations, Inputs, Materialized, Premises, contracts};
 use crate::{
-    body::{ir::Body, regions::Contract, templates::Template},
+    body::{regions::Contract, templates::Template},
     sema::nested_outputs::ResumableBody,
     types::Kind,
 };
@@ -11,7 +11,7 @@ pub(crate) fn generator_application(
     template: &Template,
     input: &Contract,
     selected: ResumableBody,
-) -> Result<Option<Body>, String> {
+) -> Result<Option<Materialized>, String> {
     let original = crate::body::generators::original(facts, &template.body)?;
     let generator = selected.result;
     if input.key != template.body.key() || input.source != original.origin {
@@ -70,12 +70,12 @@ pub(crate) fn generator_application(
             "generator application requires its checked signature and cleanup-free storage".into(),
         );
     }
-    let mut materialized = Materialized {
+    // Concrete call selection is paid on the emitted entry with its retained
+    // region contract, so the relocated calls keep the actual source targets.
+    Ok(Some(Materialized {
         body,
         destruction,
         contract,
         copy_scope: None,
-    };
-    materialized.resolve(facts)?;
-    Ok(Some(materialized.body))
+    }))
 }

@@ -327,6 +327,14 @@ owner and its `Copy` premises so fresh clients can rebuild the selected frames.
 [Hosted cases](pa43/tests/hosted-generic-resumables.json) and
 [separate-crate cases](pa43/tests/spec/source-generated-transport/outcomes.json).
 
+The [nested owned capture fixture](pa43/tests/hosted-nested-resumables.json)
+executes an inner future and its parent across distinct suspensions, and a
+nested iterator and parent to exhaustion. Parents reuse the child's sealed
+field capture plan. Generator children seal before parent destruction
+classification, while stack-only temporaries and matching execute in source
+order. Relocated calls keep their original lifetime constraints and actual
+selected source targets.
+
 The draft [PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
 signature. Scalar parameters are stored during construction and transferred

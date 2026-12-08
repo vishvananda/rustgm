@@ -114,6 +114,9 @@ pub(super) struct Scheduler<P> {
     pub entries: Vec<Entry<P>>,
     pub stack: Vec<(Option<usize>, Box<State>)>,
     pub active: Option<usize>,
+    // A resumable already finished before the parent collects its capture
+    // plan, so it does not enter the pending closure completion frontier.
+    pub(super) resumable_children: HashMap<usize, Vec<usize>>,
     // Completed children publish once through the enclosing body's pattern batch.
     pub(super) patterns: Option<Box<super::pattern_constants::Pending>>,
 }
@@ -133,6 +136,7 @@ impl<P> Default for Scheduler<P> {
             entries: Vec::new(),
             stack: Vec::new(),
             active: None,
+            resumable_children: HashMap::default(),
             patterns: None,
         }
     }
@@ -150,7 +154,15 @@ impl Checker<'_> {
             .nest(child.body, self.state.body)
             .map_err(|e| self.error(entry.source, e))?;
         let index = scheduler.entries.len();
-        if !matches!(entry.payload, Payload::Async(_) | Payload::Generator(_)) {
+        if matches!(entry.payload, Payload::Async(_) | Payload::Generator(_)) {
+            if let Some(parent) = scheduler.active {
+                scheduler
+                    .resumable_children
+                    .entry(parent)
+                    .or_default()
+                    .push(index);
+            }
+        } else {
             self.state.closure_children.push(index);
         }
         scheduler.entries.push(entry);

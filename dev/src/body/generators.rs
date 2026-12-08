@@ -1,11 +1,11 @@
 //! Generated resumption entries run the checked body at its saved yield.
 mod interface;
 use super::{
-    coroutines::{YieldPoint, entry_contract, trap},
+    coroutines::{YieldPoint, trap},
     ir::{
         Action, BinaryOperands, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place,
         Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Selection, Statement,
-        Terminator, Value, ValueId, ValueList, VariantId,
+        Temporary, Terminator, Value, ValueId, ValueList, VariantId,
     },
     regions::Contract,
 };
@@ -100,7 +100,20 @@ pub(crate) fn build(
 ) -> Result<Constructed, String> {
     let block = facts.resumable_application(selected.generator())?;
     let specialized = super::instantiate::generator_application(facts, template, input, block)?;
+    let (specialized, mut contract) = match specialized {
+        Some(application) => (Some(application.body), application.contract),
+        None => (None, input.clone()),
+    };
     let original = specialized.as_ref().unwrap_or(&template.body);
+    if contract.key != original.key()
+        || contract.source != original.source
+        || contract.universals != 0
+        || !contract.parameters.is_empty()
+        || contract.output.is_some()
+        || contract.require_result_formation
+    {
+        return Err("generator next requires the actual closed original lifetime context".into());
+    }
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
         Some(LocalId(number(capture_count)?))
@@ -149,8 +162,15 @@ pub(crate) fn build(
     };
     next.copy_original(original)?;
     next.emit(facts, original, points, guards)?;
-    let body = next.body;
-    let contract = entry_contract(&body, interface.execution, 1);
+    let mut body = next.body;
+    // Authored borrow and call operations retain the original region variables
+    // and obligations. The generated frame receiver adds its own universal;
+    // move/Copy decisions are recomputed for the relocated places.
+    contract.key = body.key();
+    contract.signature = Some(interface.execution);
+    contract.universals = 1;
+    contract.builtins = None;
+    super::dispatch::resolve(facts, &mut body, &mut contract)?;
     let permit = Permit {
         selected,
         signature: interface.signature,
@@ -168,6 +188,7 @@ struct Places {
     state_type: TypeId,
     locals: Vec<Place>,
     first_source_projection: u32,
+    fixed_sources: Vec<Option<FixedRoot>>,
 }
 
 impl Places {
@@ -229,7 +250,7 @@ impl Places {
             if local.ty == TypeId::UNIT {
                 continue;
             }
-            if local.kind != LocalKind::Binding && initial != Some(id) {
+            if !matches!(local.kind, LocalKind::Binding | LocalKind::Merge) && initial != Some(id) {
                 return Err("generator next requires checked local storage");
             }
             saved[id.0 as usize] = Some(frame_slot(body, frame, local.ty, slots.next())?);
@@ -255,6 +276,7 @@ impl Places {
             state_type,
             locals,
             first_source_projection: number(body.projections.len())?,
+            fixed_sources: roots,
         })
     }
 
@@ -265,46 +287,81 @@ impl Places {
                 .get(id.0 as usize)
                 .copied()
                 .ok_or("generator next lost its checked local storage"),
-            Place::Projection(id) => {
-                id.0.checked_add(self.first_source_projection)
-                    .map(|id| Place::Projection(ProjectionId(id)))
-                    .ok_or("generator next exceeded its projection capacity")
-            }
-            Place::Static(_) => Ok(place),
-            Place::Temporary(_) => Err("generator next requires checked temporary storage"),
+            Place::Projection(id) => self.projection(id).map(Place::Projection),
+            Place::Static(_) | Place::Temporary(_) => Ok(place),
         }
+    }
+
+    fn projection(&self, id: ProjectionId) -> Result<ProjectionId, &'static str> {
+        id.0.checked_add(self.first_source_projection)
+            .map(ProjectionId)
+            .ok_or("generator next exceeded its projection capacity")
+    }
+
+    fn eager(&self, id: ProjectionId) -> bool {
+        id.0.checked_sub(self.first_source_projection)
+            .is_none_or(|source| {
+                self.fixed_sources
+                    .get(source as usize)
+                    .is_some_and(Option::is_some)
+            })
     }
 }
 
-/// Field addresses can be rebuilt from the same local storage on every resume.
-pub(crate) fn fixed_projection_roots(body: &Body) -> Result<Vec<Option<LocalId>>, &'static str> {
+#[derive(Clone, Copy)]
+pub(crate) enum FixedRoot {
+    Local(LocalId),
+    Static,
+}
+
+/// Classify addresses that can be rebuilt without executing authored operations.
+/// Computed projections may stay within one continuation but cannot be replayed
+/// at resume. Earlier projections always precede their users in the inventory.
+pub(crate) fn fixed_projection_roots(body: &Body) -> Result<Vec<Option<FixedRoot>>, &'static str> {
     let mut roots = Vec::with_capacity(body.projections.len());
     for projection in &body.projections {
-        if !matches!(
-            projection.kind,
-            ProjectionKind::Field(_)
-                | ProjectionKind::UnionField(_)
-                | ProjectionKind::CaptureBoundary { .. }
-        ) {
-            return Err("generator next requires checked relocation of a computed projection");
-        }
-        roots.push(fixed_place_root(projection.base, &roots)?);
+        let base = projection_root(projection.base, &roots)?;
+        roots.push(
+            if matches!(
+                projection.kind,
+                ProjectionKind::Field(_)
+                    | ProjectionKind::UnionField(_)
+                    | ProjectionKind::CaptureBoundary { .. }
+            ) {
+                base
+            } else {
+                None
+            },
+        );
     }
     Ok(roots)
 }
 
-pub(crate) fn fixed_place_root(
+fn projection_root(
     place: Place,
-    roots: &[Option<LocalId>],
-) -> Result<Option<LocalId>, &'static str> {
+    roots: &[Option<FixedRoot>],
+) -> Result<Option<FixedRoot>, &'static str> {
     match place {
-        Place::Local(id) => Ok(Some(id)),
-        Place::Static(_) => Ok(None),
+        Place::Local(id) => Ok(Some(FixedRoot::Local(id))),
+        Place::Static(_) => Ok(Some(FixedRoot::Static)),
         Place::Projection(id) => roots
             .get(id.0 as usize)
             .copied()
-            .ok_or("generator field projection lost its earlier base"),
-        Place::Temporary(_) => Err("generator frame requires checked temporary storage"),
+            .ok_or("generator projection lost its earlier base"),
+        Place::Temporary(_) => Ok(None),
+    }
+}
+
+pub(crate) fn fixed_place_root(
+    place: Place,
+    roots: &[Option<FixedRoot>],
+) -> Result<Option<LocalId>, &'static str> {
+    match projection_root(place, roots)? {
+        Some(FixedRoot::Local(id)) => Ok(Some(id)),
+        Some(FixedRoot::Static) => Ok(None),
+        None => {
+            Err("generator cannot yet save an evaluated temporary or computed address across yield")
+        }
     }
 }
 
@@ -351,7 +408,9 @@ fn frame_slot(
 // The authored body has already proved that the bindings need no cleanup.
 // Each incoming state must still initialize its stack slots before reading them.
 fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
-    if local.kind != LocalKind::Binding || types.is_sized(local.ty) != Some(true) {
+    if !matches!(local.kind, LocalKind::Binding | LocalKind::Merge)
+        || types.is_sized(local.ty) != Some(true)
+    {
         return Err("generator next requires sized stack bindings");
     }
     let id = LocalId(number(body.locals.len())?);
@@ -416,14 +475,10 @@ struct Entry {
 
 impl Entry {
     fn copy_original(&mut self, original: &Body) -> Result<(), &'static str> {
-        if !original.temporaries.is_empty()
-            || !original.guards.is_empty()
-            || original.assembly.is_some()
-        {
-            return Err(
-                "generator next requires checked relocation of temporaries, guards or assembly",
-            );
+        if !original.guards.is_empty() || original.assembly.is_some() {
+            return Err("generator next requires checked relocation of guards or assembly");
         }
+        self.body.static_types.clone_from(&original.static_types);
         for projection in &original.projections {
             self.body.projections.push(Projection {
                 base: self.places.relocate(projection.base)?,
@@ -435,6 +490,15 @@ impl Entry {
         for value in &original.values {
             let kind = match value.kind {
                 Rvalue::Read(place) => Rvalue::Read(self.places.relocate(place)?),
+                Rvalue::Borrow { place, kind } => Rvalue::Borrow {
+                    place: self.places.relocate(place)?,
+                    kind,
+                },
+                Rvalue::IsVariant { place, variant } => Rvalue::IsVariant {
+                    place: self.places.relocate(place)?,
+                    variant,
+                },
+                Rvalue::Validate(place) => Rvalue::Validate(self.places.relocate(place)?),
                 Rvalue::Yield { .. } if Some(value.ty) == self.resume => {
                     Rvalue::Read(Place::Local(LocalId(1)))
                 }
@@ -449,7 +513,8 @@ impl Entry {
                 | Rvalue::Aggregate { .. }
                 | Rvalue::Function(_)
                 | Rvalue::Reify(_)
-                | Rvalue::Call { .. } => value.kind,
+                | Rvalue::Call { .. }
+                | Rvalue::Generator { .. } => value.kind,
                 _ => return Err("generator next requires relocation of an authored operation"),
             };
             self.body.values.push(Value { kind, ty: value.ty });
@@ -467,8 +532,16 @@ impl Entry {
         let segments = Segments::new(original.blocks.len(), points)?;
         self.dispatch(facts, &segments, guards)?;
         let mut yields = points.iter().enumerate().peekable();
+        let mut births = vec![Vec::new(); original.blocks.len()];
+        for temporary in &original.temporaries {
+            births
+                .get_mut(temporary.block.0 as usize)
+                .ok_or("generator temporary lost its original block")?
+                .push(temporary);
+        }
         for (index, block) in original.blocks.iter().enumerate() {
             let ordinal = BlockId(number(index)?);
+            let mut births = births[index].iter().copied().peekable();
             let mut first = block.start;
             let mut resumed = None;
             while let Some((point, site)) = yields.next_if(|(_, site)| site.block == ordinal) {
@@ -476,7 +549,7 @@ impl Entry {
                 if site.statement < first || site.statement >= block.end {
                     return Err("generator next lost a checked yield location");
                 }
-                self.copy_statements(original, first..site.statement)?;
+                self.copy_statements(original, first..site.statement, &mut births)?;
                 self.suspend(original, site, number(point)? + FIRST_YIELD)?;
                 let returned = self.aggregate(self.yielded, Some(site.item))?;
                 super::build::finish_factory_block(&mut self.body, start, returned)?;
@@ -484,7 +557,10 @@ impl Entry {
                 resumed = Some(site.result);
             }
             let start = self.segment_start(index, resumed)?;
-            self.copy_statements(original, first..block.end)?;
+            self.copy_statements(original, first..block.end, &mut births)?;
+            if births.next().is_some() {
+                return Err("generator temporary lost its checked materialization point");
+            }
             self.complete_block(original, &segments, start, block.terminator)?;
         }
         Ok(())
@@ -579,8 +655,11 @@ impl Entry {
                 for local in 0..self.body.locals.len() {
                     self.statement(Action::StorageLive(LocalId(number(local)?)));
                 }
-                for projection in 0..self.body.projections.len() {
-                    self.statement(Action::Project(ProjectionId(number(projection)?)));
+                for ordinal in 0..self.body.projections.len() {
+                    let projection = ProjectionId(number(ordinal)?);
+                    if self.places.eager(projection) {
+                        self.statement(Action::Project(projection));
+                    }
                 }
                 self.statement(Action::Evaluate(stored));
             }
@@ -614,12 +693,16 @@ impl Entry {
         super::build::finish_factory_block(&mut self.body, start, none)
     }
 
-    fn copy_statements(
+    fn copy_statements<'a>(
         &mut self,
         original: &Body,
         range: std::ops::Range<u32>,
+        births: &mut std::iter::Peekable<impl Iterator<Item = &'a Temporary>>,
     ) -> Result<(), &'static str> {
-        for source in &original.statements[range.start as usize..range.end as usize] {
+        let end = range.end;
+        for before in range {
+            self.materialize_temporaries(before, births)?;
+            let source = original.statements[before as usize];
             let action = match source.action {
                 Action::Evaluate(value)
                     if !matches!(original.values[value.0 as usize].kind, Rvalue::Yield { .. }) =>
@@ -630,11 +713,22 @@ impl Entry {
                     place: self.places.relocate(place)?,
                     value,
                 },
-                // Dispatch reforms the fixed field addresses in this call.
-                Action::Project(_)
-                | Action::StorageLive(_)
-                | Action::StorageDead(_)
-                | Action::StorageEnd { .. } => {
+                Action::Project(source) => {
+                    let projection = self.places.projection(source)?;
+                    if self.places.eager(projection) {
+                        continue;
+                    }
+                    Action::Project(projection)
+                }
+                Action::Select { projection, anchor } => Action::Select {
+                    projection: self.places.projection(projection)?,
+                    anchor: self.places.relocate(anchor)?,
+                },
+                Action::CheckInitialized(place) => {
+                    Action::CheckInitialized(self.places.relocate(place)?)
+                }
+                Action::Mention(place) => Action::Mention(self.places.relocate(place)?),
+                Action::StorageLive(_) | Action::StorageDead(_) | Action::StorageEnd { .. } => {
                     continue;
                 }
                 _ => return Err("generator next requires relocation of an authored statement"),
@@ -642,6 +736,31 @@ impl Entry {
             self.body.statements.push(Statement {
                 source: source.source,
                 action,
+            });
+        }
+        self.materialize_temporaries(end, births)
+    }
+
+    fn materialize_temporaries<'a>(
+        &mut self,
+        before: u32,
+        births: &mut std::iter::Peekable<impl Iterator<Item = &'a Temporary>>,
+    ) -> Result<(), &'static str> {
+        while let Some(source) = births.next_if(|temporary| temporary.before == before) {
+            let storage = self
+                .body
+                .storage
+                .as_ref()
+                .ok_or("missing generator entry storage")?;
+            // The original already proved lexical uses. Stack temporaries
+            // have no continuation slot and this entry ends their storage
+            // when returning, including on the suspension edge.
+            self.body.temporaries.push(Temporary {
+                block: BlockId(number(self.body.blocks.len())?),
+                lifetime: super::scopes::Lifetime::Scope(super::scopes::Id(0)),
+                before: self.start()?,
+                exits_before: number(storage.exits.len())?,
+                ..*source
             });
         }
         Ok(())
