@@ -43,6 +43,7 @@ pub enum Operation {
         width: VectorWidth,
     },
     FloatingCompare(FloatingLanes),
+    VectorMask(VectorMask),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -408,6 +409,63 @@ impl HashRounds {
             "sha256rnds2" => Self::Sha256Rounds2,
             _ => return None,
         })
+    }
+}
+
+/// Mask-producing x86 FP comparisons and classifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VectorMask {
+    pub lanes: MaskLanes,
+    pub width: VectorWidth,
+    pub scalar: bool,
+    pub class: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MaskLanes {
+    Half,
+    Single,
+    Double,
+}
+
+impl VectorMask {
+    fn named(stem: &str) -> Option<Self> {
+        let (family, stem) = stem.split_once('.')?;
+        let half = match family {
+            "avx512" => false,
+            "avx512fp16" => true,
+            _ => return None,
+        };
+        let (name, class) = if let Some(name) = stem.strip_prefix("mask.cmp.") {
+            (name, false)
+        } else if let Some(name) = stem.strip_prefix("mask.fpclass.") {
+            (name, true)
+        } else {
+            (stem.strip_prefix("fpclass.")?, true)
+        };
+        let (kind, width, scalar) = name.split_once('.').map_or_else(
+            || Some((name, VectorWidth::Xmm, true)),
+            |(kind, width)| Some((kind, VectorWidth::named(width)?, false)),
+        )?;
+        let lanes = match (kind, scalar, half) {
+            ("ph", false, true) | ("sh", true, true) => MaskLanes::Half,
+            ("ps", false, false) | ("ss", true, false) => MaskLanes::Single,
+            ("pd", false, false) | ("sd", true, false) => MaskLanes::Double,
+            _ => return None,
+        };
+        if class && !stem.starts_with(if scalar { "mask.fpclass." } else { "fpclass." }) {
+            return None;
+        }
+        Some(Self {
+            lanes,
+            width,
+            scalar,
+            class,
+        })
+    }
+
+    pub(crate) const fn suppresses_exceptions(self) -> bool {
+        !self.class && (self.scalar || matches!(self.width, VectorWidth::Zmm))
     }
 }
 
@@ -1151,9 +1209,9 @@ fn packed_crypto_operation(stem: &str) -> Option<Operation> {
         .or_else(|| HashRounds::named(stem).map(Operation::HashRounds))
 }
 
-fn x86_operation(name: &str) -> Option<Operation> {
-    let stem = name.strip_prefix("x86.")?;
-    if let Some(operation) = packed_crypto_operation(stem)
+fn x86_vector_operation(stem: &str) -> Option<Operation> {
+    packed_crypto_operation(stem)
+        .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
@@ -1162,7 +1220,11 @@ fn x86_operation(name: &str) -> Option<Operation> {
         .or_else(|| DotProduct::named(stem).map(Operation::DotProduct))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
         .or_else(|| ProcessorRead::named(stem).map(Operation::ProcessorRead))
-    {
+}
+
+fn x86_operation(name: &str) -> Option<Operation> {
+    let stem = name.strip_prefix("x86.")?;
+    if let Some(operation) = x86_vector_operation(stem) {
         return Some(operation);
     }
     match stem {

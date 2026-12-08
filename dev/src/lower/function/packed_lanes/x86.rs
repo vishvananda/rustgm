@@ -16,6 +16,7 @@ mod narrowing;
 mod packed_conversions;
 mod packed_integers;
 mod pcmpstr;
+mod predicate_masks;
 mod prefetch;
 mod processor;
 mod shifts;
@@ -165,6 +166,9 @@ impl Lower<'_, '_, '_> {
             Operation::HashRounds(operation) => {
                 self.hash_rounds(operation, parameters, inputs, result)
             }
+            Operation::VectorMask(operation) => {
+                self.vector_mask(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -254,6 +258,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::DotProduct(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
+                | Operation::VectorMask(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }

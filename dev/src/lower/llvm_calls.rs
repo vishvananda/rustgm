@@ -21,7 +21,9 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         Operation::Avx2Gather(_) | Operation::Avx512IndexedMemory(_) => {
             "LLVM x86 indexed memory requires its actual direct call"
         }
-        Operation::FloatingCompare(_) => "LLVM floating comparison requires its actual direct call",
+        Operation::FloatingCompare(_) | Operation::VectorMask(_) => {
+            "LLVM floating comparison requires its actual direct call"
+        }
         Operation::FloatingExtremum { .. } => {
             "LLVM x86 minimum or maximum requires its actual direct call"
         }
