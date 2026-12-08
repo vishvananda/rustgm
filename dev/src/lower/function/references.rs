@@ -2,17 +2,19 @@
 use super::{Address, Lower, Representation, Selected};
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
-    body::ir::{self, Action, Place, Rvalue, ValueId},
+    body::ir::{self, Action, LocalId, LocalKind, Place, Rvalue, ValueId},
     lowir::{
         program::{MemorySpan, Operand},
         vocabulary::Type,
     },
     types::TypeId,
 };
+use std::cell::OnceCell;
 
 #[derive(Default)]
 pub(super) struct Storage {
     places: HashSet<Place>,
+    immutable_stores: OnceCell<HashMap<LocalId, Option<ValueId>>>,
     pub temporaries: HashMap<ValueId, Address>,
 }
 impl Storage {
@@ -37,6 +39,20 @@ impl Storage {
         }
         Ok(result)
     }
+    /// A read of a nonescaping, immutable binding with one initializing
+    /// store can carry the store's immediate. The original initialization
+    /// proof already established that the read cannot precede that store.
+    pub(super) fn immediate_initializer(&self, body: &ir::Body, id: LocalId) -> Option<ValueId> {
+        let local = body.locals.get(id.0 as usize)?;
+        if local.mutable || local.kind != LocalKind::Binding || self.needs(Place::Local(id)) {
+            return None;
+        }
+        self.immutable_stores
+            .get_or_init(|| immediate_initializers(body))
+            .get(&id)
+            .copied()
+            .flatten()
+    }
     pub(super) fn mark(&mut self, body: &ir::Body, mut place: Place) -> Result<(), &'static str> {
         while self.places.insert(place) {
             let Place::Projection(id) = place else {
@@ -57,6 +73,25 @@ impl Storage {
         !self.places.is_empty() && self.places.contains(&place)
     }
 }
+fn immediate_initializers(body: &ir::Body) -> HashMap<LocalId, Option<ValueId>> {
+    let mut stores = HashMap::default();
+    for statement in &body.statements {
+        let (id, value) = match statement.action {
+            Action::Store {
+                place: Place::Local(id),
+                value,
+            } => (id, Some(value)),
+            Action::BindView { view: id, .. } | Action::FutureTake { target: id, .. } => (id, None),
+            _ => continue,
+        };
+        stores
+            .entry(id)
+            .and_modify(|initial| *initial = None)
+            .or_insert(value);
+    }
+    stores
+}
+
 impl Lower<'_, '_, '_> {
     pub(super) fn zero_backing(&mut self, ty: TypeId) -> Result<Address, &'static str> {
         let layout = self.context.layout(ty)?;
