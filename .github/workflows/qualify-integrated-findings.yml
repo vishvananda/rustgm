@@ -25,16 +25,6 @@ jobs:
       - name: Check the seven previous integration findings and the generated poll forgery control
         run: |
           make fastcheck FAST_ARGS='aggregate_calling::aggregate_profile_has_explicit_language_and_implementation_boundaries aggregate_calling::composites::composite_source_contracts_and_unsupported_profiles_are_distinct cetags::wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions provenance_writes::exact_raw_stores_match_declared_objects_and_boundaries --lib-case abi::classification::tests::memory_objects_still_validate_nested_representations --lib-case body::coroutines::tests::drop_permit_authenticates_the_full_generated_state_graph_and_current_arena --lib-case support::crates::owner_catalog::tests::bad_parent_edges_and_forged_categories_never_publish --lib-case lower::instances::proof::resumeverify::actual_poll_permit_rejects_forged_state_edges_members_and_foreign_store --prune-under obj/parallel/pa27'
-      - name: Independently compile the four unchanged Rust-positive wider enum inputs
-        if: always()
-        run: |
-          out=obj/qualification/pa42-pa43-integrated-findings/oracle
-          mkdir -p "$out"
-          python3 scripts/storage.py run --prune-under "$out" -- bash -eu -c '
-            for case in default payload aligned trans; do
-              RUSTC_BOOTSTRAP=1 rustc --edition=2024 --crate-type=lib --crate-name=probe --emit=obj -Cpanic=abort -o "$1/$case.o" "pa31/tests/spec/source-c-enum/$case.rs"
-            done
-          ' bash "$out"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

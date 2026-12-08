@@ -250,7 +250,9 @@ fn wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions() -> Res
                 );
             }
             Type::Scalar(scalar) if name == "trans" => assert_eq!(scalar.bits(), 8),
-            other => return Err(format!("{name}: unexpectedly lowered {other:?}").into()),
+            other @ Type::Scalar(_) => {
+                return Err(format!("{name}: unexpectedly lowered {other:?}").into());
+            }
         }
     }
     Ok(())
