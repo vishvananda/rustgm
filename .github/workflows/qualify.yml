@@ -1,0 +1,70 @@
+name: PA43 prerequisite exact mapped callback instance with closed value I/O
+on:
+  push:
+    branches: [qualify/pa43-mapped-callback]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare audit and the pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Prove the mapped callback with no static premise against pinned Rust
+        run: |
+          out=obj/qualification/pa43-mapped-callback
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            folder="$1"
+            fixture=pa31/tests/spec/const-eval-select-ctfe/mapped-without-static-proof
+            observer=pa31/tests/spec/const-eval-select-ctfe/mapped-through-return.c
+            mkdir -p "$folder"
+            RUSTC_BOOTSTRAP=1 rustc --edition=2024 --crate-name base --crate-type lib --emit=obj -Cpanic=abort "$fixture.rs" -o "$folder/rustc.o" 2>"$folder/rustc.stderr"
+            cc "$observer" "$folder/rustc.o" -o "$folder/rustc.bin" 2>"$folder/rustc-link.stderr"
+            "$folder/rustc.bin" >"$folder/rustc.stdout" 2>"$folder/rustc-execution.stderr"
+            test ! -s "$folder/rustc-execution.stderr"
+            printf "7 1\n" | cmp - "$folder/rustc.stdout"
+          ' _ "$out"
+      - name: Strict source and forged-instance checks
+        run: |
+          make fastcheck FAST_ARGS='ctfe_selector::source_ctfe_selector_uses_owned_tuple_and_actual_callback_without_placeholder --lib-case const_eval::selector_sites::tests::source_selector_reached_values_reject_wrong_callee_callback_tuple_and_site'
+      - name: Execute the existing native selector suite from the same build
+        run: |
+          out=obj/qualification/pa43-mapped-callback
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" --prune-under obj/parallel/pa31/ctfe-select-native -- bash -euc '
+            folder="$1"
+            shopt -s nullglob
+            test_binaries=()
+            for binary in obj/rust/dev-fast/deps/suite_frontend-*; do
+              if test -x "$binary"; then test_binaries+=("$binary"); fi
+            done
+            test "${#test_binaries[@]}" = 1
+            (cd dev && "../${test_binaries[0]}" --ignored --exact ctfe_selector::source_ctfe_selector_native_and_runtime_opposites_match_declared_answers)
+            candidate=(obj/parallel/pa31/ctfe-select-native/*/mapped-without-static-proof-execute.stdout)
+            test "${#candidate[@]}" = 1
+            cmp "$folder/rustc.stdout" "${candidate[0]}"
+            cp "${candidate[0]}" "$folder/candidate.stdout"
+            cat "$folder/candidate.stdout"
+          ' _ "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-conditional-callback-evidence
+          path: |
+            obj/qualification/pa43-mapped-callback/*.stdout
+            obj/qualification/pa43-mapped-callback/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*

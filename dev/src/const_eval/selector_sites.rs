@@ -179,6 +179,10 @@ pub(super) fn validate_source<'code>(
         .map_err(|_| "source selector F was not evaluated")?
         .as_function()
         .ok_or("source selector F lost its actual function item")?;
+    let logical_callback = Instance::new(&facts.types, selection.types[1])?;
+    if body.callable_target(logical_callback) != callback {
+        return Err("source selector F changed its exact mapped callback instance");
+    }
     let reference = reference_opening(
         facts,
         catalog,
@@ -508,10 +512,13 @@ fn callback_signature(
             "source const_eval_select callback binders are not implemented"
         });
     };
-    if facts.types.needs_region_context(actual.ty()) != Some(false)
-        || (reference.is_none()
-            && (facts.types.needs_region_context(selection.types[0]) != Some(false)
-                || facts.types.needs_region_context(selection.types[3]) != Some(false)))
+    // The reached caller proved the exact mapped instance above. A region
+    // appearing only in that item's generic arguments does not change its
+    // closed value boundary and is not promoted to 'static.
+    if reference.is_none()
+        && [signature, selection.types[0], selection.types[3]]
+            .into_iter()
+            .any(|ty| facts.types.needs_region_context(ty) != Some(false))
     {
         return Err("source const_eval_select lifetime-bearing callback entry is not implemented");
     }
