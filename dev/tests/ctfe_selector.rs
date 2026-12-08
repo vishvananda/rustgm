@@ -12,6 +12,7 @@ const POSITIVE: &[(&str, &str)] = &[
     ("same-item-instances", "7 1\n"),
     ("conditional-owner-two-selectors", "7 1\n"),
     ("conditional-empty", "7 1\n"),
+    ("conditional-nonempty", "37 9\n"),
 ];
 fn fixture(name: &str, extension: &str) -> TestResult<String> {
     Ok(std::fs::read_to_string(
@@ -48,7 +49,7 @@ fn source_ctfe_selector_keeps_reached_fault_and_argument_ownership() -> TestResu
     Ok(())
 }
 #[test]
-fn source_ctfe_selector_retains_generic_lifetime_and_conditional_payment_frontiers() -> TestResult {
+fn source_ctfe_selector_does_not_invent_a_static_callback_lifetime() -> TestResult {
     let error = lower(&fixture("mapped-without-static-proof", "rs")?)
         .err()
         .ok_or("unproved callback lifetime acquired a static execution identity")?
@@ -56,18 +57,6 @@ fn source_ctfe_selector_retains_generic_lifetime_and_conditional_payment_frontie
     assert!(
         error.contains(
             "source const_eval_select lifetime-bearing callback entry is not implemented"
-        ),
-        "{error}"
-    );
-    // Scoped item proofs now admit the conditional F; only the existing
-    // empty-argument payment profile may pay its reached selection.
-    let error = lower(&fixture("conditional-nonempty", "rs")?)
-        .err()
-        .ok_or("nonempty conditional payment acquired an unreviewed profile")?
-        .to_string();
-    assert!(
-        error.contains(
-            "source const_eval_select nonempty conditional callback payment is not implemented"
         ),
         "{error}"
     );
