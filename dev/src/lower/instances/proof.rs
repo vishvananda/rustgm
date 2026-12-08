@@ -750,7 +750,7 @@ impl Builder {
             prepared.body,
             &prepared.contract,
             budget,
-            crate::body::factories::Permit::Generator(prepared.permit),
+            crate::body::factories::Permit::Generator(Box::new(prepared.permit)),
         )
     }
     pub(super) fn push_fn_pointer_factory(

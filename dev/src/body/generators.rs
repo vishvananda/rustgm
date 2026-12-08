@@ -29,10 +29,20 @@ const FIRST_YIELD: u32 = 3;
 pub(crate) struct Permit {
     selected: GeneratorMethod,
     signature: TypeId,
+    // Indexed in original value order. Only an ordinary owned source read
+    // relocated to its exact frame slot can use the original move proof.
+    reads: Box<[(ValueId, Place)]>,
 }
 impl Permit {
     pub(crate) const fn instance(&self) -> Instance {
         self.selected.instance()
+    }
+
+    pub(crate) fn relocated_read(&self, id: ValueId, place: Place) -> bool {
+        self.reads
+            .binary_search_by_key(&id.0, |(value, _)| value.0)
+            .ok()
+            .is_some_and(|index| self.reads[index].1 == place)
     }
 
     pub(crate) fn require_current(&self, types: &Store, body: &Body) -> Result<(), &'static str> {
@@ -159,6 +169,7 @@ pub(crate) fn build(
         returned: interface.returned,
         resume: interface.resume,
         initial,
+        relocated_reads: Vec::new(),
     };
     next.copy_original(original)?;
     next.emit(facts, original, points, guards)?;
@@ -171,15 +182,26 @@ pub(crate) fn build(
     contract.universals = 1;
     contract.builtins = None;
     super::dispatch::resolve(facts, &mut body, &mut contract)?;
-    let permit = Permit {
-        selected,
-        signature: interface.signature,
-    };
+    let permit = frame_permit(facts, selected, interface.signature, next.relocated_reads)?;
     permit.require_current(&facts.types, &body)?;
     Ok(Constructed {
         body,
         contract,
         permit,
+    })
+}
+
+fn frame_permit(
+    facts: &Declarations,
+    selected: GeneratorMethod,
+    signature: TypeId,
+    reads: Vec<(ValueId, Place)>,
+) -> Result<Permit, &'static str> {
+    facts.charge_caller_inputs(reads.len(), crate::support::retained::vector(&reads))?;
+    Ok(Permit {
+        selected,
+        signature,
+        reads: reads.into_boxed_slice(),
     })
 }
 
@@ -298,6 +320,21 @@ impl Places {
             .ok_or("generator next exceeded its projection capacity")
     }
 
+    fn frame_owned(&self, place: Place) -> bool {
+        // Static-relative places are not owned by the generator, nor are
+        // places behind an authored pointer. A fixed field of a relocated
+        // local still denotes that logical local's actual frame storage.
+        let local = match place {
+            Place::Local(id) => Some(id),
+            Place::Projection(id) => match self.fixed_sources.get(id.0 as usize) {
+                Some(Some(FixedRoot::Local(id))) => Some(*id),
+                _ => None,
+            },
+            Place::Static(_) | Place::Temporary(_) => None,
+        };
+        local.is_some_and(|id| matches!(self.locals.get(id.0 as usize), Some(Place::Projection(_))))
+    }
+
     fn eager(&self, id: ProjectionId) -> bool {
         id.0.checked_sub(self.first_source_projection)
             .is_none_or(|source| {
@@ -327,6 +364,8 @@ pub(crate) fn fixed_projection_roots(body: &Body) -> Result<Vec<Option<FixedRoot
                 ProjectionKind::Field(_)
                     | ProjectionKind::UnionField(_)
                     | ProjectionKind::CaptureBoundary { .. }
+                    | ProjectionKind::ConstantIndex(_)
+                    | ProjectionKind::Subarray { .. }
             ) {
                 base
             } else {
@@ -471,6 +510,7 @@ struct Entry {
     returned: TypeId,
     resume: Option<TypeId>,
     initial: Option<LocalId>,
+    relocated_reads: Vec<(ValueId, Place)>,
 }
 
 impl Entry {
@@ -489,7 +529,14 @@ impl Entry {
         self.body.arguments.clone_from(&original.arguments);
         for value in &original.values {
             let kind = match value.kind {
-                Rvalue::Read(place) => Rvalue::Read(self.places.relocate(place)?),
+                Rvalue::Read(place) => {
+                    let relocated = self.places.relocate(place)?;
+                    if self.places.frame_owned(place) {
+                        self.relocated_reads
+                            .push((ValueId(number(self.body.values.len())?), relocated));
+                    }
+                    Rvalue::Read(relocated)
+                }
                 Rvalue::Borrow { place, kind } => Rvalue::Borrow {
                     place: self.places.relocate(place)?,
                     kind,

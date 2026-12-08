@@ -49,7 +49,7 @@ pub fn write_with_origins(
         for (id, selection) in facts.uses.iter().enumerate() {
             match selection {
                 Use::Copy => writeln!(out, "  use v{id} copy")?,
-                Use::Move => writeln!(out, "  use v{id} move")?,
+                Use::Move | Use::FrameMove => writeln!(out, "  use v{id} move")?,
                 Use::Other => {}
             }
         }
@@ -71,7 +71,7 @@ pub fn count(checked: &Analysis<'_>, out: &mut impl Write) -> io::Result<()> {
         paths += facts.paths.entries.len();
         for selection in &facts.uses {
             copies += usize::from(*selection == Use::Copy);
-            moves += usize::from(*selection == Use::Move);
+            moves += usize::from(selection.moves());
         }
     }
     writeln!(

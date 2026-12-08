@@ -26,7 +26,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Strict build with ordinary generic source replay control
         id: strict
-        run: make fastcheck FAST_ARGS='crate_linking::instantiable::actual_generic_originals_execute_runtime_and_constant_instances_after_roundtrip'
+        run: make fastcheck FAST_ARGS='crate_linking::instantiable::actual_generic_originals_execute_runtime_and_constant_instances_after_roundtrip stateframe::ordinary_borrowed_moves_cannot_use_generated_state_copy_permission'
       - name: Execute saved operands and prior authored suspension controls over original std
         run: |
           out=obj/qualification/pa43-operand-storage

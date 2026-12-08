@@ -5,7 +5,7 @@ pub(crate) enum Permit {
     FunctionPointer(super::pointers::Permit),
     Clone(super::clone_shims::Permit),
     Future(Box<super::coroutines::Permit>),
-    Generator(super::generators::Permit),
+    Generator(Box<super::generators::Permit>),
     Lending(super::lending::Permit),
 }
 impl Permit {
@@ -25,7 +25,7 @@ impl Permit {
             _ => None,
         }
     }
-    pub(crate) const fn generator(&self) -> Option<&super::generators::Permit> {
+    pub(crate) fn generator(&self) -> Option<&super::generators::Permit> {
         match self {
             Self::Generator(permit) => Some(permit),
             _ => None,

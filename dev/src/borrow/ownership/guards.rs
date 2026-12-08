@@ -1,6 +1,6 @@
 //! Backward liveness of internal guard protections; divergent paths need no final use.
 use super::{
-    BodyFacts, Error, PathId, Use,
+    BodyFacts, Error, PathId,
     paths::{Access, PlaceInfo},
 };
 use crate::body::ir::{
@@ -307,7 +307,7 @@ impl<'a> Proof<'a> {
                     });
                 }
             }
-            Action::Evaluate(id) if self.facts.uses[id.0 as usize] == Use::Move => {
+            Action::Evaluate(id) if self.facts.uses[id.0 as usize].moves() => {
                 if let Rvalue::Read(place) = self.body.values[id.0 as usize].kind {
                     self.write(place, live, Depth::Deep)?;
                 }
