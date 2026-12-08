@@ -154,6 +154,9 @@ The consumers construct the frames from the checked bodies in the packet.
 A separate owned-item client observes the provider’s lexical cleanup before
 the first yield, then drops the transferred item in the consumer. Exhaustion
 runs the final local destructor exactly once.
+A second client polls an imported future with an owned Boolean argument.
+It observes the early and tail `Ready` values and the destructor order on
+both sides of the crate boundary.
 The [generic hosted fixture](tests/hosted-generic-resumables.json) also
 checks `gen move` and static coroutine bodies with enclosing type and const
 parameters over original std. Fresh v16 consumers replay both forms with

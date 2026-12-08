@@ -100,6 +100,11 @@ def iterator(check, rustc, out, fixture):
           "and fused exhaustion")
 
 
+def owned_future(check, rustc, out, fixture):
+    resumption(check, rustc, out, fixture, b"#![feature(const_trait_impl)]\n", async_prefix())
+    print("The Rust oracle and fresh native v16 client both observed owned Ready transfer")
+
+
 def coroutine(check, rustc, out, fixture):
     definitions = source_prefix(FIXTURES / "source-coroutines/native.rs", "pub struct Machine")
     start = b'#[lang="coroutine_state"]'
@@ -150,6 +155,8 @@ def main():
              args.out / "nested-iterator-v16", outcome["nested_iterator"])
     iterator(Check(args.app, args.out / "owned-iterator-rustc"), args.rustc.resolve(strict=True),
              args.out / "owned-iterator-v16", outcome["owned_iterator"])
+    owned_future(Check(args.app, args.out / "owned-future-rustc"), args.rustc.resolve(strict=True),
+                 args.out / "owned-future-v16", outcome["owned_future"])
     coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
               args.out / "coroutine-v16", outcome["coroutine"])
     coroutine(Check(args.app, args.out / "generic-coroutine-rustc"), args.rustc.resolve(strict=True),
