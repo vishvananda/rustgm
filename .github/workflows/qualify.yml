@@ -1,0 +1,36 @@
+name: PA42 and PA43 exact integration findings
+on:
+  push:
+    branches: [qualify/pa42-pa43-integrated-findings]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare pinned Rust and auditing
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+      - name: Check only the remaining enum and aggregate integration findings
+        run: |
+          make fastcheck FAST_ARGS='aggregate_calling::aggregate_profile_has_explicit_language_and_implementation_boundaries aggregate_calling::composites::composite_source_contracts_and_unsupported_profiles_are_distinct cetags::wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integrated-findings-evidence
+          path: |
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-*.stderr
+            obj/qualification/fast/**/suite_*.stdout
+            obj/qualification/fast/**/lib.stdout

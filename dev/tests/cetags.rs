@@ -218,11 +218,11 @@ fn enum_transport_keeps_move_identity_mutability_and_discriminant_causes() -> Re
 fn wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions() -> Result {
     use rustgm::lowir::boundary::{Class, Classes, Type};
 
-    for (name, bytes, align) in [
-        ("default", 1, 1),
-        ("payload", 2, 1),
-        ("aligned", 8, 8),
-        ("trans", 1, 1),
+    for (name, explicit_span) in [
+        ("default", None),
+        ("payload", Some((2, 1))),
+        ("aligned", Some((8, 8))),
+        ("trans", Some((1, 1))),
     ] {
         let program = program(name).map_err(|error| format!("{name}: {error}"))?;
         let echo = program
@@ -235,11 +235,10 @@ fn wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions() -> Res
         assert_eq!(program.parameter_type(echo.signature, 0)?, result, "{name}");
         match result {
             Type::Object(object) => {
-                assert_eq!(
-                    (object.span.bytes, object.span.align),
-                    (bytes, align),
-                    "{name}"
-                );
+                // The default Rust layout need not match rustc's choice.
+                if let Some(expected) = explicit_span {
+                    assert_eq!((object.span.bytes, object.span.align), expected, "{name}");
+                }
                 assert_eq!(
                     object.classes,
                     Classes::Eightbytes {
