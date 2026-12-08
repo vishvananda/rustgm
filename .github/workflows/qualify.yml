@@ -61,7 +61,7 @@ jobs:
           candidate = out/'rustgm.o'
           native_exe = out/'rustgm.out'
           run(['obj/rust/release/rustgm', '--emit-lowir', '--edition=2024', '--cap-lints=allow',
-               '--source-core', 'minialloc@conditional_wide', '--crate-type=lib',
+               '--source-core', 'minialloc@conditional_wide',
                '--crate-name', 'minialloc', '--crate-disambiguator', 'conditional_wide',
                str(source), '-o', str(lowir)])
           backend.emit_object(lowir, candidate, backend.load_tools(('cppgm',)))
@@ -74,6 +74,7 @@ jobs:
           print(native.stdout, end='')
           PYCODE
       - name: Run the exact PA37 release gate and keep its diagnostic
+        if: ${{ !cancelled() }}
         run: |
           code=0
           python3 scripts/storage.py run --prune-under obj/pa37 -- make -C pa37 test RUSTGM_STAGE0="$PWD/obj/rust/release/rustgm" || code=$?

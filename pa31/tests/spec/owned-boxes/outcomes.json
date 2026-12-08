@@ -174,7 +174,7 @@
    "native_stdout": "alloc 1\ndrop 4\nfree\nvalue 4\n"
   },
   "conditional-wide.rs": {
-   "sha256": "f656b5e13d8eca58fa1c5fec9d68d6f243bc82e4fbdd90f8f8f1cf68403fe299",
+   "sha256": "8c87b34c887ed6b6765d68c70a4e3b1711d006225c3f12d06182effba8651113",
    "declared": 0,
    "declared_stdout": "alloc 2\ndrop 3\ndrop 6\nfree\nalloc 1\ndrop 4\nfree\nvalue 9\n"
   },

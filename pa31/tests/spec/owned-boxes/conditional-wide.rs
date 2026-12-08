@@ -1,3 +1,4 @@
+#![no_main]
 #![feature(no_core,lang_items,intrinsics,rustc_attrs,const_trait_impl,auto_traits)]
 #![no_core]
 #![allow(internal_features,dead_code,unused_variables,unused_mut)]
