@@ -29,6 +29,9 @@
     "tests/spec/raw-mutable-reference/packed-unaligned-demanded.rs",
     "tests/spec/raw-mutable-reference/packed-whole.rs",
     "tests/spec/raw-mutable-reference/raw-const-cast.rs",
+    "tests/spec/raw-mutable-reference/shared-call-product.rs",
+    "tests/spec/raw-mutable-reference/shared-derived-cast.rs",
+    "tests/spec/raw-mutable-reference/shared-derived-read.rs",
     "tests/spec/raw-mutable-reference/shared-derived-write.rs",
     "tests/spec/raw-mutable-reference/shared-reborrow-then-original.rs",
     "tests/spec/raw-mutable-reference/symbolic-zst.rs",
@@ -626,6 +629,69 @@
       }
     },
     {
+      "path": "tests/spec/raw-mutable-reference/shared-call-product.rs",
+      "source_sha256": "646029a5047a3bc767e2b8a31ba8fbdd3c5c2b2655acb38f42325e4ad0b6ecb9",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The retained source checks independent constant evaluation and object generation."
+      }
+    },
+    {
+      "path": "tests/spec/raw-mutable-reference/shared-derived-cast.rs",
+      "source_sha256": "a150568f5d2b1884e50eeefb07e21583cf6763baad977929fbacfc88210e7bce",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The retained source checks independent constant evaluation and object generation."
+      }
+    },
+    {
+      "path": "tests/spec/raw-mutable-reference/shared-derived-read.rs",
+      "source_sha256": "d56bb1f968b3686374981802d0761ed8e5c0d805f602a6fd1eb91185281eebd1",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The retained source checks independent constant evaluation and object generation."
+      }
+    },
+    {
       "path": "tests/spec/raw-mutable-reference/shared-derived-write.rs",
       "source_sha256": "196d0ab90a2295bd0bb2036a286c8eab5f1b8464780f94a96b017dc3b240c35a",
       "exit_status": 1,
@@ -640,7 +706,10 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
-      }
+      },
+      "diagnostic_contains": [
+        "constant raw pointer write is derived from a shared reference"
+      ]
     },
     {
       "path": "tests/spec/raw-mutable-reference/shared-reborrow-then-original.rs",

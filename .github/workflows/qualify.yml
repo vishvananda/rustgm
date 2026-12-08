@@ -1,0 +1,58 @@
+name: Qualify transient raw views without creating write authority
+on:
+  push:
+    branches: [qualify/pa27-retained-shared-mutable-view]
+permissions:
+  contents: read
+jobs:
+  raw-views:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep diagnostic and compiler scratch on disk
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Check the actual storage, loan, origin and PA27 controls
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='memory::mutable_reconstruction::mutable_reconstruction_matches_independent_objects memory::mutable_reconstruction::mutable_reconstruction_has_bounded_work memory::union_references::union_references_match_independent_objects --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_writes --pa pa27'
+          make test-upstream
+      - name: Independently qualify the changed reference boundary
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          base="tests/spec/raw-mutable-reference"
+          exact=()
+          for stem in shared-derived-cast shared-call-product shared-derived-read shared-derived-write; do
+            exact+=(--case "$base/$stem.rs")
+          done
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa27 -- python3 scripts/check_syntax.py pa27 --unit raw-validity --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/qualification/raw-reborrow -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-reborrow "${exact[@]}" --bless
+          python3 scripts/check_layout.py --unit raw-validity
+          python3 scripts/storage.py run --prune-under obj/qualification/raw-reborrow -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-reborrow
+          python3 scripts/storage.py run --prune-under obj/native/pa27 -- python3 scripts/check_native.py pa27 --unit raw-validity --app "$app" --jobs 2 "${exact[@]}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: raw-reborrow-oracles
+          path: |
+            pa27/reference-batches/*.json
+            pa27/tests/spec/raw-mutable-reference/shared-derived-cast.rs.ref*
+            pa27/tests/spec/raw-mutable-reference/shared-derived-read.rs.ref*
+            pa27/tests/spec/raw-mutable-reference/shared-derived-write.rs.ref*
+            pa27/tests/spec/raw-mutable-reference/shared-call-product.rs.ref*
+            obj/qualification/raw-reborrow/**/results.json
+            obj/native/pa27/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -16,7 +16,7 @@ mod validity;
 use super::{Constant, Failure, Frame, Machine};
 use crate::{
     body::ir::{LocalId, Place, ProjectionKind, ValueId},
-    sema::values::{LocationId, Origin, Reader, View},
+    sema::values::{LocationId, Origin, Reader, View, WritePermission},
     types::TypeId,
 };
 pub(super) use image_paths::ImagePath;
@@ -92,6 +92,14 @@ impl Memory {
             return Err(Failure::Fault("constant pointer refers to expired storage"));
         }
         Ok(())
+    }
+    /// Only ordinary frame values qualify. Byte roots can also index
+    /// immutable backing that did not originate in the interpreter's frame.
+    pub(super) fn has_typed_frame_value(&self, root: LocationId) -> bool {
+        self.roots
+            .get(&root)
+            .and_then(|&cell| self.cells.get(cell))
+            .is_some_and(|cell| matches!(cell, Cell::Frozen(_) | Cell::Fields { .. }))
     }
 }
 impl Machine<'_, '_> {
@@ -381,10 +389,7 @@ impl Machine<'_, '_> {
             return self.write_byte_access(selected.root, selected.offset, selected.ty, value);
         }
         if place.raw.is_none()
-            && place
-                .address
-                .shared_origin(Reader::new(self.evaluator.facts()))
-                .is_some()
+            && place.address.write_permission() == Some(WritePermission::SharedDerived)
         {
             let (root, path) = self.path(place.address)?.fields_only()?;
             let root_ty = Reader::new(self.evaluator.facts()).location(root)?.ty;
