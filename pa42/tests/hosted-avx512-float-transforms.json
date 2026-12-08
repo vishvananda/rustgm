@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx512-float-transforms/main.rs",
+  "source_sha256": "65456afef882980e0b310b8e7425eaaa6656336677a527f251747136ad1a6788",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512dq",
+    "avx512vl"
+  ],
+  "stdout": "masked single and double transforms preserved selected and upper lanes\n"
+}

@@ -8,6 +8,7 @@ mod crypto;
 mod dot_product;
 mod extrema;
 mod floating_tests;
+mod fp_transform;
 mod galois;
 mod hash_rounds;
 mod immediate_comparisons;
@@ -108,7 +109,17 @@ impl Lower<'_, '_, '_> {
             .arguments
             .get(arguments.start as usize..arguments.end as usize)
             .ok_or("LLVM x86 call has invalid evaluated inputs")?;
-        self.lower_x86_operation(operation, parameters, inputs, result)
+        match operation {
+            Operation::IntegerFloat(op) => {
+                self.convert_integer_vector(op, parameters, inputs, result)
+            }
+            Operation::FloatInteger(op) => {
+                self.convert_float_vector(op, parameters, inputs, result)
+            }
+            Operation::FloatTransform(op) => self.fp_transform(op, parameters, inputs, result),
+            _ => return self.lower_x86_operation(operation, parameters, inputs, result),
+        }
+        .map(Some)
     }
 
     fn lower_x86_operation(
@@ -166,12 +177,6 @@ impl Lower<'_, '_, '_> {
             Operation::HashRounds(op) => self.hash_rounds(op, parameters, inputs, result),
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
-            }
-            Operation::IntegerFloat(op) => {
-                self.convert_integer_vector(op, parameters, inputs, result)
-            }
-            Operation::FloatInteger(op) => {
-                self.convert_float_vector(op, parameters, inputs, result)
             }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
@@ -265,6 +270,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::VectorMask(_)
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)
+                | Operation::FloatTransform(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }

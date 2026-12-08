@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     lowir::asm::{self, FixedRegister, Output, Registers},
-    support::llvm_symbols::{FloatInteger, FloatIntegerInput, FloatIntegerOutput, VectorWidth},
+    support::llvm_symbols::{FloatInteger, FloatIntegerOutput, FloatLane, VectorWidth},
 };
 
 impl Lower<'_, '_, '_> {
@@ -73,7 +73,7 @@ impl Lower<'_, '_, '_> {
         };
         if operation.truncate
             || (operation.input, operation.output, operation.unsigned)
-                == (FloatIntegerInput::Half, FloatIntegerOutput::Word, true)
+                == (FloatLane::Half, FloatIntegerOutput::Word, true)
         {
             Rounding::sae(operation.width, value)
         } else {
@@ -96,8 +96,8 @@ struct Format {
 
 impl Format {
     fn new(operation: FloatInteger) -> Self {
-        use FloatIntegerInput::{Double, Half, Single};
         use FloatIntegerOutput::{Doubleword, Quadword, Word};
+        use FloatLane::{Double, Half, Single};
         let (float, float_bits) = match operation.input {
             Half => (Primitive::F16, 16),
             Single => (Primitive::F32, 32),
@@ -195,9 +195,9 @@ fn register(bits: u64) -> Result<asm::Kind, &'static str> {
 fn opcode(operation: FloatInteger) -> [u8; 3] {
     use FloatIntegerOutput::{Doubleword, Quadword, Word};
     let (map, wide) = match operation.input {
-        FloatIntegerInput::Half => (0xf5, 0),
-        FloatIntegerInput::Single => (0xf1, 0),
-        FloatIntegerInput::Double => (0xf1, 0x80),
+        FloatLane::Half => (0xf5, 0),
+        FloatLane::Single => (0xf1, 0),
+        FloatLane::Double => (0xf1, 0x80),
     };
     let truncate = u8::from(operation.truncate);
     let (prefix, encoding) = match (
