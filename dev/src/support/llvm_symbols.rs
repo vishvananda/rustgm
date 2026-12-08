@@ -6,11 +6,11 @@ use super::{
 };
 
 mod evex_integer;
-mod float_fixup;
+mod fixup_control;
 mod gpr_conversion;
 mod precision_cast;
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
-pub use float_fixup::FloatFixup;
+pub use fixup_control::FloatFixup;
 pub use gpr_conversion::{GprConversion, GprConversionKind};
 pub use precision_cast::{FloatCast, FloatCastKind};
 
