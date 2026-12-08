@@ -11,6 +11,7 @@ mod floating_tests;
 mod galois;
 mod hash_rounds;
 mod immediate_comparisons;
+mod integer_to_float;
 mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
@@ -169,6 +170,9 @@ impl Lower<'_, '_, '_> {
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
             }
+            Operation::IntegerFloat(operation) => {
+                self.convert_integer_vector(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -259,6 +263,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
+                | Operation::IntegerFloat(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }

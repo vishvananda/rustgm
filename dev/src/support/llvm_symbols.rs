@@ -44,6 +44,7 @@ pub enum Operation {
     },
     FloatingCompare(FloatingLanes),
     VectorMask(VectorMask),
+    IntegerFloat(IntegerFloat),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -466,6 +467,61 @@ impl VectorMask {
 
     pub(crate) const fn suppresses_exceptions(self) -> bool {
         !self.class && (self.scalar || matches!(self.width, VectorWidth::Zmm))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntegerFloat {
+    pub lanes: IntegerFloatLanes,
+    pub source: VectorWidth,
+    pub unsigned: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntegerFloatLanes {
+    WordHalf,
+    DoublewordHalf,
+    QuadwordHalf,
+    DoublewordSingle,
+    QuadwordSingle,
+    QuadwordDouble,
+}
+
+impl IntegerFloat {
+    fn named(stem: &str) -> Option<Self> {
+        use IntegerFloatLanes::{
+            DoublewordHalf, DoublewordSingle, QuadwordDouble, QuadwordHalf, QuadwordSingle,
+            WordHalf,
+        };
+        use VectorWidth::{Xmm, Ymm, Zmm};
+
+        let stem = stem.strip_prefix("avx512.")?;
+        let (source, shape) = stem.split_once(".round.")?;
+        let unsigned = match source {
+            "sitofp" => false,
+            "uitofp" => true,
+            _ => return None,
+        };
+        let (lanes, source) = match shape {
+            "v8f16.v8i16" => (WordHalf, Xmm),
+            "v16f16.v16i16" => (WordHalf, Ymm),
+            "v32f16.v32i16" => (WordHalf, Zmm),
+            "v8f16.v8i32" => (DoublewordHalf, Ymm),
+            "v16f16.v16i32" => (DoublewordHalf, Zmm),
+            "v8f16.v8i64" => (QuadwordHalf, Zmm),
+            "v16f32.v16i32" => (DoublewordSingle, Zmm),
+            "v4f32.v4i64" => (QuadwordSingle, Ymm),
+            "v8f32.v8i64" => (QuadwordSingle, Zmm),
+            "v2f64.v2i64" => (QuadwordDouble, Xmm),
+            "v4f64.v4i64" => (QuadwordDouble, Ymm),
+            "v8f64.v8i64" => (QuadwordDouble, Zmm),
+            _ => return None,
+        };
+        Some(Self {
+            lanes,
+            source,
+            unsigned,
+        })
     }
 }
 
@@ -1212,6 +1268,7 @@ fn packed_crypto_operation(stem: &str) -> Option<Operation> {
 fn x86_vector_operation(stem: &str) -> Option<Operation> {
     packed_crypto_operation(stem)
         .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
+        .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
