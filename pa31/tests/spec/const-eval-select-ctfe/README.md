@@ -29,7 +29,8 @@ names the actual reached-call, tuple, source-body and payment consumers and the
 remaining scope. Neither these fixtures nor that proposal activates PA31.
 
 The additive static-opponent contract preserves the mapped-return original and
-uses a separate source without a static premise. It declares a valid Rust/native
-hypothesis while retaining RustGM's explicit unresolved callback lifetime boundary;
-solved canonicalization cannot invent that premise. Candidate qualification is
-pending.
+uses a separate source without a static premise. The selected callback now
+retains its actual scoped generic arguments. Its private body slots do not
+change the closed value signature, and it does not acquire a static premise.
+The independent C observer reads `7` through constant evaluation and `1`
+through the runtime callback.

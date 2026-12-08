@@ -508,10 +508,13 @@ fn callback_signature(
             "source const_eval_select callback binders are not implemented"
         });
     };
-    if facts.types.needs_region_context(actual.ty()) != Some(false)
-        || (reference.is_none()
-            && (facts.types.needs_region_context(selection.types[0]) != Some(false)
-                || facts.types.needs_region_context(selection.types[3]) != Some(false)))
+    // A generic argument may name a caller lifetime without placing it in
+    // the value interface. Preserve the evaluated item and its full instance.
+    // The selected entry checks that exact instance against its prepared Code.
+    if reference.is_none()
+        && [signature, selection.types[0], selection.types[3]]
+            .into_iter()
+            .any(|ty| facts.types.needs_region_context(ty) != Some(false))
     {
         return Err("source const_eval_select lifetime-bearing callback entry is not implemented");
     }

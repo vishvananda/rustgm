@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved",
-      "remaining": "Const drop glue, nonempty and open conditional callback payments, and broader default and const contexts remain",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. A selected callback can retain private generic-region arguments without changing its closed value boundary. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved",
+      "remaining": "Const drop glue, open conditional callback payments, and broader default and const contexts remain",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
