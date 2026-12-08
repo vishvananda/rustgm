@@ -3,7 +3,8 @@ use super::*;
 use crate::{
     support::call_traits::CallTrait,
     types::{
-        GenericArgs, Kind, TypeId, callable::Convention, closure::CallKind, instance::Instance,
+        GenericArgs, Kind, TypeId, callable::Convention, closure::CallKind, copy,
+        instance::Instance, opaque,
     },
 };
 type Result<T = ()> = std::result::Result<T, &'static str>;
@@ -14,21 +15,40 @@ fn reference(types: &mut Store, region: RegionId, referent: TypeId) -> Result<Ty
         mutable: false,
     })
 }
-fn function(types: &mut Store, inputs: &[TypeId], count: u32) -> Result<TypeId> {
+fn function(types: &mut Store, inputs: &[TypeId], result: TypeId, count: u32) -> Result<TypeId> {
     let parameters = types.intern_list(inputs)?;
     types.intern(Kind::Function {
         parameters,
-        result: TypeId::UNIT,
+        result,
         bound_regions: count,
         unsafe_: false,
         convention: Convention::RUST,
     })
 }
 fn fixture() -> Result<(Store, Execution, Adapter)> {
+    fixture_with_result(false)
+}
+fn fixture_with_result(captured_output: bool) -> Result<(Store, Execution, Adapter)> {
     let mut types = Store::default();
     let identity = types.declare_closure(CallKind::Shared)?;
     let input = reference(&mut types, RegionId::bound(0, 0)?, TypeId::UNIT)?;
-    let public = function(&mut types, &[input], 1)?;
+    let (public_result, result) = if captured_output {
+        let declaration = types.declare_opaque(opaque::Declaration {
+            trait_result: false,
+            sized: true,
+            copies: copy::Properties::default(),
+        })?;
+        let nested = types.intern_regions(&[RegionId::bound(1, 2)?])?;
+        let opened = types.intern_regions(&[RegionId::bound(0, 2)?])?;
+        let public = types.intern(Kind::Opaque(declaration, nested))?;
+        let opened = types.intern(Kind::Opaque(declaration, opened))?;
+        types.publish_storage_head(public, TypeId::UNIT)?;
+        types.publish_storage_head(opened, TypeId::UNIT)?;
+        (public, opened)
+    } else {
+        (TypeId::UNIT, TypeId::UNIT)
+    };
+    let public = function(&mut types, &[input], public_result, 1)?;
     let external = reference(&mut types, RegionId::bound(0, 1)?, TypeId::UNIT)?;
     let fields = types.intern_list(&[external])?;
     let environment = types.intern(Kind::Tuple(fields))?;
@@ -39,7 +59,7 @@ fn fixture() -> Result<(Store, Execution, Adapter)> {
         arguments: GenericArgs::EMPTY,
     })?;
     let receiver = reference(&mut types, RegionId::bound(0, 3)?, self_ty)?;
-    let signature = function(&mut types, &[receiver, input], 4)?;
+    let signature = function(&mut types, &[receiver, input], result, 4)?;
     let execution = Execution {
         self_ty,
         signature,
@@ -52,6 +72,17 @@ fn fixture() -> Result<(Store, Execution, Adapter)> {
         CallTrait::FnOnce,
     )?;
     Ok((types, execution, adapter))
+}
+#[test]
+fn wrapper_premises_retain_outer_ports_named_only_by_opaque_output() -> Result {
+    let (types, execution, adapter) = fixture_with_result(true)?;
+    let source = RegionId::bound(0, 2)?;
+    let declared = [(source, RegionId::STATIC)];
+    let (mapped, _) = caller_conditions(&types, execution, 3, adapter, &declared)?;
+    assert_eq!(mapped, declared);
+    let local = [(RegionId::bound(0, 0)?, source)];
+    assert!(caller_conditions(&types, execution, 3, adapter, &local).is_err());
+    Ok(())
 }
 #[test]
 fn wrapper_premises_exclude_public_receiver_private_and_unused_slots() -> Result {

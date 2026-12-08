@@ -10,7 +10,6 @@ use crate::{
 struct Matcher<'a> {
     types: &'a Store,
     universals: u32,
-    opaque_arguments: bool,
     slots: HashMap<u16, RegionId>,
     equalities: Vec<(RegionId, RegionId)>,
     work: Vec<(TypeId, TypeId, u16)>,
@@ -77,7 +76,6 @@ pub(crate) fn signature_bindings(
         return Err("closure execution binder or ABI differs from its contract");
     }
     let mut matcher = Matcher::new(types, universals, ar, br);
-    matcher.opaque_arguments = true;
     if !matcher
         .list(a, b, 0)
         .map_err(|_| "invalid closure execution parameter shape")?
@@ -158,7 +156,6 @@ pub(crate) fn bind_callable_counted(
         return Err("declared callable inputs differ from its checked execution");
     }
     let mut matcher = Matcher::new(types, bound_regions, formal.self_ty, actual);
-    matcher.opaque_arguments = true;
     let invalid = |_| "declared callable matching exceeds its work bound";
     matcher.child(result, output, 0).map_err(invalid)?;
     for (&parameter, &input) in parameters.iter().zip(inputs) {
@@ -222,7 +219,6 @@ impl<'a> Matcher<'a> {
         Self {
             types,
             universals,
-            opaque_arguments: false,
             slots: HashMap::default(),
             equalities: Vec::new(),
             work: vec![(formal, actual, 0)],
@@ -261,14 +257,12 @@ impl<'a> Matcher<'a> {
         ))
     }
     fn comparison_heads(&self, a: TypeId, b: TypeId) -> Result<(TypeId, TypeId), &'static str> {
-        // A callable's opaque return can name lifetimes absent from storage.
-        // When the declaration agrees, those ports still belong to the proof.
-        if self.opaque_arguments
-            && matches!(
-                (self.types.kind(a), self.types.kind(b)),
-                (Some(Kind::Opaque(left, _)), Some(Kind::Opaque(right, _))) if left == right
-            )
-        {
+        // An opaque type can name lifetimes absent from storage. When the
+        // declaration agrees, its arguments still belong to the source proof.
+        if matches!(
+            (self.types.kind(a), self.types.kind(b)),
+            (Some(Kind::Opaque(left, _)), Some(Kind::Opaque(right, _))) if left == right
+        ) {
             return Ok((a, b));
         }
         Ok((self.types.storage_head(a)?, self.types.storage_head(b)?))
