@@ -209,8 +209,8 @@ pub(super) fn bounded_ledger(facts: &mut Declarations) -> &mut Ledger {
         .get_or_insert_with(|| {
             Box::new(Ledger {
                 local: Headers {
-                    bound,
                     comptime_complete,
+                    bound,
                     ..Headers::default()
                 },
                 imported: None,
