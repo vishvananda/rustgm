@@ -1,0 +1,54 @@
+name: PA42 original integer mask shuffle and pair intersection
+on:
+  push:
+    branches: [qualify/pa42-integer-masks]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare audit, verified source and the pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Fastcheck compiler and LLVM regression
+        run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+      - name: Check retained upstream sources
+        run: make test-upstream
+      - name: Compare original integer masks and inspect the selected registers
+        run: |
+          out=obj/qualification/pa42-integer-masks
+          python3 scripts/storage.py run --prune-under "$out" --prune-under "$out-oracle" -- bash -euc '
+            mkdir -p "$1-oracle"
+            for case in hosted-avx512-bit-shuffle hosted-avx512-intersection; do
+              RUSTC_BOOTSTRAP=1 rustc --edition=2024 --emit=obj -Cpanic=abort -o "$1-oracle/$case.o" "pa42/tests/spec/$case/main.rs"
+            done
+            ulimit -c 0
+            python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-bit-shuffle.json pa42/tests/hosted-avx512-intersection.json --allow-missing-avx512
+            python3 - "$1" < scripts/verify_integer_mask_opcodes.py
+          ' _ "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-integer-masks-evidence
+          path: |
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
+            obj/qualification/pa42-integer-masks/*.txt
+            obj/qualification/pa42-integer-masks/**/compile.stderr
+            obj/qualification/pa42-integer-masks/**/receipt.json
+            obj/qualification/pa42-integer-masks/**/rustgm-run.*
+            obj/qualification/pa42-integer-masks/**/rustc-run.*

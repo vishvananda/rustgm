@@ -19,6 +19,7 @@ mod galois;
 mod gpr_conversion;
 mod hash_rounds;
 mod immediate_comparisons;
+mod integer_masks;
 mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
@@ -127,6 +128,7 @@ impl Lower<'_, '_, '_> {
             }
             Operation::FloatCast(op) => self.fp_cast(op, parameters, inputs, result),
             Operation::Bfloat(op) => self.bfloat(op, parameters, inputs, result),
+            Operation::IntegerMask(op) => self.integer_mask(op, parameters, inputs, result),
             Operation::FloatTransform(op) => self.fp_transform(op, parameters, inputs, result),
             Operation::FloatFixup(op) => self.fp_fixup(op, parameters, inputs, result),
             Operation::RoundedMath(op) => self.fp_arithmetic(op, parameters, inputs, result),
@@ -287,6 +289,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
+                | Operation::IntegerMask(_)
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)
                 | Operation::GprConversion(_)
