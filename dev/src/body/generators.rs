@@ -1,7 +1,7 @@
 //! Generated resumption entries run the checked body at its saved yield.
 mod interface;
 use super::{
-    coroutines::{YieldPoint, entry_contract, trap},
+    coroutines::{YieldPoint, trap},
     ir::{
         Action, BinaryOperands, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place,
         Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Selection, Statement,
@@ -100,7 +100,20 @@ pub(crate) fn build(
 ) -> Result<Constructed, String> {
     let block = facts.resumable_application(selected.generator())?;
     let specialized = super::instantiate::generator_application(facts, template, input, block)?;
+    let (specialized, mut contract) = match specialized {
+        Some(application) => (Some(application.body), application.contract),
+        None => (None, input.clone()),
+    };
     let original = specialized.as_ref().unwrap_or(&template.body);
+    if contract.key != original.key()
+        || contract.source != original.source
+        || contract.universals != 0
+        || !contract.parameters.is_empty()
+        || contract.output.is_some()
+        || contract.require_result_formation
+    {
+        return Err("generator next requires the actual closed original lifetime context".into());
+    }
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
         Some(LocalId(number(capture_count)?))
@@ -150,7 +163,13 @@ pub(crate) fn build(
     next.copy_original(original)?;
     next.emit(facts, original, points, guards)?;
     let body = next.body;
-    let contract = entry_contract(&body, interface.execution, 1);
+    // Authored borrow and call operations retain the original region variables
+    // and obligations. The generated frame receiver adds its own universal;
+    // move/Copy decisions are recomputed for the relocated places.
+    contract.key = body.key();
+    contract.signature = Some(interface.execution);
+    contract.universals = 1;
+    contract.builtins = None;
     let permit = Permit {
         selected,
         signature: interface.signature,
