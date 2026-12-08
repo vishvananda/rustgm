@@ -89,7 +89,14 @@ impl Declarations {
                     FunctionContext::ConstFunction,
                     Ok(super::header_attributes::ContractKnowledge::KnownAbsent),
                 ) => {}
-                _ => return Err("const defining body lost its actual source declaration contract"),
+                (_, Err(error)) => {
+                    eprintln!("const header cause: {error:?}");
+                    return Err("const defining body lost its actual source declaration contract");
+                }
+                (context, Ok(_)) => {
+                    eprintln!("const header knowledge disagreed with {context:?}");
+                    return Err("const defining body lost its actual source declaration contract");
+                }
             }
         }
         Ok(

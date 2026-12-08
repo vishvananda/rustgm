@@ -1,0 +1,24 @@
+name: Diagnose the PA42 ordinary const header regression
+on:
+  push:
+    branches: [qualify/pa42-const-header-cause]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Build once and inspect source authentication on the unchanged regression
+        run: |
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
+          python3 scripts/storage.py run --no-prune -- obj/rust/dev-fast/rustgm --emit-types pa27/tests/spec/raw-shared-reference/const-function.rs
