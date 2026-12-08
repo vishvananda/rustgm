@@ -820,6 +820,7 @@
       "manifest": "pa42/tests/units/target-closure.json",
       "implementation_evidence": [
         "pa42/tests/hosted-stdarch.json",
+        "pa42/tests/hosted-quoted-assembly.json",
         "pa42/tests/hosted-float-comparisons.json",
         "pa42/tests/hosted-float-extrema.json",
         "pa42/tests/hosted-sse41.json",

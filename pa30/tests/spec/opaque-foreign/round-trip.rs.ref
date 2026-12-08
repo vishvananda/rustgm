@@ -1,0 +1,73 @@
+function @rg.20() -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : u32
+  slot $s4 : u32
+  slot $s5 : obj<8x4>
+  block ^b0:
+    %t0 = addr @host_handle
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    %t2 = call ptr %t1(0) as (%p0 : i1) -> ptr
+    store ptr %t2, $s1
+    %t3 = load ptr $s0
+    %t4 = call ptr %t3(1) as (%p0 : i1) -> ptr
+    store ptr %t4, $s2
+    %t5 = load ptr $s1
+    %t6 = call u32 @host_value(%t5)
+    %t7 = load ptr $s2
+    %t8 = call u32 @host_value(%t7)
+    store u32 %t6, $s5
+    %t9 = addr $s5
+    %t10 = index u8 %t9, 4
+    store u32 %t8, %t10
+    %t11 = load u32 $s5
+    store u32 %t11, $s3
+    %t12 = addr $s5
+    %t13 = index u8 %t12, 4
+    %t14 = load u32 %t13
+    store u32 %t14, $s4
+    %t15 = load u32 $s3
+    %t16 = load u32 $s4
+    %t17 = load ptr $s1
+    %t18 = load ptr $s2
+    %t19 = cmp ne ptr %t17, %t18
+    %t20 = convert trunc i1 i64 %t19
+    call void @observe_imports(%t15, %t16, %t20)
+    call void @observe_exports()
+    return void
+}
+function @rust_pick(%p0 : obj<16x8> [classes=integer_integer], %p1 : i1) -> ptr {
+  slot $s0 : obj<16x8>
+  slot $s1 : i1
+  slot $s2 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    store i1 %p1, $s1
+    %t1 = load i1 $s1
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = load ptr $s0
+    store ptr %t2, $s2
+    jump ^b3
+  block ^b1:
+    %t3 = addr $s0
+    %t4 = index u8 %t3, 8
+    %t5 = load ptr %t4
+    store ptr %t5, $s2
+    jump ^b3
+  block ^b3:
+    %t6 = load ptr $s2
+    return ptr %t6
+}
+declare function @host_handle(%p0 : i1) -> ptr
+declare function @host_value(%p0 : ptr) -> u32
+declare function @observe_imports(%p0 : u32, %p1 : u32, %p2 : i1) -> void
+declare function @observe_exports() -> void
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}

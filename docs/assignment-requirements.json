@@ -1119,7 +1119,7 @@
       "id": "30.6",
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
-      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout.",
+      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport and a native C callback receiving two opaque pointers in a record. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout.",
       "remaining": "Wider foreign storage, enum and representation cases, and the remaining target contracts.",
       "source": [
         "dev/src/types/mod.rs",
@@ -1129,6 +1129,7 @@
         "pa30/tests/aggregate-outcomes.json",
         "pa30/tests/units/ffi-closure.json",
         "pa30/tests/spec/aggregate-abi/transparent-observe.rs",
+        "pa30/tests/spec/opaque-foreign/round-trip.rs",
         "pa31/tests/spec/foreign-types"
       ],
       "evidence": [

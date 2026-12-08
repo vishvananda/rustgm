@@ -13,6 +13,11 @@ the compiler binary. The independent metadata and executable checks use the
 same component selection in `scripts/check_syntax.py` and
 `scripts/check_native.py`.
 
+The [hosted quoted assembly fixture](tests/hosted-quoted-assembly.json)
+uses a numeric forward label to jump over data and an instruction-relative
+address to read it back. The original assembler string contains both comment
+delimiters, and the native program observes each byte, including the NUL.
+
 The [hosted stdarch fixture](tests/hosted-stdarch.json) compiles original std
 and checks native SSE addition and shuffle, AVX2 addition and shifts, and all
 16 masked AVX2 gather forms. The gather cases check signed offsets, inactive
