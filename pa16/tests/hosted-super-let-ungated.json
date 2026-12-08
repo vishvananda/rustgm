@@ -3,7 +3,7 @@
   "target": "x86_64-unknown-linux-gnu",
   "edition": "2024",
   "panic_strategy": "abort",
-  "source": "spec/hosted-super-let-denied/ungated.rs",
+  "source": "hosted/super-let/ungated.rs",
   "source_sha256": "bcec092654bc35d31d6b8ff2d39b37b2f42ab5da30089f58fa4ec485e5a53b2d",
   "compile_error": {
     "rustc_status": 1,

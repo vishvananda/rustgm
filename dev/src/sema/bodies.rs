@@ -1646,11 +1646,8 @@ impl Checker<'_> {
                 ty,
                 value,
                 otherwise: None,
-                super_,
+                ..
             } => {
-                if super_ {
-                    self.require_super_let(node)?;
-                }
                 let term = if let Some(ty) = ty {
                     self.annotation(ty)?
                 } else {
@@ -1675,11 +1672,8 @@ impl Checker<'_> {
                 ty,
                 value: Some(value),
                 otherwise: Some(otherwise),
-                super_,
+                ..
             } => {
-                if super_ {
-                    self.require_super_let(node)?;
-                }
                 return self.enter_let_else(node, pattern, ty, value, otherwise);
             }
             Kind::LetCondition { pattern, value } => {
@@ -2457,6 +2451,7 @@ impl Checker<'_> {
             None
         };
         let (kind, body) = match self.kind(node) {
+            Kind::Let { super_: true, .. } => return self.require_super_let(node),
             Kind::Loop { body } => (FrameKind::Loop, body),
             Kind::While { body, .. } => (FrameKind::While, body),
             Kind::For { body, .. } => (FrameKind::For, body),

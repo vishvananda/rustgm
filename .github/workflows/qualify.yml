@@ -25,14 +25,15 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Strict compiler and unchanged loan and cleanup course suites
+        id: compiler
         run: make fastcheck FAST_ARGS='--pa pa16 --pa pa17'
       - name: Compare exact scoped drop ordering and original pin macro
         run: |
           ulimit -c 0
           out=obj/qualification/pa43-super-let
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out/native" --manifest pa17/tests/hosted-super-let.json
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out/native" --batch pa17/tests/hosted-super-let.json pa43/tests/hosted-pin-macro.json
       - name: Check invalid feature and escaping storage opponents
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa43-super-let
           python3 scripts/storage.py run --prune-under "$out" -- bash -uc '

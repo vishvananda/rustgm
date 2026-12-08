@@ -244,13 +244,14 @@ impl Flow<'_> {
                 {
                     continue;
                 }
-                let root = self.places.root(loan.place);
+                let place = loan.place;
+                let root = self.places.root(place);
                 if let (Place::Local(id), End::Scopes(range)) = (root, end) {
                     let local = &self.body.locals[id.0 as usize];
                     // A super-let binding is outside the lexical storage chain.
                     if local.storage_parent.is_none()
                         && self.scope_ends(local.scope, range)?
-                        && self.places.conflicts(loan.place, root, Depth::Storage)?
+                        && self.places.conflicts(place, root, Depth::Storage)?
                     {
                         return Err(CONFLICT);
                     }

@@ -3,7 +3,7 @@
   "target": "x86_64-unknown-linux-gnu",
   "edition": "2024",
   "panic_strategy": "abort",
-  "source": "spec/hosted-super-let-denied/escape.rs",
+  "source": "hosted/super-let/escape.rs",
   "source_sha256": "8f17ea44e115967fbed481c8f756bacaf23e3fa28da5c1d1697f9e3c427ce776",
   "rustc_bootstrap": true,
   "compile_error": {
