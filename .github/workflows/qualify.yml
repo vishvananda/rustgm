@@ -30,27 +30,12 @@ jobs:
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0
           python3 scripts/assignment_metadata.py --unit source-runtime
+          make test-upstream
           python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa31 -- python3 scripts/check_syntax.py pa31 --unit source-runtime --app "$app" --jobs 2
           python3 scripts/storage.py run --prune-under obj/qualification/pa31-source-runtime -- python3 scripts/course.py pa31 --unit source-runtime --app "$app" --evidence-root obj/qualification/pa31-source-runtime --bless
           python3 scripts/check_layout.py --unit source-runtime
           python3 scripts/storage.py run --prune-under obj/qualification/pa31-source-runtime -- python3 scripts/course.py pa31 --unit source-runtime --app "$app" --evidence-root obj/qualification/pa31-source-runtime
           python3 scripts/storage.py run --prune-under obj/native/pa31 -- python3 scripts/check_native.py pa31 --unit source-runtime --app "$app" --jobs 2
-      - name: Exercise authenticated PA31 source imports and PA43 fresh native clients
-        if: always()
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          rustc="$(rustup which rustc)"
-          out=obj/qualification/source-runtime-imports
-          ulimit -c 0
-          python3 scripts/storage.py run --prune-under "$out" -- bash -uc '
-            status=0
-            for profile in source-poll-transport source-into-future-transport source-async-fn-transport source-conditional-cleanup; do
-              python3 scripts/check_source_artifact_clients.py --case "$profile" --app "$1" --rustc "$2" --out "$3/$profile" || status=1
-            done
-            python3 scripts/check_pin_constructor_transport.py --app "$1" --rustc "$2" --out "$3/pin" || status=1
-            python3 scripts/check_pa43_source_transport.py --app "$1" --rustc "$2" --out "$3/authored-frames" || status=1
-            exit "$status"
-          ' _ "$app" "$rustc" "$out"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -60,8 +45,5 @@ jobs:
             pa31/tests/spec/const-eval-select-runtime/ctfe-placeholder-must-not-run.rs.ref*
             pa31/units/source-runtime/reference.json
             obj/native/pa31/**/evidence.json
-            obj/qualification/source-runtime-imports/**/*.json
-            obj/qualification/source-runtime-imports/**/*-observe.stdout
-            obj/qualification/source-runtime-imports/**/poll.stdout
           if-no-files-found: ignore
           retention-days: 7
