@@ -63,6 +63,36 @@ impl Evaluator<'_> {
         Ok(work)
     }
 
+    /// Return the element and fixed alignment of a zero-offset slice tail.
+    pub(crate) fn zero_offset_slice(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<(Option<(TypeId, u32)>, usize), Failure> {
+        let facts = &mut *self.queries.typing.facts;
+        let before = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps);
+        let extent = facts
+            .layouts
+            .unsized_extent(&facts.types, &facts.aggregates, ty)?;
+        let selected = match extent.tail {
+            Some((tail, crate::abi::tails::Offset::Fixed(0))) if !extent.alignment.is_dynamic() => {
+                match facts.types.kind(tail) {
+                    Some(Kind::Slice(element)) => Some((element, extent.alignment.minimum)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let work = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps)
+            .saturating_sub(before);
+        Ok((selected, work.saturating_add(1)))
+    }
+
     /// Pending definitions are checked before invoking the stable ABI cache.
     /// No failed layout is cached merely because a field has not been published.
     pub(crate) fn storage_layout(

@@ -242,6 +242,9 @@
         "27.6",
         "27.7"
       ],
+      "implementation_evidence": [
+        "pa27/tests/hosted-interior-slices.json"
+      ],
       "exit": "Close retained valid unsupported cases with ordinary proof, memory and native opponents."
     },
     {

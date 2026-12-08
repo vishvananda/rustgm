@@ -88,6 +88,12 @@ impl Machine<'_, '_> {
         cell: ItemId,
         span: &Range<u64>,
     ) -> Result<bool, Failure> {
+        let facts = self.evaluator.facts();
+        if matches!(facts.types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
+            && facts.types.is_sized(ty) == Some(false)
+        {
+            return self.cell_slice_covers(origin, ty, offset, span);
+        }
         if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
             let length = origin
                 .length()
@@ -120,6 +126,32 @@ impl Machine<'_, '_> {
                 .saturating_mul(search.allowed.len().checked_ilog2().unwrap_or(0) as usize + 1),
         )?;
         Ok(search.covers())
+    }
+
+    fn cell_slice_covers(
+        &mut self,
+        origin: Constant,
+        ty: TypeId,
+        offset: u64,
+        span: &Range<u64>,
+    ) -> Result<bool, Failure> {
+        let Some(length) = origin.length() else {
+            return Ok(false);
+        };
+        let (slice, work) = self.evaluator.zero_offset_slice(ty)?;
+        self.charge(work)?;
+        let Some((element, alignment)) = slice else {
+            return Ok(false);
+        };
+        let layout = self.footprint(element)?;
+        if alignment != layout.align {
+            return Ok(false);
+        }
+        let size = length
+            .checked_mul(layout.size)
+            .filter(|&size| i64::try_from(size).is_ok())
+            .ok_or("shared cell slice exceeds its target object size")?;
+        Ok(offset.checked_add(size).is_some_and(|end| span.end <= end))
     }
 
     fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {

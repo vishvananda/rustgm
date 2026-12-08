@@ -72,6 +72,11 @@ known allocation requirements, and the real `UnsafeCell::raw_get` exception.
 They also check lint policy and accepted inputs. Use the same script with
 `--manifest pa27/tests/runtime-reference-casting.json`.
 
+The [hosted slice cell fixture](tests/hosted-interior-slices.json) writes
+through raw slices obtained from the actual shared UnsafeCell in original
+std. Both runtime and constant execution update the selected bytes and
+words while preserving unselected elements of the backing arrays.
+
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own
 context. An unsafe function requires unsafe permission at every call site,

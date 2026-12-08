@@ -232,8 +232,50 @@ impl Machine<'_, '_> {
             _ if reader.same_storage_type(location.ty, element) => {
                 self.offset_slice_element(address, index, result)
             }
+            Some(Kind::Adt(item, _)) if self.evaluator.unsafe_cell_item()? == Some(item) => {
+                self.index_cell_slice(address, location.ty, element, index, result)
+            }
             _ => Err("constant raw slice element reinterpretation is not implemented".into()),
         }
+    }
+    fn index_cell_slice(
+        &mut self,
+        address: Constant,
+        cell: TypeId,
+        element: TypeId,
+        index: u64,
+        result: TypeId,
+    ) -> Result<Constant, Failure> {
+        let reader = Reader::new(self.evaluator.facts());
+        let crate::sema::values::StoredShape::Product {
+            fields: &[array],
+            union: false,
+            ..
+        } = reader.storage_shape(cell)?
+        else {
+            return Err("raw cell slice requires one actual backing field".into());
+        };
+        let field = reader.projection_layout(cell, 0)?;
+        let Some(Kind::Array {
+            element: stored,
+            length,
+        }) = self.evaluator.facts().types.kind(array)
+        else {
+            return Err("raw cell slice requires actual backing array storage".into());
+        };
+        if field.offset != 0 || !reader.same_storage_type(stored, element) {
+            return Err("raw cell slice changed its backing array layout or element type".into());
+        }
+        if index >= length {
+            return Err(Failure::Fault(
+                "constant raw slice element is outside backing bounds",
+            ));
+        }
+        // The projection keeps the shared-write restriction of the original
+        // address. It only identifies the physical array under the raw view.
+        self.charge(1)?;
+        let backing = self.evaluator.projection(address, 0, array)?;
+        self.evaluator.projection(backing, index, result)
     }
     fn offset_slice_element(
         &mut self,

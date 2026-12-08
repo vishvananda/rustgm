@@ -631,8 +631,8 @@
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "partial",
-      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception",
-      "remaining": "Unsized and union cell boundaries and import of runtime pointer diagnostic identities remain",
+      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception",
+      "remaining": "Broader unsized aggregates and union cell boundaries and import of runtime pointer diagnostic identities remain",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -641,6 +641,7 @@
       ],
       "tests": [
         "pa27/tests/hosted-interior-writes.json",
+        "pa27/tests/hosted-interior-slices.json",
         "pa27/tests/hosted-frozen-neighbor.json",
         "pa27/tests/hosted-frozen-reborrow.json",
         "pa27/tests/runtime-null-arguments.json",
