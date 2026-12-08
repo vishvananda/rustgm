@@ -371,11 +371,20 @@ pub(in crate::body) fn finish_factory_block(
     start: u32,
     value: ValueId,
 ) -> Result<(), &'static str> {
+    let count = u32::try_from(body.locals.len()).map_err(|_| "too many factory parameters")?;
+    finish_factory_through(body, start, value, count.checked_sub(1).map(super::LocalId))
+}
+
+pub(in crate::body) fn finish_factory_through(
+    body: &mut Body,
+    start: u32,
+    value: ValueId,
+    last: Option<super::LocalId>,
+) -> Result<(), &'static str> {
     use super::{Block, LocalId, Statement, Terminator};
     let source = body.root_site();
     let block =
         super::BlockId(u32::try_from(body.blocks.len()).map_err(|_| "too many factory blocks")?);
-    let count = u32::try_from(body.locals.len()).map_err(|_| "too many factory parameters")?;
     let before =
         u32::try_from(body.statements.len()).map_err(|_| "too many constructor statements")?;
     body.storage
@@ -389,7 +398,7 @@ pub(in crate::body) fn finish_factory_block(
                 outer: None,
             }),
         });
-    if let Some(last) = count.checked_sub(1).map(LocalId) {
+    if let Some(last) = last {
         body.statements.push(Statement {
             source,
             action: Action::end_storage(LocalId(0), last),

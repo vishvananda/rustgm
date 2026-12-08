@@ -6,7 +6,10 @@ mod calls;
 #[path = "body_ports/cfg_storage.rs"]
 mod storage;
 use super::{Context, DomainIndex, HeaderRef, OriginalHeader, Work, g, s};
-use crate::support::{bindings::LangItem, crates::owner_catalog::DeclarationRef};
+use crate::support::{
+    bindings::LangItem,
+    crates::owner_catalog::{BodyKind, DeclarationRef},
+};
 
 impl DomainIndex<'_, '_> {
     pub(super) fn originals(
@@ -57,7 +60,8 @@ impl DomainIndex<'_, '_> {
                 self.types.root(self.headers, context, local.ty, work)?;
             }
             let mut snapshots = false;
-            let mut tested_temporary = false;
+            let async_body = matches!(header, OriginalHeader::Function(function)
+                if function.body == s::FunctionBody::GeneratedAsync(original.body));
             for (index, projection) in original.projections.iter().enumerate() {
                 snapshots |= matches!(projection.base, s::Place::Temporary(_));
                 self.place(original, projection.base, Some(index), work)?;
@@ -65,32 +69,16 @@ impl DomainIndex<'_, '_> {
                     .root(self.headers, context, projection.ty, work)?;
                 self.projection_operands(context, original, projection.kind, work)?;
             }
-            for (index, value) in original.values.iter().enumerate() {
-                snapshots |= matches!(
-                    value.kind,
-                    s::ValueKind::Read(s::Place::Temporary(_))
-                        | s::ValueKind::Borrow(s::Place::Temporary(_))
-                        | s::ValueKind::TwoPhaseBorrow(s::Place::Temporary(_))
-                        | s::ValueKind::UniqueBorrow(s::Place::Temporary(_))
-                        | s::ValueKind::Address(s::Place::Temporary(_))
-                        | s::ValueKind::Length(s::Place::Temporary(_))
-                        | s::ValueKind::Validate(s::Place::Temporary(_))
-                        | s::ValueKind::TextEquals {
-                            place: s::Place::Temporary(_),
-                            ..
-                        }
-                );
-                tested_temporary |= matches!(
-                    value.kind,
-                    s::ValueKind::IsVariant {
-                        place: s::Place::Temporary(_),
-                        ..
-                    }
-                );
-                self.value(context, original, index, value, work)?;
-            }
+            let body_kind = rows
+                .body_owners
+                .get(original.body.0 as usize)
+                .ok_or("source operation domain lost its actual original owner")?
+                .kind;
+            let (value_snapshots, tested_temporary) =
+                self.value_roots(context, original, body_kind, work)?;
+            snapshots |= value_snapshots;
             self.calls(context, original, work, conversions)?;
-            let has_exceptional = self.storage_ports(original, work)?;
+            let has_exceptional = self.storage_ports(original, async_body, work)?;
             self.assembly(
                 context,
                 original,
@@ -169,6 +157,52 @@ impl DomainIndex<'_, '_> {
             }
         })
     }
+    /// Validate every value and collect the need for CFG dominance checks.
+    fn value_roots(
+        &mut self,
+        context: Context,
+        original: &s::Original,
+        body_kind: BodyKind,
+        work: &mut Work,
+    ) -> Result<(bool, bool), &'static str> {
+        use s::{Place::Temporary, ValueKind};
+
+        let mut snapshots = false;
+        let mut tested_temporary = false;
+        for (index, value) in original.values.iter().enumerate() {
+            match value.kind {
+                ValueKind::Await { .. } if body_kind != BodyKind::Async => {
+                    return Err("source await requires its actual version-sixteen async original");
+                }
+                ValueKind::Yield { .. }
+                    if !matches!(body_kind, BodyKind::Generator | BodyKind::Coroutine) =>
+                {
+                    return Err("source yield requires its actual generated original");
+                }
+                ValueKind::Await { .. }
+                | ValueKind::Yield { .. }
+                | ValueKind::Read(Temporary(_))
+                | ValueKind::Borrow(Temporary(_))
+                | ValueKind::TwoPhaseBorrow(Temporary(_))
+                | ValueKind::UniqueBorrow(Temporary(_))
+                | ValueKind::Address(Temporary(_))
+                | ValueKind::Length(Temporary(_))
+                | ValueKind::Validate(Temporary(_))
+                | ValueKind::TextEquals {
+                    place: Temporary(_),
+                    ..
+                } => snapshots = true,
+                ValueKind::IsVariant {
+                    place: Temporary(_),
+                    ..
+                } => tested_temporary = true,
+                _ => {}
+            }
+            self.value(context, original, index, value, work)?;
+        }
+        Ok((snapshots, tested_temporary))
+    }
+
     fn value(
         &mut self,
         context: Context,
@@ -207,16 +241,14 @@ impl DomainIndex<'_, '_> {
                 }
                 self.value_place(original, index, place, work)?;
             }
-            s::ValueKind::Constrain(operand) | s::ValueKind::EnumCast(operand) => {
+            s::ValueKind::Constrain(operand)
+            | s::ValueKind::EnumCast(operand)
+            | s::ValueKind::Yield { item: operand } => {
                 prefix_value(original, operand, index, work)?;
             }
-            s::ValueKind::ScalarCast(operand) => {
+            s::ValueKind::ScalarCast(operand) | s::ValueKind::PointerCast(operand) => {
                 prefix_value(original, operand, index, work)?;
-                value.scalar_cast_types(original, &self.headers.rows().types)?;
-            }
-            s::ValueKind::PointerCast(operand) => {
-                prefix_value(original, operand, index, work)?;
-                self.pointer_cast(original.values[operand as usize].ty, value.ty)?;
+                self.cast_value(original, operand, value)?;
             }
             s::ValueKind::Binary {
                 operator,
@@ -245,12 +277,14 @@ impl DomainIndex<'_, '_> {
             | s::ValueKind::Union { .. }
             | s::ValueKind::Repeat { .. }
             | s::ValueKind::Unsize { .. }
+            | s::ValueKind::Resumable { .. }
             | s::ValueKind::InlineConstant(_) => {
                 self.extended_value(context, original, index, value, work)?;
             }
             s::ValueKind::Function(_)
             | s::ValueKind::Reify(_)
             | s::ValueKind::Call { .. }
+            | s::ValueKind::Await { .. }
             | s::ValueKind::PointerCall { .. }
             | s::ValueKind::Invoke { .. } => {
                 self.callable(context, original, index, value, work)?;
@@ -278,6 +312,55 @@ impl DomainIndex<'_, '_> {
         }
         Ok(())
     }
+    fn cast_value(
+        &self,
+        original: &s::Original,
+        operand: u32,
+        value: &s::Value,
+    ) -> Result<(), &'static str> {
+        if matches!(value.kind, s::ValueKind::PointerCast(_)) {
+            self.pointer_cast(original.values[operand as usize].ty, value.ty)
+        } else {
+            value
+                .scalar_cast_types(original, &self.headers.rows().types)
+                .map(drop)
+        }
+    }
+
+    fn resumable_construction(
+        &self,
+        original: &s::Original,
+        index: usize,
+        (declaration, captures): (DeclarationRef, g::Range),
+        result: g::TypeRef,
+        work: &mut Work,
+    ) -> Result<(), &'static str> {
+        const INVALID: &str =
+            "source resumable construction differs from its actual private declaration";
+        let Some(HeaderRef::Function(row)) = self.headers.header(declaration, work)? else {
+            return Err(INVALID);
+        };
+        let rows = self.headers.rows();
+        let constructor = &rows.functions[row as usize];
+        if !matches!(constructor.body, s::FunctionBody::GeneratedResumable { .. })
+            || constructor.callable.result != result
+        {
+            return Err(INVALID);
+        }
+        let parameters = constructor.callable.parameters.slice(&rows.roots)?;
+        let captures = captures.slice(&original.arguments)?;
+        if parameters.len() != captures.len() {
+            return Err(INVALID);
+        }
+        for (&parameter, &capture) in parameters.iter().zip(captures) {
+            prefix_value(original, capture, index, work)?;
+            if original.values[capture as usize].ty != parameter {
+                return Err(INVALID);
+            }
+        }
+        Ok(())
+    }
+
     fn read_place(
         &mut self,
         original: &s::Original,
@@ -317,6 +400,15 @@ impl DomainIndex<'_, '_> {
         work: &mut Work,
     ) -> Result<(), &'static str> {
         match value.kind {
+            s::ValueKind::Await {
+                future,
+                poll,
+                signature,
+            } => {
+                prefix_value(original, future, index, work)?;
+                prefix_value(original, poll, index, work)?;
+                self.call_signature(context, signature, work)?;
+            }
             s::ValueKind::Function(application) => {
                 self.function_use(context, application, work)?;
                 if self.headers.rows().types.get(value.ty.0 as usize)
@@ -716,6 +808,16 @@ impl DomainIndex<'_, '_> {
                 value: operand,
                 conversion,
             } => self.unsize_value(context, original, index, operand, conversion, work),
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            } => self.resumable_construction(
+                original,
+                index,
+                (declaration, captures),
+                value.ty,
+                work,
+            ),
             s::ValueKind::InlineConstant(child) => {
                 let rows = self.headers.rows();
                 let Some((_, header)) = rows

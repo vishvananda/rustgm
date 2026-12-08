@@ -1,0 +1,67 @@
+name: PA31 source runtime draft and PA43 separate compilation
+on:
+  push:
+    branches: [qualify/pa43-source-runtime-draft]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep temporary compilation files on disk
+        run: |
+          root="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$root"
+          test "$(findmnt -T "$root" -no FSTYPE)" != tmpfs
+          printf 'TMPDIR=%s\n' "$root" >> "$GITHUB_ENV"
+      - name: Build development candidate
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Check and generate the first PA31 source-runtime course contract
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/assignment_metadata.py --unit source-runtime
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa31 -- python3 scripts/check_syntax.py pa31 --unit source-runtime --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/qualification/pa31-source-runtime -- python3 scripts/course.py pa31 --unit source-runtime --app "$app" --evidence-root obj/qualification/pa31-source-runtime --bless
+          python3 scripts/check_layout.py --unit source-runtime
+          python3 scripts/storage.py run --prune-under obj/qualification/pa31-source-runtime -- python3 scripts/course.py pa31 --unit source-runtime --app "$app" --evidence-root obj/qualification/pa31-source-runtime
+          python3 scripts/storage.py run --prune-under obj/native/pa31 -- python3 scripts/check_native.py pa31 --unit source-runtime --app "$app" --jobs 2
+      - name: Exercise authenticated PA31 source imports and PA43 fresh native clients
+        if: always()
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          rustc="$(rustup which rustc)"
+          out=obj/qualification/source-runtime-imports
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- bash -uc '
+            status=0
+            for profile in source-poll-transport source-into-future-transport source-async-fn-transport source-conditional-cleanup; do
+              python3 scripts/check_source_artifact_clients.py --case "$profile" --app "$1" --rustc "$2" --out "$3/$profile" || status=1
+            done
+            python3 scripts/check_pin_constructor_transport.py --app "$1" --rustc "$2" --out "$3/pin" || status=1
+            python3 scripts/check_pa43_source_transport.py --app "$1" --rustc "$2" --out "$3/authored-frames" || status=1
+            exit "$status"
+          ' _ "$app" "$rustc" "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-source-runtime-contract
+          path: |
+            pa31/tests/spec/const-eval-select-ctfe/*.ref*
+            pa31/tests/spec/const-eval-select-runtime/ctfe-placeholder-must-not-run.rs.ref*
+            pa31/units/source-runtime/reference.json
+            obj/native/pa31/**/evidence.json
+            obj/qualification/source-runtime-imports/**/*.json
+            obj/qualification/source-runtime-imports/**/*-observe.stdout
+            obj/qualification/source-runtime-imports/**/poll.stdout
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "expected_abort": true,
+  "source": "spec/hosted-formatted-panic/main.rs",
+  "source_sha256": "df62a949f63bb2082ba51de6240469f4c731f5ed06472406c854963ee8dc323b",
+  "stdout": "18: assertion `left == right` failed: actual=0007\n  left: 7\n right: 9\n"
+}

@@ -58,6 +58,14 @@ pub(crate) enum Kind {
         body: NodeId,
         plan: super::iteration::ForPlan,
     },
+    Await {
+        operand: NodeId,
+        into_future: Call,
+        poll: Call,
+        future: TypeId,
+        output: TypeId,
+        variants: [VariantId; 2],
+    },
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Plan {
@@ -84,6 +92,7 @@ impl Kind {
             super::model::Operation::Field { plan, .. } => plan,
             super::model::Operation::MethodReceiver { plan }
             | super::model::Operation::Try { plan }
+            | super::model::Operation::Await { plan }
             | super::model::Operation::Iteration { plan } => Some(plan),
             _ => None,
         }
@@ -148,7 +157,7 @@ impl Plan {
                 )
             }
             Kind::Block { .. } => (0, 1),
-            Kind::Branch { .. } | Kind::Iteration { .. } => (0, 2),
+            Kind::Branch { .. } | Kind::Iteration { .. } | Kind::Await { .. } => (0, 2),
         };
         Ok(Calls { next, remaining })
     }
@@ -181,10 +190,13 @@ impl Plan {
                 Kind::Block {
                     from_output: call, ..
                 }
-                | Kind::Branch { branch: call, .. },
+                | Kind::Branch { branch: call, .. }
+                | Kind::Await {
+                    into_future: call, ..
+                },
                 0,
             )
-            | (Kind::Branch { residual: call, .. }, 1) => {
+            | (Kind::Branch { residual: call, .. } | Kind::Await { poll: call, .. }, 1) => {
                 calls.next += 1;
                 call
             }
@@ -255,6 +267,9 @@ pub(crate) fn checked(
             return Err(error("iteration plan changed its actual source operation"));
         }
         super::compiler_items::for_roles::check_plan(report, facts, node, iteration)?;
+        return Ok(plan);
+    }
+    if super::coroutine_methods::check_await_plan(report, facts, plan)? {
         return Ok(plan);
     }
     let protocol = super::compiler_items::try_protocol::source(report, facts, node)?;

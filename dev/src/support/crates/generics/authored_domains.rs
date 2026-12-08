@@ -172,7 +172,19 @@ impl<'a> HeaderIndex<'a> {
         }
         for header in &rows.functions {
             scopes.complete_slots(header.scope, work)?;
-            if scopes.parent(header.scope, work)? != header.parent {
+            let mut parent = header.parent;
+            if let Some(lexical) = header.lexical_generated_parent(&rows.declarations)
+                && scopes.complete_slots(lexical, work)? != 0
+            {
+                let slots = scopes.declared_slots(header.scope, work)?;
+                if slots.start != slots.end {
+                    return Err(
+                        "source anonymous generated constructor cannot declare its own slots",
+                    );
+                }
+                parent = Some(lexical);
+            }
+            if scopes.parent(header.scope, work)? != parent {
                 return Err(
                     "source function generic inheritance differs from its actual associated owner",
                 );

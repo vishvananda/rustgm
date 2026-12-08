@@ -8,6 +8,18 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/precedence/range-header-brace.rs",
+      "exit_status": 0,
+      "features": ["pa4.precedence"],
+      "rustc": {"kind": "expression", "status": 0}
+    },
+    {
+      "path": "tests/spec/precedence/range-inclusive-header-missing-end.rs",
+      "exit_status": 1,
+      "features": ["pa4.precedence"],
+      "rustc": {"kind": "expression", "status": 1}
+    },
+    {
       "path": "tests/spec/precedence/arithmetic.rs",
       "exit_status": 0,
       "features": [

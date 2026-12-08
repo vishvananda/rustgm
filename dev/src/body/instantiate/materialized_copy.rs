@@ -5,14 +5,26 @@ impl Materialized {
     pub(in crate::body) fn into_empty_async_parts(
         self,
     ) -> Result<(super::Body, super::super::regions::Contract), &'static str> {
+        self.into_async_parts(false)
+    }
+
+    pub(in crate::body) fn into_async_parts(
+        mut self,
+        lexical: bool,
+    ) -> Result<(super::Body, super::super::regions::Contract), &'static str> {
         if self.copy_scope.is_some()
-            || self.destruction.locals.iter().any(|&needed| needed)
-            || self.destruction.values.iter().any(|&needed| needed)
-            || self.destruction.projections.iter().any(|&needed| needed)
+            || !lexical
+                && (self.destruction.locals.contains(&true)
+                    || self.destruction.values.contains(&true)
+                    || self.destruction.projections.contains(&true))
         {
             return Err(
                 "future poll requires its actual scoped inputs and owned cleanup transform",
             );
+        }
+        if self.body.static_types.is_none() {
+            // The source builder shares crate-wide static permissions with every body.
+            self.body.static_permissions = None;
         }
         Ok((self.body, self.contract))
     }

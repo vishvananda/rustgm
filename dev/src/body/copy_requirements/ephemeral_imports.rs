@@ -1,7 +1,7 @@
 //! One immutable owner keeps raw substitution inputs separate from local proof inputs.
-use super::{Body, Contract, Declarations};
+use super::{Contract, Declarations};
 use crate::{
-    body::transported_originals::ImportedOriginals,
+    body::{templates::Template, transported_originals::ImportedOriginals},
     types::{Store, arena::Identity},
 };
 use std::rc::Rc;
@@ -17,7 +17,7 @@ impl ImportedInputs {
     pub(crate) fn build(
         facts: &mut Declarations,
         originals: Rc<ImportedOriginals>,
-        mut produce: impl FnMut(&mut Declarations, &Body, &Contract) -> Result<Contract, String>,
+        mut produce: impl FnMut(&mut Declarations, &Template, &Contract) -> Result<Contract, String>,
     ) -> Result<Self, String> {
         let base = facts.constant_work.template_bytes;
         let mut reserved = size_of::<Self>().saturating_add(Identity::allocation_bytes());
@@ -41,7 +41,7 @@ impl ImportedInputs {
         for original in originals.iter() {
             let template = original.template();
             let contract = original.contract();
-            let prepared = produce(facts, &template.body, contract)?;
+            let prepared = produce(facts, template, contract)?;
             if template.body.instance.is_some()
                 || prepared.key != contract.key
                 || prepared.source != contract.source

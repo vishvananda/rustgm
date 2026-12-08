@@ -508,10 +508,13 @@ fn callback_signature(
             "source const_eval_select callback binders are not implemented"
         });
     };
-    if facts.types.needs_region_context(actual.ty()) != Some(false)
-        || (reference.is_none()
-            && (facts.types.needs_region_context(selection.types[0]) != Some(false)
-                || facts.types.needs_region_context(selection.types[3]) != Some(false)))
+    // A generic argument may name a caller lifetime without placing it in
+    // the value interface. Preserve the evaluated item and its full instance.
+    // The selected entry checks that exact instance against its prepared Code.
+    if reference.is_none()
+        && [signature, selection.types[0], selection.types[3]]
+            .into_iter()
+            .any(|ty| facts.types.needs_region_context(ty) != Some(false))
     {
         return Err("source const_eval_select lifetime-bearing callback entry is not implemented");
     }
@@ -534,23 +537,13 @@ fn callback_signature(
     } else if result != selection.types[3] {
         return Err("reference selector changed its caller-opened result");
     }
-    let width = facts
+    // The selected entry consumes the exact reached caller's payment before
+    // spreading this tuple. Arity does not grant or withhold that authority.
+    facts
         .types
         .list(parameters)
-        .ok_or("source selector callback parameters disappeared")?
-        .len();
-    if width != 0
-        && facts
-            .source_bindings
-            .as_deref()
-            .ok_or("source selector catalog disappeared")?
-            .requires_const_payment(crate::resolve::model::DefId(item.0))?
-    {
-        return Err(
-            "source const_eval_select nonempty conditional callback payment is not implemented",
-        );
-    }
-    Ok(width)
+        .map(<[TypeId]>::len)
+        .ok_or("source selector callback parameters disappeared")
 }
 
 #[cfg(test)]

@@ -135,6 +135,7 @@ impl Machine<'_, '_> {
         };
         let Some(Kind::Function {
             bound_regions: owned_regions,
+            parameters: owned_inputs,
             result,
             ..
         }) = facts.types.kind(owned)
@@ -143,13 +144,24 @@ impl Machine<'_, '_> {
         };
         let Some(Kind::Function {
             bound_regions: public_regions,
+            parameters: public_inputs,
             result: public_result,
             ..
         }) = facts.types.kind(public)
         else {
             return Err("selected const callback lost its public function signature");
         };
-        if public_regions != owned_regions || (public_regions == 0 && public_result != result) {
+        // A scoped generic argument can introduce private body slots without
+        // changing any value that this call transfers across the interface.
+        let private_only = public_regions == 0
+            && owned_regions != 0
+            && code.instance == Some(target)
+            && facts.types.needs_region_context(target.ty()) == Some(true)
+            && facts.types.needs_region_context(public) == Some(false)
+            && public_inputs == owned_inputs;
+        if (!private_only && public_regions != owned_regions)
+            || (public_regions == 0 && public_result != result)
+        {
             return Err("selected const callback changed its paired public/owned binders");
         }
         if self.bodies.functions.get(&target) != Some(&index)

@@ -117,6 +117,10 @@ pub(in crate::resolve) enum Feature {
     AsmUnwind = 93,
     AbiCustom = 94,
     AsmExperimentalReg = 95,
+    CoroutineTrait = 96,
+    Coroutines = 97,
+    GenBlocks = 98,
+    SuperLet = 99,
 }
 
 #[cfg(test)]
@@ -159,6 +163,10 @@ enum Request {
     NoCapability,
 }
 impl Request {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the exact language and library request names form one registry"
+    )]
     fn named(name: &str) -> Option<Self> {
         Some(match name {
             "prelude_import" => Self::Capability(Feature::PreludeImport),
@@ -187,6 +195,8 @@ impl Request {
             // Documentation metadata grants no type, body or execution authority.
             "rustdoc_internals" => Self::Capability(Feature::RustdocInternals),
             "link_llvm_intrinsics" => Self::Capability(Feature::LinkLlvmIntrinsics),
+            "coroutines" => Self::Capability(Feature::Coroutines),
+            "gen_blocks" => Self::Capability(Feature::GenBlocks),
             "unsized_fn_params" => Self::Capability(Feature::UnsizedFnParams),
             "arbitrary_self_types" => Self::Library(Feature::ArbitrarySelfTypes),
             "arbitrary_self_types_pointers" => {
@@ -209,6 +219,7 @@ impl Request {
             "const_precise_live_drops" => Self::Capability(Feature::ConstPreciseLiveDrops),
             "min_adt_const_params" | "adt_const_params" => Self::Library(Feature::AdtConstParams),
             "async_drop" => Self::Library(Feature::AsyncDrop),
+            "coroutine_trait" => Self::Library(Feature::CoroutineTrait),
             "unboxed_closures" => Self::Capability(Feature::UnboxedClosures),
             "auto_traits" => Self::Capability(Feature::AutoTraits),
             "negative_impls" => Self::Capability(Feature::NegativeImpls),
@@ -239,6 +250,7 @@ impl Request {
             "final_associated_functions" => Self::Capability(Feature::FinalAssociatedFunctions),
             "marker_trait_attr" => Self::Capability(Feature::MarkerTraitAttr),
             "try_blocks" => Self::Capability(Feature::TryBlocks),
+            "super_let" => Self::Capability(Feature::SuperLet),
             "const_closures" => Self::Capability(Feature::ConstClosures),
             "macro_metavar_expr_concat" => Self::Capability(Feature::MetavariableConcat),
             "macro_metavar_expr" => Self::Capability(Feature::MetavariableExpressions),
@@ -253,8 +265,7 @@ impl Request {
             // execution and documentation/advisory producers need their own proof.
             // rustc checks `alloc_error_handler` only as the stability of
             // core's attribute macro; the expansion needs no capability.
-            "coroutines"
-            | "alloc_error_handler"
+            "alloc_error_handler"
             | "const_destruct"
             | "asm_experimental_arch"
             | "multiple_supertrait_upcastable"
@@ -285,6 +296,9 @@ impl Features {
             || self.has(Feature::OptimizeAttribute)
             || self.has(Feature::MustNotSuspend)
             || self.has(Feature::ExpressionAttributes)
+            || self.has(Feature::Coroutines)
+            || self.has(Feature::GenBlocks)
+            || self.has(Feature::SuperLet)
             || self.has(Feature::InternalMacroAllowance)
             || crate::support::cpu_features::Gate::ALL
                 .into_iter()

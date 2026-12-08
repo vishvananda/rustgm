@@ -13,6 +13,7 @@ mod cast_validity;
 mod closures;
 mod comparisons;
 mod conditions;
+pub(in crate::sema) mod coroutine_markers;
 mod declared_callees;
 mod defining_bodies;
 mod dependency_roots;
@@ -28,6 +29,7 @@ pub use effect_facts::{OffsetPlanId, ProtocolPlanId, SourceCallUse};
 mod access_paths;
 pub(crate) mod assembly_values;
 mod autoderef;
+mod block_bodies;
 mod deref_coercions;
 mod dereferenced_indexes;
 mod environment_values;
@@ -37,6 +39,7 @@ mod finalization;
 mod for_protocol;
 mod formatting_values;
 mod generated_bounds;
+mod generator_bodies;
 mod generics;
 pub(crate) mod global_assembly;
 mod hidden_results;
@@ -75,10 +78,12 @@ mod range_values;
 mod reborrow_coercions;
 mod references;
 use references::Expectation;
+mod resumable_captures;
 mod safety;
 mod selected_arguments;
 mod shared_value_regions;
 mod slots;
+mod super_let;
 mod text;
 mod trait_goals;
 mod unsized_operands;
@@ -350,6 +355,7 @@ enum Work {
     ForIterator(NodeId),
     ForPattern(NodeId, TermId),
     CollectClosure(Option<pointer_casts::QueuedCasts>),
+    CollectResumableCaptures,
     CollectInline,
     AssemblyLabel(NodeId),
     LeaveAssemblyLabel(safety::Context),
@@ -833,10 +839,7 @@ impl Checker<'_> {
         }
         let progress = self.start_function(function)?;
         self.require_complete_body(progress)?;
-        self.facts.typed_function_bodies.insert(function.definition);
-        self.facts
-            .prepare_authored_future_shape(self.report, &function)?;
-        Ok(())
+        self.publish_function_shape(function)
     }
     fn start_function(&mut self, function: Function) -> Result<Option<Dependency>, Error> {
         if function.body.is_some()
@@ -1053,6 +1056,7 @@ impl Checker<'_> {
                     }
                 }
                 Work::CollectClosure(casts) => self.collect_closure(casts)?,
+                Work::CollectResumableCaptures => self.collect_resumable_captures()?,
                 Work::CollectInline => self.collect_inline()?,
                 Work::AssemblyLabel(block) => self.enter_assembly_label(block)?,
                 Work::LeaveAssemblyLabel(context) => self.state.safety = context,
@@ -1549,15 +1553,8 @@ impl Checker<'_> {
         {
             frame.in_condition = false;
         }
-        if matches!(
-            self.kind(node),
-            Kind::Block {
-                flavor: BlockFlavor::Const,
-                ..
-            }
-        ) && self.key(node) != self.state.body
-        {
-            return self.enter_inline(node, expectation.hard());
+        if self.enter_deferred_block(node, expectation.hard())? {
+            return Ok(());
         }
         if matches!(self.kind(node), Kind::ConstClosure { .. }) {
             self.pay_closure_qualification(node, 1, 0)?;
@@ -1654,6 +1651,7 @@ impl Checker<'_> {
                 ty,
                 value,
                 otherwise: None,
+                ..
             } => {
                 let term = if let Some(ty) = ty {
                     self.annotation(ty)?
@@ -1679,6 +1677,7 @@ impl Checker<'_> {
                 ty,
                 value: Some(value),
                 otherwise: Some(otherwise),
+                ..
             } => {
                 return self.enter_let_else(node, pattern, ty, value, otherwise);
             }
@@ -1744,6 +1743,7 @@ impl Checker<'_> {
                     .extend(value.map(|n| Work::Enter(n, Some(result))));
                 return Ok(());
             }
+            Kind::Yield(value) => return self.enter_yield(node, value),
             Kind::Binary {
                 op: Op::Equal,
                 left,
@@ -1909,42 +1909,38 @@ impl Checker<'_> {
                 container, fields, ..
             } => self.offset_of(node, container, fields),
             Kind::Unary {
-                op: Unary::Try,
+                op: op @ (Unary::Try | Unary::Await),
                 operand,
-            } => self.question_mark(node, operand),
+            } => self.postfix_protocol(node, operand, op),
             Kind::ConstClosure { .. } => {
                 let child = super::closures::qualification::child(self.report, self.key(node))
                     .map_err(|e| self.error(node, e))?;
                 self.term(child.node)
             }
             Kind::Block {
-                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
+                flavor:
+                    BlockFlavor::Async
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
+                ..
+            } if self.key(node) != self.state.body => self.term(node),
+            Kind::Block {
+                flavor:
+                    BlockFlavor::Plain
+                    | BlockFlavor::Unsafe
+                    | BlockFlavor::Const
+                    | BlockFlavor::Async
+                    | BlockFlavor::AsyncMove
+                    | BlockFlavor::Gen
+                    | BlockFlavor::GenMove,
                 statements,
                 tail,
             }
             | Kind::Expansion {
                 children: statements,
                 tail,
-            } => {
-                if let Some(tail) = tail {
-                    return self.term(tail);
-                }
-                let unit = self.report.package.unit(self.state.file);
-                let mut diverges = false;
-                for statement in unit.configured.ast.list(statements) {
-                    if self.active(*statement) {
-                        diverges |= self.state.diverges[statement.get() as usize];
-                    }
-                }
-                self.known(
-                    node,
-                    if diverges {
-                        TypeId::NEVER
-                    } else {
-                        TypeId::UNIT
-                    },
-                )
-            }
+            } => self.block_result(node, statements, tail),
             Kind::Tuple(elements) | Kind::Array(elements) => self.finish_elements(node, elements),
             Kind::Repeat { value, .. } => self.finish_repeat(node, value),
             Kind::Struct { base, .. } => self.finish_struct(node, base),
@@ -2040,6 +2036,7 @@ impl Checker<'_> {
             Kind::While { condition, body } => self.finish_loop(node, body, Some(condition)),
             Kind::Break { label, value } => self.transfer(node, label.is_some(), value, false),
             Kind::Continue(label) => self.transfer(node, label.is_some(), None, true),
+            Kind::Yield(value) => self.yield_result(node, value),
             Kind::Return(value) => {
                 if !self.state.in_function {
                     return Err(self.error(node, "return is outside a function"));
@@ -2459,6 +2456,7 @@ impl Checker<'_> {
             None
         };
         let (kind, body) = match self.kind(node) {
+            Kind::Let { super_: true, .. } => return self.require_super_let(node),
             Kind::Loop { body } => (FrameKind::Loop, body),
             Kind::While { body, .. } => (FrameKind::While, body),
             Kind::For { body, .. } => (FrameKind::For, body),

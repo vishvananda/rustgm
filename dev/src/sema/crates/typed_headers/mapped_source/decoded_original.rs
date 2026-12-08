@@ -70,10 +70,7 @@ impl Graph {
             ))
         } else if let Some(s::HeaderRef::Function(index)) = rows.header(row)? {
             catalog.validate_declaration(declaration, definition, DefKind::Function)?;
-            Ok(matches!(
-                rows.functions[index as usize].body,
-                s::FunctionBody::Original(_)
-            ))
+            Ok(rows.functions[index as usize].body.authored().is_some())
         } else {
             Ok(false)
         }
@@ -108,7 +105,7 @@ impl Graph {
             return Err("source original lost its actual function/header association");
         };
         let function = &rows.functions[index as usize];
-        let s::FunctionBody::Original(reference) = function.body else {
+        let Some(reference) = function.body.authored() else {
             return Err(
                 "compiler-operation execution requires genuine future state ownership; required methods have no original",
             );
@@ -272,6 +269,65 @@ impl Original<'_> {
                 None => Some(header.signature),
             },
         }
+    }
+    pub(crate) fn async_owner(
+        &self,
+    ) -> Result<Option<(crate::types::opaque::OpaqueId, TypeId)>, &'static str> {
+        let OriginalHeader::Function(header) = self.header else {
+            return Ok(None);
+        };
+        if self
+            .rows
+            .body_owners()
+            .get(self.raw().body.0 as usize)
+            .is_none_or(|owner| {
+                owner.kind != crate::support::crates::owner_catalog::BodyKind::Async
+            })
+        {
+            return Ok(None);
+        }
+        self.catalog
+            .validate_async_origin(self.definition, self.source()?)?;
+        let store = match &self.mapping {
+            Mapping::Ordinary { store, .. } => *store,
+            Mapping::Selected { .. } => {
+                return Err("selected default cannot own an authored async body");
+            }
+        };
+        let Some(crate::types::Kind::Function { result, .. }) = store.kind(header.callable) else {
+            return Err("source async body lost its actual constructor signature");
+        };
+        let Some(crate::types::Kind::Opaque(identity, arguments)) = store.kind(result) else {
+            return Err("source async body lost its actual constructor result");
+        };
+        let future = store
+            .find_kind(crate::types::Kind::Future {
+                identity,
+                arguments,
+            })
+            .ok_or("source async body lost its reconstructed future shape")?;
+        Ok(Some((identity, future)))
+    }
+    pub(crate) fn resumable_owner(&self) -> Result<Option<TypeId>, &'static str> {
+        use crate::support::crates::owner_catalog::BodyKind;
+
+        let Some(owner) = self.rows.body_owners().get(self.raw().body.0 as usize) else {
+            return Err("source original lost its actual body owner");
+        };
+        if !matches!(owner.kind, BodyKind::Generator | BodyKind::Coroutine) {
+            return Ok(None);
+        }
+        let (OriginalHeader::Function(header), Mapping::Ordinary { store, .. }) =
+            (&self.header, &self.mapping)
+        else {
+            return Err("source resumption requires its actual private callable");
+        };
+        self.catalog
+            .validate_function_body(self.definition, self.source()?, owner.kind)?;
+        let Some(crate::types::Kind::Function { result, .. }) = store.kind(header.callable) else {
+            return Err("source resumption lost its actual constructor signature");
+        };
+        Ok(Some(result))
     }
     pub(crate) const fn closure_owner(
         &self,

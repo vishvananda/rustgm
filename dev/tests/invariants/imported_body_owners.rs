@@ -93,6 +93,14 @@ fn bad_parent_edges_and_forged_categories_never_publish() -> Result<(), &'static
     for kind in [BodyKind::Constant, BodyKind::Static, BodyKind::Closure] {
         assert!(BodyCatalog::new(owner("bad")?, &declarations, vec![root(0, kind)]).is_err());
     }
+    let other = [DeclarationBody::Other];
+    // The owner catalog checks structural categories. The imported signature
+    // and checked body still authenticate the actual generated original.
+    for kind in [BodyKind::Async, BodyKind::Generator, BodyKind::Coroutine] {
+        let rows = vec![root(0, kind)];
+        assert!(BodyCatalog::new(owner("bad")?, &other, rows.clone()).is_err());
+        assert!(BodyCatalog::new(owner("good")?, &declarations, rows).is_ok());
+    }
     assert!(BodyCatalog::new(owner("good")?, &declarations, original).is_ok());
     Ok(())
 }

@@ -13,11 +13,17 @@ pub(super) fn destruct(
     headers: &HeaderIndex<'_>,
     header: &s::TraitHeader,
     pointee: DeclarationRef,
+    carries_definition_policy: bool,
     work: &mut Work,
 ) -> Result<(), &'static str> {
     work.charge(12)?;
-    if header.flags.bits()
-        != (s::TraitFlags::CONST | s::TraitFlags::DENY_IMPL | s::TraitFlags::DYN_INCOMPATIBLE)
+    let marker = s::TraitFlags::CONST | s::TraitFlags::DENY_IMPL;
+    let canonical = marker | s::TraitFlags::DYN_INCOMPATIBLE;
+    let flags = header.flags.bits();
+    // V14 transports the declaration's own dyn policy. Older packets only
+    // carry this role in the canonical form with a forced dyn restriction.
+    let valid = flags == canonical || (carries_definition_policy && flags == marker);
+    if !valid
         || header.region_captures != 0
         || !header.region_bounds.slice(&rows.region_bounds)?.is_empty()
         || header.written_parameters != 0

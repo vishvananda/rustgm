@@ -193,6 +193,10 @@ impl Options {
             return Err("duplicate --source-profile".into());
         }
         match value {
+            Some("module-generated-bodies-v16") => {
+                self.source_profile =
+                    Some(rustgm::lower::instances::SourcePublication::ModuleGeneratedBodies);
+            }
             Some("bootstrap-bodies-v15") => {
                 self.source_profile =
                     Some(rustgm::lower::instances::SourcePublication::BootstrapModuleBodies);
@@ -251,7 +255,7 @@ impl Options {
             }
             _ => {
                 return Err(
-                    "--source-profile requires module-contracts-v2, module-availability-v3, module-definitions-v5, module-compatibility-v6, module-callables-v7, module-safety-v8, module-conversions-v9, module-nominals-v10, module-compiler-operations-v11, module-branches-v12, module-bodies-v13, module-body-operations-v14, bootstrap-bodies-v15 or provided-contracts-v1".into(),
+                    "--source-profile requires module-contracts-v2, module-availability-v3, module-definitions-v5, module-compatibility-v6, module-callables-v7, module-safety-v8, module-conversions-v9, module-nominals-v10, module-compiler-operations-v11, module-branches-v12, module-bodies-v13, module-body-operations-v14, bootstrap-bodies-v15, module-generated-bodies-v16 or provided-contracts-v1".into(),
                 );
             }
         }

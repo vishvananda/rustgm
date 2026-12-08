@@ -204,7 +204,7 @@ impl Resolver<'_> {
             if let Some(observed) = observed.as_deref_mut() {
                 observed.dependency(key);
             }
-            if let Some(target) = frame.nominal_self
+            if let Some(target) = frame.nominal_self()
                 && barriers == 0
                 && namespace == Namespace::Type
                 && self.package.names.get(name) == "Self"

@@ -144,6 +144,7 @@ impl Context<'_> {
                 | s::Profile::Source2024ModuleBranches
                 | s::Profile::Source2024ModuleBodies
                 | s::Profile::Source2024ModuleBodyOperations
+                | s::Profile::Source2024ModuleGeneratedBodies
                 | s::Profile::Bootstrap2024ModuleBodies => {
                     actual.module_contracts().map_err(error)?;
                 }

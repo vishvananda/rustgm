@@ -1,7 +1,7 @@
 //! Configured source providers own real declaration claims and explicit features.
 mod admission;
 mod placement_cache;
-pub(crate) use placement_cache::AttributePositions;
+pub(crate) use placement_cache::AttributePositionCache;
 mod allowances;
 mod annotations;
 mod claim_tokens;
@@ -377,6 +377,18 @@ impl super::package::Package {
             "expression-attribute client identity changed",
         )
     }
+    pub(crate) fn requested_coroutines(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::Coroutines,
+            "coroutine attribute client identity changed",
+        )
+    }
+    pub(crate) fn requested_gen_blocks(&self) -> Result<bool, &'static str> {
+        self.requested_expression_feature(
+            policy::Feature::GenBlocks,
+            "generator block client identity changed",
+        )
+    }
     pub(crate) fn requested_must_not_suspend(&self) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             policy::Feature::MustNotSuspend,
@@ -564,6 +576,20 @@ impl super::package::Package {
             self.requested_expression_feature(
                 policy::Feature::DocMasked,
                 "documentation feature client identity changed",
+            )
+            .map_err(|message| super::package::Error::at(file, 0, message))
+        }
+    }
+    pub(crate) fn requested_super_let(
+        &self,
+        file: crate::support::source::FileId,
+    ) -> Result<bool, super::package::Error> {
+        if self.source_core().is_some() {
+            self.requested_own_root(file, policy::Feature::SuperLet)
+        } else {
+            self.requested_expression_feature(
+                policy::Feature::SuperLet,
+                "super-let client identity changed",
             )
             .map_err(|message| super::package::Error::at(file, 0, message))
         }

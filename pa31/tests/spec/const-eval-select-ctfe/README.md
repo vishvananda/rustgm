@@ -13,10 +13,10 @@ Each new source retains the original qualified semantic provider prefix and its
 body-bearing `const_eval_select` placeholder. Correct CTFE enters the evaluated
 F callback directly; ordinary runtime enters G. Since the
 [conditional const item checkpoint](../../../../docs/pa25-conditional-const-items.md),
-B proves a conditional F's own `[const]` conditions, so `conditional-empty`
-executes with its declared `7 1` through the existing empty-argument payment
-profile. Nonempty conditional payment shapes (`conditional-nonempty`) remain
-unsupported by the current payment profile.
+the reached caller pays a conditional F's own `[const]` conditions.
+`conditional-empty` checks a zero-argument callback. `conditional-nonempty`
+checks the same payment on a one-element tuple, returning `37` in const
+evaluation and `9` through the ordinary runtime callback.
 
 The provider declarations derive from Rust core revision
 `88d9e12ae178fab0fb5cc050a94da85685d449ea`, MIT OR Apache-2.0, Rust project
@@ -29,7 +29,8 @@ names the actual reached-call, tuple, source-body and payment consumers and the
 remaining scope. Neither these fixtures nor that proposal activates PA31.
 
 The additive static-opponent contract preserves the mapped-return original and
-uses a separate source without a static premise. It declares a valid Rust/native
-hypothesis while retaining RustGM's explicit unresolved callback lifetime boundary;
-solved canonicalization cannot invent that premise. Candidate qualification is
-pending.
+uses a separate source without a static premise. The selected callback now
+retains its actual scoped generic arguments. Its private body slots do not
+change the closed value signature, and it does not acquire a static premise.
+The independent C observer reads `7` through constant evaluation and `1`
+through the runtime callback.

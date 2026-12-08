@@ -7,7 +7,6 @@ use crate::{
             Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Statement, Terminator,
             Value, ValueId,
         },
-        regions::Contract,
         scopes, storage,
     },
     lex::token::Punctuation,
@@ -20,7 +19,7 @@ use crate::{
 };
 
 pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
-    let (_, _, source) = super::creation::empty_family(facts, future)?;
+    let (_, source) = facts.checked_future_origin(future)?;
     facts.charge_caller_inputs(
         512,
         size_of::<Constructed>()
@@ -40,7 +39,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         future,
         operation: Operation::Drop,
     };
-    let mut body = Body::new(
+    let mut body = Body::original(
         Owner::FutureEntry {
             key,
             signature,
@@ -49,26 +48,14 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         source,
         TypeId::UNIT,
     );
-    let mut storage = storage::Facts::new(scopes::Facts::synthetic(source.node));
+    let mut storage = storage::Facts::entry(body.root_site());
     storage.exits = Vec::with_capacity(2);
     body.storage = Some(storage);
-    frame(&mut body, reference, future, region);
-    values(&mut body);
+    let state_type = facts.types.future_state_type(future)?;
+    frame(&mut body, reference, future, region, state_type);
+    values(&mut body, completion(&facts.types, future), state_type);
     flow(&mut body)?;
-    let contract = Contract {
-        key: body.key(),
-        source: body.source,
-        signature: Some(signature),
-        universals: 1,
-        assumptions: Vec::new(),
-        parameters: Vec::new(),
-        type_assumptions: Vec::new(),
-        obligations: Vec::new(),
-        proofs: Vec::new(),
-        builtins: None,
-        output: None,
-        require_result_formation: false,
-    };
+    let contract = super::entry_contract(&body, signature, 1);
     let permit = Permit {
         identity: Identity::Drop,
         future,
@@ -112,7 +99,7 @@ fn signature(
     )?;
     Ok((signature, reference, region))
 }
-fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId) {
+fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId, state: TypeId) {
     let source = body.root_site();
     body.locals = Vec::with_capacity(1);
     body.projections = Vec::with_capacity(2);
@@ -135,35 +122,35 @@ fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId) {
     });
     body.projections.push(Projection {
         base: Place::Projection(ProjectionId(0)),
-        ty: byte(),
+        ty: state,
         kind: ProjectionKind::FutureField(0),
     });
 }
-fn values(body: &mut Body) {
+fn values(body: &mut Body, (comparison, boundary): (Punctuation, ValueId), state: TypeId) {
     body.scalars = Vec::with_capacity(2);
     body.values = Vec::with_capacity(6);
     body.scalars
         .extend([Scalar::Integer(0), Scalar::Integer(2)]);
     body.values.extend([
         Value {
-            ty: byte(),
+            ty: state,
             kind: Rvalue::Read(Place::Projection(ProjectionId(1))),
         },
         Value {
-            ty: byte(),
+            ty: state,
             kind: Rvalue::Scalar(ScalarId(0)),
         },
         Value {
             ty: boolean(),
-            kind: equality(ValueId(1)),
+            kind: compare(Punctuation::EqualEqual, ValueId(1)),
         },
         Value {
-            ty: byte(),
+            ty: state,
             kind: Rvalue::Scalar(ScalarId(1)),
         },
         Value {
             ty: boolean(),
-            kind: equality(ValueId(3)),
+            kind: compare(comparison, boundary),
         },
         Value {
             ty: TypeId::UNIT,
@@ -225,16 +212,21 @@ fn flow(body: &mut Body) -> Result<(), &'static str> {
     });
     Ok(())
 }
-fn byte() -> TypeId {
-    TypeId::primitive(Primitive::U8)
-}
 fn boolean() -> TypeId {
     TypeId::primitive(Primitive::Bool)
 }
-fn equality(right: ValueId) -> Rvalue {
+fn completion(types: &Store, future: TypeId) -> (Punctuation, ValueId) {
+    // Every started state of this sealed frame is cleanup-free, including after unwind.
+    if types.has_suspension_frame(future) {
+        (Punctuation::Greater, ValueId(1))
+    } else {
+        (Punctuation::EqualEqual, ValueId(3))
+    }
+}
+fn compare(operator: Punctuation, right: ValueId) -> Rvalue {
     Rvalue::Binary {
         operands: BinaryOperands::Neither,
-        operator: Punctuation::EqualEqual,
+        operator,
         left: ValueId(0),
         right,
     }
@@ -247,14 +239,7 @@ fn statement(body: &mut Body, action: Action) {
 }
 
 pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<(), &'static str> {
-    let Some(Kind::Future {
-        identity,
-        arguments,
-    }) = types.kind(permit.future)
-    else {
-        return Err("future Drop lost its actual frame");
-    };
-    let storage = types.future_application(identity, arguments)?.storage;
+    super::framing::capture_types(types, permit.future)?;
     let Some(Kind::Function {
         parameters,
         result: TypeId::UNIT,
@@ -269,8 +254,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     let [local] = body.locals.as_slice() else {
         return Err("future Drop requires its actual one frame parameter");
     };
-    if types.list(storage) != Some([byte()].as_slice())
-        || permit.public != permit.execution
+    if permit.public != permit.execution
         || types.list(parameters) != Some([local.ty].as_slice())
         || !matches!(types.kind(local.ty), Some(Kind::Reference { region: actual, mutable: true, referent }) if actual==region && referent==permit.future)
         || local.kind != LocalKind::Parameter(0)
@@ -287,21 +271,22 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         || !body.guard_places.is_empty()
         || body.scalars != [Scalar::Integer(0), Scalar::Integer(2)]
     {
-        return Err("future Drop differs from its exact empty-capture frame contract");
+        return Err("future Drop differs from its exact scalar frame contract");
     }
     let [frame, state] = body.projections.as_slice() else {
         return Err("future Drop lost its frame/state coordinates");
     };
+    let state_type = types.future_state_type(permit.future)?;
     if frame.base != Place::Local(LocalId(0))
         || frame.ty != permit.future
         || !matches!(frame.kind, ProjectionKind::Dereference { region: actual, mutable: true } if actual==region)
         || state.base != Place::Projection(ProjectionId(0))
-        || state.ty != byte()
+        || state.ty != state_type
         || !matches!(state.kind, ProjectionKind::FutureField(0))
     {
         return Err("future Drop changed its actual state place");
     }
-    graph(body)?;
+    graph(body, completion(types, permit.future), state_type)?;
     let storage = body
         .storage
         .as_ref()
@@ -314,7 +299,11 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     Ok(())
 }
 
-fn graph(body: &Body) -> Result<(), &'static str> {
+fn graph(
+    body: &Body,
+    completion: (Punctuation, ValueId),
+    state: TypeId,
+) -> Result<(), &'static str> {
     if body.values.len() != 6
         || body.statements.len() != 12
         || body.blocks.len() != 5
@@ -326,15 +315,20 @@ fn graph(body: &Body) -> Result<(), &'static str> {
     for (index, value) in body.values.iter().enumerate() {
         let valid = match index {
             0 => {
-                value.ty == byte()
+                value.ty == state
                     && matches!(value.kind, Rvalue::Read(Place::Projection(ProjectionId(1))))
             }
-            1 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
+            1 => value.ty == state && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
             2 | 4 => {
+                let (comparison, operand) = if index == 2 {
+                    (Punctuation::EqualEqual, ValueId(1))
+                } else {
+                    completion
+                };
                 value.ty == boolean()
-                    && matches!(value.kind, Rvalue::Binary { operands: BinaryOperands::Neither, operator: Punctuation::EqualEqual, left: ValueId(0), right } if right==ValueId(if index==2 {1} else {3}))
+                    && matches!(value.kind, Rvalue::Binary { operands: BinaryOperands::Neither, operator, left: ValueId(0), right } if operator == comparison && right == operand)
             }
-            3 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(1))),
+            3 => value.ty == state && matches!(value.kind, Rvalue::Scalar(ScalarId(1))),
             5 => value.ty == TypeId::UNIT && matches!(value.kind, Rvalue::Unit),
             _ => false,
         };

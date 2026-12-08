@@ -5,6 +5,7 @@ impl DomainIndex<'_, '_> {
     pub(in super::super) fn storage_ports(
         &mut self,
         original: &s::Original,
+        async_body: bool,
         work: &mut Work,
     ) -> Result<bool, &'static str> {
         self.scratch(
@@ -15,7 +16,7 @@ impl DomainIndex<'_, '_> {
             work,
         )?;
         Self::scopes(original, work)?;
-        let has_exceptional = self.statements(original, work)?;
+        let has_exceptional = self.statements(original, async_body, work)?;
         self.guards(original, work)?;
         Self::texts(original, work)?;
         for exit in &original.exits {
@@ -103,6 +104,7 @@ impl DomainIndex<'_, '_> {
     fn statements(
         &mut self,
         original: &s::Original,
+        async_body: bool,
         work: &mut Work,
     ) -> Result<bool, &'static str> {
         for statement in &original.statements {
@@ -162,13 +164,7 @@ impl DomainIndex<'_, '_> {
         let mut has_exceptional = false;
         for block in &original.blocks {
             Self::site(original, block.site, work)?;
-            block.statements.slice(&original.statements)?;
-            for index in block.statements.start..block.statements.end {
-                work.charge(1)?;
-                if std::mem::replace(&mut covered[index as usize], true) {
-                    return Err("source CFG blocks overlap actual statement ownership");
-                }
-            }
+            block_statements(original, block, async_body, &mut covered, work)?;
             match block.terminator {
                 g::Terminator::Return(value) if value as usize >= original.values.len() => {
                     return Err("source return value is unknown");
@@ -335,6 +331,32 @@ impl DomainIndex<'_, '_> {
             Err("source interrupted result requires an exceptional cleanup edge")
         }
     }
+}
+
+fn block_statements(
+    original: &s::Original,
+    block: &g::Block,
+    async_body: bool,
+    covered: &mut [bool],
+    work: &mut Work,
+) -> Result<(), &'static str> {
+    let statements = block.statements.slice(&original.statements)?;
+    let mut previous = None;
+    for (index, statement) in (block.statements.start..block.statements.end).zip(statements) {
+        work.charge(1)?;
+        if std::mem::replace(&mut covered[index as usize], true) {
+            return Err("source CFG blocks overlap actual statement ownership");
+        }
+        if async_body
+            && let s::Action::Evaluate(value) = statement.action
+            && let s::ValueKind::Await { poll, .. } = original.values[value as usize].kind
+            && previous != Some(s::Action::Evaluate(poll))
+        {
+            return Err("source await lost the immediately preceding poll evaluation in its block");
+        }
+        previous = Some(statement.action);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Default)]

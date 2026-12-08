@@ -5,8 +5,8 @@ A host tool, such as a build script or a procedural-macro host, is one strict
 whole-graph session over the hosted std graph. It ends with the tool's binary
 crate and is linked through CPPGM and the host linker. Its sources are the
 pinned library, shared through hard links, plus the tool's own crates. The
-tool is cached under `obj/host-tools` by its identity: the compiler, the
-session's crate plan and every source the session can read.
+tool is cached under `obj/host-tools` using the compiler, the session's crate
+plan and sources, and the native backend lock and optimization level.
 """
 import contextlib
 import fcntl
@@ -95,11 +95,13 @@ def inputs_digest(inputs):
     return digest_text(rows)
 
 
-def identity(configuration, inputs, compiler, cache=CACHE):
+def identity(configuration, inputs, compiler, cache=CACHE, *, optimization=1):
     _, fingerprint = library(cache)
     identity = {'format': FORMAT, 'compiler': whole.artifact(compiler)['sha256'],
                 'configuration': configuration, 'library': fingerprint,
-                'inputs': inputs_digest(inputs)}
+                'inputs': inputs_digest(inputs),
+                'backend_lock': whole.digest(ROOT / 'backend.lock.json'),
+                'optimization': optimization}
     if configuration.get('panic_strategy') == 'unwind':
         identity['objcopy'] = whole.digest(whole.unwind_objcopy())
     return digest_text(identity)[:40]
@@ -178,7 +180,7 @@ def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=
     """
     compiler = Path(compiler).resolve(strict=True)
     configuration = session(guests, arguments, panic_strategy=panic_strategy)
-    key = f"{name}-{identity(configuration, inputs, compiler, cache)}"
+    key = f"{name}-{identity(configuration, inputs, compiler, cache, optimization=optimization)}"
     folder = Path(cache).resolve() / key
     with locked(Path(cache).resolve() / f'{key}.lock'):
         record = cached(folder)

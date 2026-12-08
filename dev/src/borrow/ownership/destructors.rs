@@ -1,5 +1,5 @@
 //! A custom destructor keeps the whole nominal object intact until destruction.
-use super::{BodyFacts, Error, Use};
+use super::{BodyFacts, Error};
 use crate::{
     body::ir::{Action, Body, Rvalue},
     types::{ItemId, Kind, Store},
@@ -37,7 +37,7 @@ pub(super) fn check(
         let Action::Evaluate(value) = statement.action else {
             continue;
         };
-        if facts.uses[value.0 as usize] != Use::Move {
+        if !facts.uses[value.0 as usize].moves() {
             continue;
         }
         let Rvalue::Read(place) = body.values[value.0 as usize].kind else {

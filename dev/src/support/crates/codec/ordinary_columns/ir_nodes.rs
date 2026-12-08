@@ -26,7 +26,7 @@ enum Operand {
 }
 
 /// Stable value-form codes, in typed body IR order.
-const VALUES: [&str; 32] = [
+const VALUES: [&str; 35] = [
     "encoded Rvalue::Assembly is not reconstructable by this consumer",
     "encoded Rvalue::AssemblyOutput is not reconstructable by this consumer",
     "encoded Rvalue::Unit is not reconstructable by this consumer",
@@ -59,7 +59,13 @@ const VALUES: [&str; 32] = [
     "encoded Rvalue::Invoke is not reconstructable by this consumer",
     "encoded Rvalue::Call is not reconstructable by this consumer",
     "encoded Rvalue::Intrinsic is not reconstructable by this consumer",
+    "encoded Rvalue::Await is not reconstructable by this consumer",
+    "encoded Rvalue::Yield is not reconstructable by this consumer",
+    "encoded Rvalue::Generator is not reconstructable by this consumer",
 ];
+const AWAIT: u8 = 32;
+const YIELD: u8 = 33;
+const RESUMABLE: u8 = 34;
 const ACTIONS: [&str; 13] = [
     "encoded Action::CheckInitialized is not reconstructable by this consumer",
     "encoded Action::Mention is not reconstructable by this consumer",
@@ -419,6 +425,31 @@ fn extended_value_write(out: &mut Writer, kind: s::ValueKind) -> Result<(), &'st
         ),
         s::ValueKind::Unsize { value, conversion } => unsize_write(out, value, conversion),
         s::ValueKind::InlineConstant(body) => node_write(out, 20, &[Operand::Flag(body.0)]),
+        s::ValueKind::Await {
+            future,
+            poll,
+            signature,
+        } => node_write(
+            out,
+            AWAIT,
+            &[
+                Operand::Value(future),
+                Operand::Value(poll),
+                Operand::Type(signature.0),
+            ],
+        ),
+        s::ValueKind::Yield { item } => node_write(out, YIELD, &[Operand::Value(item)]),
+        s::ValueKind::Resumable {
+            declaration,
+            captures,
+        } => node_write(
+            out,
+            RESUMABLE,
+            &[
+                Operand::Declaration(declaration.0),
+                Operand::Range(captures),
+            ],
+        ),
         _ => Err("body IR extended value changed its form"),
     }
 }
@@ -579,9 +610,45 @@ pub(super) fn value_read(read: &mut Input<'_, '_>) -> Result<s::Value, &'static 
             s::ValueKind::PointerCast(value)
         }
         (29 | 30, operands) => callable_value(node.code, operands)?,
+        (code @ (AWAIT | YIELD | RESUMABLE), operands) if read.profile.generated_bodies() => {
+            generated_value_read(code, operands)?
+        }
         (code, operands) => extended_value_read(code, operands, read.profile)?,
     };
     Ok(s::Value { ty, kind })
+}
+fn generated_value_read(code: u8, operands: &[Operand]) -> Result<s::ValueKind, &'static str> {
+    Ok(match (code, operands) {
+        (
+            AWAIT,
+            &[
+                Operand::Value(future),
+                Operand::Value(poll),
+                Operand::Type(signature),
+            ],
+        ) => s::ValueKind::Await {
+            future,
+            poll,
+            signature: g::TypeRef(signature),
+        },
+        (AWAIT, _) => {
+            return Err("body IR await node has malformed operands");
+        }
+        (YIELD, &[Operand::Value(item)]) => s::ValueKind::Yield { item },
+        (YIELD, _) => {
+            return Err("body IR yield node has malformed operands");
+        }
+        (RESUMABLE, &[Operand::Declaration(declaration), Operand::Range(captures)]) => {
+            s::ValueKind::Resumable {
+                declaration: DeclarationRef(declaration),
+                captures,
+            }
+        }
+        (RESUMABLE, _) => {
+            return Err("body IR resumable constructor has malformed operands");
+        }
+        _ => return Err("unknown generated body IR value form"),
+    })
 }
 fn extended_value_read(
     code: u8,

@@ -1,0 +1,6 @@
+{
+  "prefix_marker": "#[lang=\"tuple_trait\"]",
+  "stdout": "41 43 17 23\n",
+  "required_lowir": ["@leave_process(", "unreachable"],
+  "inputs": ["provider.rs", "client.rs", "observe.c"]
+}

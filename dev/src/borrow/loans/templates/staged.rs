@@ -76,6 +76,19 @@ impl<P: Payload> Prepared<'_, P> {
     pub(crate) fn body(&self) -> &Body {
         self.facts.body()
     }
+
+    pub(crate) fn suspension_owners(
+        &self,
+        requirements: &crate::body::drops::Requirements,
+    ) -> Result<Option<Box<[TypeId]>>, Error> {
+        self.facts
+            .suspension_owners(requirements)
+            .map_err(|message| Error {
+                moved: None,
+                node: Some(self.body().source.into()),
+                message: message.into(),
+            })
+    }
     pub(crate) fn active_const(&self) -> Result<bool, &'static str> {
         let eligible = self.eligibility().next().is_some();
         if self.body().const_context {
