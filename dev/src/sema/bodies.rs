@@ -80,6 +80,7 @@ mod safety;
 mod selected_arguments;
 mod shared_value_regions;
 mod slots;
+mod super_let;
 mod text;
 mod trait_goals;
 mod unsized_operands;
@@ -1645,7 +1646,11 @@ impl Checker<'_> {
                 ty,
                 value,
                 otherwise: None,
+                super_,
             } => {
+                if super_ {
+                    self.require_super_let(node)?;
+                }
                 let term = if let Some(ty) = ty {
                     self.annotation(ty)?
                 } else {
@@ -1670,7 +1675,11 @@ impl Checker<'_> {
                 ty,
                 value: Some(value),
                 otherwise: Some(otherwise),
+                super_,
             } => {
+                if super_ {
+                    self.require_super_let(node)?;
+                }
                 return self.enter_let_else(node, pattern, ty, value, otherwise);
             }
             Kind::LetCondition { pattern, value } => {

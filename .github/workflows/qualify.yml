@@ -1,0 +1,57 @@
+name: PA43 original pin macro and outer temporary storage
+on:
+  push:
+    branches: [qualify/pa43-super-let]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler and unchanged loan and cleanup course suites
+        run: make fastcheck FAST_ARGS='--pa pa16 --pa pa17'
+      - name: Compare exact scoped drop ordering and original pin macro
+        run: |
+          ulimit -c 0
+          out=obj/qualification/pa43-super-let
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out/native" --manifest pa17/tests/hosted-super-let.json
+      - name: Check invalid feature and escaping storage opponents
+        if: ${{ !cancelled() }}
+        run: |
+          out=obj/qualification/pa43-super-let
+          python3 scripts/storage.py run --prune-under "$out" -- bash -uc '
+            status=0
+            for check in ungated escape; do
+              python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/$check" --manifest "pa16/tests/hosted-super-let-$check.json" || status=1
+            done
+            exit "$status"
+          ' _ "$PWD/obj/rust/dev-fast/rustgm" "$out"
+      - name: Qualify retained upstream fixture hashes
+        if: ${{ !cancelled() }}
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-super-let-evidence
+          path: |
+            obj/qualification/pa43-super-let/**/*.stdout
+            obj/qualification/pa43-super-let/**/*.stderr
+            obj/qualification/pa43-super-let/**/receipt.json
+            obj/qualification/fast/**/clippy-public.*
+            obj/qualification/fast/**/architecture.*

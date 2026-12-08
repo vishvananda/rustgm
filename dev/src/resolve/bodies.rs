@@ -131,6 +131,7 @@ impl Resolver<'_> {
                 ty,
                 value,
                 otherwise,
+                ..
             } => {
                 self.optional(c, ty, Namespace::Type)?;
                 self.optional(c, value, Namespace::Value)?;

@@ -143,12 +143,22 @@ impl Walker<'_> {
             | Syntax::Arm { value, .. } => {
                 self.push(Work::ExtendExpression(value, lifetime))?;
             }
+            Syntax::Label { value, .. } if self.facts.scratch.super_blocks.contains_key(&value) => {
+                self.push(Work::ExtendExpression(value, lifetime))?;
+            }
             Syntax::Block {
                 flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
                 tail,
                 ..
+            } => {
+                if let Some(extended) = self.facts.scratch.super_blocks.get_mut(&node) {
+                    *extended = Some(lifetime);
+                }
+                if let Some(tail) = tail {
+                    self.push(Work::ExtendExpression(tail, lifetime))?;
+                }
             }
-            | Syntax::Expansion { tail, .. } => {
+            Syntax::Expansion { tail, .. } => {
                 if let Some(tail) = tail {
                     self.push(Work::ExtendExpression(tail, lifetime))?;
                 }

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-super-let/main.rs",
+  "source_sha256": "18d30a03a9875741f80461e21252dacdb0312471b78489110cbdb696ef158fe6",
+  "rustc_bootstrap": true,
+  "stdout": "super-let drop trace: 24157\n"
+}

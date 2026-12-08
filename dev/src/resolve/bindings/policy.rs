@@ -120,6 +120,7 @@ pub(in crate::resolve) enum Feature {
     CoroutineTrait = 96,
     Coroutines = 97,
     GenBlocks = 98,
+    SuperLet = 99,
 }
 
 #[cfg(test)]
@@ -249,6 +250,7 @@ impl Request {
             "final_associated_functions" => Self::Capability(Feature::FinalAssociatedFunctions),
             "marker_trait_attr" => Self::Capability(Feature::MarkerTraitAttr),
             "try_blocks" => Self::Capability(Feature::TryBlocks),
+            "super_let" => Self::Capability(Feature::SuperLet),
             "const_closures" => Self::Capability(Feature::ConstClosures),
             "macro_metavar_expr_concat" => Self::Capability(Feature::MetavariableConcat),
             "macro_metavar_expr" => Self::Capability(Feature::MetavariableExpressions),
@@ -296,6 +298,7 @@ impl Features {
             || self.has(Feature::ExpressionAttributes)
             || self.has(Feature::Coroutines)
             || self.has(Feature::GenBlocks)
+            || self.has(Feature::SuperLet)
             || self.has(Feature::InternalMacroAllowance)
             || crate::support::cpu_features::Gate::ALL
                 .into_iter()

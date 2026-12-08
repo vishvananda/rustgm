@@ -279,6 +279,7 @@ impl<'a> Output<'a> {
                 ty: None,
                 value: Some(value),
                 otherwise: None,
+                super_: false,
             },
         )?;
         let node = self.node(

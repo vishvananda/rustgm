@@ -580,6 +580,20 @@ impl super::package::Package {
             .map_err(|message| super::package::Error::at(file, 0, message))
         }
     }
+    pub(crate) fn requested_super_let(
+        &self,
+        file: crate::support::source::FileId,
+    ) -> Result<bool, super::package::Error> {
+        if self.source_core().is_some() {
+            self.requested_own_root(file, policy::Feature::SuperLet)
+        } else {
+            self.requested_expression_feature(
+                policy::Feature::SuperLet,
+                "super-let client identity changed",
+            )
+            .map_err(|message| super::package::Error::at(file, 0, message))
+        }
+    }
     pub(crate) fn requested_documentation(&self, notable: bool) -> Result<bool, &'static str> {
         self.requested_expression_feature(
             if notable {
