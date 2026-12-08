@@ -1,5 +1,5 @@
 //! Preserve the cache hint's checked address and constant locality controls.
-use super::{Kind, Lower, Primitive, Selected, Type, TypeId, ir};
+use super::{Kind, Lower, Primitive, Selected, TypeId, ir};
 use crate::{lowir::asm, sema::target_features};
 
 impl Lower<'_, '_, '_> {
