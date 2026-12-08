@@ -112,11 +112,15 @@ impl Query<'_> {
                     crate::types::aggregate::Kind::Struct
                         | crate::types::aggregate::Kind::Union
                         | crate::types::aggregate::Kind::Enum
-                ) || definition.repr.representation != Representation::C
-                    || layout.size == 0
+                ) || !matches!(
+                    definition.repr.representation,
+                    Representation::C | Representation::Transparent
+                ) || layout.size == 0
                 {
                     return Err("C aggregate ABI profile requires nonempty aligned repr(C) fields");
                 }
+                // A transparent nominal layout has its payload at zero. Walking
+                // that placed child also preserves its alignment and register class.
                 self.fields(layout)?
             }
         } else {

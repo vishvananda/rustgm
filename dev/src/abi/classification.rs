@@ -245,6 +245,9 @@ impl Plans {
                 return Ok(Passing::Scalar(leaf));
             }
         }
+        if definition.repr.representation == Representation::Transparent {
+            return self.composite(types, definitions, layouts, head, layout);
+        }
         if !matches!(
             definition.kind,
             types::aggregate::Kind::Struct

@@ -16,7 +16,8 @@
     "tests/spec/aggregate-abi/union.rs",
     "tests/spec/aggregate-abi/composites/union-inner.rs",
     "tests/spec/aggregate-abi/union-observe.rs",
-    "tests/spec/aggregate-abi/tagged-observe.rs"
+    "tests/spec/aggregate-abi/tagged-observe.rs",
+    "tests/spec/aggregate-abi/transparent-observe.rs"
   ],
   "cases": [
     {
@@ -259,6 +260,31 @@
         "stdout": "5.25 42 3.25\n1 1.25 1 6.00 1 98 0 -2.50 1 -4.00\n",
         "providers": [
           "tests/spec/aggregate-abi/tagged-observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/transparent-observe.rs",
+      "source_sha256": "5bfc10a721999f2313a1bd64ea8b0ac489c977751b29c77890233e255b787e6b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "2.5 20 4.5 40 6 6.5\n13.5 130 24.5 240 35 35.5\n",
+        "providers": [
+          "tests/spec/aggregate-abi/transparent-observe.c"
         ]
       }
     }

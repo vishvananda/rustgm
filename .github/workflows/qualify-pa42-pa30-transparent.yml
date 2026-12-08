@@ -1,0 +1,53 @@
+name: PA42 prerequisite PA30 transparent aggregate ABI
+on:
+  push:
+    branches: [qualify/pa42-pa30-transparent]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare audit and the pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Fastcheck and existing foreign-convention control
+        run: make fastcheck FAST_ARGS='foreign_conventions::conventions_preserve_independent_abi_and_safety --prune-under obj/rustc-checks'
+      - name: Compare both PA30 units with independent compilers before reference generation
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit c-abi --app "$app"
+      - name: Generate only the new independently passing course oracle
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --case tests/spec/aggregate-abi/transparent-observe.rs --bless --app "$app"
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app"
+          python3 scripts/check_layout.py --unit ffi-closure
+          make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa30-transparent-abi-evidence
+          path: |
+            pa30/tests/spec/aggregate-abi/transparent-observe.rs.ref*
+            pa30/units/ffi-closure/reference-batches/*.json
+            obj/native/pa30/units/ffi-closure/tests/spec/aggregate-abi/transparent-observe/*.stdout
+            obj/native/pa30/units/ffi-closure/tests/spec/aggregate-abi/transparent-observe/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
