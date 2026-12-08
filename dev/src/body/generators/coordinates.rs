@@ -1,9 +1,14 @@
 //! Save checked array indices, not machine addresses into a movable generator.
-use super::{FixedRoot, fixed_projection_roots};
-use crate::body::{
-    coroutines::YieldPoint,
-    ir::{Body, Place, ProjectionId, ProjectionKind},
+use super::{FixedRoot, fixed_projection_roots, frame_slot, number};
+use crate::{
+    body::{
+        coroutines::YieldPoint,
+        ir::{Body, Place, ProjectionId, ProjectionKind},
+    },
+    types::{Primitive, TypeId},
 };
+
+type IndexSlots = Vec<(ProjectionId, Place)>;
 
 pub(crate) struct Inventory {
     pub(crate) fixed: Vec<Option<FixedRoot>>,
@@ -44,6 +49,29 @@ impl Inventory {
         }
         inventory.collect_indexes(body, points)?;
         Ok(inventory)
+    }
+
+    pub(super) fn bind_indexes(
+        &self,
+        body: &mut Body,
+        frame: Place,
+        slots: &mut impl Iterator<Item = (usize, TypeId)>,
+    ) -> Result<(u32, IndexSlots), &'static str> {
+        let mut indexes = Vec::with_capacity(self.indexes.len());
+        let base = number(body.projections.len().saturating_add(self.indexes.len()))?;
+        for &id in &self.indexes {
+            let field = frame_slot(
+                body,
+                frame,
+                TypeId::primitive(Primitive::Usize),
+                slots.next(),
+            )?;
+            let native =
+                id.0.checked_add(base)
+                    .ok_or("generator array coordinate capacity exceeded")?;
+            indexes.push((ProjectionId(native), field));
+        }
+        Ok((base, indexes))
     }
 
     pub(crate) fn root(&self, place: Place) -> Option<FixedRoot> {
@@ -116,13 +144,13 @@ const fn relative(kind: ProjectionKind) -> bool {
 pub(crate) struct Replay {
     first: u32,
     roots: Vec<Option<Place>>,
-    slots: Vec<(ProjectionId, Place)>,
+    slots: IndexSlots,
 }
 impl Replay {
     pub(super) fn new(
         inventory: &Inventory,
         body: &Body,
-        slots: Vec<(ProjectionId, Place)>,
+        slots: IndexSlots,
         first: u32,
         relocate: impl Fn(Place) -> Result<Place, &'static str>,
     ) -> Result<Self, &'static str> {
@@ -130,9 +158,9 @@ impl Replay {
             return Ok(Self::default());
         }
         let mut roots = Vec::with_capacity(body.projections.len());
-        let mut saves = inventory.indexes.iter().peekable();
+        let mut checks = inventory.indexes.iter().peekable();
         for (i, projection) in body.projections.iter().enumerate() {
-            let saved = saves.next_if(|id| id.0 as usize == i).is_some();
+            let saved = checks.next_if(|id| id.0 as usize == i).is_some();
             let Some(root) = inventory.roots[i] else {
                 roots.push(None);
                 continue;
@@ -154,7 +182,7 @@ impl Replay {
             };
             roots.push(native_root);
         }
-        if saves.next().is_some() {
+        if checks.next().is_some() {
             return Err("generator replay lost its checked array coordinate");
         }
         Ok(Self {

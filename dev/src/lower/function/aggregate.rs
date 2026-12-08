@@ -241,14 +241,7 @@ impl Lower<'_, '_, '_> {
             .generator_replay
             .is_some_and(|replay| replay.anchor(id).is_some())
         {
-            if let ProjectionKind::Index { index, length } = projection.kind {
-                // Keep the only bounds check at the authored projection.
-                // Later uses only rebuild the address from the saved index.
-                let index = self.value(index)?.runtime()?;
-                let bound = self.builder.integer(Type::I64, u128::from(length))?;
-                self.bounds_check(index, bound)?;
-            }
-            return Ok(());
+            return self.check_replay_projection(projection.kind);
         }
         let base = self.place(projection.base)?;
         if projection.kind.loads_pointer() {
@@ -343,6 +336,17 @@ impl Lower<'_, '_, '_> {
             }
         };
         self.projections[id.0 as usize] = Projected::Ready(address);
+        Ok(())
+    }
+
+    fn check_replay_projection(&mut self, kind: ProjectionKind) -> Result<(), &'static str> {
+        if let ProjectionKind::Index { index, length } = kind {
+            // Keep the only bounds check at the authored projection. Later
+            // uses only rebuild the address from the saved index.
+            let index = self.value(index)?.runtime()?;
+            let bound = self.builder.integer(Type::I64, u128::from(length))?;
+            self.bounds_check(index, bound)?;
+        }
         Ok(())
     }
     fn project_field(

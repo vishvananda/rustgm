@@ -295,24 +295,7 @@ impl Places {
             }
             saved[id.0 as usize] = Some(frame_slot(body, frame, local.ty, slots.next())?);
         }
-        let mut indexes = Vec::with_capacity(inventory.indexes.len());
-        let base = number(
-            body.projections
-                .len()
-                .saturating_add(inventory.indexes.len()),
-        )?;
-        for &id in &inventory.indexes {
-            let field = frame_slot(
-                body,
-                frame,
-                TypeId::primitive(Primitive::Usize),
-                slots.next(),
-            )?;
-            let native =
-                id.0.checked_add(base)
-                    .ok_or("generator array coordinate capacity exceeded")?;
-            indexes.push((ProjectionId(native), field));
-        }
+        let (base, indexes) = inventory.bind_indexes(body, frame, &mut slots)?;
         if slots.next().is_some() {
             return Err("generator next lost the owner of a checked suspended field");
         }
