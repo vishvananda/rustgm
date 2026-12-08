@@ -17,7 +17,11 @@
     "tests/spec/aggregate-abi/composites/union-inner.rs",
     "tests/spec/aggregate-abi/union-observe.rs",
     "tests/spec/aggregate-abi/tagged-observe.rs",
-    "tests/spec/aggregate-abi/transparent-observe.rs"
+    "tests/spec/aggregate-abi/transparent-observe.rs",
+    "tests/spec/aggregate-abi/empty.rs",
+    "tests/spec/aggregate-abi/rust-repr.rs",
+    "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
+    "tests/spec/aggregate-abi/layout-effects.rs"
   ],
   "cases": [
     {
@@ -285,6 +289,94 @@
         "stdout": "2.5 20 4.5 40 6 6.5\n13.5 130 24.5 240 35 35.5\n",
         "providers": [
           "tests/spec/aggregate-abi/transparent-observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/empty.rs",
+      "source_sha256": "e7db7ce40316b0ebf077b1c94ed4978965e214bd5d76257502096d96f303fcc4",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/rust-repr.rs",
+      "source_sha256": "8f8d1c7a2e4ce3c7504a97dd9bc7e2c10f27936b7c80bb2e839f16c62043020b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
+      "source_sha256": "6130745986bf6bb542d8021ab06ad382d0cd2953fbbdafa1e6e809af0017c7f7",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/layout-effects.rs",
+      "source_sha256": "0b368f99d5ce0b011dbf1104f48d4dc12fc8e0147432c5b72100a9fa7866987e",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "11 0 0 0.00\n12 7 8589934603 4.25\n",
+        "providers": [
+          "tests/spec/aggregate-abi/layout-effects.c"
         ]
       }
     }

@@ -200,6 +200,11 @@ impl Plans {
         {
             return Ok(Passing::Scalar(ty));
         }
+        // Rust still evaluates and checks ownership of this value. It occupies
+        // no incoming argument or returned-object storage in the C signature.
+        if layout.size == 0 {
+            return Ok(Passing::Scalar(TypeId::UNIT));
+        }
         if matches!(
             (kind, layout.shape),
             (Kind::Pointer { .. }, Shape::WidePointer)
@@ -245,7 +250,10 @@ impl Plans {
                 return Ok(Passing::Scalar(leaf));
             }
         }
-        if definition.repr.representation == Representation::Transparent {
+        if matches!(
+            definition.repr.representation,
+            Representation::Transparent | Representation::Rust
+        ) {
             return self.composite(types, definitions, layouts, head, layout);
         }
         if !matches!(
@@ -254,7 +262,6 @@ impl Plans {
                 | types::aggregate::Kind::Union
                 | types::aggregate::Kind::Enum
         ) || definition.repr.representation != Representation::C
-            || layout.size == 0
         {
             return Err("C aggregate ABI profile requires a nonempty aligned repr(C) struct");
         }
