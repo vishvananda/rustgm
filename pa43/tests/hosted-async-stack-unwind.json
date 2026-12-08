@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "source": "spec/hosted-async-stack-unwind/main.rs",
+  "source_sha256": "f78260791667ad39b2de3eb3f6cb41c13c0fcde8dbab14f9a321d9c4d1b9b91c",
+  "stdout": "async stack cleanup runs exactly once on both normal and unwinding exit\n"
+}

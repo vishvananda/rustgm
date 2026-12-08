@@ -237,16 +237,18 @@ fn local_entries(body: &Body) -> Result<Vec<BlockStorage>, &'static str> {
             top = advance_local(body, top, statement.action)?;
         }
         let targets = match block.terminator {
-            Terminator::Jump(target) | Terminator::Unwind { normal: target, .. } => {
-                [Some(target), None]
-            }
+            Terminator::Jump(target)
+            | Terminator::Unwind { normal: target, .. }
+            | Terminator::UnwindCleanup { normal: target, .. } => [Some(target), None],
             Terminator::Branch { yes, no, .. }
             | Terminator::FalseEdge {
                 real: yes,
                 imaginary: no,
             } => [Some(yes), Some(no)],
             Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => [None; 2],
-            _ => return Err("suspending poll requires a non-unwinding source CFG"),
+            Terminator::Panic => {
+                return Err("suspending poll requires an explicit authored panic call");
+            }
         };
         for target in targets.into_iter().flatten() {
             let entry = entries
@@ -357,7 +359,10 @@ impl Original {
         let mut previous = first;
         let mut valid_edges = true;
         for exit in &*exits {
-            if !matches!(exit.end, End::Scopes(_)) {
+            if !matches!(
+                exit.end,
+                End::Scopes(_) | End::InterruptedResult(Place::Local(_) | Place::Temporary(_))
+            ) {
                 return Err("suspending poll requires lexical source scope exits");
             }
             match exit.location {
@@ -576,7 +581,12 @@ impl Original {
                             block: generated,
                             target,
                         },
-                        end: exit.end,
+                        end: match exit.end {
+                            End::InterruptedResult(Place::Local(local)) => {
+                                End::InterruptedResult(Place::Local(shift_local(local)))
+                            }
+                            end => end,
+                        },
                     },
                 )?;
             }
@@ -706,6 +716,7 @@ pub(super) fn after_await(
 
 pub(super) fn terminator(
     terminator: Terminator,
+    (original_start, generated_start): (u32, u32),
     target: impl Fn(BlockId) -> Result<BlockId, &'static str>,
 ) -> Result<Terminator, &'static str> {
     Ok(match terminator {
@@ -723,8 +734,22 @@ pub(super) fn terminator(
             normal: target(normal)?,
             cleanup: target(cleanup)?,
         },
+        Terminator::UnwindCleanup {
+            normal,
+            cleanup,
+            before,
+        } => Terminator::UnwindCleanup {
+            normal: target(normal)?,
+            cleanup: target(cleanup)?,
+            before: before
+                .checked_sub(original_start)
+                .and_then(|offset| generated_start.checked_add(offset))
+                .ok_or("async cleanup must be inside the active source segment")?,
+        },
         Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => terminator,
-        _ => return Err("suspending poll requires cleanup-free source edges"),
+        Terminator::Panic => {
+            return Err("suspending poll requires an explicit authored panic call");
+        }
     })
 }
 

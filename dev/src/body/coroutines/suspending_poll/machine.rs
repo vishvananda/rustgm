@@ -30,7 +30,6 @@ struct Stage {
     evidence: SiteEvidence,
     saved: Vec<Slot>,
     result: LocalId,
-    owned_result: bool,
 }
 
 struct Slot {
@@ -358,10 +357,10 @@ fn prepare_stages(
                 source_start: source_start.max(captures),
                 entry: BlockId(count + 2 + suspension.source_block.0 + steps * ordinal),
                 child,
+                owned_result,
             },
             saved,
             result,
-            owned_result,
         });
     }
     Ok(stages)
@@ -565,8 +564,9 @@ fn authored(
             flow.graph.authored(target).map(Some)
         })?;
         let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-        let terminator =
-            await_source::terminator(terminator, |target| flow.graph.authored(target))?;
+        let terminator = await_source::terminator(terminator, (start, emit.start), |target| {
+            flow.graph.authored(target)
+        })?;
         emit_end(emit, entry, block, terminator, codes.returned, completed)?;
     }
     Ok(())
@@ -693,7 +693,7 @@ fn generate_stage(
         })?;
         emit.block(evidence.unwind_to(flow.graph.authored(cleanup)?))?;
     }
-    if stage.owned_result {
+    if evidence.owned_result {
         // Pending owns no payload, and Ready relinquishes its payload on the ready edge.
         generated_birth(emit.body, polled, None)?;
     }
@@ -774,7 +774,7 @@ fn ready_child(
         at..at + 1,
         ReturnPhase::Unsplit,
     )?;
-    if stage.owned_result {
+    if evidence.owned_result {
         await_source::relocate_await_birth(emit.body, suspension.awaited)?;
     }
     emit.statement(Action::StorageDead(stage.result));
@@ -893,9 +893,11 @@ fn require_await_result(
         .owned
         .as_ref()
         .and_then(|owned| owned.creation(site.suspension.awaited));
-    match (source, actual) {
-        (None, None) => Ok(()),
-        (Some(source), Some(actual))
+    match (site.owned_result, source, actual) {
+        // The checked concrete application may specialize a possible
+        // generic-owned value to a cleanup-free result.
+        (false, _, None) => Ok(()),
+        (true, Some(source), Some(actual))
             if actual.lifetime == source.lifetime
                 && actual.source == source.source
                 && actual.exits_before == source.exits_before
@@ -927,7 +929,9 @@ fn require_end(
         release,
     )?;
     let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-    let expected = await_source::terminator(terminator, |target| graph.authored(target))?;
+    let expected = await_source::terminator(terminator, (start, generated.start), |target| {
+        graph.authored(target)
+    })?;
     let actual = generated.terminator;
     let retained = block.end - start;
     let valid = match (expected, actual) {
@@ -1094,7 +1098,9 @@ fn validate_site(
             Action::Store { place: Place::Projection(evidence.child), value: site.converted })
         || !body.statements(poll).iter().any(|stmt| matches!(stmt.action, Action::Evaluate(id)
             if matches!(body.values.get(id.0 as usize).map(|value| value.kind), Some(Rvalue::Call { callee, signature, .. })
-                if callee == site.method && signature == site.signature)))
+                if callee == site.method && signature == site.signature)
+            && body.owned.as_ref().is_some_and(|owned| owned.creation(id).is_some())
+                == evidence.owned_result))
     {
         return Err("suspending poll changed an authored child or its dispatch");
     }

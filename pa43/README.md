@@ -64,6 +64,12 @@ and on completion. It checks the trace at each pending poll and at `Ready`.
 The [owned async output fixture](tests/hosted-async-owned-output.json)
 checks that early and normal returns transfer the active `Ready` payload to
 the caller before local cleanup, including a future with no suspension.
+The [owned child fixture](tests/hosted-async-owned-child.json) moves the
+active child payload out of `Ready` before continuing. Both the local
+consumer and the caller observe one destructor per payload. The
+[unwind fixture](tests/hosted-async-stack-unwind.json) checks that a destructor
+after resumption can unwind through an outer stack cleanup without rerunning
+either destructor.
 
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
