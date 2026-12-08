@@ -1,4 +1,4 @@
-//! Authenticate source intrinsics for zero validity and counted storage transfers.
+//! Authenticate source intrinsics for zero validity and raw storage transfers.
 use super::Catalog;
 use crate::{
     resolve::{body_origin::BodyOrigin, expansion::Report, model::DefId},
@@ -15,6 +15,11 @@ pub(crate) enum Operation {
     Assertion(TypeId),
     /// `write_bytes::<T>`, with its closed `*mut T` destination type.
     Fill(TypeId),
+    Typed {
+        pointer: TypeId,
+        element: TypeId,
+        write: bool,
+    },
     Copy {
         intrinsic: Intrinsic,
         element: TypeId,
@@ -26,16 +31,18 @@ pub(crate) enum Operation {
 enum DeclaredOperation {
     Assertion,
     Transfer(Intrinsic),
+    Typed { write: bool },
 }
 
 fn selected(kind: SourceIntrinsic) -> Option<DeclaredOperation> {
     let SourceIntrinsic::Declaration(identity) = kind else {
         return None;
     };
-    if identity.name() == "assert_zero_valid" {
-        Some(DeclaredOperation::Assertion)
-    } else {
-        Intrinsic::source_transfer(identity.name()).map(DeclaredOperation::Transfer)
+    match identity.name() {
+        "assert_zero_valid" => Some(DeclaredOperation::Assertion),
+        "read_via_copy" => Some(DeclaredOperation::Typed { write: false }),
+        "write_via_move" => Some(DeclaredOperation::Typed { write: true }),
+        name => Intrinsic::source_transfer(name).map(DeclaredOperation::Transfer),
     }
 }
 pub(crate) fn is_operation(kind: SourceIntrinsic) -> bool {
@@ -71,10 +78,23 @@ impl Selection {
     pub(crate) const fn operation(&self) -> Operation {
         self.operation
     }
+    pub(crate) const fn result(&self) -> TypeId {
+        match self.operation {
+            Operation::Typed {
+                element,
+                write: false,
+                ..
+            } => element,
+            _ => TypeId::UNIT,
+        }
+    }
     /// The value types of the call, in source order.
     pub(crate) const fn inputs(&self) -> [TypeId; 3] {
         match self.operation {
             Operation::Assertion(_) => [TypeId::UNIT; 3],
+            Operation::Typed {
+                pointer, element, ..
+            } => [pointer, element, TypeId::UNIT],
             Operation::Fill(destination) => [
                 destination,
                 TypeId::primitive(Primitive::U8),
@@ -90,13 +110,14 @@ impl Selection {
         let inputs = self.inputs();
         let (inputs, unsafe_): (&[TypeId], _) = match self.operation {
             Operation::Assertion(_) => (&[], false),
+            Operation::Typed { write, .. } => (&inputs[..=usize::from(write)], true),
             Operation::Fill(_) | Operation::Copy { .. } => (&inputs, true),
         };
         super::intrinsic_contracts::opened_signature_matches(
             &facts.types,
             signature,
             inputs,
-            TypeId::UNIT,
+            self.result(),
             unsafe_,
             Convention::RUST,
         )
@@ -174,6 +195,7 @@ impl Catalog {
         }
         let operation = match declared {
             DeclaredOperation::Assertion => Operation::Assertion(subject),
+            DeclaredOperation::Typed { write } => typed(facts, signature, subject, write)?,
             DeclaredOperation::Transfer(intrinsic) => {
                 transfer(facts, signature, subject, intrinsic)?
             }
@@ -206,12 +228,37 @@ impl Catalog {
             Operation::Assertion(_) => DeclaredOperation::Assertion,
             Operation::Fill(_) => DeclaredOperation::Transfer(Intrinsic::WriteBytes),
             Operation::Copy { intrinsic, .. } => DeclaredOperation::Transfer(intrinsic),
+            Operation::Typed { write, .. } => DeclaredOperation::Typed { write },
         };
         if selected(kind) != Some(declared) || !facts.is_const_function(selection.definition) {
             return Err("source zeroing requires its actual compile-time declaration");
         }
         Ok(())
     }
+}
+
+fn typed(
+    facts: &Declarations,
+    signature: TypeId,
+    element: TypeId,
+    write: bool,
+) -> Result<Operation, &'static str> {
+    let Some(Kind::Function { parameters, .. }) = facts.types.kind(signature) else {
+        return Err("source typed transfer has no function signature");
+    };
+    let Some(&pointer) = facts.types.list(parameters).and_then(<[TypeId]>::first) else {
+        return Err("source typed transfer has no object pointer");
+    };
+    if !matches!(facts.types.kind(pointer), Some(Kind::Pointer { mutable, pointee })
+        if mutable == write && pointee == element)
+    {
+        return Err("source typed transfer changed its actual object pointer");
+    }
+    Ok(Operation::Typed {
+        pointer,
+        element,
+        write,
+    })
 }
 
 fn transfer(

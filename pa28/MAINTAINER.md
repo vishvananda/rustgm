@@ -213,6 +213,11 @@ and at runtime. It also checks a 64-bit runtime case. Constant calls execute the
 declared source fallback after the selected const implementation is proved.
 Other accessors, update APIs, and numeric intrinsics remain open.
 
+The [hosted typed transfer fixture](tests/hosted-typed-transfers.json) uses
+the original `ptr::read` and `ptr::write` bodies at compile time and at
+runtime. The two intrinsic operations retain a non-Copy record's checked
+address and ownership, and a later write does not change a prior snapshot.
+
 A separate constructor/storage slice introduces the exact canonical
 `core::sync::atomic::AtomicU32` and `std::sync::atomic::AtomicU32` identity and
 its const `new(u32)` factory. Its private storage has natural `u32` layout;

@@ -685,7 +685,7 @@
       "id": "28.1",
       "contract": "Typed intrinsic safety/const/runtime descriptor and native memory transfers",
       "implementation": "implemented_component",
-      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks",
+      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks. Original typed read and write also reuse raw access and ownership checks in CTFE",
       "remaining": "Remaining source intrinsic and byte/provenance profiles",
       "source": [
         "dev/src/support/intrinsics.rs",
@@ -697,7 +697,8 @@
         "dev/tests/unaligned_transfers.rs",
         "dev/tests/counted_transfers.rs",
         "dev/tests/byte_fills.rs",
-        "pa28/tests/hosted-interior-transfers.json"
+        "pa28/tests/hosted-interior-transfers.json",
+        "pa28/tests/hosted-typed-transfers.json"
       ],
       "evidence": [
         "docs/pa28-owned-memory-review.md",

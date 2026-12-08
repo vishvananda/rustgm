@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-typed-transfers/main.rs",
+  "source_sha256": "69a9b01d533936b4bc82590215f154a8d6f4d6787363c7c8f200745269b4598a",
+  "stdout": "typed source reads and owned writes preserve independent snapshots\n"
+}

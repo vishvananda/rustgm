@@ -2,7 +2,7 @@
 use super::{Failure, Frame, Machine, code::Code, executed_calls::Answer};
 use crate::{
     sema::compiler_items::zeroing_contract::Operation,
-    types::{Kind, TypeId, instance::Instance},
+    types::{Kind, instance::Instance},
 };
 impl Machine<'_, '_> {
     pub(super) fn source_zeroing(
@@ -31,7 +31,7 @@ impl Machine<'_, '_> {
             frame,
             position,
             target,
-            (selected.definition(), TypeId::UNIT),
+            (selected.definition(), selected.result()),
             |actual, public| {
                 public == selected.signature() && selected.opened_matches(facts, actual)
             },
@@ -60,6 +60,22 @@ impl Machine<'_, '_> {
                     return Err("source intrinsic constant execution is not implemented".into());
                 }
                 self.evaluator.fields(&[], None)?
+            }
+            (Operation::Typed { element, write, .. }, [address, rest @ ..])
+                if rest.len() == usize::from(write) =>
+            {
+                let address = Self::value(frame, *address)?;
+                let value = rest.first().map(|&id| Self::value(frame, id)).transpose()?;
+                let Some(result) = self.typed_pointer_transfer(
+                    element,
+                    address,
+                    value,
+                    super::memory::RawAlignment::Required,
+                )?
+                else {
+                    return Ok(Some(Answer::Pending));
+                };
+                result
             }
             (Operation::Fill(destination), &[address, byte, count]) => {
                 let Some(Kind::Pointer { pointee, .. }) = facts.types.kind(destination) else {
