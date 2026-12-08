@@ -362,13 +362,17 @@ impl Store {
             .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
     }
 
-    /// Source-frame proof or a nonsuspending frame with nothing to destroy.
+    /// Source-frame proof or a nonsuspending frame of intrinsically drop-free values.
     pub(crate) fn admits_stack_cleanup(&self, future: TypeId) -> bool {
         self.has_suspension_frame(future)
             || self.has_checked_capture_frame(future)
             || self
                 .cleanup_free_frame_captures(future)
-                .is_some_and(<[_]>::is_empty)
+                .is_some_and(|captures| {
+                    captures
+                        .iter()
+                        .all(|&ty| matches!(self.kind(ty), Some(Kind::Primitive(_))))
+                })
     }
 
     pub(crate) fn future_storage(
