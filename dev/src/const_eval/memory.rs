@@ -604,6 +604,9 @@ impl Machine<'_, '_> {
                 }));
             }
             ProjectionKind::Field(field) => {
+                if let Some(place) = self.raw_dst_field(address, field, projection.ty)? {
+                    return Ok(Some(place));
+                }
                 if ADDRESS {
                     self.field_projection_for::<true>(address, field, projection.ty)?
                 } else {

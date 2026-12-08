@@ -15,8 +15,8 @@ pub(crate) struct StorageLayout {
 }
 pub(crate) struct FixedStorageTail {
     pub ty: TypeId,
+    pub align: u32,
     prefix: u64,
-    align: u32,
 }
 impl FixedStorageTail {
     pub(crate) fn including_prefix(&self, tail_size: u64) -> Result<u64, Failure> {

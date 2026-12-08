@@ -1,6 +1,12 @@
 //! Checked unsized field selection forwards metadata without reading its contents.
-use super::{Constant, Failure, Machine, Reader, Resolved, TypeId};
-use crate::sema::members::Selection;
+use super::{Constant, Failure, Machine, RawAccess, Reader, Resolved, TypeId};
+use crate::{
+    sema::{
+        members::Selection,
+        values::{Metadata, ProjectionStorage, StoredShape, TailStorage},
+    },
+    types::Kind,
+};
 
 #[cfg(test)]
 #[path = "../../../tests/invariants/dst_metadata.rs"]
@@ -21,34 +27,22 @@ impl Machine<'_, '_> {
         target: TypeId,
     ) -> Result<Constant, Failure> {
         self.charge(1)?;
-        let index = match field {
-            Selection::Tuple(index) => index,
-            Selection::Nominal(field) => self
-                .evaluator
-                .facts()
-                .members
-                .ordinal(field)
-                .ok_or("missing constant field ordinal")?,
-        };
+        let index = self.field_ordinal(field)?;
         if let Some(address) = self.enum_field_projection::<ADDRESS>(place, field, target)? {
             return Ok(address);
         }
         if self.byte_projecting(place)? {
             if !matches!(
                 (self.evaluator.facts().types.kind(place.ty), field),
-                (Some(crate::types::Kind::Tuple(_)), Selection::Tuple(_))
-                    | (Some(crate::types::Kind::Adt(_, _)), Selection::Nominal(_))
+                (Some(Kind::Tuple(_)), Selection::Tuple(_))
+                    | (Some(Kind::Adt(_, _)), Selection::Nominal(_))
             ) {
                 return Err("constant byte field has a different projection capability".into());
             }
+            self.prepare_field_layout(place.ty)?;
             let selected = Reader::new(self.evaluator.facts())
                 .projection_layout(place.ty, u64::from(index))?;
-            if selected.ty != target
-                || !matches!(
-                    selected.storage,
-                    crate::sema::values::ProjectionStorage::Product
-                )
-            {
+            if selected.ty != target || !matches!(selected.storage, ProjectionStorage::Product) {
                 return Err(
                     "constant byte field differs from its checked type or capability".into(),
                 );
@@ -62,7 +56,7 @@ impl Machine<'_, '_> {
                     .variants
                     .get(variant.0 as usize)
                     .ok_or("constant byte field lacks group")?;
-                if !matches!(self.evaluator.facts().types.kind(place.ty),Some(crate::types::Kind::Adt(owner,_)) if owner == group.owner)
+                if !matches!(self.evaluator.facts().types.kind(place.ty),Some(Kind::Adt(owner,_)) if owner == group.owner)
                     || group.start.checked_add(index) != Some(field.0)
                     || field.0 >= group.end
                 {
@@ -89,8 +83,8 @@ impl Machine<'_, '_> {
                 )?
                 .ty;
             match reader.tail_storage(place.ty, actual, u64::from(index), target, metadata)? {
-                crate::sema::values::TailStorage::Field(stored) => stored,
-                crate::sema::values::TailStorage::Backing(stored) => {
+                TailStorage::Field(stored) => stored,
+                TailStorage::Backing(stored) => {
                     if stored != actual {
                         return Err("constant literal tail changed its backing identity".into());
                     }
@@ -104,6 +98,127 @@ impl Machine<'_, '_> {
             .evaluator
             .projection(place.address, u64::from(index), stored)?;
         metadata.map_or(Ok(value), |metadata| value.with_metadata(metadata))
+    }
+    fn field_ordinal(&self, field: Selection) -> Result<u32, Failure> {
+        Ok(match field {
+            Selection::Tuple(index) => index,
+            Selection::Nominal(field) => self
+                .evaluator
+                .facts()
+                .members
+                .ordinal(field)
+                .ok_or("missing constant field ordinal")?,
+        })
+    }
+    fn prepare_field_layout(&mut self, ty: TypeId) -> Result<(), Failure> {
+        if self.evaluator.facts().layouts.get(ty).is_none() {
+            let (_, work) = self
+                .evaluator
+                .address_layout(ty, self.limits.steps.saturating_sub(self.work.steps))?;
+            self.charge(work)?;
+        }
+        Ok(())
+    }
+    /// Project through a raw, length-bearing product only when the logical
+    /// field and the original sized storage agree. Keep the physical raw
+    /// anchor for the eventual read, write or reborrow.
+    pub(super) fn raw_dst_field(
+        &mut self,
+        place: Resolved,
+        field: Selection,
+        target: TypeId,
+    ) -> Result<Option<Resolved>, Failure> {
+        let (Some(mut raw), Some(metadata @ Metadata::Length(_))) =
+            (place.raw, place.address.metadata())
+        else {
+            return Ok(None);
+        };
+        if self.evaluator.facts().types.is_sized(place.ty) != Some(false) {
+            return Ok(None);
+        }
+        let index = self.field_ordinal(field)?;
+        let forwarded = Reader::new(self.evaluator.facts()).projected_metadata(
+            place.ty,
+            field,
+            target,
+            Some(metadata),
+        )?;
+        self.path(place.address)?.fields_only()?;
+        let (base, physical) = self.raw_dst_backing(place)?;
+        let stored = self.raw_dst_field_type(place.ty, physical, index, target, metadata)?;
+        if self.evaluator.facts().types.is_sized(raw.ty) == Some(false) {
+            raw.ty = physical;
+            raw.location = base.location();
+        }
+        let address = self.evaluator.projection(base, u64::from(index), stored)?;
+        let address = forwarded.map_or(Ok(address), |metadata| address.with_metadata(metadata))?;
+        Ok(Some(Resolved {
+            address,
+            ty: target,
+            raw: Some(raw),
+            union: None,
+        }))
+    }
+    fn raw_dst_backing(&mut self, place: Resolved) -> Result<(Constant, TypeId), Failure> {
+        let ty = Reader::new(self.evaluator.facts())
+            .location(
+                place
+                    .address
+                    .location()
+                    .ok_or("constant raw product lacks backing storage")?,
+            )?
+            .ty;
+        self.prepare_field_layout(ty)?;
+        let Some(Kind::Adt(owner, _)) = self.evaluator.facts().types.kind(ty) else {
+            return Ok((place.address, ty));
+        };
+        if self.evaluator.unsafe_cell_item()? != Some(owner)
+            || matches!(self.evaluator.facts().types.kind(place.ty), Some(Kind::Adt(item, _)) if item == owner)
+        {
+            return Ok((place.address, ty));
+        }
+        // UnsafeCell::get keeps the original address. Follow its actual
+        // zero-offset field without manufacturing a new write permission.
+        let reader = Reader::new(self.evaluator.facts());
+        let StoredShape::Product {
+            fields: &[inner],
+            union: false,
+            ..
+        } = reader.storage_shape(ty)?
+        else {
+            return Err("constant raw cell product requires its actual backing field".into());
+        };
+        if reader.projection_layout(ty, 0)?.offset != 0 {
+            return Err("constant raw cell product changed its backing offset".into());
+        }
+        self.prepare_field_layout(inner)?;
+        Ok((self.evaluator.projection(place.address, 0, inner)?, inner))
+    }
+    fn raw_dst_field_type(
+        &mut self,
+        logical: TypeId,
+        physical: TypeId,
+        index: u32,
+        target: TypeId,
+        metadata: Metadata,
+    ) -> Result<TypeId, Failure> {
+        let (extent, work) = self.evaluator.fixed_storage_tail(logical)?;
+        self.charge(work)?;
+        let facts = self.evaluator.facts();
+        let reader = Reader::new(facts);
+        let layout = facts
+            .layouts
+            .get(physical)
+            .ok_or("missing raw product backing layout")?;
+        let selected = reader.projection_layout(physical, u64::from(index))?;
+        if extent.is_none_or(|extent| extent.align != layout.align)
+            || reader.fixed_unsized_field(logical, index)? != Some((target, selected.offset))
+            || !matches!(selected.storage, ProjectionStorage::Product)
+            || !matches!(reader.tail_storage(logical, physical, u64::from(index), target, metadata)?, TailStorage::Field(stored) if stored == selected.ty)
+        {
+            return Err("constant raw product field differs from its physical backing".into());
+        }
+        Ok(selected.ty)
     }
     fn enum_field_projection<const ADDRESS: bool>(
         &mut self,
