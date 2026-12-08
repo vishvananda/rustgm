@@ -55,7 +55,7 @@ impl Checker<'_> {
             .infer
             .equate_input_pairs(&self.facts.types, &inputs.pairs)
             .map_err(|e| self.error(inputs.source, e))?;
-        if self.key(inputs.source).file.0 == 13 && inputs.source.0 == 137 {
+        if self.key(inputs.source).file.0 == 13 && inputs.source.get() == 137 {
             eprintln!(
                 "SCAN-TRACE equated inward {}: {:?}",
                 matches!(inputs.direction, Direction::Inward),

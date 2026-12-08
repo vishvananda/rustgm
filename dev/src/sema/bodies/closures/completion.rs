@@ -40,7 +40,7 @@ impl Checker<'_> {
                 &mut metadata.lifetimes.opening,
             )
             .map_err(|e| self.error(entry.source, e))?;
-        if self.key(entry.source).file.0 == 13 && entry.source.0 == 137 {
+        if self.key(entry.source).file.0 == 13 && entry.source.get() == 137 {
             eprintln!(
                 "SCAN-TRACE parent {:?}; reopened interface {:?}",
                 self.state.infer.region_equalities,
