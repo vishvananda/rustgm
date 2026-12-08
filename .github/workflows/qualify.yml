@@ -39,14 +39,14 @@ jobs:
               status=0
               RUSTC_BOOTSTRAP=1 rustc --edition=2024 --emit=metadata -o "$2/$mode.rmeta" "$fixture" >"$2/$mode-rustc.stdout" 2>"$2/$mode-rustc.stderr" || status=$?
               test "$status" = 1
-              rg -F "error[$code]" "$2/$mode-rustc.stderr"
+              grep -F "error[$code]" "$2/$mode-rustc.stderr"
               status=0
               "$1" --edition=2024 --emit-loans "$fixture" >"$2/$mode-rustgm.stdout" 2>"$2/$mode-rustgm.stderr" || status=$?
               test "$status" = 1
               if test "$mode" = escape; then
-                rg "access conflicts with a live reference loan|required lifetime does not outlive its target" "$2/$mode-rustgm.stderr"
+                grep -E "access conflicts with a live reference loan|required lifetime does not outlive its target" "$2/$mode-rustgm.stderr"
               else
-                rg -F "super let requires super_let" "$2/$mode-rustgm.stderr"
+                grep -F "super let requires super_let" "$2/$mode-rustgm.stderr"
               fi
             done
             python3 scripts/check_native.py pa17 --app "$1" --case tests/spec/counters/super-let.rs
