@@ -175,7 +175,10 @@ pub(super) fn validate_source<'code>(
     let selection = storage_selection(facts, body, selection)?;
     opened(facts, body, frame, callee, signature, value.ty, selection)?;
     let operands = operands(body, frame, arguments, selection)?;
-    let callback = evaluated_callback(facts, body, frame, operands[1], selection)?;
+    let callback = Machine::value(frame, operands[1])
+        .map_err(|_| "source selector F was not evaluated")?
+        .as_function()
+        .ok_or("source selector F lost its actual function item")?;
     let reference = reference_opening(
         facts,
         catalog,
@@ -472,29 +475,6 @@ fn operands(
     Ok(operands)
 }
 
-fn evaluated_callback(
-    facts: &Declarations,
-    body: &Code,
-    frame: &Frame,
-    value: ValueId,
-    selection: Select,
-) -> Result<Instance, &'static str> {
-    let callback = Machine::value(frame, value)
-        .map_err(|_| "source selector F was not evaluated")?
-        .as_function()
-        .ok_or("source selector F lost its actual function item")?;
-    let logical_callback = Instance::new(&facts.types, selection.types[1])?;
-    // A domain-closing result can already have been relocated by the proved
-    // producing call, rather than by this consumer's lexical target table.
-    // The extended profile requires an exact match if it is still scoped.
-    if facts.types.needs_region_context(callback.ty()) != Some(false)
-        && body.callable_target(logical_callback) != callback
-    {
-        return Err("source selector F changed its exact mapped scoped callback instance");
-    }
-    Ok(callback)
-}
-
 fn callback_signature(
     facts: &Declarations,
     selection: Select,
@@ -528,9 +508,9 @@ fn callback_signature(
             "source const_eval_select callback binders are not implemented"
         });
     };
-    // The reached caller proved the exact mapped instance above. A region
-    // appearing only in that item's generic arguments does not change its
-    // closed value boundary and is not promoted to 'static.
+    // A generic argument may name a caller lifetime without placing it in
+    // the value interface. Preserve the evaluated item and its full instance.
+    // The selected entry checks that exact instance against its prepared Code.
     if reference.is_none()
         && [signature, selection.types[0], selection.types[3]]
             .into_iter()
