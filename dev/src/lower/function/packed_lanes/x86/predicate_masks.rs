@@ -238,12 +238,21 @@ fn encode(
     let length = if sae { 0x10 } else { length };
     let mode = length | 0x08 | u8::from(masked);
     draft.text(&format!(".byte 0x62, {map:#04x}, {prefix:#04x}, {mode:#04x}, {opcode:#04x}, {sources:#04x}, {control:#04x}"))?;
-    let properties = if operation.class || sae {
-        asm::DUPLICABLE
-    } else {
+    let raises = !operation.class && !sae;
+    let properties = if raises {
         asm::SIDE_EFFECT
+    } else {
+        asm::DUPLICABLE
     };
-    draft.finish_memory(properties, 0, 0, false, Memory::None)
+    let writes = if raises { asm::MXCSR_STATUS } else { 0 };
+    // Full-precision compares and class tests honor DAZ even without
+    // writing status. Half inputs ignore DAZ but compares can still trap.
+    let reads = if raises || !matches!(operation.lanes, MaskLanes::Half) {
+        asm::MXCSR_CONTROL
+    } else {
+        0
+    };
+    draft.finish_memory(properties, reads | writes, writes, false, Memory::None)
 }
 
 const fn prefixes(operation: VectorMask) -> (u8, u8, u8, u8) {
