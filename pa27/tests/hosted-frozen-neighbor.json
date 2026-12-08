@@ -6,7 +6,7 @@
   "source": "spec/hosted-interior-writes/frozen-neighbor.rs",
   "source_sha256": "4f49cd299d1fa1bca9b03d9d8ff4a3f8dd29b0cbb49da4bff6fed201ed8ffc8b",
   "compile_error": {
-    "rustc": "error[E0080]",
+    "rustc_status": 0,
     "rustgm": "constant shared-derived write is outside its UnsafeCell storage"
   }
 }

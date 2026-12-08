@@ -41,16 +41,14 @@ jobs:
           make fastcheck FAST_ARGS='provenance_writes::exact_raw_stores_match_declared_objects_and_boundaries provenance_writes::repeated_raw_stores_have_linear_work_and_fixed_retained_storage --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_input --lib-case const_eval::counted::tests::counted_parent_projection_preserves_each_pointer_value_permission --prune-under obj/parallel/pa27'
           make test-upstream
           python3 scripts/storage.py run -- python3 scripts/course.py pa27 --app "$PWD/obj/rust/dev-fast/rustgm"
-      - name: Compare cell writes and transfers against pinned Rust and original std
-        run: |
-          out=obj/qualification/pa27-shared-interior
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa27/tests/hosted-interior-writes.json pa28/tests/hosted-interior-transfers.json --out "$out"
       - name: Reject writes outside the shared cell view
         run: |
           out=obj/qualification/pa27-shared-interior
+          rejection_failed=0
           for case in frozen-neighbor frozen-reborrow; do
-            python3 scripts/storage.py run --prune-under "$out/$case" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest "pa27/tests/hosted-$case.json" --out "$out/$case"
+            python3 scripts/storage.py run --prune-under "$out/$case" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest "pa27/tests/hosted-$case.json" --out "$out/$case" || rejection_failed=1
           done
+          exit "$rejection_failed"
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
         with:

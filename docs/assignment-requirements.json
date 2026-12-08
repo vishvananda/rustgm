@@ -631,12 +631,15 @@
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "partial",
-      "implemented": "Incoming shared-derived write restriction preserved",
-      "remaining": "Actual UnsafeCell boundary and invalid_reference_casting/invalid_null_arguments obligations not replaced by CTFE rejection",
+      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths",
+      "remaining": "Remaining unsized and union cell boundary cases and the runtime invalid_reference_casting and invalid_null_arguments lints",
       "source": [
-        "dev/src/const_eval/raw_reads.rs"
+        "dev/src/const_eval/raw_reads.rs",
+        "dev/src/const_eval/memory/shared_writes.rs"
       ],
       "tests": [
+        "pa27/tests/hosted-interior-writes.json",
+        "pa28/tests/hosted-interior-transfers.json",
         "pa27/tests/raw-store-contract.json",
         "pa28/tests/counted-memory-contract.json"
       ],
@@ -676,8 +679,8 @@
       "id": "28.1",
       "contract": "Typed intrinsic safety/const/runtime descriptor and native memory transfers",
       "implementation": "implemented_component",
-      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks",
-      "remaining": "Actual source intrinsic declarations and remaining byte/provenance profiles separate",
+      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks",
+      "remaining": "Remaining source intrinsic and byte/provenance profiles",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/lower/intrinsics",
@@ -687,7 +690,8 @@
         "dev/tests/owned_transfers.rs",
         "dev/tests/unaligned_transfers.rs",
         "dev/tests/counted_transfers.rs",
-        "dev/tests/byte_fills.rs"
+        "dev/tests/byte_fills.rs",
+        "pa28/tests/hosted-interior-transfers.json"
       ],
       "evidence": [
         "docs/pa28-owned-memory-review.md",

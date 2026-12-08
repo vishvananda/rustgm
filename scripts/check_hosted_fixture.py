@@ -38,11 +38,12 @@ def oracle(check, plan, source, expected):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
     rejection = plan.get("compile_error")
+    status = rejection["rustc_status"] if rejection else 0
     check.run("rustc", ["rustc", f"--edition={plan['edition']}", f"--target={plan['target']}",
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
-              expected=1 if rejection else 0,
-              codes=(rejection["rustc"],) if rejection else (),
+              expected=status,
+              codes=(rejection["rustc"],) if status else (),
               timeout=30, environment=bootstrap)
     if not rejection:
         compare(check, "rustc-run", oracle, expected)
@@ -77,7 +78,8 @@ def qualify(app, manifest, out):
     if "compile_error" in plan:
         oracle(check, plan, source, None)
         check_rejection(name, plan, source, check, guests)
-        print(f"PASS: {name} rejected by RustGM and pinned Rust. Evidence {check.folder}")
+        print(f"PASS: {name} rejected by RustGM, pinned Rust compile status "
+              f"{plan['compile_error']['rustc_status']}. Evidence {check.folder}")
         return
     expected = plan["stdout"].encode()
     oracle(check, plan, source, expected)

@@ -45,10 +45,12 @@ Open implementation or profile contracts remain:
   `pa27-string-byte-words.md`. Missing opaque heads remain unsupported until the
   actual checked original publishes them; completed-head backing and the scoped
   defining-head readiness family are qualified separately.
-- Shared-derived interior-mutable writes. A per-pointer restriction is retained,
-  but crossing an UnsafeCell-like boundary needs its own typed permission model.
-  Runtime `invalid_reference_casting` policy is a separate outstanding frontend
-  obligation; CTFE rejection does not qualify that lint.
+- Constant writes through shared-derived pointers use the original borrow views
+  to locate actual `UnsafeCell` storage. The hosted cases cover nested sized
+  products and arrays, typed mutation and mutable reborrows, and original
+  `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. General
+  unsized and union cell boundaries and the runtime `invalid_reference_casting`
+  policy remain open.
 - Numeric/null/ZST pointer profiles and Rust-positive unused-reference forms
   outside the current eager initialization/liveness/alignment profile.
   The default `invalid_null_arguments` source lint is independently required;
