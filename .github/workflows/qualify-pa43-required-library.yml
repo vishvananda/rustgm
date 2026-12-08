@@ -1,0 +1,48 @@
+name: PA43 prerequisite original library paths
+on:
+  push:
+    branches: [qualify/pa43-required-library]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build one compiler
+        id: compiler
+        run: |
+          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
+      - name: Actual Option and Result collection through adapters and residual cleanup
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa43-required-library/collection
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa26/tests/hosted-residual-collection.json --out "$out"
+      - name: Actual Formatter and dynamic arguments with a derived Debug body
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa43-required-library/format
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa26/tests/hosted-format-runtime.json --out "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-required-library-evidence
+          path: |
+            obj/qualification/pa43-required-library/**/*.stdout
+            obj/qualification/pa43-required-library/**/*.stderr
+            obj/qualification/pa43-required-library/**/*.txt
