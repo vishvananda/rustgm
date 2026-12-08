@@ -9,13 +9,13 @@ mod bfloat;
 mod evex_integer;
 mod fixup_control;
 mod gpr_conversion;
-mod integer_masks;
+mod opmask_calls;
 mod precision_cast;
 pub use bfloat::{Bfloat, BfloatKind};
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
 pub use fixup_control::FloatFixup;
 pub use gpr_conversion::{GprConversion, GprConversionKind};
-pub use integer_masks::{IntegerMask, IntegerMaskKind};
+pub use opmask_calls::{IntegerMask, IntegerMaskKind};
 pub use precision_cast::{FloatCast, FloatCastKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
