@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx512-half-transforms/main.rs",
+  "source_sha256": "464e7ccb112a7ab0bf14da18455d54b16901ae10cc2b08633fa0b0f282beb753",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512vl",
+    "avx512_fp16"
+  ],
+  "stdout": "masked half transforms preserved selected and upper lanes\n"
+}

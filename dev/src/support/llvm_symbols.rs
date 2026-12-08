@@ -46,6 +46,7 @@ pub enum Operation {
     VectorMask(VectorMask),
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
+    FloatTransform(FloatTransform),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -528,7 +529,7 @@ impl IntegerFloat {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FloatInteger {
-    pub input: FloatIntegerInput,
+    pub input: FloatLane,
     pub output: FloatIntegerOutput,
     pub width: VectorWidth,
     pub unsigned: bool,
@@ -536,7 +537,7 @@ pub struct FloatInteger {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FloatIntegerInput {
+pub enum FloatLane {
     Half,
     Single,
     Double,
@@ -551,8 +552,8 @@ pub enum FloatIntegerOutput {
 
 impl FloatInteger {
     fn named(stem: &str) -> Option<Self> {
-        use FloatIntegerInput::{Double, Half, Single};
         use FloatIntegerOutput::{Doubleword, Quadword, Word};
+        use FloatLane::{Double, Half, Single};
         use VectorWidth::{Xmm, Ymm, Zmm};
 
         let (stem, half) = match stem.strip_prefix("avx512.mask.cvt") {
@@ -590,6 +591,79 @@ impl FloatInteger {
             width,
             unsigned,
             truncate,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloatTransform {
+    pub operation: FloatTransformKind,
+    pub lane: FloatLane,
+    pub width: VectorWidth,
+    pub scalar: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatTransformKind {
+    Exponent,
+    Mantissa,
+    RoundScale,
+    Reduce,
+    Scale,
+    Range,
+    Reciprocal,
+    ReciprocalRoot,
+}
+
+impl FloatTransform {
+    fn named(stem: &str) -> Option<Self> {
+        use FloatLane::{Double, Half, Single};
+        use FloatTransformKind::{
+            Exponent, Mantissa, Range, Reciprocal, ReciprocalRoot, Reduce, RoundScale, Scale,
+        };
+        use VectorWidth::{Xmm, Ymm, Zmm};
+        let (suffix, half) = if let Some(suffix) = stem.strip_prefix("avx512fp16.") {
+            (suffix, true)
+        } else {
+            (stem.strip_prefix("avx512.")?, false)
+        };
+        let (name, lanes) = suffix
+            .strip_prefix("mask.")
+            .unwrap_or(suffix)
+            .split_once('.')?;
+        let masked = suffix.starts_with("mask.");
+        let operation = match (name, half, masked) {
+            ("getexp", _, true) => Exponent,
+            ("getmant", _, true) => Mantissa,
+            ("rndscale", _, true) => RoundScale,
+            ("reduce", _, true) => Reduce,
+            ("scalef", _, true) => Scale,
+            ("range", false, true) => Range,
+            ("rcp14", false, false) | ("rcp", true, true) => Reciprocal,
+            ("rsqrt14", false, false) | ("rsqrt", true, true) => ReciprocalRoot,
+            _ => return None,
+        };
+        let suffix = match lanes.split_once('.') {
+            Some((lane, "128")) => (lane, Xmm, false),
+            Some((lane, "256")) => (lane, Ymm, false),
+            Some((lane, "512")) => (lane, Zmm, false),
+            None => (lanes, Xmm, true),
+            _ => return None,
+        };
+        let (lane, width, scalar) = match (suffix, half) {
+            (("ph", width, false), true) => (Half, width, false),
+            (("ps", width, false), false) => (Single, width, false),
+            (("pd", width, false), false) => (Double, width, false),
+            (("sh", _, true), true) => (Half, Xmm, true),
+            (("ss", _, true), false) => (Single, Xmm, true),
+            (("sd", _, true), false) => (Double, Xmm, true),
+            _ => return None,
+        };
+        Some(Self {
+            operation,
+            lane,
+            width,
+            scalar,
         })
     }
 }
@@ -1339,6 +1413,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
+        .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))

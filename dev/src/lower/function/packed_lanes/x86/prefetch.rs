@@ -1,6 +1,6 @@
 //! Preserve the cache hint's checked address and constant locality controls.
-use super::{Kind, Lower, Primitive, Selected, Type, TypeId, ir};
-use crate::{lex::token::Punctuation, lowir::asm, sema::target_features};
+use super::{Kind, Lower, Primitive, Selected, TypeId, ir};
+use crate::{lowir::asm, sema::target_features};
 
 impl Lower<'_, '_, '_> {
     pub(super) fn prefetch(
@@ -26,7 +26,7 @@ impl Lower<'_, '_, '_> {
         }
         let [access, locality, cache] = [access, locality, cache].map(|input| {
             // Original stdarch computes these from its selected const argument.
-            self.prefetch_control(input, &mut 32)
+            self.x86_i32_control(input)
         });
         let (Some(access @ 0..=1), Some(locality @ 0..=3), Some(cache @ 0..=1)) =
             (access, locality, cache)
@@ -59,36 +59,5 @@ impl Lower<'_, '_, '_> {
         let hint = draft.finish_memory(asm::SIDE_EFFECT, 0, 0, false, asm::Memory::ReadOnly)?;
         self.builder.asm(hint, &[address])?;
         Ok(Selected::Unit)
-    }
-
-    fn prefetch_control(&self, input: ir::ValueId, work: &mut u8) -> Option<i32> {
-        *work = work.checked_sub(1)?;
-        let value = self.value(input).ok()?.runtime().ok()?;
-        if value.ty != Type::I32 {
-            return None;
-        }
-        if let Some(bits) = self.builder.integer_bits(value) {
-            let bits = u32::try_from(bits).ok()?;
-            return Some(i32::from_ne_bytes(bits.to_ne_bytes()));
-        }
-        let ir::Rvalue::Binary {
-            operator,
-            left,
-            right,
-            ..
-        } = self.body.values.get(input.0 as usize)?.kind
-        else {
-            return None;
-        };
-        let left = self.prefetch_control(left, work)?;
-        let right = self.prefetch_control(right, work)?;
-        match operator {
-            Punctuation::And => Some(left & right),
-            Punctuation::Or => Some(left | right),
-            Punctuation::Caret => Some(left ^ right),
-            Punctuation::ShiftLeft => left.checked_shl(u32::try_from(right).ok()?),
-            Punctuation::ShiftRight => left.checked_shr(u32::try_from(right).ok()?),
-            _ => None,
-        }
     }
 }
