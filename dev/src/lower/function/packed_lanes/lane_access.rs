@@ -21,22 +21,19 @@ impl Lower<'_, '_, '_> {
         let element = self.context.layout(lane)?;
         let storage = self.context.layout(vector)?;
         let ty = self.context.representation(lane)?.result();
-        if ty == Type::Void
+        if element.size == 0
             || element
                 .size
                 .checked_mul(count)
                 .is_none_or(|bytes| bytes > storage.size)
         {
-            return Err("source SIMD lane access requires native scalar storage");
+            return Err("source SIMD lane storage does not fit its vector");
         }
         let source = self.vector_address(input)?;
         if matches!(selected.operation, SimdOperation::Extract { .. }) {
             let address =
                 self.lane_address(source, index, immediate, element.size, element.align)?;
-            return self
-                .builder
-                .load(ty, address.operand)
-                .map(Selected::Runtime);
+            return self.read_lane(address, lane, ty);
         }
         let destination = self
             .allocate(vector)?
@@ -46,6 +43,23 @@ impl Lower<'_, '_, '_> {
             self.lane_address(destination, index, immediate, element.size, element.align)?;
         let value = self.value(replacement)?;
         self.write(Some(address), value, lane)?;
+        Ok(Selected::Object(destination))
+    }
+
+    fn read_lane(
+        &mut self,
+        source: Address,
+        lane: TypeId,
+        ty: Type,
+    ) -> Result<Selected, &'static str> {
+        if ty != Type::Void {
+            return self.builder.load(ty, source.operand).map(Selected::Runtime);
+        }
+        // Object-backed scalar lanes (such as f16) retain their exact bits.
+        let destination = self
+            .allocate(lane)?
+            .ok_or("SIMD lane has no object storage")?;
+        self.write(Some(destination), Selected::Object(source), lane)?;
         Ok(Selected::Object(destination))
     }
 
