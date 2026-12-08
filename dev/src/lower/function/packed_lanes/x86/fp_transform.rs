@@ -207,12 +207,12 @@ impl Plan {
             Control::Sae
         };
         let vvvv = operation.scalar || matches!(operation.operation, Scale | Range);
-        let vvvv = if vvvv { 0x6c } else { 0x7c };
+        let encoded_sources = if vvvv { 0x6c } else { 0x7c };
         Self {
             shape: shape(float, count),
             mask,
             vector: register,
-            opcode: [map, width | vvvv | prefix, opcode],
+            opcode: [map, width | encoded_sources | prefix, opcode],
             control,
             vvvv,
             approximate,
