@@ -44,9 +44,8 @@ impl GprConversion {
         use FloatLane::{Double, Half, Single};
         let (stem, truncate, short_default) = match family {
             "avx512" if name.starts_with("cvtt") => (name.strip_prefix("cvtt")?, true, true),
-            "avx512" => (name.strip_prefix("vcvt")?, false, false),
             "avx512fp16" if name.starts_with("vcvtt") => (name.strip_prefix("vcvtt")?, true, false),
-            "avx512fp16" => (name.strip_prefix("vcvt")?, false, false),
+            "avx512" | "avx512fp16" => (name.strip_prefix("vcvt")?, false, false),
             _ => return None,
         };
         let (lane, result) = stem.split_once('2')?;
