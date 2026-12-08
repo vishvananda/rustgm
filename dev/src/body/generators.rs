@@ -41,8 +41,7 @@ impl Permit {
     pub(crate) fn relocated_read(&self, id: ValueId, place: Place) -> bool {
         self.reads
             .binary_search_by_key(&id.0, |(value, _)| value.0)
-            .ok()
-            .is_some_and(|index| self.reads[index].1 == place)
+            .is_ok_and(|index| self.reads[index].1 == place)
     }
 
     pub(crate) fn require_current(&self, types: &Store, body: &Body) -> Result<(), &'static str> {
