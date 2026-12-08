@@ -273,6 +273,18 @@ impl Checker<'_> {
         self.publish_invocations(&solved);
         let body_key = self.key(body);
         self.publish_pattern_types(&solved)?;
+        if body_key.file.0 == 13 && body_key.node.0 == 137 {
+            eprintln!("SCAN-TRACE solved {:?}", solved.region_equalities);
+            for id in 105..=135 {
+                let id = crate::types::RegionId(id);
+                if let Some(region) = self.facts.body_regions.get(body_key, id) {
+                    eprintln!(
+                        "SCAN-TRACE region {:?} owner {:?} source {:?} origin {}",
+                        id, region.body, region.source, region.origin as u8
+                    );
+                }
+            }
+        }
         let main_start = self.facts.region_equalities.len();
         self.facts
             .region_equalities

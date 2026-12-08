@@ -183,6 +183,13 @@ impl Checker<'_> {
             )
             .map_err(|e| self.error(node, e))?;
         }
+        if self.key(node).file.0 == 13 && node.0 == 137 {
+            eprintln!(
+                "SCAN-TRACE initial interface {:?}; equations {:?}",
+                lifetimes.opening.universal_pairs().collect::<Vec<_>>(),
+                inputs.context.region_equalities
+            );
+        }
         Ok((
             inputs,
             Imported {

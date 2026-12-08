@@ -40,6 +40,27 @@ impl Checker<'_> {
                 &mut metadata.lifetimes.opening,
             )
             .map_err(|e| self.error(entry.source, e))?;
+        if self.key(entry.source).file.0 == 13 && entry.source.0 == 137 {
+            eprintln!(
+                "SCAN-TRACE parent {:?}; reopened interface {:?}",
+                self.state.infer.region_equalities,
+                metadata
+                    .lifetimes
+                    .opening
+                    .universal_pairs()
+                    .collect::<Vec<_>>()
+            );
+            for &(left, right) in &pairs {
+                use crate::types::infer::arguments::Argument;
+                if let (Argument::Type(left), Argument::Type(right)) = (left, right) {
+                    eprintln!(
+                        "SCAN-TRACE inward head {:?} {:?}",
+                        entry.inputs.context.head(&self.facts.types, left),
+                        entry.inputs.context.head(&self.facts.types, right),
+                    );
+                }
+            }
+        }
         std::mem::swap(&mut entry.inputs.context, &mut child.infer);
         child.body_binders = metadata
             .lifetimes

@@ -50,10 +50,18 @@ impl Checker<'_> {
             self.state.work.push(Work::BodyInputs(Box::new(inputs)));
             return Ok(Some(dependency));
         }
+        let trace_start = self.state.infer.region_equalities.len();
         self.state
             .infer
             .equate_input_pairs(&self.facts.types, &inputs.pairs)
             .map_err(|e| self.error(inputs.source, e))?;
+        if self.key(inputs.source).file.0 == 13 && inputs.source.0 == 137 {
+            eprintln!(
+                "SCAN-TRACE equated inward {}: {:?}",
+                matches!(inputs.direction, Direction::Inward),
+                &self.state.infer.region_equalities[trace_start..]
+            );
+        }
         Ok(None)
     }
     pub(in crate::sema::bodies) fn continue_nested_bodies(&mut self) -> Result<bool, Error> {
