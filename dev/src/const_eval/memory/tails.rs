@@ -1,5 +1,5 @@
 //! Checked unsized field selection forwards metadata without reading its contents.
-use super::{Constant, Failure, Machine, RawAccess, Reader, Resolved, TypeId};
+use super::{Constant, Failure, Machine, Reader, Resolved, TypeId};
 use crate::{
     sema::{
         members::Selection,
@@ -12,15 +12,23 @@ use crate::{
 #[path = "../../../tests/invariants/dst_metadata.rs"]
 mod tests;
 impl Machine<'_, '_> {
-    pub(super) fn field_projection(
+    pub(super) fn project_field<const ADDRESS: bool>(
         &mut self,
         place: Resolved,
         field: Selection,
         target: TypeId,
-    ) -> Result<Constant, Failure> {
-        self.field_projection_for::<false>(place, field, target)
+    ) -> Result<Resolved, Failure> {
+        if let Some(projected) = self.raw_dst_field(place, field, target)? {
+            return Ok(projected);
+        }
+        Ok(Resolved {
+            address: self.field_projection_for::<ADDRESS>(place, field, target)?,
+            ty: target,
+            raw: place.raw,
+            union: None,
+        })
     }
-    pub(super) fn field_projection_for<const ADDRESS: bool>(
+    fn field_projection_for<const ADDRESS: bool>(
         &mut self,
         place: Resolved,
         field: Selection,
@@ -122,7 +130,7 @@ impl Machine<'_, '_> {
     /// Project through a raw, length-bearing product only when the logical
     /// field and the original sized storage agree. Keep the physical raw
     /// anchor for the eventual read, write or reborrow.
-    pub(super) fn raw_dst_field(
+    fn raw_dst_field(
         &mut self,
         place: Resolved,
         field: Selection,

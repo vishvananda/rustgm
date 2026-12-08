@@ -604,14 +604,9 @@ impl Machine<'_, '_> {
                 }));
             }
             ProjectionKind::Field(field) => {
-                if let Some(place) = self.raw_dst_field(address, field, projection.ty)? {
-                    return Ok(Some(place));
-                }
-                if ADDRESS {
-                    self.field_projection_for::<true>(address, field, projection.ty)?
-                } else {
-                    self.field_projection(address, field, projection.ty)?
-                }
+                return self
+                    .project_field::<ADDRESS>(address, field, projection.ty)
+                    .map(Some);
             }
             ProjectionKind::UnionField(field) => {
                 self.project_raw_type(address)?;
