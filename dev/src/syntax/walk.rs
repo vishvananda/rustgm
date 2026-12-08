@@ -176,6 +176,7 @@ impl<L> Syntax<L> {
                 ty,
                 value,
                 otherwise,
+                ..
             } => {
                 visit(pattern)?;
                 visit_all(ty, visit)?;

@@ -272,9 +272,11 @@ fn record<L>(source: &str, ast: &Syntax<L>, kind: Kind, output: &mut impl Write)
             ty,
             value,
             otherwise,
+            super_,
         } => write!(
             output,
-            "let {} {} {} {}",
+            "{}let {} {} {} {}",
+            if super_ { "super-" } else { "" },
             pattern.get(),
             Optional(ty),
             Optional(value),

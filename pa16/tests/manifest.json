@@ -9,6 +9,35 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/super-let/ungated.rs",
+      "source_sha256": "186b2fd462c74415bb49b1f793ac1e16abd5d64831fcd5c2ebc2a4cbe29b8ab7",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.super-let"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/super-let/escape.rs",
+      "source_sha256": "2bd394e2f27afcd3d2c883b3bee99c074687018030ed9b5c5edcdfc6dcb104df",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.super-let"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      }
+    },
+    {
       "path": "tests/spec/former-boundaries/pa11-constant.rs",
       "exit_status": 0,
       "features": [

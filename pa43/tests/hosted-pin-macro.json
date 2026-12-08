@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pin-macro/main.rs",
+  "source_sha256": "8eb2a1000a755f1213cea21f50734831accd43242ecc644d7f10eadb4035bfa3",
+  "stdout": "original pin macro resumed the borrowed future: 48\n"
+}

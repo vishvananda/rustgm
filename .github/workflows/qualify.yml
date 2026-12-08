@@ -1,0 +1,70 @@
+name: PA43 prerequisite independent early super-let course references
+on:
+  push:
+    branches: [qualify/pa43-super-let-course]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare pinned Rust and backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Build compiler with the already qualified scope and ownership changes
+        run: |
+          python3 scripts/storage.py run --no-prune -- cargo build --locked --profile dev-fast --manifest-path dev/Cargo.toml --bin rustgm --target-dir obj/rust
+      - name: Observe independent diagnostics and execute exact destruction case before generating references
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/pa43-super-let-course
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" --prune-under obj/native/pa17 -- bash -euc '
+            mkdir -p "$2"
+            for mode in ungated escape; do
+              fixture="pa16/tests/spec/super-let/$mode.rs"
+              code=E0658
+              if test "$mode" = escape; then code=E0597; fi
+              status=0
+              RUSTC_BOOTSTRAP=1 rustc --edition=2024 --emit=metadata -o "$2/$mode.rmeta" "$fixture" >"$2/$mode-rustc.stdout" 2>"$2/$mode-rustc.stderr" || status=$?
+              test "$status" = 1
+              rg -F "error[$code]" "$2/$mode-rustc.stderr"
+              status=0
+              "$1" --edition=2024 --emit-loans "$fixture" >"$2/$mode-rustgm.stdout" 2>"$2/$mode-rustgm.stderr" || status=$?
+              test "$status" = 1
+              if test "$mode" = escape; then
+                rg "access conflicts with a live reference loan|required lifetime does not outlive its target" "$2/$mode-rustgm.stderr"
+              else
+                rg -F "super let requires super_let" "$2/$mode-rustgm.stderr"
+              fi
+            done
+            python3 scripts/check_native.py pa17 --app "$1" --case tests/spec/counters/super-let.rs
+            python3 scripts/course.py pa16 --app "$1" --case tests/spec/super-let/ungated.rs --case tests/spec/super-let/escape.rs --bless
+            python3 scripts/course.py pa17 --app "$1" --case tests/spec/counters/super-let.rs --bless
+          ' _ "$app" "$out"
+      - name: Qualify retained upstream fixture hashes
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-super-let-course-sidecars
+          path: |
+            pa16/tests/spec/super-let/*.ref*
+            pa17/tests/spec/counters/super-let.rs.ref*
+            pa16/reference-batches/*.json
+            pa17/reference-batches/*.json
+            obj/qualification/pa43-super-let-course/**/*.stdout
+            obj/qualification/pa43-super-let-course/**/*.stderr
+            obj/native/pa17/selected/**/evidence.json
+            obj/native/pa17/selected/**/*.stderr

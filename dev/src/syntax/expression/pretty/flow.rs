@@ -73,6 +73,7 @@ impl<'a> Writer<'a> {
                 ty,
                 value,
                 otherwise,
+                super_,
             } => {
                 self.enqueue(&[W(";")])?;
                 if let Some(otherwise) = otherwise {
@@ -84,7 +85,10 @@ impl<'a> Writer<'a> {
                 if let Some(ty) = ty {
                     self.enqueue(&[W(": "), view.ty().n(ty)])?;
                 }
-                self.enqueue(&[W("let "), view.pattern().n(pattern)])
+                self.enqueue(&[
+                    W(if super_ { "super let " } else { "let " }),
+                    view.pattern().n(pattern),
+                ])
             }
             Kind::Return(value) | Kind::Yield(value) => {
                 let word = if matches!(node.kind, Kind::Yield(_)) {

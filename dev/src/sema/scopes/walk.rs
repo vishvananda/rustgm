@@ -21,6 +21,13 @@ impl Walker<'_> {
                 pattern,
                 value,
                 otherwise,
+                super_: true,
+                ..
+            } => self.super_let(node, pattern, value, otherwise, context)?,
+            Syntax::Let {
+                pattern,
+                value,
+                otherwise,
                 ..
             } => {
                 self.push(Work::Pattern(pattern, context.block))?;

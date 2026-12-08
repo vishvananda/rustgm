@@ -873,12 +873,17 @@ impl<'a> Builder<'a> {
             .and_then(|id| self.scope_plan.binding(id))
             .or_else(|| self.scope_plan.node(node).map(|n| n.scope))
             .unwrap_or(scopes::Id(0));
+        let ends_at_scope = binding.is_some_and(|id| self.scope_plan.super_binding(id));
         if self.unwinds() && !matches!(kind, LocalKind::Guard(_)) && self.needs_drop(node, ty)? {
             self.mark_drop_scope(scope);
         }
         self.body.locals.push(Local {
             scope,
-            storage_parent: self.scratch.live.last().copied(),
+            storage_parent: if ends_at_scope {
+                None
+            } else {
+                self.scratch.live.last().copied()
+            },
             ty,
             kind,
             definition: binding,
@@ -889,7 +894,9 @@ impl<'a> Builder<'a> {
             self.scratch.definitions[definition.0 as usize] = Some(local);
             self.scratch.bindings.push(definition);
         }
-        self.scratch.live.push(local);
+        if !ends_at_scope {
+            self.scratch.live.push(local);
+        }
         self.statement(node, Action::StorageLive(local))?;
         Ok(local)
     }

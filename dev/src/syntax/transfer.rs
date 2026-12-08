@@ -585,6 +585,7 @@ impl Bases {
                 ty,
                 value,
                 otherwise,
+                ..
             } => {
                 self.node(pattern);
                 self.optional(ty);
