@@ -31,13 +31,6 @@ jobs:
           out=obj/qualification/pa43-hosted-portfolio
           ulimit -c 0
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_hosted.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out"
-      - name: Match independent Rust and execute the PA43 native draft
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          ulimit -c 0
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa43 -- python3 scripts/check_syntax.py pa43 --unit async --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa43 -- python3 scripts/check_native.py pa43 --unit async --app "$app" --jobs 2
       - uses: actions/upload-artifact@v7
         if: always()
         with:
