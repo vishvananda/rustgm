@@ -1,0 +1,357 @@
+assembly @asm0 intel readwrite 13 24 7 3 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 8 0 -1 {
+    }
+  }
+  operand i64 1 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rdi:0)
+    }
+  }
+  operand i64 -1 2 2 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (rcx:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (rdx:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (rsi:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (rdi:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (r8:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (r9:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (r10:0)
+    }
+  }
+  operand i64 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (r11:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm0:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm1:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm2:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm3:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm4:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm5:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm6:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm7:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm8:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm9:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm10:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm11:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm12:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm13:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm14:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm15:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm16:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm17:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm18:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm19:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm20:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm21:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm22:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm23:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm24:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm25:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm26:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm27:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm28:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm29:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm30:0)
+    }
+  }
+  operand v128 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (xmm31:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k0:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k1:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k2:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k3:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k4:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k5:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k6:0)
+    }
+  }
+  operand u16 -1 -1 2 0 0 {
+    alternative 1 0 -1 {
+      group (k7:0)
+    }
+  }
+  clobber st(0)
+  clobber st(1)
+  clobber st(2)
+  clobber st(3)
+  clobber st(4)
+  clobber st(5)
+  clobber st(6)
+  clobber st(7)
+  clobber mm0
+  clobber mm1
+  clobber mm2
+  clobber mm3
+  clobber mm4
+  clobber mm5
+  clobber mm6
+  clobber mm7
+  clobber tmm0
+  clobber tmm1
+  clobber tmm2
+  clobber tmm3
+  clobber tmm4
+  clobber tmm5
+  clobber tmm6
+  clobber tmm7
+  text "call "
+  use 0 1 0 0
+}
+assembly @asm1 intel none 1 24 7 3 {
+  operand i64 0 1 3 0 0 {
+    alternative 1 1 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  operand i64 2 -1 1 0 0 {
+    alternative 1 0 -1 {
+      group (rax:0)
+      group (rcx:0)
+      group (rdx:0)
+      group (rsi:0)
+      group (rdi:0)
+      group (r8:0)
+      group (r9:0)
+      group (r10:0)
+      group (r11:0)
+      group (r12:0)
+      group (r13:0)
+      group (r14:0)
+      group (r15:0)
+    }
+  }
+  text "xor "
+  use 0 0 0 0
+  text ", "
+  use 1 0 0 0
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.34() -> void {
+  block ^b0:
+    call void @rg_observe_clobber()
+    return void
+}
+function @rg_clobbered_call(%p0 : i64, %p1 : i64) -> i64 {
+  slot $s0 : i64
+  slot $s1 : i64
+  slot $s2 : i64
+  slot $s3 : i64
+  slot $s4 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    store i64 %p1, $s1
+    %t0 = load i64 $s0
+    %t1 = addr $s3
+    asm @asm0(@rg_c_clobber, %t0, %t1)
+    %t2 = load i64 %t1
+    store i64 %t2, $s2
+    %t3 = load i64 $s2
+    %t4 = load i64 $s1
+    %t5 = addr $s4
+    asm @asm1(%t3, %t5, %t4)
+    %t6 = load i64 %t5
+    store i64 %t6, $s2
+    %t7 = load i64 $s2
+    return i64 %t7
+}
+declare function @rg_observe_clobber() -> void
+declare function @rg_c_clobber(%p0 : i64) -> i64
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.34()
+    return i64 0
+}
