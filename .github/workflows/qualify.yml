@@ -1,0 +1,71 @@
+name: PA27 static reference authority and external storage
+on:
+  push:
+    branches: [qualify/pa42-raw-static-closure]
+permissions:
+  contents: read
+jobs:
+  raw-validity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Set up pinned tools
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Qualify mutable reference authority and ordinary union views
+        run: |
+          make fastcheck FAST_ARGS='mutable_reconstruction::mutable_reconstruction_matches_independent_objects union_references::union_references_match_independent_objects'
+          make test-upstream
+      - name: Check changed static addresses and native execution
+        if: ${{ !cancelled() }}
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          test -x "$app"
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under obj/publication/raw-static -- python3 - "$app" <<'PYCODE'
+          import json
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from backend import load_tools
+          from unit_release import ROOT, inventory, observe
+          app = Path(sys.argv[1])
+          folder = ROOT / 'obj/publication/raw-static'
+          folder.mkdir(parents=True, exist_ok=True)
+          wanted = {
+              'static-address-native.rs', 'static-address-ctfe-read.rs', 'static-address-ctfe-write.rs',
+              'static-boundary.rs', 'foreign-static-reference.rs',
+          }
+          candidates, _ = inventory(ROOT, 'raw-validity')
+          cases = [case for case in candidates['cases'] if Path(case['path']).name in wanted]
+          assert len(cases) == len(wanted)
+          tools = load_tools(('lowir', 'lowir2native', 'cppgm'))
+          results = [observe('pa27', '--emit-lowir', case, app, folder, tools) for case in cases]
+          (folder / 'results.json').write_text(json.dumps(results, indent=1))
+          for row in results:
+              print(row['verdict'], row['path'], row['message'] or row.get('frontend_message', ''))
+          if any(row['verdict'] != 'pass' for row in results):
+              raise SystemExit(1)
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: raw-validity-closure-evidence
+          path: |
+            obj/publication/raw-static/results.json
+            obj/qualification/fast/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7

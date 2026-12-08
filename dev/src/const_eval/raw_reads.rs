@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     resolve::model::DefId,
-    sema::values::{LocationId, Reader, View},
+    sema::values::{Constant, LocationId, Origin, Reader, View, WritePermission},
     types::TypeId,
 };
 impl Machine<'_, '_> {
@@ -242,22 +242,6 @@ impl Machine<'_, '_> {
         }
         let (root, path) = self.path(place.address)?.fields_only()?;
         let location = Reader::new(self.evaluator.facts()).location(root)?;
-        if mutable {
-            if matches!(location.origin, crate::sema::values::Origin::Static(_)) {
-                return Err(
-                    "constant mutable raw references to static storage are not implemented".into(),
-                );
-            }
-            if place.address.write_permission()
-                != Some(crate::sema::values::WritePermission::Writable)
-                && place
-                    .address
-                    .shared_origin(Reader::new(self.evaluator.facts()))
-                    .is_none()
-            {
-                return Err("constant mutable raw references from shared-derived pointers are not implemented".into());
-            }
-        }
         let address_only = self.static_reference_address_only(location.origin)?;
         let root_type = location.ty;
         let root_layout = self.footprint(root_type)?;
@@ -276,7 +260,12 @@ impl Machine<'_, '_> {
             return Err("constant reference is outside allocation bounds".into());
         }
         if mutable {
-            self.check_raw_write_authority(place.address, root, &(offset..offset + leaf.size))?;
+            self.check_reference_authority(
+                place.address,
+                root,
+                location.origin,
+                &(offset..offset + leaf.size),
+            )?;
         }
         // A packed raw base may permit a by-value field read. Creating a
         // reference additionally requires the actual selected leaf's alignment.
@@ -302,6 +291,40 @@ impl Machine<'_, '_> {
         } else {
             self.evaluator.share_reference(place.address, place.ty)?
         }))
+    }
+    fn check_reference_authority(
+        &mut self,
+        address: Constant,
+        root: LocationId,
+        origin: Origin,
+        span: &std::ops::Range<u64>,
+    ) -> Result<(), Failure> {
+        let writable = address.write_permission() == Some(WritePermission::Writable);
+        if let Origin::Static(id) = origin {
+            let facts = self.evaluator.facts();
+            if writable
+                && facts
+                    .static_permissions
+                    .as_deref()
+                    .is_some_and(|statics| statics.mutable.contains(&id))
+            {
+                // Reborrowing an existing mutable static does not access its
+                // contents. An actual CTFE read or store still rejects separately.
+                return Ok(());
+            }
+            return Err("constant mutable raw reference lacks mutable static authority".into());
+        }
+        if !writable
+            && address
+                .shared_origin(Reader::new(self.evaluator.facts()))
+                .is_none()
+        {
+            return Err(
+                "constant mutable raw references from shared-derived pointers are not implemented"
+                    .into(),
+            );
+        }
+        self.check_raw_write_authority(address, root, span)
     }
     fn reference_backing(
         &mut self,
