@@ -42,6 +42,11 @@ union, a nested union with a separate SSE field, and a memory-class union.
 Their C observer calls in both directions. The PA42 SIMD fixture also checks
 a vector union whose lower eightbyte overlaps an integer field.
 
+The [transparent wrapper control](tests/spec/aggregate-abi/transparent-observe.rs)
+checks a payload passed in mixed SSE and integer registers, a nested nominal
+wrapper, and an unaligned packed payload passed in memory. The observer passes
+each shape in both directions with an independent C compiler.
+
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa30` rewrites it when a
