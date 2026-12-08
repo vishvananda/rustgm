@@ -288,6 +288,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::FloatInteger(_)
                 | Operation::GprConversion(_)
                 | Operation::FloatTransform(_)
+                | Operation::FloatFixup(_)
                 | Operation::FloatCast(_)
                 | Operation::RoundedMath(_)
                 | Operation::FusedMath(_)
