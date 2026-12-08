@@ -110,7 +110,7 @@ impl Selection {
         let inputs = self.inputs();
         let (inputs, unsafe_): (&[TypeId], _) = match self.operation {
             Operation::Assertion(_) => (&[], false),
-            Operation::Typed { write, .. } => (&inputs[..1 + usize::from(write)], true),
+            Operation::Typed { write, .. } => (&inputs[..=usize::from(write)], true),
             Operation::Fill(_) | Operation::Copy { .. } => (&inputs, true),
         };
         super::intrinsic_contracts::opened_signature_matches(
