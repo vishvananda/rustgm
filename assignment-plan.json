@@ -859,6 +859,8 @@
         "pa42/tests/hosted-scalar-conversions.json",
         "pa42/tests/hosted-scalar-status.json",
         "pa42/tests/hosted-sliding-sad.json",
+        "pa42/tests/hosted-avx512-fixup.json",
+        "pa42/tests/hosted-avx512-narrow-integer-fp16.json",
         "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
         "pa42/tests/spec/asm-native/clobber-class-native.json",
         "pa42/tests/spec/source-clobber-registers/outcomes.json"

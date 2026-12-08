@@ -6,9 +6,11 @@ use super::{
 };
 
 mod evex_integer;
+mod fixup_control;
 mod gpr_conversion;
 mod precision_cast;
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
+pub use fixup_control::FloatFixup;
 pub use gpr_conversion::{GprConversion, GprConversionKind};
 pub use precision_cast::{FloatCast, FloatCastKind};
 
@@ -55,6 +57,7 @@ pub enum Operation {
     FloatInteger(FloatInteger),
     GprConversion(GprConversion),
     FloatTransform(FloatTransform),
+    FloatFixup(FloatFixup),
     FloatCast(FloatCast),
     RoundedMath(RoundedMath),
     FusedMath(FusedMath),
@@ -490,6 +493,7 @@ pub struct IntegerFloat {
     pub lanes: IntegerFloatLanes,
     pub source: VectorWidth,
     pub unsigned: bool,
+    pub masked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -510,6 +514,9 @@ impl IntegerFloat {
         };
         use VectorWidth::{Xmm, Ymm, Zmm};
 
+        if let Some(masked) = Self::masked(stem) {
+            return Some(masked);
+        }
         let stem = stem.strip_prefix("avx512.")?;
         let (source, shape) = stem.split_once(".round.")?;
         let unsigned = match source {
@@ -536,6 +543,36 @@ impl IntegerFloat {
             lanes,
             source,
             unsigned,
+            masked: false,
+        })
+    }
+
+    fn masked(stem: &str) -> Option<Self> {
+        use IntegerFloatLanes::{DoublewordHalf, QuadwordHalf, QuadwordSingle};
+        let (stem, half) = match stem.strip_prefix("avx512fp16.mask.") {
+            Some(half) => (half, true),
+            None => (stem.strip_prefix("avx512.mask.")?, false),
+        };
+        let (instruction, width) = stem.split_once('.')?;
+        let (lanes, unsigned) = match (half, instruction) {
+            (true, "vcvtdq2ph") => (DoublewordHalf, false),
+            (true, "vcvtudq2ph") => (DoublewordHalf, true),
+            (true, "vcvtqq2ph") => (QuadwordHalf, false),
+            (true, "vcvtuqq2ph") => (QuadwordHalf, true),
+            (false, "cvtqq2ps") => (QuadwordSingle, false),
+            (false, "cvtuqq2ps") => (QuadwordSingle, true),
+            _ => return None,
+        };
+        let source = match width {
+            "128" => VectorWidth::Xmm,
+            "256" if lanes == QuadwordHalf => VectorWidth::Ymm,
+            _ => return None,
+        };
+        Some(Self {
+            lanes,
+            source,
+            unsigned,
+            masked: true,
         })
     }
 }
@@ -1598,6 +1635,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| GprConversion::named(stem).map(Operation::GprConversion))
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
+        .or_else(|| FloatFixup::named(stem).map(Operation::FloatFixup))
         .or_else(|| FloatCast::named(stem).map(Operation::FloatCast))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))

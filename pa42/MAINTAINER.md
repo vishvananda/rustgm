@@ -173,6 +173,13 @@ checks signed and unsigned 32- and 64-bit transfers and the preserved upper
 vector lanes. The [F16C control](tests/hosted-f16c-narrowing.json) exercises
 directed rounding without AVX-512.
 
+The [floating fixup fixture](tests/hosted-avx512-fixup.json) checks packed
+and scalar merge and zero masking, including signed zero, preserved scalar
+upper lanes and exception-control encodings. It also checks the narrowed
+quadword-to-single forms. The [narrow half fixture](tests/hosted-avx512-narrow-integer-fp16.json)
+checks integer signedness, inactive lanes and clearing of the unused result
+lanes in all six direct forms.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 

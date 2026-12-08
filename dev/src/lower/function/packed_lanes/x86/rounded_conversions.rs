@@ -1,5 +1,7 @@
 //! Rounded AVX-512 conversions keep signedness, physical widths and FP status.
-use super::{Lower, Primitive, Selected, SimdShape, TypeId, ir, vector_register};
+use super::{
+    Convert, Lower, Primitive, Selected, SimdShape, Type, TypeId, Value, ir, vector_register,
+};
 use crate::{
     lowir::asm::{self, FixedRegister, Memory, Output, Registers},
     support::llvm_symbols::{IntegerFloat, IntegerFloatLanes, VectorWidth},
@@ -13,44 +15,72 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Selected, &'static str> {
-        let (&[integer, control], &[input, rounding]) = (parameters, inputs) else {
-            return Err("LLVM integer-to-float conversion requires a vector and rounding control");
-        };
         let format = Format::of(operation);
         let (source, bits) = vector_register(operation.source);
         let count = bits / format.integer_bits;
-        let destination = match count * format.float_bits {
+        let destination = match (count * format.float_bits).max(128) {
             128 => VectorWidth::Xmm,
             256 => VectorWidth::Ymm,
             512 => VectorWidth::Zmm,
             _ => return Err("LLVM integer-to-float conversion has an invalid result width"),
         };
+        let (target, physical_bits) = vector_register(destination);
         let shaped = |ty| self.context.aggregates.simd_shape(self.context.types, ty);
-        if control != TypeId::primitive(Primitive::I32)
-            || shaped(integer)? != shape(format.integer, count)
-            || shaped(result)? != shape(format.float, count)
-        {
-            return Err("LLVM integer-to-float conversion differs from its actual signature");
+        let result_shape = shape(format.float, physical_bits / format.float_bits);
+        if shaped(result)? != result_shape {
+            return Err("LLVM integer-to-float conversion differs from its actual result");
         }
-        let rounding = self
-            .builder
-            .integer_bits(self.value(rounding)?.runtime()?)
-            .ok_or("LLVM integer-to-float conversion requires a constant rounding control")?;
+        let (integer, input, rounding, merge) = match (parameters, inputs, operation.masked) {
+            (&[integer, control], &[input, rounding], false)
+                if control == TypeId::primitive(Primitive::I32) =>
+            {
+                let rounding = self
+                    .builder
+                    .integer_bits(self.value(rounding)?.runtime()?)
+                    .ok_or(
+                        "LLVM integer-to-float conversion requires a constant rounding control",
+                    )?;
+                (integer, input, rounding, None)
+            }
+            (&[integer, merge, mask], &[input, passthrough, lanes], true)
+                if mask == TypeId::primitive(Primitive::U8) && shaped(merge)? == result_shape =>
+            {
+                (integer, input, 4, Some((passthrough, lanes)))
+            }
+            _ => return Err("LLVM integer-to-float conversion differs from its actual operands"),
+        };
+        if shaped(integer)? != shape(format.integer, count) {
+            return Err("LLVM integer-to-float conversion differs from its actual integer shape");
+        }
         let rounding = Rounding::new(operation.source, rounding)?;
         let input = self.vector_address(input)?;
         let output = self
             .allocate(result)?
             .ok_or("LLVM float vector has no result storage")?;
-        let arguments = [self.pointer(input)?, self.pointer(output)?];
-        let instruction = encode(
+        let source_ptr = self.pointer(input)?;
+        let target_ptr = self.pointer(output)?;
+        let assembly = encode(
             self.context.output.assembly()?,
             format.opcode,
             source,
-            vector_register(destination).0,
+            target,
             rounding,
+            operation.masked,
         )?;
-        self.builder.asm(instruction, &arguments)?;
+        if let Some((passthrough, lanes)) = merge {
+            let mask = self.widen_conversion_mask(lanes)?;
+            let passthrough = self.vector_address(passthrough)?;
+            let arguments = [mask, source_ptr, self.pointer(passthrough)?, target_ptr];
+            self.builder.asm(assembly, &arguments)?;
+        } else {
+            self.builder.asm(assembly, &[source_ptr, target_ptr])?;
+        }
         Ok(Selected::Object(output))
+    }
+
+    fn widen_conversion_mask(&mut self, mask: ir::ValueId) -> Result<Value, &'static str> {
+        let mask = self.value(mask)?.runtime()?;
+        self.builder.convert(Convert::Zext, Type::U16, mask)
     }
 }
 
@@ -175,7 +205,17 @@ fn encode(
     source: asm::Kind,
     destination: asm::Kind,
     rounding: Rounding,
+    masked: bool,
 ) -> Result<asm::AssemblyId, &'static str> {
+    if masked {
+        draft.bind(
+            asm::Kind::Mask(Type::U16),
+            Registers::Fixed(FixedRegister::Mask(1)),
+            true,
+            Output::None,
+            false,
+        )?;
+    }
     draft.bind(
         source,
         Registers::Fixed(FixedRegister::Vector(1)),
@@ -186,13 +226,13 @@ fn encode(
     draft.bind(
         destination,
         Registers::Fixed(FixedRegister::Vector(0)),
-        false,
+        masked,
         Output::Snapshot,
-        true,
+        !masked,
     )?;
     draft.text(&format!(
         ".byte 0x62, {map:#04x}, {mode:#04x}, {:#04x}, {opcode:#04x}, 0xc1",
-        rounding.prefix(0)
+        rounding.prefix(u8::from(masked))
     ))?;
     rounding.finish(draft, false)
 }

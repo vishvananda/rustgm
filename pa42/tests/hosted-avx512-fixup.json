@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512dq",
+    "avx512vl"
+  ],
+  "source": "spec/hosted-avx512-fixup/main.rs",
+  "source_sha256": "dd2619957aed7caaedbe6e350c5b0a9c7d489565c5e4858d07549100f02c4eb6",
+  "stdout": "floating fixups and narrow quadword conversions preserve active and inactive lanes\n"
+}
