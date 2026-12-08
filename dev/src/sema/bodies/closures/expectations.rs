@@ -267,11 +267,21 @@ impl Checker<'_> {
         let Some(hint) = self.generic_closure_hint(node, expected)?.signature else {
             return Ok(false);
         };
-        self.state
+        let fixed = self
+            .state
             .infer
             .inputs_fixed(&self.facts.types, hint.inputs)
-            .map(|fixed| !fixed)
-            .map_err(|e| self.error(node, e))
+            .map_err(|e| self.error(node, e))?;
+        if !fixed && hint.regions.is_none() {
+            // An ordinary callable hint can name a projection whose evidence
+            // belongs to the caller, before the nested body imports its input.
+            self.defer_normalization(
+                node,
+                crate::types::lifetime_proof::ScopeId::ROOT,
+                hint.inputs,
+            )?;
+        }
+        Ok(!fixed)
     }
 
     fn generic_closure_hint(
