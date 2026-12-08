@@ -382,6 +382,7 @@ impl Machine<'_, '_> {
         {
             let (root, path) = self.path(place.address)?.fields_only()?;
             let root_ty = Reader::new(self.evaluator.facts()).location(root)?.ty;
+            self.footprint(root_ty)?;
             let (_, offset) = self.storage_offset(root_ty, &path)?;
             self.check_typed_write_authority(place.address, root, offset, place.ty)?;
         }

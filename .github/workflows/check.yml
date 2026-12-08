@@ -40,6 +40,12 @@ jobs:
         run: |
           out=obj/qualification/pa27-shared-interior
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa27/tests/hosted-interior-writes.json pa28/tests/hosted-interior-transfers.json --out "$out"
+      - name: Reject writes outside the shared cell view
+        run: |
+          out=obj/qualification/pa27-shared-interior
+          for case in frozen-neighbor frozen-reborrow; do
+            python3 scripts/storage.py run --prune-under "$out/$case" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest "pa27/tests/hosted-$case.json" --out "$out/$case"
+          done
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
         with:

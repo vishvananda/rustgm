@@ -37,11 +37,33 @@ def fixture(manifest):
 def oracle(check, plan, source, expected):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
+    rejection = plan.get("compile_error")
     check.run("rustc", ["rustc", f"--edition={plan['edition']}", f"--target={plan['target']}",
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
+              expected=1 if rejection else 0,
+              codes=(rejection["rustc"],) if rejection else (),
               timeout=30, environment=bootstrap)
-    compare(check, "rustc-run", oracle, expected)
+    if not rejection:
+        compare(check, "rustc-run", oracle, expected)
+
+
+def check_rejection(name, plan, source, check, guests):
+    cache = check.folder / "cache"
+    try:
+        host_tools.build(name, guests, {"main.rs": source}, check.app, cache=cache,
+                         timeout=300, optimization=0, panic_strategy=plan["panic_strategy"])
+    except ValueError:
+        receipts = list(cache.glob("*/target/receipt.json"))
+        if len(receipts) == 1:
+            receipt = json.loads(receipts[0].read_text())
+            command = receipt.get("command", {})
+            if command.get("status") == 1 and command.get("timed_out") is False:
+                stderr = receipts[0].with_name("compile.stderr").read_text()
+                if plan["compile_error"]["rustgm"] in stderr:
+                    return
+        raise
+    raise ValueError(f"{name} unexpectedly compiled over original std")
 
 
 def qualify(app, manifest, out):
@@ -51,9 +73,14 @@ def qualify(app, manifest, out):
     if missing:
         raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
     check = Check(app, out)
+    guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": []}]
+    if "compile_error" in plan:
+        oracle(check, plan, source, None)
+        check_rejection(name, plan, source, check, guests)
+        print(f"PASS: {name} rejected by RustGM and pinned Rust. Evidence {check.folder}")
+        return
     expected = plan["stdout"].encode()
     oracle(check, plan, source, expected)
-    guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": []}]
     result = host_tools.build(name, guests, {"main.rs": source}, check.app,
                               cache=check.folder / "cache", timeout=300, optimization=0,
                               panic_strategy=plan["panic_strategy"])
@@ -70,6 +97,8 @@ def compare(check, name, program, expected, args=()):
 def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
     """Build one hosted graph and run every fixture in its own process."""
     cases = [fixture(path.resolve(strict=True)) for path in manifests]
+    if any("compile_error" in plan for _, plan, _ in cases):
+        raise ValueError("hosted batch requires executable fixtures")
     names = [name for name, _, _ in cases]
     if not cases or len(set(names)) != len(cases):
         raise ValueError("hosted batch requires unique fixture identities")
