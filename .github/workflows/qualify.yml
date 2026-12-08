@@ -1,7 +1,7 @@
 name: Restore the student export's strict self-hosting gate
 on:
   push:
-    branches: [qualify/pa37-direct-closure-output]
+    branches: [qualify/pa37-preserved-opaque-ports]
 permissions:
   contents: read
 jobs:
