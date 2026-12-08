@@ -506,6 +506,52 @@ fn unsatisfied(
         }
         _ => input.source.into(),
     };
+    if source.source().is_some_and(|key| key.file.0 == 13) {
+        eprintln!(
+            "SCAN-TRACE {:?} {:?} via {:?}, {} universe slots, first proof {}, direct {}, places {}",
+            input.key,
+            source,
+            failure,
+            input.universals,
+            first_proof,
+            input.obligations.len(),
+            provenance.len()
+        );
+        if let graph::Error::Unsatisfied { source: index, .. } = failure
+            && let Some(direct) = input
+                .obligations
+                .iter()
+                .chain(provenance)
+                .nth(index as usize)
+        {
+            match direct.kind {
+                Obligation::Equality(pair) => eprintln!("SCAN-TRACE direct equality {pair:?}"),
+                Obligation::Outlives(pair) => eprintln!("SCAN-TRACE direct outlives {pair:?}"),
+                Obligation::Coercion {
+                    actual, expected, ..
+                } => {
+                    eprintln!("SCAN-TRACE direct coercion {actual:?} {expected:?}");
+                }
+                Obligation::WellFormed(ty) | Obligation::ScopedWellFormed { ty, .. } => {
+                    eprintln!("SCAN-TRACE direct formation {ty:?}");
+                }
+                Obligation::TypeOutlives { ty, shorter } => {
+                    eprintln!("SCAN-TRACE direct type outlives {ty:?} {shorter:?}");
+                }
+                _ => eprintln!("SCAN-TRACE other direct obligation"),
+            }
+        }
+        for evidence in &input.proofs {
+            if evidence.source == source || evidence.sources.contains(&source) {
+                for (scope, site, _, block) in evidence.proof.blocks().take(20) {
+                    eprintln!(
+                        "SCAN-TRACE proof scope {scope:?} site {site:?}, eq {:?}, outlives {:?}, types {:?}",
+                        block.equalities, block.outlives, block.types
+                    );
+                }
+            }
+        }
+    }
     Failure {
         error: Error {
             source: Some(source),
