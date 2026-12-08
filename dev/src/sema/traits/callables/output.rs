@@ -69,20 +69,22 @@ fn expose(
             {
                 Ok(opened.signature)
             }
-            // A closure signature without its own lifetime binder has one
-            // output for every input it accepts. An input written as a
-            // projection that is not normalized yet, `I::Item` in
-            // `F: FnMut(I::Item) -> Option<B>`, leaves that output exact; the
-            // callable premise itself retains the input equation.
+            // A closure's output independent of its own late-bound regions
+            // is exact even when an input such as `I::Item` still projects.
+            // The actual callable premise retains the input equation.
             Err(infer::Error::Normalization)
                 if premise
-                    && opened.signature.regions.is_empty()
                     && matches!(
                         probe
                             .context()
                             .head(&facts.types, application.predicate.subject())?,
                         Some(Constructor::Closure(..))
-                    ) =>
+                    )
+                    && output_independent_of_binder(
+                        &mut facts.types,
+                        probe.context(),
+                        &opened.signature,
+                    )? =>
             {
                 Ok(opened.signature)
             }
@@ -148,6 +150,14 @@ fn can_expose_function_output(
     {
         return Ok(false);
     }
+    output_independent_of_binder(types, context, signature)
+}
+
+fn output_independent_of_binder(
+    types: &mut crate::types::Store,
+    context: &mut Context,
+    signature: &super::Matched,
+) -> Result<bool, infer::Error> {
     if signature.regions.is_empty() {
         return Ok(true);
     }

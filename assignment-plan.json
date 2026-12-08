@@ -309,6 +309,8 @@
       ],
       "implementation_evidence": [
         "pa26/tests/hosted-residual-collection.json",
+        "pa26/tests/hosted-source-adapters.json",
+        "pa26/tests/hosted-source-collections.json",
         "pa26/tests/hosted-operator-hooks.json",
         "pa26/tests/hosted-owned-iteration.json"
       ],

@@ -85,6 +85,13 @@ The hosted fixture compiles original std and checks shared slice iteration,
 `Option` propagation and `Result` error conversion through `From` inside a loop.
 Pinned Rust produces the same native results. [Hosted fixture](tests/hosted-try-iteration.json)
 
+The [adapter fixture](tests/hosted-source-adapters.json) checks that
+`try_fold` can stop and resume an inclusive, stepped, reversed range. It
+also feeds a scoped `scan` closure into a destructuring `filter_map`.
+The [collection fixture](tests/hosted-source-collections.json) checks
+owning deque, ordered-map, and heap iteration, including the exact drop
+set after removing elements from opposite deque ends.
+
 The [source function-pointer checkpoint](../docs/pa31-function-pointer-checkpoint.md)
 also qualifies actual FnPtr evidence and the ordinary FnPtrAddr hook: read and
 cast the pointer once without calling it, through full ownership/lifetime proof.

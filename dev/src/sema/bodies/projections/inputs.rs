@@ -25,6 +25,22 @@ impl Pending {
 }
 
 impl Checker<'_> {
+    /// The caller owns a contextual hint's projected inputs. Keep the hint's
+    /// late-bound slots local while paying any selected aliases in the caller.
+    pub(in crate::sema::bodies) fn defer_contextual_inputs(
+        &mut self,
+        node: NodeId,
+        term: TermId,
+        bound_regions: u32,
+    ) -> Result<(), Error> {
+        let scope = self
+            .state
+            .projections
+            .input_scope(ScopeId::ROOT, term, bound_regions)
+            .map_err(|error| self.error(node, error))?;
+        self.defer_normalization(node, scope, term)
+    }
+
     pub(super) fn projection_readiness(
         &mut self,
         query: &mut Query,

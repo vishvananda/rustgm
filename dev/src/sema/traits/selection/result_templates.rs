@@ -315,7 +315,17 @@ impl Candidate {
         let Some(output) = facts.associated.callable_output() else {
             return Ok(true);
         };
+        let scoped = self.instance.quantified.is_some();
         for index in 0..self.instance.goals.len() {
+            if scoped
+                && !self
+                    .instance
+                    .quantified
+                    .as_ref()
+                    .is_some_and(|q| q.determines(index))
+            {
+                continue;
+            }
             let goal = &self.instance.goals[index];
             let (subject, Some(result)) = (goal.subject(), goal.projection_result()) else {
                 continue;
@@ -344,7 +354,16 @@ impl Candidate {
             else {
                 continue;
             };
-            self.proof.extend(proof)?;
+            if scoped {
+                // A determining instance of a universal premise is allowed to
+                // expose only a result independent of its scoped lifetimes.
+                // Do not move the opened callable's input evidence out of it.
+                if !self.region_independent(facts, [result, actual])? {
+                    continue;
+                }
+            } else {
+                self.proof.extend(proof)?;
+            }
             match self.probe.context().equate(&facts.types, result, actual) {
                 Ok(()) => {}
                 Err(Error::Mismatch | Error::Occurs) => return Ok(false),
@@ -352,6 +371,28 @@ impl Candidate {
             }
         }
         Ok(true)
+    }
+
+    fn region_independent(
+        &mut self,
+        facts: &mut Declarations,
+        terms: [TermId; 2],
+    ) -> Result<bool, String> {
+        let mut observer = Bound::observe_regions();
+        let map = self
+            .probe
+            .context()
+            .map_region_roots(&mut facts.types, &terms, &mut observer);
+        match map {
+            Ok(_) => {}
+            Err(Error::Normalization | Error::Unresolved) => return Ok(false),
+            Err(error) => return Err(inference(error)),
+        }
+        self.probe
+            .context()
+            .account_work(observer.steps)
+            .map_err(inference)?;
+        Ok(observer.observed_regions().next().is_none())
     }
 
     /// A header variable that only a projection premise's result determines
@@ -437,23 +478,26 @@ impl Candidate {
         if !self.probe.preserves_inputs(source).map_err(inference)? {
             return Ok(None);
         }
-        if matches!(item, ResultId::Associated(_)) && self.instance.quantified.is_none() {
-            // Only a bare fresh output may alias its actual determining clause.
-            // Nonempty quantified clauses can contribute fresh-region instances
-            // to goals; keep their existing path until provenance is explicit.
-            self.probe
-                .context()
-                .account_work(self.instance.goals.len())
-                .map_err(inference)?;
-            let aliases = self.instance.goals.iter().filter_map(|goal| {
-                goal.projection_result()
-                    .map(|result| (goal.subject(), result))
-            });
-            self.probe
-                .alias_fresh_results(&facts.types, aliases)
-                .map_err(inference)?;
+        if matches!(item, ResultId::Associated(_)) {
+            let ordinary = self.instance.quantified.is_none();
+            if ordinary {
+                // A bare fresh output may alias its actual determining clause.
+                // With a scoped premise, inspect only its separately marked
+                // determining instance, never install a direct projection alias.
+                self.probe
+                    .context()
+                    .account_work(self.instance.goals.len())
+                    .map_err(inference)?;
+                let aliases = self.instance.goals.iter().filter_map(|goal| {
+                    goal.projection_result()
+                        .map(|result| (goal.subject(), result))
+                });
+                self.probe
+                    .alias_fresh_results(&facts.types, aliases)
+                    .map_err(inference)?;
+            }
             if !self.determine_callable_results(facts)?
-                || !self.determine_projected_results(facts, caller)?
+                || (ordinary && !self.determine_projected_results(facts, caller)?)
             {
                 return Ok(None);
             }

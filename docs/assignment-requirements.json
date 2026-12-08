@@ -389,13 +389,15 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection.",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
       "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
         "pa26/tests/hosted-residual-collection.json",
+        "pa26/tests/hosted-source-adapters.json",
+        "pa26/tests/hosted-source-collections.json",
         "pa26/tests/integer-range-outcomes.json",
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
@@ -415,7 +417,7 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual.",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual. Original try_fold stops on ControlFlow::Break and a later call continues with the next item.",
       "remaining": "Heterogeneous inference and broader adapter and const contexts",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
