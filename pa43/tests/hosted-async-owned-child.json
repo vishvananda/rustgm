@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-owned-child/main.rs",
+  "source_sha256": "695def2a34c57ef164015443ee4a694f0e0cee0557a6eaca09161c3f01147fd0",
+  "stdout": "owned child await moves only the active Ready payload\n"
+}

@@ -342,7 +342,7 @@ fn reconstructed_const_mode_is_revalidated_without_claiming_a_checked_body() -> 
             .is_err()
     );
     assert!(denied > crate::support::crates::MAX_COMPONENTS);
-    let mut body = super::build(&view, &mut work)?;
+    let mut body = super::build(&analysis.facts, &view, &mut work)?;
     assert!(body.const_context);
     super::validate(&analysis.facts, &view, &body, &mut work.steps)?;
     let (mut contract, _) =

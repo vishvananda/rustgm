@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-stack-cleanup/main.rs",
+  "source_sha256": "b58c13266c17f589cb93314f4ab1b1f1aa523efe65aa4c031d68f9e08063a144",
+  "stdout": "async stack scopes clean up before either await and on completion\n"
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-arguments/main.rs",
+  "source_sha256": "d77d32d47c8bc209f185dafae28e4881f2f0c77afc72b579ac78d33429ffe639",
+  "stdout": "83 47 47 29\n61 47 47 61\naggregate operands and range bounds retained their source order\n"
+}

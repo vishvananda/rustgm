@@ -2,11 +2,15 @@
 use super::Catalog;
 use crate::{
     resolve::{
+        body_origin::ProofSite,
         expansion::Report,
         model::{DefId, DefKind},
         package::Error,
     },
-    sema::model::Declarations,
+    sema::{
+        members::{FieldId, VariantId},
+        model::Declarations,
+    },
     support::bindings::LangItem,
     types::ItemId,
 };
@@ -77,6 +81,89 @@ pub(super) fn complete_coroutine(
             LangItem::CoroutineResume,
         ],
     )
+}
+
+/// Canonical declaration identities for one compiler-generated Coroutine.
+#[derive(Clone, Copy)]
+pub(crate) struct CoroutineOutput {
+    pub trait_: DefId,
+    pub resume: DefId,
+    pub yield_member: DefId,
+    pub return_member: DefId,
+    pub state: ItemId,
+    pub yielded: VariantId,
+    pub complete: VariantId,
+    pub pin: ItemId,
+    pub pin_field: FieldId,
+}
+
+pub(in crate::sema) fn coroutine_output(
+    report: &Report,
+    facts: &Declarations,
+    site: ProofSite,
+) -> Result<CoroutineOutput, Error> {
+    use super::headers::{Flags, Trait};
+
+    let error = |message| report.body_error(site, message);
+    let catalog = facts
+        .source_bindings
+        .as_deref()
+        .ok_or_else(|| error("generated coroutine requires genuine source declarations"))?;
+    let role = |item| {
+        catalog
+            .validated_role(item)
+            .map_err(error)?
+            .ok_or_else(|| error("generated coroutine lost an actual source declaration"))
+    };
+    let mut steps = 10;
+    let result = (|| {
+        let coroutine =
+            Trait::current(report, facts, role(LangItem::Coroutine)?, &mut steps).map_err(error)?;
+        coroutine
+            .profile(
+                &facts.types,
+                Flags {
+                    unsafe_: false,
+                    constant: false,
+                    auto_: false,
+                },
+                1,
+            )
+            .map_err(error)?;
+        let member = |item| {
+            let declaration = role(item)?;
+            if declaration.parent != Some(coroutine.definition)
+                || !coroutine.members.contains(&declaration.definition)
+                || facts.associated.trait_owner(declaration.definition)
+                    != Some(coroutine.definition)
+            {
+                return Err(error(
+                    "generated coroutine changed the owner of a required declaration",
+                ));
+            }
+            Ok(declaration.definition)
+        };
+        let state = ItemId(role(LangItem::CoroutineState)?.definition.0);
+        let &[yielded, complete] = facts.members.variants(state) else {
+            return Err(error(
+                "generated coroutine requires its checked CoroutineState variants",
+            ));
+        };
+        let (pin, pin_field) = crate::sema::coroutine_methods::checked_pin(facts).map_err(error)?;
+        Ok(CoroutineOutput {
+            trait_: coroutine.definition,
+            resume: member(LangItem::CoroutineResume)?,
+            yield_member: member(LangItem::CoroutineYield)?,
+            return_member: member(LangItem::CoroutineReturn)?,
+            state,
+            yielded,
+            complete,
+            pin,
+            pin_field,
+        })
+    })();
+    crate::sema::header_attributes::charge_source_contract_query(facts, steps)?;
+    result
 }
 
 fn complete_roles<const N: usize>(

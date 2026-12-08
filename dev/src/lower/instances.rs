@@ -316,6 +316,8 @@ pub enum SourcePublication {
     CompilerOperations,
     /// Version fourteen combines node bodies and authenticated symbolic operations.
     ModuleBodyOperations,
+    /// Version sixteen retains a generated async function's distinct authored signature and body.
+    ModuleGeneratedBodies,
     /// The shared typed declaration and body columns under bootstrap bindings.
     BootstrapModuleBodies,
     /// Version twelve: version-ten rows plus explicit Branch/Panic CFG exits.
@@ -355,6 +357,7 @@ pub fn build_source_library_profile(
         profile,
         SourcePublication::CompilerOperations
             | SourcePublication::ModuleBodyOperations
+            | SourcePublication::ModuleGeneratedBodies
             | SourcePublication::BootstrapModuleBodies
     ) {
         Construction::CompilerOperations
@@ -897,8 +900,18 @@ fn prepare_template_inputs(
     require_source_session(report, facts)?;
     let mut templates =
         std::mem::take(&mut prepared.templates).finish_selected(report, facts, selection)?;
+    let imported = match prepared.imported.take() {
+        None if body::transported_originals::lazy_source_originals(report) => {
+            body::transported_originals::build_resumable_originals(
+                report,
+                facts,
+                &mut prepared.promotions,
+            )?
+        }
+        imported => imported,
+    };
     templates
-        .attach(prepared.imported.take())
+        .attach(imported)
         .map_err(|e| diagnostic(report, None, e.into()))?;
     let untyped = body::bringup::Stubbed::untyped(report, facts);
     let dropped = |key| untyped.contains(report, facts, key);
@@ -1062,7 +1075,7 @@ fn prepare_original_contracts(
             body::copy_requirements::ImportedInputs::build(
                 facts,
                 std::rc::Rc::clone(originals),
-                crate::pipeline::OriginalInput::prepare_imported,
+                crate::pipeline::OriginalInput::prepare_imported_template,
             )
             .map_err(|e| diagnostic(report, None, e))?,
         ));

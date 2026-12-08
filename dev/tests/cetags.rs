@@ -215,16 +215,43 @@ fn enum_transport_keeps_move_identity_mutability_and_discriminant_causes() -> Re
     Ok(())
 }
 #[test]
-fn wider_valid_enum_abi_profiles_remain_named_requirements() -> Result {
-    for name in ["default", "payload", "aligned", "trans"] {
-        // Independently Rust-positive; these finite-profile fences are required work.
-        let error = program(name)
-            .err()
-            .ok_or_else(|| format!("{name}: boundary changed; qualify it"))?;
-        assert!(
-            error.to_string().contains("C aggregate ABI profile"),
-            "{name}: {error}"
-        );
+fn wider_valid_enum_abi_profiles_keep_actual_layout_and_both_directions() -> Result {
+    use rustgm::lowir::boundary::{Class, Classes, Type};
+
+    for (name, bytes, align) in [
+        ("default", 1, 1),
+        ("payload", 2, 1),
+        ("aligned", 8, 8),
+        ("trans", 1, 1),
+    ] {
+        let program = program(name).map_err(|error| format!("{name}: {error}"))?;
+        let echo = program
+            .symbols
+            .iter()
+            .find(|symbol| symbol.name == "echo")
+            .ok_or(name)?;
+        let result = program.result_type(echo.signature)?;
+        assert_eq!(program.parameter_count(echo.signature)?, 1, "{name}");
+        assert_eq!(program.parameter_type(echo.signature, 0)?, result, "{name}");
+        match result {
+            Type::Object(object) => {
+                assert_eq!(
+                    (object.span.bytes, object.span.align),
+                    (bytes, align),
+                    "{name}"
+                );
+                assert_eq!(
+                    object.classes,
+                    Classes::Eightbytes {
+                        first: Class::Integer,
+                        second: None
+                    },
+                    "{name}"
+                );
+            }
+            Type::Scalar(scalar) if name == "trans" => assert_eq!(scalar.bits(), 8),
+            other => return Err(format!("{name}: unexpectedly lowered {other:?}").into()),
+        }
     }
     Ok(())
 }

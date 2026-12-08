@@ -280,6 +280,22 @@ pub enum Rvalue {
         callee: ValueId,
         arguments: ValueList,
     },
+    /// Consume a converted future and produce the selected Ready output on resumption.
+    Await {
+        future: ValueId,
+        poll: ValueId,
+        signature: TypeId,
+        ready: VariantId,
+    },
+    /// Evaluate an owned item and produce the checked resume value on continuation.
+    Yield {
+        value: ValueId,
+    },
+    /// Construct the dormant instance and snapshot its authored captures.
+    Generator {
+        owner: DefId,
+        inputs: ValueList,
+    },
     /// A canonical language operation, with independent unsafe and const permissions.
     Intrinsic {
         intrinsic: crate::support::intrinsics::Intrinsic,
@@ -312,7 +328,7 @@ pub struct Temporary {
     /// Number of previously emitted storage exits; orders events at the same point.
     pub exits_before: u32,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Closure creation requires initialized wildcard inputs without accessing them.
     CheckInitialized(Place),
@@ -368,7 +384,7 @@ pub struct Statement {
     pub source: BodySite,
     pub action: Action,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terminator {
     Jump(BlockId),
     /// The imaginary successor participates in ownership checking, never execution.
@@ -418,6 +434,11 @@ pub enum Owner {
     AsyncApplication {
         identity: crate::types::opaque::OpaqueId,
         future: TypeId,
+        signature: TypeId,
+    },
+    GeneratorBody {
+        definition: DefId,
+        generator: TypeId,
         signature: TypeId,
     },
     FutureEntry {
@@ -483,6 +504,7 @@ impl Owner {
             } => Some((signature, execution)),
             Self::ClosureAdapter { signature, .. }
             | Self::AsyncBody { signature, .. }
+            | Self::GeneratorBody { signature, .. }
             | Self::AsyncApplication { signature, .. } => Some((signature, signature)),
             _ => None,
         }
@@ -491,6 +513,7 @@ impl Owner {
         match self {
             Self::AsyncBody { identity, .. } => BodyKey::AsyncBody(identity),
             Self::AsyncApplication { future, .. } => BodyKey::AsyncApplication(future),
+            Self::GeneratorBody { definition, .. } => BodyKey::GeneratorBody(definition),
             Self::FutureEntry { key, .. } => BodyKey::FutureEntry(key),
             Self::ClosureAdapter { adapter, .. } => BodyKey::ClosureAdapter(adapter),
             Self::Function { definition, .. } | Self::Initializer { definition, .. } => {
@@ -511,6 +534,7 @@ impl Owner {
 pub enum BodyKey {
     AsyncBody(crate::types::opaque::OpaqueId),
     AsyncApplication(TypeId),
+    GeneratorBody(DefId),
     FutureEntry(crate::types::future::EntryKey),
     ClosureAdapter(crate::types::closure::Adapter),
     Declaration(DefId),

@@ -7,8 +7,10 @@ mod coercions;
 mod consteval_defaults;
 mod dependencies;
 mod effect_requirements;
+mod generator_next;
 pub(crate) use consteval_defaults::check_const_default;
 pub(crate) use effect_requirements::check_closed_const_closure;
+pub(crate) use generator_next::Method as GeneratorMethod;
 mod observed_constants;
 mod proven_methods;
 mod reflected_constants;
@@ -338,6 +340,11 @@ impl Dispatcher {
         }
         let arguments = arguments::Arguments::new(facts, ty)?;
         let mut predicate = arguments.goal(facts, trait_owner)?;
+        if let Some(generator) =
+            generator_next::target(facts, &mut self.context, ty, method, predicate)?
+        {
+            return self.select_generated_resumption(facts, ty, predicate, generator, preparation);
+        }
         self.selection_subject(facts, &mut predicate)?;
         let (owner, implementation, evidence) =
             match self.method_implementation_using(facts, predicate, preparation)? {

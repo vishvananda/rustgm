@@ -27,6 +27,12 @@ pub enum BodyKind {
     Static,
     Closure,
     Anonymous,
+    /// The deferred original of an async function or block.
+    Async,
+    /// The body of a gen block, with Iterator semantics.
+    Generator,
+    /// A coroutine closure with its authored resume protocol.
+    Coroutine,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +167,14 @@ fn validate(
             if rows[parent_index].declaration != row.declaration {
                 return Err("metadata body parent belongs to another declaration");
             }
-            if !matches!(row.kind, BodyKind::Closure | BodyKind::Anonymous) {
+            if !matches!(
+                row.kind,
+                BodyKind::Closure
+                    | BodyKind::Anonymous
+                    | BodyKind::Async
+                    | BodyKind::Generator
+                    | BodyKind::Coroutine
+            ) {
                 return Err("named metadata body cannot be a nested body");
             }
             (true, parent.0)
@@ -181,8 +194,10 @@ fn root_kind(declaration: DeclarationBody, row: BodyOwner) -> Result<(), &'stati
     }
     let matching = matches!(
         (declaration, row.kind),
-        (DeclarationBody::Function, BodyKind::Function)
-            | (DeclarationBody::Constant, BodyKind::Constant)
+        (
+            DeclarationBody::Function,
+            BodyKind::Function | BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine
+        ) | (DeclarationBody::Constant, BodyKind::Constant)
             | (DeclarationBody::Static, BodyKind::Static)
     );
     if !matching || row.ordinal != 0 {

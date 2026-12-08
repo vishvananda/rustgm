@@ -4,8 +4,16 @@ use crate::{
     borrow::templates::Checked,
     resolve::expansion::Report,
     sema::model::Declarations,
-    types::{Kind, TypeId},
+    support::hash::HashSet,
+    types::{Kind, TypeId, arena::Identity, opaque::OpaqueId},
 };
+#[path = "suspension_layout.rs"]
+mod suspension_layout;
+
+enum FrameStep {
+    Visit(OpaqueId),
+    Seal(OpaqueId),
+}
 
 /// Complete storage from the one actual checked family before immutable cleanup queries.
 /// This supplies no generated constructor, poll/drop entry or native permission.
@@ -21,23 +29,98 @@ pub(crate) fn checked_future_storage(
     };
     let (count, identities) = checked.async_body_identities();
     facts.charge_caller_inputs(count, 0)?;
-    let mut published = false;
+    let mut work = Vec::new();
     for identity in identities {
-        let (template, original, regions) = checked
-            .async_body(identity)
-            .ok_or("future storage requires its actual checked deferred original")?;
-        let owner = coroutines::original_template(facts, template, original)?;
-        if regions.key != original.key || regions.source != template.body.source {
-            return Err("future storage changed its actual checked source family".into());
-        }
-        facts.infer_checked_async_future(owner, arena)?;
-        facts.close_opaque_results(report, owner, &regions.hidden_regions)?;
-        published = true;
+        facts.charge_caller_inputs(1, 2 * size_of::<FrameStep>())?;
+        work.push(FrameStep::Visit(identity));
     }
-    if !published {
+    if work.is_empty() {
         return Err("checked future storage lost its actual batch owner index".into());
     }
+    let mut visited = HashSet::default();
+    while let Some(step) = work.pop() {
+        match step {
+            FrameStep::Visit(identity) if visited.insert(identity) => {
+                facts.charge_caller_inputs(1, 64 + size_of::<FrameStep>())?;
+                work.push(FrameStep::Seal(identity));
+                visit_children(facts, checked, identity, &mut work)?;
+            }
+            FrameStep::Visit(_) => {}
+            FrameStep::Seal(identity) => {
+                seal_checked_future(report, facts, checked, identity, arena)?;
+            }
+        }
+    }
     facts.prepare_opaque_storage().map_err(String::from)
+}
+
+fn visit_children(
+    facts: &Declarations,
+    checked: &Checked<'_>,
+    identity: OpaqueId,
+    work: &mut Vec<FrameStep>,
+) -> Result<(), &'static str> {
+    let (template, _, _) = checked
+        .async_body(identity)
+        .ok_or("future storage requires its actual checked deferred original")?;
+    let awaits = checked
+        .await_points(identity)
+        .ok_or("future frame lost its checked await points")?;
+    facts.charge_caller_inputs(awaits.len(), 0)?;
+    // A parent cannot publish storage for a pending child until that child's
+    // own proof has closed its frame. Recursive by-value frames stay pending.
+    for point in awaits {
+        let child = template
+            .body
+            .values
+            .get(point.future.0 as usize)
+            .ok_or("future frame lost its actual converted child")?;
+        if let Some(child) = facts.types.pending_child_frame(child.ty)
+            && checked.async_body(child).is_some()
+        {
+            facts.charge_caller_inputs(0, 2 * size_of::<FrameStep>())?;
+            work.push(FrameStep::Visit(child));
+        }
+    }
+    Ok(())
+}
+
+fn seal_checked_future(
+    report: &Report,
+    facts: &mut Declarations,
+    checked: &Checked<'_>,
+    identity: OpaqueId,
+    arena: &Identity,
+) -> Result<(), &'static str> {
+    let (template, original, regions) = checked
+        .async_body(identity)
+        .ok_or("future storage requires its actual checked deferred original")?;
+    let owner = coroutines::original_template(facts, template, original)?;
+    if regions.key != original.key || regions.source != template.body.source {
+        return Err("future storage changed its actual checked source family");
+    }
+    let crate::body::ir::Owner::AsyncBody { future, .. } = template.body.owner else {
+        return Err("future storage lost its actual deferred body");
+    };
+    if facts.types.pending_future_frame(future).is_some() {
+        let awaits = checked
+            .await_points(identity)
+            .ok_or("future frame lost its checked await points")?;
+        let owners = checked
+            .suspension_owners(template.body.key())
+            .unwrap_or(&[]);
+        suspension_layout::seal(
+            facts,
+            template,
+            identity,
+            future,
+            arena,
+            regions,
+            (awaits, owners),
+        )?;
+    }
+    facts.infer_checked_async_future(owner, arena)?;
+    facts.close_opaque_results(report, owner, &regions.hidden_regions)
 }
 
 /// Open the actual checked deferred body for this full future application.
@@ -93,6 +176,19 @@ pub(crate) fn future_poll(
     >,
 ) -> Result<coroutines::Constructed, String> {
     method.validate(facts)?;
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = facts.types.kind(method.key().future)
+    else {
+        return Err("poll requires its actual future type".into());
+    };
+    let awaits = checked
+        .await_points(identity)
+        .ok_or("poll lost its checked suspension points")?;
+    if !awaits.is_empty() && !facts.types.has_suspension_frame(method.key().future) {
+        return Err("future poll requires lowering its checked suspension transitions".into());
+    }
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(
         facts,
@@ -106,12 +202,26 @@ pub(crate) fn future_poll(
                 copies: &mut facts.copies,
             };
             completed
-                .consume_empty_application(&environment, &materialized.body, &regions)
+                .consume_application(&environment, &materialized.body, &regions)
                 .map_err(String::from)
         },
         |facts, materialized, mut inputs| {
             let entry = method.execution(facts, &mut inputs, materialized.contract.universals)?;
-            coroutines::poll_entry(facts, materialized, &entry).map_err(String::from)
+            let guards = crate::sema::compiler_items::FutureGuards::prepare(
+                report,
+                facts,
+                materialized.body.source.root_site(),
+            )?;
+            if awaits.is_empty()
+                && !facts.types.has_checked_capture_frame(method.key().future)
+                && arguments == crate::types::GenericArgs::EMPTY
+                && coroutines::uses_scalar_poll(&facts.types, &materialized.body)
+            {
+                coroutines::poll_entry(facts, materialized, &entry, guards)
+            } else {
+                coroutines::cfg_poll_entry(facts, materialized, &entry, awaits, guards)
+            }
+            .map_err(String::from)
         },
     )
 }
@@ -125,13 +235,8 @@ pub(crate) fn future_constructor(
 ) -> Result<coroutines::Constructed, String> {
     let definition = crate::sema::coroutine_methods::constructor_definition(facts, instance)?
         .ok_or("future constructor demand has no actual async function")?;
-    let function = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("future constructor lost its actual function")?;
     let actual = facts
-        .authored_async_body(function)?
+        .authored_async_family(definition)?
         .ok_or("future constructor lost its actual source contract")?;
     let arena = checked.future_store(&facts.types)?;
     let (template, original, regions) = checked
@@ -143,15 +248,25 @@ pub(crate) fn future_constructor(
     {
         return Err("future construction changed its actual checked source family".into());
     }
+    if facts.types.pending_future_frame(actual.future).is_some() {
+        return Err(crate::types::future::PENDING_FRAME.into());
+    }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
-    let mut fold = crate::types::substitute::Bound::new(Vec::new());
-    let formation = facts.authored_future_requirements(actual.future, &mut fold, 0)?;
-    if !formation.is_empty() {
-        return Err("future constructor requires its actual caller formation witnesses".into());
-    }
     facts.prepare_opaque_storage()?;
-    coroutines::constructor(facts, instance, actual.future).map_err(String::from)
+    let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(instance.ty()) else {
+        return Err("future constructor lost its actual selected item".into());
+    };
+    let Some(Kind::Function { result, .. }) = facts.types.kind(signature) else {
+        return Err("future constructor lost its actual selected signature".into());
+    };
+    let future = facts.types.storage_head(result)?;
+    if !matches!(facts.types.kind(future), Some(Kind::Future { identity, .. }) if identity == actual.identity)
+    {
+        return Err("future constructor changed its actual defining capture family".into());
+    }
+    facts.require_closed_future_formation(future)?;
+    coroutines::constructor(facts, instance, future).map_err(String::from)
 }
 
 /// A cleanup demand selects the real checked family, never a source destructor Instance.
@@ -175,13 +290,12 @@ pub(crate) fn future_drop(
     {
         return Err("future Drop changed its actual checked source family".into());
     }
+    if facts.types.pending_future_frame(future).is_some() {
+        return Err(crate::types::future::PENDING_FRAME.into());
+    }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
-    let mut fold = crate::types::substitute::Bound::new(Vec::new());
-    let formation = facts.authored_future_requirements(future, &mut fold, 0)?;
-    if !formation.is_empty() {
-        return Err("future Drop requires its actual closed formation proof".into());
-    }
+    facts.require_closed_future_formation(future)?;
     facts.prepare_opaque_storage()?;
     coroutines::drop_entry(facts, future).map_err(String::from)
 }

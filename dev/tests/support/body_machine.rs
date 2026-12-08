@@ -35,6 +35,7 @@ fn declaration(owner: Owner) -> Option<DefId> {
         Owner::AsyncBody { .. }
         | Owner::AsyncApplication { .. }
         | Owner::FutureEntry { .. }
+        | Owner::GeneratorBody { .. }
         | Owner::AnonymousConstant
         | Owner::AnonymousInstance(_)
         | Owner::InitializerInstance { .. }
@@ -164,6 +165,12 @@ impl Machine<'_> {
         let data = match value.kind {
             Rvalue::Assembly { .. } | Rvalue::AssemblyOutput { .. } => {
                 return Err("inline assembly is outside the PA10 scalar executor".into());
+            }
+            Rvalue::Await { .. } => {
+                return Err("await suspension requires generated poll lowering".into());
+            }
+            Rvalue::Yield { .. } | Rvalue::Generator { .. } => {
+                return Err("generator operations require generated resumption lowering".into());
             }
             Rvalue::Borrow { .. }
             | Rvalue::Reborrow { .. }

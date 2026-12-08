@@ -67,7 +67,12 @@ const CASES: &[(&str, i32, i32, &str)] = &[
         1,
         "cannot assign through a shared reference",
     ),
-    ("shared-runtime-default-lint", 1, 0, ""),
+    (
+        "shared-runtime-default-lint",
+        1,
+        1,
+        "assigning to shared-reference storage through a cast is undefined behavior [invalid_reference_casting]",
+    ),
     ("shared-runtime-allowed-lint", 0, 0, ""),
     ("writable-before-shared", 0, 0, ""),
     (

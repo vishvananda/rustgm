@@ -27,44 +27,18 @@ pub(super) fn origin(
     if let Some(implementation) = facts.destructors.implementations().first() {
         return Ok(Some(implementation.source));
     }
-    for (&owner, identities) in &facts.opaques.owners {
-        let Some(&identity) = identities.last() else {
+    for &owner in facts.opaques.owners.keys() {
+        let Some(body) = facts
+            .authored_async_family(owner)
+            .map_err(Error::unlocated)?
+        else {
             continue;
         };
-        if facts
-            .types
-            .authored_future_template(identity)
-            .map_err(Error::unlocated)?
-            .is_none()
-        {
-            continue;
-        }
-        let function = facts
-            .function_indices
-            .get(&owner)
-            .and_then(|&index| facts.functions.get(index))
-            .ok_or_else(|| Error::unlocated("future cleanup lost its actual function ordinal"))?;
+        let source = body.origin.root_site();
         facts
             .charge_caller_inputs(1, 0)
-            .map_err(|e| report.body_error(function.node, e))?;
-        let body = facts
-            .authored_async_body(function)
-            .map_err(|e| report.body_error(function.node, e))?
-            .ok_or_else(|| {
-                report.body_error(
-                    function.node,
-                    "future cleanup lost its actual authored owner",
-                )
-            })?;
-        if body.identity != identity {
-            return Err(report.body_error(
-                function.node,
-                "future cleanup changed its actual primary ordinal",
-            ));
-        }
-        return function.body.map(|body| Some(body.into())).ok_or_else(|| {
-            report.body_error(function.node, "future cleanup lost its actual source body")
-        });
+            .map_err(|e| report.body_error(source, e))?;
+        return Ok(Some(source));
     }
     Ok(None)
 }

@@ -35,6 +35,7 @@ impl Graph {
             | s::Profile::Source2024ModuleBranches
             | s::Profile::Source2024ModuleBodies
             | s::Profile::Source2024ModuleBodyOperations
+            | s::Profile::Source2024ModuleGeneratedBodies
             | s::Profile::Bootstrap2024ModuleBodies => {
                 let domain = descriptor
                     .module_contracts()?
@@ -100,6 +101,7 @@ impl Graph {
             | s::Profile::Source2024ModuleBranches
             | s::Profile::Source2024ModuleBodies
             | s::Profile::Source2024ModuleBodyOperations
+            | s::Profile::Source2024ModuleGeneratedBodies
             | s::Profile::Bootstrap2024ModuleBodies => {}
             _ => return Err("imported conformance has no complete admitted source profile"),
         }

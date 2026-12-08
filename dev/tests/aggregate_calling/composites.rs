@@ -15,12 +15,7 @@ const ACCEPTED: &[&str] = &[
     "shifted-array-mixed",
     "zero-array-field",
 ];
-const REJECTED: &[&str] = &[
-    "rust-layout-inner",
-    "wrong-nominal",
-    "unsafe-call",
-    "wrong-arity",
-];
+const REJECTED: &[&str] = &["wrong-nominal", "unsafe-call", "wrong-arity"];
 fn root() -> Result<&'static Path, Box<dyn std::error::Error>> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -31,7 +26,7 @@ fn composite_source_contracts_and_unsupported_profiles_are_distinct()
 -> Result<(), Box<dyn std::error::Error>> {
     for (&name, accepted) in ACCEPTED
         .iter()
-        .chain(&["packed-inner", "union-inner"])
+        .chain(&["packed-inner", "union-inner", "rust-layout-inner"])
         .map(|name| (name, true))
         .chain(REJECTED.iter().map(|name| (name, false)))
     {

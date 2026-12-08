@@ -94,7 +94,19 @@ pub(super) fn declaration_read(read: &mut Input<'_, '_>) -> Result<s::Declaratio
         },
     })
 }
-pub(super) fn body_write(out: &mut Writer, row: &BodyOwner) -> Result<(), &'static str> {
+pub(super) fn bodies_write(
+    out: &mut Writer,
+    rows: &[BodyOwner],
+    profile: s::Profile,
+) -> Result<(), &'static str> {
+    out.u32(rows.len())?;
+    for row in rows {
+        body_write(out, row, profile)?;
+    }
+    Ok(())
+}
+
+fn body_write(out: &mut Writer, row: &BodyOwner, profile: s::Profile) -> Result<(), &'static str> {
     id(out, row.declaration.0)?;
     option(out, row.parent.map(|r| r.0))?;
     out.u8(match row.kind {
@@ -103,6 +115,12 @@ pub(super) fn body_write(out: &mut Writer, row: &BodyOwner) -> Result<(), &'stat
         BodyKind::Static => 2,
         BodyKind::Closure => 3,
         BodyKind::Anonymous => 4,
+        BodyKind::Async if profile.generated_bodies() => 5,
+        BodyKind::Generator if profile.generated_bodies() => 6,
+        BodyKind::Coroutine if profile.generated_bodies() => 7,
+        BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine => {
+            return Err("generated body owners require their complete transport profile");
+        }
     })?;
     id(out, row.ordinal)
 }
@@ -115,6 +133,9 @@ pub(super) fn body_read(read: &mut Input<'_, '_>) -> Result<BodyOwner, &'static 
         2 => BodyKind::Static,
         3 => BodyKind::Closure,
         4 => BodyKind::Anonymous,
+        5 if read.profile.generated_bodies() => BodyKind::Async,
+        6 if read.profile.generated_bodies() => BodyKind::Generator,
+        7 if read.profile.generated_bodies() => BodyKind::Coroutine,
         _ => return Err("unknown source body owner kind"),
     };
     Ok(BodyOwner {
