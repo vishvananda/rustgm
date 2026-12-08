@@ -78,6 +78,12 @@ The [branch and loop fixture](tests/hosted-async-branches.json) resumes from
 either branch and revisits a single await in a loop. A match reads its
 scrutinee from a temporary created only after the child returns Ready.
 
+The [residual fixture](tests/hosted-async-residual.json) awaits an original
+`poll_fn` future before taking the success or error edge of `?`. The error
+calls its actual `From` conversion and skips the rest of the continuation.
+Both edges drop the stack-only local once before handing the result to the
+caller.
+
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
 exact values evaluated before an await or yield. The iterator computes the
