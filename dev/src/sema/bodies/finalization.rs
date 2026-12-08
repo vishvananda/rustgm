@@ -308,6 +308,7 @@ impl Checker<'_> {
         self.state.type_annotations.clear();
         self.validate_atomic_orderings()?;
         self.validate_null_arguments()?;
+        self.validate_reference_casting()?;
         self.validate_operations()?;
         self.validate_assignments()?;
         self.validate_values()?;

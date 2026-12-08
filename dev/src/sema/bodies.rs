@@ -9,6 +9,7 @@ mod atomic_ordering;
 mod bounds;
 mod callee_inputs;
 mod calls;
+mod cast_validity;
 mod closures;
 mod comparisons;
 mod conditions;
@@ -19,7 +20,7 @@ mod discarded_results;
 mod divergence;
 mod dot_calls;
 mod effect_facts;
-pub(super) mod null_arguments;
+mod null_arguments;
 mod target_permissions;
 mod tracked_readiness;
 pub(super) use effect_facts::CallContexts;
@@ -53,6 +54,7 @@ mod nominals;
 mod notifications;
 mod owner_arguments;
 mod pattern_constants;
+pub(super) mod peel_sources;
 mod variadics;
 pub(super) use pattern_constants::PreparedScope;
 mod patterns;
@@ -464,6 +466,7 @@ pub(super) struct State {
     frames: Vec<Frame>,
     pending_label: Option<(NodeId, DefId)>,
     assignments: Vec<(NodeId, Option<DefId>, Option<Op>)>,
+    reference_cast_addresses: Vec<(NodeId, NodeId, bool)>,
     breaks: Vec<BreakSite>,
 }
 impl Scratch {
@@ -566,6 +569,7 @@ impl State {
             frames: Vec::new(),
             pending_label: None,
             assignments: Vec::new(),
+            reference_cast_addresses: Vec::new(),
             breaks: Vec::new(),
         }
     }
@@ -2823,53 +2827,6 @@ impl Checker<'_> {
         // A pending associated result, such as a `?` output, is not yet definitely Never.
         let never = self.contextual_head(node, b)? == Some(Constructor::Never);
         self.known(node, if never { TypeId::NEVER } else { TypeId::UNIT })
-    }
-    fn validate_assignments(&mut self) -> Result<(), Error> {
-        for (node, target, operator) in &self.state.assignments {
-            let Kind::Binary { left, right, .. } = self.kind(*node) else {
-                return Err(self.error(*node, "invalid assignment syntax"));
-            };
-            let key = self.key(*node);
-            if operator.is_none() && self.destructures(left) {
-                self.facts
-                    .node_mut(key)
-                    .ok_or_else(|| {
-                        Declarations::error(self.report, key, "invalid assignment node")
-                    })?
-                    .operation = Some(Operation::Destructure);
-                continue;
-            }
-            if self.facts.source_bindings.is_some()
-                && operator.is_some()
-                && !self.erased_source_assignment(*node)?
-            {
-                continue;
-            }
-            if let Some(operator) = operator
-                && !scalar::binary(*operator, self.primitive(left)?, self.primitive(right)?)
-            {
-                return Err(self.error(*node, "compound assignment is not defined for these types"));
-            }
-            let operation = if let Some(target) = target {
-                Operation::Assign {
-                    target: *target,
-                    operator: *operator,
-                    left: self.ty(left)?,
-                    right: self.ty(right)?,
-                }
-            } else {
-                Operation::AssignPlace {
-                    operator: *operator,
-                    left: self.ty(left)?,
-                    right: self.ty(right)?,
-                }
-            };
-            self.facts
-                .node_mut(key)
-                .ok_or_else(|| Declarations::error(self.report, key, "invalid assignment node"))?
-                .operation = Some(operation);
-        }
-        Ok(())
     }
     fn ty(&self, node: NodeId) -> Result<TypeId, Error> {
         self.facts

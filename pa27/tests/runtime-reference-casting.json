@@ -1,0 +1,160 @@
+{
+  "schema": 2,
+  "lint": "invalid_reference_casting",
+  "inputs": [
+    {
+      "source": "spec/runtime-reference-casting/places.rs",
+      "source_sha256": "9ae4a32a9d362ca5d83c23db6b543f7658d4fbd36dcd1ef7dcb5d90c30e08f67",
+      "cases": [
+        {
+          "cfg": "case_store",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_compound",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_borrow_mut",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "casting a shared reference to a mutable reference"
+        },
+        {
+          "cfg": "case_raw_borrow_mut",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "casting a shared reference to a mutable reference"
+        },
+        {
+          "cfg": "case_oversized",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "casting to a larger pointee than the backing allocation"
+        },
+        {
+          "cfg": "case_oversized_mut",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "casting to a larger pointee than the backing allocation"
+        },
+        {
+          "cfg": "case_field_unknown",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_incoming_raw",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_incoming_shared",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_good_mut",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_not_written",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_field_write",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_allow",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_warn",
+          "exit_status": 0,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_expect",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_forbid",
+          "exit_status": 1,
+          "rustc_code": "E0453",
+          "diagnostic": "forbidden invalid_reference_casting lint cannot be weakened"
+        },
+        {
+          "cfg": "case_cap",
+          "exit_status": 0,
+          "cap_lints": "allow"
+        }
+      ]
+    },
+    {
+      "source": "spec/runtime-reference-casting/source-calls.rs",
+      "source_sha256": "b3aca5dd7c41ba1401d56a7d3a9c1895d41d96016a7e9313e5d83b84e4dc13c8",
+      "source_core": "pa27_reference_casting",
+      "cases": [
+        {
+          "cfg": "case_write",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_write_volatile",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_write_unaligned",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_cell",
+          "exit_status": 0
+        },
+        {
+          "cfg": "case_frozen_cell_cast",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_generic_cell_cast",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_cell_without_get",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        },
+        {
+          "cfg": "case_lookalike",
+          "exit_status": 0
+        }
+      ]
+    },
+    {
+      "source": "spec/raw-store-validity/shared-runtime-default-lint.rs",
+      "source_sha256": "120138f1b4a3c089dc4ef6d41648474aad93e55cae8619d8b62aaf0f1853dc8b",
+      "cases": [
+        {
+          "cfg": "default",
+          "exit_status": 1,
+          "rustc_code": "invalid_reference_casting",
+          "diagnostic": "assigning to shared-reference storage"
+        }
+      ]
+    }
+  ]
+}

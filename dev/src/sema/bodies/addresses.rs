@@ -1,16 +1,22 @@
 //! Raw address syntax selects a place without introducing a reference lifetime.
-use super::{Checker, Constructor, Error, Kind, NodeId, Operation, TermId};
+use super::{Checker, Constructor, Declarations, Error, Kind, NodeId, Operation, TermId};
+use crate::resolve::unit::NodeKey;
 use crate::syntax::ast::Unary;
 
 impl Checker<'_> {
-    fn address_operand(&self, mut node: NodeId) -> Result<NodeId, Error> {
+    pub(super) fn ungroup_place(&self, mut key: NodeKey) -> Result<NodeKey, Error> {
+        let ast = &self.report.package.unit(key.file).configured.ast;
         for _ in 0..1_000_000 {
-            match self.kind(node) {
-                Kind::Group(value) | Kind::Attributed { value, .. } => node = value,
-                _ => return Ok(node),
+            match ast.node(key.node).kind {
+                Kind::Group(value) | Kind::Attributed { value, .. } => key.node = value,
+                _ => return Ok(key),
             }
         }
-        Err(self.error(node, "raw address operand work budget exceeded"))
+        Err(Declarations::error(
+            self.report,
+            key,
+            "address operand work budget exceeded",
+        ))
     }
     pub(super) fn enter_address(
         &mut self,
@@ -18,7 +24,7 @@ impl Checker<'_> {
         operand: NodeId,
         expected: Option<TermId>,
     ) -> Result<(), Error> {
-        let direct = self.address_operand(operand)?;
+        let direct = self.ungroup_place(self.key(operand))?.node;
         self.state.raw_address_places.insert(direct);
         if matches!(
             self.kind(direct),
@@ -37,7 +43,7 @@ impl Checker<'_> {
         operand: NodeId,
         mutable: bool,
     ) -> Result<TermId, Error> {
-        let direct = self.address_operand(operand)?;
+        let direct = self.ungroup_place(self.key(operand))?.node;
         let operation = if self.facts.node(self.key(direct)).and_then(|f| f.operation)
             == Some(Operation::AddressDereference)
         {
@@ -52,6 +58,11 @@ impl Checker<'_> {
                     != Some(Constructor::Pointer { mutable: true })
             {
                 return Err(self.error(node, "raw address cannot strengthen pointer mutability"));
+            }
+            if !self.report.package.lint_cap().suppresses_lints() {
+                self.state
+                    .reference_cast_addresses
+                    .push((node, pointer, mutable));
             }
             Operation::PointerAddress { operand: pointer }
         } else {

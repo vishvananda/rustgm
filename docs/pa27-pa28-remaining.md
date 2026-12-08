@@ -49,14 +49,16 @@ Open implementation or profile contracts remain:
   to locate actual `UnsafeCell` storage. The hosted cases cover nested sized
   products and arrays, typed mutation and mutable reborrows, and original
   `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. General
-  unsized and union cell boundaries and the runtime `invalid_reference_casting`
-  policy remain open. The frozen-neighbor case records pinned Rust's compile
+  unsized and union cell boundaries remain open. Runtime reference-cast checks
+  are qualified separately from constant write authority. The frozen-neighbor case
+  records pinned Rust's compile
   acceptance with the runtime lint disabled. RustGM diagnoses the ordinary
   field write during constant evaluation.
 - Numeric/null/ZST pointer profiles and Rust-positive unused-reference forms
   outside the current eager initialization/liveness/alignment profile.
-  The default `invalid_null_arguments` source lint is independently required;
-  an unsupported CTFE numeric address does not establish that lint. Pinned-Rust
+  The runtime pointer lints are checked separately against pinned Rust, with
+  source role selection and lexical policy. Transport of their diagnostic
+  identities through imported library artifacts remains open. Pinned-Rust
   count-zero and zero-size CTFE acceptance is recorded separately from runtime
   validity, without numeric/null native claims.
 - Mutable, foreign and cyclic static reference formation, and mutable-static

@@ -1,19 +1,11 @@
-//! Runtime validity diagnostics consume source identities, not pointer API spellings.
-use super::{Checker, DefId, Error, Kind, NodeId, Target, Type, TypeId};
+//! Runtime null diagnostics consume source identities, not pointer API spellings.
+use super::{Checker, Error, Kind, Type};
 use crate::{
-    resolve::{
-        model::DefKind,
-        unit::{FileId, NodeKey},
-    },
+    resolve::unit::NodeKey,
     sema::safety::Level,
-    support::{diagnostics::WarningCode, hash::HashMap, retained},
+    support::{diagnostics::WarningCode, hash::HashMap},
     syntax::ast::List,
 };
-
-#[derive(Default)]
-pub(in crate::sema) struct Initializers {
-    files: HashMap<FileId, HashMap<DefId, NodeKey>>,
-}
 
 #[derive(Clone, Copy)]
 struct Contract {
@@ -59,7 +51,7 @@ impl Checker<'_> {
             let Some((callee, arguments)) = self.direct_call(key) else {
                 continue;
             };
-            let Some(contract) = self.pointer_diagnostic(callee).and_then(Contract::named) else {
+            let Some(contract) = self.pointer_diagnostic(callee, Contract::named) else {
                 continue;
             };
             self.check_null_operands(key, arguments, contract, &mut origins)?;
@@ -92,7 +84,11 @@ impl Checker<'_> {
                 continue;
             };
             // Pinned Rust stops argument scanning on a 1-aligned ZST here.
-            if contract.exempts_one_zst && self.one_aligned_zst(argument, pointee)? {
+            if contract.exempts_one_zst
+                && self
+                    .pointer_lint_layout(argument, pointee)?
+                    .is_some_and(|layout| layout.size == 0 && layout.align == 1)
+            {
                 break;
             }
             let message = if origin == site {
@@ -112,29 +108,6 @@ impl Checker<'_> {
             )?;
         }
         Ok(())
-    }
-
-    fn one_aligned_zst(&mut self, node: NodeId, pointee: TypeId) -> Result<bool, Error> {
-        if self.facts.types.is_sized(pointee) != Some(true)
-            || self.facts.types.contains_parameters(pointee) != Some(false)
-            || self.facts.types.contains_projections(pointee) != Some(false)
-        {
-            return Ok(false);
-        }
-        self.prepare_storage(node, pointee)?;
-        if self
-            .facts
-            .layouts
-            .demand(&self.facts.types, &self.facts.aggregates, pointee)
-            .is_err()
-        {
-            return Ok(false);
-        }
-        Ok(self
-            .facts
-            .layouts
-            .get(pointee)
-            .is_some_and(|layout| layout.size == 0 && layout.align == 1))
     }
 
     fn null_origin(
@@ -160,15 +133,16 @@ impl Checker<'_> {
             }
             if let Some((callee, args)) = self.direct_call(site)
                 && args.start == args.end
-                && matches!(
-                    self.pointer_diagnostic(callee),
-                    Some("ptr_null" | "ptr_null_mut")
-                )
+                && self
+                    .pointer_diagnostic(callee, |name| {
+                        matches!(name, "ptr_null" | "ptr_null_mut").then_some(())
+                    })
+                    .is_some()
             {
                 break Some(site);
             }
             let next = self.preceding_pointer_expression(site, node.kind)?;
-            let Some(next) = next else {
+            let Some((next, _)) = next else {
                 break None;
             };
             site = next;
@@ -176,205 +150,5 @@ impl Checker<'_> {
         crate::sema::header_attributes::reserve_source_contracts(self.facts, pending.len(), 0)?;
         origins.extend(pending.into_iter().map(|site| (site, origin)));
         Ok(origin)
-    }
-
-    fn preceding_pointer_expression(
-        &mut self,
-        site: NodeKey,
-        syntax: Kind,
-    ) -> Result<Option<NodeKey>, Error> {
-        let next = match syntax {
-            Kind::Group(value) | Kind::Attributed { value, .. } | Kind::Cast { value, .. } => {
-                Some(value)
-            }
-            Kind::Block {
-                statements, tail, ..
-            } if statements.start == statements.end => tail,
-            Kind::Call { arguments, .. } if arguments.end.saturating_sub(arguments.start) == 1 => {
-                self.direct_call(site).and_then(|(callee, _)| {
-                    matches!(
-                        self.pointer_diagnostic(callee),
-                        Some("ptr_from_ref" | "unsafe_cell_raw_get" | "transmute")
-                    )
-                    .then(|| {
-                        self.report
-                            .package
-                            .unit(site.file)
-                            .configured
-                            .ast
-                            .list(arguments)[0]
-                    })
-                })
-            }
-            Kind::MethodCall {
-                receiver,
-                arguments,
-                ..
-            }
-            | Kind::GenericMethodCall {
-                receiver,
-                arguments,
-                ..
-            } if arguments.start == arguments.end => {
-                self.facts.methods.calls.get(&site).and_then(|call| {
-                    matches!(
-                        self.pointer_diagnostic(call.method),
-                        Some("ptr_cast" | "const_ptr_cast" | "ptr_cast_mut" | "ptr_cast_const")
-                    )
-                    .then_some(receiver)
-                })
-            }
-            Kind::Name(..) | Kind::Path { .. } => {
-                let Some(Target::Definition(id)) =
-                    self.facts.node(site).and_then(|fact| fact.reference)
-                else {
-                    return Ok(None);
-                };
-                return self.immutable_pointer_initializer(id);
-            }
-            _ => None,
-        };
-        Ok(next.map(|node| NodeKey { node, ..site }))
-    }
-
-    fn direct_call(&self, site: NodeKey) -> Option<(DefId, List)> {
-        let ast = &self.report.package.unit(site.file).configured.ast;
-        let Kind::Call {
-            mut callee,
-            arguments,
-        } = ast.node(site.node).kind
-        else {
-            return None;
-        };
-        while let Kind::Group(inner) | Kind::Attributed { value: inner, .. } = ast.node(callee).kind
-        {
-            callee = inner;
-        }
-        let Target::Definition(id) = self
-            .facts
-            .node(NodeKey {
-                node: callee,
-                ..site
-            })?
-            .reference?
-        else {
-            return None;
-        };
-        Some((id, arguments))
-    }
-
-    fn immutable_pointer_initializer(&mut self, id: DefId) -> Result<Option<NodeKey>, Error> {
-        let Some(definition) = self.report.resolution.definitions.get(id.0 as usize) else {
-            return Ok(None);
-        };
-        let Some(owner) = definition
-            .node
-            .filter(|_| definition.kind == DefKind::Local)
-        else {
-            return Ok(None);
-        };
-        let prior = self
-            .facts
-            .must_use_contracts
-            .as_deref()
-            .and_then(|contracts| contracts.pointer_initializers.as_deref())
-            .and_then(|index| index.files.get(&owner.file));
-        if let Some(entries) = prior {
-            return Ok(entries.get(&id).copied());
-        }
-        let entries = self.index_pointer_initializers(owner.file)?;
-        let found = entries.get(&id).copied();
-        let contracts = self.facts.must_use_contracts.get_or_insert_default();
-        contracts
-            .pointer_initializers
-            .get_or_insert_with(Box::default)
-            .files
-            .insert(owner.file, entries);
-        Ok(found)
-    }
-
-    fn index_pointer_initializers(
-        &mut self,
-        file: FileId,
-    ) -> Result<HashMap<DefId, NodeKey>, Error> {
-        let unit = self.report.package.unit(file);
-        let ast = &unit.configured.ast;
-        crate::sema::header_attributes::reserve_source_contracts(self.facts, ast.nodes.len(), 0)?;
-        let mut result = HashMap::default();
-        for (ordinal, node) in ast.nodes.iter().enumerate() {
-            if !unit.configured.active[ordinal] {
-                continue;
-            }
-            let Kind::Let {
-                mut pattern,
-                value: Some(value),
-                ..
-            } = node.kind
-            else {
-                continue;
-            };
-            while let Kind::Group(inner) | Kind::Attributed { value: inner, .. } =
-                ast.node(pattern).kind
-            {
-                pattern = inner;
-            }
-            if !matches!(
-                ast.node(pattern).kind,
-                Kind::Binding {
-                    mutable: false,
-                    by_ref: false,
-                    subpattern: None,
-                    ..
-                }
-            ) {
-                continue;
-            }
-            let Some(binding) = self
-                .facts
-                .node(NodeKey {
-                    file,
-                    node: pattern,
-                })
-                .and_then(|fact| fact.binding)
-            else {
-                continue;
-            };
-            result.insert(binding, NodeKey { file, node: value });
-        }
-        crate::sema::header_attributes::reserve_source_contracts(
-            self.facts,
-            result.len(),
-            retained::map(&result)
-                .saturating_add(retained::new_map::<FileId, HashMap<DefId, NodeKey>>(1)),
-        )?;
-        Ok(result)
-    }
-
-    fn pointer_diagnostic(&self, definition: DefId) -> Option<&str> {
-        let bindings = self.report.resolution.source_bindings.as_deref()?;
-        let owner = self
-            .report
-            .resolution
-            .definitions
-            .get(definition.0 as usize)?
-            .node?;
-        bindings
-            .extra_diagnostic_names(owner)
-            .map(|name| self.report.package.names.get(name))
-            .find(|name| {
-                Contract::named(name).is_some()
-                    || matches!(
-                        *name,
-                        "ptr_null"
-                            | "ptr_null_mut"
-                            | "ptr_from_ref"
-                            | "unsafe_cell_raw_get"
-                            | "transmute"
-                            | "ptr_cast"
-                            | "const_ptr_cast"
-                            | "ptr_cast_mut"
-                            | "ptr_cast_const"
-                    )
-            })
     }
 }
