@@ -20,6 +20,12 @@ pub(super) fn run(
     options: &crate::crates::Options,
     path: &str,
 ) -> Result<(), String> {
+    if let Some(registry) = &facts.foreign {
+        for (name, classified) in registry.names().selected_llvm() {
+            let status = if classified { "recognized" } else { "unsupported" };
+            eprintln!("selected-llvm\t{status}\t{name}");
+        }
+    }
     let identity = options
         .identity()?
         .ok_or("missing export census library identity")?;

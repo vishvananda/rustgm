@@ -112,6 +112,22 @@ impl SymbolNames {
         self.llvm.as_deref()?.get(id)
     }
     #[must_use]
+    pub fn selected_llvm(&self) -> Vec<(&str, bool)> {
+        use super::llvm_symbols::Operation;
+
+        let mut rows = (0..self.names.len())
+            .filter_map(|index| {
+                let id = SymbolNameId(NameId(u32::try_from(index).ok()?));
+                let operation = self.llvm(id)?.operation;
+                let name = self.get(id)?;
+                name.starts_with("llvm.x86.")
+                    .then_some((name, operation != Operation::Unsupported))
+            })
+            .collect::<Vec<_>>();
+        rows.sort_unstable();
+        rows
+    }
+    #[must_use]
     pub fn get(&self, id: SymbolNameId) -> Option<&str> {
         (usize::try_from(id.0.0).ok()? < self.names.len()).then(|| self.names.get(id.0))
     }
