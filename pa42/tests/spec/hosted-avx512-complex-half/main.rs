@@ -258,6 +258,7 @@ fn verify() {
             0x46004500,
             0x40003c00
         );
+        // The original mask3 wrappers explicitly splice the upper lanes from C.
         complex!(
             _mm_mask3_fmadd_sch(a_c128_s, b_c128_s, c_c128_s, 1),
             __m128h,
@@ -265,7 +266,7 @@ fn verify() {
             true,
             0x4c000000,
             0x46004500,
-            0x40003c00
+            0x46004500
         );
         complex!(
             _mm_mask3_fcmadd_sch(a_c128_s, b_c128_s, c_c128_s, 1),
@@ -274,7 +275,7 @@ fn verify() {
             true,
             0x48004c00,
             0x46004500,
-            0x40003c00
+            0x46004500
         );
         complex!(
             _mm_maskz_fmadd_sch(1, a_c128_s, b_c128_s, c_c128_s),
@@ -312,7 +313,7 @@ fn verify() {
             true,
             0x46004500,
             0,
-            0x40003c00
+            0x46004500
         );
     }
 }

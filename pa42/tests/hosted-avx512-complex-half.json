@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-avx512-complex-half/main.rs",
-  "source_sha256": "cf86c59f925780bc3ae59b71ebbdee8c33afc1b2166dc419f7ee36b8ac70febb",
+  "source_sha256": "92ff5f9e9c9007d466b1c8fa5e2e7986e69364fa88f2cf3c41792b68db3c111c",
   "required_cpu_features": [
     "avx512f",
     "avx512vl",
