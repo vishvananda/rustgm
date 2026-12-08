@@ -1144,12 +1144,16 @@ impl Intrinsic {
     }
 }
 
-fn x86_operation(name: &str) -> Option<Operation> {
-    let stem = name.strip_prefix("x86.")?;
-    if let Some(operation) = PackedCrypto::named(stem)
+fn packed_crypto_operation(stem: &str) -> Option<Operation> {
+    PackedCrypto::named(stem)
         .map(Operation::PackedCrypto)
         .or_else(|| Galois::named(stem))
         .or_else(|| HashRounds::named(stem).map(Operation::HashRounds))
+}
+
+fn x86_operation(name: &str) -> Option<Operation> {
+    let stem = name.strip_prefix("x86.")?;
+    if let Some(operation) = packed_crypto_operation(stem)
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
