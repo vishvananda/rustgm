@@ -38,20 +38,14 @@ fn aggregate_profile_has_explicit_language_and_implementation_boundaries()
                     | "packed"
                     | "union"
                     | "enum"
+                    | "rust-repr"
+                    | "empty"
                     | "nested"
                     | "array"
             ),
             "{name}: {:?}",
             result.as_ref().err()
         );
-        // A fieldless `repr(C)` enum passes as its 32- or 64-bit tag.
-        if matches!(name, "rust-repr" | "empty") {
-            let diagnostic = result.err().ok_or("missing profile boundary")?;
-            assert!(
-                diagnostic.contains("C aggregate ABI profile"),
-                "{name}: {diagnostic}"
-            );
-        }
     }
     Ok(())
 }

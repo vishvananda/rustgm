@@ -69,17 +69,39 @@ fn memory_objects_still_validate_nested_representations() -> TestResult {
         );
         let mut facts = facts(&source)?;
         let signature = signature(&facts)?;
-        let result = Plans::default().demand(
+        let plan = Plans::default().demand(
             &facts.types,
             &facts.aggregates,
             &mut facts.layouts,
             signature,
-        );
-        assert!(
-            result.is_err(),
-            "MEMORY cannot hide unsupported fields: {inner}"
-        );
+        )?;
+        assert!(matches!(
+            plan.result,
+            Passing::Object(Object {
+                classes: Classes::Memory,
+                ..
+            })
+        ));
+        assert_eq!(plan.parameters.as_ref(), &[plan.result]);
     }
+    let mut facts = facts(
+        r#"#![feature(repr_simd)]
+        #[repr(simd)] struct I([u32; 2]);
+        #[repr(C)] struct V { wide: [u64; 3], inner: I }
+        extern "C" fn f(x: V) -> V { x }
+        fn main() {}"#,
+    )?;
+    let signature = signature(&facts)?;
+    let error = Plans::default()
+        .demand(
+            &facts.types,
+            &facts.aggregates,
+            &mut facts.layouts,
+            signature,
+        )
+        .err()
+        .ok_or("MEMORY hid an unsupported nested SIMD width")?;
+    assert!(error.contains("C SIMD boundary requires"), "{error}");
     Ok(())
 }
 
