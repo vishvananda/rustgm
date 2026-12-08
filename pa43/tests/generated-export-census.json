@@ -1,0 +1,14 @@
+{
+  "async_arguments": {
+    "fixture": "hosted-async-arguments.json",
+    "templates": [["async", 1], ["async", 1], ["async", 1], ["async", 1], ["async", 2]]
+  },
+  "generator_storage": {
+    "fixture": "hosted-generator-storage.json",
+    "templates": [["generator", 3]]
+  },
+  "generated_coroutine": {
+    "fixture": "hosted-generated-coroutine.json",
+    "templates": [["coroutine", 2], ["coroutine", 3], ["generator", 2]]
+  }
+}

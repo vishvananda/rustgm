@@ -65,6 +65,13 @@ impl Lower<'_, '_, '_> {
                 )?))
             }
             ProjectionKind::Index { .. }
+                if self
+                    .generator_replay
+                    .is_some_and(|replay| replay.slot(id).is_some()) =>
+            {
+                Ok(Step::Dynamic(id))
+            }
+            ProjectionKind::Index { .. }
             | ProjectionKind::IndexParameter { .. }
             | ProjectionKind::SliceIndex { .. } => {
                 Err("dynamic indexing must precede the pattern path")
@@ -128,6 +135,10 @@ impl Lower<'_, '_, '_> {
         Ok((Recipe { anchor, offset }, parent))
     }
     pub(super) fn select(&mut self, id: ProjectionId, anchor: Place) -> Result<(), &'static str> {
+        let anchor = self
+            .generator_replay
+            .and_then(|replay| replay.anchor(id))
+            .unwrap_or(anchor);
         let (recipe, mut parent) = self.selection_recipe(id, anchor)?;
         let ty = self.body.projections[id.0 as usize].ty;
         let wide = self.context.wide_referent(ty)?;

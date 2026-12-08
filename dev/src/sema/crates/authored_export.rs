@@ -186,6 +186,7 @@ enum BodyTransport {
     /// Version fourteen: node bodies may retain their defining cleanup policy.
     PreciseLiveDropNodes,
     BootstrapNodes,
+    GeneratedNodes,
 }
 impl Stage {
     pub(crate) const fn nominal_transport(&self) -> bool {
@@ -206,10 +207,14 @@ impl Stage {
             BodyTransport::Nodes
                 | BodyTransport::PreciseLiveDropNodes
                 | BodyTransport::BootstrapNodes
+                | BodyTransport::GeneratedNodes
         )
     }
     pub(crate) fn declaration_policies(&self) -> bool {
         self.body_nodes() && self.compiler_operations()
+    }
+    pub(crate) fn generated_bodies(&self) -> bool {
+        self.body_transport == BodyTransport::GeneratedNodes
     }
     fn bootstrap_bindings(&self) -> bool {
         self.body_transport == BodyTransport::BootstrapNodes
@@ -502,6 +507,19 @@ impl Stage {
             BodyTransport::BootstrapNodes,
         )
     }
+    pub(crate) fn begin_generated_bodies(
+        report: &Report,
+        facts: &mut Declarations,
+        identity: &CrateIdentity,
+    ) -> Result<Self, &'static str> {
+        Self::begin_with(
+            report,
+            facts,
+            identity,
+            ExportMode::CompilerOperations,
+            BodyTransport::GeneratedNodes,
+        )
+    }
     fn begin_mode(
         report: &Report,
         facts: &mut Declarations,
@@ -569,7 +587,9 @@ impl Stage {
             mode,
             matches!(
                 body_transport,
-                BodyTransport::Nodes | BodyTransport::BootstrapNodes
+                BodyTransport::Nodes
+                    | BodyTransport::BootstrapNodes
+                    | BodyTransport::GeneratedNodes
             ),
             body_transport == BodyTransport::BootstrapNodes,
         )?;

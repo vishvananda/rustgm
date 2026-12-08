@@ -51,6 +51,12 @@ impl Stage {
         if facts.types.authored_future_template(id)?.is_some() {
             return self.opaque_future(facts, id, captures, context);
         }
+        if self.generated_bodies()
+            && let Some(body) = facts.generated_resumable(contract.application)
+            && body.owner == contract.owner
+        {
+            return self.opaque_result(facts, id, contract.owner, captures, context);
+        }
         let function = facts
             .function_indices
             .get(&contract.owner)
@@ -162,7 +168,10 @@ impl Stage {
             let end = u32::try_from(self.rows.clauses.len())
                 .map_err(|_| "opaque bound table overflow")?;
             let hidden = match contract.hidden {
-                Some(ty) if self.transportable_hidden_type(facts, ty)? => {
+                Some(ty)
+                    if facts.generated_resumable(contract.application).is_none()
+                        && self.transportable_hidden_type(facts, ty)? =>
+                {
                     Some(self.ty(facts, ty, context)?)
                 }
                 _ => None,
@@ -278,7 +287,8 @@ impl Stage {
             }
             Kind::Projection(app) => Ok(self.transportable_hidden_projection(facts, app, pending)),
             Kind::Opaque(id, arguments) => Ok(!facts.is_named_opaque(id)
-                && facts.types.authored_future_template(id)?.is_none()
+                && (self.generated_bodies()
+                    || facts.types.authored_future_template(id)?.is_none())
                 && self.transportable_hidden_args(facts, arguments, pending)),
             Kind::Dynamic {
                 shape,
@@ -507,20 +517,7 @@ impl Stage {
             .declarations
             .get(&id)
             .ok_or("opaque export lost its actual declaration")?;
-        if facts.types.authored_future_template(id)?.is_some() {
-            contract.require_current(facts, id)?;
-            let function = facts
-                .function_indices
-                .get(&contract.owner)
-                .and_then(|&index| facts.functions.get(index))
-                .ok_or("authored async export lost its actual source function")?;
-            facts
-                .authored_async_body(function)?
-                .ok_or("authored async export changed its actual source ownership")?;
-            return Err(
-                "authored async state-machine construction/storage export requires its complete typed ownership profile",
-            );
-        }
+        let authored = facts.types.authored_future_template(id)?.is_some();
         let catalog = facts
             .source_bindings
             .as_deref()
@@ -539,14 +536,28 @@ impl Stage {
             .types
             .opaque_declaration(id)
             .ok_or("opaque export lost its canonical declaration schema")?;
-        require_opaque_owner(
-            facts,
-            catalog,
-            contract,
-            function,
-            schema,
-            self.declaration_policies(),
-        )?;
+        if authored {
+            let body = facts
+                .authored_async_body(function)?
+                .ok_or("opaque export lost its checked authored future")?;
+            if body.identity != id || schema.trait_result {
+                return Err("opaque export changed its actual authored future");
+            }
+            if !self.generated_bodies() {
+                return Err(
+                    "authored async state-machine construction/storage export requires its complete typed ownership profile",
+                );
+            }
+        } else {
+            require_opaque_owner(
+                facts,
+                catalog,
+                contract,
+                function,
+                schema,
+                self.declaration_policies(),
+            )?;
+        }
         let ordinal = facts
             .opaques
             .owners

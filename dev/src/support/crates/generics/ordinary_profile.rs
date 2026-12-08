@@ -286,7 +286,7 @@ fn trait_headers(
             ..*header
         };
         if roles.destruct == Some(header.declaration) {
-            // Destruct requires its actual forced-dyn restriction.
+            // Preserve the actual dyn restriction for the marker check.
             let destruct = super::super::TraitHeader {
                 flags: TraitFlags::from_bits(
                     flags & !(roles.definition_policies & !TraitFlags::DYN_INCOMPATIBLE),
@@ -298,6 +298,7 @@ fn trait_headers(
                 headers,
                 &destruct,
                 sizing[2].ok_or("source Destruct lacks its actual PointeeSized role")?,
+                roles.definition_policies != 0,
                 work,
             )?;
             continue;
@@ -761,8 +762,12 @@ fn functions(
             || trait_const
             || (roles.definition_policies != 0 && ordinary_trait_default(headers, header, work)?)
             || associated_method(rows, headers, header, work, profile, roles, bodies)?;
-        if matches!(header.body, FunctionBody::Original(_))
-            && header.parent.is_some()
+        if matches!(
+            header.body,
+            FunctionBody::Original(_)
+                | FunctionBody::GeneratedAsync(_)
+                | FunctionBody::GeneratedResumable { .. }
+        ) && header.parent.is_some()
             && !associated
         {
             return Err("source provided associated bodies require a wider explicit profile");
@@ -772,8 +777,12 @@ fn functions(
             && header.regions.captures == 0
             && (roles.definition_policies != 0
                 || header.regions.early.start == header.regions.early.end);
-        if matches!(header.body, FunctionBody::Original(_))
-            && header.regions.total != 0
+        if matches!(
+            header.body,
+            FunctionBody::Original(_)
+                | FunctionBody::GeneratedAsync(_)
+                | FunctionBody::GeneratedResumable { .. }
+        ) && header.regions.total != 0
             && !(profile.conversions() && (associated || free_regions))
         {
             return Err("source original region formals require their complete wider body profile");
@@ -807,6 +816,8 @@ fn check_body_owner(
             return Err("source body absence is supported only for actual required trait members");
         }
         FunctionBody::Original(_)
+        | FunctionBody::GeneratedAsync(_)
+        | FunctionBody::GeneratedResumable { .. }
             if parent_kind != super::super::DefinitionKind::Module
                 && !associated
                 && !(bodies
@@ -2630,6 +2641,10 @@ fn original_value(
         | ValueKind::Repeat { .. }
         | ValueKind::Unsize { .. }
         | ValueKind::InlineConstant(_)
+        // The original's domain pass checks exact generated ownership.
+        | ValueKind::Await { .. }
+        | ValueKind::Yield { .. }
+        | ValueKind::Resumable { .. }
         | ValueKind::UniqueBorrow(_) => declaration_policies,
     }
 }

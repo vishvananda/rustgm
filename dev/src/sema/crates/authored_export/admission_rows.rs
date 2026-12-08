@@ -32,6 +32,14 @@ impl Stage {
         primitives: &[DefId],
     ) -> Result<Option<s::DefinitionKind>, &'static str> {
         let definition = &report.resolution.definitions[id.0 as usize];
+        if self.generated_bodies()
+            && matches!(
+                definition.kind,
+                DefKind::GeneratorBlock | DefKind::AsyncBlock
+            )
+        {
+            return generated_kind(facts, definition, id);
+        }
         if self.declaration_policies() {
             match definition.kind {
                 DefKind::TraitAlias => return Ok(Some(s::DefinitionKind::TraitAlias)),
@@ -50,17 +58,7 @@ impl Stage {
                     self.private_self_alias(report, id)?;
                     return Ok(None);
                 }
-                DefKind::Label => {
-                    // The checked CFG owns each destination as a block identity.
-                    if definition.namespace != Namespace::Label
-                        || definition.node.is_none()
-                        || definition.members.is_some()
-                        || !matches!(definition.access, Access::Within(_))
-                    {
-                        return Err("source label changed its actual lexical declaration");
-                    }
-                    return Ok(None);
-                }
+                DefKind::Label => return label(definition),
                 _ => {}
             }
         }
@@ -327,6 +325,14 @@ impl Stage {
             }
             definition_scope_owner(report, facts, owners, id, self.declaration_policies())?;
             if let Some(kind) = self.exported_kind(report, facts, id, mode, &primitives)? {
+                if self.generated_bodies()
+                    && matches!(
+                        definition.kind,
+                        DefKind::AsyncBlock | DefKind::GeneratorBlock
+                    )
+                {
+                    owners[definition.scope.0 as usize] = Some(id);
+                }
                 let name = if id == root {
                     root_name
                 } else {
@@ -389,6 +395,25 @@ impl Stage {
     }
 }
 
+fn generated_kind(
+    facts: &Declarations,
+    definition: &crate::resolve::model::Definition,
+    id: DefId,
+) -> Result<Option<s::DefinitionKind>, &'static str> {
+    let checked = if definition.kind == DefKind::AsyncBlock {
+        if !facts.authored_async_block_constructor(id)? {
+            return Err("source async block lacks its checked constructor");
+        }
+        true
+    } else {
+        definition
+            .node
+            .and_then(|node| facts.generator_block(node))
+            .is_some_and(|block| block.body.owner == id)
+    };
+    Ok(checked.then_some(s::DefinitionKind::Function))
+}
+
 /// Names and lexical scope owners are known on the same walk as admission.
 fn definition_scope_owner(
     report: &Report,
@@ -421,4 +446,18 @@ fn definition_scope_owner(
         owners[scope.0 as usize] = Some(id);
     }
     Ok(())
+}
+
+/// The checked CFG owns each destination as a block identity.
+fn label(
+    definition: &crate::resolve::model::Definition,
+) -> Result<Option<s::DefinitionKind>, &'static str> {
+    if definition.namespace != Namespace::Label
+        || definition.node.is_none()
+        || definition.members.is_some()
+        || !matches!(definition.access, Access::Within(_))
+    {
+        return Err("source label changed its actual lexical declaration");
+    }
+    Ok(None)
 }

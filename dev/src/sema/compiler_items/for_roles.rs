@@ -6,6 +6,7 @@ use super::Catalog;
 use crate::{
     resolve::{
         bindings::Declaration,
+        body_origin::ProofSite,
         expansion::Report,
         model::{DefId, DefKind},
         package::Error,
@@ -30,6 +31,91 @@ pub(in crate::sema) struct Protocol {
     pub some: VariantId,
     pub none: VariantId,
 }
+
+#[derive(Clone, Copy)]
+pub(crate) struct GeneratorOutput {
+    pub iterator: DefId,
+    pub item: DefId,
+    pub fused: DefId,
+    pub next: DefId,
+    pub option: ItemId,
+    pub some: VariantId,
+    pub none: VariantId,
+}
+
+/// A generated iterator borrows the ordinary iteration declarations and the
+/// actual marker that promises exhaustion. No layout or code is implied.
+pub(in crate::sema) fn generator_output(
+    report: &Report,
+    facts: &Declarations,
+    site: ProofSite,
+) -> Result<GeneratorOutput, Error> {
+    use super::headers::{Flags, Trait};
+    use crate::support::constness::Constness;
+
+    let error = |message| report.body_error(site, message);
+    let catalog = facts.source_bindings.as_deref().ok_or_else(|| {
+        error("generator block requires actual Iterator and FusedIterator declarations")
+    })?;
+    let role = |item| {
+        catalog
+            .role(item)
+            .map_err(error)?
+            .ok_or_else(|| error("generator block lost an actual iteration declaration"))
+    };
+    let protocol = match site.source() {
+        Some(site) => source(report, facts, site)?,
+        None => imported_protocol(report, facts, site)?,
+    };
+    let mut steps = 6;
+    let result = (|| {
+        let iterator =
+            loop_headers::trait_header(report, facts, role(LangItem::Iterator)?, &mut steps)
+                .map_err(error)?;
+        let next = role(LangItem::IteratorNext)?;
+        if next.definition != protocol.next || next.parent != Some(iterator.definition) {
+            return Err(error(
+                "generator block changed its actual Iterator::next declaration",
+            ));
+        }
+        let item =
+            loop_headers::next_item(facts, next, &iterator, protocol.option).map_err(error)?;
+        let fused = catalog
+            .validated_role(LangItem::FusedIterator)
+            .map_err(error)?
+            .ok_or_else(|| error("generator block lost its actual FusedIterator declaration"))?;
+        let fused = Trait::current(report, facts, fused, &mut steps).map_err(error)?;
+        fused
+            .profile(
+                &facts.types,
+                Flags {
+                    unsafe_: false,
+                    constant: false,
+                    auto_: false,
+                },
+                0,
+            )
+            .map_err(error)?;
+        if fused.written.supertraits != 1
+            || !fused.members.is_empty()
+            || !fused.requires(&facts.types, iterator.definition, None, Constness::Ordinary)
+        {
+            return Err(error("FusedIterator must refine the actual Iterator trait"));
+        }
+        Ok(GeneratorOutput {
+            iterator: iterator.definition,
+            item,
+            fused: fused.definition,
+            next: protocol.next,
+            option: protocol.option,
+            some: protocol.some,
+            none: protocol.none,
+        })
+    })();
+    header_attributes::charge_source_contract_query(facts, steps)?;
+    result
+}
+
 struct Query<'a> {
     report: &'a Report,
     facts: &'a Declarations,
@@ -178,7 +264,7 @@ pub(in crate::sema) fn source(
     site: NodeKey,
 ) -> Result<Protocol, Error> {
     if report.package.source_client().is_some() || report.package.staged_consumer().is_some() {
-        return imported_protocol(report, facts, site);
+        return imported_protocol(report, facts, site.into());
     }
     let query = Query {
         report,
@@ -206,10 +292,10 @@ pub(in crate::sema) fn source(
 fn imported_protocol(
     report: &Report,
     facts: &Declarations,
-    site: NodeKey,
+    site: ProofSite,
 ) -> Result<Protocol, Error> {
     crate::sema::crates::charge_source_header_query(facts, 6)?;
-    let error = |message| Declarations::error(report, site, message);
+    let error = |message| report.body_error(site, message);
     let catalog = facts
         .source_bindings
         .as_deref()

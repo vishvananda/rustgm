@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generic-resumables/main.rs",
+  "source_sha256": "2a4038ab7a39003a75297946fcce00c9e408a1767d8993dbb0a6719de56954a0",
+  "rustc_bootstrap": true,
+  "stdout": "generic iterators exhausted and generic coroutines completed\n"
+}

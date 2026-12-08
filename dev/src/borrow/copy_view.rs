@@ -13,6 +13,7 @@ pub(crate) struct CopyView<'a> {
     ordinary: &'a mut Copies,
     source: Option<(&'a crate::body::regions::BuiltinRequirements, &'a Body)>,
     future: Option<&'a crate::body::coroutines::Permit>,
+    generator: Option<&'a crate::body::generators::Permit>,
 }
 impl<'a> CopyView<'a> {
     pub(crate) fn ordinary(copies: &'a mut Copies) -> Self {
@@ -20,6 +21,7 @@ impl<'a> CopyView<'a> {
             ordinary: copies,
             source: None,
             future: None,
+            generator: None,
         }
     }
     pub(crate) fn checked(
@@ -47,14 +49,16 @@ impl<'a> CopyView<'a> {
                 .as_deref()
                 .map(|requirements| (requirements, body)),
             future: None,
+            generator: None,
         })
     }
     pub(crate) fn generated(
         mut self,
         types: &Store,
         body: &'a Body,
-        permit: Option<&'a crate::body::coroutines::Permit>,
+        factory: Option<&'a crate::body::factories::Permit>,
     ) -> Result<Self, &'static str> {
+        let permit = factory.and_then(crate::body::factories::Permit::future);
         if let Some(permit) = permit {
             if self
                 .source
@@ -65,8 +69,18 @@ impl<'a> CopyView<'a> {
             permit.require_current(types, body)?;
         }
         self.future = permit;
+        self.generator = factory.and_then(crate::body::factories::Permit::generator);
         Ok(self)
     }
+    pub(crate) fn relocated_move(
+        &self,
+        id: crate::body::ir::ValueId,
+        place: crate::body::ir::Place,
+    ) -> bool {
+        self.generator
+            .is_some_and(|permit| permit.relocated_read(id, place))
+    }
+
     pub(crate) fn state_read(
         &self,
         types: &Store,

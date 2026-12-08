@@ -91,14 +91,15 @@ pub(crate) fn verify_iter<'a, S: std::hash::BuildHasher>(
         let contract = index
             .remove(&body.key())
             .ok_or_else(|| error("template cleanup contract is missing or repeated"))?;
-        results.push(verifier.body(
+        let (analysis, _) = verifier.body(
             environment,
             body,
             &template.destruction,
             &template.environment,
             contract,
             &position,
-        )?);
+        )?;
+        results.push(analysis);
     }
     if results.len() != count {
         return Err(error(
@@ -116,6 +117,8 @@ pub(crate) struct Verifier {
     components: LiveRegions,
     owner: Option<std::sync::Arc<()>>,
 }
+type VerifiedOriginal = (Analysis, Option<Box<[crate::types::TypeId]>>);
+
 impl Verifier {
     pub(crate) fn new(custom: &[crate::types::ItemId]) -> Result<Self, &'static str> {
         Ok(Self {
@@ -137,7 +140,7 @@ impl Verifier {
             crate::types::TypeId,
             crate::body::drops::MemberQuery,
         ) -> Result<crate::body::drops::MemberPosition, &'static str>,
-    ) -> Result<Analysis, Error> {
+    ) -> Result<VerifiedOriginal, Error> {
         let prepared = self.prepare_body(
             environment,
             body,
@@ -146,7 +149,9 @@ impl Verifier {
             contract,
             (initialization::Refinement::Physical, position),
         )?;
-        self.finish_initial(environment, prepared, contract)
+        let suspension = prepared.suspension_owners(destruction)?;
+        let analysis = self.finish_initial(environment, prepared, contract)?;
+        Ok((analysis, suspension))
     }
     pub(crate) fn begin<'a, S: std::hash::BuildHasher>(
         &mut self,
@@ -312,10 +317,7 @@ impl Verifier {
 }
 
 pub(crate) fn no_cleanup(requirements: &crate::body::drops::Requirements) -> bool {
-    !requirements.locals.contains(&true)
-        && !requirements.values.contains(&true)
-        && !requirements.projections.contains(&true)
-        && requirements.sites.is_empty()
+    requirements.is_empty()
 }
 
 pub(crate) fn validate(template: &crate::body::templates::Template) -> Result<(), &'static str> {

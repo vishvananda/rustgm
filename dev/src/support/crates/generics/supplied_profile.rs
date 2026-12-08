@@ -184,6 +184,15 @@ const fn bodies_only(kind: s::ValueKind) -> Option<&'static str> {
         s::ValueKind::ConstArgument(_) => {
             "source const argument reads require the version-fourteen declaration profile"
         }
+        s::ValueKind::Await { .. } => {
+            "source await requires the version-sixteen generated body profile"
+        }
+        s::ValueKind::Resumable { .. } => {
+            "source resumable construction requires the version-sixteen generated body profile"
+        }
+        s::ValueKind::Yield { .. } => {
+            "source yield requires the version-sixteen generated body profile"
+        }
         _ => return None,
     })
 }

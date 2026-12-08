@@ -155,7 +155,7 @@ pub(crate) fn demand_target(
         let source = view
             .source()
             .map_err(|e| report.body_optional_error(None, e))?;
-        let body = rebuilt_operations::build(&view, &mut work)
+        let body = rebuilt_operations::build(facts, &view, &mut work)
             .map_err(|e| report.body_error(source, e))?;
         let (contract, quantified_assumptions) =
             rebuilt_inputs::build(facts, &view, &body, &mut work)
@@ -306,8 +306,8 @@ fn build(
         let source = view
             .source()
             .map_err(|e| report.body_optional_error(None, e))?;
-        let body =
-            rebuilt_operations::build(&view, work).map_err(|e| report.body_error(source, e))?;
+        let body = rebuilt_operations::build(facts, &view, work)
+            .map_err(|e| report.body_error(source, e))?;
         let (contract, quantified_assumptions) = rebuilt_inputs::build(facts, &view, &body, work)
             .map_err(|e| report.body_error(source, e))?;
         let pending = selected

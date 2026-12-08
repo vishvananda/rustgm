@@ -243,6 +243,7 @@ impl Graph {
                 | s::Profile::Source2024ModuleBranches
                 | s::Profile::Source2024ModuleBodies
                 | s::Profile::Source2024ModuleBodyOperations
+                | s::Profile::Source2024ModuleGeneratedBodies
                 | s::Profile::Bootstrap2024ModuleBodies => {
                     descriptor.module_contracts()?;
                 }
@@ -334,6 +335,26 @@ pub(in crate::sema::crates::typed_headers) fn require_function(
                 return Err("provided source function changed its exact original body");
             }
             catalog.validate_function_origin(definition, body)?;
+        }
+        (s::FunctionBody::GeneratedAsync(reference), Some(body)) => {
+            let id = catalog.body_at(owner, reference)?;
+            if catalog.origin(id)? != body {
+                return Err("generated async function changed its exact original body");
+            }
+            catalog.validate_async_origin(definition, body)?;
+        }
+        (
+            s::FunctionBody::GeneratedResumable {
+                body: reference,
+                kind,
+            },
+            Some(body),
+        ) => {
+            let id = catalog.body_at(owner, reference)?;
+            if catalog.origin(id)? != body {
+                return Err("generated resumption changed its exact original body");
+            }
+            catalog.validate_function_body(definition, body, kind.body_kind())?;
         }
         _ => return Err("source function omitted or invented an actual provided body"),
     }

@@ -148,7 +148,12 @@ impl Builder<'_, '_, '_> {
             owner: original.declaration,
             site: 0,
         };
-        if matches!(header, super::super::OriginalHeader::Closure { .. }) {
+        // A resumable original completes with its own result. Its constructor's
+        // opaque frame is built from the checked suspension points in the client.
+        if matches!(header, super::super::OriginalHeader::Closure { .. })
+            || matches!(header, super::super::OriginalHeader::Function(function)
+                if matches!(function.body, s::FunctionBody::GeneratedResumable { .. }))
+        {
             return self.framed_normalized_relation(
                 original,
                 decl_port,

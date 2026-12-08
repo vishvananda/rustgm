@@ -135,7 +135,11 @@ pub(super) fn header(
             Some(context.catalog.origin(id).map_err(error)?)
         }
         s::FunctionBody::Absent | s::FunctionBody::Intrinsic(_) => None,
-        s::FunctionBody::Original(reference) => {
+        s::FunctionBody::Original(reference)
+        | s::FunctionBody::GeneratedAsync(reference)
+        | s::FunctionBody::GeneratedResumable {
+            body: reference, ..
+        } => {
             let id = context
                 .imported
                 .generic_body(context.descriptor.identity(), reference)
@@ -172,11 +176,77 @@ pub(super) fn header(
         conditional: raw.constness == crate::support::constness::Constness::Conditional,
         comptime: rows.is_comptime(owner),
     };
+    match raw.body {
+        s::FunctionBody::GeneratedAsync(reference) => {
+            install_async_shape(facts, rows, definition, &header, reference, budget)?;
+        }
+        s::FunctionBody::GeneratedResumable { kind, .. } => {
+            retain_resumable(facts, definition, &header, kind, budget)?;
+        }
+        _ => {}
+    }
     Ok(Some(Callable {
         header,
         regions,
         receiver,
     }))
+}
+
+fn retain_resumable(
+    facts: &mut Declarations,
+    owner: crate::resolve::model::DefId,
+    header: &Header,
+    kind: s::ResumableKind,
+    budget: &mut Headers,
+) -> Result<(), Error> {
+    let origin = header
+        .body
+        .ok_or_else(|| error("imported resumption lost its actual body origin"))?;
+    let growth = facts.imported_resumable_growth();
+    budget.charge(growth.work)?;
+    budget.reserve(growth.bytes)?;
+    facts
+        .retain_imported_resumable(crate::sema::nested_outputs::ImportedHeader {
+            owner,
+            origin,
+            constructor: header.callable,
+            signature: header.signature,
+            kind,
+        })
+        .map_err(error)
+}
+
+fn install_async_shape(
+    facts: &mut Declarations,
+    rows: s::ValidatedView<'_>,
+    definition: crate::resolve::model::DefId,
+    header: &Header,
+    reference: crate::support::crates::owner_catalog::BodyRef,
+    budget: &mut Headers,
+) -> Result<(), Error> {
+    budget.reserve(
+        crate::types::Store::future_shape_allocation()
+            + facts.types.node_allocation_bound(2)
+            + crate::support::retained::new_map::<
+                crate::resolve::model::DefId,
+                crate::types::TypeId,
+            >(1),
+    )?;
+    let original = rows.original(reference).map_err(error)?;
+    budget.charge(original.values.len())?;
+    let has_await = original
+        .values
+        .iter()
+        .any(|value| matches!(value.kind, s::ValueKind::Await { .. }));
+    facts
+        .register_imported_async(
+            definition,
+            header.declaration,
+            header.callable,
+            header.signature,
+            has_await,
+        )
+        .map_err(error)
 }
 
 fn install_written_signature(

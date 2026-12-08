@@ -1,4 +1,4 @@
-//! Logical captured bindings project into the owning closure's physical fields.
+//! Logical captured places project into a deferred body's physical storage.
 use super::{Builder, Error, LocalKind, NodeId, NodeKey, Owner, Place, Type, TypeId};
 use crate::{
     body::ir::{LocalId, ProjectionKind, Selection},
@@ -22,12 +22,18 @@ enum Formation {
     Runtime,
     Initialization,
 }
-impl Builder<'_> {
-    pub(super) fn capture_environment(&self) -> Option<&Environment> {
-        let Owner::Closure { identity, .. } = self.body.owner else {
-            return None;
-        };
-        self.facts.closures.environment(identity)
+impl<'a> Builder<'a> {
+    pub(super) fn capture_environment(&self) -> Option<&'a Environment> {
+        match self.body.owner {
+            Owner::Closure { identity, .. } => self.facts.closures.environment(identity),
+            Owner::GeneratorBody { .. } => self
+                .facts
+                .generator_block(self.source)?
+                .environment
+                .as_deref(),
+            Owner::AsyncBody { .. } => self.facts.async_block(self.source)?.environment.as_deref(),
+            _ => None,
+        }
     }
     pub(super) fn has_captured_place(&self, node: NodeId) -> bool {
         self.capture_environment().is_some_and(|environment| {
@@ -125,6 +131,31 @@ impl Builder<'_> {
         }));
         Ok(())
     }
+    pub(super) fn prepare_resumable_captures(
+        &mut self,
+        environment: &Environment,
+    ) -> Result<(), Error> {
+        let node = self.source.node;
+        let mut fields = Vec::with_capacity(environment.field_types.len());
+        for (index, (&ty, capture)) in environment
+            .field_types
+            .iter()
+            .zip(environment.plan.captures())
+            .enumerate()
+        {
+            let ordinal = self.index(node, index)?;
+            let mutable = self.capture_binding_mutability(node, environment, capture.path)?;
+            let local = self.local(node, ty, LocalKind::Parameter(ordinal), None, mutable)?;
+            fields.push(Place::Local(local));
+        }
+        self.capture_places = Some(Box::new(Places {
+            fields,
+            mentions: environment.mentions.iter().copied().collect(),
+            validated: crate::support::hash::HashSet::default(),
+        }));
+        Ok(())
+    }
+
     fn capture_receiver(
         &mut self,
         node: NodeId,
@@ -218,11 +249,7 @@ impl Builder<'_> {
             .ok_or_else(|| self.error(node, "missing capture binding authority"))
     }
     pub(super) fn captured_place(&mut self, node: NodeId) -> Result<Access, Error> {
-        let facts = self.facts;
-        let Owner::Closure { identity, .. } = self.body.owner else {
-            return Ok(Access::Ordinary);
-        };
-        let Some(environment) = facts.closures.environment(identity) else {
+        let Some(environment) = self.capture_environment() else {
             return Ok(Access::Ordinary);
         };
         let Some(&path) = environment.accesses.get(&NodeKey {
@@ -301,9 +328,7 @@ impl Builder<'_> {
         path: PathId,
         formation: Formation,
     ) -> Result<Option<Place>, Error> {
-        let facts = self.facts;
-        if let Owner::Closure { identity, .. } = self.body.owner
-            && let Some(parent) = facts.closures.environment(identity)
+        if let Some(parent) = self.capture_environment()
             && let Some(&mapped) = parent.nested_accesses.get(&(
                 NodeKey {
                     node,
@@ -474,6 +499,24 @@ impl Builder<'_> {
             .list(fields)
             .ok_or_else(|| self.error(node, "missing selected environment fields"))?;
         let environment = facts.closures.environment(identity);
+        let fields = self.capture_arguments(node, fields, environment)?;
+        self.evaluate(
+            node,
+            ty,
+            super::Rvalue::Aggregate {
+                variant: None,
+                fields,
+            },
+        )
+    }
+
+    pub(super) fn capture_arguments(
+        &mut self,
+        node: NodeId,
+        fields: &[TypeId],
+        environment: Option<&Environment>,
+    ) -> Result<super::ValueList, Error> {
+        let facts = self.facts;
         if let Some(environment) = environment {
             if fields.len() != environment.plan.captures().len() {
                 return Err(self.error(
@@ -547,14 +590,7 @@ impl Builder<'_> {
         let start = self.index(node, self.body.arguments.len())?;
         self.body.arguments.extend(values);
         let end = self.index(node, self.body.arguments.len())?;
-        self.evaluate(
-            node,
-            ty,
-            super::Rvalue::Aggregate {
-                variant: None,
-                fields: super::ValueList { start, end },
-            },
-        )
+        Ok(super::ValueList { start, end })
     }
 }
 

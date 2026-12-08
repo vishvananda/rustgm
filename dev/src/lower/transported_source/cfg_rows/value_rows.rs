@@ -21,6 +21,41 @@ pub(super) fn emit(
         stage.charge(1)?;
         stage.prepare_type_arena(facts, value.ty)?;
         let kind = match value.kind {
+            ir::Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ..
+            } => {
+                if !stage.generated_bodies() || !matches!(body.owner, ir::Owner::AsyncBody { .. }) {
+                    return Err("await requires generated future body transport");
+                }
+                stage.prepare_type_arena(facts, signature)?;
+                s::ValueKind::Await {
+                    future: future.0,
+                    poll: poll.0,
+                    signature: stage.ty(facts, signature, context)?,
+                }
+            }
+            ir::Rvalue::Yield { value } if stage.generated_bodies() => {
+                s::ValueKind::Yield { item: value.0 }
+            }
+            ir::Rvalue::Generator { owner, inputs } if stage.generated_bodies() => {
+                let body = facts
+                    .generated_resumable(value.ty)
+                    .filter(|body| body.owner == owner)
+                    .ok_or("source generator construction lost its actual authored constructor")?;
+                s::ValueKind::Resumable {
+                    declaration: stage.declaration(body.owner)?,
+                    captures: g::Range {
+                        start: inputs.start,
+                        end: inputs.end,
+                    },
+                }
+            }
+            ir::Rvalue::Yield { .. } | ir::Rvalue::Generator { .. } => {
+                return Err("generator operations require generated body transport");
+            }
             ir::Rvalue::Read(_)
             | ir::Rvalue::Borrow { .. }
             | ir::Rvalue::Address(_)
