@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-dst/main.rs",
+  "source_sha256": "48499ffb80c5ae738895b0563e6cd38aedb79a436acc2edcc554261710397a31",
+  "stdout": "nested slice tail and prefix cell writable, both ordinary prefixes unchanged\n"
+}

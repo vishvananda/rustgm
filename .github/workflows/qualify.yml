@@ -1,0 +1,49 @@
+name: PA42 prerequisite actual shared cells in unsized aggregate storage
+on:
+  push:
+    branches: [qualify/pa42-raw-unsized-shared]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler and active PA27 course contract
+        run: make fastcheck FAST_ARGS='--pa pa27'
+      - name: Check original hosted sized and unsized controls from the same compiler
+        run: |
+          ulimit -c 0
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/pa42-raw-unsized-shared
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/native" --batch pa27/tests/hosted-interior-dst.json pa27/tests/hosted-interior-slices.json pa27/tests/hosted-interior-writes.json
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/frozen" pa27/tests/hosted-interior-dst-frozen-prefix.json
+          ' _ "$app" "$out"
+      - name: Qualify retained upstream fixture hashes
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-unsized-shared-evidence
+          path: |
+            obj/qualification/pa42-raw-unsized-shared/**/receipt.json
+            obj/qualification/pa42-raw-unsized-shared/**/*.stdout
+            obj/qualification/pa42-raw-unsized-shared/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
