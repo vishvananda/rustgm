@@ -60,13 +60,20 @@ impl Machine<'_, '_> {
             .checked_mul(layout.size)
             .filter(|&n| i64::try_from(n).is_ok())
             .ok_or("constant copy byte count exceeds allocation size")?;
-        let source = self.transfer_span(*source, ty, count, bytes, HEADER_SLOTS)?;
+        let alignment = Some(layout.align);
+        if bytes == 0 {
+            self.empty_transfer(*source, ty, alignment)?;
+            self.empty_transfer(*destination, ty, alignment)?;
+            return Ok(Some(self.evaluator.fields(&[], None)?));
+        }
+        let source = self.transfer_span(*source, ty, count, bytes, HEADER_SLOTS, alignment)?;
         let destination = self.transfer_span(
             *destination,
             ty,
             count,
             bytes,
             source.fields.len().saturating_add(HEADER_SLOTS + 2),
+            alignment,
         )?;
         let retained = source
             .fields
@@ -88,9 +95,6 @@ impl Machine<'_, '_> {
         source: &TransferSpan,
         destination: &TransferSpan,
     ) -> Result<Option<Constant>, Failure> {
-        if source.bytes == 0 {
-            return Ok(Some(self.evaluator.fields(&[], None)?));
-        }
         if intrinsic == Intrinsic::CopyNonoverlapping
             && source.root == destination.root
             && source.offset < destination.offset + destination.bytes

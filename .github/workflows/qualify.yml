@@ -1,0 +1,70 @@
+name: Qualify zero-byte transfers and packed fills without losing validity checks
+on:
+  push:
+    branches: [qualify/pa28-zero-byte-and-packed-fill]
+permissions:
+  contents: read
+jobs:
+  counted-memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Keep scratch on disk
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Check the released PA28 suite and all three operation controls
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='counted_transfers::counted_memory_matches_predeclared_language_and_profile_outcomes overlapping_transfers::overlapping_memory_matches_predeclared_source_outcomes byte_fills::byte_fill_sources_match_declared_outcomes --pa pa28'
+          make test-upstream
+      - name: Qualify the draft and generate only the new exact oracles
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          manifest=pa28/tests/units/intrinsic-closure.json
+          work=obj/qualification/counted-transfer
+          mkdir -p "$work"
+          git show "HEAD^:$manifest" > "$work/before.json"
+          jq -r --slurpfile before "$work/before.json"             '(.cases | map(.path)) - ($before[0].cases | map(.path)) | .[]'             "$manifest" > "$work/new-cases.txt"
+          mapfile -t paths < "$work/new-cases.txt"
+          test "${#paths[@]}" = 27
+          exact=()
+          for path in "${paths[@]}"; do exact+=(--case "$path"); done
+          python3 scripts/assignment_metadata.py --unit intrinsic-closure
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa28 -- python3 scripts/check_syntax.py pa28 --unit intrinsic-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa28 --unit intrinsic-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
+          python3 scripts/check_layout.py --unit intrinsic-closure
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa28 --unit intrinsic-closure --app "$app" --evidence-root "$work"
+          python3 scripts/storage.py run --prune-under obj/native/pa28 -- python3 scripts/check_native.py pa28 --unit intrinsic-closure --app "$app" --jobs 2 "${exact[@]}"
+          while IFS= read -r path; do
+            for suffix in .ref .ref.exit_status .ref.stderr; do
+              source="pa28/$path$suffix"
+              install -D "$source" "$work/oracles/$source"
+            done
+          done < "$work/new-cases.txt"
+          for receipt in $(git ls-files --others --exclude-standard pa28/reference-batches/); do
+            install -D "$receipt" "$work/oracles/$receipt"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: counted-memory-oracles
+          path: |
+            obj/qualification/counted-transfer/new-cases.txt
+            obj/qualification/counted-transfer/oracles/
+            obj/qualification/counted-transfer/**/results.json
+            obj/native/pa28/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7

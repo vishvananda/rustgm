@@ -1,9 +1,9 @@
-//! Runtime null diagnostics consume source identities, not pointer API spellings.
+//! Null diagnostics consume resolved pointer operation identities.
 use super::{Checker, Error, Kind, Type};
 use crate::{
     resolve::unit::NodeKey,
     sema::safety::Level,
-    support::{diagnostics::WarningCode, hash::HashMap},
+    support::{diagnostics::WarningCode, hash::HashMap, intrinsics::Intrinsic},
     syntax::ast::List,
 };
 
@@ -14,6 +14,24 @@ struct Contract {
 }
 
 impl Contract {
+    const BOOTSTRAP: [Intrinsic; 3] = [
+        Intrinsic::Copy,
+        Intrinsic::CopyNonoverlapping,
+        Intrinsic::WriteBytes,
+    ];
+
+    const fn intrinsic(intrinsic: Intrinsic) -> Option<Self> {
+        let operands = match intrinsic {
+            Intrinsic::Copy | Intrinsic::CopyNonoverlapping => 2,
+            Intrinsic::WriteBytes => 1,
+            _ => return None,
+        };
+        Some(Self {
+            operands,
+            exempts_one_zst: true,
+        })
+    }
+
     fn named(role: &str) -> Option<Self> {
         let (operands, exempts_one_zst) = match role {
             "ptr_read"
@@ -37,8 +55,12 @@ impl Contract {
 
 impl Checker<'_> {
     pub(super) fn validate_null_arguments(&mut self) -> Result<(), Error> {
+        let bootstrap = self.report.resolution.source_bindings.is_none();
         if self.report.package.lint_cap().suppresses_lints()
-            || self.report.resolution.source_bindings.is_none()
+            || (bootstrap
+                && !Contract::BOOTSTRAP
+                    .iter()
+                    .any(|&kind| self.facts.intrinsics.get(kind).is_some()))
         {
             return Ok(());
         }
@@ -51,7 +73,15 @@ impl Checker<'_> {
             let Some((callee, arguments)) = self.direct_call(key) else {
                 continue;
             };
-            let Some(contract) = self.pointer_diagnostic(callee, Contract::named) else {
+            let contract = if bootstrap {
+                self.facts
+                    .intrinsics
+                    .identify(callee)
+                    .and_then(Contract::intrinsic)
+            } else {
+                self.pointer_diagnostic(callee, Contract::named)
+            };
+            let Some(contract) = contract else {
                 continue;
             };
             self.check_null_operands(key, arguments, contract, &mut origins)?;
