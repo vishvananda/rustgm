@@ -62,6 +62,9 @@ impl Machine<'_, '_> {
             Some(kind) if crate::sema::compiler_items::field_offset_intrinsic(kind) => {
                 return Ok(Selected::Unrelated);
             }
+            Some(kind) if super::offsets::is_inbounds_offset(kind) => {
+                return Ok(Selected::Unrelated);
+            }
             Some(kind)
                 if crate::sema::compiler_items::SimdOperation::of(kind)
                     .is_some_and(crate::sema::compiler_items::SimdOperation::const_executable) =>
@@ -168,6 +171,9 @@ impl Machine<'_, '_> {
         if let Some(answer) = self.source_wrapping_offset(body, frame, position, target)? {
             return Ok(answer);
         }
+        if let Some(answer) = self.source_inbounds_offset(body, frame, position, target)? {
+            return Ok(answer);
+        }
         if let Some(answer) = self.source_transmute(body, frame, position, target)? {
             return Ok(answer);
         }
@@ -213,6 +219,16 @@ impl Machine<'_, '_> {
         if let Some(answer) = self.source_runtime_check(body, frame, position, target)? {
             return Ok(answer);
         }
+        self.source_layout_answer(body, frame, position, target)
+    }
+
+    fn source_layout_answer(
+        &mut self,
+        body: &Code,
+        frame: &Frame,
+        position: u32,
+        target: Instance,
+    ) -> Result<Answer, Failure> {
         let value = if let Some(call) =
             super::reached_layout::validate(self.evaluator.facts(), body, frame, position, target)?
         {

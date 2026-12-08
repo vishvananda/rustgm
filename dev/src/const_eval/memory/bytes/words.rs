@@ -46,14 +46,13 @@ impl Machine<'_, '_> {
     ) -> Result<(), Failure> {
         let ty = validity.ty;
         let shape = Reader::new(self.evaluator.facts()).word_shape(ty)?;
-        let value = if matches!(
-            shape,
-            WordShape::Data {
-                reference: Some(false),
-                ..
-            }
-        ) {
-            value.restrict_shared()
+        let value = if let WordShape::Data {
+            pointee,
+            reference: Some(false),
+            ..
+        } = shape
+        {
+            self.evaluator.share_reference(value, pointee)?
         } else {
             value
         };
@@ -180,6 +179,9 @@ impl Machine<'_, '_> {
                         && !validity.may_dangle
                         && value.write_permission()
                             != Some(crate::sema::values::WritePermission::Writable)
+                        && value
+                            .shared_origin(Reader::new(self.evaluator.facts()))
+                            .is_none()
                     {
                         return Err(
                             "mutable symbolic reference has shared-derived pointer authority"
@@ -189,7 +191,7 @@ impl Machine<'_, '_> {
                     let value = if mutable {
                         value
                     } else {
-                        value.restrict_shared()
+                        self.evaluator.share_reference(value, physical)?
                     };
                     Ok((
                         value,

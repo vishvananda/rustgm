@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-writes/frozen-reborrow.rs",
+  "source_sha256": "91a3ef3b318dcf56cd79b123572385789e7695fa5dc4820dc0d9cd58ae7041dd",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "writing through a pointer that was derived from a shared (immutable) reference",
+    "rustgm": "constant shared-derived write is outside its UnsafeCell storage"
+  }
+}

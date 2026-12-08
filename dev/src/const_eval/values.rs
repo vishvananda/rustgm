@@ -224,8 +224,6 @@ impl Machine<'_, '_> {
                         return Ok(None);
                     };
                     address
-                } else if shared {
-                    place.address.restrict_shared()
                 } else {
                     place.address
                 };

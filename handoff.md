@@ -73,6 +73,12 @@ provider's own instances, and no test checks that.
 
 The development checkpoints are on `origin/pa42-target-closure`.
 
+The PA27 raw-validity work now checks which bytes a shared borrow can write
+through the original `UnsafeCell` declaration. The PA28 hosted control also
+executes the original counted copy, byte fill and pointer offset intrinsics
+in constant evaluation. [PA27 controls](pa27/tests/hosted-interior-writes.json)
+and [PA28 transfer control](pa28/tests/hosted-interior-transfers.json).
+
 - `simd-abi` is released for Linux x86-64 with [19 course cases](pa42/tests/units/simd-abi.json).
   The native observer checks three 128-bit lane families through C, with a
   separate Rust-indirect call for four single-precision lanes.

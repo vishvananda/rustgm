@@ -10,6 +10,7 @@ mod ranges;
 mod raw_slices;
 mod reinterpretation;
 mod sequences;
+mod shared_writes;
 mod tails;
 mod validity;
 use super::{Constant, Failure, Frame, Machine};
@@ -86,6 +87,12 @@ impl Memory {
     pub(super) fn expire(&mut self, locations: &[LocationId]) {
         self.expired.extend(locations.iter().copied());
     }
+    pub(super) fn require_live(&self, location: LocationId) -> Result<(), Failure> {
+        if self.expired.contains(&location) {
+            return Err(Failure::Fault("constant pointer refers to expired storage"));
+        }
+        Ok(())
+    }
 }
 impl Machine<'_, '_> {
     pub(super) fn allocate(
@@ -152,8 +159,8 @@ impl Machine<'_, '_> {
             if RETAINED {
                 self.reserve_cells(retained.saturating_add(path.len()).saturating_add(1))?;
             }
-            if !ADDRESS_ONLY && self.memory.expired.contains(&location) {
-                return Err(Failure::Fault("constant pointer refers to expired storage"));
+            if !ADDRESS_ONLY {
+                self.memory.require_live(location)?;
             }
             let place = Reader::new(self.evaluator.facts()).location(location)?;
             match place.origin {
@@ -364,9 +371,26 @@ impl Machine<'_, '_> {
     }
     pub(super) fn write_place(&mut self, place: Resolved, value: Constant) -> Result<(), Failure> {
         if let Some(selected) = self.byte_place(place)? {
-            self.check_raw_write_authority(place.address, selected.root)?;
+            self.check_typed_write_authority(
+                place.address,
+                selected.root,
+                selected.offset,
+                selected.ty,
+            )?;
             self.check_byte_access(place, selected, false)?;
             return self.write_byte_access(selected.root, selected.offset, selected.ty, value);
+        }
+        if place.raw.is_none()
+            && place
+                .address
+                .shared_origin(Reader::new(self.evaluator.facts()))
+                .is_some()
+        {
+            let (root, path) = self.path(place.address)?.fields_only()?;
+            let root_ty = Reader::new(self.evaluator.facts()).location(root)?.ty;
+            self.footprint(root_ty)?;
+            let (_, offset) = self.storage_offset(root_ty, &path)?;
+            self.check_typed_write_authority(place.address, root, offset, place.ty)?;
         }
         if self.write_byte_place(place, value)? {
             return Ok(());

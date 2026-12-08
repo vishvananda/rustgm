@@ -213,7 +213,7 @@ impl Engine<'_, '_> {
         }))
     }
     fn constrain_value(
-        &self,
+        &mut self,
         operand: ValueId,
         target: crate::types::TypeId,
     ) -> Result<Option<Ready>, Error> {

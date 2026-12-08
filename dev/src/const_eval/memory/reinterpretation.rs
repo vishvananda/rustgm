@@ -35,6 +35,9 @@ impl Machine<'_, '_> {
             return Ok(None);
         }
         let root_ty = Reader::new(self.evaluator.facts()).location(path.root)?.ty;
+        if self.evaluator.facts().layouts.get(root_ty).is_none() {
+            self.footprint(root_ty)?;
+        }
         let (stored, offset) = self.storage_offset(root_ty, &path.fields)?;
         if let Some(range) = path.range()? {
             if self.evaluator.facts().types.is_sized(place.ty) != Some(true) {
@@ -146,7 +149,12 @@ impl Machine<'_, '_> {
     ) -> Result<Option<Constant>, Failure> {
         let location = Reader::new(self.evaluator.facts()).location(selected.root)?;
         if mutable {
-            self.check_raw_write_authority(place.address, selected.root)?;
+            self.check_typed_write_authority(
+                place.address,
+                selected.root,
+                selected.offset,
+                selected.ty,
+            )?;
         }
         if let crate::sema::values::Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
@@ -185,7 +193,7 @@ impl Machine<'_, '_> {
         Ok(Some(if mutable {
             address
         } else {
-            address.restrict_shared()
+            self.evaluator.share_reference(address, place.ty)?
         }))
     }
     pub(in crate::const_eval) fn byte_projecting(&self, place: Resolved) -> Result<bool, Failure> {

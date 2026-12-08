@@ -1,0 +1,267 @@
+//! A shared reference permits mutations only in the actual `UnsafeCell` bytes.
+use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
+use crate::{
+    sema::values::{StoredShape, WordTarget, WritePermission},
+    types::{ItemId, Kind},
+};
+use std::ops::Range;
+
+impl Machine<'_, '_> {
+    pub(in crate::const_eval) fn check_raw_write_authority(
+        &mut self,
+        address: Constant,
+        root: LocationId,
+        span: &Range<u64>,
+    ) -> Result<(), Failure> {
+        let location = Reader::new(self.evaluator.facts()).location(root)?;
+        if matches!(location.origin, Origin::Static(_)) {
+            return Err("constant execution cannot write static storage".into());
+        }
+        if address.write_permission() == Some(WritePermission::Writable) {
+            return Ok(());
+        }
+        if address
+            .shared_origin(Reader::new(self.evaluator.facts()))
+            .is_none()
+        {
+            return self.shared_write_error(location.ty);
+        }
+        let Some(cell) = self.evaluator.unsafe_cell_item()? else {
+            return self.shared_write_error(location.ty);
+        };
+        if self.check_shared_writes(address, root, cell, span)? {
+            Ok(())
+        } else {
+            Err("constant shared-derived write is outside its UnsafeCell storage".into())
+        }
+    }
+
+    pub(in crate::const_eval) fn check_typed_write_authority(
+        &mut self,
+        address: Constant,
+        root: LocationId,
+        offset: u64,
+        ty: TypeId,
+    ) -> Result<(), Failure> {
+        let end = offset
+            .checked_add(self.footprint(ty)?.size)
+            .ok_or("constant write span overflow")?;
+        self.check_raw_write_authority(address, root, &(offset..end))
+    }
+
+    fn check_shared_writes(
+        &mut self,
+        mut address: Constant,
+        root: LocationId,
+        cell: ItemId,
+        span: &Range<u64>,
+    ) -> Result<bool, Failure> {
+        while let Some((origin, referent)) =
+            address.shared_origin(Reader::new(self.evaluator.facts()))
+        {
+            self.charge(1)?;
+            let (target, _) = self.evaluator.pointer_words(origin)?;
+            let WordTarget::Value(pointer) = target else {
+                return Ok(false);
+            };
+            let (anchor, work) = self
+                .evaluator
+                .word_address(pointer, self.limits.steps.saturating_sub(self.work.steps))?;
+            self.charge(work)?;
+            if anchor.root() != root || span.start < anchor.offset() {
+                return Ok(false);
+            }
+            if !self.shared_view_covers(origin, referent, root, anchor.offset(), cell, span)? {
+                return Ok(false);
+            }
+            address = origin;
+        }
+        Ok(address.write_permission() == Some(WritePermission::Writable))
+    }
+
+    fn shared_view_covers(
+        &mut self,
+        origin: Constant,
+        mut ty: TypeId,
+        root: LocationId,
+        offset: u64,
+        cell: ItemId,
+        span: &Range<u64>,
+    ) -> Result<bool, Failure> {
+        if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
+            let length = origin
+                .length()
+                .ok_or("shared slice lacks its original length")?;
+            ty = self.evaluator.intern_shared_array(element, length)?;
+        }
+        if offset
+            .checked_add(self.footprint(ty)?.size)
+            .is_none_or(|end| span.end > end)
+        {
+            return Ok(false);
+        }
+        let mut search = Search {
+            root,
+            cell,
+            span: span.clone(),
+            pending: vec![(ty, offset)],
+            allowed: Vec::new(),
+        };
+        while let Some((ty, offset)) = search.pending.pop() {
+            self.charge(1)?;
+            if !search.inspect(self, ty, offset)? {
+                return Ok(false);
+            }
+        }
+        self.charge(
+            search
+                .allowed
+                .len()
+                .saturating_mul(search.allowed.len().checked_ilog2().unwrap_or(0) as usize + 1),
+        )?;
+        Ok(search.covers())
+    }
+
+    fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {
+        // Retain the existing diagnostics for pointer views without a checked
+        // cell boundary, including older shared addresses from value-only CTFE.
+        let (answer, work) = {
+            let facts = self.evaluator.facts();
+            let mut query =
+                crate::types::interior_mutability::Query::new(&facts.types, &facts.aggregates);
+            let answer = query.contains(ty)?;
+            (answer, query.work().steps)
+        };
+        self.charge(work)?;
+        Err(match answer {
+            crate::types::interior_mutability::Answer::Ordinary => {
+                "constant raw pointer write is derived from a shared reference"
+            }
+            crate::types::interior_mutability::Answer::Interior => {
+                "constant shared-derived interior-mutable raw writes are not implemented"
+            }
+            crate::types::interior_mutability::Answer::Unresolved => {
+                "constant raw write requires completed interior-mutability facts"
+            }
+        }
+        .into())
+    }
+}
+
+struct Search {
+    root: LocationId,
+    cell: ItemId,
+    span: Range<u64>,
+    pending: Vec<(TypeId, u64)>,
+    allowed: Vec<Range<u64>>,
+}
+
+impl Search {
+    fn report_capacity(
+        &self,
+        machine: &mut Machine<'_, '_>,
+        additional: usize,
+    ) -> Result<(), Failure> {
+        machine.reserve_cells(
+            self.pending
+                .len()
+                .saturating_add(self.allowed.len())
+                .saturating_add(additional)
+                .saturating_mul(4),
+        )
+    }
+
+    fn inspect(
+        &mut self,
+        machine: &mut Machine<'_, '_>,
+        ty: TypeId,
+        offset: u64,
+    ) -> Result<bool, Failure> {
+        let ty = Reader::new(machine.evaluator.facts()).storage_type(ty)?;
+        let end = offset
+            .checked_add(machine.footprint(ty)?.size)
+            .ok_or("shared reference footprint overflow")?;
+        if end <= self.span.start || offset >= self.span.end {
+            return Ok(true);
+        }
+        if matches!(machine.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == self.cell)
+        {
+            self.report_capacity(machine, 1)?;
+            self.allowed
+                .push(offset.max(self.span.start)..end.min(self.span.end));
+            return Ok(true);
+        }
+        let reader = Reader::new(machine.evaluator.facts());
+        match reader.storage_shape(ty)? {
+            StoredShape::Array {
+                element,
+                length,
+                stride,
+            } if stride != 0 => {
+                let start = self.span.start.saturating_sub(offset) / stride;
+                let end = self
+                    .span
+                    .end
+                    .saturating_sub(offset)
+                    .div_ceil(stride)
+                    .min(length);
+                let count = usize::try_from(end.saturating_sub(start))
+                    .map_err(|_| "shared array overlap exceeds host index")?;
+                self.report_capacity(machine, count)?;
+                machine.charge(count)?;
+                self.pending
+                    .extend((start..end).map(|index| (element, offset + index * stride)));
+            }
+            StoredShape::Product {
+                fields,
+                union: false,
+                ..
+            } => {
+                let count = fields.len();
+                self.report_capacity(machine, count)?;
+                machine.charge(count)?;
+                let reader = Reader::new(machine.evaluator.facts());
+                for index in 0..count {
+                    let field = reader.projection_layout(ty, index as u64)?;
+                    let address = offset
+                        .checked_add(field.offset)
+                        .ok_or("shared field offset overflow")?;
+                    self.pending.push((field.ty, address));
+                }
+            }
+            StoredShape::Enumeration { .. } | StoredShape::Niche => {
+                let Read::Value(variant) =
+                    machine.read_byte_variant_access(self.root, offset, ty)?
+                else {
+                    return Ok(false);
+                };
+                let reader = Reader::new(machine.evaluator.facts());
+                let count = reader.enum_variant_fields(ty, variant)?.0.len();
+                self.report_capacity(machine, count)?;
+                machine.charge(count)?;
+                let reader = Reader::new(machine.evaluator.facts());
+                let (fields, offsets) = reader.enum_variant_fields(ty, variant)?;
+                for (&field, &displacement) in fields.iter().zip(offsets) {
+                    let address = offset
+                        .checked_add(displacement)
+                        .ok_or("shared variant field offset overflow")?;
+                    self.pending.push((field, address));
+                }
+            }
+            _ => {}
+        }
+        Ok(true)
+    }
+
+    fn covers(&mut self) -> bool {
+        self.allowed.sort_unstable_by_key(|part| part.start);
+        let mut covered = self.span.start;
+        for part in &self.allowed {
+            if part.start > covered {
+                return false;
+            }
+            covered = covered.max(part.end);
+        }
+        covered >= self.span.end
+    }
+}

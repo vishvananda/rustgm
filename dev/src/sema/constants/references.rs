@@ -18,20 +18,57 @@ pub enum WritePermission {
     Writable,
     SharedDerived,
 }
+/// A shared restriction keeps the actual reference view and the authority it
+/// was derived from. A zero index denotes immutable storage with no exception.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Authority(u32);
+impl Authority {
+    pub(super) const IMMUTABLE: Self = Self(0);
+    const WRITABLE: Self = Self(u32::MAX);
+
+    pub(super) const fn permission(self) -> WritePermission {
+        if self.0 == Self::WRITABLE.0 {
+            WritePermission::Writable
+        } else {
+            WritePermission::SharedDerived
+        }
+    }
+
+    const fn restriction(self) -> Option<usize> {
+        if self.0 == Self::WRITABLE.0 || self.0 == 0 {
+            None
+        } else {
+            Some((self.0 - 1) as usize)
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct SharedView {
+    pointer: Pointer,
+    referent: TypeId,
+}
+
+#[derive(Default)]
+struct SharedViews {
+    rows: Vec<SharedView>,
+    indices: HashMap<SharedView, Authority>,
+}
+
 /// Metadata belongs to a pointer value, while its backing location keeps its
 /// original sized type and allocation identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::sema) struct Pointer {
     pub place: Id,
     pub metadata: Option<Metadata>,
-    pub write: WritePermission,
+    pub(super) write: Authority,
 }
 impl Pointer {
     pub(super) const fn new(place: Id) -> Self {
         Self {
             place,
             metadata: None,
-            write: WritePermission::SharedDerived,
+            write: Authority::IMMUTABLE,
         }
     }
 }
@@ -63,6 +100,7 @@ pub(super) struct Place {
 #[derive(Default)]
 pub(in crate::sema) struct References {
     places: Vec<Place>,
+    shared_views: Option<Box<SharedViews>>,
     projections: Vec<Projection>,
     ranges: Option<Vec<ranges::Subsequence>>,
     statics: HashMap<DefId, Id>,
@@ -140,10 +178,58 @@ impl References {
         self.places.push(place);
         let mut pointer = Pointer::new(id);
         if matches!(place.access, Access::Owned) {
-            pointer.write = WritePermission::Writable;
+            pointer.write = Authority::WRITABLE;
         }
         Ok(Value::Reference(pointer))
     }
+    pub(super) fn share(
+        &mut self,
+        mut pointer: Pointer,
+        referent: TypeId,
+    ) -> Result<Value, &'static str> {
+        if pointer.write == Authority::IMMUTABLE {
+            return Ok(Value::Reference(pointer));
+        }
+        let storage = self.shared_views.get_or_insert_with(Box::default);
+        if let Some(previous) = pointer
+            .write
+            .restriction()
+            .and_then(|id| storage.rows.get(id))
+            && previous.pointer.place == pointer.place
+            && previous.pointer.metadata == pointer.metadata
+            && previous.referent == referent
+        {
+            return Ok(Value::Reference(pointer));
+        }
+        let view = SharedView { pointer, referent };
+        let id = if let Some(&existing) = storage.indices.get(&view) {
+            existing
+        } else {
+            // The view and its index are retained with the constant arena.
+            if storage.rows.len() >= 64 * 1024 * 1024 / 128 {
+                return Err("constant shared reference storage limit exceeded");
+            }
+            let id = Authority(
+                u32::try_from(storage.rows.len() + 1)
+                    .map_err(|_| "constant shared reference identity overflow")?,
+            );
+            storage.rows.push(view);
+            storage.indices.insert(view, id);
+            id
+        };
+        pointer.write = id;
+        Ok(Value::Reference(pointer))
+    }
+
+    pub(super) fn shared_view(&self, pointer: Pointer) -> Option<(Value, TypeId)> {
+        let view = self
+            .shared_views
+            .as_ref()?
+            .rows
+            .get(pointer.write.restriction()?)?;
+        Some((Value::Reference(view.pointer), view.referent))
+    }
+
     pub(super) fn project(
         &mut self,
         base: Pointer,

@@ -1,7 +1,6 @@
 //! Word equality follows retained storage ancestry, independently of a source view.
-use super::super::{
-    Constant, Evaluator, Failure, LocationId, Origin, Reader, Value, WritePermission,
-};
+use super::super::super::references::Authority;
+use super::super::{Constant, Evaluator, Failure, LocationId, Origin, Reader, Value};
 use crate::types::TypeId;
 
 /// No caller can construct a root/offset pointer: this records existing ancestry only.
@@ -9,7 +8,7 @@ use crate::types::TypeId;
 pub(crate) struct WordAddress {
     pub(super) root: LocationId,
     pub(super) offset: u64,
-    pub(super) write: WritePermission,
+    pub(super) write: Authority,
 }
 impl WordAddress {
     pub(crate) const fn root(self) -> LocationId {
@@ -17,6 +16,10 @@ impl WordAddress {
     }
     pub(crate) const fn offset(self) -> u64 {
         self.offset
+    }
+
+    pub(crate) const fn with_offset(self, offset: u64) -> Self {
+        Self { offset, ..self }
     }
 }
 impl Evaluator<'_> {

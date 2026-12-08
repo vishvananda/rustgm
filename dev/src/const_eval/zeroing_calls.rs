@@ -73,6 +73,22 @@ impl Machine<'_, '_> {
                 self.counted_fill(pointee, &values)?
                     .ok_or("source write_bytes has no unit result")?
             }
+            (
+                Operation::Copy {
+                    intrinsic, element, ..
+                },
+                &[source, destination, count],
+            ) => {
+                let values = [
+                    Self::value(frame, source)?,
+                    Self::value(frame, destination)?,
+                    Self::value(frame, count)?,
+                ];
+                let Some(value) = self.counted_copy(intrinsic, element, &values)? else {
+                    return Ok(Some(Answer::Pending));
+                };
+                value
+            }
             _ => return Err("source zeroing changed its actual arguments".into()),
         };
         self.work.calls += 1;

@@ -1,9 +1,9 @@
-//! Authenticate the source intrinsics that assert zero validity or fill raw storage.
+//! Authenticate source intrinsics for zero validity and counted storage transfers.
 use super::Catalog;
 use crate::{
     resolve::{body_origin::BodyOrigin, expansion::Report, model::DefId},
     sema::model::Declarations,
-    support::bindings::SourceIntrinsic,
+    support::{bindings::SourceIntrinsic, intrinsics::Intrinsic},
     types::{
         Kind, Primitive, TypeId, arguments::Argument, callable::Convention, instance::Instance,
     },
@@ -15,17 +15,27 @@ pub(crate) enum Operation {
     Assertion(TypeId),
     /// `write_bytes::<T>`, with its closed `*mut T` destination type.
     Fill(TypeId),
+    Copy {
+        intrinsic: Intrinsic,
+        element: TypeId,
+        pointers: [TypeId; 2],
+    },
 }
 
-/// Whether `kind` is one of the two operations, `Some(true)` for the fill.
-fn selected(kind: SourceIntrinsic) -> Option<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeclaredOperation {
+    Assertion,
+    Transfer(Intrinsic),
+}
+
+fn selected(kind: SourceIntrinsic) -> Option<DeclaredOperation> {
     let SourceIntrinsic::Declaration(identity) = kind else {
         return None;
     };
-    match identity.name() {
-        "assert_zero_valid" => Some(false),
-        "write_bytes" => Some(true),
-        _ => None,
+    if identity.name() == "assert_zero_valid" {
+        Some(DeclaredOperation::Assertion)
+    } else {
+        Intrinsic::source_transfer(identity.name()).map(DeclaredOperation::Transfer)
     }
 }
 pub(crate) fn is_operation(kind: SourceIntrinsic) -> bool {
@@ -35,7 +45,7 @@ pub(crate) fn is_operation(kind: SourceIntrinsic) -> bool {
 /// Old bring-up fixtures have no panic implementation; the source profile
 /// checks the installed hook even when this instance needs no runtime call.
 pub(crate) fn is_runtime_assertion(facts: &Declarations, kind: SourceIntrinsic) -> bool {
-    selected(kind) == Some(false)
+    selected(kind) == Some(DeclaredOperation::Assertion)
         && (crate::support::bringup::selected().is_none()
             || facts.source_bindings.as_deref().is_some_and(|catalog| {
                 catalog
@@ -70,13 +80,17 @@ impl Selection {
                 TypeId::primitive(Primitive::U8),
                 TypeId::primitive(Primitive::Usize),
             ],
+            Operation::Copy {
+                pointers: [source, destination],
+                ..
+            } => [source, destination, TypeId::primitive(Primitive::Usize)],
         }
     }
     pub(crate) fn opened_matches(&self, facts: &Declarations, signature: TypeId) -> bool {
         let inputs = self.inputs();
         let (inputs, unsafe_): (&[TypeId], _) = match self.operation {
             Operation::Assertion(_) => (&[], false),
-            Operation::Fill(_) => (&inputs, true),
+            Operation::Fill(_) | Operation::Copy { .. } => (&inputs, true),
         };
         super::intrinsic_contracts::opened_signature_matches(
             &facts.types,
@@ -105,48 +119,49 @@ impl Catalog {
             return Ok(None);
         };
         let definition = DefId(item.0);
-        let fill = if let Some((declaration, kind, original)) = self.intrinsic_record(definition)? {
-            let Some(fill) = selected(kind) else {
+        let declared =
+            if let Some((declaration, kind, original)) = self.intrinsic_record(definition)? {
+                let Some(declared) = selected(kind) else {
+                    return Ok(None);
+                };
+                crate::sema::header_attributes::charge_source_contract_query(facts, 16)
+                    .map_err(|_| "source zeroing selection work budget exhausted")?;
+                if origin.source().is_none()
+                    || matches!(self.bindings, super::binding_views::Bindings::Imported(_))
+                {
+                    return Err("source zeroing provenance requires its wider transport profile");
+                }
+                let function = facts
+                    .function_indices
+                    .get(&definition)
+                    .and_then(|&index| facts.functions.get(index))
+                    .ok_or("source zeroing requires its completed actual function")?;
+                if declaration.parent.is_some()
+                    || function.definition != definition
+                    || function.node != declaration.origin
+                    || function.signature != original
+                    || function.body.is_some()
+                {
+                    return Err("source zeroing requires its own bodyless declaration");
+                }
+                declared
+            } else if let Some(imported) = self.imported_declared_intrinsic(definition) {
+                let Some(declared) = selected(imported.kind) else {
+                    return Ok(None);
+                };
+                let actual = facts
+                    .declaration_header(definition)?
+                    .ok_or("imported zeroing lost its canonical declaration")?;
+                if actual.declaration != imported.origin
+                    || actual.signature != imported.signature
+                    || actual.body.is_some()
+                {
+                    return Err("imported zeroing requires its own bodyless declaration");
+                }
+                declared
+            } else {
                 return Ok(None);
             };
-            crate::sema::header_attributes::charge_source_contract_query(facts, 16)
-                .map_err(|_| "source zeroing selection work budget exhausted")?;
-            if origin.source().is_none()
-                || matches!(self.bindings, super::binding_views::Bindings::Imported(_))
-            {
-                return Err("source zeroing provenance requires its wider transport profile");
-            }
-            let function = facts
-                .function_indices
-                .get(&definition)
-                .and_then(|&index| facts.functions.get(index))
-                .ok_or("source zeroing requires its completed actual function")?;
-            if declaration.parent.is_some()
-                || function.definition != definition
-                || function.node != declaration.origin
-                || function.signature != original
-                || function.body.is_some()
-            {
-                return Err("source zeroing requires its own bodyless declaration");
-            }
-            fill
-        } else if let Some(imported) = self.imported_declared_intrinsic(definition) {
-            let Some(fill) = selected(imported.kind) else {
-                return Ok(None);
-            };
-            let actual = facts
-                .declaration_header(definition)?
-                .ok_or("imported zeroing lost its canonical declaration")?;
-            if actual.declaration != imported.origin
-                || actual.signature != imported.signature
-                || actual.body.is_some()
-            {
-                return Err("imported zeroing requires its own bodyless declaration");
-            }
-            fill
-        } else {
-            return Ok(None);
-        };
         let mut args = facts
             .types
             .arguments(arguments)
@@ -157,23 +172,11 @@ impl Catalog {
         if facts.types.contains_parameters(subject) != Some(false) {
             return Err("source zeroing requires a closed type");
         }
-        let operation = if fill {
-            let destination = match facts.types.kind(signature) {
-                Some(Kind::Function { parameters, .. }) => facts
-                    .types
-                    .list(parameters)
-                    .and_then(|inputs| inputs.first().copied()),
-                _ => None,
+        let operation = match declared {
+            DeclaredOperation::Assertion => Operation::Assertion(subject),
+            DeclaredOperation::Transfer(intrinsic) => {
+                transfer(facts, signature, subject, intrinsic)?
             }
-            .ok_or("source write_bytes has no destination")?;
-            if !matches!(facts.types.kind(destination),
-                Some(Kind::Pointer { mutable: true, pointee }) if pointee == subject)
-            {
-                return Err("source write_bytes changed its `*mut T` destination");
-            }
-            Operation::Fill(destination)
-        } else {
-            Operation::Assertion(subject)
         };
         let selection = Selection {
             definition,
@@ -199,10 +202,45 @@ impl Catalog {
         } else {
             return Err("source zeroing lost its attributed declaration");
         };
-        let fill = matches!(selection.operation, Operation::Fill(_));
-        if selected(kind) != Some(fill) || !facts.is_const_function(selection.definition) {
+        let declared = match selection.operation {
+            Operation::Assertion(_) => DeclaredOperation::Assertion,
+            Operation::Fill(_) => DeclaredOperation::Transfer(Intrinsic::WriteBytes),
+            Operation::Copy { intrinsic, .. } => DeclaredOperation::Transfer(intrinsic),
+        };
+        if selected(kind) != Some(declared) || !facts.is_const_function(selection.definition) {
             return Err("source zeroing requires its actual compile-time declaration");
         }
         Ok(())
     }
+}
+
+fn transfer(
+    facts: &Declarations,
+    signature: TypeId,
+    element: TypeId,
+    intrinsic: Intrinsic,
+) -> Result<Operation, &'static str> {
+    let Some(Kind::Function { parameters, .. }) = facts.types.kind(signature) else {
+        return Err("source memory transfer has no function signature");
+    };
+    let Some(&[first, second, _]) = facts.types.list(parameters) else {
+        return Err("source memory transfer requires three parameters");
+    };
+    let destination = if intrinsic.is_fill() { first } else { second };
+    if !matches!(facts.types.kind(destination), Some(Kind::Pointer { mutable: true, pointee }) if pointee == element)
+    {
+        return Err("source memory transfer changed its mutable destination type");
+    }
+    if intrinsic.is_fill() {
+        return Ok(Operation::Fill(destination));
+    }
+    if !matches!(facts.types.kind(first), Some(Kind::Pointer { mutable: false, pointee }) if pointee == element)
+    {
+        return Err("source memory transfer changed its shared source type");
+    }
+    Ok(Operation::Copy {
+        intrinsic,
+        element,
+        pointers: [first, destination],
+    })
 }
