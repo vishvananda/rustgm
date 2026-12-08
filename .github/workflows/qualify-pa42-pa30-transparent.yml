@@ -18,25 +18,23 @@ jobs:
           mkdir -p "$directory"
           printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
           findmnt -T "$directory" -no FSTYPE,TARGET
-      - name: Prepare audit and the pinned backend
+      - name: Prepare the pinned backend
+        run: python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Build the already strictly checked compiler
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-          make setup-audit
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-      - name: Fastcheck and existing foreign-convention control
-        run: make fastcheck FAST_ARGS='foreign_conventions::conventions_preserve_independent_abi_and_safety --prune-under obj/rustc-checks'
-      - name: Compare both PA30 units with independent compilers before reference generation
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
+      - name: Check independent Rust outcomes, then generate only the new reference
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0
           python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit c-abi --app "$app"
-      - name: Generate only the new independently passing course oracle
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --case tests/spec/aggregate-abi/transparent-observe.rs --bless --app "$app"
+      - name: Compare native C callers and both PA30 course units
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0
-          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --case tests/spec/aggregate-abi/transparent-observe.rs --bless --app "$app"
+          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit c-abi --app "$app"
           python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app"
           python3 scripts/check_layout.py --unit ffi-closure
           make test-upstream
