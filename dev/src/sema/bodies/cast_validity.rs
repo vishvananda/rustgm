@@ -1,5 +1,5 @@
 //! Source reference provenance and actual allocation size for pointer uses.
-use super::{Checker, Error, Kind, NodeId, Type, TypeId, provenance_walk::Passage};
+use super::{Checker, Error, Kind, NodeId, Type, TypeId, peel_sources::Passage};
 use crate::{
     resolve::unit::NodeKey,
     sema::{

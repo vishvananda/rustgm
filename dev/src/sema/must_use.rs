@@ -59,7 +59,7 @@ pub(super) struct Contracts {
     pub(in crate::sema) parentheses: Option<Box<super::parentheses::Contracts>>,
     pub(in crate::sema) diagnostics: Option<Box<super::diagnostic_contracts::Contracts>>,
     pub(in crate::sema) pointer_initializers:
-        Option<Box<super::bodies::provenance_walk::Initializers>>,
+        Option<Box<super::bodies::peel_sources::Initializers>>,
     trait_requirements:
         std::cell::RefCell<HashMap<crate::types::ItemId, Option<discarded_types::Requirement>>>,
     trait_steps: std::cell::Cell<usize>,
