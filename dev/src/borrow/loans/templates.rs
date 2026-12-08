@@ -91,14 +91,15 @@ pub(crate) fn verify_iter<'a, S: std::hash::BuildHasher>(
         let contract = index
             .remove(&body.key())
             .ok_or_else(|| error("template cleanup contract is missing or repeated"))?;
-        results.push(verifier.body(
+        let (analysis, _) = verifier.body(
             environment,
             body,
             &template.destruction,
             &template.environment,
             contract,
             &position,
-        )?);
+        )?;
+        results.push(analysis);
     }
     if results.len() != count {
         return Err(error(
