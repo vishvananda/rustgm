@@ -70,8 +70,7 @@ jobs:
           assert native.stdout == rust.stdout and native.stderr == '', native
           (out/'native-observation.json').write_text(json.dumps({
               'case': source.name, 'rustc_status': 0, 'rustgm_status': 0, 'stdout': native.stdout
-          }, indent=2)+'
-')
+          }, indent=2)+chr(10))
           print(native.stdout, end='')
           PYCODE
       - name: Run the exact PA37 release gate and keep its diagnostic
