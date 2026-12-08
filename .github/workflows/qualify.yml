@@ -1,0 +1,48 @@
+name: PA42 prerequisite exact counted volatile source memory effects
+on:
+  push:
+    branches: [qualify/pa42-volatile-ranges]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler, byte transfer controls and PA28 course suite
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='--pa pa28 --lib-case lower::intrinsics::overlapping::tests::source_volatile_ranges_keep_raw_bytes_volatile_and_no_access_for_zero_size --lib-case lower::intrinsics::overlapping::tests::overlapping_shim_uses_unsigned_pointer_direction_and_guarded_byte_backedges --lib-case lower::intrinsics::overlapping::tests::overlapping_zero_size_shim_has_no_byte_count_arithmetic_or_memory'
+      - name: Compare volatile copy and fill with ordinary counted transfers over original std
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa42-volatile-ranges/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa28/tests/hosted-volatile-ranges.json pa28/tests/hosted-typed-transfers.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-volatile-ranges-evidence
+          path: |
+            obj/qualification/pa42-volatile-ranges/**/*.stdout
+            obj/qualification/pa42-volatile-ranges/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
+            obj/qualification/fast/**/lib.stdout

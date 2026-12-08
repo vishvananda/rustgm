@@ -1,4 +1,30 @@
 //! Language intrinsics carry permissions independently of their library names.
+/// Direct source operations whose effects cover a count of typed elements.
+#[derive(Clone, Copy)]
+pub(crate) enum VolatileRange {
+    Copy,
+    CopyNonoverlapping,
+    Set,
+}
+impl VolatileRange {
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        Some(match name {
+            "volatile_copy_memory" => Self::Copy,
+            "volatile_copy_nonoverlapping_memory" => Self::CopyNonoverlapping,
+            "volatile_set_memory" => Self::Set,
+            _ => return None,
+        })
+    }
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Copy => "volatile_copy_memory",
+            Self::CopyNonoverlapping => "volatile_copy_nonoverlapping_memory",
+            Self::Set => "volatile_set_memory",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Intrinsic {
     ReadVolatile,
