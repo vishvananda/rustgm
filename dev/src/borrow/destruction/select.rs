@@ -305,6 +305,7 @@ impl Builder<'_, '_> {
         if status == Status::Always
             || data.method.is_some()
             || !matches!(tracked, Tracking::Path(_))
+            || self.whole_wide_box_content(data.kind, tracked)
         {
             let condition = if status == Status::Always {
                 Condition::Always
@@ -368,6 +369,17 @@ impl Builder<'_, '_> {
             }
         }
         Ok(())
+    }
+    /// A conditional leaf is wholly present or absent. Its box retains both
+    /// data and metadata for the guarded whole-content cleanup.
+    fn whole_wide_box_content(&self, shape: glue::Shape, tracked: Tracking) -> bool {
+        let Tracking::Path(id) = tracked else {
+            return false;
+        };
+        matches!(shape, glue::Shape::Slice { .. } | glue::Shape::Dynamic)
+            && self.paths.entries.get(id.0 as usize).is_some_and(|path| {
+                path.component == Some(Component::Boxed) && path.end - path.start == 1
+            })
     }
     /// A box whose content may be moved from frees its allocation whenever
     /// the box itself is initialized; only the content's cleanup is selected.

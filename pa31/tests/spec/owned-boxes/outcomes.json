@@ -173,6 +173,11 @@
    "declared_stdout": "alloc 1\ndrop 4\nfree\nvalue 4\n",
    "native_stdout": "alloc 1\ndrop 4\nfree\nvalue 4\n"
   },
+  "conditional-wide.rs": {
+   "sha256": "f656b5e13d8eca58fa1c5fec9d68d6f243bc82e4fbdd90f8f8f1cf68403fe299",
+   "declared": 0,
+   "declared_stdout": "alloc 2\ndrop 3\ndrop 6\nfree\nalloc 1\ndrop 4\nfree\nvalue 9\n"
+  },
   "prefixed-wrapped-dyn.rs": {
    "sha256": "f90bcd590a8d88240577984287dae33f11ed5e4c4e8fc9f14ac8132a7a592fa3",
    "declared": 0,
