@@ -20,7 +20,9 @@ jobs:
           export TMPDIR="$out/tmp"
           python3 scripts/storage.py run --no-prune -- bash -euc '
             scratch="$1"
-            source_dir=$(python3 scripts/setup_rust_src.py --print-library)
+            python3 scripts/setup_rust_src.py
+            source_dir=$(python3 scripts/setup_rust_src.py --print-library | tail -n 1)
+            test -d "$source_dir/stdarch/crates/core_arch/src/x86"
             python3 scripts/pa42_llvm_inventory.py prepare "$source_dir" "$scratch"
             rustc --edition=2024 "$scratch/classifier.rs" -o "$scratch/classifier"
             "$scratch/classifier" < "$scratch/symbols.txt" > "$scratch/classified.tsv"
