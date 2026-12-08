@@ -1,6 +1,6 @@
 //! Match body-universal slots without conflating nested callable binders.
 #[cfg(test)]
-#[path = "../../../tests/invariants/opaque_output_ports.rs"]
+#[path = "../../../tests/invariants/portmap_opaque_output.rs"]
 mod tests;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
