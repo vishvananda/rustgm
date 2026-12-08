@@ -201,6 +201,7 @@ pub(in crate::sema) fn has_comptime_headers(facts: &Declarations) -> bool {
 /// an empty bound that every later local query would exceed.
 pub(super) fn bounded_ledger(facts: &mut Declarations) -> &mut Ledger {
     let bound = facts.header_bound;
+    let comptime_complete = facts.local_comptime_collected;
     facts
         .must_use_contracts
         .get_or_insert_default()
@@ -208,6 +209,7 @@ pub(super) fn bounded_ledger(facts: &mut Declarations) -> &mut Ledger {
         .get_or_insert_with(|| {
             Box::new(Ledger {
                 local: Headers {
+                    comptime_complete,
                     bound,
                     ..Headers::default()
                 },
@@ -453,6 +455,7 @@ pub(in crate::sema) fn finish(report: &Report, facts: &mut Declarations) -> Resu
     {
         headers.local.comptime_complete = true;
     }
+    facts.local_comptime_collected = true;
     Ok(())
 }
 fn admitted(report: &Report, key: NodeKey) -> bool {
