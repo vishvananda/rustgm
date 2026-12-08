@@ -47,7 +47,9 @@ impl Parts {
         use crate::types::callable::Abi;
         let convention = (self.convention.abi, self.convention.variadic);
         convention == (Abi::Rust, false)
-            || declaration_policies && matches!(convention, (Abi::CUnwind, false) | (Abi::C, true))
+            || declaration_policies
+                && (matches!(convention, (Abi::CUnwind, false) | (Abi::C, true))
+                    || convention == (Abi::C, false) && self.result == TypeId::NEVER)
     }
 }
 
