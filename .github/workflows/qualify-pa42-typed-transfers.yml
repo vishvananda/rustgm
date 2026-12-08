@@ -1,0 +1,47 @@
+name: PA42 prerequisite PA28 original typed raw transfers
+on:
+  push:
+    branches: [qualify/pa42-typed-transfers]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler and counted-pointer regression
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='counted_transfers::counted_memory_matches_predeclared_language_and_profile_outcomes --prune-under obj/parallel/pa28/counted-memory'
+      - name: Compare original typed read and write at compile time and runtime
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa42-typed-transfers/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa28/tests/hosted-typed-transfers.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-typed-transfers-evidence
+          path: |
+            obj/qualification/pa42-typed-transfers/**/*.stdout
+            obj/qualification/pa42-typed-transfers/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
