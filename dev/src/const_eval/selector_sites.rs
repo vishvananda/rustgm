@@ -175,14 +175,7 @@ pub(super) fn validate_source<'code>(
     let selection = storage_selection(facts, body, selection)?;
     opened(facts, body, frame, callee, signature, value.ty, selection)?;
     let operands = operands(body, frame, arguments, selection)?;
-    let callback = Machine::value(frame, operands[1])
-        .map_err(|_| "source selector F was not evaluated")?
-        .as_function()
-        .ok_or("source selector F lost its actual function item")?;
-    let logical_callback = Instance::new(&facts.types, selection.types[1])?;
-    if body.callable_target(logical_callback) != callback {
-        return Err("source selector F changed its exact mapped callback instance");
-    }
+    let callback = evaluated_callback(facts, body, frame, operands[1], selection)?;
     let reference = reference_opening(
         facts,
         catalog,
@@ -477,6 +470,24 @@ fn operands(
     // source_select already requires the exact completed Tuple/FnOnce roles;
     // reading those operands creates no demand for the unused G body.
     Ok(operands)
+}
+
+fn evaluated_callback(
+    facts: &Declarations,
+    body: &Code,
+    frame: &Frame,
+    value: ValueId,
+    selection: Select,
+) -> Result<Instance, &'static str> {
+    let callback = Machine::value(frame, value)
+        .map_err(|_| "source selector F was not evaluated")?
+        .as_function()
+        .ok_or("source selector F lost its actual function item")?;
+    let logical_callback = Instance::new(&facts.types, selection.types[1])?;
+    if body.callable_target(logical_callback) != callback {
+        return Err("source selector F changed its exact mapped callback instance");
+    }
+    Ok(callback)
 }
 
 fn callback_signature(
