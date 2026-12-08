@@ -114,13 +114,13 @@ impl Query<'_> {
                         | crate::types::aggregate::Kind::Enum
                 ) || !matches!(
                     definition.repr.representation,
-                    Representation::C | Representation::Transparent
+                    Representation::C | Representation::Transparent | Representation::Rust
                 ) || layout.size == 0
                 {
                     return Err("C aggregate ABI profile requires nonempty aligned repr(C) fields");
                 }
-                // A transparent nominal layout has its payload at zero. Walking
-                // that placed child also preserves its alignment and register class.
+                // Use actual offsets, not declaration order. A transparent
+                // payload is at zero and Rust-layout fields may be reordered.
                 self.fields(layout)?
             }
         } else {

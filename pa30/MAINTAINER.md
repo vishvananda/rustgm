@@ -47,6 +47,12 @@ checks a payload passed in mixed SSE and integer registers, a nested nominal
 wrapper, and an unaligned packed payload passed in memory. The observer passes
 each shape in both directions with an independent C compiler.
 
+The [layout and evaluation control](tests/spec/aggregate-abi/layout-effects.rs)
+checks the actual layout of Rust fields nested in a C-convention member.
+It checks that passing an empty aggregate does not remove evaluation of its
+argument. The C observer receives only scalars because Rust layout does not
+promise compatibility with a C record.
+
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa30` rewrites it when a

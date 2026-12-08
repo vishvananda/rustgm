@@ -1,0 +1,51 @@
+function @rg.20() -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<24x8>
+  block ^b0:
+    %t0 = addr @rg.19
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    call void @rg.18()
+    store u8 7, $s1
+    %t2 = addr $s1
+    %t3 = index u8 %t2, 8
+    store i64 8589934603, %t3
+    %t4 = addr $s1
+    %t5 = addr $s2
+    copyobj 16x8 %t4, %t5
+    %t6 = addr $s2
+    %t7 = index u8 %t6, 16
+    store f64 4.25000000000000000e0, %t7
+    call void %t1(12, $s2) as (%p0 : u32, %p1 : obj<24x8>) -> void
+    return void
+}
+function @rg.19(%p0 : u32, %p1 : obj<24x8>) -> void {
+  slot $s0 : u32
+  slot $s1 : obj<24x8>
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = addr $s1
+    copyobj 24x8 %p1, %t0
+    %t1 = load u32 $s0
+    %t2 = load u8 $s1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, 8
+    %t5 = load i64 %t4
+    %t6 = addr $s1
+    %t7 = index u8 %t6, 16
+    %t8 = load f64 %t7
+    call void @record(%t1, %t2, %t5, %t8)
+    return void
+}
+function @rg.18() -> void {
+  block ^b0:
+    call void @record(11, 0, 0, 0.00000000000000000e0)
+    return void
+}
+declare function @record(%p0 : u32, %p1 : u8, %p2 : i64, %p3 : f64) -> void
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.20()
+    return i64 0
+}
