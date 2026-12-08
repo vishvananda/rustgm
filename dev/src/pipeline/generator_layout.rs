@@ -218,6 +218,9 @@ fn fields(
         if facts.types.is_sized(ty) != Some(true) {
             return Err("generator frame requires sized live storage");
         }
+        if facts.types.contains_regions(ty) != Some(false) {
+            return Err("generator frame requires checked loans for references live across yield");
+        }
         fields.push(ty);
     }
     Ok(fields)
