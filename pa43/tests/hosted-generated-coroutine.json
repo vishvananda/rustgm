@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generated-coroutine/main.rs",
+  "source_sha256": "b1a9b2540cca9689046ce6fe670daa617478f2efa1ea28aee012c3ae3ef1728d",
+  "rustc_bootstrap": true,
+  "stdout": "yielded 11 33, returned 1131, effects 2\ncall, binary and tuple operands survived three yields\n"
+}

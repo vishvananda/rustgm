@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-coroutine-owned-return/main.rs",
+  "source_sha256": "90c18b4230cd1d4872aadf7b40076bd2ed8b65ba7ae6a7be2f2e0b1199e46106",
+  "rustc_bootstrap": true,
+  "stdout": "coroutine transfers each owned return before lexical cleanup\n"
+}

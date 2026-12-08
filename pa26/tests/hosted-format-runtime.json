@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-format-runtime/main.rs",
+  "source_sha256": "a1387ba1e8ea412e84a75a4a25dfb81d6625e46b850d2988e7e86c8ac38bda4d",
+  "stdout": "****ket|-0012|002a|Pair { left: 17, right: 2 }\n"
+}

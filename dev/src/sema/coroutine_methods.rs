@@ -1,8 +1,12 @@
 //! Genuine authored futures borrow their defining clauses and actual source protocol.
+mod awaiting;
 mod creation;
 mod polling;
 mod protocol;
+pub(in crate::sema) use protocol::checked_pin;
 mod schema;
+pub(in crate::sema) use awaiting::{check_plan as check_await_plan, select as await_protocol};
+pub(crate) use awaiting::{check_suspension, checked_ready};
 pub(crate) use creation::constructor_definition;
 pub(crate) use polling::{Entry, FutureMethod};
 pub(in crate::sema) use polling::{concrete_self, retain};
@@ -71,10 +75,10 @@ pub(in crate::sema) fn output(
         .as_deref()
         .ok_or("future Output requires its actual source catalog")?;
     let trait_ = catalog
-        .validated_language(LangItem::Future)?
+        .validated_role(LangItem::Future)?
         .ok_or("future Output lost its completed actual Future trait")?;
     let member = catalog
-        .validated_language(LangItem::FutureOutput)?
+        .validated_role(LangItem::FutureOutput)?
         .ok_or("future Output lost its completed actual Output member")?;
     let schema = facts
         .types

@@ -49,6 +49,7 @@ impl Builder<'_> {
                     }
                     | Operation::MethodReceiver { plan }
                     | Operation::Try { plan }
+                    | Operation::Await { plan }
                     | Operation::Iteration { plan },
                 ) => self.protocol_site_source(node, plan, callable, signature)?,
                 _ if !required => return Ok(()),

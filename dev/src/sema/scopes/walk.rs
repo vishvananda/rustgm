@@ -7,31 +7,23 @@ impl Walker<'_> {
         self.record(node, context)?;
         match self.kind(node) {
             Syntax::Block {
-                flavor: BlockFlavor::Const,
-                ..
-            } if node != self.source.node => {}
-            Syntax::Block {
-                flavor: BlockFlavor::Plain | BlockFlavor::Unsafe | BlockFlavor::Const,
+                flavor,
                 statements,
                 tail,
-            } => {
-                let mut inner = self.scope(node, Kind::Block, context)?;
-                inner.block = inner.scope;
-                if let Some(tail) = tail {
-                    let mut tail_context = self.scope(tail, Kind::Tail, inner)?;
-                    if !self.narrowed_temporary(node, true)? {
-                        tail_context.temporary = context.temporary;
-                    }
-                    self.push(Work::Expression(tail, tail_context))?;
-                }
-                self.statements(statements, inner)?;
-            }
+            } => self.block_scopes(node, context, flavor, statements, tail)?,
             Syntax::Expansion { children, tail } => {
                 if let Some(tail) = tail {
                     self.push(Work::Expression(tail, context))?;
                 }
                 self.statements(children, context)?;
             }
+            Syntax::Let {
+                pattern,
+                value,
+                otherwise,
+                super_: true,
+                ..
+            } => self.super_let(node, pattern, value, otherwise, context)?,
             Syntax::Let {
                 pattern,
                 value,
@@ -100,6 +92,28 @@ impl Walker<'_> {
         }
         Ok(())
     }
+    fn block_scopes(
+        &mut self,
+        node: NodeId,
+        context: Context,
+        flavor: BlockFlavor,
+        statements: super::List,
+        tail: Option<NodeId>,
+    ) -> Result<(), Error> {
+        if node != self.source.node && !matches!(flavor, BlockFlavor::Plain | BlockFlavor::Unsafe) {
+            return Ok(());
+        }
+        let mut inner = self.scope(node, Kind::Block, context)?;
+        inner.block = inner.scope;
+        if let Some(tail) = tail {
+            let mut tail_context = self.scope(tail, Kind::Tail, inner)?;
+            if !self.narrowed_temporary(node, true)? {
+                tail_context.temporary = context.temporary;
+            }
+            self.push(Work::Expression(tail, tail_context))?;
+        }
+        self.statements(statements, inner)
+    }
     fn for_scopes(&mut self, node: NodeId, context: Context) -> Result<(), Error> {
         let Syntax::For {
             pattern,
@@ -153,6 +167,7 @@ impl Walker<'_> {
             }
             Syntax::LibraryValue { value, .. }
             | Syntax::Return(value)
+            | Syntax::Yield(value)
             | Syntax::Break { value, .. } => {
                 if let Some(value) = value {
                     self.push(Work::Expression(value, context))?;

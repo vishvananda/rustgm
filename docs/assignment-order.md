@@ -214,7 +214,7 @@ assignment-plan.json.
 | 35 | PA40 | Unwinding and C-unwind (`unwind`) | implemented | released |
 | 36 | PA41 | Remaining edition and attribute closure (`edition-closure`) | implemented | released |
 | 37 | PA42 | Remaining target and assembly closure (`target-closure`) | partial | unpublished |
-| 38 | PA43 | Async lowering (`async`) | missing | unpublished |
+| 38 | PA43 | Async lowering (`async`) | partial | unpublished |
 | 39 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |
 | 40 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | missing | unpublished |
 

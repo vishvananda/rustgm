@@ -207,6 +207,12 @@ impl<'a> Templates<'a> {
             .map_err(|message| Error { ty: root, message })
     }
     fn fail(&mut self, root: TypeId, ty: TypeId, message: &'static str) -> Error {
+        if message == crate::types::future::PENDING_FRAME {
+            self.states
+                .retain(|_, state| !matches!(state, State::Active));
+            self.work.clear();
+            return Error { ty, message };
+        }
         for state in self.states.values_mut() {
             if matches!(state, State::Active) {
                 *state = State::Failed(message);
@@ -463,7 +469,7 @@ fn children(
             identity,
             arguments,
         } => {
-            let fields = types.future_application(identity, arguments)?.storage;
+            let fields = types.future_storage(identity, arguments)?;
             for &child in types
                 .list(fields)
                 .ok_or("future template lost its actual capture storage")?

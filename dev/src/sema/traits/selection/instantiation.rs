@@ -160,15 +160,17 @@ fn conditions(
         match vacuous(&mut facts.types, &mut lowering, value)? {
             Clause::Predicate(predicate) => predicates.push(predicate),
             clause @ (Clause::ForAll(_) | Clause::UnstableFeature(_)) => {
-                if let Some(instance) = determined.instance(&mut facts.types, clause)? {
-                    predicates.push(instance);
-                }
+                let determining_goal = determined.instance(&mut facts.types, clause)?.map(|p| {
+                    let index = predicates.len();
+                    predicates.push(p);
+                    index
+                });
                 let clause = fold.clause(&mut facts.types, clause)?;
                 quantified
                     .get_or_insert_with(|| {
                         Box::new(super::search::conditions::Conditions::default())
                     })
-                    .push(clause);
+                    .push(clause, determining_goal);
             }
         }
     }

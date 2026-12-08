@@ -3,6 +3,8 @@ use super::{GenericArgs, Kind, ListId, Properties, Property, Store, TypeId, opaq
 use crate::support::{hash::HashMap, retained::Growth};
 use std::{cell::Cell, rc::Rc};
 
+pub(crate) const PENDING_FRAME: &str = "future layout requires its checked suspension frame";
+
 /// Generated operations have no invented function declaration or closure identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Operation {
@@ -20,7 +22,7 @@ pub struct EntryKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Application {
     pub captures: ListId,
-    pub storage: ListId,
+    storage: ListId,
     pub output: TypeId,
 }
 #[derive(Clone, Copy)]
@@ -56,10 +58,35 @@ pub(super) struct Shape {
     signature: TypeId,
     body_signature: TypeId,
     output: TypeId,
+    authored_await: bool,
+    frame: Frame,
     applications: HashMap<GenericArgs, Cached>,
     budget: Rc<Budget>,
 }
+#[derive(Clone, Copy)]
+enum Frame {
+    Pending,
+    Captures {
+        checked: bool,
+    },
+    Suspension(ListId),
+    /// State field followed by the spills in the defining capture frame.
+    GenericSuspension(ListId),
+}
 impl Store {
+    pub(crate) fn future_state_type(&self, future: TypeId) -> Result<TypeId, &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Err("future state requires its actual complete application");
+        };
+        self.list(self.future_storage(identity, arguments)?)
+            .and_then(|fields| fields.first().copied())
+            .ok_or("future frame lost its actual state field")
+    }
+
     pub(crate) fn authored_future_template(
         &self,
         identity: OpaqueId,
@@ -117,6 +144,7 @@ impl Store {
         signature: TypeId,
         output: TypeId,
         body_output: TypeId,
+        authored_await: bool,
     ) -> Result<(), &'static str> {
         let budget = Budget::default();
         let arena = if self.existing_arena_identity().is_none() {
@@ -146,11 +174,21 @@ impl Store {
             },
             &|steps, bytes| budget.charge(steps, bytes),
         )?;
+        let captures = self
+            .list(parameters)
+            .ok_or("future shape lost its actual constructor parameters")?;
+        let pending = authored_await || self.requires_checked_capture_layout(captures);
         let shape = Shape {
             application,
             signature,
             body_signature,
             output,
+            authored_await,
+            frame: if pending {
+                Frame::Pending
+            } else {
+                Frame::Captures { checked: false }
+            },
             applications: HashMap::default(),
             budget: Rc::new(budget),
         };
@@ -166,8 +204,14 @@ impl Store {
                 previous.signature,
                 previous.body_signature,
                 previous.output,
-            ) != (application, signature, body_signature, output)
-            {
+                previous.authored_await,
+            ) != (
+                application,
+                signature,
+                body_signature,
+                output,
+                authored_await,
+            ) {
                 return Err("future shape changed its actual defining contract");
             }
             return Ok(());
@@ -246,6 +290,287 @@ impl Store {
             None => Err("future application requires its prepared complete captures"),
         }
     }
+    fn frame_shape(&self, ty: TypeId) -> Option<(OpaqueId, GenericArgs, &Shape)> {
+        let (Kind::Opaque(identity, arguments)
+        | Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(ty)?
+        else {
+            return None;
+        };
+        let shape = self
+            .opaques
+            .as_ref()?
+            .get(identity.0 as usize)?
+            .future
+            .as_deref()?;
+        Some((identity, arguments, shape))
+    }
+
+    /// A closed suspension layout has proved all started states cleanup-free.
+    /// Dormant captures still need an exact destruction query.
+    pub(crate) fn cleanup_free_frame_captures(&self, ty: TypeId) -> Option<&[TypeId]> {
+        let (_, arguments, shape) = self.frame_shape(ty)?;
+        if matches!(shape.frame, Frame::Pending)
+            || matches!(shape.frame, Frame::Captures { checked: false }) && shape.authored_await
+        {
+            return None;
+        }
+        let Cached::Ready(application) = shape.applications.get(&arguments)? else {
+            return None;
+        };
+        self.list(application.captures)
+    }
+
+    pub(crate) fn pending_future_frame(&self, future: TypeId) -> Option<OpaqueId> {
+        if !matches!(self.kind(future), Some(Kind::Future { .. })) {
+            return None;
+        }
+        self.pending_child_frame(future)
+    }
+
+    pub(crate) fn requires_checked_capture_layout(&self, captures: &[TypeId]) -> bool {
+        captures.iter().any(|&ty| {
+            matches!(
+                self.kind(ty),
+                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. })
+            )
+        }) && captures.iter().all(|&ty| {
+            self.is_sized(ty) == Some(true)
+                && self.contains_projections(ty) == Some(false)
+                && self.contains_parameters(ty) == Some(false)
+                && self.contains_regions(ty) == Some(false)
+        })
+    }
+
+    pub(crate) fn pending_child_frame(&self, future: TypeId) -> Option<OpaqueId> {
+        let (identity, _, shape) = self.frame_shape(future)?;
+        matches!(shape.frame, Frame::Pending).then_some(identity)
+    }
+
+    pub(crate) fn has_suspension_frame(&self, future: TypeId) -> bool {
+        matches!(self.kind(future), Some(Kind::Future { identity, .. }) if self.opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .is_some_and(|shape| matches!(shape.frame, Frame::Suspension(_) | Frame::GenericSuspension(_))))
+    }
+
+    pub(crate) fn has_checked_capture_frame(&self, future: TypeId) -> bool {
+        self.frame_shape(future)
+            .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
+    }
+
+    /// Source-frame proof or a nonsuspending frame of intrinsically drop-free values.
+    pub(crate) fn admits_stack_cleanup(&self, future: TypeId) -> bool {
+        self.has_suspension_frame(future)
+            || self.has_checked_capture_frame(future)
+            || self
+                .cleanup_free_frame_captures(future)
+                .is_some_and(|captures| {
+                    captures
+                        .iter()
+                        .all(|&ty| matches!(self.kind(ty), Some(Kind::Primitive(_))))
+                })
+    }
+
+    pub(crate) fn future_storage(
+        &self,
+        identity: OpaqueId,
+        arguments: GenericArgs,
+    ) -> Result<ListId, &'static str> {
+        let shape = self
+            .opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .ok_or("future storage requires its genuine authored shape")?;
+        match shape.frame {
+            Frame::Pending => Err(PENDING_FRAME),
+            Frame::Captures { .. } | Frame::GenericSuspension(_) => {
+                Ok(self.future_application(identity, arguments)?.storage)
+            }
+            Frame::Suspension(fields) => match shape.applications.get(&arguments) {
+                Some(Cached::Ready(_)) => Ok(fields),
+                _ => Err("sealed suspension frame requires a prepared future application"),
+            },
+        }
+    }
+
+    pub(crate) fn seal_capture_frame(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        checked: bool,
+    ) -> Result<(), &'static str> {
+        self.seal_frame(identity, arena, Frame::Captures { checked })
+    }
+
+    pub(crate) fn seal_suspension_frame(
+        &mut self,
+        future: TypeId,
+        arena: &super::arena::Identity,
+        suspension: &[TypeId],
+        sites: usize,
+    ) -> Result<(), &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Err("suspension frame requires its authored future application");
+        };
+        let capture_storage = self.future_application(identity, arguments)?.storage;
+        let shape = self
+            .opaques
+            .as_ref()
+            .and_then(|rows| rows.get(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref())
+            .ok_or("suspension frame lost its genuine authored shape")?;
+        if self.kind(shape.application) != Some(Kind::Opaque(identity, arguments)) {
+            return Err("suspension frame must be sealed with its defining captures");
+        }
+        let budget = Rc::clone(&shape.budget);
+        let (_, captures) = self
+            .list(capture_storage)
+            .and_then(<[_]>::split_first)
+            .ok_or("suspension frame lost its capture storage")?;
+        let last_state = sites.checked_add(2).ok_or("too many suspension states")?;
+        let state = TypeId::primitive(if u8::try_from(last_state).is_ok() {
+            super::Primitive::U8
+        } else if u16::try_from(last_state).is_ok() {
+            super::Primitive::U16
+        } else {
+            u32::try_from(last_state).map_err(|_| "too many suspension states")?;
+            super::Primitive::U32
+        });
+        if captures
+            .iter()
+            .chain(suspension)
+            .any(|&ty| self.contains_projections(ty) != Some(false))
+        {
+            return Err("suspension frame requires normalized physical fields");
+        }
+        if captures
+            .iter()
+            .chain(suspension)
+            .any(|&ty| self.contains_parameters(ty) != Some(false))
+        {
+            let count = suspension.len().saturating_add(1);
+            budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+            let mut fields = Vec::with_capacity(count);
+            fields.push(state);
+            fields.extend_from_slice(suspension);
+            let spills = self.intern_list_observed::<true>(&fields, &|steps, bytes| {
+                budget.charge(steps, bytes)
+            })?;
+            return self.seal_generic_suspension(identity, arena, arguments, spills, &budget);
+        }
+        let count = captures
+            .len()
+            .saturating_add(suspension.len())
+            .saturating_add(1);
+        budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+        let mut fields = Vec::with_capacity(count);
+        fields.push(state);
+        fields.extend_from_slice(captures);
+        fields.extend_from_slice(suspension);
+        let fields = self
+            .intern_list_observed::<true>(&fields, &|steps, bytes| budget.charge(steps, bytes))?;
+        self.seal_frame(identity, arena, Frame::Suspension(fields))
+    }
+
+    fn seal_generic_suspension(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        formal: GenericArgs,
+        spills: ListId,
+        budget: &Budget,
+    ) -> Result<(), &'static str> {
+        let cache = self.future_cache(identity)?;
+        let count = cache.len();
+        let charge = |steps, bytes| budget.charge(steps, bytes);
+        charge(
+            count,
+            count.saturating_mul(size_of::<(GenericArgs, Application)>()),
+        )?;
+        let mut storage: Vec<_> = cache
+            .iter()
+            .filter_map(|(&arguments, cached)| match cached {
+                Cached::Ready(value) => Some((arguments, *value)),
+                _ => None,
+            })
+            .collect();
+        // Build every already interned application before making the shape visible.
+        for (arguments, application) in &mut storage {
+            application.storage =
+                self.map_suspension(formal, *arguments, application.storage, spills, &charge)?;
+        }
+        self.seal_frame(identity, arena, Frame::GenericSuspension(spills))?;
+        let cache = self.future_cache(identity)?;
+        for (arguments, application) in storage {
+            cache.insert(arguments, Cached::Ready(application));
+        }
+        Ok(())
+    }
+
+    fn map_suspension(
+        &mut self,
+        formal: GenericArgs,
+        arguments: GenericArgs,
+        captures: ListId,
+        spills: ListId,
+        charge: &impl Fn(usize, usize) -> Result<(), &'static str>,
+    ) -> Result<ListId, &'static str> {
+        let (_, captures) = self
+            .list(captures)
+            .and_then(<[_]>::split_first)
+            .ok_or("future lost its capture storage")?;
+        let (&state, spills) = self
+            .list(spills)
+            .and_then(<[_]>::split_first)
+            .ok_or("future lost its symbolic suspension storage")?;
+        let count = captures
+            .len()
+            .saturating_add(spills.len())
+            .saturating_add(1);
+        charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+        let mut fields = Vec::with_capacity(count);
+        fields.push(state);
+        fields.extend_from_slice(captures);
+        let first_spill = fields.len();
+        fields.extend_from_slice(spills);
+        let mut fold =
+            super::substitute::Bound::captured_arguments_charged(self, formal, arguments, charge)?;
+        for field in &mut fields[first_spill..] {
+            *field = fold.apply_inside_observed::<true>(self, *field, 0, charge)?;
+        }
+        self.intern_list_observed::<true>(&fields, charge)
+    }
+
+    fn seal_frame(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+        frame: Frame,
+    ) -> Result<(), &'static str> {
+        if !self.has_identity(arena) {
+            return Err("future frame belongs to another actual type store");
+        }
+        let shape = self
+            .opaques
+            .as_mut()
+            .and_then(|rows| rows.get_mut(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref_mut())
+            .ok_or("checked frame requires its genuine authored shape")?;
+        if !matches!(shape.frame, Frame::Pending) {
+            return Err("future frame storage has already been sealed");
+        }
+        shape.frame = frame;
+        Ok(())
+    }
     pub(super) fn prepare_future<const CHARGED: bool>(
         &mut self,
         identity: OpaqueId,
@@ -265,7 +590,7 @@ impl Store {
         if shape.applications.len() >= 100_000 {
             return Err("future application count exceeds100000");
         }
-        let (output, budget) = (shape.output, Rc::clone(&shape.budget));
+        let (output, frame, budget) = (shape.output, shape.frame, Rc::clone(&shape.budget));
         let charge = |steps, bytes| {
             budget.charge(steps, bytes)?;
             if CHARGED {
@@ -281,7 +606,20 @@ impl Store {
         charge(growth.work, growth.bytes)?;
         self.future_cache(identity)?
             .insert(arguments, Cached::Active);
-        let result = self.map_future(formal, arguments, parameters, output, &charge);
+        let result = self
+            .map_future(formal, arguments, parameters, output, &charge)
+            .and_then(|mut application| {
+                if let Frame::GenericSuspension(spills) = frame {
+                    application.storage = self.map_suspension(
+                        formal,
+                        arguments,
+                        application.storage,
+                        spills,
+                        &charge,
+                    )?;
+                }
+                Ok(application)
+            });
         self.future_cache(identity)?.insert(
             arguments,
             match result {

@@ -19,6 +19,7 @@ mod caller_location;
 mod cleanup;
 mod compare_values;
 mod coroutine;
+mod generator;
 pub(super) use bytewise_call::checked as checked_raw_equality;
 mod inhabited_runtime;
 mod intrinsics;
@@ -144,6 +145,7 @@ struct Lower<'a, 'b, 'c> {
     object_arguments: Vec<crate::lowir::boundary::Value>,
     context: &'a mut Context<'c>,
     body: &'b ir::Body,
+    generator_replay: Option<&'c crate::body::generators::coordinates::Replay>,
     callable_origins: Option<Box<crate::body::operand_origins::Origins<'b>>>,
     assembly_outputs: Option<Box<crate::support::hash::HashMap<(u32, u32), Value>>>,
     cleanup: Option<Box<cleanup::Pending<'b>>>,
@@ -221,6 +223,7 @@ pub(super) fn lower<'b>(
     scratch.arguments.clear();
     let mut lower = Lower {
         body_index,
+        generator_replay: context.generator_replay(body_index),
         native,
         object_arguments: scratch.object_arguments,
         context,
@@ -535,10 +538,15 @@ impl Lower<'_, '_, '_> {
                     }
                 }
             }
-            Place::Projection(id) => match self.projections.get(id.0 as usize) {
-                Some(Projected::Ready(address)) => Ok(*address),
-                _ => Err("projected address does not dominate its use"),
-            },
+            Place::Projection(id) => {
+                if let Some(anchor) = self.generator_replay.and_then(|replay| replay.anchor(id)) {
+                    self.select(id, anchor)?;
+                }
+                match self.projections.get(id.0 as usize) {
+                    Some(Projected::Ready(address)) => Ok(*address),
+                    _ => Err("projected address does not dominate its use"),
+                }
+            }
             Place::Local(id) => {
                 let address = self
                     .locals
@@ -779,6 +787,11 @@ impl Lower<'_, '_, '_> {
                 return self.union(value.ty, field, operand);
             }
             Rvalue::Repeat { value: operand, .. } => return self.repeat(value.ty, operand),
+            Rvalue::Await { .. } => return Err("await requires a generated suspension entry"),
+            Rvalue::Generator { owner, inputs } => {
+                return self.construct_generator(owner, value.ty, inputs);
+            }
+            Rvalue::Yield { .. } => return Err("yield requires its checked generator entry"),
             Rvalue::Function(definition) => {
                 if !matches!(self.context.types.kind(value.ty), Some(Kind::FunctionItem { item, .. }) if item.0 == definition.0)
                 {

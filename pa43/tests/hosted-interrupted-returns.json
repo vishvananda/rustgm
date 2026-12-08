@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-interrupted-returns/main.rs",
+  "source_sha256": "2310d6b771a3ffb0283592150970e951ae71bdf9bbf1b2856852b54119655bc6",
+  "stdout": "only successful async and coroutine returns deliver the owned output\n"
+}

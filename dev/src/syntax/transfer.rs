@@ -585,6 +585,7 @@ impl Bases {
                 ty,
                 value,
                 otherwise,
+                ..
             } => {
                 self.node(pattern);
                 self.optional(ty);
@@ -609,7 +610,7 @@ impl Bases {
                 self.node(iterator);
                 self.node(body);
             }
-            Kind::Return(node) => self.optional(node),
+            Kind::Return(node) | Kind::Yield(node) => self.optional(node),
             Kind::ImplRestriction { path } => self.node(path),
             Kind::Break { label, value } => {
                 optional_span(label, span)?;

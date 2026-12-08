@@ -74,6 +74,18 @@ impl Checker<'_> {
             return Ok(false);
         };
         let source = scheduler.entries[index].source;
+        let mut generator = None;
+        let async_owner = match &mut scheduler.entries[index].payload {
+            super::Payload::Async(block) => Some(block.owner),
+            super::Payload::Generator(block) => {
+                generator = Some(self.publish_generator_block(source, block)?);
+                None
+            }
+            _ => None,
+        };
+        if let Some(owner) = async_owner {
+            self.publish_async_block(owner)?;
+        }
         let (active, parent) = scheduler
             .stack
             .pop()
@@ -85,6 +97,13 @@ impl Checker<'_> {
         self.state = *parent;
         scheduler.active = active;
         self.state.closures = Some(scheduler);
+        if let Some(owner) = async_owner {
+            self.complete_async_block_expression(source, owner)?;
+        }
+        if let Some(ty) = generator {
+            let term = self.known(source, ty)?;
+            self.save(source, term);
+        }
         self.defer_normalization(
             source,
             crate::types::lifetime_proof::ScopeId::ROOT,

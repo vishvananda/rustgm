@@ -20,6 +20,7 @@ pub(super) enum Selection {
         future: crate::types::TypeId,
         signature: crate::types::TypeId,
     },
+    Resumable(crate::sema::nested_outputs::ResumableBody),
     Anonymous(InlineInstance),
     Initializer(crate::sema::values::Instance),
     SourceInitializer(crate::sema::values::execution::SourceComputation),
@@ -31,6 +32,21 @@ impl Selection {
         source: &Body,
     ) -> Result<(Owner, DefId, Option<Instance>), &'static str> {
         match self {
+            Self::Resumable(selected) => {
+                let original = crate::body::generators::original(facts, source)?;
+                if selected.owner != original.owner || selected.origin != original.origin {
+                    return Err("resumption selected a different checked body");
+                }
+                Ok((
+                    Owner::GeneratorBody {
+                        definition: selected.owner,
+                        generator: selected.result,
+                        signature: selected.signature,
+                    },
+                    selected.owner,
+                    None,
+                ))
+            }
             Self::AsyncBody { future, signature } => {
                 let definition = crate::body::coroutines::original(facts, source)?;
                 let Some(crate::types::Kind::Future { identity, .. }) = facts.types.kind(future)
@@ -105,6 +121,7 @@ impl Selection {
         Ok(match self {
             Self::Callable(instance) => CallerInstance::Callable(instance),
             Self::AsyncBody { future, .. } => CallerInstance::AsyncBody(future),
+            Self::Resumable(_) => CallerInstance::Original,
             Self::Anonymous(instance) => CallerInstance::Inline(instance),
             Self::Initializer(instance) => CallerInstance::Initializer(instance),
             Self::SourceInitializer(witness) => {
@@ -116,6 +133,9 @@ impl Selection {
         Ok(match self {
             Self::AsyncBody { .. } => {
                 return Err("async inline operands require their actual captured source context");
+            }
+            Self::Resumable(_) => {
+                return Err("generator inline operands require their captured source context");
             }
             Self::Callable(instance) => Context::Callable(instance),
             Self::Anonymous(instance) => instance.enclosing(),

@@ -57,7 +57,10 @@ impl Declarations {
                     path.push(current);
                     current = hidden;
                 }
-                if let Some(blocker) = preparation.blocker(current) {
+                if let Some(blocker) = preparation
+                    .blocker(current)
+                    .or_else(|| self.types.pending_future_frame(current))
+                {
                     // Every forwarding application depends on the same
                     // unpublished definition, including those found in later batches.
                     for ty in path.drain(..) {
@@ -158,11 +161,14 @@ impl Declarations {
                 // that declaration may wait for its clauses or fail. Either way it has
                 // no hidden type yet: it waits for its own identity, like a declared
                 // opaque whose defining body is unchecked, and never blames this caller.
-                let Some((declaration, hidden)) =
-                    self.opaques.declarations.get(&id).and_then(|declaration| {
-                        declaration.hidden.map(|hidden| (declaration, hidden))
-                    })
-                else {
+                let Some(declaration) = self.opaques.declarations.get(&id) else {
+                    preparation.wait(id, ty)?;
+                    return Ok(None);
+                };
+                let Some(hidden) = declaration.hidden.or_else(|| {
+                    let family = self.generated_resumable(ty)?;
+                    self.types.storage_head(family.result).ok()
+                }) else {
                     preparation.wait(id, ty)?;
                     return Ok(None);
                 };

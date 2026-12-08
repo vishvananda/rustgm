@@ -24,7 +24,7 @@ impl Checker<'_> {
         self.body_environment_capacity(node, owner)?;
         Ok(Some(Arc::new(environment)))
     }
-    pub(super) fn retain_body_environment(
+    pub(in crate::sema::bodies) fn retain_body_environment(
         &mut self,
         node: NodeId,
         owner: DefId,

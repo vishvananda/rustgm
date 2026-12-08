@@ -9,6 +9,8 @@ use crate::types::{
 #[derive(Default)]
 pub(in crate::sema::traits::selection) struct Conditions {
     clauses: Vec<Clause>,
+    /// Positions of implied determining instances in the parent's inference goals.
+    determining_goals: Vec<usize>,
     resolved: Option<(Predicate, GenericArgs)>,
     fold: Option<Bound>,
     groups: HashMap<u32, ScopeId>,
@@ -16,8 +18,16 @@ pub(in crate::sema::traits::selection) struct Conditions {
     waiting: bool,
 }
 impl Conditions {
-    pub(in crate::sema::traits::selection) fn push(&mut self, clause: Clause) {
+    pub(in crate::sema::traits::selection) fn push(
+        &mut self,
+        clause: Clause,
+        determining_goal: Option<usize>,
+    ) {
         self.clauses.push(clause);
+        self.determining_goals.extend(determining_goal);
+    }
+    pub(in crate::sema::traits::selection) fn determines(&self, goal: usize) -> bool {
+        self.determining_goals.binary_search(&goal).is_ok()
     }
     pub(super) fn waiting(&self) -> bool {
         self.waiting

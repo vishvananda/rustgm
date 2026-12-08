@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-branches/main.rs",
+  "source_sha256": "67f63fa2f2edfee6f0c1ef359243947d717439001a27cb1adc39f8f3f0bb5552",
+  "stdout": "async branches join and reenter the same awaited match before exiting\n"
+}

@@ -2,19 +2,18 @@
 use super::{Attribute, Declarations, Error, Input, ItemKind, Kind, NodeKey, Report, WarningCode};
 use crate::{
     resolve::{
-        bindings::{AttributePositions, FeatureName},
+        bindings::{AttributePositionCache, FeatureName},
         expansion::MacroAllowanceSession,
     },
     syntax::ast::{BlockFlavor, NodeId, Syntax},
 };
 
 #[derive(Default)]
-pub(in crate::sema) struct ColdState<'unit> {
+pub(in crate::sema) struct ColdState {
     seen: bool,
     has_prototypes: bool,
-    positions: Option<Box<AttributePositions<'unit>>>,
 }
-impl ColdState<'_> {
+impl ColdState {
     pub(in crate::sema) fn has_prototypes(&self) -> bool {
         self.has_prototypes
     }
@@ -32,7 +31,8 @@ fn body_target<L>(ast: &Syntax<L>, node: NodeId) -> Result<bool, &'static str> {
         Kind::Item(index) => matches!(ast.items[index as usize].kind, ItemKind::Function { .. }),
         Kind::Closure { .. }
         | Kind::Block {
-            flavor: BlockFlavor::Async | BlockFlavor::AsyncMove,
+            flavor:
+                BlockFlavor::Async | BlockFlavor::AsyncMove | BlockFlavor::Gen | BlockFlavor::GenMove,
             ..
         } => true,
         Kind::ConstClosure { closure, gate } => {
@@ -54,7 +54,8 @@ pub(in crate::sema) fn consume_cold<'unit>(
     (owner, declaration): (NodeKey, NodeKey),
     attribute: Attribute,
     allowances: &mut MacroAllowanceSession<'_>,
-    state: &mut ColdState<'unit>,
+    state: &mut ColdState,
+    positions: &mut AttributePositionCache<'unit>,
 ) -> Result<(), Error> {
     facts.reserve_must_use_source(declaration, attribute.span)?;
     let error = |message| Error::at(declaration.file, attribute.span.start, message);
@@ -75,27 +76,9 @@ pub(in crate::sema) fn consume_cold<'unit>(
             &FeatureName::new("stmt_expr_attributes").map_err(error)?,
         )?
     {
-        if state
-            .positions
-            .as_ref()
-            .is_none_or(|positions| !positions.is_for(unit))
-        {
-            // The borrowed Unit remains alive throughout this transient pass.
-            state.positions = None;
-            crate::sema::header_attributes::reserve_source_contracts(
-                facts,
-                1,
-                size_of::<AttributePositions<'_>>(),
-            )?;
-            let positions = AttributePositions::prepare(unit, declaration.file, |work, bytes| {
-                crate::sema::header_attributes::reserve_source_contracts(facts, work, bytes)
-            })?;
-            state.positions = Some(Box::new(positions));
-        }
-        let positions = state
-            .positions
-            .as_ref()
-            .ok_or_else(|| error("cold lost its configured attribute positions"))?;
+        let positions = positions.for_unit(unit, declaration.file, |work, bytes| {
+            crate::sema::header_attributes::reserve_source_contracts(facts, work, bytes)
+        })?;
         if positions
             .requires_expression_feature(unit, owner.node)
             .map_err(error)?

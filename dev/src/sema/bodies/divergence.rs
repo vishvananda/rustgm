@@ -1,6 +1,32 @@
 //! Definite control transfer is separate from an expression's contextual value type.
-use super::{Checker, Constructor, Error, Kind, List, NodeId, Op};
+use super::{Checker, Constructor, Error, Kind, List, NodeId, Op, TermId, TypeId};
 impl Checker<'_> {
+    pub(super) fn block_result(
+        &mut self,
+        node: NodeId,
+        statements: List,
+        tail: Option<NodeId>,
+    ) -> Result<TermId, Error> {
+        if let Some(tail) = tail {
+            return self.term(tail);
+        }
+        let unit = self.report.package.unit(self.state.file);
+        let diverges = unit
+            .configured
+            .ast
+            .list(statements)
+            .iter()
+            .any(|&statement| {
+                self.active(statement) && self.state.diverges[statement.get() as usize]
+            });
+        let result = if diverges {
+            TypeId::NEVER
+        } else {
+            TypeId::UNIT
+        };
+        self.known(node, result)
+    }
+
     pub(super) fn finish_divergence(
         &mut self,
         node: NodeId,

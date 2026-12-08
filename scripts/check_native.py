@@ -191,6 +191,7 @@ def rustc_verdict(stage, case, folder, source, providers, driver_obj, run, env):
     if "crates" in case:
         command += rustc_graph(ROOT, stage, case, folder / "rustc-crates", profile, env)
     command += [f"-Clink-arg={provider}" for provider in providers]
+    command += [f"-Clink-arg={library}" for library in provider_libraries(case)]
     if providers and case.get("source_program"):
         # A no_core oracle has no Rust library to bring in the host C runtime.
         command.append("-Clink-arg=-lc")
@@ -305,12 +306,18 @@ def native_selection(manifest, cases, case_paths, stage):
                       "selected_paths": [case["path"] for case in selected]}
 
 
+def provider_libraries(case):
+    providers = case.get("native", {}).get("providers", [])
+    return ["-lstdc++"] if any(provider.endswith(".cc") for provider in providers) else []
+
+
 def host_objects(stage, case, folder, run):
-    """Compile each declared host C provider once; both executables link the same objects."""
+    """Compile each declared host provider once for both executables."""
     objects = []
     for index, provider in enumerate(case.get("native", {}).get("providers", [])):
         output = folder / f"provider-{index}.o"
-        result = run(["cc", "-std=c11", "-O0", "-c", str(ROOT / stage / provider), "-o", str(output)],
+        standard = "-std=c++17" if provider.endswith(".cc") else "-std=c11"
+        result = run(["cc", standard, "-O0", "-c", str(ROOT / stage / provider), "-o", str(output)],
                      f"provider-{index}")
         if result.returncode:
             raise ValueError(f"host provider failed to compile: {provider}: {result.stderr.decode(errors='replace')}")
@@ -414,7 +421,8 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
                     units.append(folder / f"native-unit-{index}.o")
                     emit_object(unit, units[-1], tools, run=object_run)
                 objects = [driver_obj, *units] if library_exec else [*units, *providers]
-                result = run(["cc", *map(str, objects), "-lm", "-o", str(native)], "link")
+                result = run(["cc", *map(str, objects), *provider_libraries(case),
+                              "-lm", "-o", str(native)], "link")
                 if result.returncode:
                     raise ValueError(f"host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
             else:
@@ -480,7 +488,7 @@ def check(app, jobs, stage="pa11", *, unit=None, case_paths=None):
     print(f"Evidence: {directory.relative_to(ROOT)}")
     linked = sum("providers" in native for native in accepted)
     if linked:
-        print(f"  {linked} programs linked with their declared host C providers")
+        print(f"  {linked} programs linked with their declared host providers")
     graphs = sum("crates" in case for case in cases)
     if graphs:
         print(f"  {graphs} cases compiled against their declared provider crates")

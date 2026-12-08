@@ -44,10 +44,17 @@ fn translated_environment(
     }
     validate_environment(facts, definition, body_source, environment)?;
     // A completed body cache does not turn a contract-derived scope into a
-    // declaration environment. Feature premises still require explicit rows.
-    if !facts.generics.environments.contains_key(&definition)
-        && !environment.has_feature_assumptions()
-    {
+    // declaration environment. The generated constructor's exact
+    // enclosing declaration premises are carried through its lexical scope.
+    let declaration_premises = facts.generics.environments.contains_key(&definition)
+        || environment.has_feature_assumptions()
+        || (stage.generated_bodies()
+            && facts.generics.has_parameters(definition)
+            && (facts.authored_async_block_constructor(definition)?
+                || body_source
+                    .and_then(|source| facts.generator_block(source))
+                    .is_some_and(|block| block.body.owner == definition)));
+    if !declaration_premises {
         return Ok(s::EnvironmentOrigin::Contract);
     }
     let member = stage.declaration(definition)?;
@@ -111,7 +118,10 @@ pub(super) fn body_environment(
     }
     match facts.generics.body_environment(definition) {
         Some(environment) => {
-            translated_environment(stage, facts, definition, None, Some(environment))
+            let body_source = matches!(cfg.owner, super::ir::Owner::GeneratorBody { .. })
+                .then(|| cfg.source.source())
+                .flatten();
+            translated_environment(stage, facts, definition, body_source, Some(environment))
         }
         None => Ok(s::EnvironmentOrigin::Contract),
     }
@@ -128,7 +138,9 @@ pub(super) fn emit(
 ) -> Result<s::BuiltinInputs, &'static str> {
     let body_source = matches!(
         cfg.owner,
-        super::ir::Owner::Closure { .. } | super::ir::Owner::AnonymousConstant
+        super::ir::Owner::Closure { .. }
+            | super::ir::Owner::GeneratorBody { .. }
+            | super::ir::Owner::AnonymousConstant
     )
     .then(|| cfg.source.source())
     .flatten();

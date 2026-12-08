@@ -90,6 +90,10 @@ test-pa41: all
 	$(PA41_HOSTED)
 test-hosted-pa41: all
 	$(PA41_HOSTED)
+.PHONY: test-hosted-pa43
+test-hosted-pa43: all
+	$(PYTHON) scripts/storage.py run --prune-under obj/pa43-hosted-async -- \
+		$(PYTHON) scripts/check_pa43_hosted.py --app "$(RUSTGM_TEST_APP)"
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all

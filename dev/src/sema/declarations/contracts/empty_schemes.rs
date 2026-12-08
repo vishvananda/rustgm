@@ -59,12 +59,8 @@ pub(super) fn prepare(
         owner,
         source,
         scheme: FunctionRegions {
-            total,
-            captures,
-            early: Vec::new(),
-            late: Vec::new(),
-            has_declared_late: false,
             bounds,
+            ..FunctionRegions::empty()
         },
     }))
 }

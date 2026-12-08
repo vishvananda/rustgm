@@ -58,7 +58,39 @@ needs stays required through PA32–PA37 and PA45.
 
 ## Required implementation
 
+The [hosted collection fixture](tests/hosted-residual-collection.json) runs
+the original iterator adapters and both Option and Result collection. The
+error case checks that traversal stops at the first residual and the partial
+vector drops only the entries it acquired.
+
+The [hosted operator fixture](tests/hosted-operator-hooks.json) checks tuple
+and str ordering, source reference operators, inclusive range indexing and
+type inference for an unsuffixed assignment. An ordinary inherent method
+with the same name takes precedence over the method on the dereferenced
+slice.
+
+The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
+String through the original Formatter and Write implementations. It checks
+dynamic width, precision, fill, numeric formatting and a generic derived
+Debug body. PA31 uses this to check source runtime behavior.
+
+The [hosted assertion fixture](tests/hosted-formatted-panic.json) runs the
+original assertion and panic path. The hook observes the formatted payload
+and authored line, then the process terminates with SIGABRT.
+
+
 Operators, indexing, iteration, question-mark, built-in derives and formatting.
+
+The hosted fixture compiles original std and checks shared slice iteration,
+`Option` propagation and `Result` error conversion through `From` inside a loop.
+Pinned Rust produces the same native results. [Hosted fixture](tests/hosted-try-iteration.json)
+
+The [adapter fixture](tests/hosted-source-adapters.json) checks that
+`try_fold` can stop and resume an inclusive, stepped, reversed range. It
+also feeds a scoped `scan` closure into a destructuring `filter_map`.
+The [collection fixture](tests/hosted-source-collections.json) checks
+owning deque, ordered-map, and heap iteration, including the exact drop
+set after removing elements from opposite deque ends.
 
 The [source function-pointer checkpoint](../docs/pa31-function-pointer-checkpoint.md)
 also qualifies actual FnPtr evidence and the ordinary FnPtrAddr hook: read and

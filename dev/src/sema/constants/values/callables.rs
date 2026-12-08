@@ -89,9 +89,6 @@ impl Reader<'_> {
             self.facts, name, callee, signature,
         )
     }
-    pub(crate) fn require_source_future_assertion(self) -> Result<(), &'static str> {
-        crate::sema::compiler_items::guard_panics::require_future_guard(self.facts)
-    }
     pub(crate) fn has_runtime_layouts(self) -> bool {
         self.facts
             .source_bindings
