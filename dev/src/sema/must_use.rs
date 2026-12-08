@@ -58,6 +58,8 @@ pub(super) struct Contracts {
     pub(in crate::sema) inline: Option<Box<super::inlining::Contracts>>,
     pub(in crate::sema) parentheses: Option<Box<super::parentheses::Contracts>>,
     pub(in crate::sema) diagnostics: Option<Box<super::diagnostic_contracts::Contracts>>,
+    pub(in crate::sema) pointer_initializers:
+        Option<Box<super::bodies::null_arguments::Initializers>>,
     trait_requirements:
         std::cell::RefCell<HashMap<crate::types::ItemId, Option<discarded_types::Requirement>>>,
     trait_steps: std::cell::Cell<usize>,
@@ -306,6 +308,7 @@ impl super::safety::Policies {
             }
             WarningCode::UnfulfilledLintExpectations => self.unfulfilled(scope),
             WarningCode::InvalidAtomicOrdering => self.atomic_ordering(scope),
+            WarningCode::InvalidNullArguments => self.invalid_null_arguments(scope),
             WarningCode::UnreachablePatterns => self.unreachable_patterns(scope),
             WarningCode::UnusedMustUse => self.must_use(scope),
             WarningCode::UnusedAttributes => self.unused_attributes(scope),

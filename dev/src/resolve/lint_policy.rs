@@ -33,6 +33,7 @@ pub(crate) struct Policy {
     pub(crate) deprecated_safe_2024: Level,
     pub(crate) operation_explicit: bool,
     pub(crate) atomic_ordering: Level,
+    pub(crate) invalid_null_arguments: Level,
     pub(crate) unreachable_patterns: Level,
     pub(crate) must_use: Level,
     pub(crate) unused_attributes: Level,
@@ -59,7 +60,7 @@ pub(crate) struct Policy {
     pub(crate) bare_trait_objects: Level,
     pub(crate) ellipsis_inclusive_range_patterns: Level,
     pub(crate) array_into_iter: Level,
-    expectations: [Option<ExpectationId>; 33],
+    expectations: [Option<ExpectationId>; 34],
     expectation_end: u8,
     pub(crate) deprecated_origin: Option<producer::Tail>,
     pub(crate) deprecation_explicit: bool,
@@ -77,6 +78,7 @@ impl Policy {
             dangerous_autorefs: Level::Allow,
             deprecated_safe_2024: Level::Allow,
             atomic_ordering: Level::Allow,
+            invalid_null_arguments: Level::Allow,
             unreachable_patterns: Level::Allow,
             must_use: Level::Allow,
             unused_attributes: Level::Allow,
@@ -113,6 +115,7 @@ impl Policy {
         deprecated_safe_2024: Level::Allow,
         operation_explicit: false,
         atomic_ordering: Level::Deny,
+        invalid_null_arguments: Level::Deny,
         unreachable_patterns: Level::Warn,
         must_use: Level::Warn,
         unused_attributes: Level::Warn,
@@ -139,7 +142,7 @@ impl Policy {
         bare_trait_objects: Level::Warn,
         ellipsis_inclusive_range_patterns: Level::Warn,
         array_into_iter: Level::Warn,
-        expectations: [None; 33],
+        expectations: [None; 34],
         expectation_end: 0,
         deprecated_origin: None,
         deprecation_explicit: false,
@@ -155,6 +158,7 @@ pub(crate) enum Lint {
     Operation,
     Reference,
     AtomicOrdering,
+    InvalidNullArguments,
     UnreachablePatterns,
     MustUse,
     UnusedAttributes,
@@ -226,6 +230,7 @@ impl Policy {
             Lint::DangerousImplicitAutorefs => &mut self.dangerous_autorefs,
             Lint::DeprecatedSafe2024 => &mut self.deprecated_safe_2024,
             Lint::AtomicOrdering => &mut self.atomic_ordering,
+            Lint::InvalidNullArguments => &mut self.invalid_null_arguments,
             Lint::UnreachablePatterns => &mut self.unreachable_patterns,
             Lint::MustUse => &mut self.must_use,
             Lint::UnusedAttributes => &mut self.unused_attributes,
@@ -312,6 +317,9 @@ impl Lint {
                 "forbidden implicit_provenance_casts lint cannot be weakened"
             }
             Self::UnreachablePub => "forbidden unreachable_pub lint cannot be weakened",
+            Self::InvalidNullArguments => {
+                "forbidden invalid_null_arguments lint cannot be weakened"
+            }
             Self::PtrToIntegerTransmuteInConsts => {
                 "forbidden ptr_to_integer_transmute_in_consts lint cannot be weakened"
             }
@@ -379,6 +387,7 @@ impl Lint {
             Self::BareTraitObjects => 30,
             Self::EllipsisInclusiveRangePatterns => 31,
             Self::ArrayIntoIter => 32,
+            Self::InvalidNullArguments => 33,
         }
     }
 }
@@ -401,6 +410,7 @@ impl Lint {
             W::IneffectiveUnstableTraitImpl => Self::IneffectiveUnstableTraitImpl,
             W::UnfulfilledLintExpectations => Self::UnfulfilledExpectations,
             W::InvalidAtomicOrdering => Self::AtomicOrdering,
+            W::InvalidNullArguments => Self::InvalidNullArguments,
             W::UnreachablePatterns => Self::UnreachablePatterns,
             W::UnusedMustUse => Self::MustUse,
             W::UnusedAttributes => Self::UnusedAttributes,

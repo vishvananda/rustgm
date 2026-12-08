@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "source": "spec/runtime-null-arguments/cases.rs",
+  "source_sha256": "33fb287590d6dd56a8c3ce39372e7c309e6eb261e35bc61252c34b9ade3221d4",
+  "cases": [
+    {
+      "cfg": "case_read",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_read_unaligned",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_replace",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_write",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_write_unaligned",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_fill",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_copy_source",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_copy_destination",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_disjoint_copy",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_swap",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_disjoint_swap",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_slice",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_slice_mut",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_alias",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_aligned_zst",
+      "exit_status": 1,
+      "diagnostic": "invalid null pointer in arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_allow",
+      "exit_status": 0
+    },
+    {
+      "cfg": "case_expect",
+      "exit_status": 0
+    },
+    {
+      "cfg": "case_mutable_binding",
+      "exit_status": 0
+    },
+    {
+      "cfg": "case_zst",
+      "exit_status": 0
+    },
+    {
+      "cfg": "case_same_name",
+      "exit_status": 0
+    },
+    {
+      "cfg": "case_warn",
+      "exit_status": 0,
+      "diagnostic": "invalid_null_arguments",
+      "rustc_code": "invalid_null_arguments"
+    },
+    {
+      "cfg": "case_cap",
+      "exit_status": 0,
+      "cap_lints": "allow"
+    },
+    {
+      "cfg": "case_forbid",
+      "exit_status": 1,
+      "diagnostic": "forbidden invalid_null_arguments",
+      "rustc_code": "E0453"
+    }
+  ]
+}

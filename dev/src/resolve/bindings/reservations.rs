@@ -115,6 +115,15 @@ impl Reservations {
     pub(crate) fn debug_declaration(&self) -> Option<Declaration> {
         self.diagnostics[super::annotations::DiagnosticItem::Debug.index()]
     }
+    /// Diagnostic attributes attach to the exact source declaration, never its spelling.
+    pub(crate) fn extra_diagnostic_names(
+        &self,
+        owner: NodeKey,
+    ) -> impl Iterator<Item = crate::support::names::NameId> + '_ {
+        self.extra_diagnostics
+            .iter()
+            .flat_map(move |column| column.names_at(owner))
+    }
     pub(crate) fn role_attributes(&self, role: LangItem) -> HeaderAttributes {
         self.header_attributes[role.index()]
     }
