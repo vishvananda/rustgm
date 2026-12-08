@@ -31,7 +31,7 @@ jobs:
         run: |
           ulimit -c 0
           out=obj/qualification/pa43-async-owned-child
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" --batch pa43/tests/hosted-async-owned-output.json pa43/tests/hosted-async-owned-output.json
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" --batch pa43/tests/hosted-async-owned-child.json pa43/tests/hosted-async-owned-output.json
       - name: Owning course suite and source provenance
         if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
         run: |
