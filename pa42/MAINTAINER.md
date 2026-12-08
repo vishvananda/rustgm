@@ -205,6 +205,24 @@ also checks lane masks, including the highest lane at each vector width.
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 
+### Hosted target capability boundary
+
+The x86-64 Linux source graph can declare operations that the pinned LowIR
+backend cannot emit. The [target capability profile](tests/target-capabilities.json)
+names those declarations individually. They cover AMX tile operations, AVX
+NE CONVERT, Key Locker, MOVRS, RTM, SHA512, SM3, SM4, SSE4a bitfields and TBM
+immediate extract. The census checks the exact set and flags both new gaps
+and stale exclusions. Recognition in the census is not execution coverage.
+
+An unused declaration does not prevent the original std graph from building.
+If its actual call is reached, lowering must report an unavailable operation,
+not diagnose invalid Rust or substitute another call.
+The [RTM fixture](tests/hosted-unavailable-rtm.json) tests that distinction
+through the original `_xtest` wrapper without executing RTM.
+The [optimized cache flush fixture](tests/hosted-cache-flush-opt.json)
+checks `clflushopt` against pinned Rust, including the source-level store
+fence and the bytes in the two flushed lines.
+
 The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
 checks `f16` and `f128` payloads through XMM operands and the SysV argument and
 return registers. It uses the pinned backend's existing object classes.

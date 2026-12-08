@@ -155,7 +155,26 @@ def target_control(app, out):
     print("Target intrinsic census preserves only the selected x86 declarations")
 
 
-def hosted(app, out, scope, targets=False):
+def check_target_profile(rows):
+    """An uncovered declaration or stale exclusion needs an explicit decision."""
+    profile = json.loads((ROOT / "pa42/tests/target-capabilities.json").read_text())
+    backend = json.loads((ROOT / "backend.lock.json").read_text())
+    header = (profile["schema"], profile["scope"], profile["target"], profile["backend"])
+    if header != (1, "whole-graph-std", "x86_64-unknown-linux-gnu", backend["release"]):
+        raise ValueError("target capability profile is not bound to the hosted target and backend")
+    entries = [name for names in profile["unavailable"].values() for name in names]
+    unavailable = {name for name, status in rows.items() if status == "unsupported"}
+    if len(entries) != len(set(entries)):
+        raise ValueError("duplicate target capability exclusion")
+    unexpected = unavailable - set(entries)
+    stale = set(entries) - unavailable
+    if unexpected or stale:
+        raise ValueError(f"unclassified target declarations: {sorted(unexpected)}; "
+                         f"no longer unavailable: {sorted(stale)}")
+    print(f"Target capability profile accounts for {len(unavailable)} unavailable declarations")
+
+
+def hosted(app, out, scope, targets=False, verify_profile=False):
     """Use the qualified hosted configuration to observe the original library graph."""
     from grade_consumers import CORE_DISAMBIGUATOR, CORE_IDENTITY, SOURCE_LIMITS, whole_graph_guests
     from setup_rust_src import ensure_rust_library
@@ -182,6 +201,8 @@ def hosted(app, out, scope, targets=False):
         rows = target_rows(census)
         if rows.get("llvm.x86.sse2.pause") != "recognized":
             raise ValueError("hosted target intrinsic census lost the original SSE2 control")
+        if verify_profile:
+            check_target_profile(rows)
         print(f"{scope} selected {len(rows)} x86 declarations, {list(rows.values()).count('unsupported')} unsupported")
         print(f"Analysis report: {census}")
         return
@@ -204,17 +225,21 @@ def main():
     mode.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
     mode.add_argument("--assembly", action="store_true", help="observe the checked assembly controls")
     parser.add_argument("--target-intrinsics", action="store_true", help="observe the selected x86 LLVM declarations")
+    parser.add_argument("--check-target-profile", action="store_true",
+                        help="require every unsupported declaration to match the pinned std target policy")
     parser.add_argument("--rustc", type=Path, help="pinned compiler for the assembly control")
     args = parser.parse_args()
     if args.assembly and args.rustc is None:
         parser.error("--assembly requires --rustc")
     if args.assembly and args.target_intrinsics:
         parser.error("--assembly and --target-intrinsics are separate censuses")
+    if args.check_target_profile and (args.hosted != "std" or not args.target_intrinsics):
+        parser.error("--check-target-profile requires --hosted std --target-intrinsics")
     app = args.app.resolve(strict=True)
     out = args.out.resolve()
     try:
         if args.hosted:
-            hosted(app, out, args.hosted, args.target_intrinsics)
+            hosted(app, out, args.hosted, args.target_intrinsics, args.check_target_profile)
         elif args.assembly:
             assembly(app, out, args.rustc.resolve(strict=True))
         elif args.target_intrinsics:

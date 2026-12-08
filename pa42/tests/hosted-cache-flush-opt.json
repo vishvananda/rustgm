@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cache-flush-opt/main.rs",
+  "source_sha256": "7df63aa7766106272c04b4cd94dfd3047b6decc171eb19c3f891269baca1182e",
+  "rustc_bootstrap": true,
+  "required_cpu_features": ["clflushopt"],
+  "stdout": "CLFLUSHOPT preserved the bytes on both cache lines\n"
+}
