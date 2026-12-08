@@ -38,6 +38,7 @@ jobs:
             done
             ulimit -c 0
             python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-scalar-predicates.json pa42/tests/hosted-avx512-half-predicates.json pa42/tests/hosted-float-masks.json pa42/tests/hosted-half-masks.json --allow-missing-avx512
+            python3 - "$1" < scripts/verify_scalar_predicate_opcodes.py
           ' _ "$out"
       - uses: actions/upload-artifact@v7
         if: always()
