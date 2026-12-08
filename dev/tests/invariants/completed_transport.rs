@@ -97,7 +97,7 @@ fn result_readiness_uses_certificates_without_interning_or_walking_unknown_suffi
 
 #[test]
 fn canonical_callable_inputs_need_ready_projections() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::types::{ItemId, arguments::GenericArgs, projection, traits};
+    use crate::types::{GenericArgs, ItemId, projection, traits};
 
     let mut store = Store::default();
     let item = ItemId(1);
