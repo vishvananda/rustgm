@@ -1,4 +1,7 @@
 //! Match body-universal slots without conflating nested callable binders.
+#[cfg(test)]
+#[path = "../../../tests/invariants/closure_opaque_ports.rs"]
+mod tests;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     sema::closures::Execution,
@@ -7,6 +10,7 @@ use crate::{
 struct Matcher<'a> {
     types: &'a Store,
     universals: u32,
+    opaque_arguments: bool,
     slots: HashMap<u16, RegionId>,
     equalities: Vec<(RegionId, RegionId)>,
     work: Vec<(TypeId, TypeId, u16)>,
@@ -153,6 +157,9 @@ pub(crate) fn bind_callable_counted(
         return Err("declared callable inputs differ from its checked execution");
     }
     let mut matcher = Matcher::new(types, bound_regions, formal.self_ty, actual);
+    // The declaration's opaque return can name source lifetimes absent from
+    // its physical representation. Those ports still belong to the proof.
+    matcher.opaque_arguments = true;
     let invalid = |_| "declared callable matching exceeds its work bound";
     matcher.child(result, output, 0).map_err(invalid)?;
     for (&parameter, &input) in parameters.iter().zip(inputs) {
@@ -216,6 +223,7 @@ impl<'a> Matcher<'a> {
         Self {
             types,
             universals,
+            opaque_arguments: false,
             slots: HashMap::default(),
             equalities: Vec::new(),
             work: vec![(formal, actual, 0)],
@@ -233,8 +241,7 @@ impl<'a> Matcher<'a> {
         while let Some((a, b, depth)) = self.work.pop() {
             self.charge(1)
                 .map_err(|_| "closure execution matching budget exceeded")?;
-            let a = self.types.storage_head(a)?;
-            let b = self.types.storage_head(b)?;
+            let (a, b) = self.comparison_heads(a, b)?;
             if !self.seen.insert((a, b, depth)) {
                 continue;
             }
@@ -253,6 +260,17 @@ impl<'a> Matcher<'a> {
             },
             self.steps,
         ))
+    }
+    fn comparison_heads(&self, a: TypeId, b: TypeId) -> Result<(TypeId, TypeId), &'static str> {
+        if self.opaque_arguments
+            && matches!(
+                (self.types.kind(a), self.types.kind(b)),
+                (Some(Kind::Opaque(left, _)), Some(Kind::Opaque(right, _))) if left == right
+            )
+        {
+            return Ok((a, b));
+        }
+        Ok((self.types.storage_head(a)?, self.types.storage_head(b)?))
     }
 }
 impl<'a> Compare<'a> for Matcher<'a> {
