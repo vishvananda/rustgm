@@ -616,6 +616,7 @@ fn lints(forest: &Forest, source: &str, index: u32) -> &'static [Lint] {
         Some("unreachable_pub") => &[Lint::UnreachablePub],
         Some("ptr_to_integer_transmute_in_consts") => &[Lint::PtrToIntegerTransmuteInConsts],
         Some("invalid_null_arguments") => &[Lint::InvalidNullArguments],
+        Some("invalid_reference_casting") => &[Lint::InvalidReferenceCasting],
         Some("unused_visibilities") => &[Lint::UnusedVisibilities],
         Some("duplicate_macro_attributes") => &[Lint::DuplicateMacroAttributes],
         Some("ambiguous_derive_helpers" | "future_incompatible") => &[Lint::AmbiguousDeriveHelpers],

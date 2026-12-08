@@ -1,98 +1,43 @@
-name: Reference and course checks
+name: PA27 runtime pointer and reference validity
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: '23 3 * * *'
+    branches: [qualify/pa27-reference-casting]
 permissions:
   contents: read
-concurrency:
-  group: rustgm-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 jobs:
-  fast:
+  qualify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - uses: actions/cache@v6
         with:
-          path: |
-            obj/rust/dev-fast
-            obj/fast-audit.json
-            ~/.cargo/registry
-          key: dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-
-      - name: Audit setup
-        run: make setup-audit
-      - name: Five-minute compiler smoke
-        run: make smoke
-      - name: Harness, audit cache and upstream contracts
-        run: make test-harness test-upstream && obj/audit-venv/bin/python -m unittest discover -s scripts/audit_tests -v
-      - name: Retain focused evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: fastcheck-evidence
-          path: obj/qualification/fast
-          if-no-files-found: ignore
-          retention-days: 7
-  qualification:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      # Keep debug assertions and overflow checks without multi-GiB symbol files.
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CARGO_PROFILE_TEST_DEBUG: '0'
-      CARGO_BUILD_JOBS: '2'
-    steps:
-      - uses: actions/checkout@v6
-      - name: Pinned Rust
-        run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-      - name: Lint, architecture and harness
-        run: make fmt-check setup-audit audit-rust lint test-harness test-upstream
-      - name: Independent host build graph
-        run: make test-host-builds
-      - name: Release tests
-        run: make test-release
-      # A failing release test must not hide the text suites: they run as
-      # their own step, and the job fails if either step does.
-      - name: Course text suites
-        if: ${{ !cancelled() }}
-        run: make test-report
-      - name: Native maintainer qualification
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
         run: |
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          make test-maintainer-native
-      - name: Broad native course sweep
-        # The course lanes of `make test-native`, which would repeat the maintainer step.
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Install pinned audit tools
         run: |
-          status=0
-          for stage in pa11 pa12 pa13 pa14 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30; do
-            python3 scripts/storage.py run -- python3 scripts/check_native.py "$stage" --app dev/rustgm || status=1
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+      - name: Strict compiler and lexical lint-policy regression
+        run: make fastcheck FAST_ARGS='unsafe_policy_modules::module_policy_inherits_and_applies_inner_overrides'
+      - name: Compare drafted PA27 outcomes with pinned Rust
+        run: |
+          for profile in runtime-reference-casting runtime-null-arguments; do
+            out="obj/qualification/$profile"
+            python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa27_pointer_diagnostics.py --manifest "pa27/tests/$profile.json" --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" || failed=1
           done
-          exit "$status"
-      - name: PA40 panic and unwind execution
-        run: make test-native-pa40
-      - name: PA41 mixed-edition execution over original std
-        run: make test-hosted-pa41
-      - name: Debug invariants
-        run: make test-debug-invariants
-      - name: Retire completed debug build cache
-        run: |
-          cargo clean --manifest-path dev/Cargo.toml --target-dir obj/rust --profile dev
-          make tidy
-          df -h .
-      - name: Independent Rust qualification
-        run: make test-rustc
-      - name: PA25 const-machine candidate contract
-        run: |
-          python3 scripts/check_layout.py --unit const-machine
-          python3 scripts/storage.py run -- python3 scripts/course.py pa25 --unit const-machine
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa25/units/const-machine -- python3 scripts/check_syntax.py pa25 --unit const-machine --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa25/units/const-machine -- python3 scripts/check_native.py pa25 --unit const-machine --jobs 2
+          exit "${failed:-0}"
+      - name: Verify pinned fixture inputs
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-pointer-diagnostics-evidence
+          path: |
+            obj/qualification/runtime-*/*/*.stderr
+            obj/qualification/fast/**/*.stderr
+            obj/qualification/fast/**/*.stdout

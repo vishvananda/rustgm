@@ -3,7 +3,7 @@ use super::{Checker, Constructor, Error, Kind, NodeId, Operation, TermId};
 use crate::syntax::ast::Unary;
 
 impl Checker<'_> {
-    fn address_operand(&self, mut node: NodeId) -> Result<NodeId, Error> {
+    pub(super) fn address_operand(&self, mut node: NodeId) -> Result<NodeId, Error> {
         for _ in 0..1_000_000 {
             match self.kind(node) {
                 Kind::Group(value) | Kind::Attributed { value, .. } => node = value,
@@ -52,6 +52,11 @@ impl Checker<'_> {
                     != Some(Constructor::Pointer { mutable: true })
             {
                 return Err(self.error(node, "raw address cannot strengthen pointer mutability"));
+            }
+            if !self.report.package.lint_cap().suppresses_lints() {
+                self.state
+                    .reference_cast_addresses
+                    .push((node, pointer, mutable));
             }
             Operation::PointerAddress { operand: pointer }
         } else {

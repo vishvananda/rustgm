@@ -64,7 +64,7 @@ still rejects a null input to slice constructors at length zero. The
 compile-only matrix predicts default deny, allow, warn, expect, forbid and
 lint caps independently from unsafe permission. It compares a reduced
 source provider with pinned Rust's original library and never runs an
-invalid program. Use `scripts/check_pa27_null_arguments.py` to repeat it.
+invalid program. Use `scripts/check_pa27_pointer_diagnostics.py` to repeat it.
 
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own

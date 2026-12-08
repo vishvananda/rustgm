@@ -11,6 +11,14 @@ use crate::{
     },
 };
 
+pub(in crate::sema) fn freeze_bound(facts: &mut Declarations) -> Result<Option<Bound>, String> {
+    if has_source(facts, AutoTrait::Freeze)? {
+        bound(facts, AutoTrait::Freeze).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
 pub(super) fn bound(facts: &mut Declarations, marker: AutoTrait) -> Result<Bound, String> {
     let declaration = facts
         .source_bindings

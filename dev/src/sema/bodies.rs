@@ -19,7 +19,7 @@ mod discarded_results;
 mod divergence;
 mod dot_calls;
 mod effect_facts;
-pub(super) mod null_arguments;
+mod null_arguments;
 mod target_permissions;
 mod tracked_readiness;
 pub(super) use effect_facts::CallContexts;
@@ -65,12 +65,14 @@ mod intrinsic_items;
 mod isolation;
 use isolation::{Isolation, SetAside};
 mod pointer_casts;
+pub(super) mod pointer_origins;
 mod pointers;
 mod privacy;
 pub(in crate::sema) use privacy::TypePrivacy;
 mod protocol_control;
 mod range_values;
 mod reborrow_coercions;
+mod reference_casting;
 mod references;
 use references::Expectation;
 mod safety;
@@ -464,6 +466,7 @@ pub(super) struct State {
     frames: Vec<Frame>,
     pending_label: Option<(NodeId, DefId)>,
     assignments: Vec<(NodeId, Option<DefId>, Option<Op>)>,
+    reference_cast_addresses: Vec<(NodeId, NodeId, bool)>,
     breaks: Vec<BreakSite>,
 }
 impl Scratch {
@@ -566,6 +569,7 @@ impl State {
             frames: Vec::new(),
             pending_label: None,
             assignments: Vec::new(),
+            reference_cast_addresses: Vec::new(),
             breaks: Vec::new(),
         }
     }
