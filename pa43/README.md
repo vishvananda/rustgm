@@ -70,6 +70,9 @@ consumer and the caller observe one destructor per payload. The
 [unwind fixture](tests/hosted-async-stack-unwind.json) checks that a destructor
 after resumption can unwind through an outer stack cleanup without rerunning
 either destructor.
+The [interrupted return fixture](tests/hosted-interrupted-returns.json) checks
+both early and tail returns after suspension. An unwinding destructor stops
+delivery to the caller, while a normal edge delivers the original owned value.
 
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
@@ -115,7 +118,7 @@ iterator moves between resumes. The [owned item fixture](tests/hosted-generator-
 checks that only the iterator's caller drops yielded items. The
 [owned coroutine return fixture](tests/hosted-coroutine-owned-return.json)
 checks both early and tail returns without unwinding. Borrowed captures,
-cleanup of values live across suspension, and interrupted owned returns remain
+cleanup of values live across suspension remains
 open.
 
 The [aggregate storage fixture](tests/hosted-generator-storage.json) reads

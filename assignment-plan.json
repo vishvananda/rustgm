@@ -860,6 +860,7 @@
         "pa43/tests/hosted-async-owned-output.json",
         "pa43/tests/hosted-async-owned-child.json",
         "pa43/tests/hosted-async-stack-unwind.json",
+        "pa43/tests/hosted-interrupted-returns.json",
         "pa43/tests/hosted-generator-stack-cleanup.json",
         "pa43/tests/hosted-generator-owned-items.json",
         "pa43/tests/hosted-generator-item-context.json",

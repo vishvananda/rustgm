@@ -5,9 +5,10 @@ use super::{
     SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
     index, inner_poll, prelude, resumption,
 };
+use crate::support::hash::{HashMap, HashSet};
 use crate::{
     body::{
-        drops::values::{Release, generated_birth},
+        drops::values::{Release, generated_birth, return_delivery},
         instantiate::Materialized,
         ir::{
             Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Projection,
@@ -267,7 +268,13 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
             0,
             owned.created.len(),
         ));
+        growth.include(Growth::map::<BlockId, (Release, BlockId)>(
+            0,
+            0,
+            owned.returned.len(),
+        ));
         growth.include(Growth::map::<BlockId, Release>(0, 0, owned.returned.len()));
+        growth.include(Growth::map::<BlockId, ValueId>(0, 0, owned.returned.len()));
         growth.include(Growth::vector::<crate::body::ir::Temporary>(
             owned.created.len(),
             owned.created.capacity(),
@@ -532,6 +539,7 @@ fn authored(
     codes: &StateValues,
     stages: &[Stage],
 ) -> Result<(), &'static str> {
+    let mut deliveries = HashMap::default();
     let mut stages = stages.iter().zip(&codes.pending).peekable();
     for (ordinal, block) in (0..).zip(&source.blocks) {
         let original = BlockId(ordinal);
@@ -554,8 +562,22 @@ fn authored(
             start = stage.evidence.suspension.source_end + 2;
             moved_cleanup = stage.evidence.suspension.cleanup;
         }
-        let (completed, phase) =
+        let segment_start = start;
+        let (prepared, phase) =
             prepare_completion(emit, entry, source, original, &mut start, codes.returned)?;
+        let inserted = if let Some(prepared) = prepared
+            && prepared.destination != original
+        {
+            if deliveries
+                .insert(prepared.destination, prepared.output)
+                .is_some()
+            {
+                return Err("async cleanup has conflicting normal delivery paths");
+            }
+            Some(start)
+        } else {
+            None
+        };
         source.append(emit, original, start..block.end, phase)?;
         source.endpoints(emit, original, block, phase, |target| {
             if moved_cleanup == Some(target) {
@@ -564,12 +586,32 @@ fn authored(
             flow.graph.authored(target).map(Some)
         })?;
         let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-        let terminator = await_source::terminator(terminator, (start, emit.start), |target| {
-            flow.graph.authored(target)
-        })?;
+        let terminator = await_source::terminator(
+            terminator,
+            (segment_start, emit.start),
+            inserted,
+            |target| flow.graph.authored(target),
+        )?;
+        let completed = if let Some(output) = deliveries.remove(&original) {
+            emit.state(codes.returned);
+            Some(output)
+        } else {
+            prepared
+                .filter(|row| row.destination == original)
+                .map(|row| row.output)
+        };
         emit_end(emit, entry, block, terminator, codes.returned, completed)?;
     }
+    if !deliveries.is_empty() {
+        return Err("async cleanup lost the normal delivery of an owned result");
+    }
     Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct PreparedReturn {
+    output: ValueId,
+    destination: BlockId,
 }
 
 fn prepare_completion(
@@ -579,8 +621,8 @@ fn prepare_completion(
     block: BlockId,
     cursor: &mut u32,
     returned: ValueId,
-) -> Result<(Option<ValueId>, ReturnPhase), &'static str> {
-    let Some(&release) = source.returns.get(&block) else {
+) -> Result<(Option<PreparedReturn>, ReturnPhase), &'static str> {
+    let Some(&(release, destination)) = source.returns.get(&block) else {
         return Ok((None, ReturnPhase::Unsplit));
     };
     let crate::body::storage::Location::At { before, .. } = release.location else {
@@ -597,9 +639,17 @@ fn prepare_completion(
         ReturnPhase::Before(release),
     )?;
     let output = poll_result(emit, entry, Some(release.value), Some(release.exits_before))?;
-    emit.state(returned);
+    if block == destination {
+        emit.state(returned);
+    }
     *cursor = before;
-    Ok((Some(output), ReturnPhase::After(release)))
+    Ok((
+        Some(PreparedReturn {
+            output,
+            destination,
+        }),
+        ReturnPhase::After(release),
+    ))
 }
 
 fn poll_result(
@@ -816,6 +866,7 @@ pub(in crate::body::coroutines) fn require_original(
     let projection_offset = captures + 3;
     await_source::require_selections(original, body, projection_offset)?;
     await_source::require_guards(original, body, projection_offset)?;
+    let mut deliveries = HashSet::default();
     let mut remaining = graph.sites.iter().peekable();
     for (ordinal, block) in (0..).zip(&original.blocks) {
         let source_block = BlockId(ordinal);
@@ -853,6 +904,17 @@ pub(in crate::body::coroutines) fn require_original(
             generated = site.phase(CONTINUE);
             moved_cleanup = suspension.cleanup;
         }
+        let release = releases
+            .get(&source_block)
+            .map(|&release| checked_release(original, body, generated, graph, release))
+            .transpose()?
+            .flatten();
+        if let Some(release) = release
+            && release.delayed
+            && !deliveries.insert(release.destination)
+        {
+            return Err("async poll changed the actual return delivery inventory");
+        }
         require_end(
             original,
             body,
@@ -860,8 +922,11 @@ pub(in crate::body::coroutines) fn require_original(
             start,
             &body.blocks[generated.0 as usize],
             graph,
-            (moved_cleanup, releases.get(&source_block).copied()),
+            (moved_cleanup, release, deliveries.remove(&source_block)),
         )?;
+    }
+    if !deliveries.is_empty() {
+        return Err("async poll omitted a checked normal return delivery");
     }
     Ok(())
 }
@@ -910,6 +975,47 @@ fn require_await_result(
     }
 }
 
+#[derive(Clone, Copy)]
+struct CheckedRelease {
+    before: u32,
+    output: ValueId,
+    destination: BlockId,
+    delayed: bool,
+}
+
+fn checked_release(
+    original: &Body,
+    body: &Body,
+    generated: BlockId,
+    graph: Graph<'_>,
+    release: Release,
+) -> Result<Option<CheckedRelease>, &'static str> {
+    use crate::body::storage::Location;
+    let Location::At { block, before } = release.location else {
+        return Err("owned async return lacks its authored statement point");
+    };
+    let destination = return_delivery(&original.blocks, release)?;
+    let delayed = destination != block;
+    let delivered = if delayed {
+        graph.authored(destination)?
+    } else {
+        generated
+    };
+    let Terminator::Return(output) = body.blocks[delivered.0 as usize].terminator else {
+        return Err("suspending poll lost its owned Ready delivery");
+    };
+    Ok(body
+        .owned
+        .as_ref()
+        .filter(|owned| owned.creation(output).is_some())
+        .map(|_| CheckedRelease {
+            before,
+            output,
+            destination,
+            delayed,
+        }))
+}
+
 fn require_end(
     original: &Body,
     body: &Body,
@@ -917,7 +1023,7 @@ fn require_end(
     start: u32,
     generated: &Block,
     graph: Graph<'_>,
-    (moved_cleanup, release): (Option<BlockId>, Option<Release>),
+    (moved_cleanup, release, previously_prepared): (Option<BlockId>, Option<CheckedRelease>, bool),
 ) -> Result<(), &'static str> {
     require_finishing_statements(
         original,
@@ -929,19 +1035,24 @@ fn require_end(
         release,
     )?;
     let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-    let expected = await_source::terminator(terminator, (start, generated.start), |target| {
-        graph.authored(target)
-    })?;
+    let inserted = release.filter(|row| row.delayed).map(|row| row.before);
+    let expected =
+        await_source::terminator(terminator, (start, generated.start), inserted, |target| {
+            graph.authored(target)
+        })?;
     let actual = generated.terminator;
     let retained = block.end - start;
     let valid = match (expected, actual) {
         (Terminator::Return(completion), Terminator::Return(output)) => {
-            generated.end - generated.start == retained + 3
+            generated.end - generated.start == retained + if previously_prepared { 2 } else { 3 }
                 && matches!(body.values.get(output.0 as usize).map(|value| value.kind),
                     Some(Rvalue::Aggregate { fields, .. })
                     if body.arguments.get(fields.start as usize..fields.end as usize) == Some(&[completion]))
         }
-        _ => actual == expected && generated.end - generated.start == retained,
+        _ => {
+            actual == expected
+                && generated.end - generated.start == retained + u32::from(inserted.is_some())
+        }
     };
     if !valid || generated.source != block.source {
         return Err("suspending poll changed an authored finishing edge");
@@ -956,23 +1067,14 @@ fn require_finishing_statements(
     start: u32,
     generated: &Block,
     projection_offset: u32,
-    release: Option<Release>,
+    release: Option<CheckedRelease>,
 ) -> Result<(), &'static str> {
     let original = &original.statements[start as usize..block.end as usize];
     let first = generated.start as usize;
-    let owns_result = match generated.terminator {
-        Terminator::Return(output) => body
-            .owned
-            .as_ref()
-            .is_some_and(|owned| owned.creation(output).is_some()),
-        _ => false,
-    };
-    let Some(release) = release.filter(|_| owns_result) else {
+    let Some(release) = release else {
         return await_source::require_retained(body, first, original, projection_offset);
     };
-    let crate::body::storage::Location::At { before, .. } = release.location else {
-        return Err("owned async return lacks its authored statement point");
-    };
+    let before = release.before;
     let length = before
         .checked_sub(start)
         .ok_or("owned async return precedes its active segment")? as usize;
@@ -980,25 +1082,24 @@ fn require_finishing_statements(
         .split_at_checked(length)
         .ok_or("owned async return follows its active segment")?;
     let inserted = first + length;
-    let Terminator::Return(output) = generated.terminator else {
-        return Err("owned async return is not a generated completion");
-    };
-    let Some([ready, state]) = body.statements.get(inserted..inserted + 2) else {
-        return Err("owned async return lacks its generated completion");
-    };
-    if ready.action != Action::Evaluate(output)
-        || !matches!(
-            state.action,
-            Action::Store {
-                place: Place::Projection(super::STATE),
-                ..
-            }
-        )
+    let count = if release.delayed { 1 } else { 2 };
+    if body
+        .statements
+        .get(inserted)
+        .is_none_or(|stmt| stmt.action != Action::Evaluate(release.output))
+        || !release.delayed
+            && !matches!(
+                body.statements.get(inserted + 1).map(|stmt| stmt.action),
+                Some(Action::Store {
+                    place: Place::Projection(super::STATE),
+                    ..
+                })
+            )
     {
         return Err("owned async return changed its authored transfer position");
     }
     await_source::require_retained(body, first, prefix, projection_offset)?;
-    await_source::require_retained(body, inserted + 2, suffix, projection_offset)
+    await_source::require_retained(body, inserted + count, suffix, projection_offset)
 }
 
 fn same_source(actual: Suspension, selected: Suspension) -> bool {

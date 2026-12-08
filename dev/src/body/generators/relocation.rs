@@ -1,14 +1,11 @@
 //! Relocate authored cleanup scopes and ordered storage events into the split CFG.
 use super::{Places, number};
 use crate::body::{
-    drops::values::Release,
-    ir::{BlockId, Body, Place, Temporary, Terminator, ValueId},
+    drops::values::{Release, return_delivery},
+    ir::{BlockId, Body, Place, Temporary},
     storage::{End, Location},
 };
-use crate::{
-    sema::model::Declarations,
-    support::hash::{HashMap, HashSet},
-};
+use crate::{sema::model::Declarations, support::hash::HashMap};
 
 pub(super) struct Relocation {
     statements: Vec<Option<Location>>,
@@ -20,6 +17,7 @@ pub(super) struct Relocation {
 #[derive(Clone, Copy)]
 struct AuthoredReturn {
     source: Release,
+    destination: BlockId,
     points: Option<(Location, Location)>,
 }
 
@@ -64,8 +62,10 @@ impl Relocation {
         Ok(())
     }
 
-    pub(super) fn authored_return(&self, block: BlockId) -> Option<Release> {
-        self.returns.get(&block).map(|row| row.source)
+    pub(super) fn authored_return(&self, block: BlockId) -> Option<(Release, BlockId)> {
+        self.returns
+            .get(&block)
+            .map(|row| (row.source, row.destination))
     }
 
     pub(super) fn finish_return(
@@ -214,45 +214,24 @@ fn authored_returns(
     else {
         return Ok(returns);
     };
-    let exits = &original
-        .storage
-        .as_ref()
-        .ok_or("generator lost its authored scopes")?
-        .exits;
     facts.charge_caller_inputs(
-        exits.len().saturating_add(owned.returned.len()),
+        owned.returned.len(),
         owned
             .returned
             .len()
-            .saturating_mul(size_of::<AuthoredReturn>() + size_of::<ValueId>())
-            .saturating_add(exits.len().saturating_mul(size_of::<ValueId>())),
+            .saturating_mul(size_of::<AuthoredReturn>()),
     )?;
-    let interrupted = exits
-        .iter()
-        .filter_map(|exit| match exit.end {
-            End::InterruptedResult(Place::Temporary(value)) => Some(value),
-            _ => None,
-        })
-        .collect::<HashSet<_>>();
     for &source in &owned.returned {
-        let Location::At { block, before } = source.location else {
+        let Location::At { block, .. } = source.location else {
             return Err("generator owned return does not have an authored statement point");
         };
-        let selected = original
-            .blocks
-            .get(block.0 as usize)
-            .ok_or("missing generator owned return block")?;
-        if selected.terminator != Terminator::Return(source.value)
-            || !(selected.start..=selected.end).contains(&before)
-            || interrupted.contains(&source.value)
-        {
-            return Err("generator requires checked transfer on an interrupted return path");
-        }
+        let destination = return_delivery(&original.blocks, source)?;
         if returns
             .insert(
                 block,
                 AuthoredReturn {
                     source,
+                    destination,
                     points: None,
                 },
             )
