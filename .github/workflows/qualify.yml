@@ -1,0 +1,33 @@
+name: Check the exported PA38 through PA41 grader inputs
+on:
+  push:
+    branches: [qualify/pa41-student-export-inputs]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the committed follow-on export without building a compiler
+        run: |
+          set -euo pipefail
+          root="$GITHUB_WORKSPACE/obj/qualification/export-inputs"
+          mkdir -p "$root/tmp"
+          filesystem=$(findmnt -T "$root" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$root/tmp"
+          python3 scripts/storage.py run --no-prune -- python3 -m unittest discover -s scripts/tests -p test_export_assignments.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py --through pa41 "$root/student"
+          tree="$root/student"
+          jq -e '.handouts_only == [] and (.cases | length == 41)
+                     and (.cases.pa38 > 0 and .cases.pa39 > 0 and .cases.pa40 > 0 and .cases.pa41 > 0)' "$tree/export.json"
+          python3 scripts/storage.py run --no-prune -- env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$tree/scripts" python3 -c 'from check_pa40_unwind import stdlib_cases; from check_pa41_editions import manifest; assert len(stdlib_cases()[1]) == 8; assert len(manifest()[1]) == 4'
+          for stage in pa38 pa39; do
+            make -C "$tree/$stage" -n test RUSTGM_TEST_APP=/pin/rustgm
+            make -C "$tree/$stage" -n test | grep -F "$tree/obj/student/release/rustgm"
+          done
+          jq '{stages:(.cases|length), follow_ons:(.cases|with_entries(select(.key | test("pa(38|39|40|41)$"))))}' "$tree/export.json"

@@ -5,8 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, selection,
-                                self_hosting_files, student_stage)
+from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, follow_on_runtime_files,
+                                selection, self_hosting_files, student_stage)
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -60,6 +60,7 @@ class ExportAssignments(unittest.TestCase):
         ):
             self.assertIn(name, PUBLIC_FILES)
         self.assertIn("assignment-consumers.mk", STUDENT_FILES)
+        self.assertIn("assignment-host-tools.mk", STUDENT_FILES)
         self.assertEqual(
             self_hosting_files("pa37"),
             {"pa37/README.md", "pa37/Makefile", "pa37/tests/suite.json"},
@@ -75,6 +76,19 @@ class ExportAssignments(unittest.TestCase):
         for name in HOSTED_FILES:
             self.assertTrue((root / name).is_file(), name)
         self.assertIn("scripts/hosted_configuration.py", PUBLIC_FILES)
+
+    def test_follow_on_graders_export_the_sources_named_by_their_manifests(self):
+        self.assertEqual(follow_on_runtime_files("HEAD", ["pa37"]), set())
+        unwind = follow_on_runtime_files("HEAD", ["pa40"])
+        self.assertIn("pa40/tests/spec/native-unwind/stdlib-unwind.json", unwind)
+        for source in ("unwinding.rs", "caught_panic.rs", "macro-consumer.rs"):
+            self.assertIn(f"pa40/tests/spec/native-unwind/workloads/{source}", unwind)
+        editions = follow_on_runtime_files("HEAD", ["pa41"])
+        self.assertIn("pa41/tests/hosted-editions.json", editions)
+        for source in ("app.rs", "legacy.rs", "modern.rs", "observers.rs"):
+            self.assertIn(f"pa41/tests/spec/edition-tokens/hosted/{source}", editions)
+        for path in unwind | editions:
+            self.assertTrue((SCRIPTS.parent / path).is_file(), path)
 
 
 if __name__ == "__main__":
