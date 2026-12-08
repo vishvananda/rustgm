@@ -23,5 +23,6 @@ jobs:
           printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
       - name: Run the exact internal binding and private-port rejection controls
         run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
           make fastcheck FAST_ARGS='--lib-case sema::closures::matching::tests::callable_outputs_match_opaque_ports_absent_from_the_storage_head --lib-case sema::closures::condition_slots::tests::private_slot_images_require_reciprocal_proved_conditions'
