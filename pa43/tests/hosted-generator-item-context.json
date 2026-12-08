@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generator-item-context/main.rs",
+  "source_sha256": "5a9c86a9e31a1ef8b3f3e446e58679dad4e569887140982c75c6f48d081a7296",
+  "rustc_bootstrap": true,
+  "stdout": "authored generator items follow their declared iterator bounds\n"
+}

@@ -47,7 +47,7 @@ impl Checker<'_> {
             }
             BlockFlavor::Gen | BlockFlavor::GenMove => {
                 self.state.work.push(Work::Exit(node, expected));
-                self.enter_generator_block(node)?;
+                self.enter_generator_block(node, expected)?;
             }
             _ => return Ok(false),
         }
