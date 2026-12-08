@@ -19,7 +19,7 @@ ASSEMBLY_CASES = (
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
     "source-unwinding-assembly", "source-protected-assembly", "source-clobber-registers",
 )
-FOREIGN_CASES = ("source-variadic-import",)
+FOREIGN_CASES = ("source-variadic-import", "source-diverging-import")
 
 
 def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
