@@ -8,6 +8,8 @@ mod crypto;
 mod dot_product;
 mod extrema;
 mod floating_tests;
+mod galois;
+mod hash_rounds;
 mod immediate_comparisons;
 mod mxcsr_scalar;
 mod narrowing;
@@ -157,6 +159,12 @@ impl Lower<'_, '_, '_> {
             Operation::PackedCrypto(operation) => {
                 self.packed_crypto(operation, parameters, inputs, result)
             }
+            Operation::Galois(operation, width) => {
+                self.galois((operation, width), parameters, inputs, result)
+            }
+            Operation::HashRounds(operation) => {
+                self.hash_rounds(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -238,6 +246,8 @@ impl Lower<'_, '_, '_> {
                 | Operation::BitManipulation { .. }
                 | Operation::Carry { .. }
                 | Operation::PackedCrypto(_)
+                | Operation::Galois(..)
+                | Operation::HashRounds(_)
                 | Operation::TwoTablePermute(_)
                 | Operation::MaskedCompaction(_)
                 | Operation::MaskedNarrowing(_)

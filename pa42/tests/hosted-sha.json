@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-sha/main.rs",
+  "source_sha256": "dea5c2073c329035d32267cb837947f5539dd87c5e1366947a886283b912d141",
+  "required_cpu_features": [
+    "sha_ni"
+  ],
+  "stdout": "e7236cf8888888888a8eb56ad3f1684a\n33f4faa4d0c6975341230d6792578d5f\n9e3779b9a1b2c3d46c8e9cf5a846112e\n6625cbe38dfd5a2939805b17973b8644\nc7cf1e415897d4a648e93379f779c02a\n51724cb38930bd7700cac161285688a4\n1eb153cf8bc0bbded6ac6ff2974bf565\nae5023c095d4207ef88c8dfd643a40a3\n29ad287e407509ab325e0010cb962fd0\n0a7bb9da089a76958f7fcb0396c33dcf\n"
+}

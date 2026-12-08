@@ -59,7 +59,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         }
         Operation::DotProduct(_) => "LLVM x86 dot product requires its actual direct call",
         Operation::TernaryLogic { .. } => "LLVM x86 ternary logic requires its actual direct call",
-        Operation::PackedCrypto(_) => {
+        Operation::PackedCrypto(_) | Operation::Galois(..) | Operation::HashRounds(_) => {
             "LLVM x86 packed cryptography requires its actual direct call"
         }
         _ => return None,
