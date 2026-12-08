@@ -37,7 +37,8 @@ def fixture(manifest):
 def oracle(check, plan, source, expected):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
-    check.run("rustc", ["rustc", f"--edition={plan['edition']}", f"--target={plan['target']}",
+    cfg = ["--cfg=rustc_oracle"] if plan.get("rustc_oracle_cfg") else []
+    check.run("rustc", ["rustc", *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
               timeout=30, environment=bootstrap)

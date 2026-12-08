@@ -1,5 +1,7 @@
 #![feature(gen_blocks)]
 
+// The pinned rustc loses the first array selection when a later subscript yields.
+// Its oracle arm spells out the same checked coordinates before each yield.
 struct Row {
     columns: [u32; 2],
 }
@@ -18,14 +20,27 @@ fn check_destination() {
             [Row { columns: [10, 11] }, Row { columns: [12, 13] }],
             [Row { columns: [20, 21] }, Row { columns: [22, 23] }],
         ];
-        rows[take_index(pointer)][{
+        #[cfg(not(rustc_oracle))]
+        {
+            rows[take_index(pointer)][{
+                yield 41;
+                take_index(pointer)
+            }]
+            .columns[{
+                yield 43;
+                1
+            }] = 97;
+        }
+        #[cfg(rustc_oracle)]
+        {
+            let outer = take_index(pointer);
+            assert!(outer < 2);
             yield 41;
-            take_index(pointer)
-        }]
-        .columns[{
+            let inner = take_index(pointer);
+            assert!(inner < 2);
             yield 43;
-            1
-        }] = 97;
+            rows[outer][inner].columns[1] = 97;
+        }
         yield rows[0][1].columns[1];
         yield rows[1][1].columns[1];
     };
@@ -47,6 +62,7 @@ fn check_join(first_branch: bool) {
     let pointer = &raw mut index;
     let mut steps = gen move {
         let rows = [[10u32, 11], [20, 21]];
+        #[cfg(not(rustc_oracle))]
         let selected = rows[take_index(pointer)][{
             if first_branch {
                 yield 61;
@@ -55,6 +71,17 @@ fn check_join(first_branch: bool) {
             }
             0
         }];
+        #[cfg(rustc_oracle)]
+        let selected = {
+            let outer = take_index(pointer);
+            assert!(outer < 2);
+            if first_branch {
+                yield 61;
+            } else {
+                yield 63;
+            }
+            rows[outer][0]
+        };
         yield selected;
     };
     assert_eq!(steps.next(), Some(if first_branch { 61 } else { 63 }));
