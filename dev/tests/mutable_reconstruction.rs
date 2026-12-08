@@ -70,13 +70,7 @@ const CASES: &[(&str, i32, i32, i32, &str)] = &[
         "borrowed place may be uninitialized or moved",
     ),
     ("union-boundary", 0, 0, 0, ""),
-    (
-        "static-boundary",
-        0,
-        1,
-        1,
-        "constant mutable raw references to static storage are not implemented",
-    ),
+    ("static-boundary", 0, 0, 0, ""),
     (
         "shared-derived-write",
         1,

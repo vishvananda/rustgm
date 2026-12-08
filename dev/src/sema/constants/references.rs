@@ -138,23 +138,33 @@ impl References {
         id: DefId,
         ty: TypeId,
         thread_local: bool,
+        mutable: bool,
     ) -> Result<Value, &'static str> {
         if thread_local {
             return Err("thread-local statics cannot be accessed at compile-time");
         }
-        if let Some(&place) = self.statics.get(&id) {
-            return Ok(Value::Reference(Pointer::new(place)));
+        let place = if let Some(&place) = self.statics.get(&id) {
+            place
+        } else {
+            let value = self.insert(Place {
+                value: None,
+                ty,
+                access: Access::Static(id),
+                packed: None,
+                projection: None,
+            })?;
+            let place = Self::id(value)?;
+            self.statics.insert(id, place);
+            self.static_order.push(id);
+            place
+        };
+        let mut pointer = Pointer::new(place);
+        if mutable {
+            // Symbol ownership grants authority only at this fresh address.
+            // Derivations still carry any restriction from the incoming view.
+            pointer.write = Authority::WRITABLE;
         }
-        let value = self.insert(Place {
-            value: None,
-            ty,
-            access: Access::Static(id),
-            packed: None,
-            projection: None,
-        })?;
-        self.statics.insert(id, Self::id(value)?);
-        self.static_order.push(id);
-        Ok(value)
+        Ok(Value::Reference(pointer))
     }
     pub(super) fn complete(&mut self, id: Id, value: Value) -> Result<(), &'static str> {
         self.places

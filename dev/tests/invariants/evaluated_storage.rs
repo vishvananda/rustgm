@@ -246,6 +246,7 @@ fn references_require_actual_static_backing_and_raw_slots_stay_terminal() -> Res
         DefId(17),
         atomic,
         false,
+        false,
     )?);
     assert_eq!(
         Reader::new(&facts).shared_reference_storage(reference, static_address)?,
