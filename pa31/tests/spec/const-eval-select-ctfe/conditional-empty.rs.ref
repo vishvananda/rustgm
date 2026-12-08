@@ -1,0 +1,18 @@
+function @answer() -> u8 {
+  block ^b0:
+    return u8 7
+}
+function @runtime() -> u8 {
+  block ^b0:
+    %t0 = call u8 @rgc$5_70726f6265$17_636f6e646974696f6e616c5f656d707479$internal$rg.51()
+    return u8 %t0
+}
+function @rgc$5_70726f6265$17_636f6e646974696f6e616c5f656d707479$internal$rg.51() -> u8 {
+  block ^b0:
+    %t0 = call u8 @rgc$5_70726f6265$17_636f6e646974696f6e616c5f656d707479$internal$rg.50()
+    return u8 %t0
+}
+function @rgc$5_70726f6265$17_636f6e646974696f6e616c5f656d707479$internal$rg.50() -> u8 {
+  block ^b0:
+    return u8 1
+}
