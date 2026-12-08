@@ -25,6 +25,7 @@ pub(super) struct Metadata {
     owner: DefId,
     yielded: Option<TermId>,
     item: Option<TypeId>,
+    iterator: Option<for_roles::GeneratorOutput>,
     pub(super) captures: CaptureState,
     coroutine: Option<Coroutine>,
 }
@@ -45,7 +46,11 @@ impl Metadata {
 }
 
 impl Checker<'_> {
-    pub(super) fn enter_generator_block(&mut self, node: NodeId) -> Result<(), Error> {
+    pub(super) fn enter_generator_block(
+        &mut self,
+        node: NodeId,
+        expected: Option<TermId>,
+    ) -> Result<(), Error> {
         let owner = self.require_generator_owner(node)?;
         let source = self.key(node);
         let scope = self.report.resolution.definitions[owner.0 as usize].scope;
@@ -57,6 +62,7 @@ impl Checker<'_> {
                 "generator blocks require their enclosing lifetime binder",
             ));
         }
+        let context = self.expected_generator_item(node, expected)?;
         header_attributes::reserve_source_contracts(self.facts, 1, size_of::<Metadata>())?;
         let (mut child, inputs, lifetimes) = self.open_resumable_block(node, owner)?;
         self.inherit_resumable_scope(node, owner, &mut child)?;
@@ -66,6 +72,10 @@ impl Checker<'_> {
                 .known(&self.facts.types, TypeId::UNIT)
                 .map_err(|e| self.error(node, e))?,
         );
+        let yielded = context
+            .map(|(_, item)| child.infer.known(&self.facts.types, item))
+            .transpose()
+            .map_err(|e| self.error(node, e))?;
         self.seed_block_inputs(node, &mut child, &captures)?;
         self.park_nested(
             child,
@@ -76,8 +86,9 @@ impl Checker<'_> {
                 payload: Payload::Generator(Box::new(Metadata {
                     owner,
                     lifetimes,
-                    yielded: None,
+                    yielded,
                     item: None,
+                    iterator: context.map(|(iterator, _)| iterator),
                     captures: CaptureState::new(captures),
                     coroutine: None,
                 })),
@@ -148,6 +159,7 @@ impl Checker<'_> {
                     lifetimes,
                     yielded: None,
                     item: None,
+                    iterator: None,
                     captures: CaptureState::new(captures),
                     coroutine: Some(Coroutine {
                         source_body: body,
@@ -369,7 +381,7 @@ impl Checker<'_> {
         &mut self,
         (source, owner): (crate::resolve::unit::NodeKey, DefId),
         item: TypeId,
-        coroutine: Option<&Coroutine>,
+        metadata: &Metadata,
     ) -> Result<(TypeId, GeneratorProtocol), Error> {
         let (owners, _) = self
             .facts
@@ -377,7 +389,7 @@ impl Checker<'_> {
             .callable_parameters(&self.facts.types, owner)
             .map_err(|e| self.error(source.node, e))?;
         let captures = self.resumable_arguments(source.node, &owners)?;
-        if let Some(coroutine) = coroutine {
+        if let Some(coroutine) = metadata.coroutine.as_ref() {
             let (resume, returned) = coroutine.types.ok_or_else(|| {
                 self.error(
                     source.node,
@@ -414,7 +426,10 @@ impl Checker<'_> {
                 },
             ));
         }
-        let output = for_roles::generator_output(self.report, self.facts, source.into())?;
+        let output = metadata.iterator.map_or_else(
+            || for_roles::generator_output(self.report, self.facts, source.into()),
+            Ok,
+        )?;
         let result = self.facts.bind_generated_result(
             self.report,
             source,
@@ -447,11 +462,8 @@ impl Checker<'_> {
             )
         })?;
         let key = self.key(source);
-        let (result, protocol) = self.publish_generator_result(
-            (key, metadata.owner),
-            output,
-            metadata.coroutine.as_ref(),
-        )?;
+        let (result, protocol) =
+            self.publish_generator_result((key, metadata.owner), output, metadata)?;
         let coroutine = metadata
             .coroutine
             .as_ref()
