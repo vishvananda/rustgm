@@ -1,4 +1,5 @@
 //! Retained owned initialization, distinct from whether an immutable binding was written.
+mod yield_ownership;
 pub use super::cleanup::{Candidate, Cause, Event};
 pub use super::consumption::{Consumption, Disposition, Effects, Moment};
 use super::{

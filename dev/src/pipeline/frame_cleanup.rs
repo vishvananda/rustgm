@@ -18,6 +18,15 @@ pub(super) fn cleanup_free(
     {
         return Ok(true);
     }
+    types_cleanup_free(facts, template, regions, candidates(template))
+}
+
+pub(super) fn types_cleanup_free(
+    facts: &Declarations,
+    template: &Template,
+    regions: &regions::Body,
+    candidates: impl Iterator<Item = TypeId>,
+) -> Result<bool, &'static str> {
     let body = &template.body;
     let implementations = facts.destructors.implementations();
     let count = body.locals.len() + body.values.len() + body.projections.len();
@@ -31,7 +40,7 @@ pub(super) fn cleanup_free(
     if let Some(requirements) = regions.builtins.as_deref() {
         requirements.settle_copied(body, &mut needed)?;
     }
-    for ty in candidates(template) {
+    for ty in candidates {
         if needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)? {
             continue;
         }

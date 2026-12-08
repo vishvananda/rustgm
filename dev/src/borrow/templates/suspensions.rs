@@ -3,7 +3,7 @@ use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
     body::ir::Body,
     borrow::liveness::suspension::{self, Await, YieldPoint},
-    types::{Kind, Store, arena::Identity, opaque::OpaqueId},
+    types::{Kind, Store, TypeId, arena::Identity, opaque::OpaqueId},
 };
 
 #[derive(Default)]
@@ -11,6 +11,7 @@ pub(super) struct CheckedSuspensions {
     pub future_arena: Option<Identity>,
     awaits: HashMap<OpaqueId, Box<[Await]>>,
     generators: Option<Box<CheckedGenerators>>,
+    suspension_owners: HashMap<BodyKey, Box<[TypeId]>>,
 }
 
 struct CheckedGenerators {
@@ -22,6 +23,7 @@ pub(super) fn collect(
     types: &Store,
     templates: &Templates,
     anonymous: &HashMap<BodyKey, usize>,
+    suspension_owners: HashMap<BodyKey, Box<[TypeId]>>,
 ) -> Result<Option<Box<CheckedSuspensions>>, Error> {
     let mut families = None;
     let mut remaining = 32_000_000;
@@ -46,6 +48,9 @@ pub(super) fn collect(
             node: Some(body.source.into()),
             message: message.into(),
         })?;
+    }
+    if let Some(families) = &mut families {
+        families.suspension_owners = suspension_owners;
     }
     Ok(families)
 }
@@ -111,6 +116,15 @@ impl CheckedSuspensions {
 }
 
 impl Checked<'_> {
+    pub(crate) fn generator_suspension_owners(&self, key: BodyKey) -> Option<&[TypeId]> {
+        self.state
+            .suspensions
+            .as_ref()?
+            .suspension_owners
+            .get(&key)
+            .map(AsRef::as_ref)
+    }
+
     /// Reachable await points in the checked original, with ordinary live storage.
     /// A checked body that never suspends has an empty slice.
     #[must_use]

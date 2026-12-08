@@ -116,6 +116,8 @@ pub(crate) struct Verifier {
     components: LiveRegions,
     owner: Option<std::sync::Arc<()>>,
 }
+type VerifiedOriginal = (Analysis, Option<Box<[crate::types::TypeId]>>);
+
 impl Verifier {
     pub(crate) fn new(custom: &[crate::types::ItemId]) -> Result<Self, &'static str> {
         Ok(Self {
@@ -137,7 +139,7 @@ impl Verifier {
             crate::types::TypeId,
             crate::body::drops::MemberQuery,
         ) -> Result<crate::body::drops::MemberPosition, &'static str>,
-    ) -> Result<Analysis, Error> {
+    ) -> Result<VerifiedOriginal, Error> {
         let prepared = self.prepare_body(
             environment,
             body,
@@ -146,7 +148,9 @@ impl Verifier {
             contract,
             (initialization::Refinement::Physical, position),
         )?;
-        self.finish_initial(environment, prepared, contract)
+        let suspension = prepared.suspension_owners(destruction)?;
+        let analysis = self.finish_initial(environment, prepared, contract)?;
+        Ok((analysis, suspension))
     }
     pub(crate) fn begin<'a, S: std::hash::BuildHasher>(
         &mut self,

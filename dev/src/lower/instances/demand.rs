@@ -427,8 +427,15 @@ impl Budget {
             .generator_body(key)
             .ok_or_else(|| error("generator next requires its checked authored body"))?;
         let points = templates.yield_points(&facts.types, key).map_err(error)?;
-        let prepared = body::generators::build(facts, selected, (original, input), points, guards)
-            .map_err(|message| diagnostic(report, Some(source), message))?;
+        let lexical = templates.generator_suspension_owners(key).is_some();
+        let prepared = body::generators::build(
+            facts,
+            selected,
+            (original, input),
+            (points, lexical),
+            guards,
+        )
+        .map_err(|message| diagnostic(report, Some(source), message))?;
         let family = prepared.body.key();
         self.enter(family, &prepared.body, &prepared.contract)
             .map_err(error)?;

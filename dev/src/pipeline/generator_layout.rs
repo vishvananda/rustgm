@@ -125,11 +125,17 @@ fn seal(
     {
         return Err("generator frame changed its checked source or lifetime owner");
     }
-    if !super::frame_cleanup::cleanup_free(facts, template, proof)? {
-        return Err("generator frame requires checked cancellation for live destruction");
-    }
     let points = checked.yield_points(&facts.types, key)?;
     let fields = fields(facts, body, original, points)?;
+    let owners = checked.generator_suspension_owners(key).unwrap_or(&[]);
+    if !super::frame_cleanup::types_cleanup_free(
+        facts,
+        template,
+        proof,
+        fields.iter().chain(owners).copied(),
+    )? {
+        return Err("generator frame requires checked cancellation for live destruction");
+    }
     let shape = {
         let (types, payments) = facts.caller_input_store()?;
         let pay = |work, bytes| payments.charge(work, bytes);
