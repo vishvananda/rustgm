@@ -250,7 +250,7 @@ impl Evaluator<'_> {
     /// # Errors
     /// Rejects unknown types and exhausted storage identities.
     pub fn static_address(&mut self, definition: DefId, ty: TypeId) -> Result<Constant, Failure> {
-        let facts = &mut self.queries.typing.facts;
+        let facts = &mut *self.queries.typing.facts;
         let thread_local = facts.thread_local_static(definition);
         let mutable = facts.mutable_static(definition);
         facts
