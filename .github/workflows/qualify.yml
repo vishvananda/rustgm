@@ -1,7 +1,7 @@
 name: Restore the student export's strict self-hosting gate
 on:
   push:
-    branches: [qualify/pa37-conditional-wide-box]
+    branches: [qualify/pa37-direct-closure-output]
 permissions:
   contents: read
 jobs:
@@ -27,52 +27,9 @@ jobs:
           make all
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           make test-upstream
-      - name: Compare conditional wide box cleanup with the pinned Rust run
+      - name: Exercise direct closure opaque output over original std
         run: |
-          python3 scripts/storage.py run --prune-under obj/qualification/conditional-wide-box -- python3 - <<'PYCODE'
-          from pathlib import Path
-          import json
-          import os
-          import subprocess
-          import sys
-
-          sys.path.insert(0, 'scripts')
-          import backend
-
-          direct = Path('pa31/tests/spec/owned-boxes').resolve()
-          source = direct/'conditional-wide.rs'
-          expected = json.loads((direct/'outcomes.json').read_bytes())['cases'][source.name]
-          out = Path('obj/qualification/conditional-wide-box').resolve()
-          out.mkdir(parents=True, exist_ok=True)
-
-          def run(command, **kwargs):
-              return subprocess.run(command, check=True, **kwargs)
-
-          rustobj = out/'rustc.o'
-          rustexe = out/'rustc.out'
-          run(['rustc', '--edition=2024', '--crate-type=lib', '--crate-name', 'minialloc',
-               '--emit=obj', '--cap-lints=allow', '-Cpanic=abort', '-Coverflow-checks=yes',
-               str(source), '-o', str(rustobj)], env=dict(os.environ, RUSTC_BOOTSTRAP='1'))
-          run(['cc', str(direct/'observe.c'), str(rustobj), '-o', str(rustexe)])
-          rust = run([str(rustexe)], capture_output=True, text=True, timeout=10)
-          assert rust.stdout == expected['declared_stdout'] and rust.stderr == '', rust
-
-          lowir = out/'candidate.lowir'
-          candidate = out/'rustgm.o'
-          native_exe = out/'rustgm.out'
-          run(['obj/rust/release/rustgm', '--emit-lowir', '--edition=2024', '--cap-lints=allow',
-               '--source-core', 'minialloc@conditional_wide',
-               '--crate-name', 'minialloc', '--crate-disambiguator', 'conditional_wide',
-               str(source), '-o', str(lowir)])
-          backend.emit_object(lowir, candidate, backend.load_tools(('cppgm',)))
-          run(['cc', str(direct/'observe.c'), str(candidate), '-o', str(native_exe)])
-          native = run([str(native_exe)], capture_output=True, text=True, timeout=10)
-          assert native.stdout == rust.stdout and native.stderr == '', native
-          (out/'native-observation.json').write_text(json.dumps({
-              'case': source.name, 'rustc_status': 0, 'rustgm_status': 0, 'stdout': native.stdout
-          }, indent=2)+chr(10))
-          print(native.stdout, end='')
-          PYCODE
+          python3 scripts/storage.py run --prune-under obj/qualification/hosted-callable-output -- python3 scripts/check_hosted_fixture.py --app obj/rust/release/rustgm --manifest pa31/tests/hosted-callable-iterator-output.json --out obj/qualification/hosted-callable-output
       - name: Run the exact PA37 release gate and keep its diagnostic
         if: ${{ !cancelled() }}
         run: |
@@ -90,9 +47,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pa24-capture-and-pa37-receipts
+          name: pa31-callable-and-pa37-receipts
           path: |
-            obj/qualification/conditional-wide-box/native-observation.json
+            obj/qualification/hosted-callable-output/**/results.json
+            obj/qualification/hosted-callable-output/**/receipt.json
+            obj/qualification/hosted-callable-output/**/candidate.stderr
             obj/pa37/*/target/compile.stderr
             obj/pa37/*/target/receipt.json
             obj/pa37/summary.json
