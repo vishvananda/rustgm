@@ -77,6 +77,7 @@ pub(crate) fn signature_bindings(
         return Err("closure execution binder or ABI differs from its contract");
     }
     let mut matcher = Matcher::new(types, universals, ar, br);
+    matcher.opaque_arguments = true;
     if !matcher
         .list(a, b, 0)
         .map_err(|_| "invalid closure execution parameter shape")?
@@ -157,8 +158,6 @@ pub(crate) fn bind_callable_counted(
         return Err("declared callable inputs differ from its checked execution");
     }
     let mut matcher = Matcher::new(types, bound_regions, formal.self_ty, actual);
-    // The declaration's opaque return can name source lifetimes absent from
-    // its physical representation. Those ports still belong to the proof.
     matcher.opaque_arguments = true;
     let invalid = |_| "declared callable matching exceeds its work bound";
     matcher.child(result, output, 0).map_err(invalid)?;
@@ -262,6 +261,8 @@ impl<'a> Matcher<'a> {
         ))
     }
     fn comparison_heads(&self, a: TypeId, b: TypeId) -> Result<(TypeId, TypeId), &'static str> {
+        // A callable's opaque return can name lifetimes absent from storage.
+        // When the declaration agrees, those ports still belong to the proof.
         if self.opaque_arguments
             && matches!(
                 (self.types.kind(a), self.types.kind(b)),

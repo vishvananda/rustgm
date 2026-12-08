@@ -1,7 +1,7 @@
 name: Restore the student export's strict self-hosting gate
 on:
   push:
-    branches: [qualify/pa37-preserved-opaque-ports]
+    branches: [qualify/pa37-callable-proof-unified]
 permissions:
   contents: read
 jobs:

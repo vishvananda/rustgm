@@ -1,0 +1,28 @@
+name: Check that callable proof preserves captured opaque lifetimes
+on:
+  push:
+    branches: [qualify/pa37-callable-proof-unified]
+permissions:
+  contents: read
+jobs:
+  port-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep scratch on disk
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Run the exact internal binding and private-port rejection controls
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='--lib-case sema::closures::matching::tests::callable_outputs_match_opaque_ports_absent_from_the_storage_head --lib-case sema::closures::condition_slots::tests::private_slot_images_require_reciprocal_proved_conditions'
