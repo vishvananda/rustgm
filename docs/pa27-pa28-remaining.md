@@ -48,10 +48,11 @@ Open implementation or profile contracts remain:
 - Constant writes through shared-derived pointers use the original borrow views
   to locate actual `UnsafeCell` storage. The hosted cases cover nested sized
   products and arrays, typed mutation and mutable reborrows, and original
-  `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. General
-  unsized and union cell boundaries remain open. Runtime reference-cast checks
-  are qualified separately from constant write authority. The frozen-neighbor case
-  records pinned Rust's compile
+  `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. A shared
+  view of a union containing `UnsafeCell` permits overlapping writes, but a
+  shared reborrow of a frozen field does not. General unsized cell tails remain
+  open. Runtime reference-cast checks are qualified separately from constant
+  write authority. The frozen-neighbor case records pinned Rust's compile
   acceptance with the runtime lint disabled. RustGM diagnoses the ordinary
   field write during constant evaluation.
 - Numeric/null/ZST pointer profiles and Rust-positive unused-reference forms
