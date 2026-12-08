@@ -56,7 +56,7 @@ impl Search<'_> {
             .as_deref()
             .ok_or("future evidence lost its actual source catalog")?;
         catalog
-            .validated_language(LangItem::Future)?
+            .validated_role(LangItem::Future)?
             .ok_or("future evidence requires its completed actual trait")?;
         frame.require_nominal_formed(facts, goal.ty)?;
         if frame.selected.is_some() {

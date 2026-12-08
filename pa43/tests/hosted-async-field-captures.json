@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-field-captures/main.rs",
+  "source_sha256": "dbaa1571286cd0cbef1f5e2030212f6bcdbf106c210c0919e19b7404ceb1eea5",
+  "stdout": "async block returned 11 and 23; sibling remained 61\nasync block consumed the saved pair 26 and 520\nasync block consumed the ready pair 43 and 901\n"
+}

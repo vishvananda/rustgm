@@ -48,6 +48,8 @@ pub enum Operation {
     FloatInteger(FloatInteger),
     FloatTransform(FloatTransform),
     RoundedMath(RoundedMath),
+    FusedMath(FusedMath),
+    ComplexHalf(ComplexHalf),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -750,6 +752,92 @@ impl RoundedMath {
             self.operator,
             RoundedMathKind::Minimum | RoundedMathKind::Maximum
         )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FusedMath {
+    pub lane: FloatLane,
+    pub scalar: bool,
+    pub alternating: bool,
+}
+
+impl FusedMath {
+    fn named(stem: &str) -> Option<Self> {
+        let (suffix, half) = if let Some(suffix) = stem.strip_prefix("avx512fp16.") {
+            (suffix, true)
+        } else {
+            (stem.strip_prefix("avx512.")?, false)
+        };
+        let (name, lane) = suffix.split_once('.')?;
+        let (lane, scalar) = match (half, lane) {
+            (true, "f16") => (FloatLane::Half, true),
+            (false, "f32") => (FloatLane::Single, true),
+            (false, "f64") => (FloatLane::Double, true),
+            (true, "ph.512") => (FloatLane::Half, false),
+            (false, "ps.512") => (FloatLane::Single, false),
+            (false, "pd.512") => (FloatLane::Double, false),
+            _ => return None,
+        };
+        let alternating = match name {
+            "vfmadd" => false,
+            "vfmaddsub" if !scalar => true,
+            _ => return None,
+        };
+        Some(Self {
+            lane,
+            scalar,
+            alternating,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ComplexHalf {
+    pub width: VectorWidth,
+    pub scalar: bool,
+    pub kind: ComplexHalfKind,
+    pub zero: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComplexHalfKind {
+    Multiply,
+    ConjugateMultiply,
+    Accumulate,
+    ConjugateAccumulate,
+}
+
+impl ComplexHalf {
+    fn named(stem: &str) -> Option<Self> {
+        use VectorWidth::{Xmm, Ymm, Zmm};
+        let (mask, word) = stem.strip_prefix("avx512fp16.")?.split_once('.')?;
+        let zero = match mask {
+            "mask" => false,
+            "maskz" => true,
+            _ => return None,
+        };
+        let (operation, width) = word.split_once('.')?;
+        let kind = match operation {
+            "vfmul" if !zero => ComplexHalfKind::Multiply,
+            "vfcmul" if !zero => ComplexHalfKind::ConjugateMultiply,
+            "vfmadd" => ComplexHalfKind::Accumulate,
+            "vfcmadd" => ComplexHalfKind::ConjugateAccumulate,
+            _ => return None,
+        };
+        let (width, scalar) = match width {
+            "cph.128" => (Xmm, false),
+            "cph.256" => (Ymm, false),
+            "cph.512" => (Zmm, false),
+            "csh" => (Xmm, true),
+            _ => return None,
+        };
+        Some(Self {
+            width,
+            scalar,
+            kind,
+            zero,
+        })
     }
 }
 
@@ -1500,6 +1588,8 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
+        .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))
+        .or_else(|| ComplexHalf::named(stem).map(Operation::ComplexHalf))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
@@ -1632,5 +1722,11 @@ impl Catalog {
     }
     pub(crate) fn get(&self, id: SymbolNameId) -> Option<Intrinsic> {
         self.entries.get(&id).copied()
+    }
+
+    pub(crate) fn rows(&self) -> impl Iterator<Item = (SymbolNameId, Intrinsic)> + '_ {
+        self.entries
+            .iter()
+            .map(|(&name, &intrinsic)| (name, intrinsic))
     }
 }

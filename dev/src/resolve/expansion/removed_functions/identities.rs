@@ -44,7 +44,7 @@ struct ScopeIdentity {
     barrier: bool,
     associated: bool,
     trait_access: Option<model::Access>,
-    nominal_self: Option<model::DefId>,
+    declaration: model::ScopeDeclaration,
     label_barrier: bool,
 }
 impl From<&model::Scope> for ScopeIdentity {
@@ -55,7 +55,7 @@ impl From<&model::Scope> for ScopeIdentity {
             barrier: scope.barrier,
             associated: scope.associated,
             trait_access: scope.trait_access,
-            nominal_self: scope.nominal_self,
+            declaration: scope.declaration,
             label_barrier: scope.label_barrier,
         }
     }

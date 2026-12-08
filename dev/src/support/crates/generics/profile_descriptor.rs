@@ -88,11 +88,17 @@ pub enum Profile {
     Source2024ModuleBodyOperations,
     /// Checked crate bodies under the bootstrap language bindings.
     Bootstrap2024ModuleBodies,
+    /// Authored async constructors and their separately typed originals.
+    Source2024ModuleGeneratedBodies,
 }
 impl Profile {
     #[must_use]
     pub const fn bootstrap_bindings(self) -> bool {
         matches!(self, Self::Bootstrap2024ModuleBodies)
+    }
+    #[must_use]
+    pub(crate) const fn generated_bodies(self) -> bool {
+        matches!(self, Self::Source2024ModuleGeneratedBodies)
     }
     #[must_use]
     pub const fn feature_predicates(self) -> bool {
@@ -597,6 +603,7 @@ impl ValidatedRows {
             | Profile::Source2024ModuleBranches
             | Profile::Source2024ModuleBodies
             | Profile::Source2024ModuleBodyOperations
+            | Profile::Source2024ModuleGeneratedBodies
             | Profile::Bootstrap2024ModuleBodies => {
                 return Err(
                     "module contracts require their complete namespace/domain/attribute columns",

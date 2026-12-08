@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-yield-places/main.rs",
+  "source_sha256": "3f2fe65a34220d54cd91f33bae0ff1acfbf0c85f86d49f1fbcb0cc3c0ab10c75",
+  "rustc_bootstrap": true,
+  "stdout": "generator retained its checked places through movement and joins\n",
+  "rustc_oracle_cfg": true
+}

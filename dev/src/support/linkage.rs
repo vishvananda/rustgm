@@ -111,6 +111,19 @@ impl SymbolNames {
     pub fn llvm(&self, id: SymbolNameId) -> Option<super::llvm_symbols::Intrinsic> {
         self.llvm.as_deref()?.get(id)
     }
+
+    /// Visit only authenticated LLVM names present in the selected x86 source graph.
+    pub fn x86_intrinsics(
+        &self,
+    ) -> impl Iterator<Item = (&str, super::llvm_symbols::Intrinsic)> + '_ {
+        self.llvm
+            .iter()
+            .flat_map(|catalog| catalog.rows())
+            .filter_map(|(id, intrinsic)| {
+                let name = self.get(id)?;
+                name.starts_with("llvm.x86.").then_some((name, intrinsic))
+            })
+    }
     #[must_use]
     pub fn get(&self, id: SymbolNameId) -> Option<&str> {
         (usize::try_from(id.0.0).ok()? < self.names.len()).then(|| self.names.get(id.0))

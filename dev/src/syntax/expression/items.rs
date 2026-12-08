@@ -137,11 +137,11 @@ impl Parser<'_, '_> {
             | Word::Mod
             | Word::Use
             | Word::Type
-            | Word::Static
             | Word::Extern
             | Word::Pub => true,
+            Word::Static => !self.closure_modifier_after()?,
             Word::Unsafe | Word::Async | Word::Const | Word::Safe => {
-                !(word == Word::Const && self.const_closure_after()?
+                !(word == Word::Const && self.closure_modifier_after()?
                     || self
                         .cursor
                         .peek(1)?

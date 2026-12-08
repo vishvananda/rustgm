@@ -57,6 +57,21 @@ class ScriptProbe(unittest.TestCase):
 
 
 class Identity(unittest.TestCase):
+    def test_backend_pin_and_optimization_change_the_host_key(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            lock = root / "backend.lock.json"
+            compiler = root / "rustgm"
+            compiler.write_bytes(b"compiler")
+            lock.write_bytes(b"first backend pin")
+            with mock.patch.object(host_tools, "ROOT", root), \
+                    mock.patch.object(host_tools, "library", return_value=(root, "library")):
+                first = host_tools.identity({}, {}, compiler)
+                self.assertEqual(first, host_tools.identity({}, {}, compiler))
+                self.assertNotEqual(first, host_tools.identity({}, {}, compiler, optimization=0))
+                lock.write_bytes(b"second backend pin")
+                self.assertNotEqual(first, host_tools.identity({}, {}, compiler))
+
     def test_inputs_digest_follows_content_and_place(self):
         with tempfile.TemporaryDirectory() as scratch:
             source = Path(scratch) / "src"

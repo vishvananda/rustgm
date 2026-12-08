@@ -1,17 +1,18 @@
-//! The first scalar family moves its checked body into a genuine required poll entry.
-use super::{Constructed, Permit, permit::Identity};
+//! A scalar future moves its checked body into the required poll entry.
+use super::{Constructed, Permit, permit::Identity, poll_segment::Segment};
 use crate::{
     body::{
         instantiate::Materialized,
         ir::{
             Action, BinaryOperands, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place,
-            Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Statement, Terminator,
-            Value, ValueId, ValueList,
+            Projection, ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value,
+            ValueId, ValueList,
         },
         scopes, storage,
     },
     lex::token::Punctuation,
     sema::{
+        compiler_items::FutureGuards,
         coroutine_methods::Entry,
         members::Selection,
         model::{Declarations, Scalar},
@@ -23,29 +24,42 @@ pub(crate) fn build(
     facts: &mut Declarations,
     application: Materialized,
     entry: &Entry,
+    guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     entry.method.validate(facts)?;
-    let (_, _, source) = super::creation::empty_family(facts, entry.method.key().future)?;
+    let (_, source) = facts.checked_future_origin(entry.method.key().future)?;
     let (mut body, mut contract) = application.into_empty_async_parts()?;
-    require_source(&body)?;
+    let output = scalar_output(&facts.types, entry.method.key().future)?;
+    let segment = require_source(&body)?;
+    let captures = super::framing::capture_types(&facts.types, entry.method.key().future)?;
+    if captures.len() != segment.captures as usize
+        || body
+            .locals
+            .iter()
+            .zip(captures)
+            .any(|(local, ty)| local.ty != *ty)
+    {
+        return Err("poll capture frame differs from its actual checked parameters");
+    }
+    if body.result != output {
+        return Err("poll body output differs from its actual future application");
+    }
     if body.promotions.is_some() {
         return Err("selected scalar poll must finish its actual promotion materialization");
     }
     if !matches!(body.owner, Owner::AsyncApplication { future, .. } if future==entry.method.key().future)
-        || body.source != source.into()
+        || body.source != source
         || contract.key != body.key()
         || contract.source != body.source
         || contract.universals != 0
         || !contract.parameters.is_empty()
         || !contract.assumptions.is_empty()
         || !contract.type_assumptions.is_empty()
-        || !contract.obligations.is_empty()
-        || !contract.proofs.is_empty()
         || contract.output.is_some()
     {
         return Err("scalar poll requires its actual closed checked application contract");
     }
-    prepay(facts, &body)?;
+    prepay(facts, &body, segment)?;
     body.owner = Owner::FutureEntry {
         key: entry.method.key(),
         signature: entry.public,
@@ -53,16 +67,17 @@ pub(crate) fn build(
     };
     body.instance = Some(entry.method.instance());
     body.result = entry.result;
-    frame(&facts.types, &mut body, entry)?;
+    frame(&facts.types, &mut body, entry, segment.captures)?;
     // The execution frame has new nominal applications after ordinary materialization.
     // Reuse canonical field substitution before any immutable ownership/layout view.
     for local in &body.locals {
         facts.aggregates.prepare(&mut facts.types, local.ty)?;
     }
     facts.aggregates.prepare(&mut facts.types, body.result)?;
-    cleanup_free_protocol(facts, &body)?;
-    values(&mut body, entry);
-    flow(facts, &mut body)?;
+    cleanup_free_protocol(facts, &body, output)?;
+    values(&mut body, entry, segment);
+    flow(facts, &mut body, segment, guards)?;
+    // The retained source expressions keep their specialized obligations and proofs.
     contract.key = body.key();
     contract.signature = Some(entry.execution);
     contract.universals = 3;
@@ -71,6 +86,7 @@ pub(crate) fn build(
             instance: entry.method.instance(),
             pin_field: entry.pin_field,
             ready: entry.ready,
+            guards,
         },
         future: entry.method.key().future,
         public: entry.public,
@@ -86,11 +102,20 @@ pub(crate) fn build(
     })
 }
 
-fn require_source(body: &Body) -> Result<(), &'static str> {
-    if body.result != byte()
-        || body.instance.is_some()
+pub(crate) fn uses_scalar_poll(types: &Store, body: &Body) -> bool {
+    super::framing::native_scalar(types, body.result)
+        && body.blocks.len() == 1
+        && body.arguments.is_empty()
+        && body.projections.is_empty()
+        && body
+            .locals
+            .iter()
+            .all(|local| matches!(local.kind, LocalKind::Parameter(_)))
+}
+
+fn require_source(body: &Body) -> Result<Segment, &'static str> {
+    if body.instance.is_some()
         || body.const_context
-        || !body.locals.is_empty()
         || !body.projections.is_empty()
         || !body.arguments.is_empty()
         || !body.temporaries.is_empty()
@@ -99,33 +124,34 @@ fn require_source(body: &Body) -> Result<(), &'static str> {
         || !body.guard_places.is_empty()
         || body.assembly.is_some()
         || body.static_types.is_some()
-        || body.static_permissions.is_some()
         || body
             .promotions
             .as_ref()
             .is_some_and(|promotions| !promotions.is_empty())
         || body.closure_calls.is_some()
         || body.has_resolved_callables()
-        || body.scalars.len() != 1
-        || !matches!(body.values.as_slice(), [value] if value.ty==byte() && matches!(value.kind,Rvalue::Scalar(ScalarId(0))))
-        || !matches!(body.statements.as_slice(), [statement] if matches!(statement.action,Action::Evaluate(ValueId(0))))
-        || !matches!(body.blocks.as_slice(), [block] if block.start==0 && block.end==1 && matches!(block.terminator,Terminator::Return(ValueId(0))))
     {
         return Err(
             "future poll requires the actual scalar body profile; wider CFG remains required",
         );
     }
+    let segment = Segment::from_source(body)?;
     lexical_endpoints(
         body,
         storage::Location::At {
             block: BlockId(0),
-            before: 1,
+            before: segment.source_exit(),
         },
-    )
+    )?;
+    Ok(segment)
 }
 
-fn frame(types: &Store, body: &mut Body, entry: &Entry) -> Result<(), &'static str> {
-    empty_storage(types, entry.method.key().future)?;
+pub(super) fn frame(
+    types: &Store,
+    body: &mut Body,
+    entry: &Entry,
+    captures: u32,
+) -> Result<(), &'static str> {
     let Some(Kind::Function {
         parameters,
         result,
@@ -162,10 +188,28 @@ fn frame(types: &Store, body: &mut Body, entry: &Entry) -> Result<(), &'static s
     if referent != entry.method.key().future || result != entry.result {
         return Err("poll frame differs from its exact future/result application");
     }
+    for (index, local) in (0..).zip(&mut body.locals) {
+        if index < captures {
+            local.kind = LocalKind::Binding;
+            local.storage_parent = Some(LocalId(index + 1));
+        } else {
+            local.storage_parent = Some(
+                local
+                    .storage_parent
+                    .map_or(Segment::CONTEXT, |parent| Segment::capture_local(parent.0)),
+            );
+        }
+    }
+    let projection_offset = captures + 3;
+    relocate_source(body, projection_offset);
     for (ordinal, ty) in [*pin, *context].into_iter().enumerate() {
         body.locals.push(Local {
             scope: scopes::Id(0),
-            storage_parent: if ordinal == 0 { None } else { Some(LocalId(0)) },
+            storage_parent: if ordinal == 0 {
+                None
+            } else {
+                Some(Segment::PIN)
+            },
             ty,
             kind: LocalKind::Parameter(
                 u32::try_from(ordinal).map_err(|_| "invalid poll parameter")?,
@@ -175,9 +219,10 @@ fn frame(types: &Store, body: &mut Body, entry: &Entry) -> Result<(), &'static s
             source: body.root_site(),
         });
     }
+    body.locals.rotate_right(2);
     body.projections.extend([
         Projection {
-            base: Place::Local(LocalId(0)),
+            base: Place::Local(Segment::PIN),
             kind: ProjectionKind::Field(Selection::Nominal(entry.pin_field)),
             ty: pointer,
         },
@@ -192,16 +237,40 @@ fn frame(types: &Store, body: &mut Body, entry: &Entry) -> Result<(), &'static s
         Projection {
             base: Place::Projection(ProjectionId(1)),
             kind: ProjectionKind::FutureField(0),
-            ty: byte(),
+            ty: types.future_state_type(referent)?,
         },
     ]);
+    for (index, local) in (1..=captures).zip(&body.locals[2..]) {
+        body.projections.push(Projection {
+            base: Place::Projection(ProjectionId(1)),
+            kind: ProjectionKind::FutureField(index),
+            ty: local.ty,
+        });
+    }
+    body.projections.rotate_right(projection_offset as usize);
     Ok(())
 }
 
-fn values(body: &mut Body, entry: &Entry) {
+fn relocate_source(body: &mut Body, projection_offset: u32) {
+    for value in &mut body.values {
+        super::framing::relocate_value(&mut value.kind, projection_offset);
+    }
+    for projection in &mut body.projections {
+        projection.base = super::framing::relocate_place(projection.base, projection_offset);
+    }
+    for guard in &mut body.guards {
+        guard.views_start += 2;
+        guard.views_end += 2;
+    }
+    for place in &mut body.guard_places {
+        *place = super::framing::relocate_place(*place, projection_offset);
+    }
+}
+
+fn values(body: &mut Body, entry: &Entry, segment: Segment) {
     body.scalars
         .extend([Scalar::Integer(0), Scalar::Integer(1), Scalar::Integer(2)]);
-    body.arguments.push(ValueId(0));
+    body.arguments.push(segment.result);
     body.values.extend([
         Value {
             ty: byte(),
@@ -209,24 +278,24 @@ fn values(body: &mut Body, entry: &Entry) {
         },
         Value {
             ty: byte(),
-            kind: Rvalue::Scalar(ScalarId(1)),
+            kind: Rvalue::Scalar(segment.scalar(0)),
         },
         Value {
             ty: TypeId::primitive(Primitive::Bool),
             kind: Rvalue::Binary {
                 operands: BinaryOperands::Neither,
                 operator: Punctuation::EqualEqual,
-                left: ValueId(1),
-                right: ValueId(2),
+                left: segment.value(0),
+                right: segment.value(1),
             },
         },
         Value {
             ty: byte(),
-            kind: Rvalue::Scalar(ScalarId(2)),
+            kind: Rvalue::Scalar(segment.scalar(1)),
         },
         Value {
             ty: byte(),
-            kind: Rvalue::Scalar(ScalarId(3)),
+            kind: Rvalue::Scalar(segment.scalar(2)),
         },
         Value {
             ty: entry.result,
@@ -238,83 +307,101 @@ fn values(body: &mut Body, entry: &Entry) {
     ]);
 }
 
-fn flow(facts: &Declarations, body: &mut Body) -> Result<(), &'static str> {
-    let original = body
-        .statements
-        .pop()
-        .ok_or("poll lost its actual source statement")?;
+fn flow(
+    facts: &Declarations,
+    body: &mut Body,
+    segment: Segment,
+    guards: FutureGuards,
+) -> Result<(), &'static str> {
     let original_block = body
         .blocks
         .pop()
         .ok_or("poll lost its actual source block")?;
-    for action in [
-        Action::StorageLive(LocalId(0)),
-        Action::StorageLive(LocalId(1)),
+    let source = body.root_site();
+    let prelude = [
+        Action::StorageLive(Segment::PIN),
+        Action::StorageLive(Segment::CONTEXT),
         Action::Project(ProjectionId(0)),
         Action::Project(ProjectionId(1)),
         Action::Project(ProjectionId(2)),
-        Action::Evaluate(ValueId(1)),
-        Action::Evaluate(ValueId(2)),
-        Action::Evaluate(ValueId(3)),
-        Action::Evaluate(ValueId(4)),
-        Action::Evaluate(ValueId(5)),
-    ] {
-        statement(body, action);
+        Action::Evaluate(segment.value(0)),
+        Action::Evaluate(segment.value(1)),
+        Action::Evaluate(segment.value(2)),
+        Action::Evaluate(segment.value(3)),
+        Action::Evaluate(segment.value(4)),
+        Action::Store {
+            place: Place::Projection(ProjectionId(2)),
+            value: segment.value(3),
+        },
+    ];
+    drop(
+        body.statements
+            .splice(..0, prelude.map(|action| Statement { source, action })),
+    );
+    let captured_end = if segment.captures == 0 {
+        None
+    } else {
+        let mut end = body
+            .statements
+            .pop()
+            .ok_or("poll lost its authored storage end")?;
+        end.action = Action::end_storage(
+            Segment::capture_local(0),
+            Segment::capture_local(segment.captures - 1),
+        );
+        Some(end)
+    };
+    let transfer_at = segment.transfers_at() as usize;
+    for (index, statement) in
+        (0..segment.captures).zip(&mut body.statements[Segment::START as usize..transfer_at])
+    {
+        statement.action = Action::StorageLive(Segment::capture_local(index));
     }
+    let transfers = (0..segment.captures).flat_map(|index| {
+        let projection = ProjectionId(index + 3);
+        [
+            Action::Project(projection),
+            Action::FutureTake {
+                projection,
+                target: Segment::capture_local(index),
+            },
+        ]
+        .map(|action| Statement { source, action })
+    });
+    drop(body.statements.splice(transfer_at..transfer_at, transfers));
     body.blocks.push(Block {
         start: 0,
-        end: 10,
-        source: body.root_site(),
+        end: Segment::START - 1,
+        source,
         terminator: Terminator::Branch {
-            condition: ValueId(3),
+            condition: segment.value(2),
             yes: BlockId(1),
             no: BlockId(2),
         },
     });
+    statement(body, Action::Evaluate(segment.value(5)));
     statement(
         body,
         Action::Store {
             place: Place::Projection(ProjectionId(2)),
-            value: ValueId(4),
+            value: segment.value(4),
         },
     );
-    let source_start =
-        u32::try_from(body.statements.len()).map_err(|_| "too many poll statements")?;
-    body.statements.push(original);
-    statement(body, Action::Evaluate(ValueId(6)));
-    statement(
-        body,
-        Action::Store {
-            place: Place::Projection(ProjectionId(2)),
-            value: ValueId(5),
-        },
-    );
-    remap_endpoints(body, original_block.end, source_start)?;
-    statement(body, Action::StorageDead(LocalId(1)));
-    statement(body, Action::StorageDead(LocalId(0)));
+    remap_endpoints(body, segment)?;
+    body.statements.extend(captured_end);
+    statement(body, Action::StorageDead(Segment::CONTEXT));
+    statement(body, Action::StorageDead(Segment::PIN));
+    let end = segment.end();
     body.blocks.push(Block {
-        start: 10,
-        end: 16,
+        start: Segment::START - 1,
+        end,
         source: original_block.source,
-        terminator: Terminator::Return(ValueId(6)),
+        terminator: Terminator::Return(segment.value(5)),
     });
-    crate::sema::values::Reader::new(facts).require_source_future_assertion()?;
-    body.blocks.push(Block {
-        start: 16,
-        end: 16,
-        source: body.root_site(),
-        terminator: Terminator::Unreachable,
-    });
-    Ok(())
+    super::invalid_poll::append(facts, body, segment.value(0), segment.value(4), guards)
 }
 
-fn remap_endpoints(
-    body: &mut Body,
-    source_end: u32,
-    source_start: u32,
-) -> Result<(), &'static str> {
-    let completion =
-        u32::try_from(body.statements.len()).map_err(|_| "too many poll statements")?;
+fn remap_endpoints(body: &mut Body, segment: Segment) -> Result<(), &'static str> {
     let storage = body
         .storage
         .as_mut()
@@ -327,16 +414,12 @@ fn remap_endpoints(
         else {
             return Err("scalar poll lost its actual source-block exit");
         };
-        let mapped = before
-            .checked_add(source_start)
-            .and_then(|before| before.checked_add(2))
-            .ok_or("poll scope endpoint offset overflow")?;
-        if before != source_end || mapped != completion {
+        if before != segment.source_exit() {
             return Err("poll source exit differs from its checked completion offset");
         }
         exit.location = storage::Location::At {
             block: BlockId(1),
-            before: mapped,
+            before: segment.ready_at() + 2,
         };
     }
     Ok(())
@@ -352,7 +435,7 @@ fn byte() -> TypeId {
     TypeId::primitive(Primitive::U8)
 }
 
-fn prepay(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
+fn prepay(facts: &Declarations, body: &Body, segment: Segment) -> Result<(), &'static str> {
     use crate::support::retained::Growth;
     let mut growth = Growth::default();
     growth.include(Growth::vector::<Local>(
@@ -363,17 +446,17 @@ fn prepay(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
     growth.include(Growth::vector::<Projection>(
         body.projections.len(),
         body.projections.capacity(),
-        3,
+        3 + segment.captures as usize,
     ));
     growth.include(Growth::vector::<Value>(
         body.values.len(),
         body.values.capacity(),
-        6,
+        Segment::ADDED_VALUES,
     ));
     growth.include(Growth::vector::<Statement>(
         body.statements.len(),
         body.statements.capacity(),
-        15,
+        Segment::ADDED_STATEMENTS + 2 * segment.captures as usize,
     ));
     growth.include(Growth::vector::<Block>(
         body.blocks.len(),
@@ -383,7 +466,7 @@ fn prepay(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
     growth.include(Growth::vector::<Scalar>(
         body.scalars.len(),
         body.scalars.capacity(),
-        3,
+        Segment::ADDED_SCALARS,
     ));
     growth.include(Growth::vector::<ValueId>(
         body.arguments.len(),
@@ -391,22 +474,23 @@ fn prepay(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
         1,
     ));
     facts.charge_caller_inputs(
-        512usize.saturating_add(growth.work),
+        512usize
+            .saturating_add(growth.work)
+            .saturating_add(body.values.len().saturating_mul(3)),
         size_of::<Constructed>().saturating_add(growth.bytes),
     )
 }
 
-pub(super) fn require_original(original: &Body, body: &Body) -> Result<(), &'static str> {
-    require_source(original)?;
+pub(super) fn require_original(
+    original: &Body,
+    body: &Body,
+    guards: FutureGuards,
+) -> Result<(), &'static str> {
+    let source = require_source(original)?;
+    let retained = Segment::from_poll(body, original.result, guards.added_values())?;
     if body.source != original.source
-        || body.scalars.first() != original.scalars.first()
-        || body.values.first().map(|value| value.ty)
-            != original.values.first().map(|value| value.ty)
-        || body.statements.get(11).map(|statement| statement.source)
-            != original
-                .statements
-                .first()
-                .map(|statement| statement.source)
+        || source != retained
+        || !source.matches(original, body)?
         || body.blocks.get(1).map(|block| block.source)
             != original.blocks.first().map(|block| block.source)
     {
@@ -448,6 +532,7 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         instance,
         pin_field,
         ready,
+        guards,
     } = permit.identity
     else {
         return Err("poll validation requires its actual private operation");
@@ -465,35 +550,35 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     else {
         return Err("poll permit lost its actual execution signature");
     };
-    empty_storage(types, permit.future)?;
+    let output = scalar_output(types, permit.future)?;
+    let segment = Segment::from_poll(body, output, guards.added_values())?;
     if signature != permit.public
         || types.contains_parameters(instance.ty()) != Some(false)
         || types.contains_projections(instance.ty()) != Some(false)
-        || body.source != permit.source.into()
+        || body.source != permit.source
         || body.instance != Some(instance)
         || body.result != result
         || body.const_context
         || !matches!(body.owner,Owner::FutureEntry {key,signature,execution} if Some(key)==permit.entry() && signature==permit.public && execution==permit.execution)
-        || body.locals.len() != 2
-        || body.projections.len() != 3
+        || body.projections.len() != segment.captures as usize + 3
         || !body.temporaries.is_empty()
         || body.owned.is_some()
         || !body.guards.is_empty()
         || !body.guard_places.is_empty()
         || body.assembly.is_some()
-        || body.arguments != [ValueId(0)]
-        || body.scalars.len() != 4
-        || body.scalars[1..] != [Scalar::Integer(0), Scalar::Integer(1), Scalar::Integer(2)]
+        || body.scalars[segment.scalars as usize..]
+            != [Scalar::Integer(0), Scalar::Integer(1), Scalar::Integer(2)]
     {
         return Err("poll changed its actual family, signature or scalar frame");
     }
-    frame_contract(types, body, permit, parameters, pin_field)?;
-    graph(body, ready)?;
+    frame_contract(types, body, permit, parameters, pin_field, segment)?;
+    graph(body, ready, segment)?;
+    super::invalid_poll::validate(types, body, 2, segment.value(0), segment.value(4), guards)?;
     lexical_endpoints(
         body,
         storage::Location::At {
             block: BlockId(1),
-            before: 14,
+            before: segment.ready_at() + 2,
         },
     )
 }
@@ -531,6 +616,7 @@ fn frame_contract(
     permit: &Permit,
     parameters: crate::types::ListId,
     pin_field: crate::sema::members::FieldId,
+    segment: Segment,
 ) -> Result<(), &'static str> {
     let [pin, context] = types
         .list(parameters)
@@ -538,7 +624,7 @@ fn frame_contract(
     else {
         return Err("poll lost its actual two parameters");
     };
-    for (ordinal, (local, ty)) in body.locals.iter().zip([*pin, *context]).enumerate() {
+    for (ordinal, (local, ty)) in body.locals[..2].iter().zip([*pin, *context]).enumerate() {
         if local.ty != ty
             || local.scope != scopes::Id(0)
             || local.definition.is_some()
@@ -548,12 +634,17 @@ fn frame_contract(
                 != LocalKind::Parameter(
                     u32::try_from(ordinal).map_err(|_| "invalid poll parameter")?,
                 )
-            || local.storage_parent != if ordinal == 0 { None } else { Some(LocalId(0)) }
+            || local.storage_parent
+                != if ordinal == 0 {
+                    None
+                } else {
+                    Some(Segment::PIN)
+                }
         {
             return Err("poll changed its actual public parameter storage");
         }
     }
-    let [pointer, frame, state] = body.projections.as_slice() else {
+    let [pointer, frame, state, ..] = body.projections.as_slice() else {
         return Err("poll lost its actual Pin/frame/state coordinates");
     };
     let Some(Kind::Reference {
@@ -564,7 +655,7 @@ fn frame_contract(
     else {
         return Err("poll lost its actual Pin pointer type");
     };
-    if pointer.base != Place::Local(LocalId(0))
+    if pointer.base != Place::Local(Segment::PIN)
         || !matches!(pointer.kind,ProjectionKind::Field(Selection::Nominal(actual)) if actual==pin_field)
         || frame.base != Place::Projection(ProjectionId(0))
         || frame.ty != permit.future
@@ -576,10 +667,10 @@ fn frame_contract(
     {
         return Err("poll changed its exact authenticated frame/state place");
     }
-    Ok(())
+    segment.validate_captures(body, super::framing::capture_types(types, permit.future)?)
 }
 
-fn empty_storage(types: &Store, future: TypeId) -> Result<(), &'static str> {
+fn scalar_output(types: &Store, future: TypeId) -> Result<TypeId, &'static str> {
     let Some(Kind::Future {
         identity,
         arguments,
@@ -587,18 +678,20 @@ fn empty_storage(types: &Store, future: TypeId) -> Result<(), &'static str> {
     else {
         return Err("scalar poll requires its actual full future application");
     };
-    if arguments != crate::types::GenericArgs::EMPTY
-        || types.list(types.future_application(identity, arguments)?.storage)
-            != Some([byte()].as_slice())
-    {
-        return Err("scalar poll requires its genuine empty-capture state storage");
+    let family = types.future_application(identity, arguments)?;
+    if super::framing::native_scalar(types, family.output) {
+        Ok(family.output)
+    } else {
+        Err("scalar poll requires a native scalar output")
     }
-    Ok(())
 }
 
-/// Here only: Pin owns a reference, Poll owns u8, and Context remains borrowed.
-/// Present nominal cleanup therefore needs a wider, genuinely ordered transform.
-fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'static str> {
+/// Pin owns a reference, Context remains borrowed and the actual Poll owns the payload.
+pub(super) fn cleanup_free_protocol(
+    facts: &Declarations,
+    body: &Body,
+    output: TypeId,
+) -> Result<(), &'static str> {
     let catalog = facts
         .source_bindings
         .as_deref()
@@ -607,7 +700,7 @@ fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'stat
     catalog.require_async_destructor_registration()?;
     let Some(Kind::Adt(pin, _)) = body
         .locals
-        .first()
+        .get(Segment::PIN.0 as usize)
         .and_then(|local| facts.types.kind(local.ty))
     else {
         return Err("poll cleanup lost its actual owned Pin input");
@@ -619,10 +712,10 @@ fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'stat
         .types
         .arguments(arguments)
         .ok_or("poll cleanup result arguments are invalid")?;
-    if arguments.next() != Some(crate::types::arguments::Argument::Type(byte()))
+    if arguments.next() != Some(crate::types::arguments::Argument::Type(output))
         || arguments.next().is_some()
     {
-        return Err("scalar poll requires its actual u8 output cleanup contract");
+        return Err("generated poll requires its actual output cleanup contract");
     }
     facts.charge_caller_inputs(2, 0)?;
     for item in [pin, poll] {
@@ -633,34 +726,39 @@ fn cleanup_free_protocol(facts: &Declarations, body: &Body) -> Result<(), &'stat
     Ok(())
 }
 
-fn graph(body: &Body, ready: crate::sema::members::VariantId) -> Result<(), &'static str> {
-    if body.values.len() != 7 || body.statements.len() != 16 || body.blocks.len() != 3 {
-        return Err("poll changed its actual state graph dimensions");
-    }
-    for (index, value) in body.values.iter().enumerate() {
+fn generated_values(
+    body: &Body,
+    ready: crate::sema::members::VariantId,
+    segment: Segment,
+) -> Result<(), &'static str> {
+    let values = body
+        .values
+        .iter()
+        .skip(segment.values as usize)
+        .take(Segment::ADDED_VALUES);
+    for (index, value) in (0_u32..).zip(values) {
         let valid = match index {
-            0 => value.ty == byte() && matches!(value.kind, Rvalue::Scalar(ScalarId(0))),
-            1 => {
+            0 => {
                 value.ty == byte()
                     && matches!(value.kind, Rvalue::Read(Place::Projection(ProjectionId(2))))
             }
-            2 | 4 | 5 => {
+            1 | 3 | 4 => {
+                let slot = if index == 1 { 0 } else { index - 2 };
                 value.ty == byte()
-                    && matches!(value.kind,Rvalue::Scalar(id) if id==ScalarId(if index==2{1}else{u32::try_from(index-2).map_err(|_| "invalid poll scalar")?}))
+                    && matches!(value.kind, Rvalue::Scalar(id) if id == segment.scalar(slot))
             }
-            3 => {
+            2 => {
                 value.ty == TypeId::primitive(Primitive::Bool)
                     && matches!(
                         value.kind,
                         Rvalue::Binary {
                             operands: BinaryOperands::Neither,
                             operator: Punctuation::EqualEqual,
-                            left: ValueId(1),
-                            right: ValueId(2)
-                        }
+                            left, right,
+                        } if left == segment.value(0) && right == segment.value(1)
                     )
             }
-            6 => {
+            5 => {
                 value.ty == body.result
                     && matches!(value.kind,Rvalue::Aggregate{variant:Some(actual),fields:ValueList{start:0,end:1}} if actual==ready)
             }
@@ -670,44 +768,70 @@ fn graph(body: &Body, ready: crate::sema::members::VariantId) -> Result<(), &'st
             return Err("poll changed its actual scalar/state/Ready values");
         }
     }
-    for (index, statement) in body.statements.iter().enumerate() {
+    Ok(())
+}
+
+fn graph(
+    body: &Body,
+    ready: crate::sema::members::VariantId,
+    segment: Segment,
+) -> Result<(), &'static str> {
+    if body.statements.len() < segment.end() as usize || body.blocks.len() < 3 {
+        return Err("poll changed its actual state graph dimensions");
+    }
+    generated_values(body, ready, segment)?;
+    let ready_at = segment.ready_at();
+    let captured_end = (segment.captures != 0).then_some(ready_at + 2);
+    let context_end = segment.end() - 2;
+    for (index, statement) in (0_u32..).zip(body.statements.iter().take(segment.end() as usize)) {
+        if (Segment::START..ready_at).contains(&index) {
+            continue;
+        }
         let valid = match index {
             0 | 1 => {
-                matches!(statement.action,Action::StorageLive(id) if id==LocalId(u32::try_from(index).map_err(|_| "invalid poll local")?))
+                matches!(statement.action, Action::StorageLive(id) if id == LocalId(index))
             }
             2..=4 => {
-                matches!(statement.action,Action::Project(id) if id==ProjectionId(u32::try_from(index-2).map_err(|_| "invalid poll place")?))
+                matches!(statement.action, Action::Project(id) if id == ProjectionId(index - 2))
             }
             5..=9 => {
-                matches!(statement.action,Action::Evaluate(id) if id==ValueId(u32::try_from(index-4).map_err(|_| "invalid poll value")?))
+                matches!(statement.action, Action::Evaluate(id) if id == segment.value(index - 5))
             }
-            10 | 13 => {
-                matches!(statement.action,Action::Store{place:Place::Projection(ProjectionId(2)),value} if value==ValueId(if index==10{4}else{5}))
+            index if index == 10 || index == ready_at + 1 => {
+                matches!(statement.action, Action::Store { place: Place::Projection(ProjectionId(2)), value }
+                    if value == segment.value(if index == 10 { 3 } else { 4 }))
             }
-            11 => matches!(statement.action, Action::Evaluate(ValueId(0))),
-            12 => matches!(statement.action, Action::Evaluate(ValueId(6))),
-            14 | 15 => {
-                matches!(statement.action,Action::StorageDead(id) if id==LocalId(u32::from(index==14)))
+            index if index == ready_at => {
+                matches!(statement.action, Action::Evaluate(id) if id == segment.value(5))
+            }
+            index if Some(index) == captured_end => segment.ends_captures(statement.action, 2),
+            index if index >= context_end => {
+                let local = if index == context_end {
+                    Segment::CONTEXT
+                } else {
+                    Segment::PIN
+                };
+                matches!(statement.action, Action::StorageDead(id) if id == local)
             }
             _ => false,
         };
-        if !valid || (index != 11 && statement.source != body.root_site()) {
+        if !valid || (Some(index) != captured_end && statement.source != body.root_site()) {
             return Err("poll changed its poison/source/completion ordering");
         }
     }
-    for (index, block) in body.blocks.iter().enumerate() {
-        let (start, end) = [(0, 10), (10, 16), (16, 16)][index];
+    let end = segment.end();
+    for (index, block) in body.blocks.iter().take(2).enumerate() {
+        let (start, end) = [(0, Segment::START - 1), (Segment::START - 1, end)][index];
         let valid = match index {
             0 => matches!(
                 block.terminator,
                 Terminator::Branch {
-                    condition: ValueId(3),
+                    condition,
                     yes: BlockId(1),
                     no: BlockId(2)
-                }
+                } if condition == segment.value(2)
             ),
-            1 => matches!(block.terminator, Terminator::Return(ValueId(6))),
-            2 => matches!(block.terminator, Terminator::Unreachable),
+            1 => matches!(block.terminator, Terminator::Return(id) if id == segment.value(5)),
             _ => false,
         };
         if !valid

@@ -26,6 +26,17 @@ pub struct FunctionRegions {
 }
 
 impl FunctionRegions {
+    pub(crate) const fn empty() -> Self {
+        Self {
+            total: 0,
+            captures: 0,
+            early: Vec::new(),
+            late: Vec::new(),
+            has_declared_late: false,
+            bounds: Vec::new(),
+        }
+    }
+
     /// Exact declaration-to-callable relocation; source slots stay distinct from
     /// early callable arguments and the public late-bound function frame.
     pub(crate) fn callable_mapping(

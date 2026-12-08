@@ -35,6 +35,7 @@ pub struct Options {
     pub census: Option<String>,
     pub census_progress: Option<String>,
     pub export_census: Option<String>,
+    pub target_intrinsics: bool,
     pub procedural: crate::procedural::Options,
     pub targets: crate::procedural::Targets,
     guests: Vec<Guest>,
@@ -77,6 +78,7 @@ impl Options {
             "--export-census" => {
                 census::select_path(&mut self.export_census, args.next(), "--export-census")?;
             }
+            "--target-intrinsics" => self.target_intrinsics = true,
             "--census-progress" => {
                 census::select_progress(&mut self.census_progress, args.next())?;
             }
@@ -191,6 +193,10 @@ impl Options {
             return Err("duplicate --source-profile".into());
         }
         match value {
+            Some("module-generated-bodies-v16") => {
+                self.source_profile =
+                    Some(rustgm::lower::instances::SourcePublication::ModuleGeneratedBodies);
+            }
             Some("bootstrap-bodies-v15") => {
                 self.source_profile =
                     Some(rustgm::lower::instances::SourcePublication::BootstrapModuleBodies);
@@ -249,7 +255,7 @@ impl Options {
             }
             _ => {
                 return Err(
-                    "--source-profile requires module-contracts-v2, module-availability-v3, module-definitions-v5, module-compatibility-v6, module-callables-v7, module-safety-v8, module-conversions-v9, module-nominals-v10, module-compiler-operations-v11, module-branches-v12, module-bodies-v13, module-body-operations-v14, bootstrap-bodies-v15 or provided-contracts-v1".into(),
+                    "--source-profile requires module-contracts-v2, module-availability-v3, module-definitions-v5, module-compatibility-v6, module-callables-v7, module-safety-v8, module-conversions-v9, module-nominals-v10, module-compiler-operations-v11, module-branches-v12, module-bodies-v13, module-body-operations-v14, bootstrap-bodies-v15, module-generated-bodies-v16 or provided-contracts-v1".into(),
                 );
             }
         }
@@ -385,6 +391,9 @@ impl Options {
     fn validate_export_census(&self, mode: &str, output: Option<&str>) -> Result<(), String> {
         use rustgm::lower::instances::SourcePublication;
         if self.export_census.is_none() {
+            if self.target_intrinsics {
+                return Err("--target-intrinsics requires --export-census".into());
+            }
             return Ok(());
         }
         if self.source_profile != Some(SourcePublication::ModuleBodyOperations)

@@ -68,10 +68,16 @@ impl Arena {
                 frame: Some(header.callable.binder),
                 ..expected
             };
-            for (&left, &right) in original.iter().zip(public).chain(std::iter::once((
-                &header.original.result,
-                &header.callable.result,
-            ))) {
+            let public_result = if matches!(header.body, s::FunctionBody::GeneratedAsync(_)) {
+                s::operation_contracts::generated_output(rows, header)?
+            } else {
+                header.callable.result
+            };
+            for (&left, &right) in original
+                .iter()
+                .zip(public)
+                .chain(std::iter::once((&header.original.result, &public_result)))
+            {
                 let left = uses::key(
                     domains,
                     left,

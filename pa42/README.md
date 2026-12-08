@@ -50,6 +50,12 @@ Compile through the typed LowIR pipeline and link against the pinned
 backend. Report an unavailable backend operation separately from an invalid
 Rust assembly invocation.
 
+The selected LLVM declaration inventory is an analysis-only report. Run
+`scripts/check_export_census.py --target-intrinsics --hosted std` with the
+prebuilt compiler and an output directory. A recognized entry has a typed
+operation selector. It does not by itself prove that a call was reached or
+qualified for execution.
+
 ## Check your implementation
 
 Exercise side effects, aliased outputs, uninitialized inputs, divergence,

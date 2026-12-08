@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source-layout/needs_drop/selector/caller paths supported for qualified actual contexts",
-      "remaining": "Const drop glue, nonempty/open conditional callback payments, richer default/const/source contexts remain; the independently Rust-positive impro3.rs composite conditional Destruct definition remains rejected before export (PA25/31), separately from unconditional premises and imported precision policy",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved",
+      "remaining": "Const drop glue, nonempty and open conditional callback payments, and broader default and const contexts remain",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
@@ -218,7 +218,8 @@
       ],
       "tests": [
         "dev/tests/invariants/selector_guards.rs",
-        "dev/tests/constant_destruction.rs"
+        "dev/tests/constant_destruction.rs",
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
       ],
       "evidence": [
         "docs/pa31-const-select-ctfe-progress.md",
@@ -311,8 +312,8 @@
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
       "implementation": "partial",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components",
-      "remaining": "Deref, remaining unary/reference methods, tuple/str comparisons, general range indexing, unsuffixed assignment inference and additional constants",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing.",
+      "remaining": "Broader dereference and range-index forms, remaining unary/reference methods, tuple/str comparisons, unsuffixed assignment inference and additional constants",
       "source": [
         "dev/src/sema/compiler_items",
         "dev/src/sema/primitive_methods"
@@ -320,6 +321,7 @@
       "tests": [
         "pa26/tests/primitive-binary-outcomes.json",
         "pa26/tests/primitive-constant-outcomes.json",
+        "pa26/tests/hosted-owned-iteration.json",
         "pa31/tests/spec/source-location/neg-contract.json"
       ],
       "evidence": [
@@ -386,14 +388,16 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges and explicit selected clone families",
-      "remaining": "Owned arrays/collections, other ranges/helpers and all required Clone/iteration forms remain",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate.",
+      "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
         "pa26/tests/integer-range-outcomes.json",
-        "pa26/tests/shared-iteration-outcomes.json"
+        "pa26/tests/shared-iteration-outcomes.json",
+        "pa26/tests/hosted-owned-iteration.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "docs/pa26-integer-ranges.md"
@@ -409,15 +413,17 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof; native observers qualified",
-      "remaining": "Imported protocol transport, heterogeneous inference and broader adapters/const contexts remain",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles.",
+      "remaining": "Heterogeneous inference and broader adapter and const contexts",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
         "dev/src/body/build/residual_edges.rs"
       ],
       "tests": [
         "dev/tests/invariants/residual_protocol.rs",
-        "pa31/tests/spec/source-try-blocks/contract.json"
+        "pa31/tests/spec/source-try-blocks/contract.json",
+        "pa31/tests/spec/source-try-protocol-transport/outcomes.json",
+        "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
         "spec.md",
@@ -1114,7 +1120,7 @@
       "id": "30.6",
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
-      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes.",
+      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Private C imports returning never retain their exact direct and reified callable signatures in fresh source clients.",
       "remaining": "Wider foreign storage, enum and representation cases, and the remaining target contracts.",
       "source": [
         "dev/src/types/mod.rs",
@@ -1123,6 +1129,7 @@
       "tests": [
         "pa30/tests/aggregate-outcomes.json",
         "pa30/tests/units/ffi-closure.json",
+        "pa30/tests/spec/source-diverging-import/outcomes.json",
         "pa31/tests/spec/foreign-types"
       ],
       "evidence": [

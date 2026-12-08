@@ -141,6 +141,29 @@ fn pay_growth<T>(
     }
     Ok(())
 }
+fn factory_requirements(
+    facts: &Declarations,
+    body: &Body,
+    permit: &crate::body::factories::Permit,
+) -> Result<drops::Requirements, &'static str> {
+    use crate::{body::ir::Owner, types::future::Operation};
+    let custom = facts
+        .destructors
+        .implementations()
+        .iter()
+        .map(|entry| entry.item);
+    let mut query = if permit.future().is_some()
+        && matches!(body.owner, Owner::FutureEntry { key, .. } if key.operation == Operation::Poll)
+    {
+        let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
+        drops::settle_cleanup_free_children(facts, body, &mut query)?;
+        query
+    } else {
+        crate::types::destruction::NeedsDrop::new(custom)
+    };
+    drops::requirements(facts, body, &mut query)
+}
+
 impl Builder {
     pub(super) fn append_selected_template(
         &mut self,
@@ -670,13 +693,17 @@ impl Builder {
         prepared: crate::body::coroutines::Constructed,
         budget: &mut usize,
     ) -> Result<usize, borrow::Error> {
+        let error = |message: &str| borrow::Error {
+            moved: None,
+            node: Some(prepared.body.source.into()),
+            message: message.into(),
+        };
         facts
             .charge_caller_inputs(1, size_of::<crate::body::coroutines::Permit>())
-            .map_err(|message| borrow::Error {
-                moved: None,
-                node: Some(prepared.body.source.into()),
-                message: message.into(),
-            })?;
+            .map_err(error)?;
+        // A direct child call can first demand the public Pin and Poll types
+        // under their entry signature's binder, separately from its CFG types.
+        crate::body::instantiate::prepare_signature(facts, prepared.body.owner).map_err(error)?;
         self.push_validated_factory(
             facts,
             templates,
@@ -708,6 +735,22 @@ impl Builder {
             input,
             budget,
             crate::body::factories::Permit::Primitive(permit),
+        )
+    }
+    pub(super) fn push_generator_factory(
+        &mut self,
+        facts: &mut Declarations,
+        templates: &templates::Checked<'_>,
+        prepared: crate::body::generators::Constructed,
+        budget: &mut usize,
+    ) -> Result<usize, borrow::Error> {
+        self.push_validated_factory(
+            facts,
+            templates,
+            prepared.body,
+            &prepared.contract,
+            budget,
+            crate::body::factories::Permit::Generator(Box::new(prepared.permit)),
         )
     }
     pub(super) fn push_fn_pointer_factory(
@@ -835,20 +878,11 @@ impl Builder {
             None
         };
         let input = prepared.as_ref().unwrap_or(input);
-        let mut query = crate::types::destruction::NeedsDrop::new(
-            facts
-                .destructors
-                .implementations()
-                .iter()
-                .map(|implementation| implementation.item),
-        );
         let requirements =
-            crate::body::drops::requirements(facts, &body, &mut query).map_err(|message| {
-                borrow::Error {
-                    moved: None,
-                    node: Some(body.source.into()),
-                    message: message.into(),
-                }
+            factory_requirements(facts, &body, &permit).map_err(|message| borrow::Error {
+                moved: None,
+                node: Some(body.source.into()),
+                message: message.into(),
             })?;
         self.prepay_forwarding(facts, budget, body.source)?;
         let index = self.push_inner(

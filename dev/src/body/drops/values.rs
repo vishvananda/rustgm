@@ -1,10 +1,14 @@
 //! Ownership storage for destructible rvalues, separate from borrowed-place uses.
 use crate::body::{
-    ir::{Temporary, ValueId},
-    scopes::Lifetime,
+    ir::{BlockId, Body, Temporary, ValueId},
+    scopes::{Id, Lifetime},
     storage::Location,
 };
 use crate::support::hash::HashMap;
+use crate::{
+    sema::model::Declarations,
+    types::{TypeId, destruction::NeedsDrop},
+};
 
 /// Returning transfers the result before the callee's local cleanup starts.
 #[derive(Clone, Copy)]
@@ -12,6 +16,60 @@ pub struct Release {
     pub value: ValueId,
     pub location: Location,
     pub exits_before: u32,
+}
+
+pub(in crate::body) fn needs_output(
+    facts: &Declarations,
+    ty: TypeId,
+) -> Result<bool, &'static str> {
+    let implementations = facts.destructors.implementations();
+    facts.charge_caller_inputs(implementations.len().saturating_add(1), 0)?;
+    let mut needed = NeedsDrop::new(
+        implementations
+            .iter()
+            .map(|implementation| implementation.item),
+    );
+    let result = needed.demand(&facts.types, &facts.aggregates, ty)?;
+    facts.charge_caller_inputs(needed.steps, 0)?;
+    Ok(result)
+}
+
+/// A synthesized enclosing result transfers at its actual construction point.
+pub(in crate::body) fn return_output(
+    body: &mut Body,
+    value: ValueId,
+    release: Option<u32>,
+) -> Result<(), &'static str> {
+    let number = |n| u32::try_from(n).map_err(|_| "generated return has too many storage events");
+    let exits_before = if let Some(release) = release {
+        release
+    } else {
+        number(
+            body.storage
+                .as_ref()
+                .ok_or("generated return lost its cleanup scopes")?
+                .exits
+                .len(),
+        )?
+    };
+    let block = BlockId(number(body.blocks.len())?);
+    let before = number(body.statements.len())?;
+    let source = body.root_site();
+    let owned = body.owned.get_or_insert_with(Box::default);
+    owned.insert(Temporary {
+        value,
+        source,
+        lifetime: Lifetime::Scope(Id(0)),
+        block,
+        before,
+        exits_before,
+    })?;
+    owned.returned.push(Release {
+        value,
+        location: Location::At { block, before },
+        exits_before,
+    });
+    Ok(())
 }
 #[derive(Clone, Default)]
 pub struct Facts {

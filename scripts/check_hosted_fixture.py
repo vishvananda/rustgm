@@ -24,7 +24,8 @@ def fixture(manifest):
     name = f"{tests.parent.name}-{manifest.stem}"
     plan = json.loads(manifest.read_text())
     target, edition, panic = plan["target"], plan["edition"], plan["panic_strategy"]
-    if (plan["schema"], target, edition, panic) != (1, "x86_64-unknown-linux-gnu", "2024", "abort"):
+    if ((plan["schema"], target, edition) != (1, "x86_64-unknown-linux-gnu", "2024")
+            or panic not in ("abort", "unwind")):
         raise ValueError(f"unrecognized hosted profile in {manifest}")
     path = plan["source"]
     check_relative_path(path, name)
@@ -37,9 +38,10 @@ def fixture(manifest):
 def oracle(check, plan, source, expected):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
+    cfg = ["--cfg=rustc_oracle"] if plan.get("rustc_oracle_cfg") else []
     rejection = plan.get("compile_error")
     status = rejection["rustc_status"] if rejection else 0
-    check.run("rustc", ["rustc", f"--edition={plan['edition']}", f"--target={plan['target']}",
+    check.run("rustc", ["rustc", *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
               expected=status,
@@ -104,6 +106,10 @@ def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
     names = [name for name, _, _ in cases]
     if not cases or len(set(names)) != len(cases):
         raise ValueError("hosted batch requires unique fixture identities")
+    strategies = {plan["panic_strategy"] for _, plan, _ in cases}
+    if len(strategies) != 1:
+        raise ValueError("hosted batch requires a common panic strategy")
+    strategy, = strategies
     folder = out.resolve()
     folder.mkdir(parents=True, exist_ok=False)
     inputs, guests, executable = batch_sources(cases, folder)
@@ -122,7 +128,8 @@ def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
         oracle(check, plan, source, expected)
         runtime.append((name, check, expected))
     result = host_tools.build("hosted-fixture-batch", guests, inputs, app,
-                              cache=folder / "cache", timeout=300, optimization=0)
+                              cache=folder / "cache", timeout=300, optimization=0,
+                              panic_strategy=strategy)
     program = result["executable"]["path"]
     for name, check, expected in runtime:
         compare(check, "rustgm-run", program, expected, (executable[name],))

@@ -20,7 +20,8 @@ fn fresh_scalar_storage_rejects_changed_missing_extra_and_foreign_slots() -> Res
     let mut steps = 0;
     let view = crate::sema::crates::source_original(&analysis.facts, definition, &mut steps)?
         .ok_or("actual retained source view")?;
-    let body = rebuilt_operations::build(&view, &mut ImportedOriginals::default())?;
+    let body =
+        rebuilt_operations::build(&analysis.facts, &view, &mut ImportedOriginals::default())?;
     rebuilt_operations::validate(&analysis.facts, &view, &body, &mut steps)?;
     assert_eq!(body.scalars, [Scalar::Integer(7)]);
     let edits: [fn(&mut crate::body::ir::Body); 4] = [
@@ -46,7 +47,7 @@ fn fresh_scalar_storage_rejects_changed_missing_extra_and_foreign_slots() -> Res
         steps: crates::MAX_COMPONENTS,
         ..ImportedOriginals::default()
     };
-    assert!(rebuilt_operations::build(&view, &mut limited).is_err());
+    assert!(rebuilt_operations::build(&analysis.facts, &view, &mut limited).is_err());
     assert!(limited.rows.is_empty() && limited.steps > crates::MAX_COMPONENTS);
     Ok(())
 }
@@ -82,7 +83,8 @@ fn fresh_wide_scalar_storage_keeps_exact_bits_and_rejects_kind_changes() -> Resu
         let mut steps = 0;
         let view = crate::sema::crates::source_original(&analysis.facts, definition, &mut steps)?
             .ok_or("actual wide source view")?;
-        let mut body = rebuilt_operations::build(&view, &mut ImportedOriginals::default())?;
+        let mut body =
+            rebuilt_operations::build(&analysis.facts, &view, &mut ImportedOriginals::default())?;
         rebuilt_operations::validate(&analysis.facts, &view, &body, &mut steps)?;
         assert_eq!(body.scalars, [Scalar::Float(expected)]);
         body.scalars[0] = Scalar::Float(opponent);
@@ -167,7 +169,8 @@ fn fresh_wide_casts_rederive_their_kinds_and_reject_edited_operators() -> Result
         let mut steps = 0;
         let view = crate::sema::crates::source_original(&analysis.facts, definition, &mut steps)?
             .ok_or("actual wide cast original")?;
-        let mut body = rebuilt_operations::build(&view, &mut ImportedOriginals::default())?;
+        let mut body =
+            rebuilt_operations::build(&analysis.facts, &view, &mut ImportedOriginals::default())?;
         rebuilt_operations::validate(&analysis.facts, &view, &body, &mut steps)?;
         let mut changed = false;
         for value in &mut body.values {

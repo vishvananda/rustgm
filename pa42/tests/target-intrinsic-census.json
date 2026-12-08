@@ -1,0 +1,8 @@
+{
+  "source": "spec/target-intrinsic-census/provider.rs",
+  "expected": {
+    "llvm.x86.sse2.pause": "recognized",
+    "llvm.x86.xtest": "unsupported"
+  },
+  "source_sha256": "aa790245f4dae75ea10c66160b39586ae8527c9c59433bbb3b5844e2fbec2736"
+}

@@ -11,8 +11,8 @@ fn prepared(name: &str) -> Result<(Report, Declarations)> {
 }
 
 #[test]
-fn panic_headers_complete_actual_roles_without_granting_guard_execution() -> Result {
-    let (report, facts) = prepared("original-signatures")?;
+fn panic_headers_complete_actual_roles_before_routing_future_guards() -> Result {
+    let (report, mut facts) = prepared("original-signatures")?;
     let catalog = facts.source_bindings.as_deref().ok_or("actual catalog")?;
     assert_eq!(
         complete(&report, &facts, catalog)?
@@ -25,13 +25,23 @@ fn panic_headers_complete_actual_roles_without_granting_guard_execution() -> Res
         assert!(catalog.validated_role(role)?.is_some());
         assert!(require_guard(&facts, role).is_err());
     }
-    assert!(
-        require_future_guard(&facts)
-            .err()
-            .ok_or("future boundary")?
-            .contains("distinct checked source panic causes")
-    );
     assert!(require_guard(&facts, LangItem::Sized).is_err());
+    for role in [
+        LangItem::PanicAsyncFnResumed,
+        LangItem::PanicAsyncFnResumedPanic,
+    ] {
+        let route = future_route(&report, &mut facts, role)?.ok_or("actual future panic route")?;
+        let catalog = facts.source_bindings.as_deref().ok_or("actual catalog")?;
+        let definition = catalog
+            .validated_role(role)?
+            .ok_or("actual future panic role")?
+            .definition;
+        assert_eq!(
+            Some(route.instance.ty()),
+            facts.definitions[definition.0 as usize]
+        );
+        assert!(route.tracked);
+    }
     Ok(())
 }
 

@@ -263,7 +263,7 @@ impl Graph {
                     "imported opaque owner lost its actual function header",
                 ));
             };
-            let application = self.ty(rows.functions[index as usize].original.result)?;
+            let application = self.ty(rows.functions[index as usize].opaque_future_result())?;
             if !matches!(facts.types.kind(application),Some(Kind::Opaque(actual,_)) if actual==id) {
                 return Err(error(
                     "imported opaque canonical application belongs to another actual owner",
@@ -585,9 +585,8 @@ impl Graph {
             );
         }
         let function = &rows.functions[index as usize];
-        let Some(s::Type::OpaqueFuture(reference)) =
-            rows.types.get(function.original.result.0 as usize)
-        else {
+        let result = function.opaque_future_result();
+        let Some(s::Type::OpaqueFuture(reference)) = rows.types.get(result.0 as usize) else {
             return Err("imported opaque lost its canonical result recipe");
         };
         let future = rows
@@ -608,7 +607,7 @@ impl Graph {
         if future.declaration != row
             || declaration.application
                 != self
-                    .ty(function.original.result)
+                    .ty(result)
                     .map_err(|_| "imported opaque canonical application is unavailable")?
             || facts
                 .opaques
@@ -619,8 +618,7 @@ impl Graph {
             || schema.trait_result != future.trait_result
             || !schema.sized
             || schema.copies != copy::Properties::default()
-            || declaration.hidden.is_some()
-            || declaration.inferred.is_some()
+            || !matches_future_storage(facts, declaration, id, function.body)
             || !declaration.free_regions.is_empty()
         {
             return Err(
@@ -628,7 +626,7 @@ impl Graph {
             );
         }
         let (expected_future, expected_output) =
-            self.opaque_future_roles(facts, declaration, owner, future)?;
+            self.opaque_future_roles(facts, declaration, owner, future, function.body)?;
         crate::sema::opaque::check_future_contract(
             &facts.types,
             declaration,
@@ -683,13 +681,14 @@ impl Graph {
         declaration: &Declaration,
         owner: &crate::support::crates::CrateIdentity,
         future: &s::OpaqueFuture,
+        body: s::FunctionBody,
     ) -> Result<(DefId, DefId), &'static str> {
         use crate::support::bindings::LangItem;
         let catalog = facts
             .source_bindings
             .as_deref()
             .ok_or("imported opaque lost its current role catalog")?;
-        if !future.trait_result {
+        if matches!(body, s::FunctionBody::CompilerOperation(_)) {
             let actual_helper = catalog
                 .validated_role(LangItem::AsyncDropInPlace)?
                 .ok_or("imported opaque helper role is incomplete")?;
@@ -735,6 +734,28 @@ impl Graph {
     }
 }
 
+fn matches_future_storage(
+    facts: &Declarations,
+    declaration: &Declaration,
+    id: opaque::OpaqueId,
+    body: s::FunctionBody,
+) -> bool {
+    match (declaration.hidden, declaration.inferred) {
+        (None, None) => true,
+        (Some(hidden), Some(inferred)) if hidden == inferred => {
+            matches!(body, s::FunctionBody::GeneratedAsync(_))
+                && matches!(
+                    (facts.types.kind(declaration.application), facts.types.kind(hidden)),
+                    (
+                        Some(Kind::Opaque(opaque, arguments)),
+                        Some(Kind::Future { identity, arguments: actual }),
+                    ) if opaque == id && identity == id && actual == arguments
+                )
+        }
+        _ => false,
+    }
+}
+
 fn require_opaque_body(
     rows: s::ValidatedView<'_>,
     declaration_policies: bool,
@@ -750,6 +771,19 @@ fn require_opaque_body(
             })
         {
             return Err("imported trait opaque lost its actual required trait declaration");
+        }
+        return Ok(());
+    }
+    if let s::FunctionBody::GeneratedAsync(body) = function.body {
+        let owner = rows
+            .body_owners()
+            .get(body.0 as usize)
+            .ok_or("imported async opaque lost its authored body owner")?;
+        if owner.kind != crate::support::crates::owner_catalog::BodyKind::Async
+            || owner.declaration != row
+            || rows.original(body)?.declaration != row
+        {
+            return Err("imported async opaque changed its actual authored body");
         }
         return Ok(());
     }

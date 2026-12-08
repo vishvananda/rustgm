@@ -109,6 +109,9 @@ pub enum Operation {
     Try {
         plan: super::bodies::ProtocolPlanId,
     },
+    Await {
+        plan: super::bodies::ProtocolPlanId,
+    },
     Iteration {
         plan: super::bodies::ProtocolPlanId,
     },
