@@ -24,6 +24,7 @@ mod sliding_sad;
 mod sse41_operations;
 mod ternary_logic;
 mod two_table_permute;
+mod vector_masks;
 mod vector_memory;
 mod vsib;
 mod xcr;
@@ -165,6 +166,9 @@ impl Lower<'_, '_, '_> {
             Operation::HashRounds(operation) => {
                 self.hash_rounds(operation, parameters, inputs, result)
             }
+            Operation::VectorMask(operation) => {
+                self.vector_mask(operation, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -254,6 +258,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::DotProduct(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
+                | Operation::VectorMask(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
