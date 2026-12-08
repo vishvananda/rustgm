@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "source": "spec/hosted-generator-edges/main.rs",
+  "source_sha256": "be35d3b0c6cc4f124bf9c2464b0c8cd33bc7f0d5b907879c07cfb5d0abb99042",
+  "rustc_bootstrap": true,
+  "stdout": "guard decisions and original exceptions survived generator resumption\n"
+}
