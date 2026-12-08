@@ -1,8 +1,9 @@
-# RustGM handoff · 2026-12-06
+# RustGM handoff · 2026-12-08
 
 ## Where things stand
 
-`origin/main` is at `47f680334`, which completes PA41. The previous
+PA42's SIMD ABI, target-feature and core assembly components landed on
+`origin/main` in `cf62dbabd`. The previous
 handoff, with the November lane history, is
 `git show 899260d90:handoff.md`.
 
@@ -34,8 +35,11 @@ handoff, with the November lane history, is
   compiles guests from all four editions over original std and checks array
   dispatch, macro origins, capture and destruction behavior. See the
   [PA41 handout](pa41/README.md).
-- **PA42–PA45 are planned.** The [full self-hosting plan](docs/full-self-hosting-plan.md)
-  governs them, and `AGENTS.md` states its rules.
+- **PA42–PA45 remain planned as whole assignments.** PA42's three released
+  components have [67 course cases](pa42/MAINTAINER.md#released-components).
+  PA42's target closure and PA43's async course suite are not yet released.
+  The [full self-hosting plan](docs/full-self-hosting-plan.md) governs them,
+  and `AGENTS.md` states its rules.
 - **Backend.** CPPGM v0.13.4 is pinned in `backend.lock.json`. It supports
   wide SysV vector arguments and results, inline assembly that unwinds,
   and explicit x87, MMX and tile clobbers. The pin moves only when the user asks.

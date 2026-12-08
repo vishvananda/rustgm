@@ -565,7 +565,8 @@
         "runtime-memory",
         "operator-kernel",
         "iteration-kernel",
-        "hook-closure"
+        "hook-closure",
+        "c-abi"
       ],
       "scope": "Actual source intrinsic/callable identities, runtime/const selectors and panic-abort boundary, beyond registration alone.",
       "requirements": [
