@@ -108,7 +108,7 @@ impl Machine<'_, '_> {
             self.charge(1)?;
             if product_only && !self.statically_initialized_product(ty) {
                 return Err(
-                    "constant cyclic subobject requires an unconditional product field".into(),
+                    "constant static subobject requires an unconditional product field".into(),
                 );
             }
             let field = Reader::new(self.evaluator.facts()).projection_layout(ty, index)?;
@@ -245,19 +245,11 @@ impl Machine<'_, '_> {
                 return Err("constant mutable raw references from shared-derived pointers are not implemented".into());
             }
         }
-        if let crate::sema::values::Origin::Static(id) = location.origin
-            && self.check_static_read(id).is_err()
-        {
-            // Reference formation does not imply a contents read. Those legal
-            // static-reference profiles need a separate deferred validity path.
-            return Err("constant raw shared references to mutable or external static storage are not implemented".into());
-        }
-        let active_static = matches!(location.origin,
-            crate::sema::values::Origin::Static(id) if self.active_initializers.contains(&id));
+        let address_only = self.static_reference_address_only(location.origin)?;
         let root_type = location.ty;
         let root_layout = self.footprint(root_type)?;
         let (ty, offset, _) =
-            self.storage_coordinates_for::<false>(root_type, &path, active_static)?;
+            self.storage_coordinates_for::<false>(root_type, &path, address_only)?;
         if !Reader::new(self.evaluator.facts()).same_storage_type(ty, place.ty) {
             return Err(
                 "raw pointer type reinterpretation in constant execution is not implemented".into(),
@@ -283,9 +275,9 @@ impl Machine<'_, '_> {
             }
             .into());
         }
-        if active_static {
-            // Storage validity will be checked when the initializer completes.
-            // This address-only edge must still authenticate its raw base.
+        if address_only {
+            // An active or non-readable static has separately owned storage.
+            // An address-only edge must still authenticate its raw base.
             if let Some(access) = place.raw {
                 self.check_raw_anchor(access, root, root_type, root_layout, false, true)?;
             }
@@ -300,6 +292,34 @@ impl Machine<'_, '_> {
         } else {
             self.evaluator.share_reference(place.address, place.ty)?
         }))
+    }
+    fn static_reference_address_only(
+        &self,
+        origin: crate::sema::values::Origin,
+    ) -> Result<bool, Failure> {
+        let crate::sema::values::Origin::Static(id) = origin else {
+            return Ok(false);
+        };
+        if self.active_initializers.contains(&id) {
+            return Ok(true);
+        }
+        if self.check_static_read(id).is_ok() {
+            return Ok(false);
+        }
+        if self
+            .evaluator
+            .facts()
+            .foreign
+            .as_deref()
+            .and_then(|registry| registry.global(id))
+            .is_some_and(|global| global.weak.is_some())
+        {
+            return Err("constant raw reference requires an ordinary static symbol".into());
+        }
+        // Mutable Rust storage is validated by its initializer. The unsafe
+        // ordinary foreign declaration provides the corresponding typed
+        // address contract, but never its contents for constant execution.
+        Ok(true)
     }
     pub(super) fn check_raw_write(&mut self, place: Resolved) -> Result<(), Failure> {
         if let Some(selected) = self.byte_place(place)? {

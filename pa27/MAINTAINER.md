@@ -83,6 +83,11 @@ fields of structs, arrays and tuples. Self and mutual cycles retain address
 identity. A contents read still needs a finished initializer, and paths
 through an active enum or union variant need a separate validity proof.
 
+The [static address fixture](tests/hosted-raw-static-addresses.json) checks
+raw shared reborrows of a mutable static field and an ordinary foreign
+static. Both retain the actual native address. Neither grants constant
+execution access to that static's contents.
+
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own
 context. An unsafe function requires unsafe permission at every call site,
@@ -201,9 +206,9 @@ function calls and a separate shared reborrow preserve an original writable alia
 This initial profile checks initialized storage even for unused references. Pinned
 Rust accepts some unused null/expired/unaligned mutable borrows and read-only uses
 of shared-derived mutable borrows; those forms remain explicit unsupported cases,
-not qualified language rejections. Numeric nonnull ZST pointers and raw-derived
-references to mutable/foreign or cyclic static storage also remain boundaries;
-forming a reference is not itself a contents read.
+not qualified language rejections. Numeric nonnull ZST pointers, raw mutable
+references to statics, and byte-reconstructed or active-variant-dependent
+references in cyclic storage remain boundaries.
 
 Raw-derived references into scalar union Images retain the canonical typed
 field projection. Reads and stores through them use the same current Image bytes

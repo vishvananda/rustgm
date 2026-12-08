@@ -75,20 +75,8 @@ const CASES: &[(&str, i32, i32, i32, &str)] = &[
     ("mutable-reference", 0, 0, 0, ""),
     ("union-field", 0, 0, 0, ""),
     ("reinterpret", 0, 0, 0, ""),
-    (
-        "mutable-static-reference",
-        0,
-        1,
-        1,
-        "constant raw shared references to mutable or external static storage are not implemented",
-    ),
-    (
-        "foreign-static-reference",
-        0,
-        1,
-        1,
-        "constant raw shared references to mutable or external static storage are not implemented",
-    ),
+    ("mutable-static-reference", 0, 0, 0, ""),
+    ("foreign-static-reference", 0, 0, 0, ""),
     (
         "packed-source-aligned",
         1,
