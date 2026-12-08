@@ -5,7 +5,7 @@ use crate::{
         model::DefKind,
         unit::{FileId, NodeKey},
     },
-    sema::{model::Scalar, safety::Level},
+    sema::safety::Level,
     support::{diagnostics::WarningCode, hash::HashMap, retained},
     syntax::ast::List,
 };
@@ -151,18 +151,10 @@ impl Checker<'_> {
                 return Err(self.error(site.node, "null argument provenance work budget exceeded"));
             }
             pending.push(site);
-            let node = self
-                .report
-                .package
-                .unit(site.file)
-                .configured
-                .ast
-                .node(site.node);
-            if matches!(node.kind, Kind::Literal(_))
-                && self
-                    .facts
-                    .node(site)
-                    .is_some_and(|fact| matches!(fact.scalar, Some(Scalar::Integer(0))))
+            let unit = self.report.package.unit(site.file);
+            let node = unit.configured.ast.node(site.node);
+            if let Kind::Literal(index) = node.kind
+                && matches!(unit.literal(index), Ok(crate::literal::Value::Integer(value)) if value.magnitude == 0)
             {
                 break Some(site);
             }
