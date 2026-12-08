@@ -978,7 +978,7 @@ impl IndexedMemory {
         }
         let form = if store { form } else { form.strip_prefix('3')? };
         let (count, lane) = form.split_once('.')?;
-        let (offset, lanes) = match count {
+        let (offset, encoded_lanes) = match count {
             "siv2" => (32, 2),
             "siv4" => (32, 4),
             "siv8" => (32, 8),
@@ -994,19 +994,23 @@ impl IndexedMemory {
             "df" => (GatherLane::F64, 64),
             _ => return None,
         };
-        let data_width = u16::from(lanes) * bits;
-        let offset_width = data_width.min(u16::from(lanes) * offset).max(128);
-        let width = match data_width {
+        let width = match u16::from(encoded_lanes) * bits {
             128 => VectorWidth::Xmm,
             256 => VectorWidth::Ymm,
             _ => return None,
         };
-        let offsets = u8::try_from(offset_width / offset).ok()?;
+        let (lanes, offsets) = if offset == 64 && bits == 32 {
+            // The declaration names the encoding width in dwords, not the
+            // number of qword indices or lanes used by the shorter result.
+            ((encoded_lanes / 2).max(4), encoded_lanes / 2)
+        } else {
+            (encoded_lanes, encoded_lanes.max(128 / offset))
+        };
         Some(Self {
             shape: Gather {
                 lane,
                 lanes,
-                offset_bits: u8::try_from(offset).ok()?,
+                offset_bits: offset,
                 offsets,
             },
             store,
