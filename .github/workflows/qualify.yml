@@ -23,7 +23,9 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Build the unchanged dev-fast compiler
+        id: compiler
         run: |
           python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
       - name: Generate the text sidecars for the already independently checked sources
@@ -35,13 +37,22 @@ jobs:
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           python3 scripts/storage.py run --prune-under obj/native/pa30/units/ffi-closure -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --jobs 1
+      - name: Execute a jump over exact quoted assembly bytes using pinned CPPGM
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa42-opaque-ffi-callback/quoted
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa42/tests/hosted-quoted-assembly.json --out "$out"
       - name: Qualify retained upstream fixtures
+        if: ${{ !cancelled() }}
         run: make test-upstream
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pa42-opaque-ffi-callback-evidence
           path: |
+            obj/qualification/pa42-opaque-ffi-callback/quoted/**/*.stderr
+            obj/qualification/pa42-opaque-ffi-callback/quoted/**/*.stdout
             obj/native/pa30/units/ffi-closure/**/*.stdout
             obj/native/pa30/units/ffi-closure/**/*.stderr
             obj/rustc-syntax/pa30/units/ffi-closure/**/*.stderr
