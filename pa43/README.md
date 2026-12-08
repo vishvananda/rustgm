@@ -58,6 +58,12 @@ can move a non-`Copy` sibling independently.
 The [operand order fixture](tests/hosted-async-arguments.json) changes memory
 between polls and checks the values captured before and after an await in
 call arguments, tuples, arrays, struct literals, and range bounds.
+The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
+that stack-only locals and temporaries run their destructors before either await
+and on completion. It checks the trace at each pending poll and at `Ready`.
+The [owned async output fixture](tests/hosted-async-owned-output.json)
+checks that early and normal returns transfer the active `Ready` payload to
+the caller before local cleanup, including a future with no suspension.
 
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
@@ -99,8 +105,12 @@ also exercises original std with an owned capture, dormant construction,
 and repeated exhaustion. The [stack cleanup fixture](tests/hosted-generator-stack-cleanup.json)
 checks that nested locals and discarded owned temporaries run their destructors
 in lexical order before suspension and at completion, including when the
-iterator moves between resumes. Borrowed captures, cleanup of values live
-across a suspension, and destructible coroutine results remain open.
+iterator moves between resumes. The [owned item fixture](tests/hosted-generator-owned-items.json)
+checks that only the iterator's caller drops yielded items. The
+[owned coroutine return fixture](tests/hosted-coroutine-owned-return.json)
+checks both early and tail returns without unwinding. Borrowed captures,
+cleanup of values live across suspension, and interrupted owned returns remain
+open.
 
 The [aggregate storage fixture](tests/hosted-generator-storage.json) reads
 and changes a nested field across successive yields. The

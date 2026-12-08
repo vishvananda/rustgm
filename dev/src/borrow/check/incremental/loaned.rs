@@ -78,10 +78,11 @@ impl Completed {
             .as_ref()
             .ok_or("async completion lacks its actual retained seal")?
             .validate(environment, body, contract, None)?;
-        if self.targets.is_some()
-            || self.plan.is_some() && !environment.types.has_suspension_frame(future)
-        {
-            return Err("async poll requires its actual cleanup and callable-target transform");
+        if self.targets.is_some() {
+            return Err("async poll requires its actual callable-target transform");
+        }
+        if self.plan.is_some() && !environment.types.admits_stack_cleanup(future) {
+            return Err("async poll requires a cleanup-free dormant and suspended frame");
         }
         Ok(())
     }

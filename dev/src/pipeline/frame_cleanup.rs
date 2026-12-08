@@ -6,21 +6,6 @@ use crate::{
     types::{Kind, TypeId, destruction::NeedsDrop},
 };
 
-pub(super) fn cleanup_free(
-    facts: &Declarations,
-    template: &Template,
-    regions: &regions::Body,
-) -> Result<bool, &'static str> {
-    let drops = &template.destruction;
-    if !drops.locals.contains(&true)
-        && !drops.values.contains(&true)
-        && !drops.projections.contains(&true)
-    {
-        return Ok(true);
-    }
-    types_cleanup_free(facts, template, regions, candidates(template))
-}
-
 pub(super) fn types_cleanup_free(
     facts: &Declarations,
     template: &Template,

@@ -2,12 +2,14 @@
 use super::super::super::framing::relocate_place;
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
+    drops::values::Release,
     ir::{
         Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
         Terminator, ValueId, VariantId,
     },
     storage::{End, Location},
 };
+use crate::support::hash::HashMap;
 use std::ops::Range;
 
 pub(super) fn sites(
@@ -311,6 +313,45 @@ pub(super) struct Original {
     projection_offset: u32,
     births: Vec<(usize, crate::body::ir::Temporary)>,
     keep_exit_order: bool,
+    pub(super) returns: HashMap<BlockId, Release>,
+}
+
+pub(super) fn original_returns(body: &Body) -> Result<HashMap<BlockId, Release>, &'static str> {
+    let mut result = HashMap::default();
+    let Some(owned) = &body.owned else {
+        return Ok(result);
+    };
+    for &release in &owned.returned {
+        let Location::At { block, .. } = release.location else {
+            return Err("async owned return has no authored statement point");
+        };
+        if result.insert(block, release).is_some() {
+            return Err("async return block contains conflicting ownership transfers");
+        }
+    }
+    Ok(result)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ReturnPhase {
+    Unsplit,
+    Before(Release),
+    After(Release),
+}
+
+impl ReturnPhase {
+    fn belongs(self, location: Location, ordinal: usize, birth: bool) -> bool {
+        let (release, before) = match self {
+            Self::Unsplit => return true,
+            Self::Before(release) => (release, true),
+            Self::After(release) => (release, false),
+        };
+        if release.location != location {
+            return !before;
+        }
+        let limit = release.exits_before as usize;
+        before == (ordinal < limit || birth && ordinal == limit)
+    }
 }
 
 impl Original {
@@ -348,9 +389,22 @@ impl Original {
             return Err("suspending poll changed an authored scope edge");
         }
         let mut births = Vec::new();
+        let mut returns = HashMap::default();
         if let Some(owned) = &mut body.owned {
-            if !owned.returned.is_empty() {
-                return Err("suspending poll requires checked owned return transfer");
+            for release in owned.returned.drain(..) {
+                let Location::At { block, before } = release.location else {
+                    return Err("async owned return has no authored statement point");
+                };
+                let actual = body
+                    .blocks
+                    .get(block.0 as usize)
+                    .ok_or("missing authored async return block")?;
+                if actual.terminator != Terminator::Return(release.value)
+                    || !(actual.start..=actual.end).contains(&before)
+                    || returns.insert(block, release).is_some()
+                {
+                    return Err("async result needs its checked interrupted return transfer");
+                }
             }
             births.extend(owned.created.iter().copied().enumerate());
             for original in &mut owned.created {
@@ -382,6 +436,7 @@ impl Original {
             projection_offset: first + 3,
             births,
             keep_exit_order,
+            returns,
         })
     }
 
@@ -390,8 +445,9 @@ impl Original {
         emit: &mut Emit<'_>,
         original: BlockId,
         range: Range<u32>,
+        phase: ReturnPhase,
     ) -> Result<(), &'static str> {
-        self.relocate(emit, original, range.clone())?;
+        self.relocate(emit, original, range.clone(), phase)?;
         for &source in &self.statements[range.start as usize..range.end as usize] {
             emit.body.statements.push(Statement {
                 source: source.source,
@@ -440,6 +496,7 @@ impl Original {
         emit: &mut Emit<'_>,
         original: BlockId,
         range: Range<u32>,
+        phase: ReturnPhase,
     ) -> Result<(), &'static str> {
         let destination = index(emit.body.statements.len())?;
         let block = BlockId(index(emit.body.blocks.len())?);
@@ -463,7 +520,7 @@ impl Original {
             if before >= range.end {
                 break;
             }
-            if source != original {
+            if source != original || !phase.belongs(exit.location, *ordinal, false) {
                 continue;
             }
             let relocated = Exit {
@@ -475,7 +532,7 @@ impl Original {
             };
             self.record_exit(exits, *ordinal, relocated)?;
         }
-        self.relocate_births(emit.body, original, range, block, destination)
+        self.relocate_births(emit.body, original, range, (block, destination), phase)
     }
 
     pub(super) fn relocate_edges(
@@ -552,8 +609,8 @@ impl Original {
         body: &mut Body,
         original: BlockId,
         range: Range<u32>,
-        block: BlockId,
-        destination: u32,
+        (block, destination): (BlockId, u32),
+        phase: ReturnPhase,
     ) -> Result<(), &'static str> {
         if self.births.is_empty() {
             return Ok(());
@@ -569,7 +626,13 @@ impl Original {
             .iter()
             .take_while(|(_, birth)| birth.before < range.end)
         {
-            if birth.block != original {
+            let location = Location::At {
+                block: birth.block,
+                before: birth.before,
+            };
+            if birth.block != original
+                || !phase.belongs(location, birth.exits_before as usize, true)
+            {
                 continue;
             }
             let saved = owned
@@ -590,9 +653,10 @@ impl Original {
         emit: &mut Emit<'_>,
         original: BlockId,
         block: &Block,
+        phase: ReturnPhase,
         target: impl Fn(BlockId) -> Result<Option<BlockId>, &'static str>,
     ) -> Result<(), &'static str> {
-        self.relocate(emit, original, block.end..block.end + 1)?;
+        self.relocate(emit, original, block.end..block.end + 1, phase)?;
         self.relocate_edges(emit.body, original, target)
     }
 }
