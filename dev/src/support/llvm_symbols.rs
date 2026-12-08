@@ -47,6 +47,7 @@ pub enum Operation {
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
     FloatTransform(FloatTransform),
+    RoundedMath(RoundedMath),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -665,6 +666,90 @@ impl FloatTransform {
             width,
             scalar,
         })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoundedMath {
+    pub operator: RoundedMathKind,
+    pub lane: FloatLane,
+    pub width: VectorWidth,
+    pub scalar: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoundedMathKind {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    SquareRoot,
+    Minimum,
+    Maximum,
+}
+
+impl RoundedMath {
+    fn named(stem: &str) -> Option<Self> {
+        use FloatLane::{Double, Half, Single};
+        use RoundedMathKind::{Add, Divide, Maximum, Minimum, Multiply, SquareRoot, Subtract};
+        use VectorWidth::{Xmm, Ymm, Zmm};
+        let (suffix, half) = if let Some(suffix) = stem.strip_prefix("avx512fp16.") {
+            (suffix, true)
+        } else {
+            (stem.strip_prefix("avx512.")?, false)
+        };
+        let masked = suffix.strip_prefix("mask.");
+        let (operator, format) = masked.unwrap_or(suffix).split_once('.')?;
+        let operator = match operator {
+            "add" => Add,
+            "sub" => Subtract,
+            "mul" => Multiply,
+            "div" => Divide,
+            "sqrt" => SquareRoot,
+            "min" => Minimum,
+            "max" => Maximum,
+            _ => return None,
+        };
+        let packed = match (half, format) {
+            (false, "ps.512") => Some((Single, Zmm)),
+            (false, "pd.512") => Some((Double, Zmm)),
+            (true, "ph.512") => Some((Half, Zmm)),
+            (true, "ph.128") if matches!(operator, Minimum | Maximum) => Some((Half, Xmm)),
+            (true, "ph.256") if matches!(operator, Minimum | Maximum) => Some((Half, Ymm)),
+            _ => None,
+        };
+        let scalar = masked.is_some();
+        let (lane, width) = if scalar {
+            let lane = if operator == SquareRoot {
+                format
+            } else {
+                format.strip_suffix(".round")?
+            };
+            (
+                match (half, lane) {
+                    (false, "ss") => Single,
+                    (false, "sd") => Double,
+                    (true, "sh") => Half,
+                    _ => return None,
+                },
+                Xmm,
+            )
+        } else {
+            packed?
+        };
+        Some(Self {
+            operator,
+            lane,
+            width,
+            scalar,
+        })
+    }
+
+    pub(crate) const fn sae(self) -> bool {
+        matches!(
+            self.operator,
+            RoundedMathKind::Minimum | RoundedMathKind::Maximum
+        )
     }
 }
 
@@ -1414,6 +1499,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
+        .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))

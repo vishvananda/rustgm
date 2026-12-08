@@ -28,6 +28,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
             "LLVM rounded packed conversion requires its actual direct call"
         }
         Operation::FloatTransform(_) => "LLVM masked FP transform requires its actual direct call",
+        Operation::RoundedMath(_) => "LLVM rounded FP arithmetic requires its actual direct call",
         Operation::FloatingExtremum { .. } => {
             "LLVM x86 minimum or maximum requires its actual direct call"
         }

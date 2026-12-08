@@ -8,6 +8,7 @@ mod crypto;
 mod dot_product;
 mod extrema;
 mod floating_tests;
+mod fp_arithmetic;
 mod fp_transform;
 mod galois;
 mod hash_rounds;
@@ -118,6 +119,7 @@ impl Lower<'_, '_, '_> {
                 self.convert_float_vector(op, parameters, inputs, result)
             }
             Operation::FloatTransform(op) => self.fp_transform(op, parameters, inputs, result),
+            Operation::RoundedMath(op) => self.fp_arithmetic(op, parameters, inputs, result),
             _ => return self.lower_x86_operation(operation, parameters, inputs, result),
         }
         .map(Some)
@@ -272,6 +274,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)
                 | Operation::FloatTransform(_)
+                | Operation::RoundedMath(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
