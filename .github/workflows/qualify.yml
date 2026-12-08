@@ -1,0 +1,79 @@
+name: Qualify the PA42 prerequisite frontier against the retained inputs
+on:
+  push:
+    branches: [qualify/pa28-pa30-retained-frontier]
+permissions:
+  contents: read
+jobs:
+  retained:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep scratch on a physical filesystem
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Freeze one compiler and use the pinned backend
+        run: |
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Independently probe only previously ungraded sources
+        run: |
+          python3 scripts/storage.py run --prune-under obj/qualification/pa28-pa30-frontier -- env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 - <<'PYCODE'
+          import collections
+          import json
+          from pathlib import Path
+
+          from backend import load_tools
+          from check_native import candidate_identity
+          from unit_release import GAP_WORDING, observe
+          from unit_tables import inventory
+
+          root = Path.cwd()
+          app = root / 'obj/rust/release/rustgm'
+          tools = load_tools(('lowir', 'lowir2native', 'cppgm'))
+          base = root / 'obj/qualification/pa28-pa30-frontier'
+          base.mkdir(parents=True, exist_ok=True)
+          identity = candidate_identity(app)
+          document = {'compiler': identity, 'units': {}}
+          for stage, released, draft in (('pa28', 'runtime-memory', 'intrinsic-closure'),
+                                          ('pa30', 'c-abi', 'ffi-closure')):
+              def claimed(name):
+                  plan = root / stage / f'tests/units/{name}.json'
+                  return {case['path'] for case in json.loads(plan.read_text())['cases']}
+              already_graded = claimed(released) | claimed(draft)
+              declarations = inventory(root, released)[0]
+              cases = [case for case in declarations['cases'] if case['path'] not in already_graded]
+              assert cases, stage
+              records = []
+              for case in cases:
+                  result = observe(stage, declarations['mode'], case, app, base / stage, tools)
+                  if (result['verdict'] == 'pass' and case['exit_status']
+                          and GAP_WORDING.search(result['frontend_message'])):
+                      result['verdict'] = 'defer'
+                      result['message'] = result['frontend_message']
+                  if result.get('frontend_status') not in (None, 0, 1) or result.get('rustc_status') not in (0, 1):
+                      raise RuntimeError(f'infrastructure failure in {stage}: {result}')
+                  records.append(result)
+                  print(stage, result['verdict'], result['path'], result['message'] or result['frontend_message'])
+              counts = collections.Counter(record['verdict'] for record in records)
+              print(stage, len(records), dict(counts))
+              document['units'][draft] = {'stage': stage, 'records': records, 'counts': counts}
+          assert candidate_identity(app) == identity
+          (base / 'observations.json').write_text(json.dumps(document, indent=2) + '\n')
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa28-pa30-retained-observations
+          path: obj/qualification/pa28-pa30-frontier/observations.json
+          if-no-files-found: ignore
+          retention-days: 7
