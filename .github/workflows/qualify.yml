@@ -1,0 +1,70 @@
+name: Publish the three existing PA42 component contracts
+on:
+  push:
+    branches: [qualify/pa42-core-components-publication]
+permissions:
+  contents: read
+jobs:
+  publication:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: cf62dbabd92773aba3e55762ce435dc3f1fcfcdf
+          persist-credentials: false
+      - name: Verify the already integrated tree and use disk for scratch
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 24386f6b4fe31dca49b848d6852e5f3aeda9b9f4
+          tmpdir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$tmpdir"
+          test "$(findmnt -T "$tmpdir" -no FSTYPE)" != tmpfs
+          printf 'TMPDIR=%s\n' "$tmpdir" >> "$GITHUB_ENV"
+          df -h "$tmpdir"
+      - name: Install exact backend and independent compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make test-upstream
+      - name: Full debug tests on the already integrated tree
+        run: make test-debug
+      - name: Check the changed backend bridge and text/object paths
+        if: ${{ !cancelled() }}
+        run: make test-backend
+      - name: Independent Rust checks for every active assignment and released component
+        if: ${{ !cancelled() }}
+        run: make test-rustc
+      - name: Check all 67 released PA42 cases and the instruction and relocation controls
+        if: ${{ !cancelled() }}
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          test -x "$app" || make all
+          pinned=$(rustup which rustc)
+          out=obj/qualification/pa42-core-publication
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" --prune-under obj/native/pa42 -- bash -uc '
+            status=0
+            for unit in simd-abi target-features assembly; do
+              python3 scripts/check_layout.py --unit "$unit" || status=1
+              python3 scripts/course.py pa42 --unit "$unit" --app "$1" --evidence-root "$3/course" || status=1
+              python3 scripts/check_native.py pa42 --unit "$unit" --app "$1" --jobs 2 || status=1
+            done
+            for case in control operand-control abi-control; do
+              python3 scripts/check_pa42_asm_control.py --case "$case" --app "$1" --rustc "$2" --out "$3/asm/$case" || status=1
+            done
+            exit "$status"
+          ' _ "$app" "$pinned" "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-released-components-receipts
+          path: |
+            obj/qualification/pa42-core-publication/**/results.json
+            obj/qualification/pa42-core-publication/**/runs.json
+            obj/native/pa42/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
