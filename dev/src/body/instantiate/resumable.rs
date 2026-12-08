@@ -2,16 +2,18 @@
 use super::{Bound, Cleanup, Context, Declarations, Inputs, Materialized, Premises, contracts};
 use crate::{
     body::{ir::Body, regions::Contract, templates::Template},
-    types::{Kind, TypeId},
+    sema::nested_outputs::ResumableBody,
+    types::Kind,
 };
 
 pub(crate) fn generator_application(
     facts: &mut Declarations,
     template: &Template,
     input: &Contract,
-    generator: TypeId,
+    selected: ResumableBody,
 ) -> Result<Option<Body>, String> {
     let original = crate::body::generators::original(facts, &template.body)?;
+    let generator = selected.result;
     if input.key != template.body.key() || input.source != original.origin {
         return Err("generator application changed its original proof context".into());
     }
@@ -27,7 +29,6 @@ pub(crate) fn generator_application(
     if actual != expected || facts.types.contains_parameters(generator) != Some(false) {
         return Err("generator application requires its concrete checked body family".into());
     }
-    let selected = facts.resumable_application(generator)?;
     let captures =
         Bound::captured_inputs_charged(&facts.types, formal, arguments, &|work, bytes| {
             facts.charge_caller_inputs(work, bytes)

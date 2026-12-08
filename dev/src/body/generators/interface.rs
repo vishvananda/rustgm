@@ -38,6 +38,7 @@ impl Interface {
     pub(super) fn new(
         facts: &mut Declarations,
         selected: GeneratorMethod,
+        block: &ResumableBody,
     ) -> Result<Self, &'static str> {
         let Some(Kind::FunctionItem {
             item: selected_item,
@@ -47,7 +48,6 @@ impl Interface {
         else {
             return Err("generator next lost its actual source method");
         };
-        let block = facts.resumable_application(selected.generator())?;
         let Protocol {
             method: definition,
             state,
@@ -57,7 +57,7 @@ impl Interface {
             returned,
             resume,
             pin,
-        } = protocol(&block);
+        } = protocol(block);
         if selected_item.0 != definition.0 {
             return Err("resumption changed its required declaration");
         }

@@ -161,16 +161,15 @@ impl Declarations {
                 // that declaration may wait for its clauses or fail. Either way it has
                 // no hidden type yet: it waits for its own identity, like a declared
                 // opaque whose defining body is unchecked, and never blames this caller.
-                let Some((declaration, hidden)) =
-                    self.opaques.declarations.get(&id).and_then(|declaration| {
-                        declaration.hidden.map(|hidden| (declaration, hidden))
-                    })
-                else {
-                    if self.generated_resumable(ty).is_none()
-                        || self.types.storage_head(ty).is_err()
-                    {
-                        preparation.wait(id, ty)?;
-                    }
+                let Some(declaration) = self.opaques.declarations.get(&id) else {
+                    preparation.wait(id, ty)?;
+                    return Ok(None);
+                };
+                let Some(hidden) = declaration.hidden.or_else(|| {
+                    let family = self.generated_resumable(ty)?;
+                    self.types.storage_head(family.result).ok()
+                }) else {
+                    preparation.wait(id, ty)?;
                     return Ok(None);
                 };
                 preparation.scratch(roots.len().saturating_add(1), replay_capacity)?;

@@ -54,7 +54,6 @@ impl Stage {
         if self.generated_bodies()
             && let Some(body) = facts.generated_resumable(contract.application)
             && body.owner == contract.owner
-            && captures == GenericArgs::EMPTY
         {
             return self.opaque_result(facts, id, contract.owner, captures, context);
         }

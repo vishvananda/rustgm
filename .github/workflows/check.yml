@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
       - name: Prepare pinned tools and original std
         run: |
           rustup show
@@ -35,11 +40,17 @@ jobs:
         run: |
           make fastcheck FAST_ARGS='coroutine_sources::ordinary_coroutine_contracts_keep_real_headers_bodies_and_failures --lib-case sema::dispatch::generator_next::tests::generated_next_keeps_the_original_iterator_member_and_result'
           make test-upstream
+      - name: Run fresh version sixteen clients using the authored originals
+        run: |
+          out=obj/qualification/pa43-resumable-transport
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
       - name: Execute actual generic and closed bodies on original std
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa43-generic-resumables
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa43/tests/hosted-generic-resumables.json pa43/tests/hosted-generated-coroutine.json pa43/tests/hosted-generator-storage.json pa43/tests/hosted-async-arguments.json --out "$out"
       - name: Check all PA43 course inputs
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: python3 scripts/storage.py run -- python3 scripts/course.py pa43 --unit async --app "$PWD/obj/rust/dev-fast/rustgm"
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
@@ -59,4 +70,5 @@ jobs:
             obj/qualification/pa43-generic-resumables
             obj/qualification/fast
             obj/tests/pa43
+            obj/qualification/pa43-resumable-transport
           if-no-files-found: ignore

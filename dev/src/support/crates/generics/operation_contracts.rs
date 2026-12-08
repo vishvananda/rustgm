@@ -519,7 +519,10 @@ fn resumable_signature(
         || function.receiver.is_some()
         || function.constness != Constness::Ordinary
         || function.regions.total != 0
-        || headers.scopes().complete_slots(function.scope, work)? != 0
+        || {
+            let slots = headers.scopes().declared_slots(function.scope, work)?;
+            slots.start != slots.end
+        }
         || [original, callable].iter().any(|signature| {
             signature.convention != Convention::Rust || signature.variadic || signature.unsafe_
         })
@@ -532,7 +535,7 @@ fn resumable_signature(
     let initial = parameters
         .strip_prefix(captures)
         .ok_or("generated resumption changed the constructor's capture formals")?;
-    let opaque = resumable_opaque(rows, function, work)?;
+    let opaque = resumable_opaque(rows, headers, function, work)?;
     let [main, item, complete] = opaque.bounds.slice(&rows.clauses)? else {
         return Err("generated resumption requires its complete declared result contract");
     };
@@ -638,6 +641,7 @@ fn unit_type(rows: &SourceRows, ty: super::TypeRef) -> bool {
 
 fn resumable_opaque<'a>(
     rows: &'a SourceRows,
+    headers: &HeaderIndex<'_>,
     function: &super::FunctionHeader,
     work: &mut Work,
 ) -> Result<&'a super::OpaqueDeclaration, &'static str> {
@@ -649,12 +653,9 @@ fn resumable_opaque<'a>(
     let application = opaques
         .applications
         .get(application.0 as usize)
-        .filter(|row| {
-            row.declaration == function.declaration
-                && row.ordinal == 0
-                && row.captures.start == row.captures.end
-        })
+        .filter(|row| row.declaration == function.declaration && row.ordinal == 0)
         .ok_or("generated constructor changed its opaque owner or applications")?;
+    resumable_captures(rows, headers, function.scope, application.captures, work)?;
     work.charge(opaques.declarations.len().checked_ilog2().unwrap_or(0) as usize + 1)?;
     let index = opaques
         .declarations
@@ -670,6 +671,37 @@ fn resumable_opaque<'a>(
         return Err("generated constructor requires its declared opaque before frame layout");
     }
     Ok(opaque)
+}
+
+fn resumable_captures(
+    rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
+    scope: super::DeclarationRef,
+    captures: super::super::Range,
+    work: &mut Work,
+) -> Result<(), &'static str> {
+    const INVALID: &str = "generated resumption changed its enclosing type or const captures";
+    let captures = captures.slice(&rows.arguments)?;
+    if captures.len() != headers.scopes().complete_type_slots(scope, work)? as usize {
+        return Err(INVALID);
+    }
+    for (index, &argument) in captures.iter().enumerate() {
+        let slot = match argument {
+            Argument::Type(ty) => match rows.types.get(ty.0 as usize) {
+                Some(Type::Parameter(slot)) => *slot,
+                _ => return Err(INVALID),
+            },
+            Argument::Const(term) => match rows.consts().get(term.0 as usize) {
+                Some(super::ConstTerm::Parameter(slot)) => *slot,
+                _ => return Err(INVALID),
+            },
+            Argument::Region(_) => return Err(INVALID),
+        };
+        if headers.scopes().type_argument_position(scope, slot, work)? as usize != index {
+            return Err(INVALID);
+        }
+    }
+    Ok(())
 }
 
 fn resumable_trait<'a>(

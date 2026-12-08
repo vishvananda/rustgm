@@ -25,6 +25,7 @@ def main():
         "hosted-generator-field-captures",
         "hosted-generated-coroutine",
         "hosted-coroutine-field-captures",
+        "hosted-generic-resumables",
     )
     try:
         qualify_batch(args.app, (ROOT / "pa43/tests" / f"{fixture}.json" for fixture in fixtures),

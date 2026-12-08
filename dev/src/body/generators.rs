@@ -98,17 +98,16 @@ pub(crate) fn build(
     points: &[YieldPoint],
     guards: FutureGuards,
 ) -> Result<Constructed, String> {
-    let specialized =
-        super::instantiate::generator_application(facts, template, input, selected.generator())?;
-    let original = specialized.as_ref().unwrap_or(&template.body);
     let block = facts.resumable_application(selected.generator())?;
+    let specialized = super::instantiate::generator_application(facts, template, input, block)?;
+    let original = specialized.as_ref().unwrap_or(&template.body);
     let capture_count = block.captures(&facts.types)?.len();
     let initial = if block.initial_parameter {
         Some(LocalId(number(capture_count)?))
     } else {
         None
     };
-    let interface = Interface::new(facts, selected)?;
+    let interface = Interface::new(facts, selected, &block)?;
     let mut body = Body::original(interface.owner, original.source, interface.result);
     body.instance = Some(selected.instance());
     let source = body.root_site();

@@ -49,7 +49,7 @@ pub(crate) fn prepare(
         {
             return Err("generator frame changed its checked source or lifetime owner");
         }
-        if !crate::borrow::loans::templates::no_cleanup(&template.destruction) {
+        if !super::frame_cleanup::cleanup_free(facts, template, proof)? {
             return Err("generator frame requires checked cancellation for live destruction");
         }
         let points = checked.yield_points(&facts.types, key)?;
@@ -161,8 +161,8 @@ fn publish_imported(
     generator: TypeId,
     shape: TypeId,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Opaque(identity, GenericArgs::EMPTY)) = facts.types.kind(generator) else {
-        return Err("imported generator storage requires its actual closed opaque result");
+    let Some(Kind::Opaque(identity, _)) = facts.types.kind(generator) else {
+        return Err("imported generator storage requires its actual opaque result");
     };
     facts.types.publish_storage_head(generator, shape)?;
     facts.wake_opaque_applications(identity)

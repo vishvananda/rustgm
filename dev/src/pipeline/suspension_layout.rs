@@ -6,7 +6,7 @@ use crate::{
     },
     borrow::{liveness::suspension::Await, regions},
     sema::model::Declarations,
-    types::{Kind, TypeId, arena::Identity, destruction::NeedsDrop, opaque::OpaqueId},
+    types::{Kind, TypeId, arena::Identity, opaque::OpaqueId},
 };
 
 pub(super) fn seal(
@@ -88,7 +88,7 @@ fn suspending_fields(
         .list(application.captures)
         .ok_or("suspension frame lost its authored captures")?;
     if captures.iter().any(|&capture| !frame_field(facts, capture))
-        || !cleanup_free(facts, template, regions)?
+        || !super::super::frame_cleanup::cleanup_free(facts, template, regions)?
         || body.values.iter().any(|value| {
             matches!(
                 value.kind,
@@ -122,57 +122,6 @@ fn suspending_fields(
         fields.push(ty);
     }
     Ok(Some(fields))
-}
-
-fn cleanup_free(
-    facts: &Declarations,
-    template: &Template,
-    regions: &regions::Body,
-) -> Result<bool, &'static str> {
-    let drops = &template.destruction;
-    if !drops.locals.contains(&true)
-        && !drops.values.contains(&true)
-        && !drops.projections.contains(&true)
-    {
-        return Ok(true);
-    }
-    let Some(requirements) = regions.builtins.as_deref() else {
-        return Ok(false);
-    };
-    let body = &template.body;
-    let candidates = body
-        .locals
-        .iter()
-        .map(|local| local.ty)
-        .zip(&drops.locals)
-        .chain(body.values.iter().map(|value| value.ty).zip(&drops.values))
-        .chain(
-            body.projections
-                .iter()
-                .map(|projection| projection.ty)
-                .zip(&drops.projections),
-        );
-    let implementations = facts.destructors.implementations();
-    let count = body.locals.len() + body.values.len() + body.projections.len();
-    facts.charge_caller_inputs(count.saturating_add(implementations.len()), 0)?;
-    let mut needed = NeedsDrop::in_environment(
-        implementations.iter().map(|drop| drop.item),
-        std::sync::Arc::clone(&template.environment),
-    );
-    // Template candidates precede body-local source Copy selection. Use the
-    // completed proof and preserve every remaining cleanup requirement.
-    requirements.settle_copied(body, &mut needed)?;
-    for (ty, &candidate) in candidates {
-        if candidate
-            && !needed.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?
-            && needed.demand(&facts.types, &facts.aggregates, ty)?
-        {
-            facts.charge_caller_inputs(needed.steps, 0)?;
-            return Ok(false);
-        }
-    }
-    facts.charge_caller_inputs(needed.steps, 0)?;
-    Ok(true)
 }
 
 fn frame_field(facts: &Declarations, ty: TypeId) -> bool {

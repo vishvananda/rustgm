@@ -139,6 +139,8 @@ def main():
     print("The Rust oracle and fresh native v16 client both observed Pending then Ready")
     iterator(Check(args.app, args.out / "iterator-rustc"), args.rustc.resolve(strict=True),
              args.out / "iterator-v16", outcome["iterator"])
+    iterator(Check(args.app, args.out / "generic-iterator-rustc"), args.rustc.resolve(strict=True),
+             args.out / "generic-iterator-v16", outcome["generic_iterator"])
     coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
               args.out / "coroutine-v16", outcome["coroutine"])
 
