@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-slices/main.rs",
+  "source_sha256": "7584824a3823fbc313c803ce5d579bbcbc2374df0a61876d5c8da99d724791ae",
+  "stdout": "slice metadata bounds writes through the actual shared UnsafeCell\n"
+}
