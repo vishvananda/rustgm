@@ -35,6 +35,9 @@ impl Machine<'_, '_> {
             return Ok(None);
         }
         let root_ty = Reader::new(self.evaluator.facts()).location(path.root)?.ty;
+        if self.evaluator.facts().layouts.get(root_ty).is_none() {
+            self.footprint(root_ty)?;
+        }
         let (stored, offset) = self.storage_offset(root_ty, &path.fields)?;
         if let Some(range) = path.range()? {
             if self.evaluator.facts().types.is_sized(place.ty) != Some(true) {
