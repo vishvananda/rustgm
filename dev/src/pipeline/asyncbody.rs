@@ -202,7 +202,7 @@ pub(crate) fn future_poll(
                 copies: &mut facts.copies,
             };
             completed
-                .consume_empty_application(&environment, &materialized.body, &regions)
+                .consume_application(&environment, &materialized.body, &regions)
                 .map_err(String::from)
         },
         |facts, materialized, mut inputs| {

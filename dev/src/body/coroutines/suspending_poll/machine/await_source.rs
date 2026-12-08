@@ -401,6 +401,40 @@ impl Original {
         Ok(())
     }
 
+    pub(super) fn require_relocated(&self, body: &Body) -> Result<(), &'static str> {
+        if !self.keep_exit_order {
+            return Ok(());
+        }
+        let storage = body
+            .storage
+            .as_ref()
+            .ok_or("suspending poll lost its relocated scopes")?;
+        let owned = body
+            .owned
+            .as_ref()
+            .ok_or("suspending poll lost its relocated owners")?;
+        let exits = storage
+            .exits
+            .get(..self.exits.len() + self.edges.len())
+            .ok_or("suspending poll lost its authored exit inventory")?;
+        if exits.iter().any(|exit| {
+            matches!(
+                exit.location,
+                Location::At {
+                    block: BlockId(u32::MAX),
+                    ..
+                }
+            )
+        }) || owned
+            .created
+            .iter()
+            .any(|birth| birth.block == BlockId(u32::MAX))
+        {
+            return Err("suspending poll omitted an authored cleanup event");
+        }
+        Ok(())
+    }
+
     pub(super) fn relocate(
         &self,
         emit: &mut Emit<'_>,

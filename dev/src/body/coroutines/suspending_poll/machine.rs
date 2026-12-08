@@ -183,6 +183,7 @@ pub(crate) fn build(
         guards,
     };
     generate(facts, &mut body, entry, &source, &stages, &flow)?;
+    source.require_relocated(&body)?;
     finish_poll(
         facts,
         body,
