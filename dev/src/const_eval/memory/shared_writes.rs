@@ -1,6 +1,7 @@
 //! Check shared-derived writes against interior-mutable storage in each borrow view.
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
+    abi::{layout::padded, tails::Offset},
     sema::values::{StoredShape, WordTarget, WritePermission},
     types::{ItemId, Kind, interior_mutability},
 };
@@ -135,23 +136,40 @@ impl Machine<'_, '_> {
 
     fn cell_slice_end(
         &mut self,
-        ty: TypeId,
+        mut ty: TypeId,
         length: u64,
         offset: u64,
     ) -> Result<Option<u64>, Failure> {
-        let (slice, work) = self.evaluator.zero_offset_slice(ty)?;
-        self.charge(work)?;
-        let Some((element, alignment)) = slice else {
-            return Ok(None);
+        let mut layers = Vec::new();
+        let element = loop {
+            if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
+                break element;
+            }
+            let (extent, work) = self.evaluator.unsized_storage_extent(ty)?;
+            self.charge(work)?;
+            let Some((tail, Offset::Fixed(prefix))) = extent.tail else {
+                return Ok(None);
+            };
+            if extent.alignment.is_dynamic() {
+                return Ok(None);
+            }
+            self.reserve_cells(layers.len().saturating_add(1).saturating_mul(2))?;
+            layers.push((prefix, extent.alignment.minimum));
+            ty = tail;
         };
-        let layout = self.footprint(element)?;
-        if alignment != layout.align {
-            return Ok(None);
-        }
-        let size = length
-            .checked_mul(layout.size)
+        let mut size = length
+            .checked_mul(self.footprint(element)?.size)
             .filter(|&size| i64::try_from(size).is_ok())
             .ok_or("shared cell slice exceeds its target object size")?;
+        // Slice metadata is the leaf length. Each enclosing product includes
+        // its own prefix and end padding, starting with the innermost layer.
+        for (prefix, align) in layers.into_iter().rev() {
+            self.charge(1)?;
+            let bytes = prefix
+                .checked_add(size)
+                .ok_or("shared cell slice exceeds its target object size")?;
+            size = padded(bytes, align)?;
+        }
         Ok(offset.checked_add(size))
     }
 
