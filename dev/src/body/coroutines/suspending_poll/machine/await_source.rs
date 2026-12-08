@@ -5,7 +5,7 @@ use crate::body::{
     drops::values::{Release, return_delivery},
     ir::{
         Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
-        Terminator, ValueId, VariantId,
+        Temporary, Terminator, ValueId, VariantId,
     },
     storage::{End, Location},
 };
@@ -189,7 +189,8 @@ fn local_selections(body: &Body) -> bool {
             ) && match projection.base {
                 Place::Local(id) => (id.0 as usize) < body.locals.len(),
                 Place::Projection(id) => (id.0 as usize) < ordinal,
-                Place::Temporary(_) | Place::Static(_) => false,
+                Place::Temporary(value) => (value.0 as usize) < body.values.len(),
+                Place::Static(_) => false,
             }
         })
 }
@@ -197,7 +198,6 @@ fn local_selections(body: &Body) -> bool {
 fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
     if !local_selections(body)
-        || !body.temporaries.is_empty()
         || body.assembly.is_some()
         || body.locals[captures as usize..].iter().any(|local| {
             !matches!(
@@ -306,7 +306,8 @@ pub(super) struct Original {
     exits: Vec<(usize, Exit)>,
     edges: Vec<(usize, Exit)>,
     projection_offset: u32,
-    births: Vec<(usize, crate::body::ir::Temporary)>,
+    places: Vec<(usize, Temporary)>,
+    births: Vec<(usize, Temporary)>,
     keep_exit_order: bool,
     pub(super) returns: HashMap<BlockId, (Release, BlockId)>,
 }
@@ -412,7 +413,12 @@ impl Original {
             }
             births.sort_unstable_by_key(|(_, birth)| (birth.before, birth.block.0));
         }
-        let keep_exit_order = body.owned.is_some();
+        let mut places: Vec<_> = body.temporaries.iter().copied().enumerate().collect();
+        for place in &mut body.temporaries {
+            place.block = BlockId(u32::MAX);
+        }
+        places.sort_unstable_by_key(|(_, place)| (place.before, place.block.0));
+        let keep_exit_order = body.owned.is_some() || !places.is_empty();
         let saved = std::mem::take(exits);
         if keep_exit_order {
             exits.extend(saved.iter().map(|exit| Exit {
@@ -434,6 +440,7 @@ impl Original {
             exits,
             edges,
             projection_offset: first + 3,
+            places,
             births,
             keep_exit_order,
             returns,
@@ -465,10 +472,6 @@ impl Original {
             .storage
             .as_ref()
             .ok_or("suspending poll lost its relocated scopes")?;
-        let owned = body
-            .owned
-            .as_ref()
-            .ok_or("suspending poll lost its relocated owners")?;
         let exits = storage
             .exits
             .get(..self.exits.len() + self.edges.len())
@@ -481,10 +484,11 @@ impl Original {
                     ..
                 }
             )
-        }) || owned
-            .created
+        }) || body
+            .temporaries
             .iter()
-            .any(|birth| birth.block == BlockId(u32::MAX))
+            .chain(body.owned.iter().flat_map(|owned| &owned.created))
+            .any(|row| row.block == BlockId(u32::MAX))
         {
             return Err("suspending poll omitted an authored cleanup event");
         }
@@ -532,7 +536,31 @@ impl Original {
             };
             self.record_exit(exits, *ordinal, relocated)?;
         }
-        self.relocate_births(emit.body, original, range, (block, destination), phase)
+        let destination = (block, destination);
+        relocate_temporaries(
+            &self.places,
+            &mut emit.body.temporaries,
+            original,
+            range.clone(),
+            destination,
+            phase,
+        )?;
+        if !self.births.is_empty() {
+            let owned = emit
+                .body
+                .owned
+                .as_mut()
+                .ok_or("suspending poll lost its owned births")?;
+            relocate_temporaries(
+                &self.births,
+                &mut owned.created,
+                original,
+                range,
+                destination,
+                phase,
+            )?;
+        }
+        Ok(())
     }
 
     pub(super) fn relocate_edges(
@@ -609,50 +637,6 @@ impl Original {
         Ok(())
     }
 
-    fn relocate_births(
-        &self,
-        body: &mut Body,
-        original: BlockId,
-        range: Range<u32>,
-        (block, destination): (BlockId, u32),
-        phase: ReturnPhase,
-    ) -> Result<(), &'static str> {
-        if self.births.is_empty() {
-            return Ok(());
-        }
-        let owned = body
-            .owned
-            .as_mut()
-            .ok_or("suspending poll lost its owned births")?;
-        let first = self
-            .births
-            .partition_point(|(_, birth)| birth.before < range.start);
-        for &(ordinal, birth) in self.births[first..]
-            .iter()
-            .take_while(|(_, birth)| birth.before < range.end)
-        {
-            let location = Location::At {
-                block: birth.block,
-                before: birth.before,
-            };
-            if birth.block != original
-                || !phase.belongs(location, birth.exits_before as usize, true)
-            {
-                continue;
-            }
-            let saved = owned
-                .created
-                .get_mut(ordinal)
-                .ok_or("suspending poll lost an owned birth ordinal")?;
-            if saved.block != BlockId(u32::MAX) {
-                return Err("suspending poll relocated an owned birth twice");
-            }
-            saved.block = block;
-            saved.before = destination + birth.before - range.start;
-        }
-        Ok(())
-    }
-
     pub(super) fn endpoints(
         &self,
         emit: &mut Emit<'_>,
@@ -664,6 +648,38 @@ impl Original {
         self.relocate(emit, original, block.end..block.end + 1, phase)?;
         self.relocate_edges(emit.body, original, target)
     }
+}
+
+fn relocate_temporaries(
+    rows: &[(usize, Temporary)],
+    relocated: &mut [Temporary],
+    original: BlockId,
+    range: Range<u32>,
+    (block, destination): (BlockId, u32),
+    phase: ReturnPhase,
+) -> Result<(), &'static str> {
+    let first = rows.partition_point(|(_, row)| row.before < range.start);
+    for &(ordinal, row) in rows[first..]
+        .iter()
+        .take_while(|(_, row)| row.before < range.end)
+    {
+        let location = Location::At {
+            block: row.block,
+            before: row.before,
+        };
+        if row.block != original || !phase.belongs(location, row.exits_before as usize, true) {
+            continue;
+        }
+        let target = relocated
+            .get_mut(ordinal)
+            .ok_or("suspending poll lost a temporary place ordinal")?;
+        if target.block != BlockId(u32::MAX) {
+            return Err("suspending poll relocated a temporary place twice");
+        }
+        target.block = block;
+        target.before = destination + row.before - range.start;
+    }
+    Ok(())
 }
 
 pub(super) fn relocate_await_birth(body: &mut Body, awaited: ValueId) -> Result<(), &'static str> {
@@ -838,6 +854,24 @@ pub(super) fn require_selections(
 ) -> Result<(), &'static str> {
     if !local_selections(original) {
         return Err("suspending poll requires supported authored local projections");
+    }
+    if original.temporaries.len() != body.temporaries.len()
+        || original
+            .temporaries
+            .iter()
+            .zip(&body.temporaries)
+            .any(|(source, target)| {
+                source.value != target.value
+                    || source.lifetime != target.lifetime
+                    || source.source != target.source
+                    || source.exits_before != target.exits_before
+                    || body
+                        .blocks
+                        .get(target.block.0 as usize)
+                        .is_none_or(|block| !(block.start..=block.end).contains(&target.before))
+            })
+    {
+        return Err("suspending poll changed an authored temporary place");
     }
     let start = offset as usize;
     let relocated = body
