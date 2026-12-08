@@ -1,0 +1,67 @@
+name: PA26 hook closure floating bounds and native observations
+on:
+  push:
+    branches: [qualify/pa43-float-constant-payloads]
+permissions:
+  contents: read
+jobs:
+  hook-closure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Put large scratch files on disk
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          test "$(findmnt -T "$directory" -no FSTYPE)" != tmpfs
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Prepare compiler, backend, and placement audit
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make audit-test-placement
+      - name: Check primitive member selection, compact records, and existing literal consumers
+        run: |
+          make fastcheck FAST_ARGS='language_operators --lib-case sema::primitive_constants::tests::float_bounds_are_exact_values_not_const_arguments --lib-case sema::primitive_constants::tests::publication_rejects_unsupported_types_and_conflicting_identity'
+          make test-upstream
+      - name: Qualify draft grading cases from their independent outcomes
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/assignment_metadata.py --unit hook-closure
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa26 -- python3 scripts/check_syntax.py pa26 --unit hook-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/qualification/primitive-payloads -- python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          import subprocess
+
+          source = 'pa26/tests/spec/primitive-constants/float-wide-bounds.rs'
+          output = subprocess.check_output(['obj/rust/dev-fast/rustgm', '--edition=2024',
+                                            '--emit-lowir', source], text=True)
+          for bits in (0x7bff, 0xfbff, 0x7ffeffffffffffffffffffffffffffff,
+                       0xfffeffffffffffffffffffffffffffff):
+              if not re.search(r'(?<![0-9])' + str(bits) + r'(?![0-9])', output):
+                  raise SystemExit(f'wide value did not retain its exact payload {bits:#x}')
+          print('all four wide MIN/MAX exact LowIR payloads match the IEEE finite bounds')
+          PYCODE
+          python3 scripts/storage.py run --prune-under obj/qualification/hook-closure -- python3 scripts/course.py pa26 --unit hook-closure --app "$app" --evidence-root obj/qualification/hook-closure --bless
+          python3 scripts/check_layout.py --unit hook-closure
+          python3 scripts/storage.py run --prune-under obj/qualification/hook-closure -- python3 scripts/course.py pa26 --unit hook-closure --app "$app" --evidence-root obj/qualification/hook-closure
+          python3 scripts/storage.py run --prune-under obj/native/pa26 -- python3 scripts/check_native.py pa26 --unit hook-closure --app "$app" --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-float-draft
+          path: |
+            pa26/tests/spec/primitive-constants/float-*.rs.ref*
+            pa26/units/hook-closure/reference.json
+            obj/qualification/hook-closure/**/results.json
+            obj/native/pa26/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -39,7 +39,7 @@ const CASES: &[(&str, bool, bool)] = &[
     ("str-no-member", false, false),
     ("unbounded-generic", false, false),
     ("primitive-import", false, false),
-    ("float-required", false, true),
+    ("float-required", true, true),
     ("char-required", true, true),
     ("impl-self", true, true),
     ("impl-self-constant-precedence", true, true),

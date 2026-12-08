@@ -904,7 +904,14 @@ impl Queries<'_> {
         if let Some(value) = super::primitive_constants::selected(self.typing.facts, key)
             .map_err(|e| self.error(Query::Node(key), e))?
         {
-            let value = values::Constant::argument(&self.typing.facts.types, value)
+            use super::primitive_constants::Value as Member;
+            let id = match value {
+                Member::Argument(_, id) => id,
+                Member::Float(_, bits) => {
+                    return Ok(Expression::Value(Value::Scalar(Scalar::Float(bits))));
+                }
+            };
+            let value = values::Constant::argument(&self.typing.facts.types, id)
                 .map_err(|e| self.error(Query::Node(key), e))?
                 .ok_or_else(|| self.error(Query::Node(key), "unresolved primitive constant"))?;
             return Ok(Expression::Value(Value::Scalar(

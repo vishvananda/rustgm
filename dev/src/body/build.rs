@@ -54,7 +54,7 @@ use crate::{
         package::Error,
         unit::NodeKey,
     },
-    sema::model::{AdjustmentKind, Declarations, NodeFacts, Operation},
+    sema::model::{AdjustmentKind, Declarations, NodeFacts, Operation, Scalar},
     syntax::ast::{BlockFlavor, Kind, List, NodeId},
     types::{Kind as Type, TypeId},
 };
@@ -1933,7 +1933,11 @@ impl<'a> Builder<'a> {
         )
         .map_err(|e| self.error(node, e))?
         {
-            return Ok(Rvalue::ConstArgument(value));
+            use crate::sema::primitive_constants::Value as Member;
+            return match value {
+                Member::Argument(_, id) => Ok(Rvalue::ConstArgument(id)),
+                Member::Float(_, bits) => self.scalar_rvalue(node, Scalar::Float(bits)),
+            };
         }
         if let Some(Operation::Construct { variant }) = self.fact(node)?.operation {
             let start = self.index(node, self.body.arguments.len())?;
@@ -1997,9 +2001,13 @@ impl<'a> Builder<'a> {
             .fact(node)?
             .scalar
             .ok_or_else(|| self.error(node, "missing scalar value"))?;
+        let value = self.scalar_rvalue(node, scalar)?;
+        self.evaluate(node, ty, value)
+    }
+    fn scalar_rvalue(&mut self, node: NodeId, scalar: Scalar) -> Result<Rvalue, Error> {
         let id = ScalarId(self.index(node, self.body.scalars.len())?);
         self.body.scalars.push(scalar);
-        self.evaluate(node, ty, Rvalue::Scalar(id))
+        Ok(Rvalue::Scalar(id))
     }
     fn finish(&mut self, node: NodeId) -> Result<(), Error> {
         let ty = self.ty(node)?;
