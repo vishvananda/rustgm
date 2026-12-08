@@ -33,6 +33,12 @@ stored reference cells. It preserves the archive's 13 executable outcomes,
 and other positives use object generation only. The complete unsized value
 and reference-formation rules remain required.
 
+Transient mutable-typed reborrows of typed local storage retain the raw
+pointer's restricted authority. The draft includes three retained Rust-valid
+cases, including reading through such a view. The opposing store still
+rejects as a write through a shared-derived pointer. Expired and unaligned
+storage remain separate requirements.
+
 PA27 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa27` rewrites it when a

@@ -6,22 +6,10 @@ use std::path::PathBuf;
 const CASES: &[(&str, i32, i32, i32, &str)] = &[
     ("local", 0, 0, 0, ""),
     ("raw-const-cast", 0, 0, 0, ""),
-    (
-        "shared-derived-cast",
-        0,
-        1,
-        1,
-        "constant mutable raw references from shared-derived pointers are not implemented",
-    ),
+    ("shared-derived-cast", 0, 0, 0, ""),
     ("original-alias", 0, 0, 0, ""),
     ("call-product-copy", 0, 0, 0, ""),
-    (
-        "shared-call-product",
-        0,
-        1,
-        1,
-        "constant mutable raw references from shared-derived pointers are not implemented",
-    ),
+    ("shared-call-product", 0, 0, 0, ""),
     ("transient", 0, 0, 0, ""),
     (
         "escape",
@@ -76,15 +64,9 @@ const CASES: &[(&str, i32, i32, i32, &str)] = &[
         1,
         1,
         1,
-        "constant mutable raw references from shared-derived pointers are not implemented",
+        "constant raw pointer write is derived from a shared reference",
     ),
-    (
-        "shared-derived-read",
-        0,
-        1,
-        1,
-        "constant mutable raw references from shared-derived pointers are not implemented",
-    ),
+    ("shared-derived-read", 0, 0, 0, ""),
     (
         "expired-demanded",
         1,
