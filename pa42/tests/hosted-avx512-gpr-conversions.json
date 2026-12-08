@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512_fp16"
+  ],
+  "source": "spec/hosted-avx512-gpr-conversions/main.rs",
+  "source_sha256": "c29f1d8f60d1ad36bad23a0e8236f69c04ef76b149180bcc63aa8c4c284e2e0b",
+  "stdout": "scalar EVEX conversions preserve integer widths, rounding and upper lanes\n"
+}

@@ -14,6 +14,7 @@ mod fp_cast;
 mod fp_fused;
 mod fp_transform;
 mod galois;
+mod gpr_conversion;
 mod hash_rounds;
 mod immediate_comparisons;
 mod mxcsr_scalar;
@@ -118,6 +119,7 @@ impl Lower<'_, '_, '_> {
             Operation::IntegerFloat(op) => {
                 self.convert_integer_vector(op, parameters, inputs, result)
             }
+            Operation::GprConversion(op) => self.gpr_conversion(op, parameters, inputs, result),
             Operation::FloatInteger(op) => {
                 self.convert_float_vector(op, parameters, inputs, result)
             }
@@ -282,6 +284,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::VectorMask(_)
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)
+                | Operation::GprConversion(_)
                 | Operation::FloatTransform(_)
                 | Operation::FloatCast(_)
                 | Operation::RoundedMath(_)
