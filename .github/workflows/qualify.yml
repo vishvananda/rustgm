@@ -1,0 +1,81 @@
+name: Compare implementation preparation in the seed and self-built compiler
+on:
+  push:
+    branches: [qualify/pa37-stage2-prerequisite-audit]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Place large build artifacts and compiler scratch on disk
+        run: |
+          temp="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$temp"
+          filesystem=$(findmnt -T "$temp" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$temp" >> "$GITHUB_ENV"
+      - name: Add the same limited work attribution to both stages
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+
+          p = Path('dev/src/sema/declarations/traits/implementations/scalar_readiness.rs')
+          source = p.read_text()
+          method = '    pub(super) fn charge(\n'
+          update = '        self.work = self.work.saturating_add(amount);'
+          assert source.count(method) == 1 and source.count(update) == 1
+          source = source.replace(method, '    #[track_caller]\n' + method)
+          source = source.replace(update, '''        let before = self.work;
+                  self.work = self.work.saturating_add(amount);
+                  if before / 100_000 != self.work / 100_000 || self.work > 1_000_000 {
+                      eprintln!("PA37 prerequisite work at {}: prior={} amount={} total={} overlap={} plans={} active={} skipped={}",
+                          std::panic::Location::caller(), before, amount, self.work, self.overlap_steps,
+                          self.plans.len(), self.active.len(), self.skipped.len());
+                  }''')
+          p.write_text(source)
+
+          p = Path('dev/bin/modules.rs')
+          source = p.read_text()
+          needle = '    let attribution = crate::bringup::attribute(report, Some(facts), &error)'
+          index = source.index(needle, source.index('fn lowering_error('))
+          source = source[:index] + '''    if error.message.contains("implementation prerequisite work")
+                  && let resolve::package::DiagnosticFile::Source(file) = &error.file
+                  && let Some(path) = report.package.file_paths.get(file.0 as usize)
+              {
+                  eprintln!("PA37 prerequisite failure file={} offset={}", path.display(), error.span.start);
+              }
+          ''' + source[index:]
+          p.write_text(source)
+          PYCODE
+          nl -ba dev/src/sema/declarations/traits/implementations/scalar_readiness.rs | awk '/charge\(|validate_impl_pair|validate_impl_owner/{print}'
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Rebuild the same whole source twice and compare the counter
+        run: |
+          status=0
+          python3 scripts/storage.py run --prune-under obj/pa37 --             make -C pa37 stage1 stage2 RUSTGM_STAGE0="$PWD/obj/rust/release/rustgm" || status=$?
+          for stage in stage1 stage2; do
+            folder="obj/pa37/$stage/target"
+            if test -f "$folder/compile.stderr"; then
+              echo "$stage"
+              rg 'PA37 prerequisite|ERROR' "$folder/compile.stderr" || true
+              jq '.command | del(.argv)' "$folder/receipt.json"
+            fi
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa37-implementation-budget-counter
+          path: |
+            obj/pa37/stage*/target/compile.stderr
+            obj/pa37/stage*/target/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
