@@ -2,10 +2,32 @@
 use super::{Constant, Failure, Machine, TransferSpan};
 use crate::{
     const_eval::memory::{Liveness, Range},
-    sema::values::Reader,
+    sema::values::{Reader, View},
     types::{Kind, TypeId},
 };
 impl Machine<'_, '_> {
+    /// An empty operation checks the address representation, never a memory
+    /// access. Copy still requires typed alignment. Byte fill does not.
+    pub(super) fn empty_transfer(
+        &mut self,
+        address: Constant,
+        ty: TypeId,
+        alignment: Option<u32>,
+    ) -> Result<(), Failure> {
+        if let View::Address { bits } = Reader::new(self.evaluator.facts()).view(address)?
+            && address.metadata().is_none()
+        {
+            if let Some(alignment) = alignment
+                && !bits.is_multiple_of(u64::from(alignment))
+            {
+                return Err("constant counted pointer is unaligned".into());
+            }
+            return Ok(());
+        }
+        self.transfer_span(address, ty, 0, 0, 0, alignment)
+            .map(|_| ())
+    }
+
     pub(super) fn transfer_span(
         &mut self,
         address: Constant,
@@ -13,10 +35,11 @@ impl Machine<'_, '_> {
         count: u64,
         bytes: u64,
         retained: usize,
+        alignment: Option<u32>,
     ) -> Result<TransferSpan, Failure> {
         let address = self.evaluator.literal_address(address)?;
         if address.location().is_none() {
-            return Err("constant counted numeric pointer access is not implemented".into());
+            return Err("constant counted memory access has no allocation provenance".into());
         }
         let path = self.path_for(
             address,
@@ -45,8 +68,9 @@ impl Machine<'_, '_> {
         };
         let reinterpreted = byte_offset.is_some()
             || !Reader::new(self.evaluator.facts()).same_storage_type(stored, ty);
-        let target = self.footprint(ty)?;
-        if layout.align < target.align || !offset.is_multiple_of(u64::from(target.align)) {
+        if let Some(alignment) = alignment
+            && (layout.align < alignment || !offset.is_multiple_of(u64::from(alignment)))
+        {
             return Err("constant counted pointer is unaligned".into());
         }
         let mut range = None;

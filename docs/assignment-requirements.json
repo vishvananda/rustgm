@@ -706,7 +706,7 @@
       "id": "28.1",
       "contract": "Typed intrinsic safety/const/runtime descriptor and native memory transfers",
       "implementation": "implemented_component",
-      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks. Original typed read and write also reuse raw access and ownership checks in CTFE",
+      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks. Original typed read and write also reuse raw access and ownership checks in CTFE. Empty copies check pointer alignment without requiring allocation provenance or doing memory work. Packed fills retain physical bounds and authority; null-argument linting uses the authentic bootstrap operation identity",
       "remaining": "Remaining source intrinsic and byte/provenance profiles",
       "source": [
         "dev/src/support/intrinsics.rs",
