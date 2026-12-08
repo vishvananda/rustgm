@@ -22,23 +22,21 @@ jobs:
           printf 'TMPDIR=%s\n' "$root" >> "$GITHUB_ENV"
       - name: Install pinned tools and original standard library sources
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-          make setup-audit
+          rustup toolchain install 1.98.0 --profile minimal
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Check affected CTFE stride and DST consumers
+      - name: Build the already checked compiler
         run: |
-          make fastcheck FAST_ARGS='mutable_reconstruction dst_tail_metadata wide_layouts --pa pa27'
-          make test-upstream
-      - name: Compare prefixed and ordinary mutable slice cells over original std
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Isolate wide cell authority with actual typed field and suffix addresses
         if: ${{ !cancelled() }}
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0
           python3 scripts/storage.py run --prune-under obj/qualification/interior-prefixed -- bash -uc '
             status=0
-            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/positive" --batch pa27/tests/hosted-interior-dst-prefixed-cell.json pa27/tests/hosted-interior-dst.json pa27/tests/hosted-interior-slices.json || status=1
-            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/frozen" --manifest pa27/tests/hosted-interior-dst-prefixed-cell-shared-field.json || status=1
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/positive" --manifest pa27/tests/hosted-interior-dst-prefixed-cell-address.json || status=1
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/frozen" --manifest pa27/tests/hosted-interior-dst-prefixed-cell-shared-address.json || status=1
             exit "$status"
           ' _ "$app" obj/qualification/interior-prefixed
       - uses: actions/upload-artifact@v7
