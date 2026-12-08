@@ -76,6 +76,7 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Selected, &'static str> {
+        use ComplexHalfKind::{Accumulate, ConjugateAccumulate, ConjugateMultiply, Multiply};
         let ([left, right, passthrough, mask, rounding @ ..], [a, b, c, selection, control @ ..]) =
             (parameters, inputs)
         else {
@@ -111,7 +112,6 @@ impl Lower<'_, '_, '_> {
         } else {
             raw_mask
         };
-        use ComplexHalfKind::{Accumulate, ConjugateAccumulate, ConjugateMultiply, Multiply};
         let (pp, opcode) = match operation.kind {
             Multiply => (2, 0xd6),
             ConjugateMultiply => (3, 0xd6),
