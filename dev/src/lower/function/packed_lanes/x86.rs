@@ -33,6 +33,7 @@ mod vsib;
 mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
+    lex::token::Punctuation,
     lowir::{
         asm,
         program::Terminator,
@@ -476,6 +477,41 @@ impl Lower<'_, '_, '_> {
             remaining = remaining
                 .checked_sub(1)
                 .ok_or("x86 immediate provenance is cyclic")?;
+        }
+    }
+
+    fn x86_i32_control(&self, input: ir::ValueId) -> Option<i32> {
+        self.fold_i32_control(input, &mut 32)
+    }
+
+    fn fold_i32_control(&self, input: ir::ValueId, work: &mut u8) -> Option<i32> {
+        *work = work.checked_sub(1)?;
+        let value = self.value(input).ok()?.runtime().ok()?;
+        if value.ty != Type::I32 {
+            return None;
+        }
+        if let Some(bits) = self.builder.integer_bits(value) {
+            let bits = u32::try_from(bits).ok()?;
+            return Some(i32::from_ne_bytes(bits.to_ne_bytes()));
+        }
+        let ir::Rvalue::Binary {
+            operator,
+            left,
+            right,
+            ..
+        } = self.body.values.get(input.0 as usize)?.kind
+        else {
+            return None;
+        };
+        let left = self.fold_i32_control(left, work)?;
+        let right = self.fold_i32_control(right, work)?;
+        match operator {
+            Punctuation::And => Some(left & right),
+            Punctuation::Or => Some(left | right),
+            Punctuation::Caret => Some(left ^ right),
+            Punctuation::ShiftLeft => left.checked_shl(u32::try_from(right).ok()?),
+            Punctuation::ShiftRight => left.checked_shr(u32::try_from(right).ok()?),
+            _ => None,
         }
     }
 }

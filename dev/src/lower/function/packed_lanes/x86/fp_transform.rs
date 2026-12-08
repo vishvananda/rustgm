@@ -49,7 +49,7 @@ impl Lower<'_, '_, '_> {
     }
 
     fn fp_operands(
-        &mut self,
+        &self,
         operation: FloatTransform,
         plan: &Plan,
         parameters: &[TypeId],
@@ -130,15 +130,14 @@ impl Lower<'_, '_, '_> {
         })
     }
 
-    fn fp_immediate(&mut self, operand: Option<(TypeId, ir::ValueId)>) -> Result<u8, &'static str> {
+    fn fp_immediate(&self, operand: Option<(TypeId, ir::ValueId)>) -> Result<u8, &'static str> {
         let Some((ty, value)) = operand else {
             return Err("LLVM FP transform requires its actual immediate");
         };
         if ty != TypeId::primitive(Primitive::I32) {
             return Err("LLVM FP transform has a non-i32 immediate");
         }
-        self.builder
-            .integer_bits(self.value(value)?.runtime()?)
+        self.x86_i32_control(value)
             .and_then(|value| u8::try_from(value).ok())
             .ok_or("LLVM FP transform requires a constant byte immediate")
     }

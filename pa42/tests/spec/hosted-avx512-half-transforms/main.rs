@@ -346,6 +346,11 @@ fn verify_transforms() {
             2
         );
 
+        let negative = transmute::<[u16; 8], __m128h>(black_box([0xc640; 8]));
+        let mantissa = _mm_mask_getmant_ph::<2, 1>(merge_ph128, 1, negative);
+        let lanes = transmute::<__m128h, [u16; 8]>(mantissa);
+        assert_eq!([lanes[0], lanes[1]], [0x3a40, 0x4880]);
+
         let large = transmute::<[u16; 32], __m512h>(black_box([0x7bff; 32]));
         let rounded = _mm512_mask_scalef_round_ph::<9>(merge_ph512, 1, large, b_ph512);
         let lanes = transmute::<__m512h, [u16; 32]>(rounded);

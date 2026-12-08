@@ -27,6 +27,7 @@ for op, fp, width in product(names, "sdh", ("x", "y", "z", "scalar")):
         operands += ",0x1" if op == "range" else ",0x0"
     expected.add((name, operands))
 expected.update({
+    ("vgetmantph", "xmm0{k1},xmm1,0x6"),
     ("vgetexpss", "xmm0{k1},xmm2,xmm1{sae}"),
     ("vscalefph", "zmm0{k1},zmm2,zmm1{rd-sae}"),
 })

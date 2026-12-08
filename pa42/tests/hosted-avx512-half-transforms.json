@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-avx512-half-transforms/main.rs",
-  "source_sha256": "596d0bae6209e1ebc5c695b38b8e1cdb789fcb72454bf359ae5c6427abf031ce",
+  "source_sha256": "464e7ccb112a7ab0bf14da18455d54b16901ae10cc2b08633fa0b0f282beb753",
   "required_cpu_features": [
     "avx512f",
     "avx512vl",
