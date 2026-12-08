@@ -92,9 +92,12 @@ def iterator(check, rustc, out, fixture):
               + roles + b'\n#[lang="fused_iterator"] pub trait FusedIterator: Iterator {}\n')
     if source_index := fixture.get("source_index"):
         prefix += (FIXTURE / source_index).read_bytes()
-    resumption(check, rustc, out, fixture, b"#![feature(gen_blocks)]\n", prefix)
-    print("The Rust oracle and fresh native v16 client both observed the saved iterator "
-          "value and fused exhaustion")
+    features = b"#![feature(gen_blocks)]\n"
+    if fixture.get("owned_item"):
+        features += b"#![feature(const_trait_impl)]\n"
+    resumption(check, rustc, out, fixture, features, prefix)
+    print("The Rust oracle and fresh native v16 client both observed the imported iterator "
+          "and fused exhaustion")
 
 
 def coroutine(check, rustc, out, fixture):
@@ -145,6 +148,8 @@ def main():
              args.out / "generic-iterator-v16", outcome["generic_iterator"])
     iterator(Check(args.app, args.out / "nested-iterator-rustc"), args.rustc.resolve(strict=True),
              args.out / "nested-iterator-v16", outcome["nested_iterator"])
+    iterator(Check(args.app, args.out / "owned-iterator-rustc"), args.rustc.resolve(strict=True),
+             args.out / "owned-iterator-v16", outcome["owned_iterator"])
     coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
               args.out / "coroutine-v16", outcome["coroutine"])
     coroutine(Check(args.app, args.out / "generic-coroutine-rustc"), args.rustc.resolve(strict=True),
