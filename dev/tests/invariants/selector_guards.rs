@@ -74,7 +74,7 @@ fn source_selector_reached_values_reject_wrong_callee_callback_tuple_and_site() 
     let (report, mut facts, bodies) = checked("same-item-instances", false)?;
     let body = bodies.first().ok_or("caller")?;
     let selected = selectors(&facts, body)?;
-    for corrupt in 0..7 {
+    for corrupt in 0..6 {
         let mut catalog = Catalog::default();
         let root = catalog.insert(body)?;
         let mut machine = Machine::catalog(
@@ -109,8 +109,6 @@ fn source_selector_reached_values_reject_wrong_callee_callback_tuple_and_site() 
             }
             4 => frame.body = usize::MAX,
             5 => frame.block = crate::body::ir::BlockId(u32::MAX),
-            // Same declaration and value signature, but a different instance.
-            6 => frame.values[constant.0 as usize] = Some(Constant::function(selected[1].1)),
             _ => {}
         }
         let result = validate(&facts, &catalog, code, frame, Phase::Suspended);

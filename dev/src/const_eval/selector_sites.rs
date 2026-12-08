@@ -484,8 +484,13 @@ fn evaluated_callback(
         .as_function()
         .ok_or("source selector F lost its actual function item")?;
     let logical_callback = Instance::new(&facts.types, selection.types[1])?;
-    if body.callable_target(logical_callback) != callback {
-        return Err("source selector F changed its exact mapped callback instance");
+    // A domain-closing result can already have been relocated by the proved
+    // producing call, rather than by this consumer's lexical target table.
+    // The extended profile requires an exact match if it is still scoped.
+    if facts.types.needs_region_context(callback.ty()) != Some(false)
+        && body.callable_target(logical_callback) != callback
+    {
+        return Err("source selector F changed its exact mapped scoped callback instance");
     }
     Ok(callback)
 }
