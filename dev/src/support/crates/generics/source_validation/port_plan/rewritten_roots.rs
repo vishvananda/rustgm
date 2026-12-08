@@ -864,10 +864,11 @@ fn function_domain(
     let abi = (signature.convention, signature.variadic);
     let convention = abi == (g::Convention::Rust, false)
         || domains.declaration_policies
-            && matches!(
+            && (matches!(
                 abi,
                 (g::Convention::CUnwind, false) | (g::Convention::C, true)
-            );
+            ) || abi == (g::Convention::C, false)
+                && rows.types.get(signature.result.0 as usize) == Some(&s::Type::Never));
     if frame.kind != s::BinderKind::CallableType || !valid_frame || !valid_owner || !convention {
         return Err("source Function input lost its exact zero-slot Rust formation domain");
     }
