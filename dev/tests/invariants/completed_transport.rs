@@ -96,6 +96,41 @@ fn result_readiness_uses_certificates_without_interning_or_walking_unknown_suffi
 }
 
 #[test]
+fn canonical_callable_inputs_need_ready_projections() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::types::{ItemId, arguments::GenericArgs, projection, traits};
+
+    let mut store = Store::default();
+    let item = ItemId(1);
+    let trait_item = ItemId(0);
+    store.declare_projection(
+        item,
+        projection::Schema {
+            trait_item,
+            sized: true,
+            copies: crate::types::copy::Properties::default(),
+        },
+    )?;
+    let trait_application = store.intern_trait_application(traits::Application {
+        item: trait_item,
+        arguments: GenericArgs::EMPTY,
+    })?;
+    let projected = store.intern(Kind::Projection(projection::Application {
+        item,
+        subject: TypeId::UNIT,
+        trait_application,
+        arguments: GenericArgs::EMPTY,
+    }))?;
+    let parts = store.intern_list(&[projected])?;
+    let tuple = store.intern(Kind::Tuple(parts))?;
+    let mut context = Context::default();
+    let input = context.known(&store, tuple)?;
+    let scalar = context.known(&store, TypeId::primitive(Primitive::U8))?;
+    assert!(!context.inputs_fixed(&store, input)?);
+    assert!(context.inputs_fixed(&store, scalar)?);
+    Ok(())
+}
+
+#[test]
 fn region_mapping_never_publishes_a_private_lifetime_to_the_caller() -> Result<(), Error> {
     let mut store = Store::default();
     let mut caller = Context::default();

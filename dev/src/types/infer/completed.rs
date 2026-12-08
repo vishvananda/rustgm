@@ -39,7 +39,10 @@ impl Context {
         self.step()?;
         let root = self.root(root)?;
         match self.terms[root.0 as usize].value {
-            Value::Known(_) => Ok(true),
+            // An interned tuple may still contain an unpaid associated type.
+            Value::Known(ty) => Ok(!store
+                .contains_projections(ty)
+                .ok_or(Error::InvalidIdentity)?),
             Value::Variable(_) => Ok(false),
             Value::Construct(_) => self
                 .remember_structure(store, root)
