@@ -58,6 +58,17 @@ needs stays required through PA32–PA37 and PA45.
 
 ## Required implementation
 
+The [hosted collection fixture](tests/hosted-residual-collection.json) runs
+the original iterator adapters and both Option and Result collection. The
+error case checks that traversal stops at the first residual and the partial
+vector drops only the entries it acquired.
+
+The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
+String through the original Formatter and Write implementations. It checks
+dynamic width, precision, fill, numeric formatting and a generic derived
+Debug body. PA31 uses this to check source runtime behavior.
+
+
 Operators, indexing, iteration, question-mark, built-in derives and formatting.
 
 The hosted fixture compiles original std and checks shared slice iteration,

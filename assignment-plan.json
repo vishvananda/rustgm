@@ -308,6 +308,7 @@
         "26.1"
       ],
       "implementation_evidence": [
+        "pa26/tests/hosted-residual-collection.json",
         "pa26/tests/hosted-owned-iteration.json"
       ],
       "exit": "Execute required upstream operator/iterator/Try implementations with wrong-owner and ordinary-user controls."
@@ -329,6 +330,9 @@
       "requirements": [
         "26.8",
         "26.9"
+      ],
+      "implementation_evidence": [
+        "pa26/tests/hosted-format-runtime.json"
       ],
       "exit": "Execute genuine Formatter/helper/panic bodies; no generated library substitutes or erased operands."
     },
@@ -560,6 +564,7 @@
         "28.6"
       ],
       "implementation_evidence": [
+        "pa26/tests/hosted-format-runtime.json",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json"
       ],
       "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."

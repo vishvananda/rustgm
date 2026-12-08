@@ -117,9 +117,7 @@ in lexical order before suspension and at completion, including when the
 iterator moves between resumes. The [owned item fixture](tests/hosted-generator-owned-items.json)
 checks that only the iterator's caller drops yielded items. The
 [owned coroutine return fixture](tests/hosted-coroutine-owned-return.json)
-checks both early and tail returns without unwinding. Borrowed captures,
-cleanup of values live across suspension remains
-open.
+checks both early and tail returns without unwinding. Borrowed captures and cleanup of values live across suspension remain open.
 
 The [aggregate storage fixture](tests/hosted-generator-storage.json) reads
 and changes a nested field across successive yields. The

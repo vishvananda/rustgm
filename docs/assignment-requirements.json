@@ -388,12 +388,13 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate.",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection.",
       "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
       "tests": [
+        "pa26/tests/hosted-residual-collection.json",
         "pa26/tests/integer-range-outcomes.json",
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
@@ -413,13 +414,14 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles.",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual.",
       "remaining": "Heterogeneous inference and broader adapter and const contexts",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
         "dev/src/body/build/residual_edges.rs"
       ],
       "tests": [
+        "pa26/tests/hosted-residual-collection.json",
         "dev/tests/invariants/residual_protocol.rs",
         "pa31/tests/spec/source-try-blocks/contract.json",
         "pa31/tests/spec/source-try-protocol-transport/outcomes.json",
@@ -441,12 +443,13 @@
       "id": "26.8",
       "contract": "Built-in derives",
       "implementation": "partial",
-      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels",
+      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer.",
       "remaining": "Full fieldwise/generic/enum families, marker overlap and imported derive execution not all closed",
       "source": [
         "dev/src/resolve/expansion/derive_lists"
       ],
       "tests": [
+        "pa26/tests/hosted-format-runtime.json",
         "dev/tests/invariants/derived_locations.rs",
         "dev/tests/invariants/derive_headers.rs"
       ],
@@ -464,13 +467,14 @@
       "id": "26.9",
       "contract": "Formatting and assertion/panic hooks",
       "implementation": "partial",
-      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components",
-      "remaining": "Nonempty placeholders/arguments, full Formatter/Arguments/PanicInfo/handler execution and const panic remain",
+      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug.",
+      "remaining": "Broader formatting/Arguments/PanicInfo and handler execution, const panic and imported helper bodies remain",
       "source": [
         "dev/src/expand/builtin/format_literal.rs",
         "dev/src/sema/bodies/formatting_values.rs"
       ],
       "tests": [
+        "pa26/tests/hosted-format-runtime.json",
         "dev/tests/invariants/formatter_calls.rs",
         "dev/tests/invariants/formatting_calls.rs"
       ],
