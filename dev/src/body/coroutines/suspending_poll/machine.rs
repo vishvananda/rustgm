@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     body::{
-        drops::values::Release,
+        drops::values::{Release, generated_birth},
         instantiate::Materialized,
         ir::{
             Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Projection,
@@ -30,6 +30,7 @@ struct Stage {
     evidence: SiteEvidence,
     saved: Vec<Slot>,
     result: LocalId,
+    owned_result: bool,
 }
 
 struct Slot {
@@ -268,6 +269,12 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
             owned.created.len(),
         ));
         growth.include(Growth::map::<BlockId, Release>(0, 0, owned.returned.len()));
+        growth.include(Growth::vector::<crate::body::ir::Temporary>(
+            owned.created.len(),
+            owned.created.capacity(),
+            sites,
+        ));
+        growth.include(Growth::map::<ValueId, usize>(0, 0, sites));
     }
     let observations = statements
         .saturating_mul(6)
@@ -341,6 +348,10 @@ fn prepare_stages(
                 body.blocks[suspension.source_block.0 as usize].start,
                 |previous| previous.evidence.suspension.source_end + 2,
             );
+        let owned_result = body
+            .owned
+            .as_ref()
+            .is_some_and(|owned| owned.creation(suspension.awaited).is_some());
         stages.push(Stage {
             evidence: SiteEvidence {
                 suspension,
@@ -350,6 +361,7 @@ fn prepare_stages(
             },
             saved,
             result,
+            owned_result,
         });
     }
     Ok(stages)
@@ -681,6 +693,10 @@ fn generate_stage(
         })?;
         emit.block(evidence.unwind_to(flow.graph.authored(cleanup)?))?;
     }
+    if stage.owned_result {
+        // Pending owns no payload, and Ready relinquishes its payload on the ready edge.
+        generated_birth(emit.body, polled, None)?;
+    }
     emit.statement(Action::StorageLive(stage.result));
     emit.statement(Action::Store {
         place: Place::Local(stage.result),
@@ -758,6 +774,9 @@ fn ready_child(
         at..at + 1,
         ReturnPhase::Unsplit,
     )?;
+    if stage.owned_result {
+        await_source::relocate_await_birth(emit.body, suspension.awaited)?;
+    }
     emit.statement(Action::StorageDead(stage.result));
     emit.block(Terminator::Jump(evidence.phase(CONTINUE)))
 }
@@ -865,7 +884,28 @@ fn require_await_result(
         ready.start as usize + restored,
         &original.statements[at as usize..=at as usize],
         projection_offset,
-    )
+    )?;
+    let source = original
+        .owned
+        .as_ref()
+        .and_then(|owned| owned.creation(site.suspension.awaited));
+    let actual = body
+        .owned
+        .as_ref()
+        .and_then(|owned| owned.creation(site.suspension.awaited));
+    match (source, actual) {
+        (None, None) => Ok(()),
+        (Some(source), Some(actual))
+            if actual.lifetime == source.lifetime
+                && actual.source == source.source
+                && actual.exits_before == source.exits_before
+                && actual.block == site.phase(READY)
+                && actual.before as usize == ready.start as usize + restored + 1 =>
+        {
+            Ok(())
+        }
+        _ => Err("suspending poll changed the authored await result's ownership"),
+    }
 }
 
 fn require_end(
