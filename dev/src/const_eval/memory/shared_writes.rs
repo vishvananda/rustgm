@@ -2,7 +2,7 @@
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
     sema::values::{StoredShape, WordTarget, WritePermission},
-    types::{ItemId, Kind},
+    types::{ItemId, Kind, interior_mutability},
 };
 use std::ops::Range;
 
@@ -155,25 +155,28 @@ impl Machine<'_, '_> {
         Ok(offset.checked_add(size))
     }
 
-    fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {
-        // Retain the existing diagnostics for pointer views without a checked
-        // cell boundary, including older shared addresses from value-only CTFE.
+    fn shared_mutation_type(&mut self, ty: TypeId) -> Result<interior_mutability::Answer, Failure> {
         let (answer, work) = {
             let facts = self.evaluator.facts();
-            let mut query =
-                crate::types::interior_mutability::Query::new(&facts.types, &facts.aggregates);
+            let mut query = interior_mutability::Query::new(&facts.types, &facts.aggregates);
             let answer = query.contains(ty)?;
             (answer, query.work().steps)
         };
         self.charge(work)?;
-        Err(match answer {
-            crate::types::interior_mutability::Answer::Ordinary => {
+        Ok(answer)
+    }
+
+    fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {
+        // Retain the existing diagnostics for pointer views without a checked
+        // cell boundary, including older shared addresses from value-only CTFE.
+        Err(match self.shared_mutation_type(ty)? {
+            interior_mutability::Answer::Ordinary => {
                 "constant raw pointer write is derived from a shared reference"
             }
-            crate::types::interior_mutability::Answer::Interior => {
+            interior_mutability::Answer::Interior => {
                 "constant shared-derived interior-mutable raw writes are not implemented"
             }
-            crate::types::interior_mutability::Answer::Unresolved => {
+            interior_mutability::Answer::Unresolved => {
                 "constant raw write requires completed interior-mutability facts"
             }
         }
@@ -270,6 +273,14 @@ impl Search {
                         .checked_add(field.offset)
                         .ok_or("shared field offset overflow")?;
                     self.pending.push((field.ty, address));
+                }
+            }
+            StoredShape::Product { union: true, .. } => {
+                // A union has no active-field tag. A shared view of a union
+                // containing an UnsafeCell does not freeze overlapping bytes.
+                // Any narrower shared views are still checked separately.
+                if machine.shared_mutation_type(ty)? == interior_mutability::Answer::Interior {
+                    self.allow(machine, offset, end)?;
                 }
             }
             StoredShape::Enumeration { .. } | StoredShape::Niche => {

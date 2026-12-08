@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-union/shared-field.rs",
+  "source_sha256": "4250e7e1ed5f3faa725bbe060c14e89b674a7cfc420802270dcf93b164258e37",
+  "compile_error": {
+    "rustc_status": 0,
+    "rustgm": "constant shared-derived write is outside its UnsafeCell storage"
+  }
+}

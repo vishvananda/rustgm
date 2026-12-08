@@ -1,0 +1,52 @@
+name: PA27 shared union and frozen field over original std
+on:
+  push:
+    branches: [qualify/pa42-interior-union]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep temporary compilation files on disk
+        run: |
+          root="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$root"
+          test "$(findmnt -T "$root" -no FSTYPE)" != tmpfs
+          printf 'TMPDIR=%s\n' "$root" >> "$GITHUB_ENV"
+      - name: Compile and check affected pointer consumers
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make fastcheck FAST_ARGS='mutable_reconstruction union_references --pa pa27'
+          make test-upstream
+      - name: Compare genuine library UnsafeCell operations on union storage
+        if: always()
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          test -x "$app"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+          python3 scripts/storage.py run --prune-under obj/qualification/interior-union -- bash -uc '
+            status=0
+            python3 scripts/check_hosted_fixture.py --batch pa27/tests/hosted-interior-union.json pa27/tests/hosted-interior-writes.json --app "$1" --out obj/qualification/interior-union/positive || status=1
+            python3 scripts/check_hosted_fixture.py --manifest pa27/tests/hosted-interior-union-shared-field.json --app "$1" --out obj/qualification/interior-union/frozen || status=1
+            exit "$status"
+          ' _ "$app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-interior-union
+          path: |
+            obj/qualification/interior-union/**/compile.stderr
+            obj/qualification/interior-union/**/rustc.stderr
+            obj/qualification/interior-union/**/*-run.stdout
+            obj/qualification/interior-union/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
