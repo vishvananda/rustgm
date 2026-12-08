@@ -65,10 +65,8 @@ pub(crate) fn generator_application(
             cleanup: Some(&mut cleanup),
         },
     )?;
-    if contract.signature != Some(selected.signature) || !destruction.is_empty() {
-        return Err(
-            "generator application requires its checked signature and cleanup-free storage".into(),
-        );
+    if contract.signature != Some(selected.signature) {
+        return Err("generator application requires its actual checked signature".into());
     }
     // Concrete call selection is paid on the emitted entry with its retained
     // region contract, so the relocated calls keep the actual source targets.

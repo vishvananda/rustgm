@@ -96,8 +96,11 @@ yield in each branch, a shared continuation, and repeated yields from a loop.
 An owned `gen move` case observes both scalar captures after the enclosing
 variables change. The [hosted generator fixture](tests/hosted-generator-captures.json)
 also exercises original std with an owned capture, dormant construction,
-and repeated exhaustion. Borrowed captures, general capture types, and
-generator paths with cleanup remain open.
+and repeated exhaustion. The [stack cleanup fixture](tests/hosted-generator-stack-cleanup.json)
+checks that nested locals and discarded owned temporaries run their destructors
+in lexical order before suspension and at completion, including when the
+iterator moves between resumes. Borrowed captures, cleanup of values live
+across a suspension, and destructible coroutine results remain open.
 
 The [aggregate storage fixture](tests/hosted-generator-storage.json) reads
 and changes a nested field across successive yields. The

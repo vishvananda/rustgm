@@ -1,6 +1,7 @@
 //! Generated resumption entries run the checked body at its saved yield.
 pub(crate) mod coordinates;
 mod interface;
+mod relocation;
 use super::{
     coroutines::{YieldPoint, trap},
     ir::{
@@ -111,7 +112,7 @@ pub(crate) fn build(
     facts: &mut Declarations,
     selected: GeneratorMethod,
     (template, input): (&super::templates::Template, &Contract),
-    points: &[YieldPoint],
+    (points, preserve_scopes): (&[YieldPoint], bool),
     guards: FutureGuards,
 ) -> Result<Constructed, String> {
     let block = facts.resumable_application(selected.generator())?;
@@ -141,6 +142,9 @@ pub(crate) fn build(
     body.instance = Some(selected.instance());
     let source = body.root_site();
     body.storage = Some(super::storage::Facts::entry(source));
+    let lexical = preserve_scopes
+        .then(|| relocation::Relocation::new(facts, original, &mut body))
+        .transpose()?;
     for (index, ty) in std::iter::once(interface.receiver.ty)
         .chain(interface.resume)
         .enumerate()
@@ -165,7 +169,7 @@ pub(crate) fn build(
         points,
         selected,
         interface.receiver,
-        (capture_count, initial),
+        (capture_count, initial, preserve_scopes),
     )?;
     let mut next = Entry {
         body,
@@ -175,6 +179,7 @@ pub(crate) fn build(
         returned: interface.returned,
         resume: interface.resume,
         initial,
+        lexical,
         relocated_reads: Vec::new(),
     };
     next.copy_original(original)?;
@@ -239,7 +244,7 @@ impl Places {
         points: &[YieldPoint],
         selected: GeneratorMethod,
         receiver: Receiver,
-        (capture_count, initial): (usize, Option<LocalId>),
+        (capture_count, initial, preserve_scopes): (usize, Option<LocalId>, bool),
     ) -> Result<Self, &'static str> {
         let shape = types.storage_head(selected.generator())?;
         let Some(Kind::Tuple(fields)) = types.kind(shape) else {
@@ -309,7 +314,7 @@ impl Places {
                 if initial.is_some_and(|id| id.0 as usize == index) {
                     local.kind = LocalKind::Binding;
                 }
-                field.map_or_else(|| stack_binding(types, body, local), Ok)
+                field.map_or_else(|| stack_binding(types, body, local, preserve_scopes), Ok)
             })
             .collect::<Result<_, _>>()?;
         let replay = Replay::new(&inventory, original, indexes, base, |place| match place {
@@ -460,7 +465,12 @@ fn frame_slot(
 
 // The authored body has already proved that the bindings need no cleanup.
 // Each incoming state must still initialize its stack slots before reading them.
-fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
+fn stack_binding(
+    types: &Store,
+    body: &mut Body,
+    mut local: Local,
+    preserve_scopes: bool,
+) -> Result<Place, &'static str> {
     if !matches!(
         local.kind,
         LocalKind::Binding | LocalKind::Merge | LocalKind::Guard(_)
@@ -469,7 +479,9 @@ fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Pla
         return Err("generator next requires sized stack bindings");
     }
     let id = LocalId(number(body.locals.len())?);
-    local.scope = super::scopes::Id(0);
+    if !preserve_scopes {
+        local.scope = super::scopes::Id(0);
+    }
     local.storage_parent = id.0.checked_sub(1).map(LocalId);
     // The authored proof already checked each binding. A generated stack slot
     // can serve successive iterations of that binding in the same call.
@@ -526,6 +538,7 @@ struct Entry {
     returned: TypeId,
     resume: Option<TypeId>,
     initial: Option<LocalId>,
+    lexical: Option<relocation::Relocation>,
     relocated_reads: Vec<(ValueId, Place)>,
 }
 
@@ -633,11 +646,13 @@ impl Entry {
         self.dispatch(facts, &segments, guards)?;
         let mut yields = points.iter().enumerate().peekable();
         let mut births = vec![Vec::new(); original.blocks.len()];
-        for temporary in &original.temporaries {
-            births
-                .get_mut(temporary.block.0 as usize)
-                .ok_or("generator temporary lost its original block")?
-                .push(temporary);
+        if self.lexical.is_none() {
+            for temporary in &original.temporaries {
+                births
+                    .get_mut(temporary.block.0 as usize)
+                    .ok_or("generator temporary lost its original block")?
+                    .push(temporary);
+            }
         }
         for (index, block) in original.blocks.iter().enumerate() {
             let ordinal = BlockId(number(index)?);
@@ -650,6 +665,9 @@ impl Entry {
                     return Err("generator next lost a checked yield location");
                 }
                 self.copy_statements(original, first..site.statement, &mut births)?;
+                if let Some(lexical) = &mut self.lexical {
+                    lexical.statement(site.statement, &self.body)?;
+                }
                 self.suspend(original, site, number(point)? + FIRST_YIELD)?;
                 let returned = self.aggregate(self.yielded, Some(site.item))?;
                 super::build::finish_factory_block(&mut self.body, start, returned)?;
@@ -658,10 +676,18 @@ impl Entry {
             }
             let start = self.segment_start(index, resumed)?;
             self.copy_statements(original, first..block.end, &mut births)?;
+            if let Some(lexical) = &mut self.lexical {
+                lexical.end(index, &self.body)?;
+            }
             if births.next().is_some() {
                 return Err("generator temporary lost its checked materialization point");
             }
-            self.complete_block(original, &segments, start, block.terminator)?;
+            self.complete_block(original, &segments, start, block.terminator, ordinal)?;
+        }
+        if let Some(lexical) = &self.lexical {
+            lexical.finish(original, &mut self.body, &self.places, |id| {
+                segments.block(id)
+            })?;
         }
         Ok(())
     }
@@ -693,9 +719,10 @@ impl Entry {
         original: &Body,
         segments: &Segments,
         start: u32,
-        terminator: Terminator,
+        source: Terminator,
+        ordinal: BlockId,
     ) -> Result<(), &'static str> {
-        let terminator = match terminator {
+        let terminator = match source {
             Terminator::Return(result) => {
                 if original
                     .values
@@ -719,16 +746,41 @@ impl Entry {
                 yes: segments.block(yes)?,
                 no: segments.block(no)?,
             },
-            Terminator::Panic | Terminator::Unreachable | Terminator::Resume => terminator,
+            Terminator::Panic | Terminator::Unreachable | Terminator::Resume => source,
             Terminator::Unwind { normal, cleanup } => Terminator::Unwind {
                 normal: segments.block(normal)?,
                 cleanup: segments.block(cleanup)?,
             },
-            Terminator::UnwindCleanup { .. } => {
-                return Err("generator next requires checked destructor cleanup edges");
-            }
+            Terminator::UnwindCleanup {
+                normal,
+                cleanup,
+                before,
+            } => Terminator::UnwindCleanup {
+                normal: segments.block(normal)?,
+                cleanup: segments.block(cleanup)?,
+                before: self.cleanup_position(original, ordinal, before)?,
+            },
         };
         self.block(start, terminator)
+    }
+
+    fn cleanup_position(
+        &self,
+        original: &Body,
+        block: BlockId,
+        before: u32,
+    ) -> Result<u32, &'static str> {
+        use super::storage::Location;
+        let lexical = self
+            .lexical
+            .as_ref()
+            .ok_or("generator next requires checked destructor cleanup edges")?;
+        let Location::At { before, .. } =
+            lexical.relocate(original, Location::At { block, before }, Ok)?
+        else {
+            return Err("generator cleanup statement moved to a CFG edge");
+        };
+        Ok(before)
     }
 
     fn resume_value(&mut self, resumed: Option<ValueId>) {
@@ -756,9 +808,7 @@ impl Entry {
         for (index, (state, target)) in states.zip(targets).enumerate() {
             let start = self.start()?;
             if index == 0 {
-                for local in 0..self.body.locals.len() {
-                    self.statement(Action::StorageLive(LocalId(number(local)?)));
-                }
+                self.entry_storage()?;
                 for ordinal in 0..self.body.projections.len() {
                     let projection = ProjectionId(number(ordinal)?);
                     if self.places.eager(projection) {
@@ -797,6 +847,25 @@ impl Entry {
         super::build::finish_factory_block(&mut self.body, start, none)
     }
 
+    fn entry_storage(&mut self) -> Result<(), &'static str> {
+        if self.lexical.is_none() {
+            for local in 0..self.body.locals.len() {
+                self.statement(Action::StorageLive(LocalId(number(local)?)));
+            }
+        } else {
+            let parameters = 1 + u32::from(self.resume.is_some());
+            for local in 0..parameters {
+                self.statement(Action::StorageLive(LocalId(local)));
+            }
+            if let Some(initial) = self.initial
+                && let Place::Local(local) = self.places.relocate(Place::Local(initial))?
+            {
+                self.statement(Action::StorageLive(local));
+            }
+        }
+        Ok(())
+    }
+
     fn copy_statements<'a>(
         &mut self,
         original: &Body,
@@ -806,6 +875,9 @@ impl Entry {
         let end = range.end;
         for before in range {
             self.materialize_temporaries(before, births)?;
+            if let Some(lexical) = &mut self.lexical {
+                lexical.statement(before, &self.body)?;
+            }
             let source = original.statements[before as usize];
             let action = match source.action {
                 Action::Evaluate(value)
@@ -858,6 +930,7 @@ impl Entry {
                     }
                 }
                 Action::StorageLive(_) | Action::StorageDead(_) | Action::StorageEnd { .. } => {
+                    self.scope_statement(original, source)?;
                     continue;
                 }
                 _ => return Err("generator next requires relocation of an authored statement"),
@@ -868,6 +941,40 @@ impl Entry {
             });
         }
         self.materialize_temporaries(end, births)
+    }
+
+    fn scope_statement(&mut self, original: &Body, source: Statement) -> Result<(), &'static str> {
+        let Some(lexical) = &mut self.lexical else {
+            return Ok(());
+        };
+        let action = match source.action {
+            Action::StorageLive(id) if Some(id) == self.initial => return Ok(()),
+            Action::StorageLive(id) | Action::StorageDead(id) => {
+                let Place::Local(local) = self.places.relocate(Place::Local(id))? else {
+                    return Ok(());
+                };
+                if matches!(source.action, Action::StorageLive(_)) {
+                    Action::StorageLive(local)
+                } else {
+                    Action::StorageDead(local)
+                }
+            }
+            Action::StorageEnd { first, last } => {
+                for id in original.storage_range(first, last) {
+                    lexical.charge()?;
+                    if let Place::Local(local) = self.places.relocate(Place::Local(id?))? {
+                        self.body.statements.push(Statement {
+                            action: Action::StorageDead(local),
+                            ..source
+                        });
+                    }
+                }
+                return Ok(());
+            }
+            _ => return Err("generator storage relocation requires a lifetime statement"),
+        };
+        self.body.statements.push(Statement { action, ..source });
+        Ok(())
     }
 
     fn materialize_temporaries<'a>(
