@@ -16,6 +16,7 @@
     "coroutine-client.rs": "623a08357c0d4f51ed0aae6af69d14d346b518c96eab0faa4c567984a3fb8ac0",
     "coroutine-observe.c": "41322c6240970356b36f6b489e1d5e81a75901d1e9fc942dc6f31e50e1bb2b9b",
     "generic-iterator.rs": "498b66192050a58f29b467b121c792b30af561e09c88439eac5ab4009a4fc289",
+    "nested-iterator.rs": "693ddf193710178cb026de628fdfc79abb34923cedf1b11332091ecb4ccb7799",
     "generic-iterator-client.rs": "fe4a8e42762bb451d5d41e1b63efb20edd60f919e2a5580a24ed9804c878de72",
     "generic-coroutine.rs": "92f263ef142dff85aed86e21079d0b0d6262a1fc7b61c09293658d8e2cb0e7a1",
     "generic-coroutine-client.rs": "622448d90afef838c37be9b2f3979f0b407722abda079a15a329b0ff175c1b7d"
@@ -44,6 +45,12 @@
   },
   "generic_iterator": {
     "provider": "generic-iterator.rs",
+    "consumer": "generic-iterator-client.rs",
+    "observer": "iterator-observe.c",
+    "stdout": "11 19 4 20\n"
+  },
+  "nested_iterator": {
+    "provider": "nested-iterator.rs",
     "consumer": "generic-iterator-client.rs",
     "observer": "iterator-observe.c",
     "stdout": "11 19 4 20\n"

@@ -141,6 +141,8 @@ def main():
              args.out / "iterator-v16", outcome["iterator"])
     iterator(Check(args.app, args.out / "generic-iterator-rustc"), args.rustc.resolve(strict=True),
              args.out / "generic-iterator-v16", outcome["generic_iterator"])
+    iterator(Check(args.app, args.out / "nested-iterator-rustc"), args.rustc.resolve(strict=True),
+             args.out / "nested-iterator-v16", outcome["nested_iterator"])
     coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
               args.out / "coroutine-v16", outcome["coroutine"])
     coroutine(Check(args.app, args.out / "generic-coroutine-rustc"), args.rustc.resolve(strict=True),

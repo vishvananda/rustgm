@@ -28,6 +28,10 @@ pub(crate) fn prepare(
         .chain(facts.imported_resumables())
         .map(|body| (body.owner, body.origin))
         .collect::<Vec<_>>();
+    // Ordinary source-free consumers have no generated-body ledger to pay.
+    if bodies.is_empty() {
+        return Ok(());
+    }
     bodies.sort_unstable_by_key(|(owner, _)| owner.0);
     facts.charge_caller_inputs(
         bodies.len(),

@@ -136,5 +136,7 @@ also calls a nested generator through the actual `Iterator::next`, matches
 the temporary result, and checks outer exhaustion. Both cases can move an
 uncaptured sibling independently. The compiler consumes the child's sealed
 capture paths and frame before emission, and executes stack-only temporary
-materialization in authored order. General borrowed captures, computed
-addresses across yield, and cleanup-bearing nested frames remain open.
+materialization in authored order. A [separately compiled provider](tests/spec/source-generated-transport/nested-iterator.rs)
+retains a nested iterator's type and const arguments, call, pattern
+temporary, and fused exhaustion through v16. General borrowed captures,
+computed addresses across yield, and cleanup-bearing nested frames remain open.

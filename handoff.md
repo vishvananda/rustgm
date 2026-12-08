@@ -333,7 +333,8 @@ nested iterator and parent to exhaustion. Parents reuse the child's sealed
 field capture plan. Generator children seal before parent destruction
 classification, while stack-only temporaries and matching execute in source
 order. Relocated calls keep their original lifetime constraints and actual
-selected source targets.
+selected source targets. Fresh v16 clients also execute nested generic
+iterators with distinct type and const arguments.
 
 The draft [PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
