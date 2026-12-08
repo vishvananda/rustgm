@@ -54,7 +54,7 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-const fn shape(lane: Primitive, count: u64) -> SimdShape {
+pub(super) const fn shape(lane: Primitive, count: u64) -> SimdShape {
     SimdShape::Ready {
         lane: TypeId::primitive(lane),
         count,
@@ -111,13 +111,13 @@ impl Format {
 }
 
 #[derive(Clone, Copy)]
-struct Rounding {
+pub(super) struct Rounding {
     prefix: u8,
     embedded: bool,
 }
 
 impl Rounding {
-    fn new(width: VectorWidth, control: u128) -> Result<Self, &'static str> {
+    pub(super) fn new(width: VectorWidth, control: u128) -> Result<Self, &'static str> {
         let (length, embedded) = match (width, control) {
             (VectorWidth::Xmm, 4) => (0, false),
             (VectorWidth::Ymm, 4) => (0x20, false),
@@ -132,6 +132,40 @@ impl Rounding {
             prefix: length | 8,
             embedded,
         })
+    }
+
+    pub(super) fn sae(width: VectorWidth, control: u128) -> Result<Self, &'static str> {
+        if !matches!(control, 4 | 8) {
+            return Err("LLVM packed conversion requires current control or SAE");
+        }
+        Self::new(width, control)
+    }
+
+    pub(super) const fn prefix(self, mask: u8) -> u8 {
+        self.prefix | mask
+    }
+
+    pub(super) fn finish(
+        self,
+        draft: asm::Draft<'_>,
+        floating_input: bool,
+    ) -> Result<asm::AssemblyId, &'static str> {
+        if self.embedded {
+            let reads = if floating_input {
+                asm::MXCSR_CONTROL
+            } else {
+                0
+            };
+            draft.finish_memory(asm::DUPLICABLE, reads, 0, false, Memory::None)
+        } else {
+            draft.finish_memory(
+                asm::SIDE_EFFECT,
+                asm::MXCSR_CONTROL | asm::MXCSR_STATUS,
+                asm::MXCSR_STATUS,
+                false,
+                Memory::None,
+            )
+        }
     }
 }
 
@@ -158,17 +192,7 @@ fn encode(
     )?;
     draft.text(&format!(
         ".byte 0x62, {map:#04x}, {mode:#04x}, {:#04x}, {opcode:#04x}, 0xc1",
-        rounding.prefix
+        rounding.prefix(0)
     ))?;
-    if rounding.embedded {
-        draft.finish_memory(asm::DUPLICABLE, 0, 0, false, Memory::None)
-    } else {
-        draft.finish_memory(
-            asm::SIDE_EFFECT,
-            asm::MXCSR_CONTROL | asm::MXCSR_STATUS,
-            asm::MXCSR_STATUS,
-            false,
-            Memory::None,
-        )
-    }
+    rounding.finish(draft, false)
 }

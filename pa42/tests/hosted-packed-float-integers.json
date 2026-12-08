@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-packed-float-integers/main.rs",
+  "source_sha256": "23b6f275d80a78a43be7bc4efec90360204e00b6b181232c6588a79e4041acce",
+  "required_cpu_features": [
+    "avx512f",
+    "avx512dq",
+    "avx512vl"
+  ],
+  "stdout": "packed single and double conversions preserved integer lanes and exception status\n"
+}
