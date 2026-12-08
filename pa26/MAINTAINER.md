@@ -74,6 +74,10 @@ String through the original Formatter and Write implementations. It checks
 dynamic width, precision, fill, numeric formatting and a generic derived
 Debug body. PA31 uses this to check source runtime behavior.
 
+The [hosted assertion fixture](tests/hosted-formatted-panic.json) runs the
+original assertion and panic path. The hook observes the formatted payload
+and authored line, then the process terminates with SIGABRT.
+
 
 Operators, indexing, iteration, question-mark, built-in derives and formatting.
 

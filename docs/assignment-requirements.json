@@ -468,14 +468,15 @@
       "id": "26.9",
       "contract": "Formatting and assertion/panic hooks",
       "implementation": "partial",
-      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug.",
-      "remaining": "Broader formatting/Arguments/PanicInfo and handler execution, const panic and imported helper bodies remain",
+      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug. The original formatted assertion reaches the installed panic hook with the full payload and caller line, then terminates with SIGABRT.",
+      "remaining": "Broader formatting/Arguments/PanicInfo behavior, const panic and imported helper bodies remain",
       "source": [
         "dev/src/expand/builtin/format_literal.rs",
         "dev/src/sema/bodies/formatting_values.rs"
       ],
       "tests": [
         "pa26/tests/hosted-format-runtime.json",
+        "pa26/tests/hosted-formatted-panic.json",
         "dev/tests/invariants/formatter_calls.rs",
         "dev/tests/invariants/formatting_calls.rs"
       ],

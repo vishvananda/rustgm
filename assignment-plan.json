@@ -333,7 +333,8 @@
         "26.9"
       ],
       "implementation_evidence": [
-        "pa26/tests/hosted-format-runtime.json"
+        "pa26/tests/hosted-format-runtime.json",
+        "pa26/tests/hosted-formatted-panic.json"
       ],
       "exit": "Execute genuine Formatter/helper/panic bodies; no generated library substitutes or erased operands."
     },
@@ -566,6 +567,7 @@
       ],
       "implementation_evidence": [
         "pa26/tests/hosted-format-runtime.json",
+        "pa26/tests/hosted-formatted-panic.json",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
         "pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty.rs"
       ],
