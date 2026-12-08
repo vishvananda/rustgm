@@ -581,14 +581,16 @@
       "id": "27.4",
       "contract": "CTFE raw access, references and symbolic permissions",
       "implementation": "partial",
-      "implemented": "Qualified exact typed symbolic reads/stores/ref reconstruction with bounds/init/alignment/lifetime. Exact raw shared reborrows of mutable Rust and ordinary external statics need only their checked address contract",
+      "implemented": "Qualified exact typed symbolic reads/stores/ref reconstruction with bounds/init/alignment/lifetime. Exact raw shared reborrows of mutable Rust and ordinary external statics need only their checked address contract. A live local scalar union field can be initialized or repaired through a mutable reborrow without validating the overwritten bytes as a read",
       "remaining": "Numeric/null/ZST, unused-reference validity timing, raw mutable references to statics and reconstructed or active-variant-dependent references in cyclic storage remain. CTFE contents reads through mutable and ordinary foreign static addresses stay separately restricted",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
+        "dev/src/const_eval/memory/image_paths.rs",
         "dev/src/const_eval/memory/reinterpretation.rs"
       ],
       "tests": [
         "dev/tests/reference_reconstruction.rs",
+        "pa27/tests/union-transient-outcomes.json",
         "dev/tests/provenance_reads.rs",
         "dev/tests/provenance_writes.rs"
       ],

@@ -261,8 +261,8 @@ impl Machine<'_, '_> {
         let address_only = self.static_reference_address_only(location.origin)?;
         let root_type = location.ty;
         let root_layout = self.footprint(root_type)?;
-        let (ty, offset, _) =
-            self.storage_coordinates_for::<false>(root_type, &path, address_only)?;
+        let (ty, offset, union) =
+            self.storage_coordinates_for::<true>(root_type, &path, address_only)?;
         if !Reader::new(self.evaluator.facts()).same_storage_type(ty, place.ty) {
             return Err(
                 "raw pointer type reinterpretation in constant execution is not implemented".into(),
@@ -294,10 +294,7 @@ impl Machine<'_, '_> {
             if let Some(access) = place.raw {
                 self.check_raw_anchor(access, root, root_type, root_layout, false, true)?;
             }
-        } else if self
-            .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
-            .is_none()
-        {
+        } else if !self.reference_backing(place, mutable, root, &path, union)? {
             return Ok(None);
         }
         Ok(Some(if mutable {
@@ -305,6 +302,37 @@ impl Machine<'_, '_> {
         } else {
             self.evaluator.share_reference(place.address, place.ty)?
         }))
+    }
+    fn reference_backing(
+        &mut self,
+        place: Resolved,
+        mutable: bool,
+        root: LocationId,
+        path: &[u64],
+        union: Option<super::memory::ImagePath>,
+    ) -> Result<bool, Failure> {
+        use super::static_reads::ReadPurpose::ReferenceValidation;
+        if mutable
+            && let Some(union) = union
+            && self.local_scalar_union_field(root, path, union)?
+        {
+            // A whole scalar field can be initialized or repaired through an
+            // exclusive borrow. Check the raw base and backing Image without
+            // decoding the old field. Reading through the borrow still decodes it.
+            if let Some(access) = place.raw {
+                self.check_raw_read(place, access, root, path)?;
+            }
+            return Ok(self
+                .read_storage(
+                    root,
+                    &path[..union.prefix],
+                    None,
+                    union.owner,
+                    ReferenceValidation,
+                )?
+                .is_some());
+        }
+        Ok(self.read_for(place, ReferenceValidation)?.is_some())
     }
     fn static_reference_address_only(
         &self,

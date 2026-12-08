@@ -55,18 +55,8 @@ const CASES: &[(&str, i32, i32, &str)] = &[
     ("direct-borrow-boundary", 0, 0, ""),
     ("pointer-family-boundary", 0, 0, ""),
     ("ordinary-scalar", 0, 0, ""),
-    (
-        "initialize-through-mutable-boundary",
-        0,
-        1,
-        "constant union scalar read uses uninitialized bytes",
-    ),
-    (
-        "repair-bool-through-mutable-boundary",
-        0,
-        1,
-        "constant union scalar read has invalid bool representation",
-    ),
+    ("initialize-through-mutable-boundary", 0, 0, ""),
+    ("repair-bool-through-mutable-boundary", 0, 0, ""),
     ("static-demanded", 0, 0, ""),
     (
         "static-invalid-bool",

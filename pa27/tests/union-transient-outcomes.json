@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "cases": [
+  {
+   "path": "tests/spec/union-references/initialize-repair-native.rs",
+   "sha256": "a893bda60977eecbfa87f55f0a2717faafbf8e11115b8ae488ff7673aa629c0f",
+   "rustc_expected": 0,
+   "native": {"kind": "execute", "outcome": "pass"}
+  },
+  {
+   "path": "tests/spec/union-references/read-before-repair.rs",
+   "sha256": "1f5f2cede0eebc8b6bfe9d8d2b5a5733c180bc8fa26c60fce4d54802f630b456",
+   "rustc_expected": 1,
+   "rustc_code": "E0080"
+  }
+ ]
+}
