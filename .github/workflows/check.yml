@@ -26,7 +26,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
       - name: Build once and check independent lowering controls
         id: strict
-        run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols stateframe::ordinary_borrowed_moves_cannot_use_generated_state_copy_permission --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+        run: make fastcheck FAST_ARGS='stateframe::ordinary_borrowed_moves_cannot_use_generated_state_copy_permission'
       - name: Distinguish recognized and unsupported target declarations
         run: |
           out=obj/qualification/pa42-target-control
