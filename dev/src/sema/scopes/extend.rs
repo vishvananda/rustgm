@@ -158,10 +158,10 @@ impl Walker<'_> {
                     self.push(Work::ExtendExpression(tail, lifetime))?;
                 }
             }
-            Syntax::Expansion { tail, .. } => {
-                if let Some(tail) = tail {
-                    self.push(Work::ExtendExpression(tail, lifetime))?;
-                }
+            Syntax::Expansion {
+                tail: Some(tail), ..
+            } => {
+                self.push(Work::ExtendExpression(tail, lifetime))?;
             }
             Syntax::If {
                 then, otherwise, ..
