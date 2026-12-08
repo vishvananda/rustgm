@@ -464,7 +464,7 @@ impl VectorMask {
         })
     }
 
-    pub const fn suppresses_exceptions(self) -> bool {
+    pub(crate) const fn suppresses_exceptions(self) -> bool {
         !self.class && (self.scalar || matches!(self.width, VectorWidth::Zmm))
     }
 }
