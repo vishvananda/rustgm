@@ -1,0 +1,44 @@
+name: PA43 native placement and export recovery
+on:
+  push:
+    branches: [qualify/pa43-native-placement]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 2323afb6c94b387b242b15f2eccc06ab9d8c0f3c
+          persist-credentials: false
+      - name: Keep work files on disk and verify the exact publication tree
+        run: |
+          test "$(git rev-parse HEAD^{tree})" = 4ce24307309d8d874b264dbf4fec5da54e1c87f4
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          fs="$(findmnt -T "$directory" -no FSTYPE)"
+          test "$fs" != tmpfs
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Check the export placement audit and archive inputs
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make audit-test-placement
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py --revision HEAD --self-hosting obj/qualification/placement-export
+      - name: Check the integrated tree before updating main
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+          make integration-check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: native-placement-evidence
+          path: |
+            obj/parallel/assignment-placement/audit.json
+            obj/qualification/placement-export/export.json
+            obj/qualification/integration/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
