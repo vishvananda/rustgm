@@ -427,7 +427,7 @@ impl Budget {
             .generator_body(key)
             .ok_or_else(|| error("generator next requires its checked authored body"))?;
         let points = templates.yield_points(&facts.types, key).map_err(error)?;
-        let lexical = templates.generator_suspension_owners(key).is_some();
+        let lexical = templates.suspension_owners(key).is_some();
         let prepared = body::generators::build(
             facts,
             selected,

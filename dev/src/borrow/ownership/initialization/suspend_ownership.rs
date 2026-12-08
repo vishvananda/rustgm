@@ -1,4 +1,4 @@
-//! Preserve the possible owned types at the exact post-consumption point of each yield.
+//! Preserve possible owned types after a suspension operand has been consumed.
 use super::{Facts, Status, Transition};
 use crate::{
     body::{
@@ -10,12 +10,16 @@ use crate::{
 };
 
 impl Facts<'_> {
-    pub(crate) fn generator_suspension_owners(
+    pub(crate) fn suspension_owners(
         &self,
         requirements: &Requirements,
     ) -> Result<Option<Box<[TypeId]>>, &'static str> {
         let body = self.body();
-        if !matches!(body.owner, Owner::GeneratorBody { .. }) || requirements.is_empty() {
+        if !matches!(
+            body.owner,
+            Owner::GeneratorBody { .. } | Owner::AsyncBody { .. }
+        ) || requirements.is_empty()
+        {
             return Ok(None);
         }
         let paths = &self.ownership.paths;
@@ -33,7 +37,7 @@ impl Facts<'_> {
                 if requirements.values[temporary.value.0 as usize] {
                     let path = paths
                         .temporary_path(temporary.value)
-                        .ok_or("generator owned temporary has no initialization path")?;
+                        .ok_or("resumable owned temporary has no initialization path")?;
                     candidates.push(path.0 as usize);
                 }
             }
@@ -49,7 +53,10 @@ impl Facts<'_> {
             let Action::Evaluate(value) = body.statements[before as usize].action else {
                 return Ok(());
             };
-            if !matches!(body.values[value.0 as usize].kind, Rvalue::Yield { .. }) {
+            if !matches!(
+                body.values[value.0 as usize].kind,
+                Rvalue::Yield { .. } | Rvalue::Await { .. }
+            ) {
                 return Ok(());
             }
             // This event follows argument consumption and precedes initialization

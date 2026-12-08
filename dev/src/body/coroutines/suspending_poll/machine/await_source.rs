@@ -16,11 +16,6 @@ pub(super) fn sites(
     captures: u32,
     ready: VariantId,
 ) -> Result<Vec<Suspension>, &'static str> {
-    // Only the materialized application must have empty owned storage.
-    // The original graph may retain conservative destructor candidates.
-    if body.owned.is_some() {
-        return Err("suspending poll requires cleanup-free local storage");
-    }
     let mut inventory = Inventory::new(body)?;
     if inventory.captures != captures {
         return Err("generated poll lost its actual capture inventory");
@@ -34,6 +29,13 @@ pub(super) fn sites(
             }
             if suspension.ready != ready {
                 return Err("suspending poll changed its actual child Ready variant");
+            }
+            if body
+                .owned
+                .as_ref()
+                .is_some_and(|owned| owned.creation(point.result).is_some())
+            {
+                return Err("suspending poll requires checked owned await-result transfer");
             }
             Ok(suspension)
         })
@@ -304,9 +306,11 @@ fn advance_local(
 pub(super) struct Original {
     pub(super) statements: Vec<Statement>,
     pub(super) blocks: Vec<Block>,
-    exits: Vec<Exit>,
-    edges: Vec<Exit>,
+    exits: Vec<(usize, Exit)>,
+    edges: Vec<(usize, Exit)>,
     projection_offset: u32,
+    births: Vec<(usize, crate::body::ir::Temporary)>,
+    keep_exit_order: bool,
 }
 
 impl Original {
@@ -343,16 +347,41 @@ impl Original {
         if !valid_edges {
             return Err("suspending poll changed an authored scope edge");
         }
-        let (exits, mut edges): (Vec<_>, Vec<_>) = std::mem::take(exits)
+        let mut births = Vec::new();
+        if let Some(owned) = &mut body.owned {
+            if !owned.returned.is_empty() {
+                return Err("suspending poll requires checked owned return transfer");
+            }
+            births.extend(owned.created.iter().copied().enumerate());
+            for original in &mut owned.created {
+                original.block = BlockId(u32::MAX);
+            }
+            births.sort_unstable_by_key(|(_, birth)| (birth.before, birth.block.0));
+        }
+        let keep_exit_order = body.owned.is_some();
+        let saved = std::mem::take(exits);
+        if keep_exit_order {
+            exits.extend(saved.iter().map(|exit| Exit {
+                location: Location::At {
+                    block: BlockId(u32::MAX),
+                    before: u32::MAX,
+                },
+                end: exit.end,
+            }));
+        }
+        let (exits, mut edges): (Vec<_>, Vec<_>) = saved
             .into_iter()
-            .partition(|exit| matches!(exit.location, Location::At { .. }));
-        edges.sort_by_key(edge_from);
+            .enumerate()
+            .partition(|(_, exit)| matches!(exit.location, Location::At { .. }));
+        edges.sort_by_key(|(_, exit)| edge_from(exit));
         Ok(Self {
             statements: std::mem::take(&mut body.statements),
             blocks: std::mem::take(&mut body.blocks),
             exits,
             edges,
             projection_offset: first + 3,
+            births,
+            keep_exit_order,
         })
     }
 
@@ -387,9 +416,9 @@ impl Original {
             .ok_or("suspending poll lost its actual scope exits")?
             .exits;
         let index = self.exits.partition_point(
-            |exit| matches!(exit.location, Location::At { before, .. } if before < range.start),
+            |(_, exit)| matches!(exit.location, Location::At { before, .. } if before < range.start),
         );
-        for exit in &self.exits[index..] {
+        for (ordinal, exit) in &self.exits[index..] {
             let Location::At {
                 block: source,
                 before,
@@ -403,15 +432,16 @@ impl Original {
             if source != original {
                 continue;
             }
-            exits.push(Exit {
+            let relocated = Exit {
                 location: Location::At {
                     block,
                     before: destination + before - range.start,
                 },
                 end: exit.end,
-            });
+            };
+            self.record_exit(exits, *ordinal, relocated)?;
         }
-        Ok(())
+        self.relocate_births(emit.body, original, range, block, destination)
     }
 
     pub(super) fn relocate_edges(
@@ -428,10 +458,10 @@ impl Original {
             .exits;
         let first = self
             .edges
-            .partition_point(|exit| edge_from(exit) < original.0);
-        for exit in self.edges[first..]
+            .partition_point(|(_, exit)| edge_from(exit) < original.0);
+        for (ordinal, exit) in self.edges[first..]
             .iter()
-            .take_while(|exit| edge_from(exit) == original.0)
+            .take_while(|(_, exit)| edge_from(exit) == original.0)
         {
             let Location::Edge {
                 target: destination,
@@ -441,14 +471,82 @@ impl Original {
                 return Err("suspending poll lost its source edge");
             };
             if let Some(target) = target(destination)? {
-                exits.push(Exit {
-                    location: Location::Edge {
-                        block: generated,
-                        target,
+                self.record_exit(
+                    exits,
+                    *ordinal,
+                    Exit {
+                        location: Location::Edge {
+                            block: generated,
+                            target,
+                        },
+                        end: exit.end,
                     },
-                    end: exit.end,
-                });
+                )?;
             }
+        }
+        Ok(())
+    }
+
+    fn record_exit(
+        &self,
+        exits: &mut Vec<Exit>,
+        ordinal: usize,
+        exit: Exit,
+    ) -> Result<(), &'static str> {
+        if self.keep_exit_order {
+            let saved = exits
+                .get_mut(ordinal)
+                .ok_or("suspending poll lost a scoped exit ordinal")?;
+            if !matches!(
+                saved.location,
+                Location::At {
+                    block: BlockId(u32::MAX),
+                    ..
+                }
+            ) {
+                return Err("suspending poll relocated a scoped exit twice");
+            }
+            *saved = exit;
+        } else {
+            exits.push(exit);
+        }
+        Ok(())
+    }
+
+    fn relocate_births(
+        &self,
+        body: &mut Body,
+        original: BlockId,
+        range: Range<u32>,
+        block: BlockId,
+        destination: u32,
+    ) -> Result<(), &'static str> {
+        if self.births.is_empty() {
+            return Ok(());
+        }
+        let owned = body
+            .owned
+            .as_mut()
+            .ok_or("suspending poll lost its owned births")?;
+        let first = self
+            .births
+            .partition_point(|(_, birth)| birth.before < range.start);
+        for &(ordinal, birth) in self.births[first..]
+            .iter()
+            .take_while(|(_, birth)| birth.before < range.end)
+        {
+            if birth.block != original {
+                continue;
+            }
+            let saved = owned
+                .created
+                .get_mut(ordinal)
+                .ok_or("suspending poll lost an owned birth ordinal")?;
+            if saved.block != BlockId(u32::MAX) {
+                return Err("suspending poll relocated an owned birth twice");
+            }
+            saved.block = block;
+            saved.before = destination + birth.before - range.start;
         }
         Ok(())
     }
