@@ -1,0 +1,42 @@
+name: PA42 and PA43 combined release-readiness checkpoint
+on:
+  push:
+    branches: [qualify/pa42-pa43-release-readiness]
+permissions:
+  contents: read
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+          df -h "$directory"
+      - name: Prepare pinned tools
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Check the exact joined compiler against every active suite
+        run: |
+          ulimit -c 0
+          make integration-check INTEGRATION_ARGS='--seconds 2400 --compile-seconds 2700'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: integrated-release-readiness-evidence
+          retention-days: 7
+          path: |
+            obj/qualification/integration/**/receipt.json
+            obj/qualification/integration/**/summary.txt
+            obj/qualification/integration/**/architecture.stdout
+            obj/qualification/integration/**/assignment-metadata.stdout

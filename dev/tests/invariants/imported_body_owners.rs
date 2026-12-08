@@ -90,9 +90,17 @@ fn bad_parent_edges_and_forged_categories_never_publish() -> Result<(), &'static
         rows[1] = replacement;
         assert!(BodyCatalog::new(owner("bad")?, &declarations, rows).is_err());
     }
-    for kind in [BodyKind::Constant, BodyKind::Static, BodyKind::Closure] {
+    for kind in [
+        BodyKind::Constant,
+        BodyKind::Static,
+        BodyKind::Closure,
+        BodyKind::Generator,
+        BodyKind::Coroutine,
+    ] {
         assert!(BodyCatalog::new(owner("bad")?, &declarations, vec![root(0, kind)]).is_err());
     }
+    let other = [DeclarationBody::Other];
+    assert!(BodyCatalog::new(owner("bad")?, &other, vec![root(0, BodyKind::Async)]).is_err());
     assert!(BodyCatalog::new(owner("good")?, &declarations, original).is_ok());
     Ok(())
 }

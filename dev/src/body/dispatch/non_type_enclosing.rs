@@ -24,7 +24,7 @@ pub(super) fn prepare(
             .source_caller(facts, body.source, body.instance)?;
     }
     match body.owner {
-        Owner::Function { definition, .. }
+        Owner::Function { definition, .. } | Owner::GeneratorBody { definition, .. }
             if body.source.source().is_some()
                 && !facts.typed_function_bodies.contains(&definition) =>
         {
@@ -76,6 +76,7 @@ fn environment(facts: &mut Declarations, body: &Body) -> Result<Option<Arc<Envir
             );
         }
         Owner::Function { definition, .. }
+        | Owner::GeneratorBody { definition, .. }
         | Owner::Initializer { definition, .. }
         | Owner::InitializerInstance {
             instance: crate::sema::values::Instance { definition, .. },

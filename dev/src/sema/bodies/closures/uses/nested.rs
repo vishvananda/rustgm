@@ -1,31 +1,58 @@
 //! Child environment formation imports typed source paths into the parent graph.
-use super::{Captures, Checker, Collector, Error, HashMap, Mode, NodeId, PathId};
-use crate::sema::bodies::closures::{Entry, places::Place};
+use super::{Checker, Collector, Error, HashMap, Mode, NodeId, PathId, Plan};
+use crate::sema::bodies::{
+    closures::{Entry, places::Place},
+    nested::Payload,
+};
 use crate::types::closure::CallKind;
 
-pub(in crate::sema::bodies::closures) fn children<'a>(
+#[derive(Clone, Copy)]
+pub(in crate::sema::bodies) struct Formation<'a> {
+    plan: &'a Plan,
+    mentions: &'a [PathId],
+}
+
+pub(in crate::sema::bodies) fn children<'a>(
     descendants: &'a [Entry],
     offset: usize,
     indices: &[usize],
-) -> Result<HashMap<NodeId, Option<&'a Captures>>, &'static str> {
+    resumables: &[usize],
+) -> Result<HashMap<NodeId, Option<Formation<'a>>>, &'static str> {
     let mut children = HashMap::default();
-    for &index in indices {
+    for &index in indices.iter().chain(resumables) {
         let child = index
             .checked_sub(offset)
             .and_then(|index| descendants.get(index))
             .ok_or("nested capture child is outside the active descendant range")?;
-        let Ok(metadata) = child.payload.closure() else {
-            continue;
+        let captures = match &child.payload {
+            Payload::Closure(metadata) => {
+                let captures = metadata.captures.as_deref();
+                if captures.is_none() && !metadata.bindings.is_empty() {
+                    return Err("nested capture child has not retained its formation plan");
+                }
+                captures.map(|value| Formation {
+                    plan: &value.plan,
+                    mentions: &value.mentions,
+                })
+            }
+            Payload::Async(metadata) => resumable_formation(metadata.captures.environment()?),
+            Payload::Generator(metadata) => resumable_formation(metadata.captures.environment()?),
+            Payload::Inline(_) => continue,
         };
-        let captures = metadata.captures.as_deref();
-        if captures.is_none() && !metadata.bindings.is_empty() {
-            return Err("nested capture child has not retained its formation plan");
-        }
         if children.insert(child.source, captures).is_some() {
             return Err("nested capture child source is duplicated");
         }
     }
     Ok(children)
+}
+
+fn resumable_formation(
+    environment: Option<&crate::sema::closures::Environment>,
+) -> Option<Formation<'_>> {
+    environment.map(|value| Formation {
+        plan: &value.plan,
+        mentions: &value.mentions,
+    })
 }
 
 impl Collector<'_> {
@@ -70,7 +97,7 @@ impl Collector<'_> {
                 .require(path, mode)
                 .map_err(|e| checker.error(node, e))?;
         }
-        for &path in &captures.mentions {
+        for &path in captures.mentions {
             self.work += 1;
             let Some(place) = self.import_child(checker, node, captures, path, &mut imported)?
             else {
@@ -91,7 +118,7 @@ impl Collector<'_> {
         &mut self,
         checker: &mut Checker<'_>,
         node: NodeId,
-        captures: &Captures,
+        captures: Formation<'_>,
         path: PathId,
         imported: &mut HashMap<PathId, Option<Place>>,
     ) -> Result<Option<Place>, Error> {

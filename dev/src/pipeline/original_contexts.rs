@@ -27,6 +27,34 @@ pub(crate) struct Original {
     pub contract: Contract,
 }
 impl Original {
+    pub(crate) fn prepare_imported_template(
+        facts: &mut Declarations,
+        template: &Template,
+        raw: &Contract,
+    ) -> Result<Contract, String> {
+        let mut contract = Self::prepare_imported(facts, &template.body, raw)?;
+        if matches!(
+            template.body.owner,
+            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
+        ) {
+            Self::prove_imported_operations(facts, template, &mut contract)?;
+        }
+        Ok(contract)
+    }
+
+    pub(super) fn prove_imported_operations(
+        facts: &mut Declarations,
+        template: &Template,
+        contract: &mut Contract,
+    ) -> Result<(), String> {
+        use crate::body::transported_originals::{prove_original_calls, prove_original_types};
+        prove_original_calls(facts, &template.body, contract, &template.environment)?;
+        let proof = prove_original_types(facts, &template.body, contract, &template.environment)?;
+        contract.proofs.extend(proof);
+        contract.prepare_outlives(&mut facts.types, &mut facts.lifetimes.nominal_requirements)?;
+        Ok(())
+    }
+
     /// Raw imported equality precedes every ephemeral caller-local transfer.
     pub(crate) fn prepare_imported(
         facts: &mut Declarations,

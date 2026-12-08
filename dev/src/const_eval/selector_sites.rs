@@ -534,23 +534,13 @@ fn callback_signature(
     } else if result != selection.types[3] {
         return Err("reference selector changed its caller-opened result");
     }
-    let width = facts
+    // The selected entry consumes the exact reached caller's payment before
+    // spreading this tuple. Arity does not grant or withhold that authority.
+    facts
         .types
         .list(parameters)
-        .ok_or("source selector callback parameters disappeared")?
-        .len();
-    if width != 0
-        && facts
-            .source_bindings
-            .as_deref()
-            .ok_or("source selector catalog disappeared")?
-            .requires_const_payment(crate::resolve::model::DefId(item.0))?
-    {
-        return Err(
-            "source const_eval_select nonempty conditional callback payment is not implemented",
-        );
-    }
-    Ok(width)
+        .map(<[TypeId]>::len)
+        .ok_or("source selector callback parameters disappeared")
 }
 
 #[cfg(test)]

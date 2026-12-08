@@ -23,6 +23,73 @@ struct Hidden {
 }
 
 impl Checker<'_> {
+    /// Apply a declared item equality before the nested yield terms default.
+    /// The ordinary opaque result proof still selects and proves the bound.
+    pub(super) fn expected_generator_item(
+        &mut self,
+        node: NodeId,
+        expected: Option<TermId>,
+    ) -> Result<
+        Option<(
+            crate::sema::compiler_items::for_roles::GeneratorOutput,
+            super::TypeId,
+        )>,
+        Error,
+    > {
+        use crate::{sema::compiler_items::for_roles, types::Kind};
+        let Some(expected) = expected.filter(|_| !self.state.opaque_terms.is_empty()) else {
+            return Ok(None);
+        };
+        let root = self
+            .state
+            .infer
+            .root(expected)
+            .map_err(|e| self.error(node, e))?;
+        let mut context = None;
+        for index in 0..self.state.opaque_terms.len() {
+            let (id, term) = self.state.opaque_terms[index];
+            if self
+                .state
+                .infer
+                .root(term)
+                .map_err(|e| self.error(node, e))?
+                != root
+            {
+                continue;
+            }
+            let bounds = self.facts.opaques.declarations[&id].bounds.clone();
+            for clause in bounds {
+                let Clause::Predicate(predicate) = self.defining_opaque_clause(node, id, clause)?
+                else {
+                    continue;
+                };
+                let (Some(Kind::Projection(member)), Bound::ProjectionEqual(result)) =
+                    (self.facts.types.kind(predicate.ty), predicate.bound)
+                else {
+                    continue;
+                };
+                if !matches!(self.facts.types.kind(member.subject), Some(Kind::Opaque(owner, _)) if owner == id)
+                {
+                    continue;
+                }
+                let iterator = if let Some((iterator, _)) = context {
+                    iterator
+                } else {
+                    for_roles::generator_output(self.report, self.facts, self.key(node).into())?
+                };
+                if member.item.0 != iterator.item.0 {
+                    continue;
+                }
+                let item = self.alias_type(node, result)?;
+                if context.is_some_and(|(_, previous)| previous != item) {
+                    return Ok(None);
+                }
+                context = Some((iterator, item));
+            }
+        }
+        Ok(context)
+    }
+
     pub(super) fn prepare_function_result(
         &mut self,
         function: &crate::sema::model::Function,

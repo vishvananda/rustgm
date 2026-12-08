@@ -36,6 +36,15 @@ pub enum Use {
     Other,
     Copy,
     Move,
+    /// An owned source move using its actual generated frame coordinate.
+    FrameMove,
+}
+
+impl Use {
+    #[must_use]
+    pub const fn moves(self) -> bool {
+        matches!(self, Self::Move | Self::FrameMove)
+    }
 }
 pub struct BodyFacts {
     pub paths: Paths,
@@ -220,6 +229,13 @@ fn prepare<S: BuildHasher>(
                     .map_err(error)?
             {
                 Use::Copy
+            } else if copies.relocated_move(
+                crate::body::ir::ValueId(
+                    u32::try_from(index).map_err(|_| error("too many move values"))?,
+                ),
+                place,
+            ) {
+                Use::FrameMove
             } else {
                 Use::Move
             };
@@ -285,7 +301,7 @@ impl BodyFacts {
                 }
             }
             Action::Evaluate(id) => {
-                if self.uses[id.0 as usize] == Use::Move
+                if self.uses[id.0 as usize].moves()
                     && let Rvalue::Read(place) = body.values[id.0 as usize].kind
                 {
                     let info = self.paths.place(place)?;
@@ -502,20 +518,22 @@ impl BodyFacts {
                     },
                 ));
             }
-            if self.uses[id.0 as usize] == Use::Move
-                && self.paths.view_root(body, info.path).is_some()
-            {
+            if self.uses[id.0 as usize].moves() && self.paths.view_root(body, info.path).is_some() {
                 return Err("cannot move a non-Copy value out of a guard binding".into());
             }
             // Eligibility to move through a place still applies to an
             // empty subarray, even though it reads no initialization bits.
-            if info.access != Access::Owned && self.uses[id.0 as usize] == Use::Move {
+            let selection = self.uses[id.0 as usize];
+            if info.access != Access::Owned
+                && selection.moves()
+                && !(selection == Use::FrameMove && info.access == Access::Mutable)
+            {
                 return Err("cannot move a non-Copy value out of a reference".into());
             }
-            if info.path.is_none() && self.uses[id.0 as usize] == Use::Move {
+            if info.path.is_none() && self.uses[id.0 as usize].moves() {
                 return Err("cannot move a non-Copy value out of static storage".into());
             }
-            if info.indexed && self.uses[id.0 as usize] == Use::Move {
+            if info.indexed && self.uses[id.0 as usize].moves() {
                 return Err("cannot move a non-Copy value through array indexing".into());
             }
         }

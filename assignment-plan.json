@@ -311,6 +311,11 @@
         "26.10",
         "26.1"
       ],
+      "implementation_evidence": [
+        "pa26/tests/hosted-residual-collection.json",
+        "pa26/tests/hosted-operator-hooks.json",
+        "pa26/tests/hosted-owned-iteration.json"
+      ],
       "exit": "Execute required upstream operator/iterator/Try implementations with wrong-owner and ordinary-user controls."
     },
     {
@@ -330,6 +335,10 @@
       "requirements": [
         "26.8",
         "26.9"
+      ],
+      "implementation_evidence": [
+        "pa26/tests/hosted-format-runtime.json",
+        "pa26/tests/hosted-formatted-panic.json"
       ],
       "exit": "Execute genuine Formatter/helper/panic bodies; no generated library substitutes or erased operands."
     },
@@ -563,7 +572,13 @@
         "26.9",
         "28.6"
       ],
-      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Close genuine composite conditional Destruct definition eligibility (impro3.rs) without borrowing consumer precision policy or weakening the const cleanup/Code boundary; PA25/31 evidence is in docs/parallel/source-const-repair.md."
+      "implementation_evidence": [
+        "pa26/tests/hosted-format-runtime.json",
+        "pa26/tests/hosted-formatted-panic.json",
+        "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
+        "pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty.rs"
+      ],
+      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
     },
     {
       "id": "core-artifact",
@@ -877,14 +892,39 @@
       "id": "async",
       "owner": "pa43",
       "title": "Async lowering",
-      "implementation": "missing",
+      "implementation": "partial",
       "publication": "unpublished",
       "depends_on": [
         "operator-kernel",
         "source-runtime"
       ],
-      "scope": "Future state machines, suspension/resume and async blocks/functions.",
+      "scope": "Future and coroutine state machines, suspension and resumption, async functions and blocks, and generated iterators.",
       "requirements": [],
+      "manifest": "pa43/tests/units/async.json",
+      "implementation_evidence": [
+        "pa43/tests/hosted-async.json",
+        "pa43/tests/hosted-async-branches.json",
+        "pa43/tests/hosted-async-field-captures.json",
+        "pa43/tests/hosted-async-arguments.json",
+        "pa43/tests/hosted-async-stack-cleanup.json",
+        "pa43/tests/hosted-async-owned-output.json",
+        "pa43/tests/hosted-async-owned-child.json",
+        "pa43/tests/hosted-async-stack-unwind.json",
+        "pa43/tests/hosted-interrupted-returns.json",
+        "pa43/tests/hosted-generator-stack-cleanup.json",
+        "pa43/tests/hosted-generator-owned-items.json",
+        "pa43/tests/hosted-generator-item-context.json",
+        "pa43/tests/hosted-coroutine-owned-return.json",
+        "pa43/tests/hosted-wide-state.json",
+        "pa43/tests/hosted-generator-captures.json",
+        "pa43/tests/hosted-generator-storage.json",
+        "pa43/tests/hosted-generator-field-captures.json",
+        "pa43/tests/hosted-generated-coroutine.json",
+        "pa43/tests/hosted-coroutine-field-captures.json",
+        "pa43/tests/generated-export-census.json",
+        "pa43/tests/spec/source-generated-transport/outcomes.json",
+        "pa43/tests/spec/generator-resume/native.rs"
+      ],
       "exit": "Execute actual future/state-machine source and native controls."
     },
     {

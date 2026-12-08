@@ -7,7 +7,7 @@ use crate::{
     body::ir::{Body, Selection},
     borrow::ownership::{
         Component, Error, PathId, Paths,
-        initialization::{self, Candidate, Event, Point, Status, Transition},
+        initialization::{self, Candidate, Cause, Event, Point, Status, Transition},
     },
 };
 
@@ -36,6 +36,7 @@ struct Builder<'a, 'b> {
     fields: HashMap<(PathId, Selection), PathId>,
     /// Each tracked box path's content path.
     boxes: HashMap<PathId, PathId>,
+    future: Option<&'a crate::body::coroutines::Permit>,
     plan: Plan,
     work: Vec<Work>,
     retained: usize,
@@ -49,7 +50,7 @@ pub fn select(
     catalog: &mut glue::Catalog<'_>,
     facts: &initialization::Facts<'_>,
 ) -> Result<Plan, Error> {
-    select_reusing(catalog, facts, &mut Vec::new())
+    select_reusing(catalog, facts, &mut Vec::new(), None)
 }
 /// `select`, recording transitions in `transitions`: an earlier body's
 /// emptied buffer, returned emptied for the next body.
@@ -59,8 +60,9 @@ pub(crate) fn select_reusing(
     catalog: &mut glue::Catalog<'_>,
     facts: &initialization::Facts<'_>,
     transitions: &mut Vec<initialization::Transition>,
+    future: Option<&crate::body::coroutines::Permit>,
 ) -> Result<Plan, Error> {
-    select_inside(catalog, facts, transitions, None)
+    select_inside(catalog, facts, transitions, None, future)
 }
 pub(crate) fn select_reusing_defining(
     catalog: &mut glue::Catalog<'_>,
@@ -68,7 +70,7 @@ pub(crate) fn select_reusing_defining(
     transitions: &mut Vec<initialization::Transition>,
 ) -> Result<Plan, Error> {
     let mut selected = None;
-    let plan = select_inside(catalog, facts, transitions, Some(&mut selected))?;
+    let plan = select_inside(catalog, facts, transitions, Some(&mut selected), None)?;
     facts.install_selected(selected).map_err(|message| Error {
         moved: None,
         node: facts.body().source.into(),
@@ -81,6 +83,7 @@ fn select_inside(
     facts: &initialization::Facts<'_>,
     transitions: &mut Vec<initialization::Transition>,
     selected: Option<&mut Option<Box<crate::borrow::ownership::Selected>>>,
+    future: Option<&crate::body::coroutines::Permit>,
 ) -> Result<Plan, Error> {
     facts.destructor_moves(catalog.types(), |item| catalog.custom(item))?;
     let body = facts.body();
@@ -94,6 +97,7 @@ fn select_inside(
         paths: &facts.ownership.paths,
         fields: HashMap::default(),
         boxes: HashMap::default(),
+        future,
         plan: Plan::default(),
         work: Vec::new(),
         retained: 0,
@@ -192,7 +196,12 @@ impl Builder<'_, '_> {
             node: None,
             live_type: None,
         };
-        if let Some(recipe) = self.catalog.demand(ty)?
+        let initial_child = candidate.cause == Cause::Replacement
+            && self.future.is_some_and(|permit| {
+                permit.initializes_child(body, candidate.place, candidate.location)
+            });
+        if !initial_child
+            && let Some(recipe) = self.catalog.demand(ty)?
             && self.status(tracked, point)? != Status::Never
         {
             cleanup.live_type = Some(ty);

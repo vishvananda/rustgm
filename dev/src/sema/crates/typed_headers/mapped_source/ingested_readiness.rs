@@ -582,7 +582,9 @@ impl Graph {
             _ => return Err("source named lifetime lacks its actual function header"),
         };
         match rows.functions[index as usize].body {
-            s::FunctionBody::Original(_) => Ok(()),
+            s::FunctionBody::Original(_)
+            | s::FunctionBody::GeneratedAsync(_)
+            | s::FunctionBody::GeneratedResumable { .. } => Ok(()),
             s::FunctionBody::Absent if declaration_policies => Ok(()),
             _ => Err("source named lifetime requires its actual provided original"),
         }
@@ -835,7 +837,7 @@ impl Graph {
             .ok_or("source function readiness omitted its actual declaration environment")?;
         if header.environment.is_none()
             && rows.descriptor().profile().original_domains()
-            && let s::FunctionBody::Original(body) = raw.body
+            && let Some(body) = raw.body.authored()
             && rows
                 .body_inputs
                 .get(rows.original_index(body)?)
@@ -861,7 +863,9 @@ impl Graph {
             s::FunctionBody::Absent if !std::sync::Arc::ptr_eq(environment, defining) => {
                 return Err("required source method changed its actual declaration environment");
             }
-            s::FunctionBody::Original(body) => {
+            s::FunctionBody::Original(body)
+            | s::FunctionBody::GeneratedAsync(body)
+            | s::FunctionBody::GeneratedResumable { body, .. } => {
                 let input = rows
                     .body_inputs
                     .get(rows.original_index(body)?)

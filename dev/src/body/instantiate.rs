@@ -7,8 +7,10 @@ mod anonymous;
 mod caller_transport;
 mod initializers;
 mod parent_results;
+mod resumable;
 mod rigid_values;
 pub(crate) use parent_results::prepare as source_inline_results;
+pub(crate) use resumable::generator_application;
 #[cfg(test)]
 #[path = "../../tests/invariants/seals.rs"]
 mod seals;
@@ -415,6 +417,9 @@ fn materialized_destruction(
         };
         &mut fresh.needed
     };
+    if matches!(body.owner, crate::body::ir::Owner::AsyncApplication { .. }) {
+        drops::settle_cleanup_free_children(facts, body, needed)?;
+    }
     if let Some(owned) = &source.owned {
         let mut concrete = Box::<drops::values::Facts>::default();
         for &temporary in &owned.created {
@@ -488,7 +493,9 @@ fn substitute(
                     })?
                     .resolved(&facts.types)?;
             }
-            Rvalue::Call { signature, .. } | Rvalue::Invoke { signature, .. } => {
+            Rvalue::Call { signature, .. }
+            | Rvalue::Invoke { signature, .. }
+            | Rvalue::Await { signature, .. } => {
                 if !matches!(
                     facts.types.kind(*signature),
                     Some(crate::types::Kind::Function {

@@ -324,9 +324,9 @@ fn prove_body_using<const RECORD: bool, S: BuildHasher>(
     reused: &mut Reused,
     body: &Body,
     contract: &regions::Body,
-    (structure, future): (
+    (structure, factory): (
         structure::Use<'_, '_>,
-        Option<&crate::body::coroutines::Permit>,
+        Option<&crate::body::factories::Permit>,
     ),
 ) -> Result<(ownership::BodyFacts, loans::Report), Error> {
     let mut copies = super::permissions::check(environment, contract)?.map(Copies::in_environment);
@@ -348,7 +348,7 @@ fn prove_body_using<const RECORD: bool, S: BuildHasher>(
         contract,
         environment.source_copy,
     )
-    .and_then(|view| view.generated(environment.types, body, future))
+    .and_then(|view| view.generated(environment.types, body, factory))
     .map_err(|message| Error {
         moved: None,
         node: Some(body.source.into()),
@@ -416,7 +416,7 @@ fn prove_cleanup_using<S: BuildHasher>(
     catalog: &mut super::destruction::glue::Catalog<'_>,
     scope: (
         structure::Use<'_, '_>,
-        Option<&crate::body::coroutines::Permit>,
+        Option<&crate::body::factories::Permit>,
     ),
 ) -> Result<Option<super::destruction::Plan>, Error> {
     let prepared =

@@ -664,6 +664,7 @@ fn operation(value: Operation, out: &mut impl Write) -> io::Result<()> {
             write!(out, "coercion-cast source={} target={}", source.0, target.0)
         }
         Operation::Try { plan } => write!(out, "try plan={}", plan.index()),
+        Operation::Await { plan } => write!(out, "await plan={}", plan.index()),
         Operation::Iteration { plan } => write!(out, "iteration plan={}", plan.index()),
         Operation::OffsetOf { plan } => write!(out, "offset-of plan={}", plan.index()),
         Operation::Call { signature, .. } => write!(out, "call signature={}", signature.0),

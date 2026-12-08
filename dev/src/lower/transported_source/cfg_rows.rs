@@ -298,6 +298,20 @@ fn locals(
     raw: &mut s::Original,
     sites: &mut Sites,
 ) -> Result<(), &'static str> {
+    let implicit_captures = match body.owner {
+        ir::Owner::GeneratorBody { .. } => crate::body::generators::original(facts, body)?
+            .captures(&facts.types)?
+            .len(),
+        ir::Owner::AsyncBody { .. }
+            if body
+                .source
+                .source()
+                .is_some_and(|source| facts.async_block(source).is_some()) =>
+        {
+            usize::MAX
+        }
+        _ => 0,
+    };
     for (index, local) in body.locals.iter().enumerate() {
         stage.charge(1)?;
         stage.prepare_type_arena(facts, local.ty)?;
@@ -305,7 +319,11 @@ fn locals(
         // binding's own local carries the declaration.
         let definition = local
             .definition
-            .filter(|_| !matches!(local.kind, ir::LocalKind::Guard(_)))
+            .filter(|_| {
+                !(matches!(local.kind, ir::LocalKind::Guard(_))
+                    || matches!(local.kind, ir::LocalKind::Parameter(ordinal)
+                        if (ordinal as usize) < implicit_captures))
+            })
             .map(|definition| stage.declaration(definition))
             .transpose()?;
         if let Some(declaration) = definition {
@@ -409,6 +427,12 @@ fn call_context(
             s::CallContext::Runtime
         });
     }
+    if matches!(
+        body.owner,
+        Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
+    ) {
+        return Ok(s::CallContext::Runtime);
+    }
     let Owner::Function { definition, .. } = body.owner else {
         return Err("source call context has no function owner");
     };
@@ -441,6 +465,11 @@ fn validate(
     let const_context = match body.owner {
         Owner::Function { definition, .. } => {
             facts.is_const_function(definition) && !unchecked_const
+        }
+        Owner::AsyncBody { .. } if stage.generated_bodies() => false,
+        Owner::GeneratorBody { .. } if stage.generated_bodies() => {
+            crate::body::generators::original(facts, body)?;
+            false
         }
         Owner::Initializer {
             kind: super::InitializerKind::Const,

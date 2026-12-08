@@ -19,7 +19,7 @@ ASSEMBLY_CASES = (
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
     "source-unwinding-assembly", "source-protected-assembly", "source-clobber-registers",
 )
-FOREIGN_CASES = ("source-variadic-import", "source-weak-static-storage")
+FOREIGN_CASES = ("source-variadic-import", "source-weak-static-storage", "source-diverging-import")
 
 
 def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
@@ -126,6 +126,7 @@ def main():
                                  "source-static-aggregate-transport",
                                  "source-early-lifetime-transport",
                                  "source-private-c-import-transport",
+                                 "source-conditional-cleanup",
                                  "source-pointer-lint-transport",
                                  "source-final-method-transport",
                                  "source-specialization-transport",

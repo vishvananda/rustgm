@@ -14,7 +14,7 @@ pub mod view;
 use super::places::{Depth, Id, Index};
 use super::{
     liveness,
-    ownership::{BodyFacts, Use},
+    ownership::BodyFacts,
     regions::{
         self,
         graph::Region,
@@ -311,7 +311,7 @@ impl Flow<'_> {
                 Rvalue::Read(place) => self.access(
                     state,
                     place,
-                    if self.owned.uses[id.0 as usize] == Use::Move {
+                    if self.owned.uses[id.0 as usize].moves() {
                         Mode::Mutable
                     } else {
                         Mode::Shared

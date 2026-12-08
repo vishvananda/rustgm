@@ -31,10 +31,13 @@ mod untupled_calls;
 mod variant_facts;
 mod versioned_calls;
 use crate::{
-    body::{regions::Contract, templates::Template},
+    body::{ir::BodyKey, regions::Contract, templates::Template},
     resolve::{expansion::Report, model::DefId, package::Error},
     sema::model::Declarations,
-    support::{crates, hash::HashMap},
+    support::{
+        crates,
+        hash::{HashMap, HashSet},
+    },
 };
 use std::rc::Rc;
 pub(crate) use versioned_calls::{
@@ -61,6 +64,7 @@ pub(crate) struct ImportedOriginals {
     index: HashMap<DefId, usize>,
     closures: HashMap<crate::types::closure::ClosureId, usize>,
     anonymous: HashMap<crate::resolve::body_origin::ImportedBodyId, usize>,
+    resumable_bodies: Option<Box<HashSet<BodyKey>>>,
     steps: usize,
     payload: usize,
 }
@@ -102,6 +106,9 @@ impl ImportedOriginals {
             .saturating_add(crate::support::retained::map(&self.index))
             .saturating_add(crate::support::retained::map(&self.closures))
             .saturating_add(crate::support::retained::map(&self.anonymous))
+            .saturating_add(self.resumable_bodies.as_ref().map_or(0, |ids| {
+                size_of::<HashSet<BodyKey>>() + ids.capacity() * size_of::<BodyKey>()
+            }))
             .saturating_add(self.payload)
     }
     fn charge(&mut self, count: usize) -> Result<(), &'static str> {
@@ -166,6 +173,15 @@ impl ImportedOriginals {
                     return Err("duplicate imported anonymous original");
                 };
                 slot.insert(self.rows.len());
+            }
+            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. } => {
+                if !self
+                    .resumable_bodies
+                    .get_or_insert_with(Default::default)
+                    .insert(row.template.body.key())
+                {
+                    return Err("duplicate imported resumable original");
+                }
             }
             _ => {
                 return Err("imported original lost its defining declaration owner");
@@ -292,6 +308,16 @@ fn source_view<'a>(
 ) -> Result<Option<crate::sema::crates::SourceOriginal<'a>>, &'static str> {
     use crate::body::ir::Owner;
     let view = match body.owner {
+        Owner::AsyncBody { .. } => {
+            let definition = crate::body::coroutines::original(facts, body)?;
+            crate::sema::crates::source_original(facts, definition, steps)?
+                .ok_or("source async original lost its actual deferred body")?
+        }
+        Owner::GeneratorBody { .. } => {
+            let definition = crate::body::generators::original(facts, body)?.owner;
+            crate::sema::crates::source_original(facts, definition, steps)?
+                .ok_or("source resumable original lost its actual deferred body")?
+        }
         Owner::Function { definition, .. } | Owner::Initializer { definition, .. } => {
             if !crate::sema::crates::is_source_original(facts, definition, steps)? {
                 return Ok(None);
@@ -374,6 +400,99 @@ pub(crate) fn lazy_source_originals(report: &Report) -> bool {
         })
 }
 
+/// Defer ordinary imports. Generated originals must join the defining proof
+/// batch before executable callers can ask for their frame storage.
+pub(crate) fn build_resumable_originals(
+    report: &Report,
+    facts: &mut Declarations,
+    scratch: &mut crate::body::promote::Scratch,
+) -> Result<Option<Rc<ImportedOriginals>>, Error> {
+    let Some(linkage) = facts.crates.as_deref() else {
+        return Ok(None);
+    };
+    let count = facts
+        .opaques
+        .body_results
+        .len()
+        .saturating_add(facts.imported_resumables().count());
+    let pay = |facts: &Declarations, work, bytes| {
+        facts
+            .pay_lowering_growth(work, bytes)
+            .map_err(|e| report.body_optional_error(None, e))
+    };
+    pay(facts, count, count.saturating_mul(4 * size_of::<DefId>()))?;
+    let mut definitions = facts
+        .opaques
+        .body_results
+        .keys()
+        .copied()
+        .filter(|&definition| linkage.original_callable(definition).is_some())
+        .chain(facts.imported_resumables().map(|body| body.owner))
+        .collect::<Vec<_>>();
+    if definitions.is_empty() {
+        return Ok(None);
+    }
+    let count = definitions.len();
+    pay(
+        facts,
+        count.saturating_mul(1 + count.ilog2() as usize),
+        size_of::<ImportedOriginals>().saturating_add(
+            count.saturating_mul(4 * (size_of::<Original>() + size_of::<BodyKey>())),
+        ),
+    )?;
+    definitions.sort_unstable_by_key(|definition| definition.0);
+    let mut originals = ImportedOriginals::default();
+    for definition in definitions {
+        let row = demand_source_target(
+            report,
+            facts,
+            SourceTarget::Declaration(definition),
+            scratch,
+        )?;
+        let source = row.template.body.source;
+        match row.template.body.owner {
+            crate::body::ir::Owner::AsyncBody { .. } => {
+                crate::body::coroutines::original_template(facts, &row.template, &row.contract)
+                    .map_err(|e| report.body_error(source, e))?;
+            }
+            crate::body::ir::Owner::GeneratorBody { .. } => {
+                let body = crate::body::generators::original(facts, &row.template.body)
+                    .map_err(|e| report.body_error(source, e))?;
+                if body.owner != definition {
+                    return Err(report.body_error(source, "imported resumable body changed owner"));
+                }
+            }
+            _ => {
+                return Err(
+                    report.body_error(source, "imported resumable lost its actual original")
+                );
+            }
+        }
+        pay(
+            facts,
+            1,
+            row.template
+                .retained_bytes()
+                .saturating_add(row.contract.retained_bytes()),
+        )?;
+        originals
+            .retain(row)
+            .map_err(|e| report.body_error(source, e))?;
+        if facts
+            .constant_work
+            .template_bytes
+            .saturating_add(originals.retained_bytes())
+            > 64 * 1024 * 1024
+        {
+            return Err(report.body_error(
+                source,
+                "imported resumable originals exceed aggregate storage budget",
+            ));
+        }
+    }
+    Ok(Some(Rc::new(originals)))
+}
+
 pub(crate) fn build(
     report: &Report,
     facts: &mut Declarations,
@@ -408,14 +527,7 @@ pub(crate) fn build(
             report.body_optional_error(None, "imported header accounting exceeds its budget")
         );
     }
-    let mut originals = ImportedOriginals {
-        rows: Vec::new(),
-        index: HashMap::default(),
-        closures: HashMap::default(),
-        anonymous: HashMap::default(),
-        steps: 0,
-        payload: 0,
-    };
+    let mut originals = ImportedOriginals::default();
     let result = (|| {
         let available = (64_usize * 1024 * 1024).saturating_sub(facts.constant_work.template_bytes);
         for artifact in imported.dependencies().artifacts() {

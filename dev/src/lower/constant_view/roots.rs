@@ -128,6 +128,7 @@ fn promotions(graph: &mut Graph<'_>, checked: &Checked<'_>) -> Result<(), &'stat
         let owner = match body.owner {
             Owner::AsyncBody { identity, .. } => format!("async-body:{}", identity.0),
             Owner::AsyncApplication { future, .. } => format!("async-application:{}", future.0),
+            Owner::GeneratorBody { definition, .. } => format!("generator-body:{}", definition.0),
             Owner::FutureEntry { key, .. } => {
                 format!("future-entry:{}:{:?}", key.future.0, key.operation)
             }
@@ -213,6 +214,7 @@ fn owner_key(
     let ordinary = match key {
         BodyKey::AsyncBody(identity) => (6, identity.0, 0, 0, 0, 0),
         BodyKey::AsyncApplication(future) => (7, future.0, 0, 0, 0, 0),
+        BodyKey::GeneratorBody(definition) => (9, definition.0, 0, 0, 0, 0),
         BodyKey::FutureEntry(key) => (8, key.future.0, key.operation as u32, 0, 0, 0),
         BodyKey::ClosureAdapter(adapter) => (
             3,

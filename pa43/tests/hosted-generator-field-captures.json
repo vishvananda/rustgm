@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generator-field-captures/main.rs",
+  "source_sha256": "de8dee363ec338855ba6ee3292f30b4140c77bcf8d3990fa765b1a82eec8b805",
+  "rustc_bootstrap": true,
+  "stdout": "generator captured fields 17 and 31; sibling remained 53\n"
+}
