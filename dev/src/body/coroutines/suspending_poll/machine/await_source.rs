@@ -2,7 +2,7 @@
 use super::super::super::framing::relocate_place;
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
-    drops::values::Release,
+    drops::values::{Release, direct_return},
     ir::{
         Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
         Terminator, ValueId, VariantId,
@@ -351,6 +351,10 @@ impl ReturnPhase {
 
 impl Original {
     pub(super) fn take(body: &mut Body, first: u32) -> Result<Self, &'static str> {
+        let returns = original_returns(body)?;
+        for &release in returns.values() {
+            direct_return(body, release)?;
+        }
         let exits = &mut body
             .storage
             .as_mut()
@@ -387,23 +391,8 @@ impl Original {
             return Err("suspending poll changed an authored scope edge");
         }
         let mut births = Vec::new();
-        let mut returns = HashMap::default();
         if let Some(owned) = &mut body.owned {
-            for release in owned.returned.drain(..) {
-                let Location::At { block, before } = release.location else {
-                    return Err("async owned return has no authored statement point");
-                };
-                let actual = body
-                    .blocks
-                    .get(block.0 as usize)
-                    .ok_or("missing authored async return block")?;
-                if actual.terminator != Terminator::Return(release.value)
-                    || !(actual.start..=actual.end).contains(&before)
-                    || returns.insert(block, release).is_some()
-                {
-                    return Err("async result needs its checked interrupted return transfer");
-                }
-            }
+            owned.returned.clear();
             births.extend(
                 owned
                     .created

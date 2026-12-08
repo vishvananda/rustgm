@@ -1,6 +1,6 @@
 //! Ownership storage for destructible rvalues, separate from borrowed-place uses.
 use crate::body::{
-    ir::{BlockId, Body, Temporary, ValueId},
+    ir::{BlockId, Body, Temporary, Terminator, ValueId},
     scopes::{Id, Lifetime},
     storage::Location,
 };
@@ -16,6 +16,30 @@ pub struct Release {
     pub value: ValueId,
     pub location: Location,
     pub exits_before: u32,
+}
+
+/// A source return can transfer before cleanup and deliver only on its normal edge.
+pub(in crate::body) fn direct_return(body: &Body, release: Release) -> Result<bool, &'static str> {
+    let Location::At { block, before } = release.location else {
+        return Err("owned return has no authored statement point");
+    };
+    let source = body
+        .blocks
+        .get(block.0 as usize)
+        .filter(|source| (source.start..=source.end).contains(&before))
+        .ok_or("owned return lies outside its authored block")?;
+    match source.terminator {
+        Terminator::Return(value) if value == release.value => Ok(true),
+        Terminator::UnwindCleanup { normal, .. }
+            if body
+                .blocks
+                .get(normal.0 as usize)
+                .is_some_and(|next| next.terminator == Terminator::Return(release.value)) =>
+        {
+            Ok(false)
+        }
+        _ => Err("owned return lost its actual cleanup or delivery edge"),
+    }
 }
 
 pub(in crate::body) fn needs_output(
@@ -87,6 +111,49 @@ pub(in crate::body) fn generated_birth(
         .insert(temporary)?;
     Ok(temporary)
 }
+/// The checked child frame replaces a speculative opaque-template cleanup.
+pub(crate) fn refine_generated_children(
+    facts: &Declarations,
+    body: &mut Body,
+    needed: &mut NeedsDrop,
+) -> Result<(), &'static str> {
+    let Some(owned) = &mut body.owned else {
+        return Ok(());
+    };
+    facts.charge_caller_inputs(owned.created.len().saturating_mul(2), 0)?;
+    let mut keep = 0;
+    for index in 0..owned.created.len() {
+        let birth = owned.created[index];
+        let ty = body
+            .values
+            .get(birth.value.0 as usize)
+            .ok_or("generator cleanup lost an authored value")?
+            .ty;
+        if facts.generated_resumable(ty).is_some()
+            && !needed.demand(&facts.types, &facts.aggregates, ty)?
+        {
+            continue;
+        }
+        owned.created[keep] = birth;
+        keep += 1;
+    }
+    if keep != owned.created.len() {
+        owned.created.truncate(keep);
+        owned.index.clear();
+        owned.index.extend(
+            owned
+                .created
+                .iter()
+                .enumerate()
+                .map(|(index, birth)| (birth.value, index)),
+        );
+        owned
+            .returned
+            .retain(|release| owned.index.contains_key(&release.value));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Default)]
 pub struct Facts {
     pub created: Vec<Temporary>,

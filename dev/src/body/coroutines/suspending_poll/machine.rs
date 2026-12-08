@@ -589,6 +589,13 @@ fn prepare_completion(
     if !emit.owned_result || before < *cursor {
         return Err("async poll cannot transfer the actual owned result");
     }
+    if !matches!(
+        source.blocks[block.0 as usize].terminator,
+        Terminator::Return(_)
+    ) {
+        relocate_return_to_cleanup(emit, release, before - *cursor)?;
+        return Ok((None, ReturnPhase::Unsplit));
+    }
     source.append(emit, block, *cursor..before, ReturnPhase::Unsplit)?;
     source.relocate(
         emit,
@@ -600,6 +607,29 @@ fn prepare_completion(
     emit.state(returned);
     *cursor = before;
     Ok((Some(output), ReturnPhase::After(release)))
+}
+
+fn relocate_return_to_cleanup(
+    emit: &mut Emit<'_>,
+    release: Release,
+    offset: u32,
+) -> Result<(), &'static str> {
+    use crate::body::storage::Location;
+    let block = BlockId(index(emit.body.blocks.len())?);
+    let before = emit
+        .start
+        .checked_add(offset)
+        .ok_or("async cleanup return point overflow")?;
+    emit.body
+        .owned
+        .as_mut()
+        .ok_or("async cleanup lost the source return's owner")?
+        .returned
+        .push(Release {
+            location: Location::At { block, before },
+            ..release
+        });
+    Ok(())
 }
 
 fn poll_result(
