@@ -246,7 +246,9 @@ fn local_entries(body: &Body) -> Result<Vec<BlockStorage>, &'static str> {
                 imaginary: no,
             } => [Some(yes), Some(no)],
             Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => [None; 2],
-            _ => return Err("suspending poll requires a non-unwinding source CFG"),
+            Terminator::Panic => {
+                return Err("suspending poll requires an explicit authored panic call");
+            }
         };
         for target in targets.into_iter().flatten() {
             let entry = entries
@@ -745,7 +747,9 @@ pub(super) fn terminator(
                 .ok_or("async cleanup must be inside the active source segment")?,
         },
         Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => terminator,
-        _ => return Err("suspending poll requires cleanup-free source edges"),
+        Terminator::Panic => {
+            return Err("suspending poll requires an explicit authored panic call");
+        }
     })
 }
 
