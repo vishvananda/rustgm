@@ -565,8 +565,9 @@ fn authored(
             flow.graph.authored(target).map(Some)
         })?;
         let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-        let terminator =
-            await_source::terminator(terminator, |target| flow.graph.authored(target))?;
+        let terminator = await_source::terminator(terminator, (start, emit.start), |target| {
+            flow.graph.authored(target)
+        })?;
         emit_end(emit, entry, block, terminator, codes.returned, completed)?;
     }
     Ok(())
@@ -927,7 +928,9 @@ fn require_end(
         release,
     )?;
     let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
-    let expected = await_source::terminator(terminator, |target| graph.authored(target))?;
+    let expected = await_source::terminator(terminator, (start, generated.start), |target| {
+        graph.authored(target)
+    })?;
     let actual = generated.terminator;
     let retained = block.end - start;
     let valid = match (expected, actual) {
