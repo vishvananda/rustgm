@@ -93,8 +93,7 @@ fn checked_application(
 ) -> Result<(Body, Contract, BodyOrigin, u32), &'static str> {
     entry.method.validate(facts)?;
     let future = entry.method.key().future;
-    let lexical =
-        facts.types.has_suspension_frame(future) || facts.types.has_checked_capture_frame(future);
+    let lexical = facts.types.admits_stack_cleanup(future);
     let (body, contract) = application.into_async_parts(lexical)?;
     let (_, source) = facts.checked_future_origin(future)?;
     let captures = super::framing::capture_types(&facts.types, future)?;
