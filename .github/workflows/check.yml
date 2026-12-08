@@ -36,7 +36,7 @@ jobs:
             for kind in float half; do
               rustc --edition=2024 --emit=metadata -Cpanic=abort -o "$1-oracle/$kind.rmeta" "pa42/tests/spec/hosted-avx512-$kind-transforms/main.rs"
             done
-            python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-float-transforms.json pa42/tests/hosted-avx512-half-transforms.json pa42/tests/hosted-packed-int-half.json --allow-missing-avx512
+            python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-float-transforms.json pa42/tests/hosted-avx512-half-transforms.json pa42/tests/hosted-packed-int-half.json pa42/tests/hosted-x86-control.json --allow-missing-avx512
             python3 - "$1" < scripts/verify_fp_transform_opcodes.py
           ' _ "$out"
       - uses: actions/upload-artifact@v7
