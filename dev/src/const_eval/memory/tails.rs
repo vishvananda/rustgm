@@ -28,7 +28,16 @@ impl Machine<'_, '_> {
             union: None,
         })
     }
-    fn field_projection_for<const ADDRESS: bool>(
+    #[cfg(test)]
+    pub(super) fn field_projection(
+        &mut self,
+        place: Resolved,
+        field: Selection,
+        target: TypeId,
+    ) -> Result<Constant, Failure> {
+        self.field_projection_for::<false>(place, field, target)
+    }
+    pub(super) fn field_projection_for<const ADDRESS: bool>(
         &mut self,
         place: Resolved,
         field: Selection,
