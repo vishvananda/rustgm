@@ -795,10 +795,25 @@ impl Checker<'_> {
     }
     fn head(&mut self, node: NodeId, term: TermId) -> Result<Option<Constructor>, Error> {
         self.advance_projections(node)?;
-        self.state
-            .infer
-            .head(&self.facts.types, term)
-            .map_err(|e| self.error(node, e))
+        let answer = self.state.infer.head(&self.facts.types, term);
+        if matches!(answer, Err(crate::types::infer::Error::Normalization)) && self.state.file.0 == 13 {
+            eprintln!("trace pending expression {:?}, term {:?}, normalization active {}",
+                      self.report.package.unit(self.state.file).configured.ast.node(node).span,
+                      term, self.state.projections.active());
+            if let Ok(projection) = self.state.infer.projection_application(&self.facts.types, term) {
+                let subject = projection.predicate.subject();
+                let item = self.report.resolution.definitions.get(projection.item.0 as usize);
+                let name = item.map(|item| self.report.package.names.get(item.name));
+                eprintln!("trace associated {:?} on term {:?}, subject head {:?}",
+                          name, subject, self.state.infer.head(&self.facts.types, subject));
+                let resolved = self.state.infer.resolved(&mut self.facts.types, subject);
+                eprintln!("trace subject resolution {resolved:?}");
+                if let Ok(ty) = resolved {
+                    eprintln!("trace subject kind {:?}", self.facts.types.kind(ty));
+                }
+            }
+        }
+        answer.map_err(|e| self.error(node, e))
     }
     fn contextual_head(
         &mut self,
