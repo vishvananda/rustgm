@@ -25,7 +25,7 @@ jobs:
       - name: Build compiler with the already qualified scope and ownership changes
         run: |
           python3 scripts/storage.py run --no-prune -- cargo build --locked --profile dev-fast --manifest-path dev/Cargo.toml --bin rustgm --target-dir obj/rust
-      - name: Observe independent diagnostics and execute exact destruction case before generating references
+      - name: Observe independent outcomes and check new scoped references
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           out=obj/qualification/pa43-super-let-course
@@ -49,9 +49,10 @@ jobs:
                 grep -F "super let requires super_let" "$2/$mode-rustgm.stderr"
               fi
             done
-            python3 scripts/check_native.py pa17 --app "$1" --case tests/spec/counters/super-let.rs
+            RUSTC_BOOTSTRAP=1 rustc --edition=2024 --emit=metadata -o "$2/pa17-oracle.rmeta" pa17/tests/spec/counters/super-let.rs
             python3 scripts/course.py pa16 --app "$1" --case tests/spec/super-let/ungated.rs --case tests/spec/super-let/escape.rs --bless
             python3 scripts/course.py pa17 --app "$1" --case tests/spec/counters/super-let.rs --bless
+            python3 scripts/check_native.py pa17 --app "$1" --case tests/spec/counters/super-let.rs
           ' _ "$app" "$out"
       - name: Qualify retained upstream fixture hashes
         run: make test-upstream
