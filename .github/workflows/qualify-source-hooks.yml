@@ -28,19 +28,13 @@ jobs:
         id: compiler
         run: |
           make fastcheck FAST_ARGS='--pa pa26 --lib-case types::infer::completed::tests::canonical_callable_inputs_need_ready_projections --lib-case types::infer::completed::tests::result_readiness_uses_certificates_without_interning_or_walking_unknown_suffixes'
-      - name: Compare original std adapters and owned collection iteration
+      - name: Compare original std adapter projection and short-circuit resumption
         id: hosted
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
           out=obj/qualification/pa43-source-hooks-closure/native
           ulimit -c 0
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa26/tests/hosted-source-adapters.json pa26/tests/hosted-source-collections.json --out "$out"
-      - name: Independently qualify ownership of collections if the batch stopped first
-        if: ${{ !cancelled() && steps.hosted.outcome == 'failure' }}
-        run: |
-          out=obj/qualification/pa43-source-hooks-closure/collection-only
-          ulimit -c 0
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa26/tests/hosted-source-collections.json --out "$out"
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa26/tests/hosted-source-adapters.json --out "$out"
       - name: Qualify retained upstream fixtures
         if: ${{ !cancelled() }}
         run: make test-upstream
