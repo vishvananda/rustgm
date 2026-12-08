@@ -604,11 +604,9 @@ impl Machine<'_, '_> {
                 }));
             }
             ProjectionKind::Field(field) => {
-                if ADDRESS {
-                    self.field_projection_for::<true>(address, field, projection.ty)?
-                } else {
-                    self.field_projection(address, field, projection.ty)?
-                }
+                return self
+                    .project_field::<ADDRESS>(address, field, projection.ty)
+                    .map(Some);
             }
             ProjectionKind::UnionField(field) => {
                 self.project_raw_type(address)?;

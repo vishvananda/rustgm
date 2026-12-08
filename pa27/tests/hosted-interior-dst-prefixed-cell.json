@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-dst/prefixed-cell.rs",
+  "source_sha256": "b1f7ce425abfd51945f0656f41d6328f42369f9a1805a1b6db0e8621d8e11063",
+  "stdout": "17 41 43 29 31 47 61\n"
+}

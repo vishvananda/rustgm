@@ -59,9 +59,10 @@ impl Machine<'_, '_> {
         let access = place
             .raw
             .ok_or("constant raw slice lacks its access anchor")?;
-        if access.ty != place.ty
-            || access.location != place.address.location()
-            || place.union.is_some()
+        if place.union.is_some()
+            || (!direct_slice_anchor(place, access)
+                && (access.location.is_none()
+                    || self.evaluator.facts().types.is_sized(access.ty) != Some(true)))
         {
             return Err("constant raw slice differs from its checked access anchor".into());
         }
@@ -81,6 +82,8 @@ impl Machine<'_, '_> {
         result: TypeId,
     ) -> Result<Resolved, Failure> {
         let (element, length) = self.raw_slice_metadata(place)?;
+        let access = place.raw.ok_or("constant raw slice anchor disappeared")?;
+        let direct = direct_slice_anchor(place, access);
         if index >= length {
             return Err(Failure::Fault("constant index is out of bounds"));
         }
@@ -92,15 +95,12 @@ impl Machine<'_, '_> {
             .checked_mul(stride)
             .filter(|&offset| i64::try_from(offset).is_ok())
             .ok_or("constant raw slice element offset exceeds allocation size")?;
-        let path = self.path_for(
-            place.address,
-            if index == 0 || stride == 0 {
-                Liveness::AddressOnly
-            } else {
-                Liveness::Required
-            },
-            size_of::<StoragePath>().div_ceil(size_of::<Constant>()),
-        )?;
+        let liveness = if index == 0 || stride == 0 {
+            Liveness::AddressOnly
+        } else {
+            Liveness::Required
+        };
+        let path = self.path_for(place.address, liveness, storage_path_slots())?;
         let retained = size_of::<StoragePath>()
             .div_ceil(size_of::<Constant>())
             .saturating_add(path.fields.len());
@@ -110,6 +110,9 @@ impl Machine<'_, '_> {
             .checked_add(retained)
             .ok_or("constant raw slice path retention overflow")?;
         let selected = (|| {
+            if !direct {
+                self.check_projected_slice_anchor(access, &path, liveness)?;
+            }
             self.check_slice_storage(&path, place.address, element)?;
             if path.fields.is_empty()
                 && let Some(Kind::Array {
@@ -132,15 +135,38 @@ impl Machine<'_, '_> {
             address,
             ty: result,
             union: None,
-            raw: Some(RawAccess {
-                alignment: place
-                    .raw
-                    .ok_or("constant raw slice anchor disappeared")?
-                    .alignment,
-                location: address.location(),
-                ty: result,
+            raw: Some(if direct {
+                RawAccess {
+                    location: address.location(),
+                    ty: result,
+                    ..access
+                }
+            } else {
+                access
             }),
         })
+    }
+    fn check_projected_slice_anchor(
+        &mut self,
+        access: RawAccess,
+        path: &StoragePath,
+        liveness: Liveness,
+    ) -> Result<(), Failure> {
+        let anchor = Constant::pointer(
+            access
+                .location
+                .ok_or("projected raw slice lacks its backing anchor")?,
+        );
+        let (root, fields) = self
+            .path_for(anchor, liveness, storage_path_slots())?
+            .fields_only()?;
+        if path.root != root
+            || fields.len() >= path.fields.len()
+            || !path.fields.starts_with(&fields)
+        {
+            return Err("constant raw slice is not a field of its backing anchor".into());
+        }
+        Ok(())
     }
     fn check_slice_storage(
         &mut self,
@@ -319,4 +345,12 @@ impl Machine<'_, '_> {
         };
         Ok(value)
     }
+}
+
+fn direct_slice_anchor(place: Resolved, access: RawAccess) -> bool {
+    access.ty == place.ty && access.location == place.address.location()
+}
+
+const fn storage_path_slots() -> usize {
+    size_of::<StoragePath>().div_ceil(size_of::<Constant>())
 }

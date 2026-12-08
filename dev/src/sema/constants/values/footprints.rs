@@ -1,7 +1,10 @@
 //! Raw access footprints reuse canonical ABI records after bounded readiness checks.
 use super::{Evaluator, Failure, Reader};
 use crate::{
-    abi::layout::{PENDING_STORAGE_FIELDS, STORAGE_WORK_LIMIT, Shape, StorageReadiness},
+    abi::{
+        layout::{PENDING_STORAGE_FIELDS, STORAGE_WORK_LIMIT, Shape, StorageReadiness, padded},
+        tails::Offset,
+    },
     types::{Kind, ListId, TypeId},
 };
 
@@ -9,6 +12,20 @@ use crate::{
 pub(crate) struct StorageLayout {
     pub size: u64,
     pub align: u32,
+}
+pub(crate) struct FixedStorageTail {
+    pub ty: TypeId,
+    pub align: u32,
+    prefix: u64,
+}
+impl FixedStorageTail {
+    pub(crate) fn including_prefix(&self, tail_size: u64) -> Result<u64, Failure> {
+        let size = self
+            .prefix
+            .checked_add(tail_size)
+            .ok_or("shared cell slice exceeds its target object size")?;
+        Ok(padded(size, self.align)?)
+    }
 }
 #[derive(Clone, Copy)]
 pub(crate) enum ProjectionStorage {
@@ -85,11 +102,11 @@ impl Evaluator<'_> {
         Ok(work)
     }
 
-    /// Return the element and fixed alignment of a zero-offset slice tail.
-    pub(crate) fn zero_offset_slice(
+    /// Return the next tail when its offset and enclosing alignment are fixed.
+    pub(crate) fn fixed_storage_tail(
         &mut self,
         ty: TypeId,
-    ) -> Result<(Option<(TypeId, u32)>, usize), Failure> {
+    ) -> Result<(Option<FixedStorageTail>, usize), Failure> {
         let facts = &mut *self.queries.typing.facts;
         let before = facts
             .layouts
@@ -99,11 +116,12 @@ impl Evaluator<'_> {
             .layouts
             .unsized_extent(&facts.types, &facts.aggregates, ty)?;
         let selected = match extent.tail {
-            Some((tail, crate::abi::tails::Offset::Fixed(0))) if !extent.alignment.is_dynamic() => {
-                match facts.types.kind(tail) {
-                    Some(Kind::Slice(element)) => Some((element, extent.alignment.minimum)),
-                    _ => None,
-                }
+            Some((ty, Offset::Fixed(prefix))) if !extent.alignment.is_dynamic() => {
+                Some(FixedStorageTail {
+                    ty,
+                    prefix,
+                    align: extent.alignment.minimum,
+                })
             }
             _ => None,
         };

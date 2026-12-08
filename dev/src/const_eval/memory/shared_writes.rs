@@ -135,23 +135,34 @@ impl Machine<'_, '_> {
 
     fn cell_slice_end(
         &mut self,
-        ty: TypeId,
+        mut ty: TypeId,
         length: u64,
         offset: u64,
     ) -> Result<Option<u64>, Failure> {
-        let (slice, work) = self.evaluator.zero_offset_slice(ty)?;
-        self.charge(work)?;
-        let Some((element, alignment)) = slice else {
-            return Ok(None);
+        let mut layers = Vec::new();
+        let element = loop {
+            if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
+                break element;
+            }
+            let (tail, work) = self.evaluator.fixed_storage_tail(ty)?;
+            self.charge(work)?;
+            let Some(tail) = tail else {
+                return Ok(None);
+            };
+            self.reserve_cells(layers.len().saturating_add(1).saturating_mul(2))?;
+            ty = tail.ty;
+            layers.push(tail);
         };
-        let layout = self.footprint(element)?;
-        if alignment != layout.align {
-            return Ok(None);
-        }
-        let size = length
-            .checked_mul(layout.size)
+        let mut size = length
+            .checked_mul(self.footprint(element)?.size)
             .filter(|&size| i64::try_from(size).is_ok())
             .ok_or("shared cell slice exceeds its target object size")?;
+        // Slice metadata is the leaf length. Each enclosing product includes
+        // its own prefix and end padding, starting with the innermost layer.
+        for layer in layers.into_iter().rev() {
+            self.charge(1)?;
+            size = layer.including_prefix(size)?;
+        }
         Ok(offset.checked_add(size))
     }
 
