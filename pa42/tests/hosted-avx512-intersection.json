@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx512-intersection/main.rs",
+  "source_sha256": "a36d28df66dfd22f1c9482d9412da1c1e435fc6144b64441f3dd4778372ad723",
+  "required_cpu_features": [
+    "avx512_vp2intersect",
+    "avx512vl"
+  ],
+  "stdout": "32768 8192\n",
+  "rustc_bootstrap": true
+}

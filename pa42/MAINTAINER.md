@@ -184,6 +184,12 @@ The [packed BF16 fixture](tests/hosted-avx512-bfloat.json) checks the original
 conversions and dot products at 128, 256 and 512 bits. It observes operand
 order, the merge mask and cleared upper words of the narrow conversion.
 
+The [integer bit shuffle fixture](tests/hosted-avx512-bit-shuffle.json)
+checks selection within each quadword, including ignored high index bits.
+The [intersection fixture](tests/hosted-avx512-intersection.json) observes
+both generated masks at each width. One input repeats a value, and another
+requires both high mask bytes.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 

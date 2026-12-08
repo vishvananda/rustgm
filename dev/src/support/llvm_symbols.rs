@@ -9,11 +9,13 @@ mod bfloat;
 mod evex_integer;
 mod fixup_control;
 mod gpr_conversion;
+mod opmask_calls;
 mod precision_cast;
 pub use bfloat::{Bfloat, BfloatKind};
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
 pub use fixup_control::FloatFixup;
 pub use gpr_conversion::{GprConversion, GprConversionKind};
+pub use opmask_calls::{IntegerMask, IntegerMaskKind};
 pub use precision_cast::{FloatCast, FloatCastKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,7 @@ pub enum Operation {
     },
     FloatingCompare(FloatingLanes),
     VectorMask(VectorMask),
+    IntegerMask(IntegerMask),
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
     GprConversion(GprConversion),
@@ -1641,6 +1644,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| FloatFixup::named(stem).map(Operation::FloatFixup))
         .or_else(|| FloatCast::named(stem).map(Operation::FloatCast))
         .or_else(|| Bfloat::named(stem).map(Operation::Bfloat))
+        .or_else(|| IntegerMask::named(stem).map(Operation::IntegerMask))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))
         .or_else(|| ComplexHalf::named(stem).map(Operation::ComplexHalf))
