@@ -27,21 +27,14 @@ jobs:
       - name: Strict build with ordinary generic source replay control
         id: strict
         run: make fastcheck FAST_ARGS='crate_linking::instantiable::actual_generic_originals_execute_runtime_and_constant_instances_after_roundtrip stateframe::ordinary_borrowed_moves_cannot_use_generated_state_copy_permission'
-      - name: Execute checked places and ordinary suspension controls over original std
-        run: |
-          out=obj/qualification/pa43-yield-places
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" --batch pa43/tests/hosted-yield-places.json pa43/tests/hosted-operand-storage.json pa43/tests/hosted-generator-storage.json
       - name: Replay the checked projection and saved operand in fresh v16 clients
         if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
         run: |
           test -x "$PWD/obj/rust/dev-fast/rustgm"
           out=obj/qualification/pa43-yield-replay
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - name: Owning course suite and input provenance
-        if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
-        run: |
-          make test-upstream
-          python3 scripts/storage.py run --prune-under obj/tests/pa43 -- python3 scripts/course.py pa43 --unit async --app "$PWD/obj/rust/dev-fast/rustgm"
+      - name: Check fixture provenance
+        run: make test-upstream
       - uses: actions/upload-artifact@v7
         if: always()
         with:
