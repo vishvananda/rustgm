@@ -719,7 +719,7 @@
       "id": "28.2",
       "contract": "Scalar/thin-value volatile operations",
       "implementation": "implemented_component",
-      "implemented": "Qualified scalar8..128/floats/thin values and runtime-only permission, ignored-read effects and reification. The intrinsic-closure draft also checks aggregate, zero-sized and wide-pointer transfers",
+      "implemented": "Qualified scalar8..128/floats/thin values and runtime-only permission, ignored-read effects and reification. The intrinsic-closure draft checks aggregate, zero-sized and wide-pointer transfers, and native counted volatile copy, overlapping move and fill through original std. Raw endpoints preserve each volatile access; zero count and zero-sized elements access no storage.",
       "remaining": "The wider volatility draft awaits intrinsic-closure publication",
       "source": [
         "dev/src/lower/intrinsics.rs",
@@ -727,7 +727,8 @@
       ],
       "tests": [
         "dev/tests/volatile_intrinsics.rs",
-        "dev/tests/intrinsic_backend.rs"
+        "dev/tests/intrinsic_backend.rs",
+        "pa28/tests/hosted-volatile-ranges.json"
       ],
       "evidence": [
         "pa28/MAINTAINER.md"
@@ -821,7 +822,7 @@
       "id": "28.6",
       "contract": "Actual source transmute/layout/needs_drop and related calls",
       "implementation": "partial",
-      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls",
+      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects.",
       "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and imported operation-policy transport remain; actual safe const-only offset_of with deferred generic enum/niche field operands is required by LIB-050",
       "source": [
         "dev/src/sema/compiler_items/intrinsic_contracts.rs",
@@ -829,6 +830,7 @@
       ],
       "tests": [
         "pa28/tests/spec",
+        "pa28/tests/hosted-volatile-ranges.json",
         "dev/tests/invariants/selector_guards.rs"
       ],
       "evidence": [

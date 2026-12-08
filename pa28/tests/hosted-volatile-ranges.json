@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-volatile-ranges/main.rs",
+  "source_sha256": "f027dc51f7911dee5c7349dc5178a0fd752c68148ff1d4a7294c4117b2b92815",
+  "stdout": "typed volatile moves and fills preserved both directions and sentinels\n"
+}

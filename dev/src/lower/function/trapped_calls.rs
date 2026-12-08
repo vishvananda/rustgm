@@ -126,6 +126,11 @@ impl Lower<'_, '_, '_> {
                         .source_counted_transfer(transfer, ty, signature, arguments, value.ty)
                         .map(Some);
                 }
+                if let Some(operation) = crate::support::intrinsics::VolatileRange::named(name) {
+                    return self
+                        .source_volatile_range(operation, ty, signature, arguments, value.ty)
+                        .map(Some);
+                }
                 self.unqualified_call(name, id)
             }
         }
