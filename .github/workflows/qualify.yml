@@ -1,0 +1,48 @@
+name: PA43 prerequisite scoped callable output and original std iteration
+on:
+  push:
+    branches: [qualify/pa43-scoped-adapter]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler, projection controls and owning PA26 text suite
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='--pa pa26 --lib-case sema::traits::selection::search::result_tests::quantified_result_evidence_keeps_its_parent_and_does_not_escape_to_another_caller --lib-case sema::traits::selection::search::quantified_tests::static_only_and_restricted_implementations_do_not_prove_a_universal_goal --lib-case sema::traits::selection::search::universal_inference_tests::calls::exported_callable_inputs_preserve_local_binders_and_captured_witnesses'
+      - name: Compare original std adapters and owned collection iteration
+        id: hosted
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa43-scoped-adapter/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa26/tests/hosted-source-adapters.json pa26/tests/hosted-source-collections.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        if: ${{ !cancelled() }}
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-scoped-adapter-evidence
+          path: |
+            obj/qualification/pa43-scoped-adapter/**/*.stdout
+            obj/qualification/pa43-scoped-adapter/**/*.stderr
+            obj/qualification/pa43-scoped-adapter/**/runs.json
