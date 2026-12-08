@@ -12,16 +12,14 @@ use std::hash::BuildHasher;
 pub(crate) struct CopyView<'a> {
     ordinary: &'a mut Copies,
     source: Option<(&'a crate::body::regions::BuiltinRequirements, &'a Body)>,
-    future: Option<&'a crate::body::coroutines::Permit>,
-    generator: Option<&'a crate::body::generators::Permit>,
+    generated: Option<&'a crate::body::factories::Permit>,
 }
 impl<'a> CopyView<'a> {
     pub(crate) fn ordinary(copies: &'a mut Copies) -> Self {
         Self {
             ordinary: copies,
             source: None,
-            future: None,
-            generator: None,
+            generated: None,
         }
     }
     pub(crate) fn checked(
@@ -48,8 +46,7 @@ impl<'a> CopyView<'a> {
                 .builtins
                 .as_deref()
                 .map(|requirements| (requirements, body)),
-            future: None,
-            generator: None,
+            generated: None,
         })
     }
     pub(crate) fn generated(
@@ -68,8 +65,7 @@ impl<'a> CopyView<'a> {
             }
             permit.require_current(types, body)?;
         }
-        self.future = permit;
-        self.generator = factory.and_then(crate::body::factories::Permit::generator);
+        self.generated = factory;
         Ok(self)
     }
     pub(crate) fn relocated_move(
@@ -77,7 +73,8 @@ impl<'a> CopyView<'a> {
         id: crate::body::ir::ValueId,
         place: crate::body::ir::Place,
     ) -> bool {
-        self.generator
+        self.generated
+            .and_then(crate::body::factories::Permit::generator)
             .is_some_and(|permit| permit.relocated_read(id, place))
     }
 
@@ -87,17 +84,19 @@ impl<'a> CopyView<'a> {
         body: &Body,
         place: crate::body::ir::Place,
     ) -> Result<bool, &'static str> {
-        if self.future.is_some()
-            && self
-                .source
-                .is_none_or(|(_, actual)| !std::ptr::eq(actual, body))
+        let Some(permit) = self
+            .generated
+            .and_then(crate::body::factories::Permit::future)
+        else {
+            return Ok(false);
+        };
+        if self
+            .source
+            .is_none_or(|(_, actual)| !std::ptr::eq(actual, body))
         {
             return Err("compiler state read changed its actual proved body");
         }
-        self.future
-            .map(|permit| permit.state_read(types, body, place))
-            .transpose()
-            .map(|v| v.unwrap_or(false))
+        permit.state_read(types, body, place)
     }
     pub(crate) fn demand<S: BuildHasher>(
         &mut self,
