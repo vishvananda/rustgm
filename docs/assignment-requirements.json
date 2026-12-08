@@ -312,15 +312,17 @@
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
       "implementation": "partial",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign.",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic.",
       "remaining": "Broader dereference and range-index forms, remaining unary/reference methods and additional constants",
       "source": [
         "dev/src/sema/compiler_items",
-        "dev/src/sema/primitive_methods"
+        "dev/src/sema/primitive_methods",
+        "dev/src/sema/primitive_constants.rs"
       ],
       "tests": [
         "pa26/tests/primitive-binary-outcomes.json",
         "pa26/tests/primitive-constant-outcomes.json",
+        "pa26/tests/units/hook-closure.json",
         "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-operator-hooks.json",
         "pa31/tests/spec/source-location/neg-contract.json"

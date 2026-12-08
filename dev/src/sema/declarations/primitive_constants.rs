@@ -9,6 +9,9 @@ struct Path {
     owner: Option<DefId>,
     member: Member,
 }
+fn eligible(primitive: Primitive) -> bool {
+    primitive.integer().is_some() || primitive.is_float() || primitive == Primitive::Char
+}
 impl Checker<'_> {
     fn primitive_constant_path(&self, key: NodeKey) -> Option<Path> {
         if self.report.package.uses_source_bindings() {
@@ -87,7 +90,7 @@ impl Checker<'_> {
         if let Some(ty) = path
             .owner
             .and_then(|id| self.facts.definitions[id.0 as usize])
-            && !matches!(self.facts.types.kind(ty),Some(Type::Primitive(p)) if p.integer().is_some() || matches!(p,Primitive::F32 | Primitive::F64 | Primitive::Char))
+            && !matches!(self.facts.types.kind(ty),Some(Type::Primitive(p)) if eligible(p))
             && !(path.owner.is_some_and(|id| {
                 self.report.resolution.definitions[id.0 as usize].kind == DefKind::TypeAlias
             }) && matches!(
@@ -112,14 +115,14 @@ impl Checker<'_> {
         let Some(path) = self.primitive_constant_path(key) else {
             return Ok(false);
         };
-        let ty = self.facts.node(path.prefix).and_then(|f| f.ty);
-        let Some(ty) = ty.filter(|ty| matches!(self.facts.types.kind(*ty),Some(Type::Primitive(p)) if p.integer().is_some() || matches!(p,Primitive::F32 | Primitive::F64 | Primitive::Char))) else {return Ok(false);};
-        if path.member == Member::Min && ty != crate::types::TypeId::primitive(Primitive::Char) {
+        let Some(ty) = self.facts.node(path.prefix).and_then(|f| f.ty) else {
             return Ok(false);
-        }
-        if !matches!(self.facts.types.kind(ty),Some(Type::Primitive(p)) if p.integer().is_some() || p == Primitive::Char)
-        {
-            return Err(self.error(key, "this primitive MAX constant is not implemented"));
+        };
+        let Some(Type::Primitive(primitive)) = self.facts.types.kind(ty) else {
+            return Ok(false);
+        };
+        if !eligible(primitive) || path.member == Member::Min && primitive.integer().is_some() {
+            return Ok(false);
         }
         self.method_path_segments(key, path.prefix, path.suffix)?;
         for segment in [path.prefix, path.suffix] {

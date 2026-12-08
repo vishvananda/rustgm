@@ -1,0 +1,51 @@
+function @rg.17() -> void {
+  slot $s0 : obj<4x2>
+  slot $s1 : obj<32x16>
+  block ^b0:
+    %t0 = addr $s0
+    call void @rg.15(%t0)
+    %t1 = addr $s1
+    call void @rg.16(%t1)
+    return void
+}
+function @rg.15(%p0 : ptr) -> void {
+  slot $s0 : obj<2x2>
+  slot $s1 : obj<2x2>
+  slot $s2 : obj<4x2>
+  block ^b0:
+    store u16 31743, $s0
+    store u16 64511, $s1
+    %t0 = addr $s0
+    %t1 = addr $s2
+    copyobj 2x2 %t0, %t1
+    %t2 = addr $s2
+    %t3 = index u8 %t2, 2
+    %t4 = addr $s1
+    copyobj 2x2 %t4, %t3
+    %t5 = addr $s2
+    copyobj 4x2 %t5, %p0
+    return void
+}
+function @rg.16(%p0 : ptr) -> void {
+  slot $s0 : obj<16x16>
+  slot $s1 : obj<16x16>
+  slot $s2 : obj<32x16>
+  block ^b0:
+    store i128 340277174624079928635746076935438991359, $s0
+    store i128 170135991163610696904058773219554885631, $s1
+    %t0 = addr $s0
+    %t1 = addr $s2
+    copyobj 16x16 %t0, %t1
+    %t2 = addr $s2
+    %t3 = index u8 %t2, 16
+    %t4 = addr $s1
+    copyobj 16x16 %t4, %t3
+    %t5 = addr $s2
+    copyobj 32x16 %t5, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.17()
+    return i64 0
+}

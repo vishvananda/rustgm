@@ -33,6 +33,12 @@ contract and `--unit operator-kernel` selects one component. `make test`,
 
 Not released: `hook-closure` and `format-derive` are partial.
 
+The draft [hook-closure cases](tests/units/hook-closure.json) cover primitive
+floating bounds and inherent-member precedence over a same-named trait
+constant. They observe `f32` and `f64` values at run time and the exact `f16`
+and `f128` storage payloads under the corresponding feature gates. The draft
+does not extend the released `operator-kernel` suite.
+
 PA26 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa26` rewrites it when a
