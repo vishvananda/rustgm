@@ -1,0 +1,103 @@
+name: PA26 retained range and iterator outcomes over original std
+on:
+  push:
+    branches: [qualify/pa43-hook-closure-retained]
+permissions:
+  contents: read
+jobs:
+  hook-closure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std, pinned Rust and CPPGM
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build the existing compiler for the retained workload
+        run: |
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Compare previously deferred cases with the independent Rust oracle
+        run: |
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under obj/qualification/pa26-retained -- python3 - <<'PYCODE'
+          from pathlib import Path
+          import json
+          import sys
+          sys.path.insert(0, 'scripts')
+          from check_hosted_fixture import batch_sources, compare
+          from crate_qualification import Check, sha
+          import host_tools
+          root = Path.cwd()
+          app = root / 'obj/rust/dev-fast/rustgm'
+          out = root / 'obj/qualification/pa26-retained'
+          out.mkdir(parents=True, exist_ok=True)
+          stage = root / 'pa26'
+          old = {
+              'range-inclusive-max.rs', 'range-from-break.rs', 'range-char.rs',
+              'range-clone-required.rs', 'range-char-half-open-required.rs',
+              'range-full-reject.rs', 'range-to-reject.rs', 'empty-zst.rs',
+          }
+          candidates = []
+          for table in ('integer-range-outcomes.json', 'iterator-clone-outcomes.json'):
+              for row in json.loads((stage / 'tests' / table).read_text())['cases']:
+                  name = Path(row['path']).name
+                  if name in old:
+                      source = stage / row['path'].removeprefix('pa26/')
+                      assert sha(source) == row['source_sha256'], source
+                      candidates.append((name, row, source))
+          assert len(candidates) == len(old), candidates
+          positive = []
+          for name, row, source in candidates:
+              check = Check(app, out / source.stem)
+              native = row['native'] if row['exit_status'] == 0 else {}
+              wants = {'stdout': native.get('stdout', '')} if isinstance(native, dict) else {'stdout': ''}
+              rustexe = check.folder / 'oracle'
+              check.run('rustc', ['rustc', source, '--edition=2024', '--cap-lints=allow',
+                                  '-Cpanic=abort', '-Coverflow-checks=yes', '-o', rustexe],
+                        expected=row['rustc']['status'], codes=('E0277',) if row['exit_status'] else ())
+              if row['exit_status'] == 0:
+                  compare(check, 'rustc-run', rustexe, wants)
+                  positive.append((name, wants, source))
+              else:
+                  try:
+                      host_tools.build('retained-into-iterator', [{'name': 'app', 'edition': '2024',
+                                       'path': 'main.rs', 'cfg': []}],
+                                       {'main.rs': source}, app, cache=check.folder / 'cache',
+                                       timeout=300, optimization=0, panic_strategy='abort')
+                  except ValueError:
+                      log, = (check.folder / 'cache').glob('*/target/compile.stderr')
+                      receipt = json.loads(log.with_name('receipt.json').read_text())
+                      assert receipt['command']['status'] == 1, receipt['command']
+                      print('Both reject', name, log.read_text().strip(), flush=True)
+                  else:
+                      raise ValueError('RustGM accepted disallowed IntoIterator: ' + name)
+          print('Positive original source order:', [name for name, _, _ in positive], flush=True)
+          inputs, guests, selectors = batch_sources(positive, out)
+          build = host_tools.build('retained-pa26-source-iterator', guests, inputs, app,
+                                   cache=out / 'cache', timeout=300, optimization=0, panic_strategy='abort')
+          for name, plan, source in positive:
+              check = Check(app, out / (source.stem + '-native'))
+              compare(check, 'rustgm-run', build['executable']['path'], plan, (selectors[name],))
+              print('Matched:', name, flush=True)
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-retained-source-outcomes
+          path: |
+            obj/qualification/pa26-retained/**/*.stderr
+            obj/qualification/pa26-retained/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
