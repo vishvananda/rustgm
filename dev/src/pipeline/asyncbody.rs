@@ -106,7 +106,18 @@ fn seal_checked_future(
         let awaits = checked
             .await_points(identity)
             .ok_or("future frame lost its checked await points")?;
-        suspension_layout::seal(facts, template, identity, future, arena, regions, awaits)?;
+        let owners = checked
+            .suspension_owners(template.body.key())
+            .unwrap_or(&[]);
+        suspension_layout::seal(
+            facts,
+            template,
+            identity,
+            future,
+            arena,
+            regions,
+            (awaits, owners),
+        )?;
     }
     facts.infer_checked_async_future(owner, arena)?;
     facts.close_opaque_results(report, owner, &regions.hidden_regions)
@@ -191,7 +202,7 @@ pub(crate) fn future_poll(
                 copies: &mut facts.copies,
             };
             completed
-                .consume_empty_application(&environment, &materialized.body, &regions)
+                .consume_application(&environment, &materialized.body, &regions)
                 .map_err(String::from)
         },
         |facts, materialized, mut inputs| {

@@ -82,7 +82,7 @@ impl<P: Payload> Prepared<'_, P> {
         requirements: &crate::body::drops::Requirements,
     ) -> Result<Option<Box<[TypeId]>>, Error> {
         self.facts
-            .generator_suspension_owners(requirements)
+            .suspension_owners(requirements)
             .map_err(|message| Error {
                 moved: None,
                 node: Some(self.body().source.into()),

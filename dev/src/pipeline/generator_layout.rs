@@ -127,7 +127,7 @@ fn seal(
     }
     let points = checked.yield_points(&facts.types, key)?;
     let fields = fields(facts, body, original, points)?;
-    let owners = checked.generator_suspension_owners(key).unwrap_or(&[]);
+    let owners = checked.suspension_owners(key).unwrap_or(&[]);
     if !super::frame_cleanup::types_cleanup_free(
         facts,
         template,

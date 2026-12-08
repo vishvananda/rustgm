@@ -116,7 +116,7 @@ impl CheckedSuspensions {
 }
 
 impl Checked<'_> {
-    pub(crate) fn generator_suspension_owners(&self, key: BodyKey) -> Option<&[TypeId]> {
+    pub(crate) fn suspension_owners(&self, key: BodyKey) -> Option<&[TypeId]> {
         self.state
             .suspensions
             .as_ref()?

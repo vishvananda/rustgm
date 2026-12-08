@@ -183,6 +183,7 @@ pub(crate) fn build(
         guards,
     };
     generate(facts, &mut body, entry, &source, &stages, &flow)?;
+    source.require_relocated(&body)?;
     finish_poll(
         facts,
         body,
@@ -256,7 +257,15 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         .storage
         .as_ref()
         .map_or(0, |storage| storage.exits.len());
-    growth.include(Growth::vector::<Exit>(0, 0, 2 * exits + sites + blocks));
+    growth.include(Growth::vector::<(usize, Exit)>(0, 0, exits));
+    growth.include(Growth::vector::<Exit>(0, 0, exits + sites + blocks));
+    if let Some(owned) = &body.owned {
+        growth.include(Growth::vector::<(usize, crate::body::ir::Temporary)>(
+            0,
+            0,
+            owned.created.len(),
+        ));
+    }
     let observations = statements
         .saturating_mul(6)
         .saturating_add((body.values.len() + body.projections.len()) * 2)

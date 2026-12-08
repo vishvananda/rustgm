@@ -1,5 +1,5 @@
 //! Publish storage for the converted future and the checked live places.
-use super::super::frame_cleanup::cleanup_free;
+use super::super::frame_cleanup::{cleanup_free, types_cleanup_free};
 use crate::{
     body::{
         ir::{LocalKind, Place, Rvalue},
@@ -17,15 +17,26 @@ pub(super) fn seal(
     future: TypeId,
     arena: &Identity,
     regions: &regions::Body,
-    awaits: &[Await],
+    (awaits, owners): (&[Await], &[TypeId]),
 ) -> Result<(), &'static str> {
     if awaits.is_empty() {
         let checked = needs_checked_capture_frame(facts, template, future, regions)?;
         facts.types.seal_capture_frame(identity, arena, checked)?;
     } else {
-        let Some(fields) = suspending_fields(facts, template, future, regions, awaits)? else {
+        let Some(fields) = suspending_fields(facts, template, future, awaits)? else {
             return Ok(());
         };
+        if !template.destruction.is_empty() {
+            let captures = future_captures(facts, future)?;
+            if !types_cleanup_free(
+                facts,
+                template,
+                regions,
+                fields.iter().chain(captures).chain(owners).copied(),
+            )? {
+                return Ok(());
+            }
+        }
         facts
             .types
             .seal_suspension_frame(future, arena, &fields, awaits.len())?;
@@ -61,18 +72,13 @@ fn suspending_fields(
     facts: &Declarations,
     template: &Template,
     future: TypeId,
-    regions: &regions::Body,
     awaits: &[Await],
 ) -> Result<Option<Vec<TypeId>>, &'static str> {
     let body = &template.body;
     // Until cancellation and pinned loans have a frame representation, the
     // live-use set is sufficient only when no storage can survive just for
     // cleanup or as the referent of an interior address.
-    let Some(Kind::Future {
-        identity,
-        arguments,
-    }) = facts.types.kind(future)
-    else {
+    let Some(Kind::Future { arguments, .. }) = facts.types.kind(future) else {
         return Err("suspension frame lost its actual authored future");
     };
     if facts
@@ -83,13 +89,8 @@ fn suspending_fields(
     {
         return Ok(None);
     }
-    let application = facts.types.future_application(identity, arguments)?;
-    let captures = facts
-        .types
-        .list(application.captures)
-        .ok_or("suspension frame lost its authored captures")?;
+    let captures = future_captures(facts, future)?;
     if captures.iter().any(|&capture| !frame_field(facts, capture))
-        || !cleanup_free(facts, template, regions)?
         || body.values.iter().any(|value| {
             matches!(
                 value.kind,
@@ -123,6 +124,21 @@ fn suspending_fields(
         fields.push(ty);
     }
     Ok(Some(fields))
+}
+
+fn future_captures(facts: &Declarations, future: TypeId) -> Result<&[TypeId], &'static str> {
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = facts.types.kind(future)
+    else {
+        return Err("suspension frame lost its actual authored future");
+    };
+    let application = facts.types.future_application(identity, arguments)?;
+    facts
+        .types
+        .list(application.captures)
+        .ok_or("suspension frame lost its authored captures")
 }
 
 fn frame_field(facts: &Declarations, ty: TypeId) -> bool {
