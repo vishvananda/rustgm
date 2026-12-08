@@ -1,0 +1,53 @@
+name: PA42 prerequisite exact cyclic product-subobject reborrows
+on:
+  push:
+    branches: [qualify/pa42-cyclic-product-fields]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler, PA27 course suite, and independent static read controls
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects --pa pa27 --lib-case const_eval::raw_reads::reference_tests::packed_raw_base_read_and_leaf_reference_require_distinct_alignment --lib-case const_eval::raw_reads::tests::initialized_storage_is_required_before_a_raw_read --prune-under obj/parallel/pa27'
+      - name: Compare cyclic shared static addresses using original std
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa42-cyclic-product-fields/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa27/tests/hosted-raw-static-cycles.json --out "$out"
+      - name: Check the retained whole-object address independently of other profiles
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          p=pa27/tests/spec/raw-shared-reference/cyclic-static.rs
+          python3 scripts/storage.py run --no-prune -- bash -e -c 'for mode in --emit-types --emit-lowir --emit-constants; do "$1" "$mode" "$2" >/dev/null; done' bash "$PWD/obj/rust/dev-fast/rustgm" "$p"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-cyclic-product-fields-evidence
+          path: |
+            obj/qualification/pa42-cyclic-product-fields/**/*.stdout
+            obj/qualification/pa42-cyclic-product-fields/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
+            obj/parallel/pa27/**/*.stderr

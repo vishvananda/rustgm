@@ -91,13 +91,26 @@ impl Machine<'_, '_> {
     }
     pub(super) fn storage_coordinates<const IMAGE: bool>(
         &mut self,
+        ty: TypeId,
+        path: &[u64],
+    ) -> Result<(TypeId, u64, Option<super::memory::ImagePath>), Failure> {
+        self.storage_coordinates_for::<IMAGE>(ty, path, false)
+    }
+    fn storage_coordinates_for<const IMAGE: bool>(
+        &mut self,
         mut ty: TypeId,
         path: &[u64],
+        product_only: bool,
     ) -> Result<(TypeId, u64, Option<super::memory::ImagePath>), Failure> {
         let mut offset = 0u64;
         let mut image = None;
         for (position, &index) in path.iter().enumerate() {
             self.charge(1)?;
+            if product_only && !self.statically_initialized_product(ty) {
+                return Err(
+                    "constant cyclic subobject requires an unconditional product field".into(),
+                );
+            }
             let field = Reader::new(self.evaluator.facts()).projection_layout(ty, index)?;
             match field.storage {
                 crate::sema::values::ProjectionStorage::Product => {}
@@ -120,6 +133,20 @@ impl Machine<'_, '_> {
             ty = field.ty;
         }
         Ok((ty, offset, image))
+    }
+    // These field and element paths exist in every initialized value of the
+    // static's type. A union or enum path would need its actual stored state.
+    fn statically_initialized_product(&self, ty: TypeId) -> bool {
+        use crate::types::{Kind, aggregate};
+        let facts = self.evaluator.facts();
+        match facts.types.kind(ty) {
+            Some(Kind::Array { .. } | Kind::Tuple(_)) => true,
+            Some(Kind::Adt(item, _)) => facts
+                .aggregates
+                .get(item)
+                .is_some_and(|definition| definition.kind == aggregate::Kind::Struct),
+            _ => false,
+        }
     }
     pub(super) fn check_raw_read(
         &mut self,
@@ -227,15 +254,10 @@ impl Machine<'_, '_> {
         }
         let active_static = matches!(location.origin,
             crate::sema::values::Origin::Static(id) if self.active_initializers.contains(&id));
-        if active_static && !path.is_empty() {
-            return Err(
-                "constant raw shared references to cyclic static subobjects are not implemented"
-                    .into(),
-            );
-        }
         let root_type = location.ty;
         let root_layout = self.footprint(root_type)?;
-        let (ty, offset) = self.storage_offset(root_type, &path)?;
+        let (ty, offset, _) =
+            self.storage_coordinates_for::<false>(root_type, &path, active_static)?;
         if !Reader::new(self.evaluator.facts()).same_storage_type(ty, place.ty) {
             return Err(
                 "raw pointer type reinterpretation in constant execution is not implemented".into(),
@@ -261,12 +283,15 @@ impl Machine<'_, '_> {
             }
             .into());
         }
-        // The same typed immutable static validates its contents when the
-        // active initializer completes. Forming its address does not read it.
-        if !active_static
-            && self
-                .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
-                .is_none()
+        if active_static {
+            // Storage validity will be checked when the initializer completes.
+            // This address-only edge must still authenticate its raw base.
+            if let Some(access) = place.raw {
+                self.check_raw_anchor(access, root, root_type, root_layout, false, true)?;
+            }
+        } else if self
+            .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
+            .is_none()
         {
             return Ok(None);
         }
@@ -333,6 +358,17 @@ impl Machine<'_, '_> {
         if write {
             self.check_raw_write_authority(place.address, root, &(offset..offset + target.size))?;
         }
+        self.check_raw_anchor(access, root, root_ty, root_layout, write, false)
+    }
+    fn check_raw_anchor(
+        &mut self,
+        access: RawAccess,
+        root: LocationId,
+        root_ty: TypeId,
+        root_layout: crate::sema::values::StorageLayout,
+        write: bool,
+        product_only: bool,
+    ) -> Result<(), Failure> {
         let location = access
             .location
             .ok_or("constant pointer has no allocation provenance")?;
@@ -342,7 +378,8 @@ impl Machine<'_, '_> {
         if base != root {
             return Err("constant raw target differs from selected allocation".into());
         }
-        let (ty, offset) = self.storage_offset(root_ty, &path)?;
+        let (ty, offset, _) =
+            self.storage_coordinates_for::<false>(root_ty, &path, product_only)?;
         if !Reader::new(self.evaluator.facts()).same_storage_type(ty, access.ty) {
             return Err(
                 "raw pointer type reinterpretation in constant execution is not implemented".into(),
