@@ -334,8 +334,8 @@ impl Verifier {
             super::structure::Found::Keep => super::structure::Use::Keep(&mut proved),
             super::structure::Found::First => super::structure::Use::Own,
         };
-        let future = match original {
-            Original::Factory(permit) => permit.future(),
+        let factory = match original {
+            Original::Factory(permit) => Some(permit),
             _ => None,
         };
         let plan = match (&mut self.drops, catalog) {
@@ -346,7 +346,7 @@ impl Verifier {
                 &body,
                 contract,
                 catalog,
-                (structure, future),
+                (structure, factory),
             )?,
             (None, None) => {
                 super::prove_body_using::<false, _>(
@@ -354,7 +354,7 @@ impl Verifier {
                     &mut self.reused,
                     &body,
                     contract,
-                    (structure, future),
+                    (structure, factory),
                 )?;
                 None
             }

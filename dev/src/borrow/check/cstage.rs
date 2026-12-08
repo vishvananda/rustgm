@@ -147,13 +147,13 @@ pub(super) fn prepare_using<'body, 'slot, S: std::hash::BuildHasher>(
     body: &'body Body,
     contract: &regions::Body,
     catalog: &mut glue::Catalog<'_>,
-    (structure, future): (
+    (structure, factory): (
         structure::Use<'body, 'slot>,
-        Option<&'body crate::body::coroutines::Permit>,
+        Option<&'body crate::body::factories::Permit>,
     ),
     owner: Option<Arc<()>>,
 ) -> Result<Prepared<'body, 'slot>, Error> {
-    if future.is_none() {
+    if factory.is_none() {
         return prepare(
             environment,
             reused,
@@ -168,7 +168,7 @@ pub(super) fn prepare_using<'body, 'slot, S: std::hash::BuildHasher>(
         environment,
         body,
         contract,
-        (structure, future),
+        (structure, factory),
         owner.clone(),
     )?;
     select_initial(
@@ -184,9 +184,9 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
     environment: &mut Environment<'_, S>,
     body: &'body Body,
     contract: &regions::Body,
-    (structure, future): (
+    (structure, factory): (
         structure::Use<'body, 'slot>,
-        Option<&'body crate::body::coroutines::Permit>,
+        Option<&'body crate::body::factories::Permit>,
     ),
     owner: Option<Arc<()>>,
 ) -> Result<Initial<'body, 'slot>, Error> {
@@ -215,7 +215,7 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
         contract,
         environment.source_copy,
     )
-    .and_then(|view| view.generated(environment.types, body, future))
+    .and_then(|view| view.generated(environment.types, body, factory))
     .map_err(error)?;
     let init = if let Some(shared) = shared {
         initialization::analyze_shared(
@@ -244,7 +244,7 @@ pub(super) fn initialize_using<'body, 'slot, S: std::hash::BuildHasher>(
         order,
         slot,
         parameters,
-        future,
+        future: factory.and_then(crate::body::factories::Permit::future),
     })
 }
 pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(

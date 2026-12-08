@@ -59,6 +59,14 @@ The [operand order fixture](tests/hosted-async-arguments.json) changes memory
 between polls and checks the values captured before and after an await in
 call arguments, tuples, arrays, struct literals, and range bounds.
 
+The [saved operand fixture](tests/hosted-operand-storage.json) also uses
+non-`Copy` aggregates and an indirect callee. The generated frames keep the
+exact values evaluated before an await or yield. The iterator computes the
+assignment destination after the right operand, and can move between
+resumptions. The compiler preserves the checked source move when the slot
+is stored in the generated frame. This does not permit moving non-`Copy`
+values from ordinary borrowed storage.
+
 The draft coroutine cases check the `#[coroutine]` marker's placement, input,
 duplicate rule, and feature requests. The
 [hosted generated coroutine](tests/hosted-generated-coroutine.json) resumes a
@@ -138,5 +146,6 @@ uncaptured sibling independently. The compiler consumes the child's sealed
 capture paths and frame before emission, and executes stack-only temporary
 materialization in authored order. A [separately compiled provider](tests/spec/source-generated-transport/nested-iterator.rs)
 retains a nested iterator's type and const arguments, call, pattern
-temporary, and fused exhaustion through v16. General borrowed captures,
-computed addresses across yield, and cleanup-bearing nested frames remain open.
+temporary, evaluated aggregate and fused exhaustion through v16. General
+borrowed captures, computed addresses across yield, and cleanup-bearing
+nested frames remain open.

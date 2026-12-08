@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-operand-storage/main.rs",
+  "source_sha256": "aa35e3c0ba261e24242d1f7ad6487f310590eadb3bbdc179c8d89cd7d7b5e25c",
+  "stdout": "aggregate operands and indirect calls retained their source order\n",
+  "rustc_bootstrap": true
+}

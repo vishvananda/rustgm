@@ -62,13 +62,10 @@ pub(crate) fn prepare(
             }
         }
     }
-    if facts.imported_resumables().next().is_some()
-        || facts.generator_blocks().any(|(_, block)| {
-            matches!(facts.types.kind(block.body.result), Some(Kind::Opaque(_, arguments)) if arguments != GenericArgs::EMPTY)
-        })
-    {
-        facts.prepare_opaque_storage()?;
-    }
+    // Sealing a generator can unblock returned opaque wrappers even when
+    // the frame itself has no generic arguments. Drain the incremental
+    // opaque readiness queue after every nonempty generator batch.
+    facts.prepare_opaque_storage()?;
     Ok(())
 }
 
