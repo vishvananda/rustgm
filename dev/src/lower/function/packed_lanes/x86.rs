@@ -118,9 +118,7 @@ impl Lower<'_, '_, '_> {
         result: TypeId,
     ) -> Result<Option<Selected>, &'static str> {
         match operation {
-            Operation::Avx2Gather(gather) => {
-                self.avx2_gather_call(gather, parameters, inputs, result)
-            }
+            Operation::Avx2Gather(op) => self.avx2_gather_call(op, parameters, inputs, result),
             Operation::Avx512IndexedMemory(memory) => {
                 self.indexed_memory(memory, parameters, inputs, result)
             }
@@ -164,9 +162,7 @@ impl Lower<'_, '_, '_> {
             Operation::Galois(operation, width) => {
                 self.galois((operation, width), parameters, inputs, result)
             }
-            Operation::HashRounds(operation) => {
-                self.hash_rounds(operation, parameters, inputs, result)
-            }
+            Operation::HashRounds(op) => self.hash_rounds(op, parameters, inputs, result),
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
             }
