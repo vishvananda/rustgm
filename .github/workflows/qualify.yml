@@ -27,7 +27,7 @@ jobs:
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Qualify mutable reference authority and ordinary union views
         run: |
-          make fastcheck FAST_ARGS='mutable_reconstruction::mutable_reconstruction_matches_independent_objects union_references::union_references_match_independent_objects'
+          make fastcheck FAST_ARGS='mutable_reconstruction::mutable_reconstruction_matches_independent_objects union_references::union_references_match_independent_objects --lib-case sema::constants::values::mutation::tests::references_require_actual_static_backing_and_raw_slots_stay_terminal'
           make test-upstream
       - name: Check changed static addresses and native execution
         if: ${{ !cancelled() }}
@@ -57,6 +57,11 @@ jobs:
           (folder / 'results.json').write_text(json.dumps(results, indent=1))
           for row in results:
               print(row['verdict'], row['path'], row['message'] or row.get('frontend_message', ''))
+          for kind, expected in [('read', 'cannot read mutable static storage'),
+                                 ('write', 'constant write requires local storage')]:
+              name = f'static-address-ctfe-{kind}.rs'
+              row, = [entry for entry in results if Path(entry['path']).name == name]
+              assert expected in row.get('frontend_message', ''), row
           if any(row['verdict'] != 'pass' for row in results):
               raise SystemExit(1)
           PYCODE

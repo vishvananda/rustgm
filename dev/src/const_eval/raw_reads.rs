@@ -43,11 +43,7 @@ impl Machine<'_, '_> {
         {
             return Err("constant execution cannot read external static contents".into());
         }
-        if facts
-            .static_permissions
-            .as_ref()
-            .is_some_and(|statics| statics.mutable.contains(&id))
-        {
+        if facts.mutable_static(id) {
             return Err("constant execution cannot read mutable static storage".into());
         }
         Ok(())
@@ -301,13 +297,7 @@ impl Machine<'_, '_> {
     ) -> Result<(), Failure> {
         let writable = address.write_permission() == Some(WritePermission::Writable);
         if let Origin::Static(id) = origin {
-            let facts = self.evaluator.facts();
-            if writable
-                && facts
-                    .static_permissions
-                    .as_deref()
-                    .is_some_and(|statics| statics.mutable.contains(&id))
-            {
+            if writable && self.evaluator.facts().mutable_static(id) {
                 // Reborrowing an existing mutable static does not access its
                 // contents. An actual CTFE read or store still rejects separately.
                 return Ok(());

@@ -68,7 +68,7 @@ impl Queries<'_> {
                     .typing
                     .facts
                     .constant_references
-                    .static_place(id, ty, thread_local)
+                    .static_place(id, ty, thread_local, false)
                     .map_err(|e| self.error(Query::Place(key), e))?;
                 self.states
                     .insert(self.state_key(Query::Place(key)), State::Ready(value));
@@ -108,7 +108,12 @@ impl Queries<'_> {
                             .typing
                             .facts
                             .constant_references
-                            .static_place(initializer.definition, initializer.ty, thread_local)
+                            .static_place(
+                                initializer.definition,
+                                initializer.ty,
+                                thread_local,
+                                false,
+                            )
                             .map_err(|e| self.error(Query::Place(key), e))?;
                         self.states
                             .insert(self.state_key(Query::Place(key)), State::Ready(value));
