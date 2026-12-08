@@ -20,6 +20,7 @@ jobs:
           findmnt -T "$directory" -no FSTYPE,TARGET
       - name: Prepare audit, verified source and the pinned backend
         run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
@@ -39,6 +40,8 @@ jobs:
         with:
           name: indexed-memory-evidence
           path: |
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
             obj/qualification/indexed-memory/*.txt
             obj/qualification/indexed-memory/**/compile.stderr
             obj/qualification/indexed-memory/**/receipt.json

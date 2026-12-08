@@ -9,7 +9,6 @@ mod dot_product;
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
-mod indexed_memory;
 mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
@@ -24,6 +23,7 @@ mod sse41_operations;
 mod ternary_logic;
 mod two_table_permute;
 mod vector_memory;
+mod vsib;
 mod xcr;
 use super::{Address, LaneIndex, Lower, Primitive, Selected, Type, TypeId, Value, ir};
 use crate::{
