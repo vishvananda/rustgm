@@ -1,7 +1,7 @@
 //! Relocate authored cleanup scopes and ordered storage events into the split CFG.
 use super::{Places, number};
 use crate::body::{
-    drops::values::{Release, direct_return},
+    drops::values::{Release, return_delivery},
     ir::{BlockId, Body, Place, Temporary},
     storage::{End, Location},
 };
@@ -17,7 +17,7 @@ pub(super) struct Relocation {
 #[derive(Clone, Copy)]
 struct AuthoredReturn {
     source: Release,
-    direct: bool,
+    destination: BlockId,
     points: Option<(Location, Location)>,
 }
 
@@ -62,11 +62,10 @@ impl Relocation {
         Ok(())
     }
 
-    pub(super) fn authored_return(&self, block: BlockId) -> Option<Release> {
+    pub(super) fn authored_return(&self, block: BlockId) -> Option<(Release, BlockId)> {
         self.returns
             .get(&block)
-            .filter(|row| row.direct)
-            .map(|row| row.source)
+            .map(|row| (row.source, row.destination))
     }
 
     pub(super) fn finish_return(
@@ -174,21 +173,6 @@ impl Relocation {
             for &source in &source.created {
                 owned.insert(temporary(source)?)?;
             }
-            for &returned in &source.returned {
-                let Location::At { block, .. } = returned.location else {
-                    return Err("generator return has no authored statement point");
-                };
-                let row = self
-                    .returns
-                    .get(&block)
-                    .ok_or("generator lost the authored return edge")?;
-                if !row.direct {
-                    owned.returned.push(Release {
-                        location: self.relocate(original, returned.location, &target)?,
-                        ..returned
-                    });
-                }
-            }
         }
         let source = original
             .storage
@@ -241,13 +225,13 @@ fn authored_returns(
         let Location::At { block, .. } = source.location else {
             return Err("generator owned return does not have an authored statement point");
         };
-        let direct = direct_return(original, source)?;
+        let destination = return_delivery(&original.blocks, source)?;
         if returns
             .insert(
                 block,
                 AuthoredReturn {
                     source,
-                    direct,
+                    destination,
                     points: None,
                 },
             )

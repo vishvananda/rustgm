@@ -1,6 +1,6 @@
 //! Ownership storage for destructible rvalues, separate from borrowed-place uses.
 use crate::body::{
-    ir::{BlockId, Body, Temporary, Terminator, ValueId},
+    ir::{Block, BlockId, Body, Temporary, Terminator, ValueId},
     scopes::{Id, Lifetime},
     storage::Location,
 };
@@ -19,33 +19,33 @@ pub struct Release {
 }
 
 /// A source return can transfer before cleanup and deliver only on its normal edge.
-pub(in crate::body) fn direct_return(body: &Body, release: Release) -> Result<bool, &'static str> {
+pub(in crate::body) fn return_delivery(
+    blocks: &[Block],
+    release: Release,
+) -> Result<BlockId, &'static str> {
     let Location::At { block, before } = release.location else {
         return Err("owned return has no authored statement point");
     };
-    let source = body
-        .blocks
+    let source = blocks
         .get(block.0 as usize)
         .filter(|source| (source.start..=source.end).contains(&before))
         .ok_or("owned return lies outside its authored block")?;
-    if source.terminator == Terminator::Return(release.value) {
-        return Ok(true);
-    }
     // Scope exits and the subsequent StorageEnd can each have an
     // exceptional edge. No other kind of action can deliver this result.
+    let mut delivery = block;
     let mut terminator = source.terminator;
-    for _ in 0..body.blocks.len() {
+    for _ in 0..blocks.len() {
+        if terminator == Terminator::Return(release.value) {
+            return Ok(delivery);
+        }
         let Terminator::UnwindCleanup { normal, .. } = terminator else {
             break;
         };
-        terminator = body
-            .blocks
+        delivery = normal;
+        terminator = blocks
             .get(normal.0 as usize)
             .ok_or("owned return lost its normal cleanup successor")?
             .terminator;
-        if terminator == Terminator::Return(release.value) {
-            return Ok(false);
-        }
     }
     Err("owned return lost its actual cleanup or delivery edge")
 }

@@ -2,7 +2,7 @@
 use super::super::super::framing::relocate_place;
 use super::{AwaitPoint, Body, Emit, Exit, Statement, Suspension, index};
 use crate::body::{
-    drops::values::{Release, direct_return},
+    drops::values::{Release, return_delivery},
     ir::{
         Action, Block, BlockId, LocalId, LocalKind, Place, ProjectionId, ProjectionKind, Rvalue,
         Terminator, ValueId, VariantId,
@@ -308,7 +308,7 @@ pub(super) struct Original {
     projection_offset: u32,
     births: Vec<(usize, crate::body::ir::Temporary)>,
     keep_exit_order: bool,
-    pub(super) returns: HashMap<BlockId, Release>,
+    pub(super) returns: HashMap<BlockId, (Release, BlockId)>,
 }
 
 pub(super) fn original_returns(body: &Body) -> Result<HashMap<BlockId, Release>, &'static str> {
@@ -351,10 +351,10 @@ impl ReturnPhase {
 
 impl Original {
     pub(super) fn take(body: &mut Body, first: u32) -> Result<Self, &'static str> {
-        let returns = original_returns(body)?;
-        for &release in returns.values() {
-            direct_return(body, release)?;
-        }
+        let returns = original_returns(body)?
+            .into_iter()
+            .map(|(block, release)| Ok((block, (release, return_delivery(&body.blocks, release)?))))
+            .collect::<Result<_, &'static str>>()?;
         let exits = &mut body
             .storage
             .as_mut()
@@ -706,6 +706,7 @@ pub(super) fn after_await(
 pub(super) fn terminator(
     terminator: Terminator,
     (original_start, generated_start): (u32, u32),
+    inserted: Option<u32>,
     target: impl Fn(BlockId) -> Result<BlockId, &'static str>,
 ) -> Result<Terminator, &'static str> {
     Ok(match terminator {
@@ -733,6 +734,9 @@ pub(super) fn terminator(
             before: before
                 .checked_sub(original_start)
                 .and_then(|offset| generated_start.checked_add(offset))
+                .and_then(|point| {
+                    point.checked_add(u32::from(inserted.is_some_and(|at| at <= before)))
+                })
                 .ok_or("async cleanup must be inside the active source segment")?,
         },
         Terminator::Return(_) | Terminator::Resume | Terminator::Unreachable => terminator,

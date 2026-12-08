@@ -647,6 +647,7 @@ impl Entry {
     ) -> Result<(), &'static str> {
         let segments = Segments::new(original.blocks.len(), points)?;
         self.dispatch(facts, &segments, guards)?;
+        let mut deliveries = crate::support::hash::HashMap::default();
         let mut yields = points.iter().enumerate().peekable();
         let mut births = vec![Vec::new(); original.blocks.len()];
         if self.lexical.is_none() {
@@ -678,19 +679,29 @@ impl Entry {
                 resumed = Some(site.result);
             }
             let start = self.segment_start(index, resumed)?;
-            let completed = match self
+            let completed = if let Some((release, destination)) = self
                 .lexical
                 .as_ref()
                 .and_then(|map| map.authored_return(ordinal))
             {
-                Some(release) => Some(self.prepare_owned_return(
+                let direct = destination == ordinal;
+                let completed = self.prepare_owned_return(
                     original,
-                    ordinal,
+                    (ordinal, direct),
                     &mut first,
                     release,
                     &mut births,
-                )?),
-                None => None,
+                )?;
+                if direct {
+                    Some(completed)
+                } else {
+                    if deliveries.insert(destination, completed).is_some() {
+                        return Err("coroutine cleanup has conflicting normal delivery paths");
+                    }
+                    None
+                }
+            } else {
+                None
             };
             self.copy_statements(original, first..block.end, &mut births)?;
             if let Some(lexical) = &mut self.lexical {
@@ -699,6 +710,12 @@ impl Entry {
             if births.next().is_some() {
                 return Err("generator temporary lost its checked materialization point");
             }
+            let completed = if let Some(output) = deliveries.remove(&ordinal) {
+                self.set_state(EXHAUSTED)?;
+                Some(output)
+            } else {
+                completed
+            };
             self.complete_block(
                 original,
                 &segments,
@@ -707,6 +724,9 @@ impl Entry {
                 ordinal,
                 completed,
             )?;
+        }
+        if !deliveries.is_empty() {
+            return Err("coroutine cleanup lost the normal delivery of an owned result");
         }
         if let Some(lexical) = &self.lexical {
             lexical.finish(original, &mut self.body, &self.places, |id| {
@@ -719,7 +739,7 @@ impl Entry {
     fn prepare_owned_return<'a>(
         &mut self,
         original: &Body,
-        block: BlockId,
+        (block, direct): (BlockId, bool),
         cursor: &mut u32,
         release: super::drops::values::Release,
         births: &mut std::iter::Peekable<impl Iterator<Item = &'a Temporary>>,
@@ -733,7 +753,9 @@ impl Entry {
         }
         self.copy_statements(original, *cursor..before, births)?;
         let source = relocation::generated_point(&self.body)?;
-        self.set_state(EXHAUSTED)?;
+        if direct {
+            self.set_state(EXHAUSTED)?;
+        }
         let completed = self.aggregate(self.complete, Some(release.value))?;
         super::drops::values::return_output(&mut self.body, completed, Some(release.exits_before))?;
         self.lexical
