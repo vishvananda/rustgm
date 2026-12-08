@@ -29,6 +29,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         }
         Operation::GprConversion(_) => "LLVM scalar GPR conversion requires its actual direct call",
         Operation::FloatCast(_) => "LLVM floating conversion requires its actual direct call",
+        Operation::Bfloat(_) => "LLVM BF16 requires its actual direct call",
         Operation::FloatTransform(_) | Operation::FloatFixup(_) => {
             "LLVM masked FP transform requires its actual direct call"
         }

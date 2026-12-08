@@ -180,6 +180,10 @@ quadword-to-single forms. The [narrow half fixture](tests/hosted-avx512-narrow-i
 checks integer signedness, inactive lanes and clearing of the unused result
 lanes in all six direct forms.
 
+The [packed BF16 fixture](tests/hosted-avx512-bfloat.json) checks the original
+conversions and dot products at 128, 256 and 512 bits. It observes operand
+order, the merge mask and cleared upper words of the narrow conversion.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 

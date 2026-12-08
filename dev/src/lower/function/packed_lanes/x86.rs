@@ -1,4 +1,5 @@
 //! Direct LLVM x86 calls retain their target-specific operand contracts.
+mod bfloat;
 mod bit_manipulation;
 mod carry;
 mod comi;
@@ -125,6 +126,7 @@ impl Lower<'_, '_, '_> {
                 self.convert_float_vector(op, parameters, inputs, result)
             }
             Operation::FloatCast(op) => self.fp_cast(op, parameters, inputs, result),
+            Operation::Bfloat(op) => self.bfloat(op, parameters, inputs, result),
             Operation::FloatTransform(op) => self.fp_transform(op, parameters, inputs, result),
             Operation::FloatFixup(op) => self.fp_fixup(op, parameters, inputs, result),
             Operation::RoundedMath(op) => self.fp_arithmetic(op, parameters, inputs, result),
@@ -281,6 +283,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::MaskedCompaction(_)
                 | Operation::MaskedNarrowing(_)
                 | Operation::DotProduct(_)
+                | Operation::Bfloat(_)
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
