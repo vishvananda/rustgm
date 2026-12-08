@@ -6,7 +6,9 @@ use super::{
 };
 
 mod evex_integer;
+mod float_cast;
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
+pub use float_cast::{FloatCast, FloatCastKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -50,6 +52,7 @@ pub enum Operation {
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
     FloatTransform(FloatTransform),
+    FloatCast(FloatCast),
     RoundedMath(RoundedMath),
     FusedMath(FusedMath),
     ComplexHalf(ComplexHalf),
@@ -1591,6 +1594,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
+        .or_else(|| FloatCast::named(stem).map(Operation::FloatCast))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))
         .or_else(|| ComplexHalf::named(stem).map(Operation::ComplexHalf))
