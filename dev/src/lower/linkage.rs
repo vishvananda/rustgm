@@ -16,8 +16,8 @@ pub enum Identity {
 /// Exact spellings never enter that callback or its crate-name encoding.
 ///
 /// # Errors
-/// Rejects missing exact-name pools, invalid local identities, spellings outside
-/// the pinned `LowIR` symbol vocabulary, and Rust-name provider failures.
+/// Rejects missing exact-name pools, reserved intrinsic names and Rust-name
+/// provider failures. The `LowIR` writer chooses its own tokens for exact names.
 pub fn select(
     names: Option<&SymbolNames>,
     naming: Naming,
@@ -32,12 +32,6 @@ pub fn select(
         .ok_or("missing exact symbol spelling in its owning pool")?;
     if spelling.starts_with("llvm.") {
         return Err("LLVM intrinsic identity cannot use ordinary native linkage");
-    }
-    if !spelling
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'.' | b'$'))
-    {
-        return Err("exact symbol spelling is outside the pinned LowIR vocabulary");
     }
     Ok(spelling.to_owned())
 }

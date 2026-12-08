@@ -111,7 +111,7 @@ pub(super) fn parameters(
     Ok(())
 }
 pub(super) fn call(
-    program: &Program,
+    program: &super::Names<'_>,
     function: &Function,
     owner: SignatureId,
     instruction: &Instruction,
@@ -207,7 +207,7 @@ pub(super) fn call(
 }
 
 pub(super) fn returned(
-    program: &Program,
+    program: &super::Names<'_>,
     function: &Function,
     signature: SignatureId,
     value: crate::lowir::program::Terminator,

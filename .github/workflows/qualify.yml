@@ -1,0 +1,98 @@
+name: Qualify exact C ABI object symbol spellings
+on:
+  push:
+    branches: [qualify/pa30-exact-object-spellings]
+permissions:
+  contents: read
+jobs:
+  object-spellings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Keep scratch on disk
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Check the released PA30 suite and original exact linkage controls
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='foreign_linkage::linkage_outcomes_match_the_independent_language_checks linkage_symbols::exact_names_retain_their_linker_spelling --lib-case lowir::writer::names::tests::quoted_linker_names_do_not_rename_ordinary_symbols --pa pa30'
+          make test-upstream
+      - name: Qualify the draft and generate only the new exact oracles
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          manifest=pa30/tests/units/ffi-closure.json
+          work=obj/qualification/object-spellings
+          mkdir -p "$work"
+          git show "HEAD^:$manifest" > "$work/before.json"
+          jq -r --slurpfile before "$work/before.json"             '(.cases | map(.path)) - ($before[0].cases | map(.path)) | .[]'             "$manifest" > "$work/new-cases.txt"
+          mapfile -t paths < "$work/new-cases.txt"
+          test "${#paths[@]}" = 4
+          exact=()
+          for path in "${paths[@]}"; do exact+=(--case "$path"); done
+          python3 scripts/assignment_metadata.py --unit ffi-closure
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make test-backend
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
+          python3 scripts/check_layout.py --unit ffi-closure
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work"
+          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
+          while IFS= read -r path; do
+            for suffix in .ref .ref.exit_status .ref.stderr; do
+              source="pa30/$path$suffix"
+              install -D "$source" "$work/oracles/$source"
+            done
+          done < "$work/new-cases.txt"
+          for receipt in $(git ls-files --others --exclude-standard pa30/units/ffi-closure/reference-batches/); do
+            install -D "$receipt" "$work/oracles/$receipt"
+          done
+      - name: Verify native object names without a textual alias leak
+        run: |
+          python3 scripts/storage.py run --prune-under obj/qualification/linker-symbols -- env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=scripts python3 - <<'PYCODE'
+          from pathlib import Path
+          import subprocess
+          from backend import emit_object, load_tools
+
+          app = Path('obj/rust/dev-fast/rustgm').resolve()
+          backend = load_tools(('cppgm',))
+          out = Path('obj/qualification/linker-symbols').resolve()
+          out.mkdir(parents=True, exist_ok=True)
+          for name, spellings in (('unicode', ['é']), ('unsupported-byte', ['bad-name']),
+                                  ('quoted-objects', ['increment-by-one', 'café'])):
+              source = Path('pa30/tests/spec/linkage', f'{name}.rs')
+              lowir = out / f'{name}.lowir'
+              obj = out / f'{name}.o'
+              text = subprocess.run([str(app), '--emit-lowir', str(source)],
+                                    capture_output=True, timeout=15, check=True)
+              assert not text.stderr, text.stderr
+              lowir.write_bytes(text.stdout)
+              emit_object(lowir, obj, backend)
+              listing = subprocess.check_output(['nm', '--format=posix', '--defined-only', str(obj)])
+              names = {line.split(None, 1)[0] for line in listing.splitlines() if line}
+              assert all(spelling.encode() in names for spelling in spellings), listing
+              assert not any(symbol.startswith(b'rg.object.') for symbol in names), listing
+              print(f'{name}: {spellings!r} link with exact native spelling')
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-linker-oracles
+          path: |
+            obj/qualification/object-spellings/new-cases.txt
+            obj/qualification/object-spellings/oracles/
+            obj/qualification/object-spellings/**/results.json
+            obj/native/pa30/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7

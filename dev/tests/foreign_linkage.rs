@@ -2,27 +2,27 @@
 use crate::foreign_frontend as frontend;
 use crate::host_objects as objects;
 use std::{path::Path, process::Command};
-const CASES: &[(&str, bool, bool)] = &[
-    ("tests/spec/linkage/no-mangle.rs", true, true),
-    ("tests/spec/linkage/export-name.rs", true, true),
-    ("tests/spec/linkage/alias.rs", true, true),
-    ("tests/spec/linkage/collision.rs", false, false),
-    ("tests/spec/linkage/missing-unsafe.rs", false, false),
-    ("tests/spec/linkage/generic.rs", false, false),
-    ("tests/spec/linkage/generic-export.rs", false, false),
-    ("tests/spec/linkage/generic-const.rs", false, false),
-    ("tests/spec/linkage/empty.rs", false, false),
-    ("tests/spec/linkage/nul.rs", false, false),
-    ("tests/spec/linkage/unicode.rs", true, false),
-    ("tests/spec/linkage/unsupported-byte.rs", true, false),
-    ("tests/spec/linkage/duplicate-export.rs", true, true),
-    ("tests/spec/linkage/both-export.rs", true, true),
-    ("tests/spec/linkage/wrong-owner.rs", true, true),
-    ("tests/spec/linkage/foreign-export.rs", false, false),
-    ("tests/spec/linkage/helper-first.rs", true, true),
-    ("tests/spec/linkage/export-first.rs", true, true),
-    ("tests/spec/linkage/exports.rs", true, true),
-    ("tests/spec/linkage/import-alias.rs", true, true),
+const CASES: &[(&str, bool)] = &[
+    ("tests/spec/linkage/no-mangle.rs", true),
+    ("tests/spec/linkage/export-name.rs", true),
+    ("tests/spec/linkage/alias.rs", true),
+    ("tests/spec/linkage/collision.rs", false),
+    ("tests/spec/linkage/missing-unsafe.rs", false),
+    ("tests/spec/linkage/generic.rs", false),
+    ("tests/spec/linkage/generic-export.rs", false),
+    ("tests/spec/linkage/generic-const.rs", false),
+    ("tests/spec/linkage/empty.rs", false),
+    ("tests/spec/linkage/nul.rs", false),
+    ("tests/spec/linkage/unicode.rs", true),
+    ("tests/spec/linkage/unsupported-byte.rs", true),
+    ("tests/spec/linkage/duplicate-export.rs", true),
+    ("tests/spec/linkage/both-export.rs", true),
+    ("tests/spec/linkage/wrong-owner.rs", true),
+    ("tests/spec/linkage/foreign-export.rs", false),
+    ("tests/spec/linkage/helper-first.rs", true),
+    ("tests/spec/linkage/export-first.rs", true),
+    ("tests/spec/linkage/exports.rs", true),
+    ("tests/spec/linkage/import-alias.rs", true),
 ];
 fn root() -> Result<&'static Path, Box<dyn std::error::Error>> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -33,14 +33,14 @@ fn fixture(path: &str) -> Result<String, Box<dyn std::error::Error>> {
     Ok(std::fs::read_to_string(root()?.join("pa30").join(path))?)
 }
 #[test]
-fn linkage_outcomes_distinguish_language_and_backend_boundaries()
--> Result<(), Box<dyn std::error::Error>> {
+fn linkage_outcomes_match_the_independent_language_checks() -> Result<(), Box<dyn std::error::Error>>
+{
     let folder = root()?.join(format!(
         "obj/parallel/foreign-linkage/source/{}",
         std::process::id()
     ));
     std::fs::create_dir_all(&folder)?;
-    for &(path, language, accepted) in CASES {
+    for &(path, accepted) in CASES {
         let source = fixture(path)?;
         let name = Path::new(path)
             .file_stem()
@@ -64,7 +64,7 @@ fn linkage_outcomes_distinguish_language_and_backend_boundaries()
         std::fs::write(folder.join(format!("{name}.stderr")), &output.stderr)?;
         assert_eq!(
             output.status.code(),
-            Some(i32::from(!language)),
+            Some(i32::from(!accepted)),
             "rustc {name}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
@@ -75,13 +75,6 @@ fn linkage_outcomes_distinguish_language_and_backend_boundaries()
             "{name}: {:?}",
             result.as_ref().err()
         );
-        if language && !accepted {
-            let diagnostic = result.err().ok_or("expected backend boundary")?;
-            assert!(
-                diagnostic.contains("pinned LowIR vocabulary"),
-                "{name}: {diagnostic}"
-            );
-        }
     }
     Ok(())
 }
