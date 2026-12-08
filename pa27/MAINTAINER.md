@@ -78,9 +78,10 @@ std. Both runtime and constant execution update the selected bytes and
 words while preserving unselected elements of the backing arrays.
 
 The [immutable static fixture](tests/hosted-raw-static-cycles.json) forms
-typed shared references through raw pointers to whole objects. Self and
-mutual cycles retain address identity, while reading the value of an
-unfinished initializer still fails.
+typed shared references through raw pointers to whole objects and exact
+fields of structs, arrays and tuples. Self and mutual cycles retain address
+identity. A contents read still needs a finished initializer, and paths
+through an active enum or union variant need a separate validity proof.
 
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own
