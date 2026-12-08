@@ -44,6 +44,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         | Operation::FloatingTest { .. } => {
             "LLVM SSE4.1 or AVX operation requires its actual direct call"
         }
+        Operation::EvexInteger(_) => "LLVM EVEX integer operation requires its actual direct call",
         Operation::PackedInteger(_) => {
             "LLVM packed integer operation requires its actual direct call"
         }

@@ -5,6 +5,9 @@ use super::{
     retained::{self, Growth},
 };
 
+mod evex_integer;
+pub use evex_integer::{EvexInteger, EvexIntegerOp};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
     Population,
@@ -76,6 +79,7 @@ pub enum Operation {
         lanes: FloatingLanes,
         condition: FloatingTest,
     },
+    EvexInteger(EvexInteger),
     PackedInteger(PackedInteger),
     PackedShuffle(PackedShuffle),
     PackedShift(PackedShift),
@@ -1590,6 +1594,11 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))
         .or_else(|| ComplexHalf::named(stem).map(Operation::ComplexHalf))
+        .or_else(|| {
+            stem.strip_prefix("avx512.")
+                .and_then(EvexInteger::named)
+                .map(Operation::EvexInteger)
+        })
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))

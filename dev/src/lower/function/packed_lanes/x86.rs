@@ -6,6 +6,7 @@ mod compaction;
 mod crc32;
 mod crypto;
 mod dot_product;
+mod evex_integer;
 mod extrema;
 mod floating_tests;
 mod fp_arithmetic;
@@ -214,6 +215,9 @@ impl Lower<'_, '_, '_> {
             Operation::FloatingTest { lanes, condition } => {
                 self.floating_test_call(lanes, condition, parameters, inputs, result)
             }
+            Operation::EvexInteger(operation) => {
+                self.evex_integer(operation, parameters, inputs, result)
+            }
             Operation::PackedInteger(operation) => {
                 self.packed_integer_call(operation, parameters, inputs, result)
             }
@@ -289,6 +293,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::MinimumWordPosition
                 | Operation::PackedTest { .. }
                 | Operation::FloatingTest { .. }
+                | Operation::EvexInteger(_)
                 | Operation::PackedInteger(_)
                 | Operation::PackedShuffle(_)
                 | Operation::PackedShift(_)

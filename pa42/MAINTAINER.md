@@ -161,6 +161,11 @@ batch checker can emit the program without executing AVX-512 using
 `--allow-missing-avx512`, so the encodings can still be inspected with
 `objdump -d -M intel`.
 
+The [EVEX integer fixture](tests/hosted-avx512-integer-lanes.json) checks the
+original uniform shifts with an XMM count, lane-conflict bitmaps, whole-vector
+and 128-bit-group permutations, byte multishifts, signed products, both
+absolute-difference sums and the high and low 52-bit fused multiply-add forms.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 
