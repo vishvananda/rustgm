@@ -46,7 +46,9 @@ impl Coverage<'_> {
                         work.push(pattern);
                     }
                 }
-                Kind::Pending => return Err("incomplete text coverage pattern"),
+                Kind::Pending | Kind::DeferredConstant => {
+                    return Err("incomplete text coverage pattern");
+                }
                 Kind::Wildcard | Kind::Range(_) => {}
             }
         }

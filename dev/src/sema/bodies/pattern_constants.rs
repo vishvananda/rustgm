@@ -170,7 +170,7 @@ impl Checker<'_> {
         self.save(node, value);
         self.request_pattern_constant(node, definition, Some(id));
         self.state.pattern_refutable = true;
-        Ok(crate::sema::patterns::Kind::Pending)
+        Ok(crate::sema::patterns::Kind::DeferredConstant)
     }
     pub(super) fn defer_pattern_checks(&mut self) -> Result<(), Error> {
         let Some(pending) = &mut self.state.pending_patterns else {

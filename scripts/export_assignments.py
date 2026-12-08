@@ -52,7 +52,8 @@ PROC_MACRO_SERVER = (
 )
 STUDENT_FILES = {
     ".gitignore", "Cargo.toml", "Cargo.lock", "Makefile", "README.md", "src/main.rs",
-    "assignment.mk", "assignment-consumers.mk", "examples/lowir-library/return42.c",
+    "assignment.mk", "assignment-consumers.mk", "assignment-host-tools.mk",
+    "examples/lowir-library/return42.c",
 }
 
 
@@ -134,13 +135,38 @@ def host_tool_files(commit, stage):
                   f"{stage}/hosted").decode().split("\0")[:-1]
     for name in tracked:
         check_relative_path(name.removeprefix(f"{stage}/"), stage)
-    return {f"{stage}/README.md", f"{stage}/Makefile", *tracked}
+    return {f"{stage}/README.md", *tracked}
+
+
+def follow_on_runtime_files(commit, stages):
+    """Export the authored workload inputs referenced by the hosted graders."""
+    public = set()
+    if "pa40" in stages:
+        folder = "pa40/tests/spec/native-unwind"
+        plan = f"{folder}/stdlib-unwind.json"
+        manifest = git_json(commit, plan)
+        macro = manifest["macro"]
+        public.update(path.relative_to(ROOT).as_posix() for path in (
+            hosted_configuration.UNWIND_GRAPH, hosted_configuration.UNWIND_RECORDED))
+        public.add(plan)
+        for name in (manifest["path"], macro["source"], macro["consumer"]):
+            check_relative_path(name, "pa40")
+            public.add(f"{folder}/{name}")
+    if "pa41" in stages:
+        plan = "pa41/tests/hosted-editions.json"
+        manifest = git_json(commit, plan)
+        public.update((plan, "scripts/check_pa41_editions.py"))
+        for name in manifest["sources"]:
+            check_relative_path(name, "pa41")
+            public.add(f"pa41/tests/{name}")
+    return public
 
 
 def extract(commit, stages, public, handout_paths, tree):
     overlays = {f"student/{path}": path for path in STUDENT_FILES}
     overlays["student/assignment.mk"] = "scripts/student-assignment.mk"
     overlays["student/assignment-consumers.mk"] = "scripts/student-assignment-consumers.mk"
+    overlays["student/assignment-host-tools.mk"] = "scripts/student-assignment-host-tools.mk"
     wanted = {**{path: path for path in public}, **overlays}
     fixture_roots = {(stage, "tests") for stage in stages}
     command = ["git", "-C", str(ROOT), "archive", commit, "--", *stages, "doc",
@@ -253,11 +279,7 @@ def export(revision, through, destination, *, include_pending=False):
         else list(HOSTED_FILES)
     if any(entry.get("suite_kind") == "host-tools" for entry in active_entries):
         hosted.extend(PROC_MACRO_SERVER)
-    if "pa40" in stages:
-        hosted.extend(path.relative_to(ROOT).as_posix() for path in (
-            hosted_configuration.UNWIND_GRAPH, hosted_configuration.UNWIND_RECORDED))
-    if "pa41" in stages:
-        hosted.extend(("pa41/tests/hosted-editions.json", "scripts/check_pa41_editions.py"))
+    hosted.extend(sorted(follow_on_runtime_files(commit, stages)))
     public.update(hosted)
     sources = git_json(commit, "third_party/sources.json")
     sources["files"] = [entry for entry in sources["files"] if entry["destination"] in public]
@@ -302,6 +324,11 @@ def export(revision, through, destination, *, include_pending=False):
             elif kind == "consumers":
                 (tree / stage / "Makefile").write_text(
                     "include ../scripts/student-assignment-consumers.mk\n", encoding="utf-8"
+                )
+            elif kind == "host-tools":
+                (tree / stage / "Makefile").write_text(
+                    f"RUSTGM_HOST_TOOL_ARGS = $({stage.upper()}_ARGS)\n"
+                    "include ../scripts/student-assignment-host-tools.mk\n", encoding="utf-8"
                 )
         counts = validate(tree, active_entries, public)
         write_json(tree / "export.json", {

@@ -35,6 +35,8 @@ pub(super) struct Preparation {
     peak_keys: usize,
     peak_waiting: usize,
     peak_ready: usize,
+    /// Only the immutable type extent, never the current body-region frontier.
+    pub probe_floor: Option<(TypeId, u32)>,
     pub steps: usize,
     pub failed: Option<StorageFailure>,
 }

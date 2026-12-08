@@ -31,3 +31,47 @@ fn undeclared_opaque_applications_wait_during_storage_preparation() -> TestResul
     }
     Ok(())
 }
+
+#[test]
+fn opaque_probe_reuses_type_extent_but_observes_new_body_regions() -> TestResult {
+    use super::Preparation;
+    use crate::{
+        resolve::unit::{FileId, NodeKey},
+        sema::model::{BodyRegion, BodyRegionOrigin},
+        types::{Kind, RegionId, TypeId},
+    };
+
+    let report = crate::test_source::resolve("", true)?;
+    let mut facts = crate::sema::declarations::analyze(&report)?;
+    let mut hidden = facts.types.intern(Kind::Reference {
+        region: RegionId(5),
+        mutable: false,
+        referent: TypeId::UNIT,
+    })?;
+    for _ in 0..64 {
+        let fields = facts.types.intern_list(&[hidden])?;
+        hidden = facts.types.intern(Kind::Tuple(fields))?;
+    }
+    let mut preparation = Preparation::default();
+    assert_eq!(facts.probe_first(&mut preparation, hidden)?, 6);
+    let cold = preparation.steps;
+    let source = NodeKey {
+        file: FileId(0),
+        node: report.package.unit(FileId(0)).configured.ast.root,
+    };
+    facts.body_regions.allocate_reserved(
+        BodyRegion {
+            body: source,
+            source,
+            origin: BodyRegionOrigin::Annotation,
+        },
+        1,
+        8,
+    )?;
+    for _ in 0..16 {
+        assert_eq!(facts.probe_first(&mut preparation, hidden)?, 9);
+    }
+    assert!(cold > 16);
+    assert!(preparation.steps - cold <= 16);
+    Ok(())
+}

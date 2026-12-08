@@ -95,31 +95,22 @@ pub(crate) fn prepare_premise_free_with(
 /// Ensure `root` and every transitive projected field it reaches have their
 /// normalized storage shapes published in the shared registry, without
 /// replaying already-published recipes when the caller drops its lifetime proof.
+/// The registry accounts for both traversal and local projection work.
 pub(crate) fn populate_concrete(
     facts: &mut Declarations,
     root: TypeId,
     session: &mut Concrete<'_>,
-) -> Result<usize, &'static str> {
-    if facts
-        .stored_fields
-        .as_ref()
-        .and_then(|registry| registry.root(root))
-        .is_some()
-    {
-        return Ok(1);
-    }
+) -> Result<(), &'static str> {
     let mut graph = graph::Build::new(root);
-    let mut local_steps = 0_usize;
     loop {
         let mut registry = facts.stored_fields.take().unwrap_or_default();
         let progress = graph.advance(&mut registry, facts);
         facts.stored_fields = Some(registry);
         match progress? {
-            graph::Progress::Complete(_) => return Ok(local_steps),
+            graph::Progress::Complete(_) => return Ok(()),
             graph::Progress::Nominal(_) => return Err("missing aggregate field template"),
             graph::Progress::Normalize(raw) => {
                 let (normal, steps) = session.normalize(facts, raw)?;
-                local_steps = local_steps.saturating_add(steps);
                 graph.normalized(facts, normal)?;
                 facts
                     .stored_fields

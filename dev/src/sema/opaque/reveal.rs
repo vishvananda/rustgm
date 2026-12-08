@@ -349,15 +349,13 @@ impl Declarations {
         let mut proof = Obligations::new(first);
         let mut session = crate::sema::projections::concrete(&mut proof, ScopeId::ROOT)?;
         let result = crate::sema::stored_fields::populate_concrete(self, hidden, &mut session);
-        let local_steps = result.as_ref().copied().unwrap_or(0);
         preparation.charge(
             self.stored_field_work()
                 .steps
                 .saturating_sub(before)
-                .saturating_add(local_steps)
                 .saturating_add(session.nested_work()),
         )?;
-        result.map(|_| ())
+        result
     }
     /// A probe's first lifetime identity. Disposable probes start beyond every
     /// numbered unit, but a caller instance's opened lifetimes, which its
@@ -367,20 +365,29 @@ impl Declarations {
         preparation: &mut Preparation,
         ty: TypeId,
     ) -> Result<u32, &'static str> {
+        let frontier = self.body_regions.probe_frontier()?;
+        if let Some((cached, floor)) = preparation.probe_floor
+            && cached == ty
+        {
+            preparation.charge(1)?;
+            return Ok(frontier.max(floor));
+        }
         let mut observe = crate::types::substitute::Bound::observe_regions();
         let observed = observe.apply(&mut self.types, ty);
         preparation.charge(observe.steps)?;
         observed?;
-        observe
+        let floor = observe
             .observed_regions()
             .filter(|region| region.bound_parts().is_none())
-            .try_fold(self.body_regions.probe_frontier()?, |first, region| {
+            .try_fold(0, |first: u32, region| {
                 region
                     .0
                     .checked_add(1)
                     .map(|next| first.max(next))
                     .ok_or("opaque storage probe lifetime identity space exhausted")
-            })
+            })?;
+        preparation.probe_floor = Some((ty, floor));
+        Ok(frontier.max(floor))
     }
     fn opaque_storage_failure(&self, ty: TypeId, message: &'static str) -> StorageFailure {
         let owner = match self.types.kind(ty) {

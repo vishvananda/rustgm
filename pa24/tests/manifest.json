@@ -15159,6 +15159,39 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/match-captures/deferred-text.rs",
+      "source_sha256": "e79ba6c57b9e70a4de55ffb8af74a27d88772015c3ab024b1a8f93ceb8de0b60",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/match-captures/deferred-text-loan.rs",
+      "source_sha256": "eb43eb241c6f7eef8e0eb60348acccf045856a4f3694590f556157753138a2a4",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

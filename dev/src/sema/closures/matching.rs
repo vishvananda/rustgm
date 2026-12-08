@@ -1,4 +1,7 @@
 //! Match body-universal slots without conflating nested callable binders.
+#[cfg(test)]
+#[path = "../../../tests/invariants/portmap_opaque_output.rs"]
+mod tests;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     sema::closures::Execution,
@@ -233,8 +236,7 @@ impl<'a> Matcher<'a> {
         while let Some((a, b, depth)) = self.work.pop() {
             self.charge(1)
                 .map_err(|_| "closure execution matching budget exceeded")?;
-            let a = self.types.storage_head(a)?;
-            let b = self.types.storage_head(b)?;
+            let (a, b) = self.comparison_heads(a, b)?;
             if !self.seen.insert((a, b, depth)) {
                 continue;
             }
@@ -253,6 +255,17 @@ impl<'a> Matcher<'a> {
             },
             self.steps,
         ))
+    }
+    fn comparison_heads(&self, a: TypeId, b: TypeId) -> Result<(TypeId, TypeId), &'static str> {
+        // An opaque type can name lifetimes absent from storage. When the
+        // declaration agrees, its arguments still belong to the source proof.
+        if matches!(
+            (self.types.kind(a), self.types.kind(b)),
+            (Some(Kind::Opaque(left, _)), Some(Kind::Opaque(right, _))) if left == right
+        ) {
+            return Ok((a, b));
+        }
+        Ok((self.types.storage_head(a)?, self.types.storage_head(b)?))
     }
 }
 impl<'a> Compare<'a> for Matcher<'a> {

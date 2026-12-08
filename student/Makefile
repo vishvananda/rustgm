@@ -3,7 +3,7 @@ CARGO ?= cargo
 CXX ?= c++
 export CARGO_TARGET_DIR := $(CURDIR)/obj/student
 
-.PHONY: all setup-backend setup-reference setup-rust-src backend-example test-upstream inception
+.PHONY: all setup-backend setup-reference setup-rust-src backend-example test-upstream inception test-host-tools test-pa39
 all:
 	$(CARGO) build --release --locked
 
@@ -18,6 +18,12 @@ setup-rust-src:
 
 inception: all
 	$(MAKE) -C pa37 test
+
+test-host-tools:
+	$(MAKE) -C pa38 test
+
+test-pa39:
+	$(MAKE) -C pa39 test
 
 backend-example:
 	@set -eu; \

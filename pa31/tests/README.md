@@ -1532,20 +1532,28 @@ accept and run against a C observer, and borrowing `x` after the conditional
 move rejects (E0382). A maintainer integration test checks every case. There is
 no graded manifest.
 
-`spec/owned-boxes/` freezes twenty-two declared no_core programs over a mini
+`spec/owned-boxes/` freezes twenty-three declared no_core programs over a mini
 alloc whose `#[lang = "owned_box"]` `Box` keeps alloc's `(Unique<T>, A)`
 shape. `*b` is a place of its own: moving the content out, a partial move out
 of a boxed struct, reassigning moved content, nested boxes, a field move out
-of `self: Box<Self>`, an unsized slice content, a borrowed content, a field
-read through `&Box` and conversions to trait-object and slice boxes,
+of `self: Box<Self>`, borrowed content, conditionally initialized slice and
+trait-object contents, field reads through `&Box` and conversions to
+trait-object and slice boxes,
 including through core's `*const T is !null` pattern type and to a generic
 function's `Box<Wrap<dyn Speak<T>>>`, also behind a padded prefix field,
 accept and run against a C observer that prints each allocation, free and
 drop. Using a moved content (E0382), moving
 out of a `&Box` (E0507), using a partially moved box (E0382), moving a field
 out of a `Drop` content (E0509), assigning through an immutable box (E0594)
-and converting to a trait the content does not implement (E0277) reject. A maintainer
-integration test checks every case. There is no graded manifest.
+and converting to a trait the content does not implement (E0277) reject.
+The maintainer integration checks the baseline packet. The conditional
+case uses the same C observer with a standalone source program. There is
+no graded manifest.
+
+The [hosted direct closure case](hosted-callable-iterator-output.json) runs
+the original iterator adapters. Its closure returns an opaque iterator
+whose lifetime arguments come from both the captured body and the call
+argument. The checked output premise carries both into the selected call.
 
 `spec/promoted-calls/` freezes six declared no_core programs that return a
 borrowed const function call as `'static`. A `#[rustc_promotable]` call with

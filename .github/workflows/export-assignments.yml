@@ -20,6 +20,7 @@ concurrency:
 
 env:
   SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  STUDENT_EXPORT_THROUGH: pa37
 
 jobs:
   prepare:
@@ -40,6 +41,14 @@ jobs:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Keep export scratch on disk
+        run: |
+          scratch="$RUNNER_TEMP/rustgm-scratch"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+
       - name: Audit assignment test placement
         run: |
           make setup-audit
@@ -56,7 +65,7 @@ jobs:
           set -euo pipefail
           tree="$RUNNER_TEMP/student"
           artifacts="$RUNNER_TEMP/export-artifacts"
-          python3 scripts/export_assignments.py --revision "$SOURCE_SHA" --self-hosting "$tree"
+          python3 scripts/export_assignments.py --revision "$SOURCE_SHA" --through "$STUDENT_EXPORT_THROUGH" "$tree"
           bundle=$(python3 scripts/package_reference.py obj/rust/release/rustgm "$tree" "$artifacts" \
             --repository "$GITHUB_REPOSITORY" --cargo-manifest dev/Cargo.toml)
           tar -C "$tree" -czf "$artifacts/student-export.tar.gz" .
@@ -70,21 +79,34 @@ jobs:
           tree="$RUNNER_TEMP/student"
           reference=$(python3 "$tree/scripts/setup_reference.py" --bundle "$REFERENCE_BUNDLE")
           make -C "$tree" setup-backend backend-example setup-rust-src
-          for stage in $(seq 1 36); do
-            log="$RUNNER_TEMP/pa$stage.log"
-            if ! make -C "$tree/pa$stage" test RUSTGM_TEST_APP="$reference" > "$log" 2>&1; then
+          stages=$(jq -er '.cases | keys[] | select(. != "pa37")' "$tree/export.json" | sort -V)
+          for stage in $stages; do
+            log="$RUNNER_TEMP/$stage.log"
+            if ! make -C "$tree/$stage" test RUSTGM_TEST_APP="$reference" > "$log" 2>&1; then
               cat "$log"
               exit 1
             fi
-            echo "PA$stage passed"
+            echo "${stage^^} passed"
           done
 
       # PA37 needs the maintainer compiler sources, which are outside the student export.
       - name: Qualify PA37 with the packaged compiler as stage zero
         if: github.event_name != 'pull_request'
         run: |
-          python3 scripts/setup_backend.py
-          make -C pa37 test RUSTGM_STAGE0="$RUNNER_TEMP/student/obj/reference/rustgm"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/pa37 -- make -C pa37 test \
+            RUSTGM_STAGE0="$RUNNER_TEMP/student/obj/reference/rustgm"
+
+      - name: Retain failed self-host diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pa37-self-hosting-diagnostics
+          path: |
+            obj/pa37/stage*/target/compile.stderr
+            obj/pa37/stage*/target/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Stage the qualified export for publication
         if: github.event_name != 'pull_request'
@@ -107,6 +129,14 @@ jobs:
       group: publish-rustgm-assignments
       cancel-in-progress: false
     steps:
+      - name: Keep publication scratch on disk
+        run: |
+          scratch="$RUNNER_TEMP/rustgm-scratch"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+
       - name: Check publication prerequisites
         id: current
         env:

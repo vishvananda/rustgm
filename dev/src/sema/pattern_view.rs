@@ -122,7 +122,9 @@ fn nodes(facts: &Declarations, out: &mut impl Write) -> io::Result<()> {
             ty.0
         )?;
         match pattern.kind {
-            Kind::Pending => return Err(io::Error::other("incomplete selected pattern")),
+            Kind::Pending | Kind::DeferredConstant => {
+                return Err(io::Error::other("incomplete selected pattern"));
+            }
             Kind::Wildcard => write!(out, "wildcard")?,
             Kind::Range(id) => write!(out, "range={}", id.0)?,
             Kind::Text(id) => {

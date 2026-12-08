@@ -49,7 +49,11 @@ pub(super) fn append(
             }
             continue;
         };
-        let call = if matches!(facts.types.kind(subject), Some(Kind::Opaque(..))) {
+        // A direct closure can return an opaque iterator that names its call
+        // arguments. Matching only the captured Self cannot bind those slots.
+        let call = if !conditions.is_empty()
+            || matches!(facts.types.kind(subject), Some(Kind::Opaque(..)))
+        {
             closed_call(&mut facts.types, clause, &mut lowering)?
         } else {
             None
