@@ -22,12 +22,33 @@ jobs:
           findmnt -T "$directory" -no FSTYPE,TARGET
       - name: Prepare original std, pinned Rust and CPPGM
         run: |
-          rustup toolchain install 1.98.0 --profile minimal
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-      - name: Build the existing compiler for the retained workload
+      - name: Qualify the earliest parser owner
         run: |
-          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+          make fastcheck FAST_ARGS='expressions crate_syntax'
+          make test-upstream
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa4 -- python3 - "$app" <<'SYNTAX'
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from check_syntax import check_case
+          from course import ROOT, load_cases
+          stage = 'pa4'
+          paths = {'range-header-brace.rs', 'range-inclusive-header-missing-end.rs'}
+          manifest, cases = load_cases(ROOT, stage)
+          selected = [case for case in cases if Path(case['path']).name in paths]
+          assert len(selected) == len(paths)
+          for case in selected:
+              assert check_case(stage, manifest['mode'], case, Path(sys.argv[1]),
+                                ROOT / 'obj/rustc-syntax/pa4')[0]
+              print('Independent Rust agrees:', case['path'])
+          SYNTAX
+          python3 scripts/storage.py run --prune-under obj/qualification/pa4-range -- python3 scripts/course.py pa4 --app "$app" --evidence-root obj/qualification/pa4-range --bless --case tests/spec/precedence/range-header-brace.rs --case tests/spec/precedence/range-inclusive-header-missing-end.rs
+          python3 scripts/storage.py run --prune-under obj/qualification/pa4-range -- python3 scripts/course.py pa4 --app "$app" --evidence-root obj/qualification/pa4-range
       - name: Compare previously deferred cases with the independent Rust oracle
         run: |
           ulimit -c 0
@@ -62,7 +83,7 @@ jobs:
           for name, row, source in candidates:
               check = Check(app, out / source.stem)
               native = row['native'] if row['exit_status'] == 0 else {}
-              wants = {'stdout': native.get('stdout', '')} if isinstance(native, dict) else {'stdout': ''}
+              wants = {'edition': '2024', 'stdout': native.get('stdout', '') if isinstance(native, dict) else ''}
               rustexe = check.folder / 'oracle'
               check.run('rustc', ['rustc', source, '--edition=2024', '--cap-lints=allow',
                                   '-Cpanic=abort', '-Coverflow-checks=yes', '-o', rustexe],
@@ -80,7 +101,9 @@ jobs:
                       log, = (check.folder / 'cache').glob('*/target/compile.stderr')
                       receipt = json.loads(log.with_name('receipt.json').read_text())
                       assert receipt['command']['status'] == 1, receipt['command']
-                      print('Both reject', name, log.read_text().strip(), flush=True)
+                      message = log.read_text().strip()
+                      assert 'associated type requires an unambiguous validated implementation' in message, message
+                      print('Both reject', name, message, flush=True)
                   else:
                       raise ValueError('RustGM accepted disallowed IntoIterator: ' + name)
           print('Positive original source order:', [name for name, _, _ in positive], flush=True)
@@ -99,5 +122,8 @@ jobs:
           path: |
             obj/qualification/pa26-retained/**/*.stderr
             obj/qualification/pa26-retained/**/runs.json
+            pa4/reference-batches/**
+            pa4/tests/spec/precedence/range-header-brace.rs.ref*
+            pa4/tests/spec/precedence/range-inclusive-header-missing-end.rs.ref*
           if-no-files-found: ignore
           retention-days: 7
