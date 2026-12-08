@@ -195,6 +195,13 @@ The [intersection fixture](tests/hosted-avx512-intersection.json) observes
 both generated masks at each width. One input repeats a value, and another
 requires both high mask bytes.
 
+The [scalar predicate fixture](tests/hosted-avx512-scalar-predicates.json)
+checks the single-, double-, and half-precision compares with and without
+suppression of exceptions. It observes signed zero, quiet and signaling
+NaNs, the MXCSR invalid flag, and that upper lanes do not participate.
+The [packed half predicate fixture](tests/hosted-avx512-half-predicates.json)
+also checks lane masks, including the highest lane at each vector width.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 

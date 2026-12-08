@@ -58,6 +58,7 @@ pub enum Operation {
     },
     FloatingCompare(FloatingLanes),
     VectorMask(VectorMask),
+    ScalarMaskCompare(MaskLanes),
     IntegerMask(IntegerMask),
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
@@ -1637,6 +1638,14 @@ fn packed_crypto_operation(stem: &str) -> Option<Operation> {
 fn x86_vector_operation(stem: &str) -> Option<Operation> {
     packed_crypto_operation(stem)
         .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
+        .or_else(|| {
+            Some(Operation::ScalarMaskCompare(match stem {
+                "avx512.vcomi.ss" => MaskLanes::Single,
+                "avx512.vcomi.sd" => MaskLanes::Double,
+                "avx512fp16.vcomi.sh" => MaskLanes::Half,
+                _ => return None,
+            }))
+        })
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| GprConversion::named(stem).map(Operation::GprConversion))

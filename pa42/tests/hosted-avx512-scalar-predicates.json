@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx512-scalar-predicates/main.rs",
+  "source_sha256": "e1894a79c705fab859bc7859c9098fe4a6580304b633700bd53aa4d8dc50a4f0",
+  "required_cpu_features": [
+    "avx512f"
+  ],
+  "stdout": "single and double scalar predicates preserve MXCSR and SAE\n"
+}

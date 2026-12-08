@@ -195,6 +195,9 @@ impl Lower<'_, '_, '_> {
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
             }
+            Operation::ScalarMaskCompare(lanes) => {
+                self.scalar_mask_compare(lanes, parameters, inputs, result)
+            }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
             }
@@ -289,6 +292,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::TernaryLogic { .. }
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
+                | Operation::ScalarMaskCompare(_)
                 | Operation::IntegerMask(_)
                 | Operation::IntegerFloat(_)
                 | Operation::FloatInteger(_)

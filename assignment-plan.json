@@ -870,6 +870,8 @@
         "pa42/tests/hosted-avx512-bfloat.json",
         "pa42/tests/hosted-avx512-bit-shuffle.json",
         "pa42/tests/hosted-avx512-intersection.json",
+        "pa42/tests/hosted-avx512-half-predicates.json",
+        "pa42/tests/hosted-avx512-scalar-predicates.json",
         "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
         "pa42/tests/spec/asm-native/clobber-class-native.json",
         "pa42/tests/spec/source-clobber-registers/outcomes.json"
