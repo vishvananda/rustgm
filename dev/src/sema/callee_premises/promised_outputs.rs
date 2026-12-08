@@ -5,7 +5,7 @@ use crate::{
     sema::closures::{Execution, actual, condition_slots, matching},
     types::{
         Kind, TypeId, arguments::Argument, bound_uses::captures::Captures, instance::Instance,
-        lifetime_proof::ScopeId, substitute::Bound,
+        lifetime_proof::ScopeId, outlives::Pair, substitute::Bound,
     },
 };
 
@@ -49,12 +49,13 @@ pub(super) fn append(
             }
             continue;
         };
+        let conditions = conditions.to_vec();
         // A direct closure can return an opaque iterator that names its call
         // arguments. Matching only the captured Self cannot bind those slots.
         let call = if !conditions.is_empty()
             || matches!(facts.types.kind(subject), Some(Kind::Opaque(..)))
         {
-            closed_call(&mut facts.types, clause, &mut lowering)?
+            scoped_call(facts, clause, &mut lowering, proof, !conditions.is_empty())?
         } else {
             None
         };
@@ -67,34 +68,58 @@ pub(super) fn append(
         {
             continue;
         }
-        let conditions = conditions.to_vec();
         facts.body_work.canonical_steps += conditions.len();
         let instance = Instance::closure(&facts.types, leaf)?;
         let execution = actual::execution(facts, instance, execution)?;
-        let bindings = bind(facts, execution, leaf, call, proof)?;
-        let work = condition_slots::visit(
-            &conditions,
-            |slot| bindings.slots.get(&slot).copied(),
-            "declared callable condition has no actual source slot",
-            |pair| proof.outlives.push(pair),
-        )?;
-        facts.body_work.canonical_steps += work;
-        proof.equalities.extend(bindings.equalities);
+        let shape = call.map(|call| call.roots);
+        if let Some(call) = call.filter(|call| call.scope != ScopeId::ROOT) {
+            let mut local = Obligations::new(proof.regions.end);
+            publish(facts, execution, leaf, &conditions, shape, &mut local)?;
+            proof.graft(local, call.scope)?;
+        } else {
+            publish(facts, execution, leaf, &conditions, shape, proof)?;
+        }
     }
     facts.body_work.canonical_steps += captures.steps + lowering.map_or(0, |fold| fold.steps);
     Ok(())
 }
 
-fn closed_call(
-    types: &mut crate::types::Store,
+#[derive(Clone, Copy)]
+struct Call {
+    roots: (TypeId, TypeId),
+    scope: ScopeId,
+}
+
+fn scoped_call(
+    facts: &mut Declarations,
     clause: Clause,
     lowering: &mut Option<Bound>,
-) -> Result<Option<(TypeId, TypeId)>, &'static str> {
-    let Clause::Predicate(predicate) =
-        crate::sema::traits::selection::vacuous(types, lowering, clause)?
-    else {
-        return Ok(None);
+    proof: &mut Obligations,
+    keep_quantified: bool,
+) -> Result<Option<Call>, &'static str> {
+    let clause = crate::sema::traits::selection::vacuous(&mut facts.types, lowering, clause)?;
+    let (predicate, scope) = match clause {
+        Clause::Predicate(predicate) => (predicate, ScopeId::ROOT),
+        Clause::ForAll(id) if keep_quantified => {
+            let clause = facts
+                .types
+                .quantified(id)
+                .ok_or("unknown callable binder")?;
+            let first = proof.regions.end;
+            let end = first
+                .checked_add(clause.bound_regions)
+                .filter(|&end| end < 0x8000_0000)
+                .ok_or("callable proof region identity space exhausted")?;
+            let mut opening = Bound::new((first..end).map(RegionId).collect());
+            let predicate = opening.predicate(&mut facts.types, clause.predicate)?;
+            facts.body_work.canonical_steps += opening.steps;
+            let scope = proof.scope(ScopeId::ROOT, clause.bound_regions)?;
+            proof.append_universals(first..end, scope)?;
+            (predicate, scope)
+        }
+        _ => return Ok(None),
     };
+    let types = &facts.types;
     let Some(Kind::Projection(application)) = types.kind(predicate.ty) else {
         return Err("declared callable output lost its exact projection");
     };
@@ -110,7 +135,30 @@ fn closed_call(
     let (Some(Argument::Type(inputs)), None) = (arguments.next(), arguments.next()) else {
         return Err("declared callable application requires one input tuple");
     };
-    Ok(Some((inputs, result)))
+    Ok(Some(Call {
+        roots: (inputs, result),
+        scope,
+    }))
+}
+
+fn publish(
+    facts: &mut Declarations,
+    execution: Execution,
+    leaf: TypeId,
+    conditions: &[Pair],
+    call: Option<(TypeId, TypeId)>,
+    proof: &mut Obligations,
+) -> Result<(), &'static str> {
+    let bindings = bind(facts, execution, leaf, call, proof)?;
+    let work = condition_slots::visit(
+        conditions,
+        |slot| bindings.slots.get(&slot).copied(),
+        "declared callable condition has no actual source slot",
+        |pair| proof.outlives.push(pair),
+    )?;
+    facts.body_work.canonical_steps += work;
+    proof.equalities.extend(bindings.equalities);
+    Ok(())
 }
 
 fn bind_call(
