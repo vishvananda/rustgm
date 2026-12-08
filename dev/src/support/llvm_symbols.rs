@@ -5,10 +5,12 @@ use super::{
     retained::{self, Growth},
 };
 
+mod bfloat;
 mod evex_integer;
 mod fixup_control;
 mod gpr_conversion;
 mod precision_cast;
+pub use bfloat::{Bfloat, BfloatKind};
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
 pub use fixup_control::FloatFixup;
 pub use gpr_conversion::{GprConversion, GprConversionKind};
@@ -47,6 +49,7 @@ pub enum Operation {
     MaskedCompaction(MaskedCompaction),
     MaskedNarrowing(MaskedNarrowing),
     DotProduct(DotProduct),
+    Bfloat(Bfloat),
     TernaryLogic {
         quadword: bool,
         width: VectorWidth,
@@ -1637,6 +1640,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
         .or_else(|| FloatFixup::named(stem).map(Operation::FloatFixup))
         .or_else(|| FloatCast::named(stem).map(Operation::FloatCast))
+        .or_else(|| Bfloat::named(stem).map(Operation::Bfloat))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))
         .or_else(|| FusedMath::named(stem).map(Operation::FusedMath))
         .or_else(|| ComplexHalf::named(stem).map(Operation::ComplexHalf))

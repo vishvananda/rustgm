@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-avx512-bfloat/main.rs",
+  "source_sha256": "9fa9953726926acd56e3aab1c03216db13f08b80f9edca6603a772364797cb8b",
+  "required_cpu_features": [
+    "avx512_bf16",
+    "avx512vl"
+  ],
+  "stdout": "bf16 3f80\n"
+}
