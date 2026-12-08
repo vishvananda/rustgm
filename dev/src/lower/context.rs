@@ -42,6 +42,7 @@ pub(super) struct Context<'a> {
     pub destruction: Option<&'a crate::borrow::destruction::Proof>,
     /// Owned body plans, released with their body after emission.
     plans: Option<Plans>,
+    forwarding: Option<&'a crate::borrow::incremental::Forwarding>,
     /// Function lowering vectors reused across bodies.
     pub(super) lowering: function::Scratch,
     pub output: Program,
@@ -227,7 +228,12 @@ fn run(
     }
     let result = prepare_runtime_entries(facts, bodies.as_slice(), forwarding).and_then(|()| {
         let mut layouts = std::mem::take(&mut facts.layouts);
-        let result = Context::build(facts, &mut layouts, (bodies, destruction, plans), roots);
+        let result = Context::build(
+            facts,
+            &mut layouts,
+            (bodies, destruction, plans, forwarding),
+            roots,
+        );
         facts.layouts = layouts;
         result
     });
@@ -361,13 +367,27 @@ fn prepare_runtime_entries(
     Ok(())
 }
 impl<'a> Context<'a> {
+    pub(super) fn generator_replay(
+        &self,
+        index: usize,
+    ) -> Option<&'a crate::body::generators::coordinates::Replay> {
+        let crate::borrow::incremental::Bridge::Factory(permit) = self.forwarding?.get(&index)?
+        else {
+            return None;
+        };
+        permit
+            .generator()
+            .map(crate::body::generators::Permit::replay)
+    }
+
     fn build(
         facts: &'a Declarations,
         layouts: &'a mut Layouts,
-        (bodies, destruction, plans): (
+        (bodies, destruction, plans, forwarding): (
             Bodies<'a>,
             Option<&'a crate::borrow::destruction::Proof>,
             Option<Plans>,
+            Option<&'a crate::borrow::incremental::Forwarding>,
         ),
         roots: super::roots::Selected<'_>,
     ) -> Result<(Program, usize), Error> {
@@ -401,6 +421,7 @@ impl<'a> Context<'a> {
             bodies,
             destruction,
             plans,
+            forwarding,
             lowering: function::Scratch::default(),
             output: Program::default(),
             data: data::Storage::default(),
