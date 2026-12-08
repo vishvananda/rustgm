@@ -63,6 +63,12 @@ the original iterator adapters and both Option and Result collection. The
 error case checks that traversal stops at the first residual and the partial
 vector drops only the entries it acquired.
 
+The [hosted operator fixture](tests/hosted-operator-hooks.json) checks tuple
+and str ordering, source reference operators, inclusive range indexing and
+type inference for an unsuffixed assignment. An ordinary inherent method
+with the same name takes precedence over the method on the dereferenced
+slice.
+
 The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
 String through the original Formatter and Write implementations. It checks
 dynamic width, precision, fill, numeric formatting and a generic derived
