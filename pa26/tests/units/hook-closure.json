@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/primitive-constants/float-required.rs",
+    "tests/spec/primitive-constants/float-trait-priority.rs",
+    "tests/spec/primitive-constants/float-bounds.rs",
+    "tests/spec/primitive-constants/float-wide-bounds.rs",
+    "tests/spec/primitive-constants/float-wide-ungated.rs"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/primitive-constants/float-required.rs",
+      "source_sha256": "7419b303197de90adbd19de01526b341c6325458a1262c7c6842bba26c74a544",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/primitive-constants/float-trait-priority.rs",
+      "source_sha256": "92f169294346232bf7ca34524162e4835b2cb56177fc991ccc1bde041d9b8893",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/primitive-constants/float-bounds.rs",
+      "source_sha256": "b789fe0f22db3422960df13512ff53b8b5a59421f51d9066bff2406d9b714bbd",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/primitive-constants/float-wide-bounds.rs",
+      "source_sha256": "ace05e9f627ee7319913e3b64e66c5eec37efc0959d018bde8c786888aabe7a6",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/primitive-constants/float-wide-ungated.rs",
+      "source_sha256": "0c1fd10ce966455c9b4f753130565c0436c2bc63e9877153f0e9609331840dec",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    }
+  ]
+}
