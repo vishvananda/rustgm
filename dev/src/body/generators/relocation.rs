@@ -3,65 +3,12 @@ use super::{Places, number};
 use crate::body::{
     drops::values::Release,
     ir::{BlockId, Body, Place, Temporary, Terminator, ValueId},
-    scopes::{Id, Lifetime},
     storage::{End, Location},
 };
 use crate::{
     sema::model::Declarations,
     support::hash::{HashMap, HashSet},
-    types::{TypeId, destruction::NeedsDrop},
 };
-
-pub(super) fn return_needs_drop(facts: &Declarations, ty: TypeId) -> Result<bool, &'static str> {
-    let implementations = facts.destructors.implementations();
-    facts.charge_caller_inputs(implementations.len().saturating_add(1), 0)?;
-    let mut needed = NeedsDrop::new(
-        implementations
-            .iter()
-            .map(|implementation| implementation.item),
-    );
-    let result = needed.demand(&facts.types, &facts.aggregates, ty)?;
-    facts.charge_caller_inputs(needed.steps, 0)?;
-    Ok(result)
-}
-
-pub(super) fn return_owned(
-    body: &mut Body,
-    value: ValueId,
-    release: Option<u32>,
-) -> Result<(), &'static str> {
-    let exits_before = if let Some(release) = release {
-        release
-    } else {
-        number(
-            body.storage
-                .as_ref()
-                .ok_or("generator return lost its cleanup scopes")?
-                .exits
-                .len(),
-        )?
-    };
-    let location = generated_point(body)?;
-    let Location::At { block, before } = location else {
-        return Err("generator return lost its actual statement position");
-    };
-    let source = body.root_site();
-    let owned = body.owned.get_or_insert_with(Box::default);
-    owned.insert(Temporary {
-        value,
-        source,
-        lifetime: Lifetime::Scope(Id(0)),
-        block,
-        before,
-        exits_before,
-    })?;
-    owned.returned.push(Release {
-        value,
-        location,
-        exits_before,
-    });
-    Ok(())
-}
 
 pub(super) struct Relocation {
     statements: Vec<Option<Location>>,

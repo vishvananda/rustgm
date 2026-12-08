@@ -162,7 +162,7 @@ pub(crate) fn build(
         facts.aggregates.prepare(&mut facts.types, ty)?;
     }
     facts.aggregates.prepare(&mut facts.types, body.result)?;
-    let owned_result = relocation::return_needs_drop(facts, body.result)?;
+    let owned_result = super::drops::values::needs_output(facts, body.result)?;
     let places = Places::new(
         &facts.types,
         &mut body,
@@ -735,7 +735,7 @@ impl Entry {
         let source = relocation::generated_point(&self.body)?;
         self.set_state(EXHAUSTED)?;
         let completed = self.aggregate(self.complete, Some(release.value))?;
-        relocation::return_owned(&mut self.body, completed, Some(release.exits_before))?;
+        super::drops::values::return_output(&mut self.body, completed, Some(release.exits_before))?;
         self.lexical
             .as_mut()
             .ok_or("generator lost its return relocation")?
@@ -905,7 +905,7 @@ impl Entry {
 
     fn return_from(&mut self, start: u32, result: ValueId) -> Result<(), &'static str> {
         if self.owned_result {
-            relocation::return_owned(&mut self.body, result, None)?;
+            super::drops::values::return_output(&mut self.body, result, None)?;
         }
         super::build::finish_factory_block(&mut self.body, start, result)
     }

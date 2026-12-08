@@ -1,5 +1,5 @@
 //! Publish storage for the converted future and the checked live places.
-use super::super::frame_cleanup::{cleanup_free, types_cleanup_free};
+use super::super::frame_cleanup::types_cleanup_free;
 use crate::{
     body::{
         ir::{LocalKind, Place, Rvalue},
@@ -62,10 +62,10 @@ fn needs_checked_capture_frame(
     let captures = types
         .list(application.captures)
         .ok_or("capture frame lost its authored captures")?;
-    if !types.requires_checked_capture_layout(captures) {
+    if !types.requires_checked_capture_layout(captures) && template.destruction.is_empty() {
         return Ok(false);
     }
-    cleanup_free(facts, template, regions)
+    types_cleanup_free(facts, template, regions, captures.iter().copied())
 }
 
 fn suspending_fields(

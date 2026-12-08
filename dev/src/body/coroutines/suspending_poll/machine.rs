@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     body::{
+        drops::values::Release,
         instantiate::Materialized,
         ir::{
             Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Projection,
@@ -23,6 +24,7 @@ use crate::{
     },
     types::{Kind, Store, TypeId},
 };
+use await_source::ReturnPhase;
 
 struct Stage {
     evidence: SiteEvidence,
@@ -265,6 +267,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
             0,
             owned.created.len(),
         ));
+        growth.include(Growth::map::<BlockId, Release>(0, 0, owned.returned.len()));
     }
     let observations = statements
         .saturating_mul(6)
@@ -439,7 +442,12 @@ fn generate(
     stages: &[Stage],
     flow: &Flow<'_>,
 ) -> Result<(), &'static str> {
-    let mut emit = Emit { body, start: 0 };
+    let owned_result = crate::body::drops::values::needs_output(facts, body.result)?;
+    let mut emit = Emit {
+        body,
+        start: 0,
+        owned_result,
+    };
     let (state, codes) = dispatch(&mut emit, flow, stages)?;
     let graph = flow.graph;
     emit.state(codes.running);
@@ -535,8 +543,10 @@ fn authored(
             start = stage.evidence.suspension.source_end + 2;
             moved_cleanup = stage.evidence.suspension.cleanup;
         }
-        source.append(emit, original, start..block.end)?;
-        source.endpoints(emit, original, block, |target| {
+        let (completed, phase) =
+            prepare_completion(emit, entry, source, original, &mut start, codes.returned)?;
+        source.append(emit, original, start..block.end, phase)?;
+        source.endpoints(emit, original, block, phase, |target| {
             if moved_cleanup == Some(target) {
                 return Ok(None);
             }
@@ -545,9 +555,63 @@ fn authored(
         let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
         let terminator =
             await_source::terminator(terminator, |target| flow.graph.authored(target))?;
-        emit_end(emit, entry, block, terminator, codes.returned)?;
+        emit_end(emit, entry, block, terminator, codes.returned, completed)?;
     }
     Ok(())
+}
+
+fn prepare_completion(
+    emit: &mut Emit<'_>,
+    entry: &Entry,
+    source: &await_source::Original,
+    block: BlockId,
+    cursor: &mut u32,
+    returned: ValueId,
+) -> Result<(Option<ValueId>, ReturnPhase), &'static str> {
+    let Some(&release) = source.returns.get(&block) else {
+        return Ok((None, ReturnPhase::Unsplit));
+    };
+    let crate::body::storage::Location::At { before, .. } = release.location else {
+        return Err("async poll lost its authored result transfer point");
+    };
+    if !emit.owned_result || before < *cursor {
+        return Err("async poll cannot transfer the actual owned result");
+    }
+    source.append(emit, block, *cursor..before, ReturnPhase::Unsplit)?;
+    source.relocate(
+        emit,
+        block,
+        before..before + 1,
+        ReturnPhase::Before(release),
+    )?;
+    let output = poll_result(emit, entry, Some(release.value), Some(release.exits_before))?;
+    emit.state(returned);
+    *cursor = before;
+    Ok((Some(output), ReturnPhase::After(release)))
+}
+
+fn poll_result(
+    emit: &mut Emit<'_>,
+    entry: &Entry,
+    payload: Option<ValueId>,
+    release: Option<u32>,
+) -> Result<ValueId, &'static str> {
+    let fields = emit.arguments(payload.as_slice())?;
+    let output = emit.value(
+        entry.result,
+        Rvalue::Aggregate {
+            variant: Some(if payload.is_some() {
+                entry.ready
+            } else {
+                entry.pending
+            }),
+            fields,
+        },
+    )?;
+    if emit.owned_result {
+        crate::body::drops::values::return_output(emit.body, output, release)?;
+    }
+    Ok(output)
 }
 
 fn emit_end(
@@ -556,17 +620,16 @@ fn emit_end(
     block: &Block,
     terminator: Terminator,
     returned: ValueId,
+    prepared: Option<ValueId>,
 ) -> Result<(), &'static str> {
     if let Terminator::Return(completion) = terminator {
-        let fields = emit.arguments(&[completion])?;
-        let output = emit.value(
-            entry.result,
-            Rvalue::Aggregate {
-                variant: Some(entry.ready),
-                fields,
-            },
-        )?;
-        emit.state(returned);
+        let output = if let Some(prepared) = prepared {
+            prepared
+        } else {
+            let output = poll_result(emit, entry, Some(completion), None)?;
+            emit.state(returned);
+            output
+        };
         finish(emit, output)?;
     } else {
         emit.block(terminator)?;
@@ -592,11 +655,17 @@ fn generate_stage(
     let evidence = stage.evidence;
     let suspension = evidence.suspension;
     let original = suspension.source_block;
-    source.append(emit, original, evidence.source_start..suspension.source_end)?;
+    source.append(
+        emit,
+        original,
+        evidence.source_start..suspension.source_end,
+        ReturnPhase::Unsplit,
+    )?;
     source.relocate(
         emit,
         original,
         suspension.source_end..suspension.source_end + 1,
+        ReturnPhase::Unsplit,
     )?;
     begin_child(emit, stage)?;
     emit.block(Terminator::Jump(evidence.phase(POLL)))?;
@@ -632,14 +701,7 @@ fn generate_stage(
     ready_child(facts, emit, source, stage)?;
     emit.statement(Action::StorageDead(stage.result));
     emit.state(pending);
-    let fields = emit.arguments(&[])?;
-    let output = emit.value(
-        entry.result,
-        Rvalue::Aggregate {
-            variant: Some(entry.pending),
-            fields,
-        },
-    )?;
+    let output = poll_result(emit, entry, None, None)?;
     finish(emit, output)
 }
 
@@ -690,7 +752,12 @@ fn ready_child(
         suspension.ready,
     )?;
     let at = suspension.source_end + 1;
-    source.append(emit, suspension.source_block, at..at + 1)?;
+    source.append(
+        emit,
+        suspension.source_block,
+        at..at + 1,
+        ReturnPhase::Unsplit,
+    )?;
     emit.statement(Action::StorageDead(stage.result));
     emit.block(Terminator::Jump(evidence.phase(CONTINUE)))
 }
@@ -710,6 +777,11 @@ pub(in crate::body::coroutines) fn require_original(
     if original.blocks.len() != graph.blocks as usize {
         return Err("suspending poll changed its authored block inventory");
     }
+    let releases = if body.owned.is_some() {
+        await_source::original_returns(original)?
+    } else {
+        crate::support::hash::HashMap::default()
+    };
     // Only an actual await needs a source storage inventory. A generic
     // original can still have ownership bookkeeping removed at specialization.
     let mut inventory = (!graph.sites.is_empty())
@@ -769,7 +841,7 @@ pub(in crate::body::coroutines) fn require_original(
             start,
             &body.blocks[generated.0 as usize],
             graph,
-            moved_cleanup,
+            (moved_cleanup, releases.get(&source_block).copied()),
         )?;
     }
     Ok(())
@@ -803,13 +875,16 @@ fn require_end(
     start: u32,
     generated: &Block,
     graph: Graph<'_>,
-    moved_cleanup: Option<BlockId>,
+    (moved_cleanup, release): (Option<BlockId>, Option<Release>),
 ) -> Result<(), &'static str> {
-    await_source::require_retained(
+    require_finishing_statements(
+        original,
         body,
-        generated.start as usize,
-        &original.statements[start as usize..block.end as usize],
+        block,
+        start,
+        generated,
         graph.captures + 3,
+        release,
     )?;
     let terminator = await_source::after_await(block.terminator, moved_cleanup)?;
     let expected = await_source::terminator(terminator, |target| graph.authored(target))?;
@@ -828,6 +903,58 @@ fn require_end(
         return Err("suspending poll changed an authored finishing edge");
     }
     Ok(())
+}
+
+fn require_finishing_statements(
+    original: &Body,
+    body: &Body,
+    block: &Block,
+    start: u32,
+    generated: &Block,
+    projection_offset: u32,
+    release: Option<Release>,
+) -> Result<(), &'static str> {
+    let original = &original.statements[start as usize..block.end as usize];
+    let first = generated.start as usize;
+    let owns_result = match generated.terminator {
+        Terminator::Return(output) => body
+            .owned
+            .as_ref()
+            .is_some_and(|owned| owned.creation(output).is_some()),
+        _ => false,
+    };
+    let Some(release) = release.filter(|_| owns_result) else {
+        return await_source::require_retained(body, first, original, projection_offset);
+    };
+    let crate::body::storage::Location::At { before, .. } = release.location else {
+        return Err("owned async return lacks its authored statement point");
+    };
+    let length = before
+        .checked_sub(start)
+        .ok_or("owned async return precedes its active segment")? as usize;
+    let (prefix, suffix) = original
+        .split_at_checked(length)
+        .ok_or("owned async return follows its active segment")?;
+    let inserted = first + length;
+    let Terminator::Return(output) = generated.terminator else {
+        return Err("owned async return is not a generated completion");
+    };
+    let Some([ready, state]) = body.statements.get(inserted..inserted + 2) else {
+        return Err("owned async return lacks its generated completion");
+    };
+    if ready.action != Action::Evaluate(output)
+        || !matches!(
+            state.action,
+            Action::Store {
+                place: Place::Projection(super::STATE),
+                ..
+            }
+        )
+    {
+        return Err("owned async return changed its authored transfer position");
+    }
+    await_source::require_retained(body, first, prefix, projection_offset)?;
+    await_source::require_retained(body, inserted + 2, suffix, projection_offset)
 }
 
 fn same_source(actual: Suspension, selected: Suspension) -> bool {

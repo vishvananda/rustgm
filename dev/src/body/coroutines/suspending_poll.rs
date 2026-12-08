@@ -93,8 +93,9 @@ fn checked_application(
 ) -> Result<(Body, Contract, BodyOrigin, u32), &'static str> {
     entry.method.validate(facts)?;
     let future = entry.method.key().future;
-    let (body, contract) =
-        application.into_async_parts(facts.types.has_suspension_frame(future))?;
+    let lexical =
+        facts.types.has_suspension_frame(future) || facts.types.has_checked_capture_frame(future);
+    let (body, contract) = application.into_async_parts(lexical)?;
     let (_, source) = facts.checked_future_origin(future)?;
     let captures = super::framing::capture_types(&facts.types, future)?;
     if captures.len() > body.locals.len()
@@ -158,6 +159,7 @@ fn finish_poll(
 struct Emit<'a> {
     body: &'a mut Body,
     start: u32,
+    owned_result: bool,
 }
 impl Emit<'_> {
     fn statement(&mut self, action: Action) {

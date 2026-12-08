@@ -79,7 +79,9 @@ impl Completed {
             .ok_or("async completion lacks its actual retained seal")?
             .validate(environment, body, contract, None)?;
         if self.targets.is_some()
-            || self.plan.is_some() && !environment.types.has_suspension_frame(future)
+            || self.plan.is_some()
+                && !environment.types.has_suspension_frame(future)
+                && !environment.types.has_checked_capture_frame(future)
         {
             return Err("async poll requires its actual cleanup and callable-target transform");
         }
