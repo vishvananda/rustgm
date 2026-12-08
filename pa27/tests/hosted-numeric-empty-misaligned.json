@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-numeric-empty-reborrow/misaligned.rs",
+  "source_sha256": "ac09370f3c0db0b0ad70c39713d2b2c61cf2788aa0caab7a8a2bc2dc591ef5b8",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0080",
+    "rustgm": "constant reference is unaligned"
+  }
+}

@@ -264,9 +264,13 @@ impl Inspection<'_> {
     fn reference(&mut self, value: Constant) -> Result<Answer, &'static str> {
         let mut location = match self.reader.view(value)? {
             View::Reference(id) => id,
-            View::Text(_) | View::Bytes(_) | View::ByteRange { .. } | View::BytePointer { .. } => {
-                return Ok(Answer::Ordinary);
-            }
+            // These carry no mutable symbolic allocation to inspect. This
+            // query does not grant permission or validate reference bits.
+            View::Address { .. }
+            | View::Text(_)
+            | View::Bytes(_)
+            | View::ByteRange { .. }
+            | View::BytePointer { .. } => return Ok(Answer::Ordinary),
             _ => return Err("constant reference lacks symbolic backing"),
         };
         let pointed = self.reader.location(location)?;

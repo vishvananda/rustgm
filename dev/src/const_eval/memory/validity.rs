@@ -30,14 +30,7 @@ impl Machine<'_, '_> {
     ) -> Result<StorageLayout, Failure> {
         let layout = self.reference_extent(value, referent)?;
         match Reader::new(self.evaluator.facts()).view(value)? {
-            View::Address { bits } => {
-                if bits == 0 {
-                    return Err("constant reference is null".into());
-                }
-                if !bits.is_multiple_of(u64::from(layout.align)) {
-                    return Err("constant reference is unaligned".into());
-                }
-            }
+            View::Address { bits } => Self::check_numeric_reference_bits(bits, layout.align)?,
             View::Reference(_) => {
                 let (crate::sema::values::WordTarget::Value(data), _) =
                     self.evaluator.pointer_words(value)?
@@ -64,6 +57,18 @@ impl Machine<'_, '_> {
             _ => return Err("constant reference has no pointer representation".into()),
         }
         Ok(layout)
+    }
+    pub(in crate::const_eval) fn check_numeric_reference_bits(
+        bits: u64,
+        align: u32,
+    ) -> Result<(), Failure> {
+        if bits == 0 {
+            return Err("constant reference is null".into());
+        }
+        if !bits.is_multiple_of(u64::from(align)) {
+            return Err("constant reference is unaligned".into());
+        }
+        Ok(())
     }
     fn reference_extent(
         &mut self,

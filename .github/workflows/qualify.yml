@@ -1,0 +1,50 @@
+name: PA42 prerequisite numeric zero-byte references
+on:
+  push:
+    branches: [qualify/pa42-numeric-empty-reborrow]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Verify exact retained Rust-positive input and ordinary PA27 controls
+        run: |
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects --pa pa27'
+      - name: Compare native immutable and mutable zero-byte reborrows and reject misalignment
+        run: |
+          out=obj/qualification/pa42-numeric-empty-reborrow
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/native" --manifest pa27/tests/hosted-numeric-empty-reborrow.json
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/misaligned" --manifest pa27/tests/hosted-numeric-empty-misaligned.json
+          ' _ "$app" "$out"
+      - name: Qualify retained upstream fixture hashes
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-numeric-empty-reborrow-evidence
+          path: |
+            obj/qualification/pa42-numeric-empty-reborrow/**/*.stdout
+            obj/qualification/pa42-numeric-empty-reborrow/**/*.stderr
+            obj/qualification/pa42-numeric-empty-reborrow/**/receipt.json
+            obj/qualification/fast/**/clippy-public.*
+            obj/qualification/fast/**/architecture.*
