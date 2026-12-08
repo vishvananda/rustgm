@@ -12,8 +12,8 @@ use base::{
 use core::option::Option::{None as Absent, Some as Present};
 
 fn observe() -> (u8, u8, u8, u8) {
-    let mut narrow = base::generic_stream::<u8, 3>(11);
-    let mut flag = base::generic_stream::<bool, 19>(true);
+    let mut narrow = base::generic_stream::<u8, 3, 4>(11);
+    let mut flag = base::generic_stream::<bool, 19, 20>(true);
     let first = match Iterator::next(&mut narrow) {
         Present((value, 3)) => value,
         _ => 0,

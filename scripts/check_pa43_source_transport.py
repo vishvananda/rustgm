@@ -143,6 +143,8 @@ def main():
              args.out / "generic-iterator-v16", outcome["generic_iterator"])
     coroutine(Check(args.app, args.out / "coroutine-rustc"), args.rustc.resolve(strict=True),
               args.out / "coroutine-v16", outcome["coroutine"])
+    coroutine(Check(args.app, args.out / "generic-coroutine-rustc"), args.rustc.resolve(strict=True),
+              args.out / "generic-coroutine-v16", outcome["generic_coroutine"])
 
 
 if __name__ == "__main__":

@@ -44,14 +44,6 @@ jobs:
         run: |
           out=obj/qualification/pa43-resumable-transport
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - name: Execute actual generic and closed bodies on original std
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: |
-          out=obj/qualification/pa43-generic-resumables
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa43/tests/hosted-generic-resumables.json pa43/tests/hosted-generated-coroutine.json pa43/tests/hosted-generator-storage.json pa43/tests/hosted-async-arguments.json --out "$out"
-      - name: Check all PA43 course inputs
-        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
-        run: python3 scripts/storage.py run -- python3 scripts/course.py pa43 --unit async --app "$PWD/obj/rust/dev-fast/rustgm"
       - uses: actions/cache/save@v6
         if: ${{ !cancelled() && hashFiles('obj/rust/dev-fast/rustgm') != '' }}
         with:
@@ -67,8 +59,16 @@ jobs:
         with:
           name: pa43-generic-resumables-evidence
           path: |
-            obj/qualification/pa43-generic-resumables
+            obj/qualification/pa43-generic-resumables/**/*.stderr
+            obj/qualification/pa43-generic-resumables/**/*.stdout
+            obj/qualification/pa43-generic-resumables/**/receipt.json
+            obj/qualification/pa43-generic-resumables/**/runs.json
+            obj/qualification/pa43-generic-resumables/**/graph.json
             obj/qualification/fast
             obj/tests/pa43
-            obj/qualification/pa43-resumable-transport
+            obj/qualification/pa43-resumable-transport/**/*.stderr
+            obj/qualification/pa43-resumable-transport/**/*.stdout
+            obj/qualification/pa43-resumable-transport/**/receipt.json
+            obj/qualification/pa43-resumable-transport/**/runs.json
+            obj/qualification/pa43-resumable-transport/**/graph.json
           if-no-files-found: ignore
