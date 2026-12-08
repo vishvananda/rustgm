@@ -38,6 +38,7 @@ jobs:
           out=obj/qualification/pa43-operand-replay
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
       - name: Owning course suite and input provenance
+        if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
         run: |
           make test-upstream
           python3 scripts/storage.py run --prune-under obj/tests/pa43 -- python3 scripts/course.py pa43 --unit async --app "$PWD/obj/rust/dev-fast/rustgm"
