@@ -40,36 +40,52 @@ pub(in crate::body) fn return_output(
     value: ValueId,
     release: Option<u32>,
 ) -> Result<(), &'static str> {
-    let number = |n| u32::try_from(n).map_err(|_| "generated return has too many storage events");
-    let exits_before = if let Some(release) = release {
-        release
+    let temporary = generated_birth(body, value, release)?;
+    body.owned
+        .as_mut()
+        .ok_or("generated return lost its owned value")?
+        .returned
+        .push(Release {
+            value,
+            location: Location::At {
+                block: temporary.block,
+                before: temporary.before,
+            },
+            exits_before: temporary.exits_before,
+        });
+    Ok(())
+}
+
+/// The synthesized value begins owning its result only on successful evaluation.
+pub(in crate::body) fn generated_birth(
+    body: &mut Body,
+    value: ValueId,
+    exits_before: Option<u32>,
+) -> Result<Temporary, &'static str> {
+    let number = |n| u32::try_from(n).map_err(|_| "generated value has too many storage events");
+    let exits_before = if let Some(exits_before) = exits_before {
+        exits_before
     } else {
         number(
             body.storage
                 .as_ref()
-                .ok_or("generated return lost its cleanup scopes")?
+                .ok_or("generated value lost its cleanup scopes")?
                 .exits
                 .len(),
         )?
     };
-    let block = BlockId(number(body.blocks.len())?);
-    let before = number(body.statements.len())?;
-    let source = body.root_site();
-    let owned = body.owned.get_or_insert_with(Box::default);
-    owned.insert(Temporary {
+    let temporary = Temporary {
         value,
-        source,
+        source: body.root_site(),
         lifetime: Lifetime::Scope(Id(0)),
-        block,
-        before,
+        block: BlockId(number(body.blocks.len())?),
+        before: number(body.statements.len())?,
         exits_before,
-    })?;
-    owned.returned.push(Release {
-        value,
-        location: Location::At { block, before },
-        exits_before,
-    });
-    Ok(())
+    };
+    body.owned
+        .get_or_insert_with(Box::default)
+        .insert(temporary)?;
+    Ok(temporary)
 }
 #[derive(Clone, Default)]
 pub struct Facts {
@@ -100,6 +116,12 @@ impl Facts {
     pub fn creation(&self, value: ValueId) -> Option<&Temporary> {
         self.index.get(&value).map(|&index| &self.created[index])
     }
+    pub(in crate::body) fn creation_mut(&mut self, value: ValueId) -> Option<&mut Temporary> {
+        self.index
+            .get(&value)
+            .and_then(|&index| self.created.get_mut(index))
+    }
+
     pub(crate) fn insert(&mut self, temporary: Temporary) -> Result<(), &'static str> {
         if self
             .index

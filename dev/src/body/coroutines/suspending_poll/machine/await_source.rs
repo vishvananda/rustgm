@@ -32,13 +32,6 @@ pub(super) fn sites(
             if suspension.ready != ready {
                 return Err("suspending poll changed its actual child Ready variant");
             }
-            if body
-                .owned
-                .as_ref()
-                .is_some_and(|owned| owned.creation(point.result).is_some())
-            {
-                return Err("suspending poll requires checked owned await-result transfer");
-            }
             Ok(suspension)
         })
         .collect()
@@ -406,7 +399,20 @@ impl Original {
                     return Err("async result needs its checked interrupted return transfer");
                 }
             }
-            births.extend(owned.created.iter().copied().enumerate());
+            births.extend(
+                owned
+                    .created
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .filter(|(_, birth)| {
+                        // The generated Ready edge, not a source interval, evaluates this read.
+                        !matches!(
+                            body.values[birth.value.0 as usize].kind,
+                            Rvalue::Await { .. }
+                        )
+                    }),
+            );
             for original in &mut owned.created {
                 original.block = BlockId(u32::MAX);
             }
@@ -659,6 +665,22 @@ impl Original {
         self.relocate(emit, original, block.end..block.end + 1, phase)?;
         self.relocate_edges(emit.body, original, target)
     }
+}
+
+pub(super) fn relocate_await_birth(body: &mut Body, awaited: ValueId) -> Result<(), &'static str> {
+    let block = BlockId(index(body.blocks.len())?);
+    let before = index(body.statements.len())?;
+    let birth = body
+        .owned
+        .as_mut()
+        .and_then(|owned| owned.creation_mut(awaited))
+        .ok_or("generated await lost its authored owned value")?;
+    if birth.block != BlockId(u32::MAX) {
+        return Err("suspending poll relocated an owned await twice");
+    }
+    birth.block = block;
+    birth.before = before;
+    Ok(())
 }
 
 fn edge_from(exit: &Exit) -> u32 {
