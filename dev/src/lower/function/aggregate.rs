@@ -237,6 +237,19 @@ impl Lower<'_, '_, '_> {
     }
     pub(super) fn project(&mut self, id: ProjectionId) -> Result<(), &'static str> {
         let projection = &self.body.projections[id.0 as usize];
+        if self
+            .generator_replay
+            .is_some_and(|replay| replay.anchor(id).is_some())
+        {
+            if let ProjectionKind::Index { index, length } = projection.kind {
+                // Keep the only bounds check at the authored projection.
+                // Later uses only rebuild the address from the saved index.
+                let index = self.value(index)?.runtime()?;
+                let bound = self.builder.integer(Type::I64, u128::from(length))?;
+                self.bounds_check(index, bound)?;
+            }
+            return Ok(());
+        }
         let base = self.place(projection.base)?;
         if projection.kind.loads_pointer() {
             let base = base.ok_or("reference place has no pointer storage")?;

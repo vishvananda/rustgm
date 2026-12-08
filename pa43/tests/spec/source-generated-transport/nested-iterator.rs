@@ -17,7 +17,8 @@ pub fn generic_stream<T: Copy, const FIRST: u8, const SECOND: u8>(
                 Absent => (seed, 0u8),
             }
         };
-        let saved = ((seed, SECOND), { yield first });
-        yield saved.0;
+        let table = [[(seed, SECOND)]];
+        let saved = ((seed, SECOND), table[0usize][{ yield first; 0usize }]);
+        yield (saved.0.0, saved.1.1);
     }
 }

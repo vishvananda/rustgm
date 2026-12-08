@@ -1,7 +1,7 @@
 //! Close the physical frame of a checked generator with cleanup-free storage.
 use crate::{
     body::{
-        generators::{fixed_place_root, fixed_projection_roots},
+        generators::{FixedRoot, coordinates::Inventory},
         ir::{BodyKey, LocalId, LocalKind, Owner, Place},
     },
     borrow::{liveness::suspension::YieldPoint, templates::Checked},
@@ -202,9 +202,9 @@ fn fields(
         fields.push(local.ty);
         recorded.insert(LocalId(id));
     }
-    let roots = fixed_projection_roots(body)?;
+    let indexes = Inventory::collect(body, points)?;
     for &place in points.iter().flat_map(|point| &point.live_after) {
-        let Some(local) = fixed_place_root(place, &roots)? else {
+        let Some(FixedRoot::Local(local)) = indexes.root(place) else {
             continue;
         };
         if !recorded.insert(local) {
@@ -224,6 +224,8 @@ fn fields(
         }
         fields.push(ty);
     }
+    let index = TypeId::primitive(Primitive::Usize);
+    fields.extend(std::iter::repeat_n(index, indexes.indexes.len()));
     Ok(fields)
 }
 

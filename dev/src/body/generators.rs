@@ -1,4 +1,5 @@
 //! Generated resumption entries run the checked body at its saved yield.
+pub(crate) mod coordinates;
 mod interface;
 use super::{
     coroutines::{YieldPoint, trap},
@@ -19,6 +20,7 @@ use crate::{
     },
     types::{Kind, Primitive, Store, TypeId, instance::Instance},
 };
+use coordinates::{Inventory, Replay};
 use interface::{Interface, Receiver};
 
 const DORMANT: u32 = 0;
@@ -32,6 +34,7 @@ pub(crate) struct Permit {
     // Indexed in original value order. Only an ordinary owned source read
     // relocated to its exact frame slot can use the original move proof.
     reads: Box<[(ValueId, Place)]>,
+    replay: Replay,
 }
 impl Permit {
     pub(crate) const fn instance(&self) -> Instance {
@@ -42,6 +45,10 @@ impl Permit {
         self.reads
             .binary_search_by_key(&id.0, |(value, _)| value.0)
             .is_ok_and(|index| self.reads[index].1 == place)
+    }
+
+    pub(crate) const fn replay(&self) -> &Replay {
+        &self.replay
     }
 
     pub(crate) fn require_current(&self, types: &Store, body: &Body) -> Result<(), &'static str> {
@@ -181,7 +188,13 @@ pub(crate) fn build(
     contract.universals = 1;
     contract.builtins = None;
     super::dispatch::resolve(facts, &mut body, &mut contract)?;
-    let permit = frame_permit(facts, selected, interface.signature, next.relocated_reads)?;
+    let permit = frame_permit(
+        facts,
+        selected,
+        interface.signature,
+        next.relocated_reads,
+        next.places.replay,
+    )?;
     permit.require_current(&facts.types, &body)?;
     Ok(Constructed {
         body,
@@ -195,12 +208,17 @@ fn frame_permit(
     selected: GeneratorMethod,
     signature: TypeId,
     reads: Vec<(ValueId, Place)>,
+    replay: Replay,
 ) -> Result<Permit, &'static str> {
-    facts.charge_caller_inputs(reads.len(), crate::support::retained::vector(&reads))?;
+    facts.charge_caller_inputs(
+        reads.len(),
+        crate::support::retained::vector(&reads).saturating_add(replay.retained_bytes()),
+    )?;
     Ok(Permit {
         selected,
         signature,
         reads: reads.into_boxed_slice(),
+        replay,
     })
 }
 
@@ -210,6 +228,7 @@ struct Places {
     locals: Vec<Place>,
     first_source_projection: u32,
     fixed_sources: Vec<Option<FixedRoot>>,
+    replay: Replay,
 }
 
 impl Places {
@@ -256,9 +275,9 @@ impl Places {
         let mut saved = vec![None; original.locals.len()];
         let mut slots = fields.iter().copied().enumerate();
         bind_captures(body, frame, original, capture_count, &mut saved, &mut slots)?;
-        let roots = fixed_projection_roots(original)?;
+        let inventory = Inventory::collect(original, points)?;
         for &place in points.iter().flat_map(|point| &point.live_after) {
-            let Some(id) = fixed_place_root(place, &roots)? else {
+            let Some(FixedRoot::Local(id)) = inventory.root(place) else {
                 continue;
             };
             let local = original
@@ -276,10 +295,28 @@ impl Places {
             }
             saved[id.0 as usize] = Some(frame_slot(body, frame, local.ty, slots.next())?);
         }
+        let mut indexes = Vec::with_capacity(inventory.indexes.len());
+        let base = number(
+            body.projections
+                .len()
+                .saturating_add(inventory.indexes.len()),
+        )?;
+        for &id in &inventory.indexes {
+            let field = frame_slot(
+                body,
+                frame,
+                TypeId::primitive(Primitive::Usize),
+                slots.next(),
+            )?;
+            let native =
+                id.0.checked_add(base)
+                    .ok_or("generator array coordinate capacity exceeded")?;
+            indexes.push((ProjectionId(native), field));
+        }
         if slots.next().is_some() {
             return Err("generator next lost the owner of a checked suspended field");
         }
-        let locals = original
+        let locals: Vec<_> = original
             .locals
             .iter()
             .copied()
@@ -292,12 +329,21 @@ impl Places {
                 field.map_or_else(|| stack_binding(types, body, local), Ok)
             })
             .collect::<Result<_, _>>()?;
+        let replay = Replay::new(&inventory, original, indexes, base, |place| match place {
+            Place::Local(id) => locals
+                .get(id.0 as usize)
+                .copied()
+                .ok_or("missing generator array base"),
+            Place::Static(_) => Ok(place),
+            _ => Err("generator replay must start from checked root storage"),
+        })?;
         Ok(Self {
             state,
             state_type,
             locals,
-            first_source_projection: number(body.projections.len())?,
-            fixed_sources: roots,
+            first_source_projection: base,
+            fixed_sources: inventory.fixed,
+            replay,
         })
     }
 
@@ -347,7 +393,7 @@ impl Places {
 #[derive(Clone, Copy)]
 pub(crate) enum FixedRoot {
     Local(LocalId),
-    Static,
+    Static(crate::resolve::model::DefId),
 }
 
 /// Classify addresses that can be rebuilt without executing authored operations.
@@ -381,25 +427,12 @@ fn projection_root(
 ) -> Result<Option<FixedRoot>, &'static str> {
     match place {
         Place::Local(id) => Ok(Some(FixedRoot::Local(id))),
-        Place::Static(_) => Ok(Some(FixedRoot::Static)),
+        Place::Static(id) => Ok(Some(FixedRoot::Static(id))),
         Place::Projection(id) => roots
             .get(id.0 as usize)
             .copied()
             .ok_or("generator projection lost its earlier base"),
         Place::Temporary(_) => Ok(None),
-    }
-}
-
-pub(crate) fn fixed_place_root(
-    place: Place,
-    roots: &[Option<FixedRoot>],
-) -> Result<Option<LocalId>, &'static str> {
-    match projection_root(place, roots)? {
-        Some(FixedRoot::Local(id)) => Ok(Some(id)),
-        Some(FixedRoot::Static) => Ok(None),
-        None => {
-            Err("generator cannot yet save an evaluated temporary or computed address across yield")
-        }
     }
 }
 
@@ -763,6 +796,21 @@ impl Entry {
                     let projection = self.places.projection(source)?;
                     if self.places.eager(projection) {
                         continue;
+                    }
+                    if let Some(place) = self.places.replay.slot(projection) {
+                        let kind = original.projections[source.0 as usize].kind;
+                        let ProjectionKind::Index { index, .. } = kind else {
+                            return Err(
+                                "generator replay requires its actual concrete array index",
+                            );
+                        };
+                        self.body.statements.push(Statement {
+                            source: original.statements[before as usize].source,
+                            action: Action::Store {
+                                place,
+                                value: index,
+                            },
+                        });
                     }
                     Action::Project(projection)
                 }

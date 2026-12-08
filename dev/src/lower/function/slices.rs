@@ -18,6 +18,10 @@ impl Lower<'_, '_, '_> {
         metadata: Option<Value>,
     ) -> Result<(Address, Option<Value>), &'static str> {
         let projection = &self.body.projections[id.0 as usize];
+        if let Some(slot) = self.generator_replay.and_then(|replay| replay.slot(id)) {
+            let address = self.replay_array_index(id, base, slot)?;
+            return Ok((address, None));
+        }
         if projection.kind.loads_pointer() {
             let base = self.box_pointer(projection, base)?;
             let address = self.dereference(base, projection.ty)?;
@@ -59,6 +63,38 @@ impl Lower<'_, '_, '_> {
             _ => Err("invalid dynamic pattern projection"),
         }
     }
+    fn replay_array_index(
+        &mut self,
+        id: ProjectionId,
+        base: Address,
+        slot: Place,
+    ) -> Result<Address, &'static str> {
+        let projection = self.body.projections[id.0 as usize];
+        let ProjectionKind::Index { length, .. } = projection.kind else {
+            return Err("sealed generator coordinate is not an array index");
+        };
+        let layout = self.context.layout(self.place_type(projection.base)?)?;
+        let crate::abi::layout::Shape::Array {
+            stride,
+            length: actual,
+            ..
+        } = layout.shape
+        else {
+            return Err("sealed generator coordinate has no array base");
+        };
+        if length != actual
+            || self.place_type(slot)? != TypeId::primitive(crate::types::Primitive::Usize)
+        {
+            return Err("sealed generator array coordinate changed its type");
+        }
+        let saved = self
+            .place(slot)?
+            .ok_or("generator index slot lost storage")?;
+        let index = self.builder.load(Type::I64, saved.operand)?;
+        let leaf = self.context.layout(projection.ty)?;
+        self.indexed(base, index, stride, leaf.align)
+    }
+
     pub(super) fn project_slice_pattern(
         &mut self,
         id: ProjectionId,
