@@ -64,9 +64,7 @@ pub(crate) fn generator_application(
             cleanup: Some(&mut cleanup),
         },
     )?;
-    if contract.signature != Some(selected.signature)
-        || !crate::borrow::loans::templates::no_cleanup(&destruction)
-    {
+    if contract.signature != Some(selected.signature) || !destruction.is_empty() {
         return Err(
             "generator application requires its checked signature and cleanup-free storage".into(),
         );

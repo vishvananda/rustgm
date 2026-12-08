@@ -44,6 +44,13 @@ pub struct Requirements {
     pub sites: Vec<Site>,
 }
 impl Requirements {
+    pub(crate) fn is_empty(&self) -> bool {
+        !self.locals.contains(&true)
+            && !self.values.contains(&true)
+            && !self.projections.contains(&true)
+            && self.sites.is_empty()
+    }
+
     pub(crate) fn allocation_bytes(&self) -> usize {
         use crate::support::retained::{sum, vector};
         sum([
