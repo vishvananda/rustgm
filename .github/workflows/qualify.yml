@@ -1,0 +1,97 @@
+name: PA42 prerequisite raw validity release corpus
+on:
+  push:
+    branches: [qualify/pa42-raw-validity-draft]
+permissions:
+  contents: read
+jobs:
+  raw-validity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep workspace scratch on disk
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          test "$(findmnt -T "$directory" -no FSTYPE)" != tmpfs
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Build one compiler and confirm draft placement
+        run: |
+          make setup-audit
+          make audit-test-placement
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Qualify the declared course and native controls
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/assignment_metadata.py --unit raw-validity
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa27 -- python3 scripts/check_syntax.py pa27 --unit raw-validity --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/qualification/raw-validity-draft -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-validity-draft --bless
+          python3 scripts/check_layout.py --unit raw-validity
+          python3 scripts/storage.py run --prune-under obj/qualification/raw-validity-draft -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-validity-draft
+          python3 scripts/storage.py run --prune-under obj/native/pa27 -- python3 scripts/check_native.py pa27 --unit raw-validity --app "$app" --jobs 2
+      - name: Observe the previously divergent retained cases without blessing them
+        if: ${{ !cancelled() }}
+        run: |
+          ulimit -c 0
+          test -x obj/rust/dev-fast/rustgm
+          python3 scripts/storage.py run --prune-under obj/qualification/raw-validity-blockers -- python3 - <<'PYCODE'
+          import json
+          from pathlib import Path
+          import subprocess
+
+          out = Path('obj/qualification/raw-validity-blockers').resolve()
+          out.mkdir(parents=True, exist_ok=True)
+          base = Path('pa27/tests')
+          files = ['raw-slice-outcomes.json', 'raw-store-outcomes.json',
+                   'raw-shared-reference-outcomes.json', 'raw-mutable-reference-outcomes.json',
+                   'raw-reference-cells-outcomes.json']
+          rows = []
+          for filename in files:
+              data = json.loads((base / filename).read_bytes())
+              for case in data.get('source_cases', data.get('cases', [])):
+                  path = case['path']
+                  rust = case.get('rustc_expected', case.get('rustc_actual_status'))
+                  old = case.get('frontend_expected', case.get('frontend_status'))
+                  if isinstance(old, list):
+                      old = old[1]
+                  if not path.startswith('pa27/') or (rust == old and not case.get('boundary')):
+                      continue
+                  default_lints = 'default-lint' in path
+                  rust_cmd = ['rustc', '--edition=2024', '--emit=obj', '-Cpanic=abort',
+                              '-Coverflow-checks=yes', '-Cdebug-assertions=no', '-o', str(out/'case.o')]
+                  candidate = ['obj/rust/dev-fast/rustgm', '--edition=2024', '--emit-lowir']
+                  if not default_lints:
+                      rust_cmd += ['--cap-lints=allow']
+                      candidate += ['--cap-lints=allow']
+                  independent = subprocess.run(rust_cmd + [path], stdout=subprocess.DEVNULL,
+                                               stderr=subprocess.PIPE, text=True, timeout=25)
+                  actual = subprocess.run(candidate + [path], stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.PIPE, text=True, timeout=25)
+                  assert independent.returncode in (0, 1) and actual.returncode in (0, 1), path
+                  row = dict(path=path, rustc=independent.returncode, rustgm=actual.returncode,
+                             archived_rustc=rust, archived_rustgm=old,
+                             rustc_stderr=independent.stderr, rustgm_stderr=actual.stderr)
+                  rows.append(row)
+                  print(path, independent.returncode, actual.returncode, actual.stderr.strip())
+          (out/'inventory.json').write_text(json.dumps(rows, indent=2)+'\n')
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-raw-validity-draft
+          path: |
+            pa27/tests/spec/raw-*/**/*.rs.ref*
+            pa27/tests/raw-slice-native/*.rs.ref*
+            pa27/units/raw-validity/reference.json
+            obj/qualification/raw-validity-draft/**/results.json
+            obj/qualification/raw-validity-blockers/inventory.json
+            obj/native/pa27/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
