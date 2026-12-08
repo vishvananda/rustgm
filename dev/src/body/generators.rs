@@ -1,7 +1,7 @@
 //! Generated resumption entries run the checked body at its saved yield.
 pub(crate) mod coordinates;
 mod interface;
-mod scope_relocation;
+mod relocation;
 use super::{
     coroutines::{YieldPoint, trap},
     ir::{
@@ -143,7 +143,7 @@ pub(crate) fn build(
     let source = body.root_site();
     body.storage = Some(super::storage::Facts::entry(source));
     let lexical = preserve_scopes
-        .then(|| scope_relocation::Relocation::new(facts, original, &mut body))
+        .then(|| relocation::Relocation::new(facts, original, &mut body))
         .transpose()?;
     for (index, ty) in std::iter::once(interface.receiver.ty)
         .chain(interface.resume)
@@ -538,7 +538,7 @@ struct Entry {
     returned: TypeId,
     resume: Option<TypeId>,
     initial: Option<LocalId>,
-    lexical: Option<scope_relocation::Relocation>,
+    lexical: Option<relocation::Relocation>,
     relocated_reads: Vec<(ValueId, Place)>,
 }
 
