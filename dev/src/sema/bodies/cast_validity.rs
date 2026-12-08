@@ -1,5 +1,5 @@
 //! Source reference provenance and actual allocation size for pointer uses.
-use super::{Checker, Error, Kind, NodeId, Type, TypeId, pointer_origins::Passage};
+use super::{Checker, Error, Kind, NodeId, Type, TypeId, provenance_walk::Passage};
 use crate::{
     resolve::unit::NodeKey,
     sema::{
@@ -84,7 +84,7 @@ impl Checker<'_> {
     }
 
     fn written_dereference(&self, place: NodeId) -> Result<Option<NodeId>, Error> {
-        Ok(match self.kind(self.address_operand(place)?) {
+        Ok(match self.kind(self.ungroup_place(self.key(place))?.node) {
             Kind::Unary {
                 op: Unary::Dereference,
                 operand,
@@ -220,10 +220,10 @@ impl Checker<'_> {
             Kind::Unary {
                 op: Unary::Borrow | Unary::BorrowMut | Unary::RawConst | Unary::RawMut,
                 operand,
-            } => NodeKey {
-                node: self.address_operand(operand)?,
+            } => self.ungroup_place(NodeKey {
+                node: operand,
                 ..source
-            },
+            })?,
             _ => source,
         };
         if matches!(

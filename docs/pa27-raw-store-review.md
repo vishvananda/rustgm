@@ -34,9 +34,10 @@ rejected at reinterpretation; this does not establish bool validity for that
 unsupported write family. Existing scalar union Image reads retain their real
 bool/char/initialization checks.
 
-The separately qualified default runtime `invalid_reference_casting` lint gap
-remains: pinned rustc rejects its default-lint fixture while the frontend accepts.
-The explicitly allowed runtime control is compiled but never executed. That
+In this historical checkpoint, pinned rustc rejected the default runtime
+`invalid_reference_casting` fixture while the frontend accepted. The later
+[runtime cast matrix](../pa27/tests/runtime-reference-casting.json) supersedes
+that result. The explicitly allowed runtime control is compiled but never executed. That
 runtime/frontend obligation is not a CTFE permission hole. The original
 shared-before-writable hypothesis predicted acceptance; both compilers instead
 reject its live shared-loan conflict. The original hypothesis is retained.
