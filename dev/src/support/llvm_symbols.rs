@@ -45,6 +45,7 @@ pub enum Operation {
     FloatingCompare(FloatingLanes),
     VectorMask(VectorMask),
     IntegerFloat(IntegerFloat),
+    FloatInteger(FloatInteger),
     ScalarCompare(ScalarCompare),
     ScalarConversion(ScalarConversion),
     PackedFloatToInteger {
@@ -521,6 +522,74 @@ impl IntegerFloat {
             lanes,
             source,
             unsigned,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FloatInteger {
+    pub input: FloatIntegerInput,
+    pub output: FloatIntegerOutput,
+    pub width: VectorWidth,
+    pub unsigned: bool,
+    pub truncate: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatIntegerInput {
+    Half,
+    Single,
+    Double,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatIntegerOutput {
+    Word,
+    Doubleword,
+    Quadword,
+}
+
+impl FloatInteger {
+    fn named(stem: &str) -> Option<Self> {
+        use FloatIntegerInput::{Double, Half, Single};
+        use FloatIntegerOutput::{Doubleword, Quadword, Word};
+        use VectorWidth::{Xmm, Ymm, Zmm};
+
+        let (stem, half) = match stem.strip_prefix("avx512.mask.cvt") {
+            Some(stem) => (stem, false),
+            None => (stem.strip_prefix("avx512fp16.mask.vcvt")?, true),
+        };
+        let (stem, truncate) = stem.strip_prefix('t').map_or((stem, false), |s| (s, true));
+        let (source, rest) = stem.split_once('2')?;
+        let input = match (source, half) {
+            ("ph", true) => Half,
+            ("ps", false) => Single,
+            ("pd", false) => Double,
+            _ => return None,
+        };
+        let (destination, width) = rest.split_once('.')?;
+        let width = match width {
+            "128" => Xmm,
+            "256" => Ymm,
+            "512" => Zmm,
+            _ => return None,
+        };
+        let (destination, unsigned) = destination
+            .strip_prefix('u')
+            .map_or((destination, false), |s| (s, true));
+        let output = match (destination, input, width, unsigned) {
+            ("w", Half, _, _) => Word,
+            ("dq", Double, Ymm, false) | ("dq", Single, Xmm | Ymm, false) => return None,
+            ("dq", _, _, _) => Doubleword,
+            ("qq", _, _, _) => Quadword,
+            _ => return None,
+        };
+        Some(Self {
+            input,
+            output,
+            width,
+            unsigned,
+            truncate,
         })
     }
 }
@@ -1269,6 +1338,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
     packed_crypto_operation(stem)
         .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
+        .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))

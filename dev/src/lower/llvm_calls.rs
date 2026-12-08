@@ -24,7 +24,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         Operation::FloatingCompare(_) | Operation::VectorMask(_) => {
             "LLVM floating comparison requires its actual direct call"
         }
-        Operation::IntegerFloat(_) => {
+        Operation::IntegerFloat(_) | Operation::FloatInteger(_) => {
             "LLVM rounded packed conversion requires its actual direct call"
         }
         Operation::FloatingExtremum { .. } => {

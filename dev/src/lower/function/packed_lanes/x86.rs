@@ -15,6 +15,7 @@ mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
 mod packed_integers;
+mod packed_to_integer;
 mod pcmpstr;
 mod predicate_masks;
 mod prefetch;
@@ -166,8 +167,11 @@ impl Lower<'_, '_, '_> {
             Operation::VectorMask(operation) => {
                 self.vector_mask(operation, parameters, inputs, result)
             }
-            Operation::IntegerFloat(operation) => {
-                self.convert_integer_vector(operation, parameters, inputs, result)
+            Operation::IntegerFloat(op) => {
+                self.convert_integer_vector(op, parameters, inputs, result)
+            }
+            Operation::FloatInteger(op) => {
+                self.convert_float_vector(op, parameters, inputs, result)
             }
             Operation::FloatingCompare(compare) => {
                 self.floating_compare_call(compare, parameters, inputs, result)
@@ -260,6 +264,7 @@ impl Lower<'_, '_, '_> {
                 | Operation::FloatingCompare(_)
                 | Operation::VectorMask(_)
                 | Operation::IntegerFloat(_)
+                | Operation::FloatInteger(_)
                 | Operation::ScalarCompare(_)
                 | Operation::ScalarConversion(_)
                 | Operation::PackedFloatToInteger { .. }
