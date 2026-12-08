@@ -1,0 +1,44 @@
+name: PA43 prerequisite native and source operator hooks
+on:
+  push:
+    branches: [qualify/pa43-operator-hooks]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build one compiler
+        id: compiler
+        run: |
+          python3 scripts/storage.py run --no-prune -- env CARGO_PROFILE_DEV_FAST_OPT_LEVEL=1 cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
+      - name: Compare original std operator bodies and user method resolution
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa43-operator-hooks/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa26/tests/hosted-operator-hooks.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-operator-hooks-evidence
+          path: |
+            obj/qualification/pa43-operator-hooks/**/*.stdout
+            obj/qualification/pa43-operator-hooks/**/*.stderr
+            obj/qualification/pa43-operator-hooks/**/*.txt
