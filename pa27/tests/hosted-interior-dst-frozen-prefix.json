@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-dst/frozen-prefix.rs",
+  "source_sha256": "3bd9df997e69a3f0385d85608cf82e6eddbafb2ad324f2e9f35bd031a8b02cab",
+  "compile_error": {
+    "rustc_status": 0,
+    "rustgm": "constant shared-derived write is outside its UnsafeCell storage"
+  }
+}

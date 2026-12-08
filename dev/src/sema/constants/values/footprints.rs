@@ -2,7 +2,7 @@
 use super::{Evaluator, Failure, Reader};
 use crate::{
     abi::layout::{PENDING_STORAGE_FIELDS, STORAGE_WORK_LIMIT, Shape, StorageReadiness},
-    types::{Kind, TypeId},
+    types::{Kind, ListId, TypeId},
 };
 
 #[derive(Clone, Copy)]
@@ -24,6 +24,28 @@ pub(crate) struct ProjectionLayout {
     pub storage: ProjectionStorage,
 }
 impl Evaluator<'_> {
+    /// Prepare offsets for the fields of an actual unsized product.
+    pub(crate) fn unsized_product_fields(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<(Option<ListId>, usize), Failure> {
+        let facts = &mut *self.queries.typing.facts;
+        let before = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps);
+        let fields = facts
+            .layouts
+            .unsized_product_fields(&facts.types, &facts.aggregates, ty)
+            .map_err(|error| Failure::Invalid(error.message))?;
+        let work = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps)
+            .saturating_sub(before);
+        Ok((fields, work.saturating_add(1)))
+    }
+
     fn storage_readiness(&mut self, ty: TypeId, limit: usize) -> Result<usize, Failure> {
         let facts = &mut *self.queries.typing.facts;
         let mut readiness = StorageReadiness::new(ty);
@@ -148,6 +170,24 @@ impl Evaluator<'_> {
     }
 }
 impl Reader<'_> {
+    pub(crate) fn fixed_unsized_field(
+        self,
+        ty: TypeId,
+        index: u32,
+    ) -> Result<Option<(TypeId, u64)>, &'static str> {
+        use crate::abi::tails::Offset;
+
+        let (field, offset) = self
+            .facts
+            .layouts
+            .cached_unsized_field(&self.facts.types, ty, index)
+            .ok_or("missing checked unsized field layout")??;
+        Ok(match offset {
+            Offset::Fixed(offset) => Some((field, offset)),
+            Offset::Aligned { .. } => None,
+        })
+    }
+
     /// Follow an ordinal in retained physical storage, never a reconstructed layout.
     pub(crate) fn projection_layout(
         self,
