@@ -8,7 +8,13 @@
     "tests/spec/simd-arithmetic/arithmetic.rs",
     "tests/spec/simd-arithmetic/invalid-conversion.rs",
     "tests/spec/simd-arithmetic/invalid-shift.rs",
-    "tests/spec/simd-arithmetic/invalid-masked-alignment.rs"
+    "tests/spec/simd-arithmetic/invalid-masked-alignment.rs",
+    "tests/spec/asm-native/abi-control.rs",
+    "tests/spec/asm-native/register-control.rs",
+    "tests/spec/asm-native/tied-control.rs",
+    "tests/spec/asm-native/module-control.rs",
+    "tests/spec/asm-native/clobber-class-native.rs",
+    "tests/spec/asm-native/course-foundation.rs"
   ],
   "cases": [
     {
@@ -117,6 +123,181 @@
       "rustc": {
         "kind": "program",
         "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/abi-control.rs",
+      "source_sha256": "6f84ccf55b9282e8202c04c36bfc5adbfdc05096e803dd5fe54563fd28966056",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "3\n",
+        "providers": [
+          "tests/spec/asm-native/abi-observe.c",
+          "tests/spec/asm-native/course-abi-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/register-control.rs",
+      "source_sha256": "0f1af843b06f6c2e534f8744a5987c6126a29e61f052426306e90a1226f6f342",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1 1 1234ff01 0123456789ab01ff 28963 3.50\n",
+        "providers": [
+          "tests/spec/asm-native/register-observe.c",
+          "tests/spec/asm-native/course-register-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/tied-control.rs",
+      "source_sha256": "f5bc877eec2c16f427d4de66a1cdc74071b6a9a28d327c6a607052e9c6659bd4",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1 1 1 -42\n",
+        "providers": [
+          "tests/spec/asm-native/tied-observe.c",
+          "tests/spec/asm-native/course-tied-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/module-control.rs",
+      "source_sha256": "a543ef27c1fe5032c933fa5f096ad497fe3128c09983eea31ae6dfb7f2c8737a",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "48 61 71 20 53 29\n",
+        "providers": [
+          "tests/spec/asm-native/module-observe.c",
+          "tests/spec/asm-native/course-module-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/clobber-class-native.rs",
+      "source_sha256": "abc2ed952a738c63db0980baad954b8b0c7b45e376654d7a69ad3ced4e2728b2",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "84 -13 1 23\n",
+        "providers": [
+          "tests/spec/asm-native/clobber-class-observe.c",
+          "tests/spec/asm-native/course-clobber-class-native-entry.c"
+        ]
       }
     }
   ]

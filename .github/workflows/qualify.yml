@@ -1,0 +1,57 @@
+name: PA42 full draft grading contract with native assembly controls
+on:
+  push:
+    branches: [qualify/pa42-target-course-closure]
+permissions:
+  contents: read
+jobs:
+  target-closure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Build the existing compiler with its pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Qualify the declared assembly grading contract
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          ulimit -c 0
+          python3 scripts/assignment_metadata.py --unit target-closure
+          make test-upstream
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa42 -- python3 scripts/check_syntax.py pa42 --unit target-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/qualification/pa42-target-course -- python3 scripts/course.py pa42 --unit target-closure --app "$app" --evidence-root obj/qualification/pa42-target-course --bless \
+            --case tests/spec/asm-native/abi-control.rs \
+            --case tests/spec/asm-native/register-control.rs \
+            --case tests/spec/asm-native/tied-control.rs \
+            --case tests/spec/asm-native/module-control.rs \
+            --case tests/spec/asm-native/clobber-class-native.rs
+          python3 scripts/check_layout.py --unit target-closure
+          python3 scripts/storage.py run --prune-under obj/qualification/pa42-target-course -- python3 scripts/course.py pa42 --unit target-closure --app "$app" --evidence-root obj/qualification/pa42-target-course
+          python3 scripts/storage.py run --prune-under obj/native/pa42 -- python3 scripts/check_native.py pa42 --unit target-closure --app "$app" --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-target-course-closure
+          path: |
+            pa42/tests/spec/asm-native/abi-control.rs.ref*
+            pa42/tests/spec/asm-native/register-control.rs.ref*
+            pa42/tests/spec/asm-native/tied-control.rs.ref*
+            pa42/tests/spec/asm-native/module-control.rs.ref*
+            pa42/tests/spec/asm-native/clobber-class-native.rs.ref*
+            pa42/units/target-closure/reference-batches/**
+            obj/native/pa42/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
