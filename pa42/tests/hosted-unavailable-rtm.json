@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-unavailable-rtm/main.rs",
+  "source_sha256": "d1e8731527949ef2c9c7539b2f02e770bdd06ce1ba9d2fe13e69814c2ea00ede",
+  "rustc_bootstrap": true,
+  "compile_error": {
+    "rustc_status": 0,
+    "rustgm": "selected LLVM intrinsic operation is not implemented"
+  }
+}

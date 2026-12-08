@@ -234,6 +234,24 @@ impl Layouts {
             .ok_or("missing unsized extent layout")
     }
 
+    pub(crate) fn unsized_product_fields(
+        &mut self,
+        types: &Store,
+        definitions: &Definitions,
+        ty: TypeId,
+    ) -> Result<Option<crate::types::ListId>, Error> {
+        let id = self.tail_layout(types, definitions, ty)?;
+        let layout = self
+            .tails
+            .as_ref()
+            .and_then(|tails| tails.at(id))
+            .ok_or(Error {
+                ty,
+                message: "missing unsized product layout",
+            })?;
+        Ok(layout.fields.map(|fields| fields.types))
+    }
+
     /// One selected field of a prepared unsized struct or tuple.
     /// # Errors
     /// Rejects invalid fields and the same unresolved layouts as `reference_align`.

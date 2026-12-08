@@ -88,19 +88,23 @@ impl Machine<'_, '_> {
         cell: ItemId,
         span: &Range<u64>,
     ) -> Result<bool, Failure> {
-        let facts = self.evaluator.facts();
-        if matches!(facts.types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
-            && facts.types.is_sized(ty) == Some(false)
-        {
-            return self.cell_slice_covers(origin, ty, offset, span);
-        }
+        let length = origin.length();
         if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
-            let length = origin
-                .length()
-                .ok_or("shared slice lacks its original length")?;
+            let length = length.ok_or("shared slice lacks its original length")?;
             ty = self.evaluator.intern_shared_array(element, length)?;
         }
-        if offset
+        if self.evaluator.facts().types.is_sized(ty) == Some(false) {
+            if matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
+                && let Some(length) = length
+            {
+                return Ok(self
+                    .cell_slice_end(ty, length, offset)?
+                    .is_some_and(|end| span.end <= end));
+            }
+            if span.is_empty() {
+                return Ok(false);
+            }
+        } else if offset
             .checked_add(self.footprint(ty)?.size)
             .is_none_or(|end| span.end > end)
         {
@@ -109,6 +113,7 @@ impl Machine<'_, '_> {
         let mut search = Search {
             root,
             cell,
+            length,
             span: span.clone(),
             pending: vec![(ty, offset)],
             allowed: Vec::new(),
@@ -128,30 +133,26 @@ impl Machine<'_, '_> {
         Ok(search.covers())
     }
 
-    fn cell_slice_covers(
+    fn cell_slice_end(
         &mut self,
-        origin: Constant,
         ty: TypeId,
+        length: u64,
         offset: u64,
-        span: &Range<u64>,
-    ) -> Result<bool, Failure> {
-        let Some(length) = origin.length() else {
-            return Ok(false);
-        };
+    ) -> Result<Option<u64>, Failure> {
         let (slice, work) = self.evaluator.zero_offset_slice(ty)?;
         self.charge(work)?;
         let Some((element, alignment)) = slice else {
-            return Ok(false);
+            return Ok(None);
         };
         let layout = self.footprint(element)?;
         if alignment != layout.align {
-            return Ok(false);
+            return Ok(None);
         }
         let size = length
             .checked_mul(layout.size)
             .filter(|&size| i64::try_from(size).is_ok())
             .ok_or("shared cell slice exceeds its target object size")?;
-        Ok(offset.checked_add(size).is_some_and(|end| span.end <= end))
+        Ok(offset.checked_add(size))
     }
 
     fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {
@@ -183,6 +184,7 @@ impl Machine<'_, '_> {
 struct Search {
     root: LocationId,
     cell: ItemId,
+    length: Option<u64>,
     span: Range<u64>,
     pending: Vec<(TypeId, u64)>,
     allowed: Vec<Range<u64>>,
@@ -209,7 +211,18 @@ impl Search {
         ty: TypeId,
         offset: u64,
     ) -> Result<bool, Failure> {
-        let ty = Reader::new(machine.evaluator.facts()).storage_type(ty)?;
+        let mut ty = Reader::new(machine.evaluator.facts()).storage_type(ty)?;
+        if offset >= self.span.end {
+            return Ok(true);
+        }
+        if let Some(Kind::Slice(element)) = machine.evaluator.facts().types.kind(ty) {
+            let length = self
+                .length
+                .ok_or("shared slice lacks its original length")?;
+            ty = machine.evaluator.intern_shared_array(element, length)?;
+        } else if machine.evaluator.facts().types.is_sized(ty) == Some(false) {
+            return self.inspect_unsized(machine, ty, offset);
+        }
         let end = offset
             .checked_add(machine.footprint(ty)?.size)
             .ok_or("shared reference footprint overflow")?;
@@ -218,9 +231,7 @@ impl Search {
         }
         if matches!(machine.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == self.cell)
         {
-            self.report_capacity(machine, 1)?;
-            self.allowed
-                .push(offset.max(self.span.start)..end.min(self.span.end));
+            self.allow(machine, offset, end)?;
             return Ok(true);
         }
         let reader = Reader::new(machine.evaluator.facts());
@@ -283,6 +294,64 @@ impl Search {
             _ => {}
         }
         Ok(true)
+    }
+
+    fn inspect_unsized(
+        &mut self,
+        machine: &mut Machine<'_, '_>,
+        ty: TypeId,
+        offset: u64,
+    ) -> Result<bool, Failure> {
+        let Some(length) = self.length else {
+            return Ok(false);
+        };
+        if matches!(machine.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == self.cell)
+        {
+            let Some(end) = machine.cell_slice_end(ty, length, offset)? else {
+                return Ok(false);
+            };
+            self.allow(machine, offset, end)?;
+            return Ok(true);
+        }
+        let (fields, work) = machine.evaluator.unsized_product_fields(ty)?;
+        machine.charge(work)?;
+        let Some(fields) = fields else {
+            return Ok(true);
+        };
+        let count = machine
+            .evaluator
+            .facts()
+            .types
+            .list(fields)
+            .ok_or("shared unsized product lacks field types")?
+            .len();
+        self.report_capacity(machine, count)?;
+        machine.charge(count)?;
+        let reader = Reader::new(machine.evaluator.facts());
+        for index in 0..u32::try_from(count).map_err(|_| "too many shared unsized fields")? {
+            let Some((field, displacement)) = reader.fixed_unsized_field(ty, index)? else {
+                return Ok(false);
+            };
+            let address = offset
+                .checked_add(displacement)
+                .ok_or("shared field offset overflow")?;
+            self.pending.push((field, address));
+        }
+        Ok(true)
+    }
+
+    fn allow(
+        &mut self,
+        machine: &mut Machine<'_, '_>,
+        offset: u64,
+        end: u64,
+    ) -> Result<(), Failure> {
+        if end > self.span.start && offset < self.span.end {
+            self.report_capacity(machine, 1)?;
+            self.allowed
+                .push(offset.max(self.span.start)..end.min(self.span.end));
+        }
+        Ok(())
     }
 
     fn covers(&mut self) -> bool {

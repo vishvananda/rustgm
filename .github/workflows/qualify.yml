@@ -1,0 +1,55 @@
+name: PA42 pinned target opcode and exact refusal controls
+on:
+  push:
+    branches: [qualify/pa42-unavailable-control]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build the joined compiler whose individual changes passed strict checks
+        run: |
+          python3 scripts/storage.py run --no-prune -- cargo build --locked --profile dev-fast --manifest-path dev/Cargo.toml --bin rustgm --target-dir obj/rust
+      - name: Compare exact cache flush opcodes and both sides of unavailable RTM
+        run: |
+          ulimit -c 0
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          out=obj/qualification/pa42-unavailable-control
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/flush" --batch pa42/tests/hosted-cache-flush-opt.json pa42/tests/hosted-x86-control.json
+            python3 - "$2/flush" < scripts/verify_cache_line_flush_opcodes.py
+            python3 scripts/check_hosted_fixture.py --app "$1" --out "$2/rtm" --manifest pa42/tests/hosted-unavailable-rtm.json
+          ' _ "$app" "$out"
+      - name: Check the frozen prefix of an original std unsized shared view
+        if: ${{ !cancelled() }}
+        run: |
+          out=obj/qualification/pa42-unavailable-control/frozen
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" --manifest pa27/tests/hosted-interior-dst-frozen-prefix.json
+      - name: Qualify retained upstream inputs
+        if: ${{ !cancelled() }}
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-exact-opcodes-and-refusals
+          path: |
+            obj/qualification/pa42-unavailable-control/**/*.txt
+            obj/qualification/pa42-unavailable-control/**/*.stderr
+            obj/qualification/pa42-unavailable-control/**/*.stdout
+            obj/qualification/pa42-unavailable-control/**/receipt.json

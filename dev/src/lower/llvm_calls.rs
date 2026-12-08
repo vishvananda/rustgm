@@ -170,7 +170,7 @@ impl Context<'_> {
         assembly.text(instruction)?;
         if has_operand {
             assembly.text(match control {
-                X86Control::FlushCacheLine => " BYTE PTR [",
+                X86Control::FlushCacheLine { .. } => " BYTE PTR [",
                 X86Control::LoadMxcsr | X86Control::StoreMxcsr => " DWORD PTR [",
                 // The opcode alone sets the 512-byte FXSR area width.
                 _ => " [",

@@ -982,7 +982,7 @@ impl PackedStrings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum X86Control {
     Pause,
-    FlushCacheLine,
+    FlushCacheLine { optimized: bool },
     LoadFence,
     StoreFence,
     FullFence,
@@ -999,7 +999,8 @@ impl X86Control {
     pub const fn instruction(self) -> &'static str {
         match self {
             Self::Pause => "pause",
-            Self::FlushCacheLine => "clflush",
+            Self::FlushCacheLine { optimized: false } => "clflush",
+            Self::FlushCacheLine { optimized: true } => "clflushopt",
             Self::LoadFence => "lfence",
             Self::StoreFence => "sfence",
             Self::FullFence => "mfence",
@@ -1018,7 +1019,9 @@ impl X86Control {
     #[must_use]
     pub const fn pointer_mutability(self) -> Option<bool> {
         match self {
-            Self::FlushCacheLine | Self::LoadMxcsr | Self::RestoreFxState { .. } => Some(false),
+            Self::FlushCacheLine { .. } | Self::LoadMxcsr | Self::RestoreFxState { .. } => {
+                Some(false)
+            }
             Self::StoreMxcsr | Self::SaveFxState { .. } => Some(true),
             _ => None,
         }
@@ -1679,7 +1682,12 @@ fn x86_operation(name: &str) -> Option<Operation> {
     }
     match stem {
         "sse2.pause" => Some(Operation::X86Control(X86Control::Pause)),
-        "sse2.clflush" => Some(Operation::X86Control(X86Control::FlushCacheLine)),
+        "sse2.clflush" => Some(Operation::X86Control(X86Control::FlushCacheLine {
+            optimized: false,
+        })),
+        "clflushopt" => Some(Operation::X86Control(X86Control::FlushCacheLine {
+            optimized: true,
+        })),
         "sse2.lfence" => Some(Operation::X86Control(X86Control::LoadFence)),
         "sse.sfence" => Some(Operation::X86Control(X86Control::StoreFence)),
         "sse2.mfence" => Some(Operation::X86Control(X86Control::FullFence)),
