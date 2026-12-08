@@ -270,16 +270,17 @@ implementation priority, source pins and the migration of unreleased numbers.
 ## Graded contract
 
 PA31 is graded as a finite contract: the published manifest of each released
-component, less the fixtures on that component's deferred list. No component
-of PA31 is released yet, so nothing here is graded.
+component, less the fixtures on that component's deferred list.
+The released [source-declarations component](../docs/pa31-source-declarations-release.md)
+is the current grading contract.
 
-Not released: `source-declarations` and `source-runtime` are partial.
-
-Deferred and unclaimed fixtures are not waived. Everything the self-hosting
-corpus needs stays required through PA32–PA37 and PA45. The whole
-assignment stays planned and fails explicitly until every unit above and every
-unit named by its requirement rows is released and a nonempty
-`tests/manifest.json` is published with its references.
+`source-runtime` is unpublished. Its [draft contract](tests/units/source-runtime.json)
+checks source `const_eval_select` in constant and native execution, including
+conditional callback payment, owned argument order and selected faults. It
+compiles the original fixture bodies with an entry-free prelude and invokes
+them through the declared C observers. It does not cover the entire runtime
+component. Deferred and unclaimed fixtures are not waived. Everything the
+self-hosting corpus needs stays required through PA32–PA37 and PA45.
 
 ## Dependency boundary
 

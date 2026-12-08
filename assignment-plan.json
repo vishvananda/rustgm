@@ -299,6 +299,7 @@
       "title": "Source operators, iteration and library hook closure",
       "implementation": "partial",
       "publication": "unpublished",
+      "manifest": "pa26/tests/units/hook-closure.json",
       "depends_on": [
         "operator-kernel",
         "iteration-kernel",
@@ -570,6 +571,7 @@
         "c-abi"
       ],
       "scope": "Actual source intrinsic/callable identities, runtime/const selectors and panic-abort boundary, beyond registration alone.",
+      "manifest": "pa31/tests/units/source-runtime.json",
       "requirements": [
         "25.9",
         "26.8",

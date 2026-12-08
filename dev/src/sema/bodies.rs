@@ -1807,13 +1807,7 @@ impl Checker<'_> {
         if let Some(value) = super::primitive_constants::selected(self.facts, self.key(node))
             .map_err(|e| self.error(node, e))?
         {
-            let ty = self
-                .facts
-                .types
-                .constant(value)
-                .ok_or_else(|| self.error(node, "missing primitive constant value"))?
-                .ty;
-            return self.known(node, ty);
+            return self.known(node, value.ty());
         }
         match self.kind(node) {
             Kind::Match { value, arms } => self.match_result(node, value, arms),

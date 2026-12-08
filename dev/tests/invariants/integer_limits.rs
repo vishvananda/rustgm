@@ -18,10 +18,20 @@ fn fixture() -> Result<(Declarations, NodeKey, Selected)> {
         .ok_or("selection")?;
     Ok((facts, key, record))
 }
+fn argument(record: Selected) -> Result<ConstId> {
+    match record.recorded {
+        Recorded::Argument(_, id) => Ok(id),
+        Recorded::Float(_) => Err("expected a const argument, not a floating value".into()),
+    }
+}
 #[test]
 fn constant_use_requires_its_exact_prefix_and_value() -> Result {
     let (mut facts, key, record) = fixture()?;
-    assert_eq!(selected(&facts, key)?, Some(record.value));
+    let ty = TypeId::primitive(Primitive::U32);
+    assert_eq!(
+        selected(&facts, key)?,
+        Some(Value::Argument(ty, argument(record)?))
+    );
     let wrong = facts.types.intern_constant(Constant {
         ty: TypeId::primitive(Primitive::U32),
         bits: 7,
@@ -33,7 +43,7 @@ fn constant_use_requires_its_exact_prefix_and_value() -> Result {
         .selected
         .get_mut(&key)
         .ok_or("selection")?
-        .value = wrong;
+        .recorded = Recorded::Argument(record.recorded.descriptor(), wrong);
     assert!(selected(&facts, key).is_err());
     facts
         .primitive_constants
@@ -48,7 +58,7 @@ fn constant_use_requires_its_exact_prefix_and_value() -> Result {
     Ok(())
 }
 #[test]
-fn publication_rejects_noninteger_and_conflicting_identity() -> Result {
+fn publication_rejects_unsupported_types_and_conflicting_identity() -> Result {
     let (mut facts, key, record) = fixture()?;
     let uses = facts.primitive_constants.as_deref_mut().ok_or("uses")?;
     let count = uses.selected.len();
@@ -140,22 +150,21 @@ fn repeated_uses_are_linear_and_do_not_build_callables() -> Result {
         let uses = facts.primitive_constants.as_deref().ok_or("uses")?;
         assert_eq!(uses.selected.len(), width);
         assert!(facts.primitive_methods.is_none());
-        assert!(uses.selected.values().all(|record| {
-            record.value
-                == uses
-                    .selected
-                    .values()
-                    .next()
-                    .map_or(record.value, |record| record.value)
-        }));
+        let values = uses
+            .selected
+            .values()
+            .copied()
+            .map(argument)
+            .collect::<Result<Vec<_>>>()?;
+        assert!(values.windows(2).all(|pair| pair[0] == pair[1]));
         assert!(facts.body_work.inference_steps <= 100 * width + 100);
         println!(
             "MAX uses width={width} selections={} inference={} constants={} definitions={}",
             uses.selected.len(),
             facts.body_work.inference_steps,
-            uses.selected
-                .values()
-                .map(|record| record.value.0)
+            values
+                .iter()
+                .map(|value| value.0)
                 .max()
                 .map_or(0, |id| id + 1),
             facts.definitions.len()
@@ -175,18 +184,23 @@ fn char_members_retain_exact_typed_values_and_existing_scalar_validity() -> Resu
         .map(|(&key, &record)| (key, record))
         .collect();
     for (key, record) in records {
-        let constant = facts.types.constant(record.value).ok_or("char constant")?;
+        let id = argument(record)?;
+        let descriptor = record.recorded.descriptor();
+        let constant = facts.types.constant(id).ok_or("char constant")?;
         assert_eq!(constant.ty, TypeId::primitive(Primitive::Char));
         assert_eq!(
             constant.bits,
-            if record.descriptor.member == Member::Min {
+            if descriptor.member == Member::Min {
                 0
             } else {
                 0x10_FFFF
             }
         );
-        assert_eq!(selected(&facts, key)?, Some(record.value));
-        let opposite = if record.descriptor.member == Member::Min {
+        assert_eq!(
+            selected(&facts, key)?,
+            Some(Value::Argument(constant.ty, id))
+        );
+        let opposite = if descriptor.member == Member::Min {
             Member::Max
         } else {
             Member::Min
@@ -299,9 +313,10 @@ fn char_constants_share_canonical_values_and_bound_sparse_use_work() -> Result {
         let mut values = uses
             .selected
             .values()
-            .map(|record| record.value.0)
-            .collect::<Vec<_>>();
-        values.sort_unstable();
+            .copied()
+            .map(argument)
+            .collect::<Result<Vec<_>>>()?;
+        values.sort_unstable_by_key(|value| value.0);
         values.dedup();
         assert_eq!(values.len(), 2);
         assert!(facts.body_work.inference_steps <= 200 * width + 100);
@@ -314,5 +329,33 @@ fn char_constants_share_canonical_values_and_bound_sparse_use_work() -> Result {
             facts.body_work.inference_steps
         );
     }
+    Ok(())
+}
+
+#[test]
+fn float_bounds_are_exact_values_not_const_arguments() -> Result {
+    let mut facts = analyze("fn main(){let _=f32::MAX;let _=f64::MIN;}")?;
+    let uses = facts.primitive_constants.as_deref().ok_or("float uses")?;
+    assert_eq!(uses.selected.len(), 2);
+    for (&key, record) in &uses.selected {
+        let descriptor = record.recorded.descriptor();
+        let bits = match descriptor.primitive {
+            Primitive::F32 => FloatBits::F32(0x7f7f_ffff),
+            Primitive::F64 => FloatBits::F64(0xffef_ffff_ffff_ffff),
+            _ => return Err("unexpected floating selection".into()),
+        };
+        let ty = TypeId::primitive(descriptor.primitive);
+        assert_eq!(selected(&facts, key)?, Some(Value::Float(ty, bits)));
+        assert!(argument(*record).is_err());
+    }
+    assert!(
+        facts
+            .types
+            .intern_constant(Constant {
+                ty: TypeId::primitive(Primitive::F32),
+                bits: 0x7f7f_ffff,
+            })
+            .is_err()
+    );
     Ok(())
 }

@@ -86,13 +86,7 @@ impl Checker<'_> {
                 super::super::primitive_constants::selected(self.facts, self.key(literal))
                     .map_err(|e| self.error(literal, e))?
         {
-            let ty = self
-                .facts
-                .types
-                .constant(value)
-                .ok_or_else(|| self.error(literal, "missing primitive pattern constant"))?
-                .ty;
-            let value = self.known(literal, ty)?;
+            let value = self.known(literal, value.ty())?;
             self.request_pattern_node(literal, None);
             value
         } else if !negative && let Some(definition) = self.pattern_constant(literal) {

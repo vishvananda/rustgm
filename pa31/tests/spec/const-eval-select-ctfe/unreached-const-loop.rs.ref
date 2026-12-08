@@ -1,0 +1,4 @@
+function @answer() -> u8 {
+  block ^b0:
+    return u8 7
+}

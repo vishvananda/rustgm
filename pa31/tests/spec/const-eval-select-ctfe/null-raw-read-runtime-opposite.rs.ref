@@ -1,0 +1,14 @@
+function @answer() -> u8 {
+  slot $s0 : obj<8x8>
+  block ^b0:
+    store i64 0, $s0
+    %t0 = load i64 $s0
+    %t1 = call u8 @rgc$5_70726f6265$30_6e756c6c5f7261775f726561645f72756e74696d655f6f70706f73697465$internal$rg.50(%t0)
+    return u8 %t1
+}
+function @rgc$5_70726f6265$30_6e756c6c5f7261775f726561645f72756e74696d655f6f70706f73697465$internal$rg.50(%p0 : i64) -> u8 {
+  slot $s0 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    return u8 9
+}

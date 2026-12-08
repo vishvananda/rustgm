@@ -1,0 +1,64 @@
+function @rg.22() -> void {
+  block ^b0:
+    %t0 = cmp eq f32 3.40282346638528860e38, 3.40282346638528860e38
+    %t1 = convert trunc i1 i64 %t0
+    call void @rg.21(%t1)
+    %t2 = unary neg f32 3.40282346638528860e38
+    %t3 = cmp eq f32 -3.40282346638528860e38, %t2
+    %t4 = convert trunc i1 i64 %t3
+    call void @rg.21(%t4)
+    %t5 = unary neg f64 1.79769313486231571e308
+    %t6 = cmp eq f64 -1.79769313486231571e308, %t5
+    %t7 = convert trunc i1 i64 %t6
+    call void @rg.21(%t7)
+    %t8 = cmp eq f64 1.79769313486231571e308, 1.79769313486231571e308
+    %t9 = convert trunc i1 i64 %t8
+    call void @rg.21(%t9)
+    %t10 = cmp eq u8 37, 37
+    %t11 = convert trunc i1 i64 %t10
+    call void @rg.21(%t11)
+    %t12 = cmp eq f32 3.40282346638528860e38, 3.40282346638528860e38
+    %t13 = convert trunc i1 i64 %t12
+    branch %t13, ^b2, ^b3
+  block ^b3:
+    jump ^b4
+  block ^b4:
+    call void @rg.21(0)
+    jump ^b1
+  block ^b2:
+    jump ^b1
+  block ^b1:
+    return void
+  block ^b5:
+    unreachable
+}
+function @rg.21(%p0 : i1) -> void {
+  slot $s0 : i1
+  slot $s1 : u8
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    store u8 0, $s1
+    %t2 = load u8 $s1
+    %t3 = cmp eq u8 %t2, 0
+    branch %t3, ^b4, ^b5
+  block ^b5:
+    %t4 = binary udiv u8 1, %t2
+    jump ^b3
+  block ^b3:
+    return void
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.22()
+    return i64 0
+}

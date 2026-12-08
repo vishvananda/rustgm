@@ -312,15 +312,17 @@
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
       "implementation": "partial",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign.",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic.",
       "remaining": "Broader dereference and range-index forms, remaining unary/reference methods and additional constants",
       "source": [
         "dev/src/sema/compiler_items",
-        "dev/src/sema/primitive_methods"
+        "dev/src/sema/primitive_methods",
+        "dev/src/sema/primitive_constants.rs"
       ],
       "tests": [
         "pa26/tests/primitive-binary-outcomes.json",
         "pa26/tests/primitive-constant-outcomes.json",
+        "pa26/tests/units/hook-closure.json",
         "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-operator-hooks.json",
         "pa31/tests/spec/source-location/neg-contract.json"
@@ -389,7 +391,7 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
       "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
@@ -399,6 +401,8 @@
         "pa26/tests/hosted-source-adapters.json",
         "pa26/tests/hosted-source-collections.json",
         "pa26/tests/integer-range-outcomes.json",
+        "pa26/tests/iterator-clone-outcomes.json",
+        "pa4/tests/spec/precedence/range-header-brace.rs",
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-try-iteration.json"
