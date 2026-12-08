@@ -1,4 +1,5 @@
 //! Publish storage for the converted future and the checked live places.
+use super::super::frame_cleanup::cleanup_free;
 use crate::{
     body::{
         ir::{LocalKind, Place, Rvalue},
@@ -88,7 +89,7 @@ fn suspending_fields(
         .list(application.captures)
         .ok_or("suspension frame lost its authored captures")?;
     if captures.iter().any(|&capture| !frame_field(facts, capture))
-        || !super::super::frame_cleanup::cleanup_free(facts, template, regions)?
+        || !cleanup_free(facts, template, regions)?
         || body.values.iter().any(|value| {
             matches!(
                 value.kind,
