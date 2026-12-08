@@ -90,6 +90,8 @@ def iterator(check, rustc, out, fixture):
     roles = (FIXTURES / "source-iteration-transport/provider.rs").read_bytes()
     prefix = (foundation + b'#[lang="freeze"] pub unsafe auto trait Freeze {}\n'
               + roles + b'\n#[lang="fused_iterator"] pub trait FusedIterator: Iterator {}\n')
+    if source_index := fixture.get("source_index"):
+        prefix += (FIXTURE / source_index).read_bytes()
     resumption(check, rustc, out, fixture, b"#![feature(gen_blocks)]\n", prefix)
     print("The Rust oracle and fresh native v16 client both observed the saved iterator "
           "value and fused exhaustion")

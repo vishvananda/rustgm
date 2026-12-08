@@ -4,8 +4,8 @@ mod interface;
 use super::{
     coroutines::{YieldPoint, trap},
     ir::{
-        Action, BinaryOperands, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place,
-        Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Selection, Statement,
+        Action, BinaryOperands, Block, BlockId, Body, Guard, Local, LocalId, LocalKind, Owner,
+        Place, Projection, ProjectionId, ProjectionKind, Rvalue, ScalarId, Selection, Statement,
         Temporary, Terminator, Value, ValueId, ValueList, VariantId,
     },
     regions::Contract,
@@ -379,9 +379,8 @@ pub(crate) enum FixedRoot {
     Static(crate::resolve::model::DefId),
 }
 
-/// Classify addresses that can be rebuilt without executing authored operations.
-/// Computed projections may stay within one continuation but cannot be replayed
-/// at resume. Earlier projections always precede their users in the inventory.
+/// Classify addresses that need neither an authored operation nor a saved
+/// coordinate to be rebuilt. Earlier projections precede their users.
 pub(crate) fn fixed_projection_roots(body: &Body) -> Result<Vec<Option<FixedRoot>>, &'static str> {
     let mut roots = Vec::with_capacity(body.projections.len());
     for projection in &body.projections {
@@ -462,8 +461,10 @@ fn frame_slot(
 // The authored body has already proved that the bindings need no cleanup.
 // Each incoming state must still initialize its stack slots before reading them.
 fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Place, &'static str> {
-    if !matches!(local.kind, LocalKind::Binding | LocalKind::Merge)
-        || types.is_sized(local.ty) != Some(true)
+    if !matches!(
+        local.kind,
+        LocalKind::Binding | LocalKind::Merge | LocalKind::Guard(_)
+    ) || types.is_sized(local.ty) != Some(true)
     {
         return Err("generator next requires sized stack bindings");
     }
@@ -473,7 +474,7 @@ fn stack_binding(types: &Store, body: &mut Body, mut local: Local) -> Result<Pla
     // The authored proof already checked each binding. A generated stack slot
     // can serve successive iterations of that binding in the same call.
     local.definition = None;
-    local.mutable = true;
+    local.mutable = !matches!(local.kind, LocalKind::Guard(_));
     body.locals.push(local);
     Ok(Place::Local(id))
 }
@@ -530,10 +531,14 @@ struct Entry {
 
 impl Entry {
     fn copy_original(&mut self, original: &Body) -> Result<(), &'static str> {
-        if !original.guards.is_empty() || original.assembly.is_some() {
-            return Err("generator next requires checked relocation of guards or assembly");
+        if original.assembly.is_some() {
+            return Err("generator next requires checked relocation of assembly");
         }
         self.body.static_types.clone_from(&original.static_types);
+        self.body
+            .static_permissions
+            .clone_from(&original.static_permissions);
+        self.copy_guards(original)?;
         for projection in &original.projections {
             self.body.projections.push(Projection {
                 base: self.places.relocate(projection.base)?,
@@ -580,6 +585,39 @@ impl Entry {
                 _ => return Err("generator next requires relocation of an authored operation"),
             };
             self.body.values.push(Value { kind, ty: value.ty });
+        }
+        Ok(())
+    }
+
+    fn copy_guards(&mut self, original: &Body) -> Result<(), &'static str> {
+        for &place in &original.guard_places {
+            self.body.guard_places.push(self.places.relocate(place)?);
+        }
+        for &guard in &original.guards {
+            let views = self
+                .places
+                .locals
+                .get(guard.views_start as usize..guard.views_end as usize)
+                .ok_or("generator guard lost its checked view range")?;
+            let start = match views.first() {
+                Some(Place::Local(id)) => id.0,
+                None => 0,
+                _ => return Err("generator guard cannot retain a view in its frame"),
+            };
+            let end = start
+                .checked_add(number(views.len())?)
+                .ok_or("generator guard ranges exceed local capacity")?;
+            if !(start..end)
+                .zip(views)
+                .all(|(id, &place)| place == Place::Local(LocalId(id)))
+            {
+                return Err("generator guard views lost their contiguous stack range");
+            }
+            self.body.guards.push(Guard {
+                views_start: start,
+                views_end: end,
+                ..guard
+            });
         }
         Ok(())
     }
@@ -681,9 +719,13 @@ impl Entry {
                 yes: segments.block(yes)?,
                 no: segments.block(no)?,
             },
-            Terminator::Panic | Terminator::Unreachable => terminator,
-            Terminator::Unwind { .. } | Terminator::UnwindCleanup { .. } | Terminator::Resume => {
-                return Err("generator next requires checked exceptional resume paths");
+            Terminator::Panic | Terminator::Unreachable | Terminator::Resume => terminator,
+            Terminator::Unwind { normal, cleanup } => Terminator::Unwind {
+                normal: segments.block(normal)?,
+                cleanup: segments.block(cleanup)?,
+            },
+            Terminator::UnwindCleanup { .. } => {
+                return Err("generator next requires checked destructor cleanup edges");
             }
         };
         self.block(start, terminator)
@@ -805,6 +847,16 @@ impl Entry {
                     Action::CheckInitialized(self.places.relocate(place)?)
                 }
                 Action::Mention(place) => Action::Mention(self.places.relocate(place)?),
+                Action::GuardStart(_) | Action::GuardUse(_) => source.action,
+                Action::BindView { view, place } => {
+                    let Place::Local(view) = self.places.relocate(Place::Local(view))? else {
+                        return Err("generator guard view is not stack-local");
+                    };
+                    Action::BindView {
+                        view,
+                        place: self.places.relocate(place)?,
+                    }
+                }
                 Action::StorageLive(_) | Action::StorageDead(_) | Action::StorageEnd { .. } => {
                     continue;
                 }
