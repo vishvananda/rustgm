@@ -1,7 +1,7 @@
-name: PA43 prerequisite scoped callable output and original std iteration
+name: PA43 prerequisite scoped Scan input and result ownership
 on:
   push:
-    branches: [qualify/pa43-scoped-adapter]
+    branches: [qualify/pa43-parent-scan-inputs]
 permissions:
   contents: read
 jobs:
@@ -32,7 +32,7 @@ jobs:
         id: hosted
         if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: |
-          out=obj/qualification/pa43-scoped-adapter/native
+          out=obj/qualification/pa43-parent-scan-inputs/native
           ulimit -c 0
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa26/tests/hosted-source-adapters.json pa26/tests/hosted-source-collections.json --out "$out"
       - name: Qualify retained upstream fixtures
@@ -41,8 +41,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pa43-scoped-adapter-evidence
+          name: pa43-parent-scan-inputs-evidence
           path: |
-            obj/qualification/pa43-scoped-adapter/**/*.stdout
-            obj/qualification/pa43-scoped-adapter/**/*.stderr
-            obj/qualification/pa43-scoped-adapter/**/runs.json
+            obj/qualification/pa43-parent-scan-inputs/**/*.stdout
+            obj/qualification/pa43-parent-scan-inputs/**/*.stderr
+            obj/qualification/pa43-parent-scan-inputs/**/runs.json

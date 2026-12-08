@@ -267,6 +267,17 @@ impl Checker<'_> {
         let Some(hint) = self.generic_closure_hint(node, expected)?.signature else {
             return Ok(false);
         };
+        if let Some(count) = hint.regions.filter(|&count| count != 0) {
+            let ready = self
+                .state
+                .infer
+                .contextual_inputs_normalized(&self.facts.types, hint.inputs)
+                .map_err(|error| self.error(node, error))?;
+            if !ready {
+                self.defer_contextual_inputs(node, hint.inputs, count)?;
+            }
+            return Ok(!ready);
+        }
         self.state
             .infer
             .inputs_fixed(&self.facts.types, hint.inputs)
