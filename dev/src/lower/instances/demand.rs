@@ -403,6 +403,47 @@ impl Budget {
             .map_err(|e| diagnostic(report, e.node, e.message))?;
         Ok((index, family))
     }
+    fn generator_factory(
+        &mut self,
+        report: &Report,
+        facts: &mut Declarations,
+        templates: &Checked<'_>,
+        program: &mut proof::Builder,
+        selected: crate::sema::dispatch::GeneratorMethod,
+        source: body::ir::ProofSite,
+    ) -> Result<(usize, BodyKey), Error> {
+        let error = |message: &str| diagnostic(report, Some(source), message.into());
+        let block = facts
+            .generated_resumable(selected.generator())
+            .ok_or_else(|| error("generator next lost its actual authored body"))?;
+        let key = BodyKey::GeneratorBody(block.owner);
+        let guards = if block.iteration().is_some() {
+            crate::sema::compiler_items::FutureGuards::default()
+        } else {
+            crate::sema::compiler_items::FutureGuards::prepare_coroutine(report, facts, source)
+                .map_err(|message| diagnostic(report, Some(source), message))?
+        };
+        let (original, input, _) = templates
+            .generator_body(key)
+            .ok_or_else(|| error("generator next requires its checked authored body"))?;
+        let points = templates.yield_points(&facts.types, key).map_err(error)?;
+        let lexical = templates.suspension_owners(key).is_some();
+        let prepared = body::generators::build(
+            facts,
+            selected,
+            (original, input),
+            (points, lexical),
+            guards,
+        )
+        .map_err(|message| diagnostic(report, Some(source), message))?;
+        let family = prepared.body.key();
+        self.enter(family, &prepared.body, &prepared.contract)
+            .map_err(error)?;
+        let index = program
+            .push_generator_factory(facts, templates, prepared, &mut self.bytes)
+            .map_err(|e| diagnostic(report, e.node, e.message))?;
+        Ok((index, family))
+    }
     fn clone_factory(
         &mut self,
         report: &Report,
@@ -792,6 +833,14 @@ impl Traversal<'_> {
                         method,
                     )?;
                     self.instances.insert(request.instance, index);
+                    self.dependencies.schedule(
+                        report,
+                        facts,
+                        &mut self.program,
+                        DependencyRoot::Body(index),
+                        &mut self.work,
+                        &mut self.budget,
+                    )?;
                 }
                 return Ok(());
             }
@@ -815,42 +864,32 @@ impl Traversal<'_> {
         require_future_runtime(facts, instance).map_err(error)?;
         let fn_pointer =
             crate::sema::compiler_items::pointers::address(facts, instance).map_err(error)?;
-        let index = if let Some(selected) = fn_pointer {
+        let factory = if let Some(selected) = fn_pointer {
             if self.instances.contains_key(&instance) {
                 return Ok(());
             }
-            let (index, family) = self.budget.fn_pointer_factory(
+            Some(self.budget.fn_pointer_factory(
                 report,
                 facts,
                 templates,
                 &mut self.program,
                 selected,
                 source,
-            )?;
-            self.instances.insert(instance, index);
-            self.budget
-                .push_work(facts, &mut self.work, Work::Leave(family))
-                .map_err(error)?;
-            index
+            )?)
         } else if let Some(selected) =
             crate::sema::compiler_items::clone_shims::shim(facts, instance).map_err(error)?
         {
             if self.instances.contains_key(&instance) {
                 return Ok(());
             }
-            let (index, family) = self.budget.clone_factory(
+            Some(self.budget.clone_factory(
                 report,
                 facts,
                 templates,
                 &mut self.program,
                 selected,
                 source,
-            )?;
-            self.instances.insert(instance, index);
-            self.budget
-                .push_work(facts, &mut self.work, Work::Leave(family))
-                .map_err(error)?;
-            index
+            )?)
         } else if let Some(selected) = facts
             .primitive_methods
             .as_deref()
@@ -859,14 +898,10 @@ impl Traversal<'_> {
             if self.instances.contains_key(&instance) {
                 return Ok(());
             }
-            let (index, family) =
+            Some(
                 self.budget
-                    .factory(report, facts, templates, &mut self.program, selected)?;
-            self.instances.insert(instance, index);
-            self.budget
-                .push_work(facts, &mut self.work, Work::Leave(family))
-                .map_err(error)?;
-            index
+                    .factory(report, facts, templates, &mut self.program, selected)?,
+            )
         } else if let Some(selected) = facts
             .primitive_methods
             .as_deref()
@@ -875,13 +910,33 @@ impl Traversal<'_> {
             if self.instances.contains_key(&instance) {
                 return Ok(());
             }
-            let (index, family) = self.budget.lending_factory(
+            Some(self.budget.lending_factory(
                 report,
                 facts,
                 templates,
                 &mut self.program,
                 selected,
-            )?;
+            )?)
+        } else if let Some(selected) = facts
+            .primitive_methods
+            .as_deref()
+            .and_then(|registry| registry.get_generator(instance))
+        {
+            if self.instances.contains_key(&instance) {
+                return Ok(());
+            }
+            Some(self.budget.generator_factory(
+                report,
+                facts,
+                templates,
+                &mut self.program,
+                selected,
+                source,
+            )?)
+        } else {
+            None
+        };
+        let index = if let Some((index, family)) = factory {
             self.instances.insert(instance, index);
             self.budget
                 .push_work(facts, &mut self.work, Work::Leave(family))
@@ -1380,6 +1435,8 @@ pub(super) fn prepare_ordinary<C: Collect>(
     let templates = originals.checked;
     crate::pipeline::checked_future_storage(report, facts, templates)
         .map_err(|e| diagnostic(report, None, e))?;
+    crate::pipeline::checked_generator_storage(report, facts, templates)
+        .map_err(|e| diagnostic(report, None, e.into()))?;
     body::prepare_constructors(report, facts)?;
     let mut program = body::concrete_selected(
         report,
@@ -1485,6 +1542,9 @@ fn checked_callable(facts: &Declarations, templates: &Checked<'_>, owner: DefId)
     if templates
         .get(ItemId(owner.0))
         .is_some_and(|template| matches!(template.body.owner, Owner::Function { .. }))
+        || templates
+            .generator_body(BodyKey::GeneratorBody(owner))
+            .is_some()
     {
         return true;
     }

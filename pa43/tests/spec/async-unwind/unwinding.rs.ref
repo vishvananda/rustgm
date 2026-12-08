@@ -1,0 +1,791 @@
+global @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.data.0 : obj<1x1> [storage=readonly] = {
+  zero 1
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.67() -> void {
+  block ^b0:
+    call void @rg_unwinding_observe()
+    return void
+}
+function @rg_poll_child(%p0 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<4x1>
+  slot $s2 : obj<8x8>
+  slot $s3 : u8
+  slot $s4 : u8
+  slot $s5 : u8
+  slot $s6 : obj<4x1>
+  slot $s7 : obj<8x8>
+  slot $s8 : ptr
+  slot $s9 : obj<8x8>
+  slot $s10 : ptr
+  slot $s11 : obj<2x1>
+  slot $s12 : ptr
+  slot $s13 : obj<8x8>
+  slot $s14 : ptr
+  slot $s15 : obj<2x1>
+  slot $s16 : ptr
+  slot $s17 : obj<8x8>
+  slot $s18 : ptr
+  slot $s19 : obj<2x1>
+  slot $s20 : ptr
+  slot $s21 : ptr
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    eh_cleanup ^b48
+    %t1 = addr $s6
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.64.i11(%t1, %t0)
+    eh_end
+    jump ^b2
+  block ^b2:
+    %t2 = addr $s6
+    %t3 = addr $s1
+    copyobj 4x1 %t2, %t3
+    jump ^b3
+  block ^b3:
+    eh_cleanup ^b49
+    %t4 = addr $s7
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.51(%t4)
+    eh_end
+    jump ^b4
+  block ^b4:
+    %t5 = addr $s7
+    %t6 = addr $s2
+    copyobj 8x8 %t5, %t6
+    %t7 = addr $s1
+    store ptr %t7, $s8
+    %t8 = load ptr $s8
+    eh_cleanup ^b50
+    %t9 = call ptr @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i7(%t8)
+    store ptr %t9, $s9
+    eh_end
+    jump ^b5
+  block ^b5:
+    %t10 = addr $s2
+    store ptr %t10, $s10
+    %t11 = load ptr $s10
+    eh_cleanup ^b51
+    %t12 = addr $s11
+    %t13 = load ptr $s9
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%t12, %t13, %t11)
+    eh_end
+    jump ^b6
+  block ^b6:
+    %t14 = load u8 $s11
+    %t15 = cmp eq u8 %t14, 1
+    branch %t15, ^b10, ^b9
+  block ^b9:
+    jump ^b11
+  block ^b11:
+    %t16 = load u8 $s11
+    %t17 = cmp eq u8 %t16, 0
+    branch %t17, ^b14, ^b13
+  block ^b13:
+    jump ^b15
+  block ^b15:
+    unreachable
+  block ^b14:
+    %t18 = addr $s11
+    %t19 = index u8 %t18, 1
+    jump ^b12
+  block ^b12:
+    %t20 = addr $s11
+    %t21 = index u8 %t20, 1
+    %t22 = load u8 %t21
+    store u8 %t22, $s3
+    %t23 = load u8 $s3
+    call void @rg_record_suspend_event(%t23)
+    jump ^b7
+  block ^b10:
+    jump ^b8
+  block ^b8:
+    call void @rg_record_suspend_event(30)
+    jump ^b7
+  block ^b7:
+    %t24 = addr $s1
+    store ptr %t24, $s12
+    %t25 = load ptr $s12
+    eh_cleanup ^b52
+    %t26 = call ptr @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i8(%t25)
+    store ptr %t26, $s13
+    eh_end
+    jump ^b16
+  block ^b16:
+    %t27 = addr $s2
+    store ptr %t27, $s14
+    %t28 = load ptr $s14
+    eh_cleanup ^b53
+    %t29 = addr $s15
+    %t30 = load ptr $s13
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%t29, %t30, %t28)
+    eh_end
+    jump ^b17
+  block ^b17:
+    %t31 = load u8 $s15
+    %t32 = cmp eq u8 %t31, 1
+    branch %t32, ^b21, ^b20
+  block ^b20:
+    jump ^b22
+  block ^b22:
+    %t33 = load u8 $s15
+    %t34 = cmp eq u8 %t33, 0
+    branch %t34, ^b25, ^b24
+  block ^b24:
+    jump ^b26
+  block ^b26:
+    unreachable
+  block ^b25:
+    %t35 = addr $s15
+    %t36 = index u8 %t35, 1
+    jump ^b23
+  block ^b23:
+    %t37 = addr $s15
+    %t38 = index u8 %t37, 1
+    %t39 = load u8 %t38
+    store u8 %t39, $s4
+    %t40 = load u8 $s4
+    call void @rg_record_suspend_event(%t40)
+    jump ^b18
+  block ^b21:
+    jump ^b19
+  block ^b19:
+    call void @rg_record_suspend_event(31)
+    jump ^b18
+  block ^b18:
+    %t41 = addr $s1
+    store ptr %t41, $s16
+    %t42 = load ptr $s16
+    eh_cleanup ^b54
+    %t43 = call ptr @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i9(%t42)
+    store ptr %t43, $s17
+    eh_end
+    jump ^b27
+  block ^b27:
+    %t44 = addr $s2
+    store ptr %t44, $s18
+    %t45 = load ptr $s18
+    eh_cleanup ^b55
+    %t46 = addr $s19
+    %t47 = load ptr $s17
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%t46, %t47, %t45)
+    eh_end
+    jump ^b28
+  block ^b28:
+    %t48 = load u8 $s19
+    %t49 = cmp eq u8 %t48, 1
+    branch %t49, ^b32, ^b31
+  block ^b31:
+    jump ^b33
+  block ^b33:
+    %t50 = load u8 $s19
+    %t51 = cmp eq u8 %t50, 0
+    branch %t51, ^b36, ^b35
+  block ^b35:
+    jump ^b37
+  block ^b37:
+    unreachable
+  block ^b36:
+    %t52 = addr $s19
+    %t53 = index u8 %t52, 1
+    jump ^b34
+  block ^b34:
+    %t54 = addr $s19
+    %t55 = index u8 %t54, 1
+    %t56 = load u8 %t55
+    store u8 %t56, $s5
+    %t57 = load u8 $s5
+    call void @rg_record_suspend_event(%t57)
+    jump ^b29
+  block ^b32:
+    jump ^b30
+  block ^b30:
+    call void @rg_record_suspend_event(32)
+    jump ^b29
+  block ^b29:
+    store ptr nullptr, $s20
+    %t58 = addr $s1
+    %t59 = load ptr $s20
+    %t60 = cmp ne ptr %t59, nullptr
+    branch %t60, ^b57, ^b56
+  block ^b56:
+    eh_cleanup ^b58
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t58)
+    eh_end
+    jump ^b59
+  block ^b57:
+    eh_try ^b60
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t58)
+    eh_end
+    jump ^b59
+  block ^b59:
+    %t61 = load ptr $s20
+    %t62 = cmp ne ptr %t61, nullptr
+    branch %t62, ^b62, ^b61
+  block ^b62:
+    store ptr %t61, $s21
+    jump ^b1
+  block ^b58:
+    %t63 = exception ptr
+    eh_end
+    store ptr %t63, $s20
+    jump ^b59
+  block ^b60:
+    eh_catch_all, 1
+    %t64 = exception ptr
+    jump ^b63
+  block ^b63:
+    call void @abort()
+    unreachable
+  block ^b61:
+    jump ^b38
+  block ^b38:
+    jump ^b39
+  block ^b1:
+    %t65 = load ptr $s21
+    call void @_Unwind_Resume(%t65)
+    unreachable
+  block ^b39:
+    return void
+  block ^b40:
+    eh_try ^b64
+    %t66 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t66)
+    eh_end
+    jump ^b1
+  block ^b64:
+    eh_catch_all, 1
+    %t67 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b41:
+    eh_try ^b65
+    %t68 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t68)
+    eh_end
+    jump ^b1
+  block ^b65:
+    eh_catch_all, 1
+    %t69 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b42:
+    eh_try ^b66
+    %t70 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t70)
+    eh_end
+    jump ^b1
+  block ^b66:
+    eh_catch_all, 1
+    %t71 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b43:
+    eh_try ^b67
+    %t72 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t72)
+    eh_end
+    jump ^b1
+  block ^b67:
+    eh_catch_all, 1
+    %t73 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b44:
+    eh_try ^b68
+    %t74 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t74)
+    eh_end
+    jump ^b1
+  block ^b68:
+    eh_catch_all, 1
+    %t75 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b45:
+    eh_try ^b69
+    %t76 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t76)
+    eh_end
+    jump ^b1
+  block ^b69:
+    eh_catch_all, 1
+    %t77 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b46:
+    eh_try ^b70
+    %t78 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t78)
+    eh_end
+    jump ^b1
+  block ^b70:
+    eh_catch_all, 1
+    %t79 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b47:
+    eh_try ^b71
+    %t80 = addr $s1
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%t80)
+    eh_end
+    jump ^b1
+  block ^b71:
+    eh_catch_all, 1
+    %t81 = exception ptr
+    call void @abort()
+    unreachable
+  block ^b48:
+    %t82 = exception ptr
+    eh_end
+    store ptr %t82, $s21
+    jump ^b1
+  block ^b49:
+    %t83 = exception ptr
+    eh_end
+    store ptr %t83, $s21
+    jump ^b41
+  block ^b50:
+    %t84 = exception ptr
+    eh_end
+    store ptr %t84, $s21
+    jump ^b42
+  block ^b51:
+    %t85 = exception ptr
+    eh_end
+    store ptr %t85, $s21
+    jump ^b43
+  block ^b52:
+    %t86 = exception ptr
+    eh_end
+    store ptr %t86, $s21
+    jump ^b44
+  block ^b53:
+    %t87 = exception ptr
+    eh_end
+    store ptr %t87, $s21
+    jump ^b45
+  block ^b54:
+    %t88 = exception ptr
+    eh_end
+    store ptr %t88, $s21
+    jump ^b46
+  block ^b55:
+    %t89 = exception ptr
+    eh_end
+    store ptr %t89, $s21
+    jump ^b47
+}
+declare function @rg_unwinding_observe() -> void
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.64.i11(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<4x1>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store u8 0, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 1
+    store u8 %t0, %t2
+    %t3 = addr $s1
+    copyobj 4x1 %t3, %p0
+    return void
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.51(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.data.0
+    store ptr %t0, $s0
+    %t1 = load ptr $s0
+    store ptr %t1, $s1
+    %t2 = addr $s1
+    copyobj 8x8 %t2, %p0
+    return void
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i7(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  slot $s2 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    jump ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    jump ^b4
+  block ^b1:
+    %t1 = load ptr $s2
+    call void @_Unwind_Resume(%t1)
+    unreachable
+  block ^b4:
+    %t2 = load ptr $s1
+    return ptr %t2
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : ptr
+  slot $s2 : u8
+  slot $s3 : obj<2x1>
+  slot $s4 : obj<1x1>
+  slot $s5 : obj<2x1>
+  slot $s6 : obj<8x8>
+  slot $s7 : obj<2x1>
+  slot $s8 : ptr
+  slot $s9 : obj<2x1>
+  slot $s10 : obj<2x1>
+  block ^b0:
+    store ptr %p1, $s0
+    store ptr %p2, $s1
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    %t2 = load ptr $s1
+    %t3 = index u8 %t0, 2
+    %t4 = cmp eq u8 %t1, 0
+    %t5 = convert trunc i1 i64 %t4
+    branch %t5, ^b2, ^b1
+  block ^b1:
+    %t6 = cmp eq u8 %t1, 3
+    %t7 = convert trunc i1 i64 %t6
+    branch %t7, ^b7, ^b14
+  block ^b14:
+    unreachable
+  block ^b7:
+    store u8 1, %t0
+    jump ^b8
+  block ^b2:
+    store u8 1, %t0
+    %t8 = index u8 %t0, 1
+    %t9 = load u8 %t8
+    store u8 %t9, $s2
+    jump ^b3
+  block ^b3:
+    %t10 = load u8 $s2
+    eh_cleanup ^b15
+    %t11 = addr $s4
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.53(%t11, %t10)
+    eh_end
+    jump ^b5
+  block ^b5:
+    eh_cleanup ^b16
+    %t12 = addr $s5
+    %t13 = addr $s4
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.60(%t12, %t13)
+    eh_end
+    jump ^b6
+  block ^b6:
+    %t14 = addr $s5
+    copyobj 2x1 %t14, %t3
+    jump ^b8
+  block ^b8:
+    store ptr %t3, $s6
+    eh_cleanup ^b17
+    %t15 = addr $s7
+    %t16 = load ptr $s6
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.63(%t15, %t16, %t2)
+    eh_end
+    jump ^b9
+  block ^b4:
+    %t17 = load ptr $s8
+    call void @_Unwind_Resume(%t17)
+    unreachable
+  block ^b9:
+    %t18 = addr $s7
+    %t19 = addr $s3
+    copyobj 2x1 %t18, %t19
+    %t20 = load u8 $s3
+    %t21 = cmp eq u8 %t20, 0
+    branch %t21, ^b10, ^b11
+  block ^b11:
+    store u8 3, %t0
+    store u8 1, $s9
+    %t22 = addr $s9
+    copyobj 2x1 %t22, %p0
+    return void
+  block ^b10:
+    %t23 = addr $s3
+    %t24 = index u8 %t23, 1
+    %t25 = load u8 %t24
+    jump ^b12
+  block ^b12:
+    jump ^b13
+  block ^b13:
+    store u8 0, $s10
+    %t26 = addr $s10
+    %t27 = index u8 %t26, 1
+    store u8 %t25, %t27
+    store u8 2, %t0
+    %t28 = addr $s10
+    copyobj 2x1 %t28, %p0
+    return void
+  block ^b15:
+    %t29 = exception ptr
+    eh_end
+    store ptr %t29, $s8
+    jump ^b4
+  block ^b16:
+    %t30 = exception ptr
+    eh_end
+    store ptr %t30, $s8
+    jump ^b4
+  block ^b17:
+    %t31 = exception ptr
+    eh_end
+    store ptr %t31, $s8
+    jump ^b4
+}
+declare function @rg_record_suspend_event(%p0 : u8) -> void
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i8(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  slot $s2 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    jump ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    jump ^b4
+  block ^b1:
+    %t1 = load ptr $s2
+    call void @_Unwind_Resume(%t1)
+    unreachable
+  block ^b4:
+    %t2 = load ptr $s1
+    return ptr %t2
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i9(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  slot $s2 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    jump ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    jump ^b4
+  block ^b1:
+    %t1 = load ptr $s2
+    call void @_Unwind_Resume(%t1)
+    unreachable
+  block ^b4:
+    %t2 = load ptr $s1
+    return ptr %t2
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.drop.0(%p0 : ptr) -> void {
+  block ^b0:
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.future.drop.i10(%p0)
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+declare function @_Unwind_Resume(%p0 : ptr) -> void [return=noreturn]
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.53(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<1x1>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store u8 %t0, $s1
+    %t1 = addr $s1
+    copyobj 1x1 %t1, %p0
+    return void
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.60(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<1x1>
+  slot $s1 : ptr
+  slot $s2 : obj<2x1>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 1x1 %p1, %t0
+    call void @rg_record_suspend_event(10)
+    eh_cleanup ^b3
+    call void @rg_foreign_step(0)
+    eh_end
+    jump ^b2
+  block ^b1:
+    %t1 = load ptr $s1
+    call void @_Unwind_Resume(%t1)
+    unreachable
+  block ^b2:
+    %t2 = load u8 $s0
+    store u8 0, $s2
+    %t3 = addr $s2
+    %t4 = index u8 %t3, 1
+    store u8 %t2, %t4
+    %t5 = addr $s2
+    copyobj 2x1 %t5, %p0
+    return void
+  block ^b3:
+    %t6 = exception ptr
+    eh_end
+    store ptr %t6, $s1
+    jump ^b1
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.63(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : obj<2x1>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<2x1>
+  slot $s6 : ptr
+  slot $s7 : obj<2x1>
+  slot $s8 : obj<2x1>
+  slot $s9 : obj<2x1>
+  block ^b0:
+    store ptr %p1, $s0
+    store ptr %p2, $s1
+    %t0 = addr $s0
+    %t1 = addr $s4
+    copyobj 8x8 %t0, %t1
+    eh_cleanup ^b12
+    %t2 = load ptr $s4
+    %t3 = call ptr @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.18.i13(%t2)
+    eh_end
+    jump ^b2
+  block ^b2:
+    store ptr %t3, $s2
+    %t4 = load ptr $s2
+    %t5 = load u8 %t4
+    %t6 = cmp eq u8 %t5, 0
+    %t7 = convert trunc i1 i64 %t6
+    branch %t7, ^b4, ^b5
+  block ^b5:
+    %t8 = load u8 %t4
+    %t9 = cmp eq u8 %t8, 1
+    %t10 = convert trunc i1 i64 %t9
+    branch %t10, ^b6, ^b7
+  block ^b7:
+    jump ^b9
+  block ^b9:
+    call void @rg_record_suspend_event(22)
+    %t11 = load ptr $s2
+    %t12 = index u8 %t11, 1
+    %t13 = load u8 %t12
+    eh_cleanup ^b13
+    %t14 = addr $s5
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.38.i14(%t14, %t13)
+    eh_end
+    jump ^b11
+  block ^b11:
+    %t15 = addr $s5
+    %t16 = addr $s3
+    copyobj 2x1 %t15, %t16
+    jump ^b3
+  block ^b6:
+    eh_cleanup ^b14
+    call void @rg_foreign_step(1)
+    eh_end
+    jump ^b8
+  block ^b1:
+    %t17 = load ptr $s6
+    call void @_Unwind_Resume(%t17)
+    unreachable
+  block ^b8:
+    %t18 = load ptr $s2
+    store u8 2, %t18
+    call void @rg_record_suspend_event(21)
+    store u8 1, $s7
+    %t19 = addr $s7
+    %t20 = addr $s3
+    copyobj 2x1 %t19, %t20
+    jump ^b3
+  block ^b4:
+    %t21 = load ptr $s2
+    store u8 1, %t21
+    call void @rg_record_suspend_event(20)
+    store u8 1, $s8
+    %t22 = addr $s8
+    %t23 = addr $s3
+    copyobj 2x1 %t22, %t23
+    jump ^b3
+  block ^b3:
+    %t24 = addr $s3
+    %t25 = addr $s9
+    copyobj 2x1 %t24, %t25
+    %t26 = addr $s9
+    copyobj 2x1 %t26, %p0
+    return void
+  block ^b10:
+    unreachable
+  block ^b12:
+    %t27 = exception ptr
+    eh_end
+    store ptr %t27, $s6
+    jump ^b1
+  block ^b13:
+    %t28 = exception ptr
+    eh_end
+    store ptr %t28, $s6
+    jump ^b1
+  block ^b14:
+    %t29 = exception ptr
+    eh_end
+    store ptr %t29, $s6
+    jump ^b1
+}
+declare function @rg_foreign_step(%p0 : u8) -> void
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.18.i13(%p0 : ptr) -> ptr {
+  slot $s0 : obj<8x8>
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    jump ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    jump ^b4
+  block ^b1:
+    %t1 = load ptr $s1
+    call void @_Unwind_Resume(%t1)
+    unreachable
+  block ^b4:
+    return ptr %t0
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.38.i14(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<2x1>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store u8 0, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 1
+    store u8 %t0, %t2
+    %t3 = addr $s1
+    copyobj 2x1 %t3, %p0
+    return void
+}
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.future.drop.i10(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    %t2 = cmp eq u8 %t1, 0
+    %t3 = convert trunc i1 i64 %t2
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    %t4 = cmp ugt u8 %t1, 0
+    %t5 = convert trunc i1 i64 %t4
+    branch %t5, ^b3, ^b4
+  block ^b4:
+    unreachable
+  block ^b3:
+    return void
+  block ^b1:
+    store u8 2, %t0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.67()
+    return i64 0
+}

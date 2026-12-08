@@ -119,7 +119,7 @@ pub(crate) fn future_application(
             .retained_bytes()
             .saturating_add(contract.retained_bytes()),
     )?;
-    let mut cleanup = Cleanup::new(facts);
+    let mut cleanup = Cleanup::sparse(facts);
     let (body, destruction) = super::materialize(
         facts,
         template,

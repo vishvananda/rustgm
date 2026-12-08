@@ -9,10 +9,16 @@ use crate::{
         drops::values,
         ir::{
             Action, Body, BorrowKind, GuardId, LocalId, Owner, Rvalue, Statement, Value, ValueId,
+            ValueList,
         },
     },
-    sema::crates::SourceOriginal,
-    support::crates::generics::source as s,
+    resolve::body_origin::BodyOrigin,
+    sema::{
+        coroutine_methods, crates::SourceOriginal, model::Declarations,
+        nested_outputs::ResumableBody,
+    },
+    support::crates::{generics::source as s, owner_catalog::DeclarationRef},
+    types::TypeId,
 };
 
 #[cfg(test)]
@@ -20,6 +26,7 @@ use crate::{
 mod effect_tests;
 
 pub(super) fn build(
+    facts: &Declarations,
     view: &SourceOriginal<'_>,
     work: &mut ImportedOriginals,
 ) -> Result<Body, &'static str> {
@@ -47,7 +54,7 @@ pub(super) fn build(
             .saturating_add(1),
     )?;
     let mut body = Body::original(
-        owner(view),
+        owner(view)?,
         view.source()?,
         view.ty(record.result, &mut work.steps)?,
     );
@@ -65,13 +72,7 @@ pub(super) fn build(
     body.static_types = regional_records::static_types(view, &mut work.steps)?;
     body.projections = regional_records::projections(view, work)?;
     encoded_literals::allocate(record, &mut body, work)?;
-    let mut values = Vec::with_capacity(record.values.len());
-    for value in &record.values {
-        let ty = view.ty(value.ty, &mut work.steps)?;
-        let kind = value_kind(view, *value, &mut body, work)?;
-        values.push(Value { ty, kind });
-    }
-    body.values = values;
+    values_into(facts, view, &mut body, work)?;
     encoded_assembly::payload(view, &mut body, work)?;
     work.charge(record.arguments.len())?;
     body.arguments = record.arguments.iter().copied().map(ValueId).collect();
@@ -105,19 +106,148 @@ pub(super) fn build(
     owned(view, &mut body, work)?;
     Ok(body)
 }
-pub(super) fn owner(view: &SourceOriginal<'_>) -> Owner {
+
+fn values_into(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    body: &mut Body,
+    work: &mut ImportedOriginals,
+) -> Result<(), &'static str> {
+    let resumable = if matches!(body.owner, Owner::GeneratorBody { .. }) {
+        Some(crate::body::generators::original(facts, body)?)
+    } else {
+        None
+    };
+    let mut values: Vec<Value> = Vec::with_capacity(view.raw().values.len());
+    for &value in &view.raw().values {
+        let ty = view.ty(value.ty, &mut work.steps)?;
+        let kind = match value.kind {
+            s::ValueKind::Await {
+                future,
+                poll,
+                signature,
+            } => await_value(facts, view, &values, (future, poll, signature), ty, work)?,
+            s::ValueKind::Yield { item } => {
+                let original =
+                    resumable.ok_or("source yield requires its actual generated original")?;
+                let item_value = values
+                    .get(item as usize)
+                    .ok_or("source yield lost a prior item")?;
+                if item_value.ty != original.item || ty != original.resumed() {
+                    return Err("source yield changed its actual item or resume type");
+                }
+                Rvalue::Yield {
+                    value: ValueId(item),
+                }
+            }
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            } => {
+                let target = constructor(facts, view, ty, declaration, &mut work.steps)?;
+                let capture_values = captures.slice(&view.raw().arguments)?;
+                let types = target.captures(&facts.types)?;
+                if types.len() != capture_values.len()
+                    || types.iter().zip(capture_values).any(|(&ty, &operand)| {
+                        values
+                            .get(operand as usize)
+                            .is_none_or(|value| value.ty != ty)
+                    })
+                {
+                    return Err("source construction changed its actual captured values");
+                }
+                Rvalue::Generator {
+                    owner: target.owner,
+                    inputs: ValueList {
+                        start: captures.start,
+                        end: captures.end,
+                    },
+                }
+            }
+            _ => value_kind(view, value, body, work)?,
+        };
+        values.push(Value { ty, kind });
+    }
+    body.values = values;
+    Ok(())
+}
+
+fn constructor<'a>(
+    facts: &'a Declarations,
+    view: &SourceOriginal<'_>,
+    ty: TypeId,
+    declaration: DeclarationRef,
+    steps: &mut usize,
+) -> Result<&'a ResumableBody, &'static str> {
+    let owner = view.declaration(declaration, steps)?;
+    facts
+        .generated_resumable(ty)
+        .filter(|body| body.owner == owner && matches!(body.origin, BodyOrigin::Imported(_)))
+        .ok_or("source construction lost its actual generated body")
+}
+
+fn await_value(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    values: &[Value],
+    (future, poll, signature): (u32, u32, crate::support::crates::generics::TypeRef),
+    output: crate::types::TypeId,
+    work: &mut ImportedOriginals,
+) -> Result<Rvalue, &'static str> {
+    let future = ValueId(future);
+    let poll = ValueId(poll);
+    let operand = |id: ValueId| {
+        values
+            .get(id.0 as usize)
+            .ok_or("source await lost a prior operand")
+    };
+    let signature = view.ty(signature, &mut work.steps)?;
+    let method = operand(poll)?;
+    if !matches!(method.kind, Rvalue::Function(_)) {
+        return Err("source await requires an actual poll function-item value");
+    }
+    coroutine_methods::check_suspension(facts, method.ty, signature, operand(future)?.ty, output)?;
+    Ok(Rvalue::Await {
+        future,
+        poll,
+        signature,
+        ready: coroutine_methods::checked_ready(facts)?,
+    })
+}
+
+pub(super) fn owner(view: &SourceOriginal<'_>) -> Result<Owner, &'static str> {
     if view.is_anonymous() {
-        return Owner::AnonymousConstant;
+        return Ok(Owner::AnonymousConstant);
     }
     if let Some((identity, signature, execution)) = view.closure_owner() {
-        return Owner::Closure {
+        return Ok(Owner::Closure {
             identity,
             signature,
             execution,
-        };
+        });
     }
     let definition = view.definition();
-    match view.signature() {
+    if let Some((identity, future)) = view.async_owner()? {
+        let signature = view
+            .signature()
+            .ok_or("source async body lost its actual deferred signature")?;
+        return Ok(Owner::AsyncBody {
+            identity,
+            future,
+            signature,
+        });
+    }
+    if let Some(generator) = view.resumable_owner()? {
+        let signature = view
+            .signature()
+            .ok_or("source resumption lost its actual deferred signature")?;
+        return Ok(Owner::GeneratorBody {
+            definition,
+            generator,
+            signature,
+        });
+    }
+    Ok(match view.signature() {
         Some(signature) => Owner::Function {
             definition,
             signature,
@@ -127,7 +257,7 @@ pub(super) fn owner(view: &SourceOriginal<'_>) -> Owner {
             definition,
             kind: crate::sema::model::InitializerKind::Const,
         },
-    }
+    })
 }
 /// One value row's rebuilt operation; the row's types were re-proved by the
 /// consumer's own validation.
@@ -665,7 +795,7 @@ pub(super) fn validate(
     if body.source != view.source()?
         || body.const_context != view.const_context()
         || body.instance.is_some()
-        || body.owner != owner(view)
+        || body.owner != owner(view)?
         || body.result != view.ty(record.result, steps)?
         || body.locals.len() != record.locals.len()
         || body.values.len() != record.values.len()
@@ -848,11 +978,30 @@ fn same_variant_value(
 /// Direct calls, calls through a fn pointer and call operators keep their
 /// signature, operands and argument range.
 fn same_invocation(
+    facts: &Declarations,
     view: &SourceOriginal<'_>,
     (actual, record): (Rvalue, s::ValueKind),
     steps: &mut usize,
 ) -> Result<Option<bool>, &'static str> {
     Ok(Some(match (actual, record) {
+        (
+            Rvalue::Await {
+                future,
+                poll,
+                signature,
+                ready,
+            },
+            s::ValueKind::Await {
+                future: raw_future,
+                poll: raw_poll,
+                signature: raw_signature,
+            },
+        ) => {
+            future.0 == raw_future
+                && poll.0 == raw_poll
+                && signature == view.ty(raw_signature, steps)?
+                && ready == coroutine_methods::checked_ready(facts)?
+        }
         (
             Rvalue::Call {
                 signature,
@@ -911,9 +1060,15 @@ fn same_invocation(
 fn same_extended_value(
     facts: &crate::sema::model::Declarations,
     view: &SourceOriginal<'_>,
-    (actual, record): (Rvalue, s::ValueKind),
+    (actual, record): (&Value, s::ValueKind),
     steps: &mut usize,
 ) -> Result<Option<bool>, &'static str> {
+    if matches!(
+        record,
+        s::ValueKind::Yield { .. } | s::ValueKind::Resumable { .. }
+    ) {
+        return same_generated(facts, view, (actual, record), steps).map(Some);
+    }
     if !matches!(
         record,
         s::ValueKind::DirectEnumCast(_)
@@ -933,7 +1088,7 @@ fn same_extended_value(
     if !view.rows().descriptor().profile().declaration_policies() {
         return Ok(Some(false));
     }
-    Ok(Some(match (actual, record) {
+    Ok(Some(match (actual.kind, record) {
         (
             Rvalue::Cast {
                 kind: crate::sema::model::Cast::EnumToInteger,
@@ -1008,6 +1163,29 @@ fn same_extended_value(
         _ => false,
     }))
 }
+
+fn same_generated(
+    facts: &Declarations,
+    view: &SourceOriginal<'_>,
+    (actual, record): (&Value, s::ValueKind),
+    steps: &mut usize,
+) -> Result<bool, &'static str> {
+    Ok(match (actual.kind, record) {
+        (Rvalue::Yield { value }, s::ValueKind::Yield { item }) => value.0 == item,
+        (
+            Rvalue::Generator { owner, inputs },
+            s::ValueKind::Resumable {
+                declaration,
+                captures,
+            },
+        ) => {
+            owner == constructor(facts, view, actual.ty, declaration, steps)?.owner
+                && inputs.start == captures.start
+                && inputs.end == captures.end
+        }
+        _ => false,
+    })
+}
 fn same_value(
     facts: &crate::sema::model::Declarations,
     view: &SourceOriginal<'_>,
@@ -1022,10 +1200,10 @@ fn same_value(
     if let Some(same) = encoded_assembly::same(actual.kind, record.kind) {
         return Ok(same);
     }
-    if let Some(same) = same_invocation(view, (actual.kind, record.kind), steps)? {
+    if let Some(same) = same_invocation(facts, view, (actual.kind, record.kind), steps)? {
         return Ok(same);
     }
-    if let Some(same) = same_extended_value(facts, view, (actual.kind, record.kind), steps)? {
+    if let Some(same) = same_extended_value(facts, view, (actual, record.kind), steps)? {
         return Ok(same);
     }
     Ok(match (actual.kind, record.kind) {

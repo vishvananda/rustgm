@@ -300,6 +300,11 @@ overrides pin_drop. Its real body, dispatch, substitutions and loans must be
 proved normally. Wider pin projection, async cleanup, CTFE and authenticated
 transport remain required; this finite contract does not release the assignment.
 
+Fresh v14 clients execute and constant-evaluate the original conditional
+`Destruct` pair under both cleanup modes. The provider's declaration omits
+a forced `dyn` restriction, and the artifact retains that policy. Pinned Rust
+agrees on both results. [Conditional cleanup fixture](tests/spec/source-conditional-cleanup/outcomes.json)
+
 The [VaArgSafe/VaList declaration checkpoint](../docs/parallel/source-va-declarations.md)
 retains ordinary actual headers, fields, implementation domains and ownership.
 It supplies no invented Copy, target layout or variadic runtime permission.

@@ -139,6 +139,7 @@ impl<L> Syntax<L> {
             }
             Kind::LibraryValue { value, .. }
             | Kind::Return(value)
+            | Kind::Yield(value)
             | Kind::Break { value, .. }
             | Kind::Binding {
                 subpattern: value, ..
@@ -175,6 +176,7 @@ impl<L> Syntax<L> {
                 ty,
                 value,
                 otherwise,
+                ..
             } => {
                 visit(pattern)?;
                 visit_all(ty, visit)?;

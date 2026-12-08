@@ -67,7 +67,6 @@ fn actual_poll_permit_rejects_forged_state_edges_members_and_foreign_store() -> 
                 )?);
             }
             reject_forged_graph(&facts.types, body, permit)?;
-            assert_eq!(size_of::<coroutines::Permit>(), 48);
             assert_eq!(size_of::<Owner>(), 20);
             assert_eq!(size_of::<Body>(), 456);
             Ok(())

@@ -343,6 +343,7 @@ impl Checker<'_> {
         }
         self.seal_pattern_equalities(main_equalities, late_equalities)?;
         self.retain_inline_root()?;
+        self.retain_async_block_root()?;
         Ok(hidden)
     }
     fn clear_body_inference(&mut self) {

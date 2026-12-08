@@ -9,6 +9,28 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/counters/super-let.rs",
+      "source_sha256": "fddc56c1ca8a0280c0ec3edb53fc644d6af49cde2a87d0821a1c4dcfd5417d6c",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.super-let",
+        "pa17.counters"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
       "path": "tests/spec/abort/division.rs",
       "exit_status": 0,
       "features": [

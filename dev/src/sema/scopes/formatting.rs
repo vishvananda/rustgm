@@ -28,6 +28,7 @@ impl Walker<'_> {
             value: Some(initializer),
             ty: None,
             otherwise: None,
+            super_: false,
         } = self.kind(value)
         else {
             return Err(self.error(node, "formatting changed its generated binding"));

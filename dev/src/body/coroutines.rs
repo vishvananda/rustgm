@@ -2,13 +2,16 @@
 mod creation;
 mod disposal;
 mod framing;
+mod invalid_poll;
 mod permit;
+mod poll_segment;
 mod resumption;
+mod suspending_poll;
 #[cfg(test)]
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
 use crate::{
-    body::ir::{Body, Owner},
+    body::ir::{BlockId, Body, Owner, Place, ValueId},
     resolve::model::DefId,
     sema::model::Declarations,
 };
@@ -16,10 +19,63 @@ pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{field, transfer};
 pub(crate) use permit::Permit;
-pub(crate) use resumption::build as poll_entry;
+pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
+pub(crate) use suspending_poll::build as cfg_poll_entry;
+
+pub(super) use invalid_poll::trap;
+
+pub(super) fn entry_contract(
+    body: &Body,
+    signature: crate::types::TypeId,
+    universals: u32,
+) -> super::regions::Contract {
+    super::regions::Contract {
+        key: body.key(),
+        source: body.source,
+        signature: Some(signature),
+        universals,
+        assumptions: Vec::new(),
+        parameters: Vec::new(),
+        type_assumptions: Vec::new(),
+        obligations: Vec::new(),
+        proofs: Vec::new(),
+        builtins: None,
+        output: None,
+        require_result_formation: false,
+    }
+}
+
+/// A reachable suspension, its converted child and the places used after resume.
+#[derive(Debug)]
+pub struct AwaitPoint {
+    pub block: BlockId,
+    pub statement: u32,
+    pub result: ValueId,
+    pub future: ValueId,
+    /// Projection entries denote computed addresses, with metadata when wide.
+    /// Drop-only storage and storage backing live addresses require ownership proofs.
+    pub live_after: Box<[Place]>,
+}
+impl AwaitPoint {
+    pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
+        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
+    }
+}
+
+/// A reachable authored yield and the storage used after resumption.
+pub struct YieldPoint {
+    pub block: BlockId,
+    pub statement: u32,
+    pub result: ValueId,
+    pub item: ValueId,
+    pub live_after: Box<[Place]>,
+}
 
 /// Ordinary proof cannot publish an entry whose generated factory is absent.
 pub(crate) fn require_ordinary_body(body: &Body) -> Result<(), &'static str> {
+    if matches!(body.owner, Owner::GeneratorBody { .. }) {
+        return Err("authored generator body requires its checked state machine");
+    }
     if matches!(body.owner, Owner::FutureEntry { .. }) {
         return Err("future entry requires its actual checked generated factory proof");
     }
@@ -31,16 +87,7 @@ pub(crate) fn require_ordinary_original(
     facts: &Declarations,
     definition: DefId,
 ) -> Result<(), &'static str> {
-    if facts.opaques.owners.contains_key(&definition)
-        && facts
-            .function_indices
-            .get(&definition)
-            .and_then(|&index| facts.functions.get(index))
-            .map(|function| facts.authored_async_body(function))
-            .transpose()?
-            .flatten()
-            .is_some()
-    {
+    if facts.authored_async_family(definition)?.is_some() {
         return Err("async constructor requires its checked generated future family");
     }
     Ok(())
@@ -62,13 +109,8 @@ pub(crate) fn original(facts: &Declarations, body: &Body) -> Result<DefId, &'sta
         .get(&identity)
         .ok_or("deferred original lost its actual opaque owner")?
         .owner;
-    let function = facts
-        .function_indices
-        .get(&definition)
-        .and_then(|&index| facts.functions.get(index))
-        .ok_or("deferred original lost its actual function ordinal")?;
     let expected = facts
-        .authored_async_body(function)?
+        .authored_async_family(definition)?
         .ok_or("deferred original lacks its actual authored input contract")?;
     if expected.identity != identity
         || expected.future != future
@@ -76,7 +118,7 @@ pub(crate) fn original(facts: &Declarations, body: &Body) -> Result<DefId, &'sta
         || body.result != expected.output
         || body.instance.is_some()
         || body.const_context
-        || function.body.map(Into::into) != Some(body.source)
+        || expected.origin != body.source
     {
         return Err("deferred original changed its owner, capture frame, Output or body");
     }

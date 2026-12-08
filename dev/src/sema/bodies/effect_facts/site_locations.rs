@@ -238,7 +238,11 @@ impl Checker<'_> {
                     // Open plans below visit each actual Field call exactly once.
                     continue;
                 }
-                if let Some(Operation::Try { plan } | Operation::Iteration { plan }) = self
+                if let Some(
+                    Operation::Try { plan }
+                    | Operation::Iteration { plan }
+                    | Operation::Await { plan },
+                ) = self
                     .facts
                     .node(self.key(node))
                     .and_then(|facts| facts.operation)

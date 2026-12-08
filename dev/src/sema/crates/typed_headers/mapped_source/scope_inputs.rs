@@ -26,7 +26,18 @@ impl Graph {
         catalog.validate_declaration(id, definition, slot_bindings::kind(raw.definition.kind))?;
         let actual = generics.parents.get(&definition).copied();
         let parent = match rows.header(row)? {
-            Some(s::HeaderRef::Function(index)) => rows.functions[index as usize].parent,
+            Some(s::HeaderRef::Function(index)) => {
+                let function = &rows.functions[index as usize];
+                if let Some(lexical) = function.lexical_generated_parent(&rows.declarations) {
+                    let enclosing = catalog.definition_at(owner, lexical)?;
+                    generics
+                        .parameters_in_scope(enclosing)
+                        .next()
+                        .map(|_| lexical)
+                } else {
+                    function.parent
+                }
+            }
             Some(s::HeaderRef::AssociatedType(index)) => {
                 Some(rows.associated_types[index as usize].parent)
             }

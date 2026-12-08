@@ -202,11 +202,19 @@ fn rows(
             .ok_or("body declaration is outside its complete remap")?;
         let kind = definitions[definition.0 as usize].kind;
         if !matches!(
-            (owner.kind, kind),
-            (BodyKind::Function, DefKind::Function)
-                | (BodyKind::Constant, DefKind::Const)
-                | (BodyKind::Static, DefKind::Static)
-                | (BodyKind::Closure | BodyKind::Anonymous, _)
+            (owner.kind, kind, owner.parent.is_some()),
+            (
+                BodyKind::Function | BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine,
+                DefKind::Function,
+                false
+            ) | (BodyKind::Constant, DefKind::Const, false)
+                | (BodyKind::Static, DefKind::Static, false)
+                | (BodyKind::Closure | BodyKind::Anonymous, _, _)
+                | (
+                    BodyKind::Async | BodyKind::Generator | BodyKind::Coroutine,
+                    _,
+                    true
+                )
         ) {
             return Err("body kind does not match the real imported declaration");
         }

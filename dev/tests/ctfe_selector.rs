@@ -4,6 +4,7 @@ use std::path::Path;
 const POSITIVE: &[(&str, &str)] = &[
     ("owned-tuple", "37 9\n"),
     ("mapped-through-return", "7 1\n"),
+    ("mapped-without-static-proof", "7 1\n"),
     ("operand-order", "7 3 1 3\n"),
     ("repeated-empty", "7 1\n"),
     ("unreached-const-loop", "7\n"),
@@ -12,6 +13,7 @@ const POSITIVE: &[(&str, &str)] = &[
     ("same-item-instances", "7 1\n"),
     ("conditional-owner-two-selectors", "7 1\n"),
     ("conditional-empty", "7 1\n"),
+    ("conditional-nonempty", "37 9\n"),
 ];
 fn fixture(name: &str, extension: &str) -> TestResult<String> {
     Ok(std::fs::read_to_string(
@@ -48,32 +50,6 @@ fn source_ctfe_selector_keeps_reached_fault_and_argument_ownership() -> TestResu
     Ok(())
 }
 #[test]
-fn source_ctfe_selector_retains_generic_lifetime_and_conditional_payment_frontiers() -> TestResult {
-    let error = lower(&fixture("mapped-without-static-proof", "rs")?)
-        .err()
-        .ok_or("unproved callback lifetime acquired a static execution identity")?
-        .to_string();
-    assert!(
-        error.contains(
-            "source const_eval_select lifetime-bearing callback entry is not implemented"
-        ),
-        "{error}"
-    );
-    // Scoped item proofs now admit the conditional F; only the existing
-    // empty-argument payment profile may pay its reached selection.
-    let error = lower(&fixture("conditional-nonempty", "rs")?)
-        .err()
-        .ok_or("nonempty conditional payment acquired an unreviewed profile")?
-        .to_string();
-    assert!(
-        error.contains(
-            "source const_eval_select nonempty conditional callback payment is not implemented"
-        ),
-        "{error}"
-    );
-    Ok(())
-}
-#[test]
 #[ignore = "requires the pinned CPPGM backend and host C linker"]
 fn source_ctfe_selector_native_and_runtime_opposites_match_declared_answers() -> TestResult {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -85,12 +61,17 @@ fn source_ctfe_selector_native_and_runtime_opposites_match_declared_answers() ->
     std::fs::create_dir_all(&folder)?;
     for &(name, expected) in POSITIVE {
         let program = lower(&fixture(name, "rs")?).map_err(|e| format!("{name}: {e}"))?;
+        let observer = if name == "mapped-without-static-proof" {
+            "mapped-through-return"
+        } else {
+            name
+        };
         crate::ffi_program::check(
             root,
             &folder,
             name,
             &program,
-            &fixture(name, "c")?,
+            &fixture(observer, "c")?,
             expected,
         )?;
     }

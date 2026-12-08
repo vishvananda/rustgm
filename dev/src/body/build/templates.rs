@@ -531,6 +531,9 @@ impl Prepared {
                 bodies.extend(built);
             }
         }
+        for (source, generator) in super::generators::ordered(facts) {
+            bodies.push(self.generator(report, facts, source, generator)?);
+        }
         deferral.finish()?;
         let stubbed = crate::body::bringup::Stubbed::listed(report, facts);
         for (source, _) in facts.constant_bodies() {
@@ -573,6 +576,39 @@ impl Prepared {
         }
         crate::body::constants::alias_cycles(report, facts, &bodies)?;
         Ok(Templates::source(bodies))
+    }
+
+    fn generator(
+        &mut self,
+        report: &Report,
+        facts: &Declarations,
+        source: crate::resolve::unit::NodeKey,
+        generator: &crate::sema::nested_outputs::GeneratorBlock,
+    ) -> Result<Template, Error> {
+        let environment = environment(report, facts, generator.body.owner, source)?;
+        let query = self.query.get_or_insert_with(|| {
+            NeedsDrop::new(facts.destructors.implementations().iter().map(|i| i.item))
+        });
+        let mut query = query.scoped(Arc::clone(&environment));
+        let scratch = self
+            .scratch
+            .get_or_insert_with(|| Box::new(Scratch::new(facts)));
+        let body = super::generators::original(
+            report,
+            facts,
+            scratch,
+            source,
+            generator,
+            Some(&mut query),
+        )?;
+        let destruction = crate::body::drops::requirements(facts, &body, &mut query)
+            .map_err(|e| report.body_error(source, e))?;
+        self.built += 1;
+        Ok(Template {
+            body,
+            destruction,
+            environment,
+        })
     }
 
     pub(crate) fn closure(

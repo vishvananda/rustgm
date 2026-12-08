@@ -24,6 +24,7 @@ mod statement_modes;
 pub use items::{parse_crate, parse_crate_in_edition, parse_crate_with};
 mod attributes;
 mod interpolate;
+use control::ClosureModifiers;
 use fragment::FragmentKind as F;
 mod pattern;
 pub(crate) mod pretty;
@@ -355,7 +356,7 @@ impl<'source> Parser<'source, '_> {
             }
             self.cursor.take()?;
             if matches!(op, P::DotDot | P::DotDotEqual) {
-                let end = if self.can_start()? {
+                let end = if self.can_start_range_end(context)? {
                     Some(self.expr(
                         right_power,
                         Context {
@@ -453,7 +454,7 @@ impl<'source> Parser<'source, '_> {
             TokenKind::Punctuation(P::DotDot | P::DotDotEqual) => {
                 self.cursor.take()?;
                 let inclusive = token.kind == TokenKind::Punctuation(P::DotDotEqual);
-                let end = if self.can_start()? {
+                let end = if self.can_start_range_end(context)? {
                     Some(self.expr(21, context)?)
                 } else {
                     None
@@ -470,35 +471,11 @@ impl<'source> Parser<'source, '_> {
                     },
                 )
             }
-            TokenKind::Punctuation(P::Or | P::OrOr) => self.closure(false, false, token.start),
+            TokenKind::Punctuation(P::Or | P::OrOr) => {
+                self.closure(token.start, ClosureModifiers::default())
+            }
             TokenKind::Lifetime | TokenKind::RawLifetime => self.labeled(),
-            TokenKind::Identifier => match word {
-                Word::If => self.if_expression(),
-                Word::Loop | Word::While | Word::For => self.loop_expression(),
-                Word::Match => self.match_expression(),
-                Word::Return | Word::Break | Word::Continue => self.jump(),
-                Word::Let if context.condition => self.let_condition(context),
-                Word::Move => {
-                    self.cursor.take()?;
-                    self.closure(true, false, token.start)
-                }
-                Word::Async if word.reserved_in(self.inputs.edition(token)?) => {
-                    self.async_expression()
-                }
-                Word::Try if word.reserved_in(self.inputs.edition(token)?) => self.try_block(),
-                Word::Const => self.const_expression(),
-                Word::Unsafe => {
-                    self.cursor.take()?;
-                    let block = self.block(BlockFlavor::Unsafe)?;
-                    self.ast.nodes[block.get() as usize].span.start = token.start;
-                    Ok(block)
-                }
-                Word::Underscore => {
-                    self.cursor.take()?;
-                    self.node(token.start, Kind::Wildcard)
-                }
-                _ => self.path_expression(context),
-            },
+            TokenKind::Identifier => self.identifier_expression(token, word, context),
             TokenKind::Punctuation(P::Less | P::ShiftLeft) if self.extended => {
                 self.path_expression(context)
             }
@@ -506,6 +483,54 @@ impl<'source> Parser<'source, '_> {
                 self.path_expression(context)
             }
             _ => Err(error(token.start, "expected expression")),
+        }
+    }
+
+    fn identifier_expression(
+        &mut self,
+        token: Token,
+        word: Word,
+        context: Context,
+    ) -> Result<NodeId, LexError> {
+        match word {
+            Word::If => self.if_expression(),
+            Word::Loop | Word::While | Word::For => self.loop_expression(),
+            Word::Match => self.match_expression(),
+            Word::Return | Word::Break | Word::Continue | Word::Yield => self.jump(),
+            Word::Let if context.condition => self.let_condition(context),
+            Word::Move => {
+                self.cursor.take()?;
+                self.closure(
+                    token.start,
+                    ClosureModifiers {
+                        moving: true,
+                        ..ClosureModifiers::default()
+                    },
+                )
+            }
+            Word::Static if self.closure_modifier_after()? => self.static_closure(),
+            Word::Async if word.reserved_in(self.inputs.edition(token)?) => {
+                self.deferred_expression()
+            }
+            Word::Gen
+                if word.reserved_in(self.inputs.edition(token)?)
+                    && self.block_after_optional_move()? =>
+            {
+                self.deferred_expression()
+            }
+            Word::Try if word.reserved_in(self.inputs.edition(token)?) => self.try_block(),
+            Word::Const => self.const_expression(),
+            Word::Unsafe => {
+                self.cursor.take()?;
+                let block = self.block(BlockFlavor::Unsafe)?;
+                self.ast.nodes[block.get() as usize].span.start = token.start;
+                Ok(block)
+            }
+            Word::Underscore => {
+                self.cursor.take()?;
+                self.node(token.start, Kind::Wildcard)
+            }
+            _ => self.path_expression(context),
         }
     }
 
@@ -865,6 +890,11 @@ impl<'source> Parser<'source, '_> {
             || (token.kind == TokenKind::Identifier && word.path_keyword()))
     }
 
+    fn can_start_range_end(&mut self, context: Context) -> Result<bool, LexError> {
+        // A control-flow header reserves an unparenthesized brace for its
+        // body. Parenthesized and ordinary ranges can still end with a block.
+        Ok((context.structures || !self.cursor.at(P::OpenBrace)?) && self.can_start()?)
+    }
     fn can_start(&mut self) -> Result<bool, LexError> {
         let Some((token, word)) = self.cursor.current()? else {
             return Ok(false);

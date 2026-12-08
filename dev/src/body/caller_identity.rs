@@ -14,18 +14,11 @@ impl Owner {
             .ok_or("imported body cannot reuse a source caller catalog")?;
         match self {
             Self::AsyncBody { .. } => self.async_original_caller(facts, source, instance)?,
+            Self::GeneratorBody { .. } => {
+                self.generator_original_caller(facts, source, instance)?;
+            }
             Self::AsyncApplication { future, .. } => {
-                let definition = facts.checked_future_definition(future)?;
-                if instance.is_some()
-                    || facts
-                        .function_indices
-                        .get(&definition)
-                        .and_then(|&index| facts.functions.get(index))
-                        .and_then(|function| function.body)
-                        != Some(source)
-                {
-                    return Err("async application caller belongs to another actual source body");
-                }
+                Self::async_application_caller(facts, source, instance, future)?;
                 return Ok(CallerInstance::AsyncBody(future));
             }
             Self::FutureEntry { .. } => {
@@ -108,6 +101,51 @@ impl Owner {
             Self::AnonymousInstance(instance) => CallerInstance::Inline(instance),
             _ => instance.map_or(CallerInstance::Original, CallerInstance::Callable),
         })
+    }
+    fn generator_original_caller(
+        self,
+        facts: &crate::sema::model::Declarations,
+        source: crate::body::ir::NodeKey,
+        instance: Option<crate::types::instance::Instance>,
+    ) -> Result<(), &'static str> {
+        let Self::GeneratorBody {
+            definition,
+            generator,
+            signature,
+        } = self
+        else {
+            return Err("deferred source caller requires its actual generator owner");
+        };
+        if instance.is_some()
+            || facts.generated_resumable(generator).is_none_or(|body| {
+                body.owner != definition
+                    || body.result != generator
+                    || body.origin != source.into()
+                    || body.signature != signature
+            })
+        {
+            return Err("source caller does not match its authored generator body");
+        }
+        Ok(())
+    }
+    fn async_application_caller(
+        facts: &crate::sema::model::Declarations,
+        source: crate::body::ir::NodeKey,
+        instance: Option<crate::types::instance::Instance>,
+        future: crate::types::TypeId,
+    ) -> Result<(), &'static str> {
+        let definition = facts.checked_future_definition(future)?;
+        if instance.is_some()
+            || facts
+                .function_indices
+                .get(&definition)
+                .and_then(|&index| facts.functions.get(index))
+                .and_then(|function| function.body)
+                != Some(source)
+        {
+            return Err("async application caller belongs to another actual source body");
+        }
+        Ok(())
     }
     fn async_original_caller(
         self,

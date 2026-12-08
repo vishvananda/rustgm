@@ -47,6 +47,18 @@ impl Context {
         }
     }
 
+    /// A scoped contextual input still owes any aliases in its canonical graph.
+    pub(crate) fn contextual_inputs_normalized(
+        &mut self,
+        store: &Store,
+        root: TermId,
+    ) -> Result<bool, Error> {
+        self.step()?;
+        let root = self.root(root)?;
+        self.remember_structure(store, root)
+            .map(|summary| summary.is_some())
+    }
+
     /// Inspect only a nominal's already completed inputs, without interning or
     /// recursively visiting missing summaries. Compatible equations preserve a
     /// completed certificate; missing inputs retain ordinary contextual inference.

@@ -22,7 +22,8 @@ import subprocess
 
 PROVIDER_KEYS = {"name", "path", "crate_name", "disambiguator", "externs"}
 OPTIONAL_PROVIDER_KEYS = {"source_core", "source_profile", "edition", "features", "cfgs", "environment", "auxiliary", "cap_lints", "rustc_oracle"}
-SOURCE_PROFILES = ("module-bodies-v13", "module-body-operations-v14", "provided-contracts-v1")
+SOURCE_PROFILES = ("module-bodies-v13", "module-body-operations-v14",
+                   "module-generated-bodies-v16", "provided-contracts-v1")
 FORGE_KINDS = ("corrupt_version", "swap_roles", "foreign_role", "redirect_role")
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 ALIAS = re.compile(r"[A-Za-z_][A-Za-z_0-9]{0,63}")

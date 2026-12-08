@@ -1,8 +1,107 @@
-//! Free unnamed constants keep declaration identity without a lookup binding.
+//! Unnamed source owners keep declaration identity without a lookup binding.
 use super::{DefId, DefKind, Definition, Error, FileId, Namespace, Resolver};
-use crate::syntax::{ast::Kind, item::ItemKind};
+use crate::{
+    resolve::model::{Resolution, ScopeDeclaration},
+    syntax::{
+        ast::{Kind, NodeId},
+        item::ItemKind,
+    },
+};
+
+impl Resolution {
+    pub(crate) fn async_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
+        match self.block_declaration(module, node)? {
+            ScopeDeclaration::AsyncBlock(definition) => Some(definition),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn generator_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
+        match self.block_declaration(module, node)? {
+            ScopeDeclaration::GeneratorBlock(definition) => Some(definition),
+            _ => None,
+        }
+    }
+
+    fn block_declaration(&self, module: super::ModuleId, node: NodeId) -> Option<ScopeDeclaration> {
+        let scope = *self.node_scopes.get(&(module, node))?;
+        Some(self.scopes.get(scope.0 as usize)?.declaration)
+    }
+}
 
 impl Resolver<'_> {
+    /// Reserve a lexical owner for candidate syntax. Semantic attribute checking
+    /// independently grants coroutine authority after name resolution.
+    pub(in crate::resolve) fn note_coroutine_candidate(
+        &mut self,
+        (file, module): (FileId, super::ModuleId),
+        owner: NodeId,
+        mut target: NodeId,
+    ) {
+        let unit = self.package.unit(file);
+        while let Kind::Attributed { value, .. } = unit.configured.ast.node(target).kind {
+            target = value;
+        }
+        if let Kind::Statement { value, .. } = unit.configured.ast.node(target).kind {
+            target = value;
+        }
+        if !matches!(unit.configured.ast.node(target).kind, Kind::Closure { .. }) {
+            return;
+        }
+        let Some(index) = unit.owner_indices[owner.get() as usize] else {
+            return;
+        };
+        let configured = &unit.configured.owners[index.get() as usize - 1];
+        if configured.attributes.clone().any(|effect| {
+            let row = &unit.configured.effects[effect];
+            let forest = &unit.configured.ast.attributes[row.capture as usize].forest;
+            row.attribute.effect == crate::expand::configured::Effect::Keep
+                && row.attribute.attribute.name(forest, unit.source.text()) == Some("coroutine")
+        }) {
+            self.coroutine_candidates
+                .get_or_insert_with(Box::default)
+                .insert((module, target));
+        }
+    }
+
+    pub(super) fn reserve_resumable_block(
+        &mut self,
+        context: super::Context,
+        node: NodeId,
+        scope: super::ScopeId,
+        kind: DefKind,
+    ) -> Result<(), Error> {
+        let key = super::NodeKey {
+            file: context.file,
+            node,
+        };
+        let id = DefId(
+            u32::try_from(self.facts.definitions.len())
+                .map_err(|_| self.error(context, node, "too many definitions"))?,
+        );
+        let declaration = match kind {
+            DefKind::AsyncBlock => ScopeDeclaration::AsyncBlock(id),
+            DefKind::GeneratorBlock => ScopeDeclaration::GeneratorBlock(id),
+            _ => return Err(self.error(context, node, "invalid resumable block owner")),
+        };
+        let definition = Definition {
+            name: self
+                .package
+                .names
+                .intern("_")
+                .map_err(|message| self.error(context, node, message))?,
+            namespace: Namespace::Value,
+            kind,
+            scope,
+            node: Some(key),
+            access: super::Access::Within(context.module),
+            members: None,
+        };
+        self.facts.definitions.push(definition);
+        self.facts.scopes[scope.0 as usize].declaration = declaration;
+        Ok(())
+    }
+
     pub(in crate::resolve) fn unnamed_constant(
         &self,
         definition: &Definition,

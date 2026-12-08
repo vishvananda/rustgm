@@ -58,6 +58,11 @@ acquire constructor-style lifetime extension. Do not promote values that need
 destruction to permanent storage. Expression statements, unused temporaries,
 partially consumed aggregates, match scrutinees, let-else failures, condition
 chains and failed or retried guards must all use their actual cleanup scopes.
+
+Drop a `super let` binding at its checked outer temporary boundary, rather
+than the inner lexical block's exit. An extending labelled block can keep the
+value through the enclosing binding's scope. An ordinary call does not
+extend its argument temporaries beyond their usual temporary scope.
 Temporary lifetime extension and cleanup ordering must agree: extending backing
 storage while destroying its value early is incorrect.
 

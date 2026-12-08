@@ -386,7 +386,7 @@ impl Layouts {
                     .chain(std::iter::once(next))
                 {
                     if let Some(state @ State::Active) = self.states.get_mut(pending) {
-                        if budget.exhausted {
+                        if budget.exhausted || message == crate::types::future::PENDING_FRAME {
                             self.states.remove(pending);
                         } else {
                             *state = State::Failed(error);
@@ -460,10 +460,7 @@ impl Layouts {
                 identity,
                 arguments,
             } => {
-                self.dependencies(
-                    types,
-                    types.future_application(identity, arguments)?.storage,
-                )?;
+                self.dependencies(types, types.future_storage(identity, arguments)?)?;
             }
             Kind::Tuple(fields) => self.dependencies(types, fields)?,
             Kind::Array { element, .. } => self.work.push((element, false)),
@@ -571,12 +568,29 @@ impl Layouts {
             Kind::Future {
                 identity,
                 arguments,
-            } => self.anonymous_layout(
-                types,
-                types.future_application(identity, arguments)?.storage,
-            ),
+            } => self.future_layout(types, identity, arguments),
             Kind::Adt(..) => self.nominal_layout(types, definitions, ty, budget),
         }
+    }
+    fn future_layout(
+        &mut self,
+        types: &Store,
+        identity: crate::types::opaque::OpaqueId,
+        arguments: crate::types::GenericArgs,
+    ) -> Result<Layout, &'static str> {
+        let mut layout =
+            self.anonymous_layout(types, types.future_storage(identity, arguments)?)?;
+        if !layout.inhabited {
+            // The dormant state initializes captures only. An uninhabited
+            // spill type does not make that state uninhabited.
+            let captures = types.future_application(identity, arguments)?.captures;
+            layout.inhabited = types
+                .list(captures)
+                .ok_or("future layout lost its captures")?
+                .iter()
+                .all(|&ty| self.get(ty).is_some_and(|field| field.inhabited));
+        }
+        Ok(layout)
     }
     fn anonymous_layout(&mut self, types: &Store, fields: ListId) -> Result<Layout, &'static str> {
         let variants = Range {

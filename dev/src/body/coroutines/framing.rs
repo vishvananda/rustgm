@@ -1,8 +1,74 @@
 //! Actual physical frame coordinates supply data, never a generated-family permit.
 use crate::{
-    body::ir::{Body, LocalId, LocalKind, Owner, Projection, ProjectionId, ProjectionKind},
-    types::{Kind, Store},
+    body::ir::{
+        Body, LocalId, LocalKind, Owner, Place, Projection, ProjectionId, ProjectionKind, Rvalue,
+    },
+    types::{Kind, Primitive, Store, TypeId},
 };
+
+pub(super) const fn relocate_place(place: Place, projections: u32) -> Place {
+    match place {
+        Place::Local(local) => Place::Local(LocalId(local.0 + 2)),
+        Place::Projection(id) => Place::Projection(ProjectionId(id.0 + projections)),
+        Place::Static(_) | Place::Temporary(_) => place,
+    }
+}
+
+pub(super) fn relocate_value(value: &mut Rvalue, projections: u32) {
+    let (Rvalue::Address(place)
+    | Rvalue::Borrow { place, .. }
+    | Rvalue::Read(place)
+    | Rvalue::Length(place)
+    | Rvalue::TextEquals { place, .. }
+    | Rvalue::IsVariant { place, .. }
+    | Rvalue::Reborrow { place, .. }
+    | Rvalue::Validate(place)) = value
+    else {
+        return;
+    };
+    *place = relocate_place(*place, projections);
+}
+
+pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
+    matches!(types.kind(ty), Some(Kind::Primitive(primitive)) if primitive.integer().is_some()
+        || matches!(primitive, Primitive::Bool | Primitive::Char | Primitive::F32 | Primitive::F64))
+}
+
+pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = types.kind(future)
+    else {
+        return Err("future requires its actual complete capture family");
+    };
+    let application = types.future_application(identity, arguments)?;
+    let captures = types
+        .list(application.captures)
+        .ok_or("future lost its checked inputs")?;
+    let storage = types.future_storage(identity, arguments)?;
+    let Some((state, fields)) = types.list(storage).and_then(<[_]>::split_first) else {
+        return Err("future lost its actual state and capture storage");
+    };
+    if !matches!(
+        types.kind(*state),
+        Some(Kind::Primitive(
+            Primitive::U8 | Primitive::U16 | Primitive::U32
+        ))
+    ) || !fields.starts_with(captures)
+    {
+        return Err("future frame differs from its actual state and capture storage");
+    }
+    // Aggregate capture slots require the checked cleanup proof used for a
+    // suspended frame or for a frame containing just its authored captures.
+    if !types.has_suspension_frame(future)
+        && !types.has_checked_capture_frame(future)
+        && captures.iter().any(|&ty| !native_scalar(types, ty))
+    {
+        return Err("straight-line future frame requires cleanup-free scalar captures");
+    }
+    Ok(captures)
+}
 
 pub(crate) fn field(
     types: &Store,
@@ -28,7 +94,7 @@ pub(crate) fn field(
     {
         return Err("future field changed its complete closed frame identity");
     }
-    let storage = types.future_application(identity, arguments)?.storage;
+    let storage = types.future_storage(identity, arguments)?;
     if types
         .list(storage)
         .and_then(|fields| fields.get(index as usize))

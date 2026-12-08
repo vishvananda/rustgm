@@ -59,6 +59,8 @@ From lowest to highest, the order is assignment (right associative), ranges (non
 multiplicative, casts, unary, postfix. Other binary operators associate left.
 Parentheses make explicit grouping nodes. Unparenthesized chained comparisons
 and ranges, missing inclusive-range ends, and invalid tuple indices are errors.
+A brace immediately after a range separator in a control-flow header opens
+the body. Parenthesize the range when a block is its endpoint.
 Casts followed directly by postfix syntax, or ambiguous `<`/`<<` following a
 path type, require parentheses.
 

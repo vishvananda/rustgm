@@ -59,23 +59,30 @@ impl Verifier {
 }
 
 impl Completed {
-    /// The finite scalar transform cannot erase an actual cleanup or static mapping.
-    pub(crate) fn consume_empty_application<S: std::hash::BuildHasher>(
+    /// A sealed suspension frame carries the proof that its pending state has
+    /// no owned cleanup. The CFG transform preserves the original stack scopes
+    /// and proves the relocated cleanup plan before lowering.
+    pub(crate) fn consume_application<S: std::hash::BuildHasher>(
         self,
         environment: &Environment<'_, S>,
         body: &Body,
         contract: &regions::Body,
     ) -> Result<(), &'static str> {
-        if self.body != NonNull::from(body) || !matches!(body.owner, Owner::AsyncApplication { .. })
-        {
+        let Owner::AsyncApplication { future, .. } = body.owner else {
+            return Err("async completion belongs to another actual immutable application");
+        };
+        if self.body != NonNull::from(body) {
             return Err("async completion belongs to another actual immutable application");
         }
         self.seal
             .as_ref()
             .ok_or("async completion lacks its actual retained seal")?
             .validate(environment, body, contract, None)?;
-        if self.plan.is_some() || self.targets.is_some() {
-            return Err("async poll requires its actual cleanup and callable-target transform");
+        if self.targets.is_some() {
+            return Err("async poll requires its actual callable-target transform");
+        }
+        if self.plan.is_some() && !environment.types.admits_stack_cleanup(future) {
+            return Err("async poll requires a cleanup-free dormant and suspended frame");
         }
         Ok(())
     }

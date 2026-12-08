@@ -143,7 +143,7 @@ fn one_with<'body>(
                 &|ty, field| body::drops::nominal_position(facts, ty, field),
             )
         })
-        .map(|analysis| (Checked::new(body, *purpose, regions), Some(analysis)))
+        .map(|(analysis, _)| (Checked::new(body, *purpose, regions), Some(analysis)))
         .map_err(|error| super::render_borrow_error(report, facts, error).message);
     }
     facts.types.arena_identity();

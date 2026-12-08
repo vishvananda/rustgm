@@ -79,6 +79,13 @@ impl Stage {
                 self.reserve_constant_original(facts, definition)?;
             }
             let Some(&index) = facts.function_indices.get(&definition) else {
+                if self.generated_bodies()
+                    && let Some(declaration) = self.definitions[index]
+                    && report.resolution.definitions[index].kind
+                        == crate::resolve::model::DefKind::GeneratorBlock
+                {
+                    self.generated_resumption(report, facts, identity, definition, declaration)?;
+                }
                 continue;
             };
             let function = *facts
@@ -199,8 +206,8 @@ impl Stage {
             body: None,
         };
         let regions = self.declaration_policies().then_some(scheme.total);
-        let (original, context) =
-            self.signature(facts, function.signature, parent, false, regions)?;
+        let (signature, kind) = self.original_shape(facts, function)?;
+        let (original, context) = self.signature(facts, signature, parent, false, regions)?;
         if self.rows.binders[original.binder.0 as usize].count != scheme.total {
             return Err("source original signature differs from its actual lifetime scheme");
         }
@@ -225,7 +232,7 @@ impl Stage {
         let regions = self.function_regions(scheme, context)?;
         let inputs = self.function_inputs(facts, function.definition, context)?;
         let (formals, receiver) = self.formals(report, facts, function, context)?;
-        let body = self.function_body(report, facts, function, context, original.result)?;
+        let body = self.function_body(report, facts, function, context, original.result, kind)?;
         // Lexical containment is already in Declaration.definition.parent.
         // This is the distinct actual associated owner, not the root module.
         let parent = self.associated_parent(facts, function.definition)?;
@@ -249,6 +256,16 @@ impl Stage {
             constness: self.function_constness(report, facts, function)?,
             body,
         };
+        self.record_function_policies(report, facts, function, declaration, body)?;
+        self.record_written_override(facts, function, context)?;
+        self.retain_function_header(function.definition, header)
+    }
+
+    fn retain_function_header(
+        &mut self,
+        definition: DefId,
+        header: s::FunctionHeader,
+    ) -> Result<(), &'static str> {
         self.reserve(4 * size_of::<s::FunctionHeader>())?;
         self.reserve(retained::new_map::<crate::types::ItemId, u32>(1))?;
         let row = u32::try_from(self.rows.functions.len())
@@ -256,15 +273,80 @@ impl Stage {
         if self
             .functions
             .headers
-            .insert(crate::types::ItemId(function.definition.0), row)
+            .insert(crate::types::ItemId(definition.0), row)
             .is_some()
         {
             return Err("source function header has duplicate actual identity");
         }
-        self.record_function_policies(report, facts, function, declaration, body)?;
-        self.record_written_override(facts, function, context)?;
         self.rows.functions.push(header);
         Ok(())
+    }
+
+    fn generated_resumption(
+        &mut self,
+        report: &Report,
+        facts: &mut Declarations,
+        identity: &crate::support::crates::CrateIdentity,
+        definition: DefId,
+        declaration: DeclarationRef,
+    ) -> Result<(), &'static str> {
+        let source = report.resolution.definitions[definition.0 as usize]
+            .node
+            .ok_or("source resumable declaration has no defining expression")?;
+        let block = facts
+            .generator_block(source)
+            .filter(|block| block.body.owner == definition && block.body.origin == source.into())
+            .ok_or("source resumable declaration lacks its checked body")?;
+        let resumable = &block.body;
+        let signature = resumable.signature;
+        let result = resumable.result;
+        let kind = if resumable.iteration().is_some() {
+            s::ResumableKind::Iterator
+        } else {
+            s::ResumableKind::Coroutine
+        };
+        let written = if resumable.initial_parameter {
+            Some(
+                block
+                    .coroutine
+                    .ok_or("source resumption lost its written parameters")?
+                    .parameters,
+            )
+        } else {
+            None
+        };
+        let captured = resumable.captures(&facts.types)?.len();
+        self.prepare_signature_arena(facts, signature)?;
+        self.prepare_type_arena(facts, result)?;
+        let parent = Context {
+            owner: declaration,
+            frame: None,
+            body: None,
+        };
+        let (original, context) = self.signature(facts, signature, parent, false, Some(0))?;
+        self.record_opaque_context(definition, context)?;
+        let callable = self.resumable_constructor(facts, signature, result, captured, parent)?;
+        let regions =
+            self.function_regions(&crate::sema::lifetimes::FunctionRegions::empty(), context)?;
+        let inputs = self.function_inputs(facts, definition, context)?;
+        let formals = self.resumable_formals(report, facts, source, written, captured)?;
+        let body = self.reserve_original(definition, context, kind.body_kind())?;
+        let header = s::FunctionHeader {
+            declaration,
+            scope: declaration,
+            parent: None,
+            callable,
+            original,
+            regions,
+            inputs,
+            declared_inputs: 0,
+            formals,
+            receiver: None,
+            constness: Constness::Ordinary,
+            body: s::FunctionBody::GeneratedResumable { body, kind },
+        };
+        self.retain_function_header(definition, header)?;
+        self.install_private_symbol(facts, identity, definition)
     }
 
     fn record_written_override(
@@ -310,6 +392,9 @@ impl Stage {
         facts: &Declarations,
         function: &crate::sema::model::Function,
     ) -> Result<Constness, &'static str> {
+        if self.generated_bodies() && facts.authored_async_block_constructor(function.definition)? {
+            return Ok(Constness::Ordinary);
+        }
         if self.callable_effects() {
             self.charge(if self.conversion_roles() { 20 } else { 4 })?;
             let roles = RequiredRoles {
@@ -422,6 +507,19 @@ impl Stage {
         })
     }
 
+    fn original_shape(
+        &self,
+        facts: &Declarations,
+        function: &crate::sema::model::Function,
+    ) -> Result<(crate::types::TypeId, BodyKind), &'static str> {
+        if self.generated_bodies()
+            && let Some(body) = facts.authored_async_body(function)?
+        {
+            return Ok((body.signature, BodyKind::Async));
+        }
+        Ok((function.signature, BodyKind::Function))
+    }
+
     fn function_body(
         &mut self,
         report: &Report,
@@ -429,6 +527,7 @@ impl Stage {
         function: &crate::sema::model::Function,
         context: Context,
         future: g::TypeRef,
+        kind: BodyKind,
     ) -> Result<s::FunctionBody, &'static str> {
         let Some(source) = function.body else {
             let kind = facts
@@ -449,7 +548,10 @@ impl Stage {
             }
             return Ok(s::FunctionBody::Absent);
         };
-        let body = self.reserve_original(function.definition, context, BodyKind::Function)?;
+        let body = self.reserve_original(function.definition, context, kind)?;
+        if kind == BodyKind::Async {
+            return Ok(s::FunctionBody::GeneratedAsync(body));
+        }
         if self.compiler_operations()
             && let Some(recipe) = crate::sema::compiler_items::async_operation_recipe(
                 report,

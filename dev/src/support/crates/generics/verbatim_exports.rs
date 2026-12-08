@@ -373,12 +373,14 @@ fn signature_shape(
             "exact callable requires its actual fixed primitive C signature"
         });
     }
-    for &ty in parameters.iter().chain(std::iter::once(&signature.result)) {
+    let slots = parameters.iter().map(|&ty| (ty, false));
+    for (ty, result) in slots.chain(std::iter::once((signature.result, true))) {
         let valid = if unadjusted {
             unadjusted_type(rows, ty, work)?
         } else {
             match rows.types.get(ty.0 as usize) {
                 Some(Type::Scalar(_)) => true,
+                Some(Type::Never) => result && runtime && private_import,
                 Some(Type::RawPointer { pointee, .. }) if runtime => matches!(
                     rows.types.get(pointee.0 as usize),
                     Some(Type::Nominal { .. } | Type::Scalar(_))

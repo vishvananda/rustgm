@@ -199,17 +199,10 @@ impl Builder<'_> {
         call: Call,
         argument: ValueId,
     ) -> Result<ValueId, Error> {
-        let Some(Type::FunctionItem { item, .. }) = self.facts.types.kind(call.callable) else {
-            return Err(self.error(node, "iteration call has no canonical method identity"));
-        };
         let Some(Type::Function { result, .. }) = self.facts.types.kind(call.signature) else {
             return Err(self.error(node, "iteration call has no checked signature"));
         };
-        let callee = self.evaluate(
-            node,
-            call.callable,
-            Rvalue::Function(crate::resolve::model::DefId(item.0)),
-        )?;
+        let callee = self.protocol_callee(node, call.callable)?;
         let start = self.index(node, self.body.arguments.len())?;
         self.body.arguments.push(argument);
         let end = self.index(node, self.body.arguments.len())?;
@@ -221,6 +214,20 @@ impl Builder<'_> {
                 callee,
                 arguments: ValueList { start, end },
             },
+        )
+    }
+    pub(super) fn protocol_callee(
+        &mut self,
+        node: NodeId,
+        callable: TypeId,
+    ) -> Result<ValueId, Error> {
+        let Some(Type::FunctionItem { item, .. }) = self.facts.types.kind(callable) else {
+            return Err(self.error(node, "protocol call has no canonical method identity"));
+        };
+        self.evaluate(
+            node,
+            callable,
+            Rvalue::Function(crate::resolve::model::DefId(item.0)),
         )
     }
     fn repeat_or_exit_for(

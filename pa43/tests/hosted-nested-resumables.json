@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-resumables/main.rs",
+  "source_sha256": "142f58052f73dabd6d1c6dadf95be1f954c0d2ec040b42aedce08750e7a5ffb4",
+  "rustc_bootstrap": true,
+  "stdout": "nested futures resumed and nested generators exhausted with precise owned captures\n"
+}

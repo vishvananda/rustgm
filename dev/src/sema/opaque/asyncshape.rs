@@ -1,6 +1,11 @@
 //! Authored storage shape is published only after the original body has been typed.
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::{
+        body_origin::{BodyOrigin, DeclarationOrigin},
+        expansion::Report,
+        model::DefId,
+        package::Error,
+    },
     sema::model::{Declarations, Function},
     types::{Kind, TypeId, opaque::OpaqueId},
 };
@@ -10,9 +15,79 @@ pub(crate) struct AuthoredBody {
     pub future: TypeId,
     pub signature: TypeId,
     pub output: TypeId,
+    pub origin: BodyOrigin,
+    declaration: DeclarationOrigin,
+    constructor: TypeId,
 }
 
 impl Declarations {
+    /// Rebuild storage shape inputs from the two authenticated imported signatures.
+    pub(in crate::sema) fn register_imported_async(
+        &mut self,
+        owner: DefId,
+        origin: DeclarationOrigin,
+        constructor: TypeId,
+        body_signature: TypeId,
+        has_await: bool,
+    ) -> Result<(), &'static str> {
+        use crate::types::parameters::{clauses::Clause, predicates::Bound};
+
+        let Some(Kind::Function {
+            result: application,
+            ..
+        }) = self.types.kind(constructor)
+        else {
+            return Err("imported async constructor lost its actual signature");
+        };
+        let Some(Kind::Opaque(identity, arguments)) = self.types.kind(application) else {
+            return Err("imported async constructor lost its actual opaque result");
+        };
+        let Some(Kind::Function {
+            result: body_output,
+            ..
+        }) = self.types.kind(body_signature)
+        else {
+            return Err("imported async original lost its actual output signature");
+        };
+        let declaration = self
+            .opaques
+            .declarations
+            .get(&identity)
+            .filter(|declaration| {
+                declaration.owner == owner
+                    && declaration.origin == origin
+                    && declaration.application == application
+            })
+            .ok_or("imported async constructor changed its actual opaque owner")?;
+        let [_, Clause::Predicate(output)] = declaration.bounds.as_slice() else {
+            return Err("imported async constructor omitted its Output equality");
+        };
+        let Bound::ProjectionEqual(output) = output.bound else {
+            return Err("imported async constructor changed its Output equality");
+        };
+        self.types.declare_future_shape(
+            identity,
+            application,
+            constructor,
+            output,
+            body_output,
+            has_await,
+        )?;
+        if self
+            .types
+            .authored_future_template(identity)?
+            .is_none_or(|(_, _, rebuilt, _)| rebuilt != body_signature)
+        {
+            return Err("imported async constructor changed its actual deferred signature");
+        }
+        self.types.intern(Kind::Future {
+            identity,
+            arguments,
+        })?;
+        self.opaques.body_results.insert(owner, body_output);
+        Ok(())
+    }
+
     /// Called only after the actual `AsyncBody`'s complete region and loan proof.
     /// Closing/waking remains in the existing opaque publisher; this is no CFG permit.
     pub(crate) fn infer_checked_async_future(
@@ -23,12 +98,7 @@ impl Declarations {
         if !self.types.has_identity(arena) {
             return Err("checked async publication belongs to another actual type store");
         }
-        let function = self
-            .function_indices
-            .get(&owner)
-            .and_then(|&index| self.functions.get(index))
-            .ok_or("checked async publication lost its actual source function")?;
-        let Some(body) = self.authored_async_body(function)? else {
+        let Some(body) = self.authored_async_family(owner)? else {
             return Err("checked async publication requires its actual authored body");
         };
         let declaration = self
@@ -54,6 +124,13 @@ impl Declarations {
         &self,
         future: TypeId,
     ) -> Result<crate::resolve::model::DefId, &'static str> {
+        Ok(self.checked_future_origin(future)?.0)
+    }
+
+    pub(crate) fn checked_future_origin(
+        &self,
+        future: TypeId,
+    ) -> Result<(DefId, BodyOrigin), &'static str> {
         let Some(Kind::Future {
             identity,
             arguments,
@@ -67,13 +144,8 @@ impl Declarations {
             .get(&identity)
             .ok_or("checked future application lost its actual opaque owner")?;
         declaration.require_current(self, identity)?;
-        let function = self
-            .function_indices
-            .get(&declaration.owner)
-            .and_then(|&index| self.functions.get(index))
-            .ok_or("checked future application lost its actual source function")?;
         let actual = self
-            .authored_async_body(function)?
+            .authored_async_family(declaration.owner)?
             .ok_or("checked future application has no genuine authored template")?;
         self.types.future_application(identity, arguments)?;
         if actual.identity != identity
@@ -82,23 +154,55 @@ impl Declarations {
         {
             return Err("future application requires its checked defining publication");
         }
-        Ok(declaration.owner)
+        Ok((declaration.owner, actual.origin))
     }
     /// Type/owner identity only; a caller still needs the actual checked template.
     pub(crate) fn authored_async_body(
         &self,
         function: &Function,
     ) -> Result<Option<AuthoredBody>, &'static str> {
-        let Some(Kind::Function { result, .. }) = self.types.kind(function.signature) else {
-            return Err("async body lost its actual constructor signature");
+        let Some(body) = self.authored_async_family(function.definition)? else {
+            return Ok(None);
         };
-        let Some(Kind::Opaque(identity, arguments)) = self.types.kind(result) else {
+        if body.origin.source() != function.body
+            || body.declaration.source() != Some(function.node)
+            || body.constructor != function.signature
+        {
+            return Err("async body changed its actual source function");
+        }
+        Ok(Some(body))
+    }
+
+    /// Authenticate the authored family through its canonical callable header.
+    pub(crate) fn authored_async_family(
+        &self,
+        owner: DefId,
+    ) -> Result<Option<AuthoredBody>, &'static str> {
+        let Some(&identity) = self.opaques.owners.get(&owner).and_then(|ids| ids.last()) else {
             return Ok(None);
         };
         let Some((application, constructor, signature, declared_output)) =
             self.types.authored_future_template(identity)?
         else {
             return Ok(None);
+        };
+        let header = self
+            .declaration_header(owner)?
+            .ok_or("async body lost its actual callable header")?;
+        let declared_constructor = match header.declaration {
+            DeclarationOrigin::Source(_) => header.signature,
+            DeclarationOrigin::Imported(_) => self
+                .crates
+                .as_deref()
+                .and_then(|linkage| linkage.original_callable(owner))
+                .map(|(callable, _)| callable)
+                .ok_or("imported async body lost its actual public callable")?,
+        };
+        let Some(Kind::Function { result, .. }) = self.types.kind(declared_constructor) else {
+            return Err("async body lost its actual constructor signature");
+        };
+        let Some(Kind::Opaque(actual, arguments)) = self.types.kind(result) else {
+            return Err("async body lost its actual opaque result");
         };
         let declaration = self
             .opaques
@@ -111,10 +215,10 @@ impl Declarations {
             .as_deref()
             .ok_or("deferred source body lost its actual declaration catalog")?;
         let future_role = catalog
-            .language(crate::support::bindings::LangItem::Future)
+            .role(crate::support::bindings::LangItem::Future)?
             .ok_or("deferred source body lost its actual Future declaration")?;
         let output_role = catalog
-            .language(crate::support::bindings::LangItem::FutureOutput)
+            .role(crate::support::bindings::LangItem::FutureOutput)?
             .ok_or("deferred source body lost its actual Output declaration")?;
         super::check_future_contract(
             &self.types,
@@ -123,29 +227,34 @@ impl Declarations {
             future_role.definition,
             output_role.definition,
         )?;
-        let header = self
-            .function_header(function.definition)?
-            .ok_or("async body lost its actual callable header")?;
+        let origin = header
+            .body
+            .ok_or("async body lost its actual defining body")?;
         let Some(Kind::Function { result: output, .. }) = self.types.kind(signature) else {
             return Err("async body lost its actual internal Output signature");
         };
-        if application != result
-            || constructor != function.signature
+        let typed_owner = match (header.declaration, origin) {
+            (DeclarationOrigin::Source(_), BodyOrigin::Source(_)) => {
+                self.typed_function_bodies.contains(&owner)
+            }
+            (DeclarationOrigin::Imported(_), BodyOrigin::Imported(_)) => {
+                self.crates
+                    .as_deref()
+                    .and_then(crate::sema::crates::Linkage::origin_catalog)
+                    .ok_or("imported async family lacks its actual ownership catalog")?
+                    .validate_async_origin(owner, origin)?;
+                header.signature == signature
+            }
+            _ => false,
+        };
+        if actual != identity
+            || application != result
             || declaration.application != result
-            || declaration.owner != function.definition
-            || declaration.origin.source() != Some(function.node)
-            || function.body.is_none()
-            || self
-                .opaques
-                .owners
-                .get(&function.definition)
-                .and_then(|ids| ids.last())
-                != Some(&identity)
-            || !self.typed_function_bodies.contains(&function.definition)
-            || header.declaration.source() != Some(function.node)
-            || header.body != function.body.map(Into::into)
-            || header.signature != constructor
-            || self.opaques.body_results.get(&function.definition) != Some(&output)
+            || declaration.owner != owner
+            || declaration.origin != header.declaration
+            || !typed_owner
+            || declared_constructor != constructor
+            || self.opaques.body_results.get(&owner) != Some(&output)
         {
             return Err("async body changed its actual owner, ordinal, body or capture contract");
         }
@@ -161,12 +270,16 @@ impl Declarations {
             future,
             signature,
             output,
+            origin,
+            declaration: header.declaration,
+            constructor,
         }))
     }
     pub(crate) fn prepare_authored_future_shape(
         &mut self,
         report: &Report,
         function: &Function,
+        has_await: impl FnOnce() -> bool,
     ) -> Result<(), Error> {
         let Some(body_output) = self.async_body_output(report, function)? else {
             return Ok(());
@@ -227,7 +340,14 @@ impl Declarations {
         super::check_future_contract(&self.types, declaration, output, future, member)
             .map_err(error)?;
         self.types
-            .declare_future_shape(identity, result, function.signature, output, body_output)
+            .declare_future_shape(
+                identity,
+                result,
+                function.signature,
+                output,
+                body_output,
+                has_await(),
+            )
             .map_err(error)?;
         self.types
             .intern(Kind::Future {

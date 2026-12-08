@@ -1,0 +1,55 @@
+configured 40 true
+attribute-effect 40 0 0 root keep
+active [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40]
+node 0 40 41 wildcard
+node 1 49 52 name "std"
+node 2 54 58 name "iter"
+node 3 60 73 name "FusedIterator"
+node 4 49 73 path false [1,2,3]
+node 5 49 73 bound false [] 4
+node 6 44 73 trait-type true [5]
+node 7 43 73 type Ref [6]
+node 8 40 73 parameter 0 7
+node 9 75 77 block Plain [] -
+node 10 25 77 item 0
+item 0 "needs_fused" private [] [] function false false false false - [8] - 9
+node 11 99 109 binding true false "values" -
+node 12 132 136 literal 0
+value 0 integer 132 136 u8 11
+node 13 126 136 yield 12
+node 14 126 137 statement 13
+node 15 152 156 literal 1
+value 1 integer 152 156 u8 42
+node 16 146 156 yield 15
+node 17 146 157 statement 16
+node 18 112 163 block Gen [14,17] -
+node 19 95 164 let 11 - 18 -
+node 20 169 180 name "needs_fused"
+node 21 182 188 name "values"
+node 22 181 188 unary borrow 21
+node 23 169 189 call 20 [22]
+node 24 169 190 statement 23
+node 25 195 204 name "assert_eq"
+node 26 195 230 macro 25 0
+node 27 195 231 statement 26
+node 28 236 245 name "assert_eq"
+node 29 236 271 macro 28 1
+node 30 236 272 statement 29
+node 31 277 286 name "assert_eq"
+node 32 277 308 macro 31 2
+node 33 277 309 statement 32
+node 34 314 323 name "assert_eq"
+node 35 314 345 macro 34 3
+node 36 314 346 statement 35
+node 37 89 348 block Plain [19,24,27,30,33,36] -
+node 38 79 348 item 1
+item 1 "main" private [] [] function false false false false - [] - 37
+node 39 0 348 crate [10,38]
+node 40 0 348 attributed 0 1 39
+attribute-capture 0 inner 0 23 "#![feature(gen_blocks)]"
+capture 0 205 230 9 "(values.next(), Some(11))"
+capture 1 246 271 9 "(values.next(), Some(42))"
+capture 2 287 308 7 "(values.next(), None)"
+capture 3 324 345 7 "(values.next(), None)"
+root 40
+eof 349

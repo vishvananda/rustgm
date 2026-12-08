@@ -164,6 +164,14 @@ impl Collector {
             super::anonymous_header(facts, &mut contract, &mut self.creators)?;
             bodies.push(contract);
         }
+        for (source, generator) in facts.generator_blocks() {
+            if index.insert(source, bodies.len()).is_some() {
+                return Err("duplicate generator lifetime owner");
+            }
+            let mut contract = super::generator_contract(facts, source, generator)?;
+            self.populate(facts, &mut contract)?;
+            bodies.push(contract);
+        }
         let start = bodies.len();
         super::constructors(facts, &mut bodies, &mut index)?;
         for contract in &mut bodies[start..] {

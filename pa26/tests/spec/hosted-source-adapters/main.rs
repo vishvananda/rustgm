@@ -1,0 +1,37 @@
+use std::ops::ControlFlow;
+
+fn stop_before<I>(iter: &mut I, limit: i16) -> ControlFlow<(i16, i16), i16>
+where
+    I: Iterator<Item = i16>,
+{
+    iter.try_fold(0, |sum, value| {
+        if sum + value > limit {
+            ControlFlow::Break((sum, value))
+        } else {
+            ControlFlow::Continue(sum + value)
+        }
+    })
+}
+
+fn main() {
+    let mut values = (-8i16..=9).step_by(3).rev().map(i16::abs);
+    let first = stop_before(&mut values, 13);
+    let next = values.next();
+    let second = stop_before(&mut values, 20);
+    assert_eq!(first, ControlFlow::Break((12, 2)));
+    assert_eq!(next, Some(5));
+    assert_eq!(second, ControlFlow::Continue(8));
+
+    let lines = ["ab", "", "c", "de"];
+    let mapped: String = lines
+        .iter()
+        .copied()
+        .flat_map(str::chars)
+        .scan(0, |index, ch| {
+            *index += 1;
+            Some((ch, *index))
+        })
+        .filter_map(|(ch, n)| (n % 2 == 1).then_some(ch))
+        .collect();
+    println!("{mapped}");
+}
