@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -27,6 +28,9 @@ def fixture(manifest):
     if ((plan["schema"], target, edition) != (1, "x86_64-unknown-linux-gnu", "2024")
             or panic not in ("abort", "unwind")):
         raise ValueError(f"unrecognized hosted profile in {manifest}")
+    abort = plan.get("expected_abort", False)
+    if type(abort) is not bool or (abort and panic != "abort"):
+        raise ValueError(f"invalid expected_abort in {manifest}")
     path = plan["source"]
     check_relative_path(path, name)
     source = (tests / path).resolve(strict=True)
@@ -35,7 +39,7 @@ def fixture(manifest):
     return name, plan, source
 
 
-def oracle(check, plan, source, expected):
+def oracle(check, plan, source):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
     cfg = ["--cfg=rustc_oracle"] if plan.get("rustc_oracle_cfg") else []
@@ -43,7 +47,7 @@ def oracle(check, plan, source, expected):
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
               timeout=30, environment=bootstrap)
-    compare(check, "rustc-run", oracle, expected)
+    compare(check, "rustc-run", oracle, plan)
 
 
 def qualify(app, manifest, out):
@@ -53,19 +57,19 @@ def qualify(app, manifest, out):
     if missing:
         raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
     check = Check(app, out)
-    expected = plan["stdout"].encode()
-    oracle(check, plan, source, expected)
+    oracle(check, plan, source)
     guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": []}]
     result = host_tools.build(name, guests, {"main.rs": source}, check.app,
                               cache=check.folder / "cache", timeout=300, optimization=0,
                               panic_strategy=plan["panic_strategy"])
-    compare(check, "rustgm-run", result["executable"]["path"], expected)
+    compare(check, "rustgm-run", result["executable"]["path"], plan)
     print(f"PASS: {name} matches pinned Rust over original std. Evidence {check.folder}")
 
 
-def compare(check, name, program, expected, args=()):
-    result = check.run(name, [program, *args], timeout=10)
-    if result.stdout != expected or result.stderr:
+def compare(check, name, program, plan, args=()):
+    status = -signal.SIGABRT if plan.get("expected_abort") else 0
+    result = check.run(name, [program, *args], status, timeout=10)
+    if result.stdout != plan["stdout"].encode() or result.stderr:
         raise ValueError(f"{name} produced stdout {result.stdout!r} and stderr {result.stderr!r}")
 
 
@@ -93,15 +97,14 @@ def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
                 continue
             raise ValueError(f"{name} requires CPU features {', '.join(sorted(missing))}")
         check = Check(app, folder / name)
-        expected = plan["stdout"].encode()
-        oracle(check, plan, source, expected)
-        runtime.append((name, check, expected))
+        oracle(check, plan, source)
+        runtime.append((name, check, plan))
     result = host_tools.build("hosted-fixture-batch", guests, inputs, app,
                               cache=folder / "cache", timeout=300, optimization=0,
                               panic_strategy=strategy)
     program = result["executable"]["path"]
-    for name, check, expected in runtime:
-        compare(check, "rustgm-run", program, expected, (executable[name],))
+    for name, check, plan in runtime:
+        compare(check, "rustgm-run", program, plan, (executable[name],))
     for name, features in omitted:
         print(f"Compiled {name}. CPU lacks {', '.join(features)} for execution.")
     print(f"Hosted batch compiled {len(cases)} fixtures over original std and compared "

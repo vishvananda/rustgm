@@ -1,0 +1,47 @@
+name: PA43 prerequisite original formatted panic and abort
+on:
+  push:
+    branches: [qualify/pa43-formatted-panic]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler and owning PA26 suite
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='--pa pa26'
+      - name: Compare original std formatting, panic caller and SIGABRT
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa43-formatted-panic/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa26/tests/hosted-formatted-panic.json pa26/tests/hosted-format-runtime.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-formatted-panic-evidence
+          path: |
+            obj/qualification/pa43-formatted-panic/**/*.stdout
+            obj/qualification/pa43-formatted-panic/**/*.stderr
+            obj/qualification/pa43-formatted-panic/**/runs.json
+            obj/qualification/fast/**/architecture.*
