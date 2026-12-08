@@ -34,7 +34,10 @@ jobs:
           mkdir -p "$out"
           python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
             python3 scripts/reduce_pa43_generator.py "$1/reduced-generator.rs"
-            RUSTC_BOOTSTRAP=1 "$PWD/obj/rust/dev-fast/rustgm" --emit-lowir --edition=2024               --cap-lints=allow --source-core probe@pa43_nested_child --crate-name probe               --crate-disambiguator pa43_nested_child "$1/reduced-generator.rs"               > "$1/reduced-generator.lowir" 2> "$1/reduced-generator.stderr" ||
+            RUSTC_BOOTSTRAP=1 "$PWD/obj/rust/dev-fast/rustgm" --emit-lowir --edition=2024 \
+              --cap-lints=allow --source-core probe@pa43_nested_child --crate-name probe \
+              --crate-disambiguator pa43_nested_child "$1/reduced-generator.rs" \
+              > "$1/reduced-generator.lowir" 2> "$1/reduced-generator.stderr" ||
               { cat "$1/reduced-generator.stderr"; exit 1; }
           ' _ "$out"
       - name: Nested owned bodies and existing capture controls

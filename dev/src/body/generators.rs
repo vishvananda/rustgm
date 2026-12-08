@@ -162,7 +162,7 @@ pub(crate) fn build(
     };
     next.copy_original(original)?;
     next.emit(facts, original, points, guards)?;
-    let body = next.body;
+    let mut body = next.body;
     // Authored borrow and call operations retain the original region variables
     // and obligations. The generated frame receiver adds its own universal;
     // move/Copy decisions are recomputed for the relocated places.
@@ -170,6 +170,7 @@ pub(crate) fn build(
     contract.signature = Some(interface.execution);
     contract.universals = 1;
     contract.builtins = None;
+    super::dispatch::resolve(facts, &mut body, &mut contract)?;
     let permit = Permit {
         selected,
         signature: interface.signature,
