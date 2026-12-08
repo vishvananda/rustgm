@@ -9,6 +9,7 @@ mod dot_product;
 mod extrema;
 mod floating_tests;
 mod immediate_comparisons;
+mod indexed_memory;
 mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
@@ -115,6 +116,9 @@ impl Lower<'_, '_, '_> {
         let value = match operation {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
+            }
+            Operation::Avx512IndexedMemory(memory) => {
+                self.indexed_memory(memory, parameters, inputs, result)
             }
             Operation::UnalignedIntegerLoad { wide } => {
                 self.unaligned_integer_load(wide, parameters, inputs, result)
@@ -223,6 +227,7 @@ impl Lower<'_, '_, '_> {
         if !matches!(
             intrinsic.operation,
             Operation::Avx2Gather(_)
+                | Operation::Avx512IndexedMemory(_)
                 | Operation::UnalignedIntegerLoad { .. }
                 | Operation::Crc32(_)
                 | Operation::StringCompare(_)

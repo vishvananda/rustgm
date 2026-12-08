@@ -13,6 +13,7 @@ pub enum Operation {
     X86Control(X86Control),
     X86State(X86State),
     Avx2Gather(Gather),
+    Avx512IndexedMemory(IndexedMemory),
     UnalignedIntegerLoad {
         wide: bool,
     },
@@ -957,6 +958,97 @@ impl Gather {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IndexedMemory {
+    pub shape: Gather,
+    pub store: bool,
+    pub width: VectorWidth,
+    pub unsigned_base: bool,
+}
+
+impl IndexedMemory {
+    fn named(stem: &str) -> Option<Self> {
+        let form = stem.strip_prefix("avx512.")?;
+        let (store, form) = if let Some(gather) = form.strip_prefix("gather") {
+            (false, gather)
+        } else {
+            (true, form.strip_prefix("scatter")?)
+        };
+        if let Some(wide) = form.strip_prefix('.').and_then(|s| s.strip_suffix(".512")) {
+            return Self::full(store, wide);
+        }
+        let form = if store { form } else { form.strip_prefix('3')? };
+        let (count, lane) = form.split_once('.')?;
+        let (offset, lanes) = match count {
+            "siv2" => (32, 2),
+            "siv4" => (32, 4),
+            "siv8" => (32, 8),
+            "div2" => (64, 2),
+            "div4" => (64, 4),
+            "div8" => (64, 8),
+            _ => return None,
+        };
+        let (lane, bits) = match lane {
+            "si" => (GatherLane::I32, 32),
+            "di" => (GatherLane::I64, 64),
+            "sf" => (GatherLane::F32, 32),
+            "df" => (GatherLane::F64, 64),
+            _ => return None,
+        };
+        let data_width = u16::from(lanes) * bits;
+        let offset_width = data_width.min(u16::from(lanes) * offset).max(128);
+        let width = match data_width {
+            128 => VectorWidth::Xmm,
+            256 => VectorWidth::Ymm,
+            _ => return None,
+        };
+        let offsets = u8::try_from(offset_width / offset).ok()?;
+        Some(Self {
+            shape: Gather {
+                lane,
+                lanes,
+                offset_bits: u8::try_from(offset).ok()?,
+                offsets,
+            },
+            store,
+            width,
+            unsigned_base: !store
+                && width == VectorWidth::Xmm
+                && matches!(
+                    (lane, offset),
+                    (GatherLane::F32, 32) | (GatherLane::I32, 64)
+                ),
+        })
+    }
+
+    fn full(store: bool, name: &str) -> Option<Self> {
+        let (offset_bits, data) = if let Some(data) = name.strip_prefix('d') {
+            (32, data)
+        } else {
+            (64, name.strip_prefix('q')?)
+        };
+        let (lane, bits) = match data {
+            "pi" => (GatherLane::I32, 32),
+            "pq" => (GatherLane::I64, 64),
+            "ps" => (GatherLane::F32, 32),
+            "pd" => (GatherLane::F64, 64),
+            _ => return None,
+        };
+        let active = 512 / u16::from(offset_bits.max(bits));
+        let lanes = u8::try_from(active).ok()?;
+        Some(Self {
+            shape: Gather {
+                lane,
+                lanes,
+                offset_bits,
+                offsets: lanes,
+            },
+            store,
+            width: VectorWidth::Zmm,
+            unsigned_base: false,
+        })
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Intrinsic {
     pub operation: Operation,
     pub bits: u16,
@@ -1005,6 +1097,7 @@ fn x86_operation(name: &str) -> Option<Operation> {
         .or_else(|| packed_ternary_logic(stem))
         .or_else(|| TwoTablePermute::named(stem).map(Operation::TwoTablePermute))
         .or_else(|| MaskedCompaction::named(stem).map(Operation::MaskedCompaction))
+        .or_else(|| IndexedMemory::named(stem).map(Operation::Avx512IndexedMemory))
         .or_else(|| MaskedNarrowing::named(stem).map(Operation::MaskedNarrowing))
         .or_else(|| DotProduct::named(stem).map(Operation::DotProduct))
         .or_else(|| X86State::named(stem).map(Operation::X86State))
