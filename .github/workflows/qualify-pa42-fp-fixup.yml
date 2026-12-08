@@ -1,0 +1,53 @@
+name: PA42 original floating fixup and narrow integer conversion coverage
+on:
+  push:
+    branches: [qualify/pa42-fp-fixup]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare audit, verified source and the pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Fastcheck compiler and LLVM regression
+        run: make fastcheck FAST_ARGS='llvm_calls::unary_llvm_calls_execute_all_widths_without_external_llvm_symbols --ignored --prune-under obj/parallel/llvm-linkage-runtime'
+      - name: Check retained upstream sources
+        run: make test-upstream
+      - name: Check original floating fixup and narrowing together
+        run: |
+          out=obj/qualification/pa42-fp-fixup
+          python3 scripts/storage.py run --prune-under "$out" --prune-under "$out-oracle" -- bash -euc '
+            mkdir -p "$1-oracle"
+            for case in hosted-avx512-fixup hosted-avx512-narrow-integer-fp16; do
+              rustc --edition=2024 --emit=metadata -Cpanic=abort -o "$1-oracle/$case.rmeta" "pa42/tests/spec/$case/main.rs"
+            done
+            python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-fixup.json pa42/tests/hosted-avx512-narrow-integer-fp16.json pa42/tests/hosted-f16c-narrowing.json --allow-missing-avx512
+            python3 - "$1" < scripts/verify_fp_fixup_opcodes.py
+          ' _ "$out"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-fp-fixup-evidence
+          path: |
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
+            obj/qualification/pa42-fp-fixup/*.txt
+            obj/qualification/pa42-fp-fixup/**/compile.stderr
+            obj/qualification/pa42-fp-fixup/**/receipt.json
+            obj/qualification/pa42-fp-fixup/**/rustgm-run.*
+            obj/qualification/pa42-fp-fixup/**/rustc-run.*
