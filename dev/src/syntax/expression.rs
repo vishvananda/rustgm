@@ -356,7 +356,7 @@ impl<'source> Parser<'source, '_> {
             }
             self.cursor.take()?;
             if matches!(op, P::DotDot | P::DotDotEqual) {
-                let end = if self.can_start()? {
+                let end = if self.can_start_range_end(context)? {
                     Some(self.expr(
                         right_power,
                         Context {
@@ -454,7 +454,7 @@ impl<'source> Parser<'source, '_> {
             TokenKind::Punctuation(P::DotDot | P::DotDotEqual) => {
                 self.cursor.take()?;
                 let inclusive = token.kind == TokenKind::Punctuation(P::DotDotEqual);
-                let end = if self.can_start()? {
+                let end = if self.can_start_range_end(context)? {
                     Some(self.expr(21, context)?)
                 } else {
                     None
@@ -890,6 +890,11 @@ impl<'source> Parser<'source, '_> {
             || (token.kind == TokenKind::Identifier && word.path_keyword()))
     }
 
+    fn can_start_range_end(&mut self, context: Context) -> Result<bool, LexError> {
+        // A control-flow header reserves an unparenthesized brace for its
+        // body. Parenthesized and ordinary ranges can still end with a block.
+        Ok((context.structures || !self.cursor.at(P::OpenBrace)?) && self.can_start()?)
+    }
     fn can_start(&mut self) -> Result<bool, LexError> {
         let Some((token, word)) = self.cursor.current()? else {
             return Ok(false);

@@ -389,7 +389,7 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. Native observers also cover owned array and Vec iteration with destruction, inclusive u8 range exhaustion, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
       "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
@@ -399,6 +399,8 @@
         "pa26/tests/hosted-source-adapters.json",
         "pa26/tests/hosted-source-collections.json",
         "pa26/tests/integer-range-outcomes.json",
+        "pa26/tests/iterator-clone-outcomes.json",
+        "pa4/tests/spec/precedence/range-header-brace.rs",
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-try-iteration.json"
