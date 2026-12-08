@@ -25,7 +25,7 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
-          make fastcheck FAST_ARGS='memory::mutable_reconstruction::mutable_reconstruction_matches_independent_objects memory::mutable_reconstruction::mutable_reconstruction_has_bounded_work memory::union_references::union_references_match_independent_objects --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_writes --pa pa27'
+          make fastcheck FAST_ARGS='mutable_reconstruction::mutable_reconstruction_matches_independent_objects mutable_reconstruction::mutable_reconstruction_has_bounded_work union_references::union_references_match_independent_objects --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_writes --pa pa27'
           make test-upstream
       - name: Independently qualify the changed reference boundary
         run: |
