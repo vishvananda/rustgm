@@ -27,6 +27,7 @@ fn direct_x86_call_required(operation: Operation) -> Option<&'static str> {
         Operation::IntegerFloat(_) | Operation::FloatInteger(_) => {
             "LLVM rounded packed conversion requires its actual direct call"
         }
+        Operation::GprConversion(_) => "LLVM scalar GPR conversion requires its actual direct call",
         Operation::FloatCast(_) => "LLVM floating conversion requires its actual direct call",
         Operation::FloatTransform(_) => "LLVM masked FP transform requires its actual direct call",
         Operation::RoundedMath(_) => "LLVM rounded FP arithmetic requires its actual direct call",

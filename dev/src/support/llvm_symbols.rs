@@ -6,8 +6,10 @@ use super::{
 };
 
 mod evex_integer;
+mod gpr_conversion;
 mod precision_cast;
 pub use evex_integer::{EvexInteger, EvexIntegerOp};
+pub use gpr_conversion::{GprConversion, GprConversionKind};
 pub use precision_cast::{FloatCast, FloatCastKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +53,7 @@ pub enum Operation {
     VectorMask(VectorMask),
     IntegerFloat(IntegerFloat),
     FloatInteger(FloatInteger),
+    GprConversion(GprConversion),
     FloatTransform(FloatTransform),
     FloatCast(FloatCast),
     RoundedMath(RoundedMath),
@@ -1593,6 +1596,7 @@ fn x86_vector_operation(stem: &str) -> Option<Operation> {
         .or_else(|| VectorMask::named(stem).map(Operation::VectorMask))
         .or_else(|| IntegerFloat::named(stem).map(Operation::IntegerFloat))
         .or_else(|| FloatInteger::named(stem).map(Operation::FloatInteger))
+        .or_else(|| GprConversion::named(stem).map(Operation::GprConversion))
         .or_else(|| FloatTransform::named(stem).map(Operation::FloatTransform))
         .or_else(|| FloatCast::named(stem).map(Operation::FloatCast))
         .or_else(|| RoundedMath::named(stem).map(Operation::RoundedMath))

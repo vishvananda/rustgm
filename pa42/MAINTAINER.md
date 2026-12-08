@@ -166,6 +166,13 @@ original uniform shifts with an XMM count, lane-conflict bitmaps, whole-vector
 and 128-bit-group permutations, byte multishifts, signed products, both
 absolute-difference sums and the high and low 52-bit fused multiply-add forms.
 
+The [floating-cast fixture](tests/hosted-avx512-float-casts.json) checks
+the active and merged lanes, the unused lanes of narrow results, and
+directed scalar rounding. The [scalar GPR fixture](tests/hosted-avx512-gpr-conversions.json)
+checks signed and unsigned 32- and 64-bit transfers and the preserved upper
+vector lanes. The [F16C control](tests/hosted-f16c-narrowing.json) exercises
+directed rounding without AVX-512.
+
 The whole assignment remains planned. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 
