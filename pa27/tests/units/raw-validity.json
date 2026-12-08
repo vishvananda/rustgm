@@ -429,6 +429,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -480,6 +484,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -514,6 +522,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -531,6 +543,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -582,6 +598,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -599,6 +619,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -633,6 +657,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -650,6 +678,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -667,6 +699,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -718,6 +754,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -735,6 +775,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -769,6 +813,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -786,6 +834,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -803,6 +855,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -820,6 +876,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -837,6 +897,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -854,6 +918,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -888,6 +956,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -905,6 +977,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -956,6 +1032,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -990,6 +1070,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1058,6 +1142,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1075,6 +1163,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1109,6 +1201,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1126,6 +1222,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1143,6 +1243,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1160,6 +1264,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1194,6 +1302,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1211,6 +1323,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1245,6 +1361,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1313,6 +1433,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1330,6 +1454,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1381,6 +1509,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1398,6 +1530,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1449,6 +1585,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1466,6 +1606,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1483,6 +1627,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1517,6 +1665,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1551,6 +1703,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1602,6 +1758,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1619,6 +1779,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1670,6 +1834,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1687,6 +1855,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1704,6 +1876,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1755,6 +1931,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1823,6 +2003,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1840,6 +2024,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1857,6 +2045,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1874,6 +2066,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1925,6 +2121,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1942,6 +2142,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -1993,6 +2197,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -2146,6 +2354,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -2197,6 +2409,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -2214,6 +2430,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -2231,6 +2451,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     },
     {
@@ -2248,6 +2472,10 @@
         "kind": "program",
         "status": 0,
         "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
       }
     }
   ]

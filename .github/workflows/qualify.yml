@@ -24,14 +24,41 @@ jobs:
         run: |
           make setup-audit
           make audit-test-placement
-          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --target-dir obj/rust --profile dev-fast --locked --bin rustgm
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Qualify the declared course and native controls
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           ulimit -c 0
           python3 scripts/assignment_metadata.py --unit raw-validity
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa27 -- python3 scripts/check_syntax.py pa27 --unit raw-validity --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa27 -- python3 - <<'PYCODE'
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, 'scripts')
+          from check_syntax import check_case, check_classification
+          from course import load_cases
+
+          root = Path.cwd()
+          manifest, cases = load_cases(root, 'pa27', unit='raw-validity')
+          for case in cases:
+              check_classification(case)
+
+          def check(case):
+              try:
+                  check_case('pa27', manifest['mode'], case, root/'obj/rust/dev-fast/rustgm',
+                             root/'obj/rustc-syntax/pa27/units/raw-validity')
+              except ValueError as error:
+                  return str(error)
+              return None
+
+          with ThreadPoolExecutor(max_workers=2) as pool:
+              errors = [error for error in pool.map(check, cases) if error is not None]
+          for error in errors:
+              print(error)
+          print(f'PA27 raw-validity: {len(cases) - len(errors)}/{len(cases)} independent outcome checks')
+          raise SystemExit(bool(errors))
+          PYCODE
           python3 scripts/storage.py run --prune-under obj/qualification/raw-validity-draft -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-validity-draft --bless
           python3 scripts/check_layout.py --unit raw-validity
           python3 scripts/storage.py run --prune-under obj/qualification/raw-validity-draft -- python3 scripts/course.py pa27 --unit raw-validity --app "$app" --evidence-root obj/qualification/raw-validity-draft
