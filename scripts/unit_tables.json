@@ -46,6 +46,25 @@
    ],
    "skip_origins": ["dev/tests/image_storage.rs", "dev/tests/string_words.rs"]
   },
+  "raw-validity": {
+   "note": "Retained PA27 raw slices, reference reconstruction and validity. The existing hosted source packs separately qualify diagnostics and actual UnsafeCell identity. Byte image and enum storage are owned by const-memory; direct unsafe-place cases remain with unsafe-places.",
+   "tables": [
+    {"table": "tests/raw-slice-outcomes.json", "rows": "source_cases", "feature": "pa27.raw-slices"},
+    {"table": "tests/raw-slice-outcomes.json", "rows": "native_cases", "feature": "pa27.raw-slices", "native_rows": true},
+    {"table": "tests/dst-tail-outcomes.json", "rows": "source_cases", "feature": "pa27.dst-tail"},
+    {"table": "tests/raw-shared-reference-outcomes.json", "feature": "pa27.shared-raw-references"},
+    {"table": "tests/raw-mutable-reference-outcomes.json", "feature": "pa27.mutable-raw-references"},
+    {"table": "tests/raw-mutable-static-outcomes.json", "feature": "pa27.mutable-raw-references"},
+    {"table": "tests/raw-reference-cells-outcomes.json", "feature": "pa27.raw-reference-cells"},
+    {"table": "tests/union-reference-outcomes.json", "feature": "pa27.union-references"},
+    {"table": "tests/union-transient-outcomes.json", "feature": "pa27.union-references"},
+    {"table": "tests/validity-liveness-outcomes.json", "feature": "pa27.validity"},
+    {"table": "tests/validity-liveness-outcomes.json", "rows": "native", "feature": "pa27.validity", "native_rows": true, "prelude": "tests/prelude/check.rs"}
+   ],
+   "providers": {
+    "tests/spec/raw-shared-reference/foreign-static-reference.rs": ["tests/spec/raw-shared-reference/foreign-static-definition.c"]
+   }
+  },
   "iteration-kernel": {
    "note": "26.5 and the iteration-kernel share of 26.6. The 26.7 residual fixtures live under pa31.",
    "tables": [

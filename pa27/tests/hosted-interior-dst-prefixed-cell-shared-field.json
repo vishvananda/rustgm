@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-interior-dst/prefixed-cell-shared-field.rs",
+  "source_sha256": "cb63745c48b415f2d73a59663e0af9b6ddecf1098cf00078bf945612da7ad414",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0080",
+    "rustgm": "constant shared-derived write is outside its UnsafeCell storage"
+  }
+}

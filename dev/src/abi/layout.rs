@@ -817,7 +817,7 @@ fn primitive(primitive: Primitive) -> Result<Layout, &'static str> {
     };
     Ok(scalar(u64::from(bytes), bytes))
 }
-pub(super) fn padded(size: u64, align: u32) -> Result<u64, &'static str> {
+pub(crate) fn padded(size: u64, align: u32) -> Result<u64, &'static str> {
     let mask = u64::from(align) - 1;
     size.checked_add(mask)
         .map(|n| n & !mask)

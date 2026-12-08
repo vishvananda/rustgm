@@ -1,0 +1,93 @@
+global @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.data.0 : obj<8x8> = {
+  i64 71
+}
+assembly @asm0 intel readwrite 1 0 0 1 {
+  operand i128 0 -1 1 0 0 {
+    alternative 4 0 -1 {
+    }
+  }
+  text ".text\n.globl rg_global_asm\n.type rg_global_asm, @function\nrg_global_asm:\nlea rax, [rdi + "
+  use 0 1 0 0
+  text "]\nret\n.size rg_global_asm, . - rg_global_asm"
+}
+assembly @asm1 intel readwrite 1 0 0 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 8 0 -1 {
+    }
+  }
+  text ".text\n.globl rg_global_tail\n.type rg_global_tail, @function\nrg_global_tail:\njmp "
+  use 0 1 0 0
+  text "\n.size rg_global_tail, . - rg_global_tail"
+}
+assembly @asm2 intel readwrite 1 0 0 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 8 0 -1 {
+    }
+  }
+  text ".text\n.globl rg_global_load\n.type rg_global_load, @function\nrg_global_load:\nmov rax, [rip + "
+  use 0 1 0 0
+  text "]\nret\n.size rg_global_load, . - rg_global_load"
+}
+assembly @asm3 intel readwrite 45 24 7 1 {
+  operand i128 0 -1 1 0 0 {
+    alternative 4 0 -1 {
+    }
+  }
+  text "lea rax, [rdi + "
+  use 0 1 0 0
+  text "]\nret"
+}
+assembly @asm4 intel readwrite 45 24 7 1 {
+  operand ptr 0 -1 1 0 0 {
+    alternative 8 0 -1 {
+    }
+  }
+  text "jmp "
+  use 0 1 0 0
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.38() -> void {
+  block ^b0:
+    call void @rg_observe_module_assembly()
+    return void
+}
+declare function @rg_naked(%p0 : i64) -> i64
+assembly_function @rg_naked {
+  block ^b0:
+    asm @asm3(9)
+    unreachable
+}
+declare function @rg_naked_tail(%p0 : i64) -> i64
+assembly_function @rg_naked_tail {
+  block ^b0:
+    asm @asm4(@rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.34)
+    unreachable
+}
+function @rg_naked_wrapped(%p0 : i64) -> i64 {
+  slot $s0 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    %t0 = load i64 $s0
+    %t1 = call i64 @rg_naked(%t0)
+    return i64 %t1
+}
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.31(%p0 : i64) -> i64 {
+  slot $s0 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    return i64 61
+}
+declare function @rg_observe_module_assembly() -> void
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.34(%p0 : i64) -> i64 {
+  slot $s0 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    return i64 53
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.38()
+    return i64 0
+}
+assembly_global @asm0(47)
+assembly_global @asm1(@rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.31)
+assembly_global @asm2(@rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.data.0)

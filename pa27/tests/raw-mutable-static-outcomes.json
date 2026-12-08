@@ -1,0 +1,23 @@
+{
+ "schema": 1,
+ "cases": [
+  {
+   "path": "tests/spec/raw-mutable-reference/static-address-native.rs",
+   "sha256": "99ff0c486116df663c1e8af5cdb4d825aeec3991cf309df939e64f610180e1e1",
+   "rustc_expected": 0,
+   "native": {"kind": "execute", "outcome": "pass"}
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/static-address-ctfe-read.rs",
+   "sha256": "5739b7179fa854d536f7030a529c3168fcecc032af9646fdee923d3a54e99a0f",
+   "rustc_expected": 1,
+   "rustc_code": "E0080"
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/static-address-ctfe-write.rs",
+   "sha256": "e6ad78ad4b0a81387ba816b78daf5e3a1652397cb26650060898ae779a3cead2",
+   "rustc_expected": 1,
+   "rustc_code": "E0080"
+  }
+ ]
+}

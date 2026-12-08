@@ -1,8 +1,8 @@
-//! A shared reference permits mutations only in the actual `UnsafeCell` bytes.
+//! Check shared-derived writes against interior-mutable storage in each borrow view.
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
     sema::values::{StoredShape, WordTarget, WritePermission},
-    types::{ItemId, Kind},
+    types::{ItemId, Kind, interior_mutability},
 };
 use std::ops::Range;
 
@@ -135,45 +135,59 @@ impl Machine<'_, '_> {
 
     fn cell_slice_end(
         &mut self,
-        ty: TypeId,
+        mut ty: TypeId,
         length: u64,
         offset: u64,
     ) -> Result<Option<u64>, Failure> {
-        let (slice, work) = self.evaluator.zero_offset_slice(ty)?;
-        self.charge(work)?;
-        let Some((element, alignment)) = slice else {
-            return Ok(None);
+        let mut layers = Vec::new();
+        let element = loop {
+            if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
+                break element;
+            }
+            let (tail, work) = self.evaluator.fixed_storage_tail(ty)?;
+            self.charge(work)?;
+            let Some(tail) = tail else {
+                return Ok(None);
+            };
+            self.reserve_cells(layers.len().saturating_add(1).saturating_mul(2))?;
+            ty = tail.ty;
+            layers.push(tail);
         };
-        let layout = self.footprint(element)?;
-        if alignment != layout.align {
-            return Ok(None);
-        }
-        let size = length
-            .checked_mul(layout.size)
+        let mut size = length
+            .checked_mul(self.footprint(element)?.size)
             .filter(|&size| i64::try_from(size).is_ok())
             .ok_or("shared cell slice exceeds its target object size")?;
+        // Slice metadata is the leaf length. Each enclosing product includes
+        // its own prefix and end padding, starting with the innermost layer.
+        for layer in layers.into_iter().rev() {
+            self.charge(1)?;
+            size = layer.including_prefix(size)?;
+        }
         Ok(offset.checked_add(size))
+    }
+
+    fn shared_mutation_type(&mut self, ty: TypeId) -> Result<interior_mutability::Answer, Failure> {
+        let (answer, work) = {
+            let facts = self.evaluator.facts();
+            let mut query = interior_mutability::Query::new(&facts.types, &facts.aggregates);
+            let answer = query.contains(ty)?;
+            (answer, query.work().steps)
+        };
+        self.charge(work)?;
+        Ok(answer)
     }
 
     fn shared_write_error(&mut self, ty: TypeId) -> Result<(), Failure> {
         // Retain the existing diagnostics for pointer views without a checked
         // cell boundary, including older shared addresses from value-only CTFE.
-        let (answer, work) = {
-            let facts = self.evaluator.facts();
-            let mut query =
-                crate::types::interior_mutability::Query::new(&facts.types, &facts.aggregates);
-            let answer = query.contains(ty)?;
-            (answer, query.work().steps)
-        };
-        self.charge(work)?;
-        Err(match answer {
-            crate::types::interior_mutability::Answer::Ordinary => {
+        Err(match self.shared_mutation_type(ty)? {
+            interior_mutability::Answer::Ordinary => {
                 "constant raw pointer write is derived from a shared reference"
             }
-            crate::types::interior_mutability::Answer::Interior => {
+            interior_mutability::Answer::Interior => {
                 "constant shared-derived interior-mutable raw writes are not implemented"
             }
-            crate::types::interior_mutability::Answer::Unresolved => {
+            interior_mutability::Answer::Unresolved => {
                 "constant raw write requires completed interior-mutability facts"
             }
         }
@@ -270,6 +284,14 @@ impl Search {
                         .checked_add(field.offset)
                         .ok_or("shared field offset overflow")?;
                     self.pending.push((field.ty, address));
+                }
+            }
+            StoredShape::Product { union: true, .. } => {
+                // A union has no active-field tag. A shared view of a union
+                // containing an UnsafeCell does not freeze overlapping bytes.
+                // Any narrower shared views are still checked separately.
+                if machine.shared_mutation_type(ty)? == interior_mutability::Answer::Interior {
+                    self.allow(machine, offset, end)?;
                 }
             }
             StoredShape::Enumeration { .. } | StoredShape::Niche => {

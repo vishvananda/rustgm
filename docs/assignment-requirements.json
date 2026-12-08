@@ -595,14 +595,17 @@
       "id": "27.4",
       "contract": "CTFE raw access, references and symbolic permissions",
       "implementation": "partial",
-      "implemented": "Qualified exact typed symbolic reads/stores/ref reconstruction with bounds/init/alignment/lifetime. Exact raw shared reborrows of mutable Rust and ordinary external statics need only their checked address contract",
-      "remaining": "Numeric/null/ZST, unused-reference validity timing, raw mutable references to statics and reconstructed or active-variant-dependent references in cyclic storage remain. CTFE contents reads through mutable and ordinary foreign static addresses stay separately restricted",
+      "implemented": "Qualified exact typed symbolic reads/stores/ref reconstruction with bounds/init/alignment/lifetime. Exact raw shared reborrows of mutable Rust and ordinary external statics need only their checked address contract. Raw mutable reborrows of checked mutable static objects and their product fields retain the exact symbol and offset without reading or writing the initializer. A live local scalar union field can be initialized or repaired through a mutable reborrow without validating the overwritten bytes as a read",
+      "remaining": "Other numeric/null/ZST profiles, unused-reference validity timing, and reconstructed or active-variant-dependent references in cyclic storage remain. CTFE contents reads through mutable and ordinary foreign static addresses stay separately restricted",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
+        "dev/src/const_eval/memory/image_paths.rs",
         "dev/src/const_eval/memory/reinterpretation.rs"
       ],
       "tests": [
         "dev/tests/reference_reconstruction.rs",
+        "pa27/tests/raw-mutable-static-outcomes.json",
+        "pa27/tests/union-transient-outcomes.json",
         "dev/tests/provenance_reads.rs",
         "dev/tests/provenance_writes.rs"
       ],
@@ -645,8 +648,8 @@
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "partial",
-      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception",
-      "remaining": "Other unsized cell tails, union cell boundaries and import of runtime pointer diagnostic identities remain",
+      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception",
+      "remaining": "Cell tails outside fixed-layout slice-backed products and import of runtime pointer diagnostic identities remain",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -654,10 +657,17 @@
         "dev/src/sema/bodies/cast_validity.rs"
       ],
       "tests": [
+        "pa27/tests/units/raw-validity.json",
         "pa27/tests/hosted-interior-writes.json",
         "pa27/tests/hosted-interior-slices.json",
         "pa27/tests/hosted-interior-dst.json",
         "pa27/tests/hosted-interior-dst-frozen-prefix.json",
+        "pa27/tests/hosted-interior-dst-prefixed-cell.json",
+        "pa27/tests/hosted-interior-dst-prefixed-cell-address.json",
+        "pa27/tests/hosted-interior-dst-prefixed-cell-shared-field.json",
+        "pa27/tests/hosted-interior-dst-prefixed-cell-shared-address.json",
+        "pa27/tests/hosted-interior-union.json",
+        "pa27/tests/hosted-interior-union-shared-field.json",
         "pa27/tests/hosted-frozen-neighbor.json",
         "pa27/tests/hosted-frozen-reborrow.json",
         "pa27/tests/runtime-null-arguments.json",
@@ -679,16 +689,19 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
       "remaining": "Whole raw/unsized ranges, active-variant-dependent cyclic subobjects, and byte- or sequence-reconstructed references in cyclic storage remain",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
+        "dev/src/const_eval/memory/tails.rs",
         "dev/src/const_eval/memory/ranges.rs",
         "dev/src/const_eval/raw_reads.rs"
       ],
       "tests": [
+        "pa27/tests/units/raw-validity.json",
         "dev/tests/raw_slice_indexing.rs",
         "dev/tests/reference_reconstruction.rs",
+        "pa27/tests/hosted-interior-dst-prefixed-cell.json",
         "pa27/tests/raw-slice-outcomes.json",
         "pa27/tests/hosted-raw-static-cycles.json",
         "pa27/tests/hosted-numeric-empty-reborrow.json",

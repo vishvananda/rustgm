@@ -62,3 +62,8 @@ Exercise side effects, aliased outputs, uninitialized inputs, divergence,
 feature restrictions, constants, symbols, and ordinary code without
 assembly. Observe executable results and instruction selection. Use an
 independently compiled caller when checking the C ABI.
+
+The [draft target-closure suite](tests/units/target-closure.json) includes
+independent C observers for explicit register aliases, tied operands of
+different types, C ABI clobbers, global and naked assembly, and special clobber
+classes. It also checks SIMD arithmetic and rejects invalid operands.

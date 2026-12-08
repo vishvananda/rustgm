@@ -633,6 +633,11 @@ impl Declarations {
             .as_deref()
             .is_some_and(|statics| statics.thread_local.contains(&definition))
     }
+    pub(crate) fn mutable_static(&self, definition: DefId) -> bool {
+        self.static_permissions
+            .as_deref()
+            .is_some_and(|statics| statics.mutable.contains(&definition))
+    }
     pub(crate) fn static_permissions_mut(&mut self) -> &mut StaticPermissions {
         std::sync::Arc::make_mut(self.static_permissions.get_or_insert_default())
     }

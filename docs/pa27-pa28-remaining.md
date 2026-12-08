@@ -48,10 +48,14 @@ Open implementation or profile contracts remain:
 - Constant writes through shared-derived pointers use the original borrow views
   to locate actual `UnsafeCell` storage. The hosted cases cover nested sized
   products and arrays, typed mutation and mutable reborrows, and original
-  `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. General
-  unsized and union cell boundaries remain open. Runtime reference-cast checks
-  are qualified separately from constant write authority. The frozen-neighbor case
-  records pinned Rust's compile
+  `copy`, `copy_nonoverlapping`, `write_bytes` and pointer offset calls. A shared
+  view of a union containing `UnsafeCell` permits overlapping writes, but a
+  shared reborrow of a frozen field does not. An `UnsafeCell` around a product
+  with a fixed-layout slice tail permits writing its own prefixes and elements,
+  including prefixes above an empty slice. A separate shared reborrow of one
+  such field still freezes that field. Other unsized cell tails remain open.
+  Runtime reference-cast checks are qualified separately from constant
+  write authority. The frozen-neighbor case records pinned Rust's compile
   acceptance with the runtime lint disabled. RustGM diagnoses the ordinary
   field write during constant evaluation.
 - Numeric/null/ZST pointer profiles and Rust-positive unused-reference forms
@@ -76,6 +80,9 @@ proofs. The integrator owns that release work.
 
 Raw-slice element indexing now selects a sized exact typed element from original
 array/rest backing and checks logical metadata separately from physical bounds.
+When a raw pointer selects a field of a fixed-layout slice-backed product,
+the logical field must agree with the actual backing field. Indexing that
+field retains the product's raw access anchor along with the slice length.
 Metadata-only length patterns do not read contents. Complete reference duties,
 general raw range reconstruction remains separate. The PA25 DST field consumer
 now forwards existing checked tail metadata while preserving physical storage

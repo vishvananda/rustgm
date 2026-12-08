@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     resolve::model::DefId,
-    sema::values::{LocationId, Reader, View},
+    sema::values::{Constant, LocationId, Origin, Reader, View, WritePermission},
     types::TypeId,
 };
 impl Machine<'_, '_> {
@@ -43,11 +43,7 @@ impl Machine<'_, '_> {
         {
             return Err("constant execution cannot read external static contents".into());
         }
-        if facts
-            .static_permissions
-            .as_ref()
-            .is_some_and(|statics| statics.mutable.contains(&id))
-        {
+        if facts.mutable_static(id) {
             return Err("constant execution cannot read mutable static storage".into());
         }
         Ok(())
@@ -242,27 +238,11 @@ impl Machine<'_, '_> {
         }
         let (root, path) = self.path(place.address)?.fields_only()?;
         let location = Reader::new(self.evaluator.facts()).location(root)?;
-        if mutable {
-            if matches!(location.origin, crate::sema::values::Origin::Static(_)) {
-                return Err(
-                    "constant mutable raw references to static storage are not implemented".into(),
-                );
-            }
-            if place.address.write_permission()
-                != Some(crate::sema::values::WritePermission::Writable)
-                && place
-                    .address
-                    .shared_origin(Reader::new(self.evaluator.facts()))
-                    .is_none()
-            {
-                return Err("constant mutable raw references from shared-derived pointers are not implemented".into());
-            }
-        }
         let address_only = self.static_reference_address_only(location.origin)?;
         let root_type = location.ty;
         let root_layout = self.footprint(root_type)?;
-        let (ty, offset, _) =
-            self.storage_coordinates_for::<false>(root_type, &path, address_only)?;
+        let (ty, offset, union) =
+            self.storage_coordinates_for::<true>(root_type, &path, address_only)?;
         if !Reader::new(self.evaluator.facts()).same_storage_type(ty, place.ty) {
             return Err(
                 "raw pointer type reinterpretation in constant execution is not implemented".into(),
@@ -276,7 +256,12 @@ impl Machine<'_, '_> {
             return Err("constant reference is outside allocation bounds".into());
         }
         if mutable {
-            self.check_raw_write_authority(place.address, root, &(offset..offset + leaf.size))?;
+            self.check_reference_authority(
+                place.address,
+                root,
+                location.origin,
+                &(offset..offset + leaf.size),
+            )?;
         }
         // A packed raw base may permit a by-value field read. Creating a
         // reference additionally requires the actual selected leaf's alignment.
@@ -294,10 +279,7 @@ impl Machine<'_, '_> {
             if let Some(access) = place.raw {
                 self.check_raw_anchor(access, root, root_type, root_layout, false, true)?;
             }
-        } else if self
-            .read_for(place, super::static_reads::ReadPurpose::ReferenceValidation)?
-            .is_none()
-        {
+        } else if !self.reference_backing(place, mutable, root, &path, union)? {
             return Ok(None);
         }
         Ok(Some(if mutable {
@@ -305,6 +287,65 @@ impl Machine<'_, '_> {
         } else {
             self.evaluator.share_reference(place.address, place.ty)?
         }))
+    }
+    fn check_reference_authority(
+        &mut self,
+        address: Constant,
+        root: LocationId,
+        origin: Origin,
+        span: &std::ops::Range<u64>,
+    ) -> Result<(), Failure> {
+        let writable = address.write_permission() == Some(WritePermission::Writable);
+        if let Origin::Static(id) = origin {
+            if writable && self.evaluator.facts().mutable_static(id) {
+                // Reborrowing an existing mutable static does not access its
+                // contents. An actual CTFE read or store still rejects separately.
+                return Ok(());
+            }
+            return Err("constant mutable raw reference lacks mutable static authority".into());
+        }
+        if !writable
+            && address
+                .shared_origin(Reader::new(self.evaluator.facts()))
+                .is_none()
+        {
+            return Err(
+                "constant mutable raw references from shared-derived pointers are not implemented"
+                    .into(),
+            );
+        }
+        self.check_raw_write_authority(address, root, span)
+    }
+    fn reference_backing(
+        &mut self,
+        place: Resolved,
+        mutable: bool,
+        root: LocationId,
+        path: &[u64],
+        union: Option<super::memory::ImagePath>,
+    ) -> Result<bool, Failure> {
+        use super::static_reads::ReadPurpose::ReferenceValidation;
+        if mutable
+            && let Some(union) = union
+            && self.local_scalar_union_field(root, path, union)?
+        {
+            // A whole scalar field can be initialized or repaired through an
+            // exclusive borrow. Check the raw base and backing Image without
+            // decoding the old field. Reading through the borrow still decodes it.
+            if let Some(access) = place.raw {
+                self.check_raw_read(place, access, root, path)?;
+            }
+            return Ok(self
+                .read_storage(
+                    root,
+                    &path[..union.prefix],
+                    None,
+                    union.owner,
+                    ReferenceValidation,
+                )?
+                .is_some());
+        }
+        Ok(self.read_for(place, ReferenceValidation)?.is_some())
     }
     fn static_reference_address_only(
         &self,
