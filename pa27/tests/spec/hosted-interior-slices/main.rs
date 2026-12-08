@@ -3,10 +3,10 @@ use std::cell::UnsafeCell;
 const fn words() -> [u32; 4] {
     let storage = UnsafeCell::new([11u32, 17, 23, 31]);
     let cell: &UnsafeCell<[u32]> = &storage;
-    let data = cell.get() as *mut u32;
+    let data = cell.get();
     unsafe {
-        data.add(1).write(37);
-        data.add(3).write(51);
+        (*data)[1] = 37;
+        (*data)[3] = 51;
     }
     storage.into_inner()
 }
@@ -14,10 +14,10 @@ const fn words() -> [u32; 4] {
 const fn bytes() -> [u8; 3] {
     let storage = UnsafeCell::new([2u8, 3, 5]);
     let cell: &UnsafeCell<[u8]> = &storage;
-    let data = cell.get() as *mut u8;
+    let data = cell.get();
     unsafe {
-        *data = 7;
-        *data.add(2) = 19;
+        (*data)[0] = 7;
+        (*data)[2] = 19;
     }
     storage.into_inner()
 }

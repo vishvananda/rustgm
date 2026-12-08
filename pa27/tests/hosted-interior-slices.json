@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-interior-slices/main.rs",
-  "source_sha256": "7584824a3823fbc313c803ce5d579bbcbc2374df0a61876d5c8da99d724791ae",
+  "source_sha256": "de76c9b180ef83df561049445137aaa97465a561f8372e2f2282d42709c757c9",
   "stdout": "slice metadata bounds writes through the actual shared UnsafeCell\n"
 }

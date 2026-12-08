@@ -41,4 +41,3 @@ jobs:
           path: |
             obj/qualification/pa42-interior-slices/**/*.stdout
             obj/qualification/pa42-interior-slices/**/*.stderr
-            obj/qualification/pa42-interior-slices/**/*.txt
