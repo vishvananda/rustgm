@@ -1,59 +1,94 @@
-name: Restore the student export's strict self-hosting gate
+name: Attribute strict PA37 opaque storage preparation work
 on:
   push:
-    branches: [qualify/pa37-opaque-source-contract]
+    branches: [qualify/pa37-opaque-storage-work]
 permissions:
   contents: read
 jobs:
-  qualification:
+  diagnose:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 35
     env:
       CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_FAST_OPT_LEVEL: '1'
+      CARGO_PROFILE_DEV_FAST_PANIC: abort
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Keep scratch on the workspace disk
+      - name: Keep diagnostic scratch on disk
         run: |
           directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
           mkdir -p "$directory"
           test "$(findmnt -T "$directory" -no FSTYPE)" != tmpfs
           printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
-      - name: Build the same pinned release binary and verify inputs
+      - name: Attribute the opaque storage budget by phase
         run: |
-          make setup-audit
-          make audit-test-placement
-          make all
+          python3 - <<'PYCODE'
+          from pathlib import Path
+
+          p = Path('dev/src/sema/opaque/applications.rs')
+          text = p.read_text()
+          needle = '    pub fn charge(&mut self, count: usize)'
+          assert text.count(needle) == 1
+          text = text.replace('    pub failed: Option<StorageFailure>,', '    pub failed: Option<StorageFailure>,\n    diagnostic_counts: std::collections::BTreeMap<u32, (usize, usize)>,')
+          text = text.replace(needle, '    #[track_caller]\n' + needle)
+          needle = '        self.steps = self\n'
+          assert text.count(needle) == 1
+          text = text.replace(needle, '''        let caller = std::panic::Location::caller();
+                  let entry = self.diagnostic_counts.entry(caller.line()).or_default();
+                  entry.0 = entry.0.saturating_add(count);
+                  entry.1 += 1;
+                  let next = self.steps.saturating_add(count);
+                  if next > 32_000_000 || (self.steps / 6_000_000 != next / 6_000_000) {
+                      eprintln!("opaque charging caller={} prior={} count={} by_line=(work,calls) {:?}",
+                          caller, self.steps, count, self.diagnostic_counts);
+                  }
+          ''' + needle)
+          p.write_text(text)
+          p = Path('dev/bin/modules.rs')
+          text = p.read_text()
+          needle = '    let attribution = crate::bringup::attribute(report, Some(facts), &error)'
+          a = text.index('fn lowering_error(')
+          i = text.index(needle, a)
+          p.write_text(text[:i] + '''    if error.message.contains("opaque storage")
+                  && let resolve::package::DiagnosticFile::Source(file) = &error.file
+                  && let Some(path) = report.package.file_paths.get(file.0 as usize)
+              {
+                  eprintln!("opaque failure file={} offset={}", path.display(), error.span.start);
+              }
+          ''' + text[i:])
+          PYCODE
+          nl -ba dev/src/sema/opaque/reveal.rs | awk '/preparation\.charge/{ print }'
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --target-dir obj/rust --profile dev-fast --locked --bin rustgm
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          make test-upstream
-      - name: Exercise direct closure opaque output over original std
+      - name: Reproduce strict stage one with source context
         run: |
-          python3 scripts/storage.py run --prune-under obj/qualification/hosted-callable-output -- python3 scripts/check_hosted_fixture.py --app obj/rust/release/rustgm --manifest pa31/tests/hosted-callable-iterator-output.json --out obj/qualification/hosted-callable-output
-      - name: Run the exact PA37 release gate and keep its diagnostic
-        if: ${{ !cancelled() }}
-        run: |
-          code=0
-          python3 scripts/storage.py run --prune-under obj/pa37 -- make -C pa37 test RUSTGM_STAGE0="$PWD/obj/rust/release/rustgm" || code=$?
-          for stage in stage1 stage2; do
-            if test -f "obj/pa37/$stage/target/compile.stderr"; then
-              sed -n '1,80p' "obj/pa37/$stage/target/compile.stderr"
-              jq '.command | del(.argv)' "obj/pa37/$stage/target/receipt.json"
-            fi
-          done
-          exit "$code"
-      - name: Run the full repository integration gate with generated references
-        run: make integration-check
+          status=0
+          python3 scripts/storage.py run --prune-under obj/pa37 -- make -C pa37 stage1 RUSTGM_STAGE0="$PWD/obj/rust/dev-fast/rustgm" || status=$?
+          if test -f obj/pa37/stage1/target/compile.stderr; then
+            sed -n '1,45p' obj/pa37/stage1/target/compile.stderr
+            python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          text = Path('obj/pa37/stage1/target/compile.stderr').read_text()
+          matched = re.search(r'file=(\S+) offset=(\d+)', text)
+          if matched:
+              rendered = Path(matched[1])
+              file = rendered if rendered.is_absolute() else Path('obj/pa37/sources') / rendered
+              if file.is_file():
+                  data = file.read_bytes()
+                  offset = int(matched[2])
+                  print(data[max(0, offset-250):offset+350].decode(errors='replace'))
+          PYCODE
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: pa31-callable-and-pa37-receipts
+          name: pa37-opaque-storage-work
           path: |
-            obj/qualification/hosted-callable-output/**/results.json
-            obj/qualification/hosted-callable-output/**/receipt.json
-            obj/qualification/hosted-callable-output/**/candidate.stderr
-            obj/pa37/*/target/compile.stderr
-            obj/pa37/*/target/receipt.json
-            obj/pa37/summary.json
+            obj/pa37/stage1/target/compile.stderr
+            obj/pa37/stage1/target/receipt.json
           if-no-files-found: ignore
           retention-days: 7
