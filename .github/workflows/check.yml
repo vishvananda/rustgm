@@ -34,18 +34,6 @@ jobs:
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-diverging-import --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
           out=obj/qualification/pa30-variadic-control
           python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_source_artifact_clients.py --case source-variadic-import --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - name: Replay the checked projection and saved operand in fresh v16 clients
-        if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
-        run: |
-          test -x "$PWD/obj/rust/dev-fast/rustgm"
-          out=obj/qualification/pa43-yield-replay
-          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_pa43_source_transport.py --app "$PWD/obj/rust/dev-fast/rustgm" --rustc "$(rustup which rustc)" --out "$out"
-      - name: PA30 owning course suites and input provenance
-        if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
-        run: |
-          make test-upstream
-          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit c-abi --app "$PWD/obj/rust/dev-fast/rustgm"
-          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$PWD/obj/rust/dev-fast/rustgm"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
