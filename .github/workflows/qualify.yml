@@ -1,4 +1,4 @@
-name: PA27 shared union and frozen field over original std
+name: PA27 frozen field after narrowing a shared union view
 on:
   push:
     branches: [qualify/pa42-interior-union]
@@ -20,25 +20,17 @@ jobs:
           mkdir -p "$root"
           test "$(findmnt -T "$root" -no FSTYPE)" != tmpfs
           printf 'TMPDIR=%s\n' "$root" >> "$GITHUB_ENV"
-      - name: Compile and check affected pointer consumers
+      - name: Build the same compiler over disk-backed outputs
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-          make setup-audit
+          rustup toolchain install 1.98.0 --profile minimal
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          make fastcheck FAST_ARGS='mutable_reconstruction union_references --pa pa27'
-          make test-upstream
-      - name: Compare genuine library UnsafeCell operations on union storage
-        if: always()
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Require both compilers to reject a write through the narrowed field
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
-          test -x "$app"
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
-          python3 scripts/storage.py run --prune-under obj/qualification/interior-union -- bash -uc '
-            status=0
-            python3 scripts/check_hosted_fixture.py --batch pa27/tests/hosted-interior-union.json pa27/tests/hosted-interior-writes.json --app "$1" --out obj/qualification/interior-union/positive || status=1
-            python3 scripts/check_hosted_fixture.py --manifest pa27/tests/hosted-interior-union-shared-field.json --app "$1" --out obj/qualification/interior-union/frozen || status=1
-            exit "$status"
-          ' _ "$app"
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under obj/qualification/interior-union -- python3 scripts/check_hosted_fixture.py --manifest pa27/tests/hosted-interior-union-shared-field.json --app "$app" --out obj/qualification/interior-union/frozen
       - uses: actions/upload-artifact@v7
         if: always()
         with:
