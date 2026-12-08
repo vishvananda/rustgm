@@ -46,6 +46,11 @@ are immediately exclusive. A reservation permits intervening shared reads but
 not writes or a conflicting live loan at activation. Do not extend a temporary
 reborrow through a block tail merely because it appeared as a call argument.
 
+For the pinned compiler's `super let` syntax, the name remains lexical but
+its storage follows the containing expression's temporary scope. The loans
+end at that actual storage boundary. The compiler checks the feature request
+or the defining macro's allowance at the keyword.
+
 Match decisions protect tested places and read-only guard bindings, retry
 written alternatives in order, and delay owning captures until success. Slice
 patterns test length before element selection. Their typed minimum lengths and

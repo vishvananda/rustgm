@@ -84,6 +84,11 @@ calls its actual `From` conversion and skips the rest of the continuation.
 Both edges drop the stack-only local once before handing the result to the
 caller.
 
+The [original pin macro fixture](tests/hosted-pin-macro.json) polls a future
+through the actual `std::pin!` expansion. The pinned value remains in scope
+after the macro's labelled block and survives both polls. The caller does
+not request the internal feature used by the macro.
+
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
 exact values evaluated before an await or yield. The iterator computes the

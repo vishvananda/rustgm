@@ -244,7 +244,19 @@ impl Flow<'_> {
                 {
                     continue;
                 }
-                let Place::Temporary(value) = self.places.root(loan.place) else {
+                let place = loan.place;
+                let root = self.places.root(place);
+                if let (Place::Local(id), End::Scopes(range)) = (root, end) {
+                    let local = &self.body.locals[id.0 as usize];
+                    // A super-let binding is outside the lexical storage chain.
+                    if local.storage_parent.is_none()
+                        && self.scope_ends(local.scope, range)?
+                        && self.places.conflicts(place, root, Depth::Storage)?
+                    {
+                        return Err(CONFLICT);
+                    }
+                }
+                let Place::Temporary(value) = root else {
                     continue;
                 };
                 let Some(index) = self.storage.temporary(value) else {
@@ -260,20 +272,7 @@ impl Flow<'_> {
                         let Lifetime::Scope(scope) = temporary.lifetime else {
                             continue;
                         };
-                        let storage = self
-                            .body
-                            .storage
-                            .as_ref()
-                            .ok_or("missing loan storage facts")?;
-                        let mut next = Some(range.inner);
-                        let mut found = false;
-                        while next != range.outer {
-                            self.charge(1)?;
-                            let id = next.ok_or("invalid loan storage exit")?;
-                            found |= id == scope;
-                            next = storage.scopes[id.0 as usize].parent;
-                        }
-                        found
+                        self.scope_ends(scope, range)?
                     }
                 };
                 if ended
@@ -288,6 +287,27 @@ impl Flow<'_> {
             }
         }
         Ok(())
+    }
+    fn scope_ends(
+        &mut self,
+        scope: crate::body::scopes::Id,
+        range: crate::body::storage::Range,
+    ) -> Result<bool, &'static str> {
+        let storage = self
+            .body
+            .storage
+            .as_ref()
+            .ok_or("missing loan storage facts")?;
+        let mut next = Some(range.inner);
+        while next != range.outer {
+            self.charge(1)?;
+            let id = next.ok_or("invalid loan storage exit")?;
+            if id == scope {
+                return Ok(true);
+            }
+            next = storage.scopes[id.0 as usize].parent;
+        }
+        Ok(false)
     }
     fn inspect(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
         match action {

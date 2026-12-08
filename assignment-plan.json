@@ -868,6 +868,7 @@
         "pa43/tests/hosted-async.json",
         "pa43/tests/hosted-async-branches.json",
         "pa43/tests/hosted-async-residual.json",
+        "pa43/tests/hosted-pin-macro.json",
         "pa43/tests/hosted-async-field-captures.json",
         "pa43/tests/hosted-async-arguments.json",
         "pa43/tests/hosted-async-stack-cleanup.json",

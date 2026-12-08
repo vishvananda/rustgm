@@ -127,7 +127,7 @@ impl Parser<'_, '_> {
             let start = self.required()?.start;
             return self.node(start, Kind::EmptyStatement);
         }
-        if self.cursor.at_word(Word::Let)? {
+        if self.starts_let_statement()? {
             return self.let_statement(false);
         }
         let opaque = self

@@ -5,6 +5,7 @@ mod controls;
 mod edition_tests;
 mod extend;
 mod formatting;
+mod super_lets;
 mod walk;
 use crate::support::hash::HashMap;
 use crate::{
@@ -66,6 +67,9 @@ pub(crate) struct Scratch {
     pending: Vec<Work>,
     pattern_work: Vec<NodeId>,
     extensions: HashMap<NodeId, Lifetime>,
+    super_blocks: HashMap<NodeId, Option<Lifetime>>,
+    super_bindings: HashMap<DefId, NodeId>,
+    super_initializers: Vec<(NodeId, NodeId)>,
 }
 const NONE: u32 = u32::MAX;
 /// Nodes this far below the root use the sparse table instead of the window.
@@ -140,6 +144,9 @@ impl Facts {
         self.scratch.pending.clear();
         self.scratch.pattern_work.clear();
         recycle(&mut self.scratch.extensions);
+        recycle(&mut self.scratch.super_blocks);
+        recycle(&mut self.scratch.super_bindings);
+        self.scratch.super_initializers.clear();
         let scopes = self.scopes.as_slice().to_vec();
         self.scopes.clear();
         self.scratch.scopes = self.scopes;
@@ -168,6 +175,10 @@ impl Facts {
     #[must_use]
     pub fn binding(&self, definition: DefId) -> Option<Id> {
         self.scratch.bindings.get(&definition).copied()
+    }
+    #[must_use]
+    pub fn super_binding(&self, definition: DefId) -> bool {
+        self.scratch.super_bindings.contains_key(&definition)
     }
 }
 
@@ -277,6 +288,7 @@ enum Work {
     Statement(NodeId, Context),
     Condition(NodeId, Context),
     Pattern(NodeId, Id),
+    SuperPattern(NodeId, Id, NodeId),
     ExtendExpression(NodeId, Lifetime),
     ExtendPlace(NodeId, Lifetime),
 }
@@ -352,6 +364,10 @@ fn analyze_at(
     while let Some(work) = walker.facts.scratch.pending.pop() {
         walker.visit(work).map_err(|e| report.diagnostic(e))?;
     }
+    walker.extend_super_lets(
+        (parameters.is_none() && !walker.facts.scratch.super_blocks.is_empty())
+            .then_some(root.node),
+    )?;
     walker.finish_extensions()?;
     Ok(walker.facts)
 }
@@ -371,6 +387,7 @@ impl Walker<'_> {
         | Work::Statement(node, _)
         | Work::Condition(node, _)
         | Work::Pattern(node, _)
+        | Work::SuperPattern(node, _, _)
         | Work::ExtendExpression(node, _)
         | Work::ExtendPlace(node, _)) = work;
         if !self.active(node) {
@@ -437,7 +454,8 @@ impl Walker<'_> {
             Work::Expression(node, context) => self.expression(node, context),
             Work::Statement(node, context) => self.statement(node, context),
             Work::Condition(node, context) => self.condition(node, context),
-            Work::Pattern(node, scope) => self.pattern(node, scope),
+            Work::Pattern(node, scope) => self.pattern(node, scope, None),
+            Work::SuperPattern(node, scope, owner) => self.pattern(node, scope, Some(owner)),
             Work::ExtendExpression(node, lifetime) => self.extend_expression(node, lifetime),
             Work::ExtendPlace(node, lifetime) => self.extend_place(node, lifetime),
         }

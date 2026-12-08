@@ -102,7 +102,17 @@ impl Walker<'_> {
             }
         }
     }
-    pub(super) fn pattern(&mut self, node: NodeId, scope: super::Id) -> Result<(), Error> {
+    pub(super) fn pattern(
+        &mut self,
+        node: NodeId,
+        scope: super::Id,
+        super_block: Option<NodeId>,
+    ) -> Result<(), Error> {
+        let nested = |node| {
+            super_block.map_or(Work::Pattern(node, scope), |owner| {
+                Work::SuperPattern(node, scope, owner)
+            })
+        };
         match self.kind(node) {
             Syntax::Binding { subpattern, .. } => {
                 let key = super::NodeKey {
@@ -123,8 +133,11 @@ impl Walker<'_> {
                     .and_then(|n| n.binding)
                     .ok_or_else(|| self.error(node, "pattern lacks selected binding"))?;
                 self.bind_scope(node, definition, scope)?;
+                if let Some(owner) = super_block {
+                    self.facts.scratch.super_bindings.insert(definition, owner);
+                }
                 if let Some(pattern) = subpattern {
-                    self.push(Work::Pattern(pattern, scope))?;
+                    self.push(nested(pattern))?;
                 }
             }
             Syntax::Pattern { elements, .. }
@@ -132,14 +145,14 @@ impl Walker<'_> {
                 fields: elements, ..
             } => {
                 for index in (elements.start..elements.end).rev() {
-                    self.push(Work::Pattern(self.child(index), scope))?;
+                    self.push(nested(self.child(index)))?;
                 }
             }
             Syntax::PatternField { pattern, .. }
             | Syntax::ReferencePattern { pattern, .. }
             | Syntax::Group(pattern)
             | Syntax::Attributed { value: pattern, .. } => {
-                self.push(Work::Pattern(pattern, scope))?;
+                self.push(nested(pattern))?;
             }
             _ => {}
         }

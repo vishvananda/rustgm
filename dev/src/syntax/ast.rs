@@ -348,6 +348,7 @@ pub enum Kind {
         ty: Option<NodeId>,
         value: Option<NodeId>,
         otherwise: Option<NodeId>,
+        super_: bool,
     },
     LetCondition {
         pattern: NodeId,

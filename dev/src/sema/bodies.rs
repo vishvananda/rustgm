@@ -80,6 +80,7 @@ mod safety;
 mod selected_arguments;
 mod shared_value_regions;
 mod slots;
+mod super_let;
 mod text;
 mod trait_goals;
 mod unsized_operands;
@@ -1645,6 +1646,7 @@ impl Checker<'_> {
                 ty,
                 value,
                 otherwise: None,
+                ..
             } => {
                 let term = if let Some(ty) = ty {
                     self.annotation(ty)?
@@ -1670,6 +1672,7 @@ impl Checker<'_> {
                 ty,
                 value: Some(value),
                 otherwise: Some(otherwise),
+                ..
             } => {
                 return self.enter_let_else(node, pattern, ty, value, otherwise);
             }
@@ -2448,6 +2451,7 @@ impl Checker<'_> {
             None
         };
         let (kind, body) = match self.kind(node) {
+            Kind::Let { super_: true, .. } => return self.require_super_let(node),
             Kind::Loop { body } => (FrameKind::Loop, body),
             Kind::While { body, .. } => (FrameKind::While, body),
             Kind::For { body, .. } => (FrameKind::For, body),

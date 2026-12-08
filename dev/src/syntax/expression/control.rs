@@ -140,7 +140,7 @@ impl Parser<'_, '_> {
             } else if self.cursor.at(P::Semicolon)? {
                 let token = self.required()?;
                 self.node(token.start, Kind::EmptyStatement)?
-            } else if self.cursor.at_word(Word::Let)? {
+            } else if self.starts_let_statement()? {
                 self.let_statement(true)?
             } else {
                 // Opaque Expr inputs keep their already established category,
@@ -195,8 +195,17 @@ impl Parser<'_, '_> {
         let statements = self.list(mark)?;
         Ok((statements, tail))
     }
+    pub(super) fn starts_let_statement(&mut self) -> Result<bool, LexError> {
+        Ok(self.cursor.at_word(Word::Let)?
+            || self.cursor.at_word(Word::Super)? && self.cursor.peek_word(1)? == Word::Let)
+    }
+
     pub(super) fn let_statement(&mut self, semicolon: bool) -> Result<NodeId, LexError> {
+        let super_ = self.cursor.at_word(Word::Super)?;
         let start = self.required()?.start;
+        if super_ && !self.eat_word(Word::Let)? {
+            return Err(self.error("expected let after super")?);
+        }
         let pattern = self.pattern(false)?;
         let ty = if self.eat(P::Colon)? {
             Some(self.ty()?)
@@ -245,6 +254,7 @@ impl Parser<'_, '_> {
                 ty,
                 value,
                 otherwise,
+                super_,
             },
         )
     }
