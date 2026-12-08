@@ -7,7 +7,7 @@ use crate::{
     types::Primitive,
 };
 #[test]
-fn mutable_reference_preserves_authority_and_rejects_shared_input() -> Result<(), String> {
+fn mutable_reference_preserves_authority_and_rejects_shared_writes() -> Result<(), String> {
     let report = test_source::resolve("const fn f(){}", true)?;
     let facts = sema::declarations::analyze(&report).map_err(|e| e.to_string())?;
     let mut facts = sema::bodies::analyze(&report, facts).map_err(|e| e.to_string())?;
@@ -45,16 +45,29 @@ fn mutable_reference_preserves_authority_and_rejects_shared_input() -> Result<()
         shared.write_permission(),
         Some(WritePermission::SharedDerived)
     );
-    assert_eq!(
-        machine
+    for restricted in [shared, shared.restrict_shared()] {
+        let alias = machine
             .mutable_raw_reference(Resolved {
-                address: shared,
+                address: restricted,
                 ..place
             })
-            .err()
-            .map(Failure::message),
-        Some("constant mutable raw references from shared-derived pointers are not implemented")
-    );
+            .map_err(Failure::message)?
+            .ok_or("transient restricted view")?;
+        assert!(alias == restricted);
+        let dereference = Resolved {
+            address: alias,
+            raw: None,
+            ..place
+        };
+        assert!(machine.read(dereference).map_err(Failure::message)? == Some(value));
+        assert_eq!(
+            machine
+                .write_place(dereference, value)
+                .err()
+                .map(Failure::message),
+            Some("constant raw pointer write is derived from a shared reference")
+        );
+    }
     assert!(
         machine
             .mutable_raw_reference(place)

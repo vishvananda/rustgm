@@ -255,7 +255,16 @@ impl Machine<'_, '_> {
         {
             return Err("constant reference is outside allocation bounds".into());
         }
-        if mutable {
+        // Forming a transient, typed local view does not write any bytes.
+        // Keep the incoming restriction. Every actual store through the view
+        // still checks it, and publication cannot keep the frame allocation.
+        let transient = mutable
+            && place.address.write_permission() == Some(WritePermission::SharedDerived)
+            && place.raw.is_some()
+            && union.is_none()
+            && matches!(location.origin, Origin::Allocation)
+            && self.memory.has_typed_frame_value(root);
+        if mutable && !transient {
             self.check_reference_authority(
                 place.address,
                 root,

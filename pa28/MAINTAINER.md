@@ -28,6 +28,13 @@ contract and `--unit runtime-memory` selects one component. `make test`,
 
 Not released: `intrinsic-closure` is partial.
 
+The [draft intrinsic suite](tests/units/intrinsic-closure.json) covers
+zero-byte counted copies and packed byte fills. Empty copies check
+alignment without reading or writing storage. The null-argument lint uses
+the resolved pointer operation and respects source lint levels. Packed
+fills preserve the surrounding bytes and still check bounds and authority.
+Reading mutable static storage in a constant remains separate.
+
 PA28 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa28` rewrites it when a

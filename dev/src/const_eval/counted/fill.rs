@@ -23,9 +23,13 @@ impl Machine<'_, '_> {
             .checked_mul(self.footprint(ty)?.size)
             .filter(|&n| i64::try_from(n).is_ok())
             .ok_or("constant fill byte count exceeds allocation size")?;
-        // Even an empty fill retains address/type/alignment obligations. Only its
-        // memory access, liveness and write authority are absent.
-        let span = self.transfer_span(*destination, ty, count, bytes, RETAINED)?;
+        // The original intrinsic writes bytes and accepts packed destinations.
+        // It still needs real bounds and write authority for nonempty spans.
+        if bytes == 0 {
+            self.empty_transfer(*destination, ty, None)?;
+            return Ok(Some(self.evaluator.fields(&[], None)?));
+        }
+        let span = self.transfer_span(*destination, ty, count, bytes, RETAINED, None)?;
         let retained = RETAINED.saturating_add(span.fields.len());
         self.reserve_cells(retained)?;
         let previous = self.slots;
@@ -33,14 +37,12 @@ impl Machine<'_, '_> {
             .checked_add(retained)
             .ok_or("constant fill span retention overflow")?;
         let result = (|| {
-            if bytes != 0 {
-                self.check_raw_write_authority(
-                    span.address,
-                    span.root,
-                    &(span.offset..span.offset + span.bytes),
-                )?;
-                self.fill_byte_root(span.root, span.offset, bytes, byte)?;
-            }
+            self.check_raw_write_authority(
+                span.address,
+                span.root,
+                &(span.offset..span.offset + span.bytes),
+            )?;
+            self.fill_byte_root(span.root, span.offset, bytes, byte)?;
             Ok(Some(self.evaluator.fields(&[], None)?))
         })();
         self.slots = previous;
