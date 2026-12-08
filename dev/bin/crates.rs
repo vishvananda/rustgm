@@ -35,6 +35,7 @@ pub struct Options {
     pub census: Option<String>,
     pub census_progress: Option<String>,
     pub export_census: Option<String>,
+    pub target_intrinsics: bool,
     pub procedural: crate::procedural::Options,
     pub targets: crate::procedural::Targets,
     guests: Vec<Guest>,
@@ -77,6 +78,7 @@ impl Options {
             "--export-census" => {
                 census::select_path(&mut self.export_census, args.next(), "--export-census")?;
             }
+            "--target-intrinsics" => self.target_intrinsics = true,
             "--census-progress" => {
                 census::select_progress(&mut self.census_progress, args.next())?;
             }
@@ -385,6 +387,9 @@ impl Options {
     fn validate_export_census(&self, mode: &str, output: Option<&str>) -> Result<(), String> {
         use rustgm::lower::instances::SourcePublication;
         if self.export_census.is_none() {
+            if self.target_intrinsics {
+                return Err("--target-intrinsics requires --export-census".into());
+            }
             return Ok(());
         }
         if self.source_profile != Some(SourcePublication::ModuleBodyOperations)

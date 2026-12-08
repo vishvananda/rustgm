@@ -20,6 +20,13 @@ pub(super) fn run(
     options: &crate::crates::Options,
     path: &str,
 ) -> Result<(), String> {
+    if options.target_intrinsics {
+        intrinsic_inventory(facts, path)
+            .map_err(|error| format!("target intrinsic census {path}: {error}"))?;
+        return Err(format!(
+            "analysis-only target intrinsic census written to {path}; no artifacts produced"
+        ));
+    }
     let identity = options
         .identity()?
         .ok_or("missing export census library identity")?;
@@ -29,6 +36,39 @@ pub(super) fn run(
     Err(format!(
         "analysis-only export census written to {path}; no artifacts produced"
     ))
+}
+
+fn intrinsic_inventory(facts: &Declarations, path: &str) -> io::Result<()> {
+    use rustgm::support::llvm_symbols::Operation;
+
+    let mut targets = facts
+        .foreign
+        .iter()
+        .flat_map(|registry| registry.names().x86_intrinsics())
+        .collect::<Vec<_>>();
+    targets.sort_unstable_by_key(|(name, _)| *name);
+    let mut output =
+        io::BufWriter::new(OpenOptions::new().write(true).create_new(true).open(path)?);
+    writeln!(
+        output,
+        "rustgm-target-intrinsics\t1\tactive-x86-llvm-declarations\tanalysis-only"
+    )?;
+    let count = targets.len();
+    let mut unsupported = 0;
+    for (name, intrinsic) in targets {
+        let status = if intrinsic.operation == Operation::Unsupported {
+            unsupported += 1;
+            "unsupported"
+        } else {
+            "recognized"
+        };
+        writeln!(output, "{status}\t{}", crate::census::field(name))?;
+    }
+    writeln!(
+        output,
+        "summary\tchecked\t{count}\tunsupported\t{unsupported}"
+    )?;
+    output.flush()
 }
 
 fn write(report: &Report, path: &str, census: &ExportCensus) -> io::Result<()> {

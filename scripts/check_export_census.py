@@ -14,6 +14,7 @@ COMMAND = ["--emit-lowir", "--edition=2024", "--crate-type=lib", "--crate-name",
 HEADER = "rustgm-export-census\t1\tdeclaration-admission\tanalysis-only"
 PREFLIGHT_HEADER = "rustgm-export-census\t2\tdeclaration-admission\tanalysis-only"
 ASSEMBLY_HEADER = "rustgm-export-census\t3\tdeclaration-and-inline-assembly-admission\tanalysis-only"
+TARGET_HEADER = "rustgm-target-intrinsics\t1\tactive-x86-llvm-declarations\tanalysis-only"
 
 
 def observe(app, out, source, expected, guest=None, preflight=()):
@@ -121,7 +122,40 @@ def assembly(app, out, rustc):
     print(f"Export census admitted all {expected['instructions']} checked template instructions")
 
 
-def hosted(app, out, scope):
+def target_rows(census):
+    lines = census.read_text().splitlines()
+    if len(lines) < 3 or lines[0] != TARGET_HEADER:
+        raise ValueError("missing selected x86 intrinsic census or empty inventory")
+    rows = {}
+    for line in lines[1:-1]:
+        status, name = line.split("\t")
+        if status not in ("recognized", "unsupported") or not name.startswith("llvm.x86.") or name in rows:
+            raise ValueError(f"unexpected selected x86 intrinsic row: {line}")
+        rows[name] = status
+    unsupported = sum(status == "unsupported" for status in rows.values())
+    if list(rows) != sorted(rows) or lines[-1] != f"summary\tchecked\t{len(rows)}\tunsupported\t{unsupported}":
+        raise ValueError("selected x86 intrinsic census order or counts disagree")
+    return rows
+
+
+def target_control(app, out):
+    from crate_qualification import Check, sha
+
+    directory = ROOT / "pa42/tests"
+    fixture = json.loads((directory / "target-intrinsic-census.json").read_text())
+    source = directory / fixture["source"]
+    if not source.resolve(strict=True).is_relative_to(directory) or sha(source) != fixture["source_sha256"]:
+        raise ValueError("target intrinsic census source changed")
+    check = Check(app, out)
+    census = check.folder / "census.tsv"
+    result = check.run("target-census", [app, *COMMAND, "--export-census", census,
+                                        "--target-intrinsics", source], expected=1, timeout=60)
+    if result.stdout or target_rows(census) != fixture["expected"]:
+        raise ValueError("target intrinsic census disagrees with the active declaration control")
+    print("Target intrinsic census preserves only the selected x86 declarations")
+
+
+def hosted(app, out, scope, targets=False):
     """Use the qualified hosted configuration to observe the original library graph."""
     from grade_consumers import CORE_DISAMBIGUATOR, CORE_IDENTITY, SOURCE_LIMITS, whole_graph_guests
     from setup_rust_src import ensure_rust_library
@@ -134,7 +168,8 @@ def hosted(app, out, scope):
         app, "--emit-lowir", "--edition=2024", "--cap-lints=allow",
         "--crate-type=lib", "--crate-name", "core", "--crate-disambiguator", CORE_DISAMBIGUATOR,
         "--source-core", CORE_IDENTITY, "--source-profile", "module-body-operations-v14",
-        "--export-census", census, *SOURCE_LIMITS, *cfg, *guests, *guest_cfg,
+        "--export-census", census, *(["--target-intrinsics"] if targets else []),
+        *SOURCE_LIMITS, *cfg, *guests, *guest_cfg,
         library / "core/src/lib.rs",
     ]
     (out / "command.json").write_text(json.dumps(list(map(str, command)), indent=2) + "\n")
@@ -143,6 +178,13 @@ def hosted(app, out, scope):
     (out / "census.stderr").write_bytes(result.stderr)
     if result.returncode != 1 or result.stdout or not census.is_file():
         raise ValueError(f"{scope} census produced no analysis report: {result.stderr.decode(errors='replace')}")
+    if targets:
+        rows = target_rows(census)
+        if rows.get("llvm.x86.sse2.pause") != "recognized":
+            raise ValueError("hosted target intrinsic census lost the original SSE2 control")
+        print(f"{scope} selected {len(rows)} x86 declarations, {list(rows.values()).count('unsupported')} unsupported")
+        print(f"Analysis report: {census}")
+        return
     lines = census.read_text().splitlines()
     if not lines or lines[0] not in (HEADER, PREFLIGHT_HEADER, ASSEMBLY_HEADER) or not lines[-1].startswith("summary\t"):
         raise ValueError(f"{scope} export census is incomplete")
@@ -161,17 +203,22 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hosted", choices=("alloc", "std"), help="observe the original hosted source graph")
     mode.add_argument("--assembly", action="store_true", help="observe the checked assembly controls")
+    parser.add_argument("--target-intrinsics", action="store_true", help="observe the selected x86 LLVM declarations")
     parser.add_argument("--rustc", type=Path, help="pinned compiler for the assembly control")
     args = parser.parse_args()
     if args.assembly and args.rustc is None:
         parser.error("--assembly requires --rustc")
+    if args.assembly and args.target_intrinsics:
+        parser.error("--assembly and --target-intrinsics are separate censuses")
     app = args.app.resolve(strict=True)
     out = args.out.resolve()
     try:
         if args.hosted:
-            hosted(app, out, args.hosted)
+            hosted(app, out, args.hosted, args.target_intrinsics)
         elif args.assembly:
             assembly(app, out, args.rustc.resolve(strict=True))
+        elif args.target_intrinsics:
+            target_control(app, out)
         else:
             run(app, out)
     except (ValueError, OSError, subprocess.SubprocessError) as error:

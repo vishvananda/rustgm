@@ -1723,4 +1723,10 @@ impl Catalog {
     pub(crate) fn get(&self, id: SymbolNameId) -> Option<Intrinsic> {
         self.entries.get(&id).copied()
     }
+
+    pub(crate) fn rows(&self) -> impl Iterator<Item = (SymbolNameId, Intrinsic)> + '_ {
+        self.entries
+            .iter()
+            .map(|(&name, &intrinsic)| (name, intrinsic))
+    }
 }
