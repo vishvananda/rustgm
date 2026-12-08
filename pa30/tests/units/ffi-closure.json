@@ -21,7 +21,9 @@
     "tests/spec/aggregate-abi/empty.rs",
     "tests/spec/aggregate-abi/rust-repr.rs",
     "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
-    "tests/spec/aggregate-abi/layout-effects.rs"
+    "tests/spec/aggregate-abi/layout-effects.rs",
+    "tests/spec/opaque-foreign/round-trip.rs",
+    "tests/spec/opaque-foreign/distinct.rs"
   ],
   "cases": [
     {
@@ -378,6 +380,54 @@
         "providers": [
           "tests/spec/aggregate-abi/layout-effects.c"
         ]
+      }
+    },
+    {
+      "path": "tests/spec/opaque-foreign/round-trip.rs",
+      "source_sha256": "73469b3756c6bcf706dec424a8c691009e1a09e49f34c693aa8f77c3a5cf027f",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.callable-convention"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "37 59 1\n113 101 1 1\n",
+        "providers": [
+          "tests/spec/opaque-foreign/round-trip.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/opaque-foreign/distinct.rs",
+      "source_sha256": "7651e41ed579a0478f695069794c17c82c23cec6ea289fa5a3ab5687dd370592",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.callable-convention"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
       }
     }
   ]

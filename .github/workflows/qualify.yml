@@ -1,0 +1,52 @@
+name: PA42 prerequisite external opaque pointer identity at the native C ABI
+on:
+  push:
+    branches: [qualify/pa42-opaque-ffi-callback]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Strict compiler and owning PA30 course suite
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='--pa pa30 --prune-under obj/parallel/pa27'
+      - name: Check independent outcomes and the opaque native C observer
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30/units/ffi-closure -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/native/pa30/units/ffi-closure -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --jobs 1
+      - name: Generate and check the two predeclared text oracles
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --case tests/spec/opaque-foreign/distinct.rs --bless
+          python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --case tests/spec/opaque-foreign/distinct.rs
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-opaque-ffi-callback-evidence
+          path: |
+            obj/native/pa30/units/ffi-closure/**/*.stdout
+            obj/native/pa30/units/ffi-closure/**/*.stderr
+            obj/rustc-syntax/pa30/units/ffi-closure/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            pa30/tests/spec/opaque-foreign/*.ref*
+            pa30/units/ffi-closure/reference-batches/
