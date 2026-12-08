@@ -2828,53 +2828,6 @@ impl Checker<'_> {
         let never = self.contextual_head(node, b)? == Some(Constructor::Never);
         self.known(node, if never { TypeId::NEVER } else { TypeId::UNIT })
     }
-    fn validate_assignments(&mut self) -> Result<(), Error> {
-        for (node, target, operator) in &self.state.assignments {
-            let Kind::Binary { left, right, .. } = self.kind(*node) else {
-                return Err(self.error(*node, "invalid assignment syntax"));
-            };
-            let key = self.key(*node);
-            if operator.is_none() && self.destructures(left) {
-                self.facts
-                    .node_mut(key)
-                    .ok_or_else(|| {
-                        Declarations::error(self.report, key, "invalid assignment node")
-                    })?
-                    .operation = Some(Operation::Destructure);
-                continue;
-            }
-            if self.facts.source_bindings.is_some()
-                && operator.is_some()
-                && !self.erased_source_assignment(*node)?
-            {
-                continue;
-            }
-            if let Some(operator) = operator
-                && !scalar::binary(*operator, self.primitive(left)?, self.primitive(right)?)
-            {
-                return Err(self.error(*node, "compound assignment is not defined for these types"));
-            }
-            let operation = if let Some(target) = target {
-                Operation::Assign {
-                    target: *target,
-                    operator: *operator,
-                    left: self.ty(left)?,
-                    right: self.ty(right)?,
-                }
-            } else {
-                Operation::AssignPlace {
-                    operator: *operator,
-                    left: self.ty(left)?,
-                    right: self.ty(right)?,
-                }
-            };
-            self.facts
-                .node_mut(key)
-                .ok_or_else(|| Declarations::error(self.report, key, "invalid assignment node"))?
-                .operation = Some(operation);
-        }
-        Ok(())
-    }
     fn ty(&self, node: NodeId) -> Result<TypeId, Error> {
         self.facts
             .node(self.key(node))
