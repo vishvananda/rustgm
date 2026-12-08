@@ -1,0 +1,36 @@
+name: PA42 regression in late attribute budget allocation
+on:
+  push:
+    branches: [qualify/pa42-lazy-header]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare auditing
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+      - name: Strict compiler and retained source policy opponents
+        run: |
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects --lib-case sema::header_attributes::comptime::tests::pending_or_missing_canonical_witness_is_not_authenticated_absence --prune-under obj/parallel/pa27'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-lazy-header-evidence
+          path: |
+            obj/qualification/fast/**/clippy-*.stderr
+            obj/qualification/fast/**/build-*.stderr
+            obj/qualification/fast/**/suite_memory.stdout
+            obj/qualification/fast/**/architecture.*

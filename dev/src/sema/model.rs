@@ -435,6 +435,8 @@ pub struct Declarations {
     pub(super) must_use_contracts: Option<Box<super::must_use::Contracts>>,
     /// Snapshotted before any header charge from this crate's input graph.
     pub(super) header_bound: super::header_attributes::InputBound,
+    /// Attribute collection can finish before a body first needs the optional ledger.
+    pub(super) local_comptime_collected: bool,
     pub(crate) source_bindings: Option<Box<super::compiler_items::Catalog>>,
     pub(super) local_call_contexts: Option<Box<super::bodies::CallContexts>>,
     pub(super) source_computations: Option<Box<super::constants::Computations>>,
@@ -793,6 +795,7 @@ impl Declarations {
             panic_strategy: report.package.panic_strategy(),
             must_use_contracts: None,
             header_bound: super::header_attributes::InputBound::of(report),
+            local_comptime_collected: false,
             source_bindings: catalog,
             local_call_contexts: None,
             source_computations: None,
