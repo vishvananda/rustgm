@@ -28,7 +28,7 @@ impl Lower<'_, '_, '_> {
                     );
                 }
                 let rounding = self.gpr_rounding(ctl, control, truncate)?;
-                self.gpr_from_float(plan, value, result, rounding)
+                self.gpr_from_float(&plan, value, result, rounding)
             }
             GprConversionKind::FromInteger => {
                 let (&[upper, integer, ctl], &[upper_value, scalar, control]) =
@@ -44,7 +44,7 @@ impl Lower<'_, '_, '_> {
                     );
                 }
                 let rounding = self.gpr_rounding(ctl, control, false)?;
-                self.gpr_into_float(plan, [upper_value, scalar], result, rounding)
+                self.gpr_into_float(&plan, [upper_value, scalar], result, rounding)
             }
         }
     }
@@ -76,7 +76,7 @@ impl Lower<'_, '_, '_> {
 
     fn gpr_from_float(
         &mut self,
-        plan: Plan,
+        plan: &Plan,
         source: ir::ValueId,
         result: TypeId,
         rounding: Rounding,
@@ -104,7 +104,7 @@ impl Lower<'_, '_, '_> {
 
     fn gpr_into_float(
         &mut self,
-        plan: Plan,
+        plan: &Plan,
         [upper, integral]: [ir::ValueId; 2],
         result: TypeId,
         rounding: Rounding,
@@ -152,7 +152,7 @@ impl Plan {
             (false, false) => (Primitive::I32, Type::I32),
             (false, true) => (Primitive::I64, Type::I64),
             (true, false) => (Primitive::U32, Type::U32),
-            (true, true) => (Primitive::U64, Type::U64),
+            (true, true) => (Primitive::U64, Type::I64),
         };
         let word = if operation.wide { 0x80 } else { 0 };
         let (vvvv, opcode) = match operation.kind {
