@@ -1,0 +1,48 @@
+name: PA42 prerequisite mutable and external static raw addresses
+on:
+  push:
+    branches: [qualify/pa42-static-address-only]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          findmnt -T "$directory" -no FSTYPE,TARGET
+      - name: Prepare original std and pinned backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Strict compiler, PA27 course suite, and independent static read controls
+        id: compiler
+        run: |
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects provenance_reads::symbolic_raw_reads_match_independent_objects --pa pa27 --prune-under obj/parallel/pa27'
+      - name: Compare mutable, foreign and cyclic static addresses using original std
+        if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: |
+          out=obj/qualification/pa42-static-address-only/native
+          ulimit -c 0
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --batch pa27/tests/hosted-raw-static-addresses.json pa27/tests/hosted-raw-static-cycles.json --out "$out"
+      - name: Qualify retained upstream fixtures
+        run: make test-upstream
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-static-address-only-evidence
+          path: |
+            obj/qualification/pa42-static-address-only/**/*.stdout
+            obj/qualification/pa42-static-address-only/**/*.stderr
+            obj/qualification/fast/**/architecture.*
+            obj/qualification/fast/**/clippy-public.*
+            obj/parallel/pa27/**/*.stderr
