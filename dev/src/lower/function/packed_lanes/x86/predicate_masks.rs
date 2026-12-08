@@ -24,26 +24,74 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Selected, &'static str> {
-        let (vector, width) = super::vector_register(operation.width);
-        let (lane, bits) = match operation.lanes {
-            MaskLanes::Half => (Primitive::F16, 16),
-            MaskLanes::Single => (Primitive::F32, 32),
-            MaskLanes::Double => (Primitive::F64, 64),
-        };
-        let count = width / bits;
+        let count = super::vector_register(operation.width).1 / lane(operation.lanes).1;
         let (mask_type, native, register) = mask_types(operation, count);
         if result != TypeId::primitive(mask_type) || parameters.len() != inputs.len() {
             return Err("LLVM floating mask differs from its checked result");
         }
         let inputs = parse_inputs(operation, parameters, inputs, result)?;
+        let value =
+            self.emit_floating_mask(operation, parameters[0], &inputs, (native, register))?;
+        let value = if native == register {
+            value
+        } else {
+            self.builder.convert(Convert::Trunc, native, value)?
+        };
+        Ok(Selected::Runtime(value))
+    }
+
+    pub(super) fn scalar_mask_compare(
+        &mut self,
+        lanes: MaskLanes,
+        parameters: &[TypeId],
+        inputs: &[ir::ValueId],
+        result: TypeId,
+    ) -> Result<Selected, &'static str> {
+        let (&[left_ty, right_ty, control_ty, sae_ty], &[left, right, control, sae]) =
+            (parameters, inputs)
+        else {
+            return Err("LLVM scalar predicate requires two vectors and two controls");
+        };
+        let i32 = TypeId::primitive(Primitive::I32);
+        if left_ty != right_ty || [control_ty, sae_ty, result] != [i32; 3] {
+            return Err("LLVM scalar predicate differs from its actual signature");
+        }
+        let operation = VectorMask {
+            lanes,
+            width: VectorWidth::Xmm,
+            scalar: true,
+            class: false,
+        };
+        let inputs = Inputs {
+            left,
+            right: Some(right),
+            mask: None,
+            control,
+            exceptions: Some(sae),
+        };
+        let value = self.emit_floating_mask(operation, left_ty, &inputs, (Type::U16, Type::U16))?;
+        self.builder
+            .convert(Convert::Zext, Type::I32, value)
+            .map(Selected::Runtime)
+    }
+
+    fn emit_floating_mask(
+        &mut self,
+        operation: VectorMask,
+        input: TypeId,
+        inputs: &Inputs,
+        (native, register): (Type, Type),
+    ) -> Result<Value, &'static str> {
+        let (vector, width) = super::vector_register(operation.width);
+        let (primitive, bits) = lane(operation.lanes);
         let shape = SimdShape::Ready {
-            lane: TypeId::primitive(lane),
-            count,
+            lane: TypeId::primitive(primitive),
+            count: width / bits,
         };
         if self
             .context
             .aggregates
-            .simd_shape(self.context.types, parameters[0])?
+            .simd_shape(self.context.types, input)?
             != shape
         {
             return Err("LLVM floating mask requires its actual lane format and width");
@@ -65,7 +113,7 @@ impl Lower<'_, '_, '_> {
             align: u32::try_from(width).map_err(|_| "mask alignment overflow")?,
         })?;
         let output = self.builder.address(Operand::Slot(slot))?;
-        let arguments = self.mask_operands(&inputs, output, native, register)?;
+        let arguments = self.mask_operands(inputs, output, native, register)?;
         let asm = encode(
             self.context.output.assembly()?,
             operation,
@@ -73,15 +121,10 @@ impl Lower<'_, '_, '_> {
             register,
             control,
             sae == Some(8),
+            inputs.mask.is_some(),
         )?;
         self.builder.asm(asm, &arguments)?;
-        let result = self.builder.load(register, Operand::Slot(slot))?;
-        let result = if native == register {
-            result
-        } else {
-            self.builder.convert(Convert::Trunc, native, result)?
-        };
-        Ok(Selected::Runtime(result))
+        self.builder.load(register, Operand::Slot(slot))
     }
 
     fn mask_control(&self, input: ir::ValueId) -> Result<u8, &'static str> {
@@ -116,6 +159,14 @@ impl Lower<'_, '_, '_> {
             });
         }
         Ok(values)
+    }
+}
+
+const fn lane(lanes: MaskLanes) -> (Primitive, u64) {
+    match lanes {
+        MaskLanes::Half => (Primitive::F16, 16),
+        MaskLanes::Single => (Primitive::F32, 32),
+        MaskLanes::Double => (Primitive::F64, 64),
     }
 }
 
@@ -202,8 +253,8 @@ fn encode(
     mask: Type,
     control: u8,
     sae: bool,
+    masked: bool,
 ) -> Result<asm::AssemblyId, &'static str> {
-    let masked = !operation.class || operation.scalar;
     draft.bind(
         asm::Kind::Mask(mask),
         Registers::Fixed(FixedRegister::Mask(2)),
