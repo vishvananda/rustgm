@@ -162,6 +162,7 @@ pub(crate) fn build(
         facts.aggregates.prepare(&mut facts.types, ty)?;
     }
     facts.aggregates.prepare(&mut facts.types, body.result)?;
+    let owned_result = relocation::return_needs_drop(facts, body.result)?;
     let places = Places::new(
         &facts.types,
         &mut body,
@@ -180,6 +181,7 @@ pub(crate) fn build(
         resume: interface.resume,
         initial,
         lexical,
+        owned_result,
         relocated_reads: Vec::new(),
     };
     next.copy_original(original)?;
@@ -539,6 +541,7 @@ struct Entry {
     resume: Option<TypeId>,
     initial: Option<LocalId>,
     lexical: Option<relocation::Relocation>,
+    owned_result: bool,
     relocated_reads: Vec<(ValueId, Place)>,
 }
 
@@ -670,7 +673,7 @@ impl Entry {
                 }
                 self.suspend(original, site, number(point)? + FIRST_YIELD)?;
                 let returned = self.aggregate(self.yielded, Some(site.item))?;
-                super::build::finish_factory_block(&mut self.body, start, returned)?;
+                self.return_from(start, returned)?;
                 first = site.statement + 1;
                 resumed = Some(site.result);
             }
@@ -734,7 +737,7 @@ impl Entry {
                 self.set_state(EXHAUSTED)?;
                 let payload = self.resume.map(|_| result);
                 let completed = self.aggregate(self.complete, payload)?;
-                return super::build::finish_factory_block(&mut self.body, start, completed);
+                return self.return_from(start, completed);
             }
             Terminator::Jump(target) => Terminator::Jump(segments.block(target)?),
             Terminator::FalseEdge { real, imaginary } => Terminator::FalseEdge {
@@ -844,7 +847,14 @@ impl Entry {
         let start = self.start()?;
         self.block(start, Terminator::Panic)?;
         let none = self.aggregate(self.complete, None)?;
-        super::build::finish_factory_block(&mut self.body, start, none)
+        self.return_from(start, none)
+    }
+
+    fn return_from(&mut self, start: u32, result: ValueId) -> Result<(), &'static str> {
+        if self.owned_result {
+            relocation::return_owned(&mut self.body, result)?;
+        }
+        super::build::finish_factory_block(&mut self.body, start, result)
     }
 
     fn entry_storage(&mut self) -> Result<(), &'static str> {

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-generator-owned-items/main.rs",
+  "source_sha256": "80b3a3714feefa694c450630679f7c4326e1f9803e1977cf7eb9fbdf889f5c78",
+  "rustc_bootstrap": true,
+  "stdout": "generator transfers owned items to its caller across resumes\n"
+}

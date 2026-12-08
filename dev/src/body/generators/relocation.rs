@@ -1,10 +1,58 @@
 //! Relocate authored cleanup scopes and ordered storage events into the split CFG.
 use super::{Places, number};
 use crate::body::{
-    ir::{BlockId, Body, Place, Temporary},
+    drops::values::Release,
+    ir::{BlockId, Body, Place, Temporary, ValueId},
+    scopes::{Id, Lifetime},
     storage::{End, Location},
 };
-use crate::sema::model::Declarations;
+use crate::{
+    sema::model::Declarations,
+    types::{TypeId, destruction::NeedsDrop},
+};
+
+pub(super) fn return_needs_drop(facts: &Declarations, ty: TypeId) -> Result<bool, &'static str> {
+    let implementations = facts.destructors.implementations();
+    facts.charge_caller_inputs(implementations.len().saturating_add(1), 0)?;
+    let mut needed = NeedsDrop::new(
+        implementations
+            .iter()
+            .map(|implementation| implementation.item),
+    );
+    let result = needed.demand(&facts.types, &facts.aggregates, ty)?;
+    facts.charge_caller_inputs(needed.steps, 0)?;
+    Ok(result)
+}
+
+pub(super) fn return_owned(body: &mut Body, value: ValueId) -> Result<(), &'static str> {
+    let exits_before = number(
+        body.storage
+            .as_ref()
+            .ok_or("generator return lost its cleanup scopes")?
+            .exits
+            .len(),
+    )?;
+    let location = generated_point(body)?;
+    let Location::At { block, before } = location else {
+        return Err("generator return lost its actual statement position");
+    };
+    let source = body.root_site();
+    let owned = body.owned.get_or_insert_with(Box::default);
+    owned.insert(Temporary {
+        value,
+        source,
+        lifetime: Lifetime::Scope(Id(0)),
+        block,
+        before,
+        exits_before,
+    })?;
+    owned.returned.push(Release {
+        value,
+        location,
+        exits_before,
+    });
+    Ok(())
+}
 
 pub(super) struct Relocation {
     statements: Vec<Option<Location>>,
@@ -119,11 +167,10 @@ impl Relocation {
             generated.temporaries.push(temporary(source)?);
         }
         if let Some(source) = &original.owned {
-            let mut owned = Box::<crate::body::drops::values::Facts>::default();
+            let owned = generated.owned.get_or_insert_with(Box::default);
             for &source in &source.created {
                 owned.insert(temporary(source)?)?;
             }
-            generated.owned = Some(owned);
         }
         let source = original
             .storage
