@@ -40,12 +40,19 @@ jobs:
             python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-avx512-scalar-predicates.json pa42/tests/hosted-avx512-half-predicates.json pa42/tests/hosted-float-masks.json pa42/tests/hosted-half-masks.json --allow-missing-avx512
             python3 - "$1" < scripts/verify_scalar_predicate_opcodes.py
           ' _ "$out"
+      - name: Record the selected std target census at the AVX-512 milestone
+        run: |
+          out=obj/qualification/pa42-scalar-evex-predicate-census
+          python3 scripts/storage.py run --prune-under "$out" -- python3 scripts/check_export_census.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$out" --hosted std --target-intrinsics
+          rg '^unsupported[[:blank:]]+llvm\.x86\.avx512' "$out/census.tsv" && exit 1
+          test -s "$out/census.tsv"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pa42-scalar-evex-predicate-evidence
           path: |
             obj/qualification/fast/**/architecture.*
+            obj/qualification/pa42-scalar-evex-predicate-census/census.tsv
             obj/qualification/fast/**/clippy-public.*
             obj/qualification/pa42-scalar-evex-predicate/*.txt
             obj/qualification/pa42-scalar-evex-predicate/**/compile.stderr
