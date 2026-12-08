@@ -261,6 +261,11 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         .as_ref()
         .map_or(0, |storage| storage.exits.len());
     growth.include(Growth::vector::<(usize, Exit)>(0, 0, exits));
+    growth.include(Growth::vector::<(usize, crate::body::ir::Temporary)>(
+        0,
+        0,
+        body.temporaries.len(),
+    ));
     growth.include(Growth::vector::<Exit>(0, 0, exits + sites + blocks));
     if let Some(owned) = &body.owned {
         growth.include(Growth::vector::<(usize, crate::body::ir::Temporary)>(
@@ -285,6 +290,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     let observations = statements
         .saturating_mul(6)
         .saturating_add((body.values.len() + body.projections.len()) * 2)
+        .saturating_add(body.temporaries.len() * 2)
         .saturating_add((body.guards.len() + body.guard_places.len()) * 2)
         .saturating_add(body.locals.len() * sites);
     facts.charge_caller_inputs(

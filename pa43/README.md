@@ -74,6 +74,10 @@ The [interrupted return fixture](tests/hosted-interrupted-returns.json) checks
 both early and tail returns after suspension. An unwinding destructor stops
 delivery to the caller, while a normal edge delivers the original owned value.
 
+The [branch and loop fixture](tests/hosted-async-branches.json) resumes from
+either branch and revisits a single await in a loop. A match reads its
+scrutinee from a temporary created only after the child returns Ready.
+
 The [saved operand fixture](tests/hosted-operand-storage.json) also uses
 non-`Copy` aggregates and an indirect callee. The generated frames keep the
 exact values evaluated before an await or yield. The iterator computes the
