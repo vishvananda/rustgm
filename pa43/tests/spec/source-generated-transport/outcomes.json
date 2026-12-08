@@ -20,7 +20,10 @@
     "generic-iterator-client.rs": "fe4a8e42762bb451d5d41e1b63efb20edd60f919e2a5580a24ed9804c878de72",
     "generic-coroutine.rs": "92f263ef142dff85aed86e21079d0b0d6262a1fc7b61c09293658d8e2cb0e7a1",
     "generic-coroutine-client.rs": "622448d90afef838c37be9b2f3979f0b407722abda079a15a329b0ff175c1b7d",
-    "index-contract.rs": "28487fdf99724163d19d4b7f99909fcd60b8c3499beb8d6b36179ca11cb214c0"
+    "index-contract.rs": "28487fdf99724163d19d4b7f99909fcd60b8c3499beb8d6b36179ca11cb214c0",
+    "owned-iterator.rs": "04e947966d9cb499a2fc401e8c9eefc5d475377500e063d7c9778973e093e235",
+    "owned-iterator-client.rs": "0cbf95a7bb382af29ba2c237ba3471aec59da50fe98eece26a6e89e49537df0a",
+    "owned-iterator-observe.c": "9fadd3bccec54d08a2fae8ca3027e4aca4251244b90bad505fca299459f1bd2e"
   },
   "legacy_diagnostic": "authored async state-machine construction/storage export requires its complete typed ownership profile",
   "stdout": "separate client polled both generated future instances\n",
@@ -62,5 +65,12 @@
     "consumer": "generic-coroutine-client.rs",
     "observer": "coroutine-observe.c",
     "stdout": "3 19 3 170003\n"
+  },
+  "owned_iterator": {
+    "provider": "owned-iterator.rs",
+    "consumer": "owned-iterator-client.rs",
+    "observer": "owned-iterator-observe.c",
+    "owned_item": true,
+    "stdout": "2 1 12 123 123\n"
   }
 }
