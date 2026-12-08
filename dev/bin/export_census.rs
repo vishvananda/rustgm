@@ -22,7 +22,11 @@ pub(super) fn run(
 ) -> Result<(), String> {
     if let Some(registry) = &facts.foreign {
         for (name, classified) in registry.names().selected_llvm() {
-            let status = if classified { "recognized" } else { "unsupported" };
+            let status = if classified {
+                "recognized"
+            } else {
+                "unsupported"
+            };
             eprintln!("selected-llvm\t{status}\t{name}");
         }
     }

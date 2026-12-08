@@ -59,10 +59,38 @@ fn check_double() {
     assert_eq!(_mm_cmp_round_sd_mask::<16, 8>(a, a), 0);
 }
 
+#[target_feature(enable = "avx512f,avx512vl,avx512dq")]
+fn check_denormal_control() {
+    let single = unsafe { transmute::<[u32; 4], __m128>(black_box([1, 0, 0, 0])) };
+    let double = unsafe { transmute::<[u64; 2], __m128d>(black_box([1, 0])) };
+    let packed = unsafe { transmute::<[u32; 16], __m512>(black_box([1; 16])) };
+    let zero = unsafe { transmute::<[u32; 16], __m512>(black_box([0; 16])) };
+
+    unsafe {
+        let original = _mm_getcsr();
+        let gradual = (original | 0x1f80) & !0x7f;
+        _mm_setcsr(gradual);
+        let denorm_single = _mm_fpclass_ss_mask::<0x20>(black_box(single));
+        let denorm_double = _mm_fpclass_sd_mask::<0x20>(black_box(double));
+        let different = _mm512_cmp_round_ps_mask::<0, 8>(black_box(packed), zero);
+        _mm_setcsr(gradual | 0x40);
+        let zero_single = _mm_fpclass_ss_mask::<0x20>(black_box(single));
+        let zero_double = _mm_fpclass_sd_mask::<0x20>(black_box(double));
+        let equal = _mm512_cmp_round_ps_mask::<0, 8>(black_box(packed), zero);
+        _mm_setcsr(original);
+        assert_eq!(
+            [denorm_single, denorm_double, zero_single, zero_double],
+            [1, 1, 0, 0]
+        );
+        assert_eq!([different, equal], [0, 0xffff]);
+    }
+}
+
 fn main() {
     unsafe {
         check_single();
         check_double();
+        check_denormal_control();
     }
     println!("single and double comparisons retained their masks and MXCSR");
 }

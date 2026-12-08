@@ -1,4 +1,4 @@
-name: PA42 selected Linux x86-64 declaration inventory
+name: PA42 selected inventory and floating mask state
 on:
   push:
     branches: [qualify/pa42-selected-profile]
@@ -23,7 +23,9 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Build the diagnostic-only frontend
+        id: strict
         run: make fastcheck FAST_ARGS='crate_linking::instantiable::actual_generic_originals_execute_runtime_and_constant_instances_after_roundtrip'
       - name: Collect only LLVM names selected in the original hosted graph
         run: |
@@ -32,7 +34,17 @@ jobs:
           awk -F '\t' '$1=="selected-llvm" { print $2 "\t" $3 }' "$out/census.stderr" > "$out/active-llvm.tsv"
           test -s "$out/active-llvm.tsv"
           cut -f1 "$out/active-llvm.tsv" | sort | uniq -c
-          awk -F '\t' '$1=="unsupported" { sub(/^llvm\.x86\./, "", $2); split($2, a, "."); print a[1] }' "$out/active-llvm.tsv" | sort | uniq -c | sort -rn | head -30
+          awk -F '\t' '$1=="unsupported" { sub(/^llvm\.x86\./, "", $2); split($2, a, /[.]/); print a[1] }' "$out/active-llvm.tsv" | sort | uniq -c | sort -rn | head -30
+      - name: Check retained upstream sources
+        run: make test-upstream
+      - name: Original std half, single and double floating masks and legacy compare control
+        if: ${{ !cancelled() && steps.strict.outcome == 'success' }}
+        run: |
+          out=obj/qualification/floating-masks
+          python3 scripts/storage.py run --prune-under "$out" -- bash -euc '
+            python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --out "$1" --batch pa42/tests/hosted-float-masks.json pa42/tests/hosted-half-masks.json --allow-missing-avx512
+            python3 - "$1" < scripts/verify_mask_opcodes.py
+          ' _ "$out"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -40,3 +52,5 @@ jobs:
           path: |
             obj/qualification/pa42-selected/active-llvm.tsv
             obj/qualification/pa42-selected/census.stderr
+            obj/qualification/floating-masks/verified-opcodes.txt
+            obj/qualification/floating-masks/**/compile.stderr

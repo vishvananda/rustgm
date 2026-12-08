@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-float-masks/main.rs",
-  "source_sha256": "2379686a453fab595aafca533ed5712abb612ccb37358246100a9807fae75e62",
+  "source_sha256": "3afee5bde32d9f013667ca300800ba63175ba5b7fc1048bfe473603ce422c2d3",
   "required_cpu_features": [
     "avx512f",
     "avx512vl",
