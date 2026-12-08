@@ -1,7 +1,7 @@
 //! Direction guards dominate byte transfers; overlapping spans never use `CopyObject`.
 use super::*;
 use crate::{
-    lowir::program::{MemorySpan, Operation},
+    lowir::program::{Access, MemorySpan, Operation},
     support::intrinsics::{ConstPermission, Intrinsic, Safety},
 };
 #[test]
@@ -89,5 +89,42 @@ fn overlapping_zero_size_shim_has_no_byte_count_arithmetic_or_memory() -> Result
         Intrinsic::Copy.descriptor().constant,
         ConstPermission::Allowed
     );
+    Ok(())
+}
+
+#[test]
+fn source_volatile_ranges_keep_raw_bytes_volatile_and_no_access_for_zero_size()
+-> Result<(), &'static str> {
+    for (operation, loads, stores) in [
+        (VolatileRange::Copy, 2, 2),
+        (VolatileRange::CopyNonoverlapping, 1, 1),
+        (VolatileRange::Set, 0, 1),
+    ] {
+        let mode = Transfer::Volatile(operation);
+        let zero = byte_range_body(0, mode)?;
+        assert!(zero.instructions.is_empty());
+        let body = byte_range_body(12, mode)?;
+        let mut reads = 0;
+        let mut writes = 0;
+        for instruction in &body.instructions {
+            match instruction.operation {
+                Operation::Load {
+                    access: Access::Volatile,
+                    ty: Type::U8,
+                    ..
+                } => reads += 1,
+                Operation::Store {
+                    access: Access::Volatile,
+                    value: Value { ty: Type::U8, .. },
+                    ..
+                } => writes += 1,
+                Operation::Load { address, .. } | Operation::Store { address, .. } => {
+                    assert!(matches!(address, Operand::Slot(_)));
+                }
+                _ => {}
+            }
+        }
+        assert_eq!((reads, writes), (loads, stores));
+    }
     Ok(())
 }
