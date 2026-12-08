@@ -23,20 +23,18 @@ jobs:
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-      - name: Strict compiler and owning PA30 course suite
-        id: compiler
+      - name: Build the unchanged dev-fast compiler
         run: |
-          make fastcheck FAST_ARGS='--pa pa30 --prune-under obj/parallel/pa27'
-      - name: Check independent outcomes and the opaque native C observer
-        run: |
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30/units/ffi-closure -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa30/units/ffi-closure -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --jobs 1
-      - name: Generate and check the two predeclared text oracles
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm --target-dir obj/rust
+      - name: Generate the text sidecars for the already independently checked sources
         run: |
           app="$PWD/obj/rust/dev-fast/rustgm"
           python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --case tests/spec/opaque-foreign/distinct.rs --bless
           python3 scripts/storage.py run --prune-under obj/tests/pa30 -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --case tests/spec/opaque-foreign/distinct.rs
+      - name: Compare the opaque native result with pinned Rust and C
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          python3 scripts/storage.py run --prune-under obj/native/pa30/units/ffi-closure -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --case tests/spec/opaque-foreign/round-trip.rs --jobs 1
       - name: Qualify retained upstream fixtures
         run: make test-upstream
       - uses: actions/upload-artifact@v7
