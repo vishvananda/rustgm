@@ -418,6 +418,9 @@ impl Policies {
     pub(super) fn unreachable_pub(&self, key: NodeKey) -> Level {
         self.at(key).unreachable_pub
     }
+    pub(super) fn invalid_null_arguments(&self, key: NodeKey) -> Level {
+        self.at(key).invalid_null_arguments
+    }
     pub(super) fn ptr_to_integer_transmute_in_consts(&self, key: NodeKey) -> Level {
         self.at(key).ptr_to_integer_transmute_in_consts
     }

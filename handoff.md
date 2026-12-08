@@ -79,6 +79,12 @@ executes the original counted copy, byte fill and pointer offset intrinsics
 in constant evaluation. [PA27 controls](pa27/tests/hosted-interior-writes.json)
 and [PA28 transfer control](pa28/tests/hosted-interior-transfers.json).
 
+Runtime null-pointer argument diagnostics now follow the actual pointer and
+slice declaration identities, immutable aliases and casts. The
+[PA27 compile-only matrix](pa27/tests/runtime-null-arguments.json) checks
+the source call families, zero-sized pointee exceptions and lint policy.
+The broader raw validity unit remains open.
+
 The [hosted indexed-memory controls](pa42/tests/hosted-indexed-memory.json)
 cover all 48 pinned stdarch AVX-512 masked gather and scatter declarations.
 The original wrappers preserve signed offsets, all four address scales,

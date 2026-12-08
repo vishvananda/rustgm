@@ -35,6 +35,16 @@ pub(super) struct Entry {
 pub(super) struct Column {
     pub rows: Vec<Entry>,
 }
+impl Column {
+    pub(super) fn names_at(&self, owner: NodeKey) -> impl Iterator<Item = NameId> + '_ {
+        let wanted = key(owner);
+        let start = self.rows.partition_point(|row| key(row.owner) < wanted);
+        self.rows[start..]
+            .iter()
+            .take_while(move |row| key(row.owner) == wanted)
+            .map(|row| row.name)
+    }
+}
 struct Pending {
     name: Box<str>,
     owner: NodeKey,

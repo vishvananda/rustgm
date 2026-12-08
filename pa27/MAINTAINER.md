@@ -55,6 +55,17 @@ core source demand does not move target layout into this assignment.
 
 Unsafe operations, raw pointers, unions, packed access and validity.
 
+The [runtime null-argument controls](tests/runtime-null-arguments.json)
+check the diagnostic on all twelve source pointer and slice roles, including
+both positions of two-pointer calls. The lint follows zero literals, casts,
+the original null producers, and immutable initializers. It distinguishes
+an alignment-one zero-sized pointee from more strictly aligned pointees and
+still rejects a null input to slice constructors at length zero. The
+compile-only matrix predicts default deny, allow, warn, expect, forbid and
+lint caps independently from unsafe permission. It compares a reduced
+source provider with pinned Rust's original library and never runs an
+invalid program. Use `scripts/check_pa27_null_arguments.py` to repeat it.
+
 Track unsafe permission lexically in the typed body checker. An `unsafe` block
 permits its descendant expressions and closures; a nested item starts its own
 context. An unsafe function requires unsafe permission at every call site,
