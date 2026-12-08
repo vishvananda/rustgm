@@ -15,6 +15,7 @@ pub(in crate::sema) struct Initializers {
     files: HashMap<FileId, HashMap<DefId, NodeKey>>,
 }
 
+#[derive(Clone, Copy)]
 struct Contract {
     operands: usize,
     exempts_one_zst: bool,
