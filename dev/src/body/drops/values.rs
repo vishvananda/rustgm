@@ -87,6 +87,49 @@ pub(in crate::body) fn generated_birth(
         .insert(temporary)?;
     Ok(temporary)
 }
+/// The checked child frame replaces a speculative opaque-template cleanup.
+pub(crate) fn refine_generated_children(
+    facts: &Declarations,
+    body: &mut Body,
+    needed: &mut NeedsDrop,
+) -> Result<(), &'static str> {
+    let Some(owned) = &mut body.owned else {
+        return Ok(());
+    };
+    facts.charge_caller_inputs(owned.created.len().saturating_mul(2), 0)?;
+    let mut keep = 0;
+    for index in 0..owned.created.len() {
+        let birth = owned.created[index];
+        let ty = body
+            .values
+            .get(birth.value.0 as usize)
+            .ok_or("generator cleanup lost an authored value")?
+            .ty;
+        if facts.generated_resumable(ty).is_some()
+            && !needed.demand(&facts.types, &facts.aggregates, ty)?
+        {
+            continue;
+        }
+        owned.created[keep] = birth;
+        keep += 1;
+    }
+    if keep != owned.created.len() {
+        owned.created.truncate(keep);
+        owned.index.clear();
+        owned.index.extend(
+            owned
+                .created
+                .iter()
+                .enumerate()
+                .map(|(index, birth)| (birth.value, index)),
+        );
+        owned
+            .returned
+            .retain(|release| owned.index.contains_key(&release.value));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Default)]
 pub struct Facts {
     pub created: Vec<Temporary>,

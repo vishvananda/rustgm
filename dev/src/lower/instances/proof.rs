@@ -143,7 +143,7 @@ fn pay_growth<T>(
 }
 fn factory_requirements(
     facts: &Declarations,
-    body: &Body,
+    body: &mut Body,
     permit: &crate::body::factories::Permit,
 ) -> Result<drops::Requirements, &'static str> {
     use crate::{body::ir::Owner, types::future::Operation};
@@ -157,6 +157,10 @@ fn factory_requirements(
     {
         let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
         drops::settle_cleanup_free_children(facts, body, &mut query)?;
+        query
+    } else if permit.generator().is_some() {
+        let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
+        drops::values::refine_generated_children(facts, body, &mut query)?;
         query
     } else {
         crate::types::destruction::NeedsDrop::new(custom)
@@ -837,7 +841,7 @@ impl Builder {
         &mut self,
         facts: &mut Declarations,
         templates: &templates::Checked<'_>,
-        body: Body,
+        mut body: Body,
         input: &Contract,
         budget: &mut usize,
         permit: crate::body::factories::Permit,
@@ -879,7 +883,7 @@ impl Builder {
         };
         let input = prepared.as_ref().unwrap_or(input);
         let requirements =
-            factory_requirements(facts, &body, &permit).map_err(|message| borrow::Error {
+            factory_requirements(facts, &mut body, &permit).map_err(|message| borrow::Error {
                 moved: None,
                 node: Some(body.source.into()),
                 message: message.into(),
