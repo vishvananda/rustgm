@@ -110,6 +110,7 @@ impl Format {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Rounding {
     prefix: u8,
     embedded: bool,

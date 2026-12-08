@@ -11,7 +11,6 @@ mod floating_tests;
 mod galois;
 mod hash_rounds;
 mod immediate_comparisons;
-mod integer_to_float;
 mod mxcsr_scalar;
 mod narrowing;
 mod packed_conversions;
@@ -20,6 +19,7 @@ mod pcmpstr;
 mod predicate_masks;
 mod prefetch;
 mod processor;
+mod rounded_conversions;
 mod shifts;
 mod shuffles;
 mod sliding_sad;
@@ -117,7 +117,7 @@ impl Lower<'_, '_, '_> {
         inputs: &[ir::ValueId],
         result: TypeId,
     ) -> Result<Option<Selected>, &'static str> {
-        let value = match operation {
+        match operation {
             Operation::Avx2Gather(gather) => {
                 self.avx2_gather_call(gather, parameters, inputs, result)
             }
@@ -216,8 +216,8 @@ impl Lower<'_, '_, '_> {
                 self.sliding_sad_call(wide, parameters, inputs, result)
             }
             _ => return Ok(None),
-        };
-        value.map(Some)
+        }
+        .map(Some)
     }
 
     fn declared_x86_operation(
