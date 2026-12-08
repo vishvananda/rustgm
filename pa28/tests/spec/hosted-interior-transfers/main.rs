@@ -17,7 +17,9 @@ const fn transfer(value: u8) -> [u8; 4] {
     let input = [value, value + 1];
     unsafe {
         ptr::copy_nonoverlapping(&raw const input[0], pointer, 2);
-        ptr::write_bytes(pointer.add(2), 81, 2);
+        let end = pointer.add(3);
+        ptr::copy(end.offset(-3), end.offset(-2), 2);
+        ptr::write_bytes(end, 81, 1);
     }
     let bytes = mixed.cell.into_inner();
     assert!(mixed.prefix == 91 && mixed.suffix == 97);

@@ -87,6 +87,12 @@ impl Memory {
     pub(super) fn expire(&mut self, locations: &[LocationId]) {
         self.expired.extend(locations.iter().copied());
     }
+    pub(super) fn require_live(&self, location: LocationId) -> Result<(), Failure> {
+        if self.expired.contains(&location) {
+            return Err(Failure::Fault("constant pointer refers to expired storage"));
+        }
+        Ok(())
+    }
 }
 impl Machine<'_, '_> {
     pub(super) fn allocate(
@@ -153,8 +159,8 @@ impl Machine<'_, '_> {
             if RETAINED {
                 self.reserve_cells(retained.saturating_add(path.len()).saturating_add(1))?;
             }
-            if !ADDRESS_ONLY && self.memory.expired.contains(&location) {
-                return Err(Failure::Fault("constant pointer refers to expired storage"));
+            if !ADDRESS_ONLY {
+                self.memory.require_live(location)?;
             }
             let place = Reader::new(self.evaluator.facts()).location(location)?;
             match place.origin {

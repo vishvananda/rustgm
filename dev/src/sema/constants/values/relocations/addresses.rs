@@ -17,6 +17,10 @@ impl WordAddress {
     pub(crate) const fn offset(self) -> u64 {
         self.offset
     }
+
+    pub(crate) const fn with_offset(self, offset: u64) -> Self {
+        Self { offset, ..self }
+    }
 }
 impl Evaluator<'_> {
     /// A word at an array's end may still select an empty reference range.

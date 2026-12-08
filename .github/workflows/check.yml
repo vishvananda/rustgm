@@ -38,7 +38,7 @@ jobs:
       - name: Check existing raw authority and select exact storage controls
         id: compiler
         run: |
-          make fastcheck FAST_ARGS='provenance_writes::exact_raw_stores_match_declared_objects_and_boundaries provenance_writes::repeated_raw_stores_have_linear_work_and_fixed_retained_storage --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_input --prune-under obj/parallel/pa27'
+          make fastcheck FAST_ARGS='provenance_writes::exact_raw_stores_match_declared_objects_and_boundaries provenance_writes::repeated_raw_stores_have_linear_work_and_fixed_retained_storage --lib-case const_eval::raw_reads::mutable_tests::mutable_reference_preserves_authority_and_rejects_shared_input --lib-case const_eval::counted::tests::counted_parent_projection_preserves_each_pointer_value_permission --prune-under obj/parallel/pa27'
           make test-upstream
           python3 scripts/storage.py run -- python3 scripts/course.py pa27 --app "$PWD/obj/rust/dev-fast/rustgm"
       - name: Compare cell writes and transfers against pinned Rust and original std

@@ -5,9 +5,15 @@ mod tests;
 use super::{Constant, Failure, Machine, memory::Resolved};
 use crate::{
     resolve::model::DefId,
-    support::intrinsics::Intrinsic,
+    support::{bindings::SourceIntrinsic, intrinsics::Intrinsic},
     types::{Kind, Primitive, TypeId, callable::Convention, instance::Instance},
 };
+
+pub(super) fn is_inbounds_offset(kind: SourceIntrinsic) -> bool {
+    matches!(kind, SourceIntrinsic::Declaration(identity) if identity.name() == "offset")
+}
+
+mod inbounds;
 impl Machine<'_, '_> {
     pub(super) fn pointer_offset(
         &mut self,

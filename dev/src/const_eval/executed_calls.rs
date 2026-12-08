@@ -62,6 +62,9 @@ impl Machine<'_, '_> {
             Some(kind) if crate::sema::compiler_items::field_offset_intrinsic(kind) => {
                 return Ok(Selected::Unrelated);
             }
+            Some(kind) if super::offsets::is_inbounds_offset(kind) => {
+                return Ok(Selected::Unrelated);
+            }
             Some(kind)
                 if crate::sema::compiler_items::SimdOperation::of(kind)
                     .is_some_and(crate::sema::compiler_items::SimdOperation::const_executable) =>
@@ -166,6 +169,9 @@ impl Machine<'_, '_> {
             return Ok(answer);
         }
         if let Some(answer) = self.source_wrapping_offset(body, frame, position, target)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.source_inbounds_offset(body, frame, position, target)? {
             return Ok(answer);
         }
         if let Some(answer) = self.source_transmute(body, frame, position, target)? {
