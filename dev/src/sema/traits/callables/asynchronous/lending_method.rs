@@ -36,7 +36,11 @@ impl Selected {
         if !self.authored_closure(facts)
             || (self.subject, self.application) == (caller.ty, application)
         {
-            return self.require_method(facts, instance);
+            return self.require_method_with(
+                facts,
+                instance,
+                self.authored_closure(facts).then_some(context),
+            );
         }
         // The selected solver can open closure storage in fresh regions.
         // Relate its complete inputs back to the caller, so a selected
@@ -62,13 +66,22 @@ impl Selected {
             future: self.future,
             output: self.output,
         }
-        .require_method(facts, instance)
+        .require_method_with(facts, instance, Some(context))
     }
 
     pub(in crate::sema) fn require_method(
         &self,
         facts: &mut Declarations,
         instance: Instance,
+    ) -> Result<crate::types::TypeId, &'static str> {
+        self.require_method_with(facts, instance, None)
+    }
+
+    fn require_method_with(
+        &self,
+        facts: &mut Declarations,
+        instance: Instance,
+        context: Option<&mut Context>,
     ) -> Result<crate::types::TypeId, &'static str> {
         let parent = facts
             .types
@@ -125,7 +138,7 @@ impl Selected {
             return Err("async method changed its canonical parameter substitution");
         }
         let family = self.method_family(facts)?.unwrap_or(self.future);
-        self.method_result(facts, kind, parent.arguments, expected_result, family)?;
+        self.method_result(facts, kind, parent.arguments, expected_result, family, None)?;
         let mut arguments = facts
             .types
             .arguments(parent.arguments)
@@ -145,7 +158,7 @@ impl Selected {
         if !valid_receiver {
             return Err("async method changed its selected receiver permission");
         }
-        self.method_result(facts, kind, parent.arguments, result, family)?;
+        self.method_result(facts, kind, parent.arguments, result, family, context)?;
         Ok(family)
     }
 
@@ -230,11 +243,12 @@ impl Selected {
 
     fn method_result(
         &self,
-        facts: &Declarations,
+        facts: &mut Declarations,
         kind: CallTrait,
         arguments: GenericArgs,
         result: crate::types::TypeId,
         future: crate::types::TypeId,
+        context: Option<&mut Context>,
     ) -> Result<(), &'static str> {
         if result == future {
             return Ok(());
@@ -263,14 +277,44 @@ impl Selected {
             family.len() == 1
                 && matches!(family.next(), Some(Argument::Lifetime(region)) if region.bound_parts() == Some((0, 0)))
         };
-        if application.subject != self.subject
-            || application.item != ItemId(member.0)
+        if application.item != ItemId(member.0)
             || parent.item != ItemId(owner.0)
             || parent.arguments != arguments
             || !valid_family
         {
             return Err("async method changed its actual returned future family");
         }
-        Ok(())
+        if application.subject == self.subject {
+            return Ok(());
+        }
+        let context = context.ok_or("async method changed its canonical returned future Self")?;
+        // Normalizing a concrete call item may open the projection's closure
+        // input independently of the receiver. Relate those inputs below the
+        // actual method binder before replacing the projection in its signature.
+        let bound = Bound::Trait(application.trait_application);
+        let mut fold = Instantiation::new(context, &facts.types, &[])
+            .map_err(|_| "async result could not open its selected projection inputs")?;
+        let got = context
+            .instantiate_predicate(
+                &mut facts.types,
+                Predicate {
+                    ty: application.subject,
+                    bound,
+                },
+                &mut fold,
+            )
+            .map_err(|_| "async result could not instantiate its selected projection inputs")?;
+        let ambient: &[u32] = if kind == CallTrait::FnOnce { &[] } else { &[1] };
+        context
+            .equate_trait_predicate_inside(
+                &mut facts.types,
+                &got,
+                Predicate {
+                    ty: self.subject,
+                    bound,
+                },
+                ambient,
+            )
+            .map_err(|_| "async result projection Self differs from its checked receiver")
     }
 }
