@@ -1,0 +1,50 @@
+name: Qualify pointer diagnostic authority across source crates
+on:
+  push:
+    branches: [qualify/pa27-pointer-transport]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all compiler and fixture scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check the existing artifact selection and source boundaries
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='artifact_selections'
+          make test-upstream
+      - name: Compare checked and earlier imports with pinned Rust
+        run: |
+          python3 scripts/storage.py run --prune-under obj/qualification/pointer-transport -- \
+            python3 scripts/check_pa27_pointer_transport.py --app obj/rust/dev-fast/rustgm \
+              --out obj/qualification/pointer-transport
+          python3 scripts/storage.py run --prune-under obj/qualification/pointer-local -- \
+            python3 scripts/check_pa27_pointer_diagnostics.py --app obj/rust/dev-fast/rustgm \
+              --out obj/qualification/pointer-local
+          python3 scripts/storage.py run --prune-under obj/qualification/cast-local -- \
+            python3 scripts/check_pa27_pointer_diagnostics.py --app obj/rust/dev-fast/rustgm \
+              --manifest pa27/tests/runtime-reference-casting.json --out obj/qualification/cast-local
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-pointer-transport-receipts
+          path: |
+            obj/qualification/fast/**/receipt.json
+            obj/qualification/fast/**/compile-*.stderr
+            obj/qualification/pointer-transport/*.stderr
+          if-no-files-found: ignore
+          retention-days: 7
