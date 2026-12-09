@@ -1,0 +1,68 @@
+name: Trace the first actual generated cleanup layout consumer
+on:
+  push:
+    branches: [qualify/pa44-drop-layout-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Instrument this qualification checkout only
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          p = Path('dev/src/types/future.rs')
+          s = p.read_text()
+          a = '                application.compiler_cleanup.ok_or(PENDING_FRAME)?;'
+          assert s.count(a) == 1
+          s = s.replace(a, """
+                          if application.compiler_cleanup.is_none() {
+                              eprintln!("PA44_COMPILER_LAYOUT {identity:?} args={:?} captures={:?}\n{}", self.arguments(arguments).map(|a| a.collect::<Vec<_>>()), self.list(application.captures), std::backtrace::Backtrace::force_capture());
+                          }
+          """ + a)
+          p.write_text(s)
+          p = Path('dev/src/sema/opaque/reveal.rs')
+          s = p.read_text()
+          a = '        self.types\n            .seal_compiler_cleanup_application(future, &children)'
+          assert s.count(a) == 1
+          s = s.replace(a, '        eprintln!("PA44_COMPILER_SEAL {future:?} args={:?}", self.types.arguments(arguments).map(|a| a.collect::<Vec<_>>()));\n' + a)
+          p.write_text(s)
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-drop-layout-trace
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-trivial-async-drop; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -100 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-drop-layout-trace-small-receipts
+          path: |
+            obj/qualification/pa44-drop-layout-trace/**/*.json
+            obj/qualification/pa44-drop-layout-trace/**/compile.stderr
+            obj/qualification/pa44-drop-layout-trace/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
