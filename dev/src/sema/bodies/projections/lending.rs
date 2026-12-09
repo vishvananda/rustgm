@@ -1,6 +1,9 @@
 //! Projection queries wait for the exact local authored closure when needed.
 use super::{Checker, ClosureId, Error, Query, Task, WatchId};
-use crate::{support::retained::Growth, types::infer::Constructor};
+use crate::{
+    support::retained::Growth,
+    types::infer::{Constructor, Error as Inference},
+};
 
 impl Checker<'_> {
     pub(super) fn pending_lending_projection(
@@ -17,33 +20,43 @@ impl Checker<'_> {
             Task::Normalize { input, .. } | Task::Symbolic { input, .. } => input,
             Task::Contract(_) => return Ok(None),
         };
+        if !self
+            .state
+            .infer
+            .is_projection_root(&self.facts.types, input)
+            .map_err(|e| self.error(query.node, e))?
+        {
+            return Ok(None);
+        }
         let application = self
             .state
             .infer
             .projection_application(&self.facts.types, input)
             .map_err(|e| self.error(query.node, e))?;
+        let identity = match self
+            .state
+            .infer
+            .head(&self.facts.types, application.predicate.subject())
+        {
+            Ok(Some(Constructor::Closure(identity, _))) => identity,
+            Ok(_) | Err(Inference::Unresolved | Inference::Normalization) => return Ok(None),
+            Err(error) => return Err(self.error(query.node, error)),
+        };
+        if !scheduler
+            .lending_children
+            .get(&identity)
+            .is_some_and(|(parent, _)| *parent == scheduler.active)
+        {
+            return Ok(None);
+        }
         let Some((trait_, _)) = application.predicate.trait_arguments() else {
             return Ok(None);
         };
-        if crate::sema::traits::callables::asynchronous::kind(self.facts, trait_)
-            .map_err(|reason| self.error(query.node, reason))?
-            .is_none()
-        {
-            return Ok(None);
-        }
-        let subject = self
-            .state
-            .infer
-            .head(&self.facts.types, application.predicate.subject());
-        if let Ok(Some(Constructor::Closure(identity, _))) = subject
-            && scheduler
-                .lending_children
-                .get(&identity)
-                .is_some_and(|(parent, _)| *parent == scheduler.active)
-        {
-            return Ok(Some(identity));
-        }
-        Ok(None)
+        Ok(
+            crate::sema::traits::callables::asynchronous::kind(self.facts, trait_)
+                .map_err(|reason| self.error(query.node, reason))?
+                .map(|_| identity),
+        )
     }
 
     pub(super) fn park_lending_projection(
