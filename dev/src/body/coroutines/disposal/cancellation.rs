@@ -1,4 +1,5 @@
 //! Whole owners are destroyed at their checked physical coordinate, never moved.
+mod partial;
 use super::{
     Action, Block, BlockId, Body, Kind, LocalId, Place, Projection, ProjectionId, ProjectionKind,
     Scalar, ScalarId, Store, Terminator, TypeId, Value, ValueId,
@@ -16,11 +17,14 @@ const STATUS: ValueId = ValueId(0);
 const POISONED: ValueId = ValueId(1);
 const UNIT: ValueId = ValueId(2);
 
-pub(in crate::body::coroutines) struct Plan(Box<[Row]>);
+pub(in crate::body::coroutines) struct Plan {
+    rows: Box<[Row]>,
+    parts: Box<[Projection]>,
+}
 
 struct Row {
     state: u32,
-    fields: Box<[u32]>,
+    actions: Box<[Action]>,
 }
 
 impl Plan {
@@ -28,6 +32,7 @@ impl Plan {
         facts: &Declarations,
         physical: TypeId,
         points: &[AwaitPoint],
+        original: &Body,
     ) -> Result<Option<Box<Self>>, &'static str> {
         if !facts.types.has_state_cleanup(physical) {
             return Ok(None);
@@ -51,28 +56,36 @@ impl Plan {
                 .ok_or("cancellation lost its actual frame coordinate")?;
             needs.demand(&facts.types, &facts.aggregates, ty)
         };
+        let mut partial = partial::Builder::new(facts, fields, original);
         let mut rows = Vec::new();
         let mut first = compact(captures.len())? + 1;
-        let dormant = (1..first)
-            .filter_map(|field| match owned(&mut needs, field) {
-                Ok(false) => None,
-                remaining => Some(remaining.map(|_| field)),
-            })
-            .collect::<Result<Box<[_]>, _>>()?;
+        let mut dormant = Vec::new();
+        for field in 1..first {
+            if owned(&mut needs, field)? {
+                dormant.extend(whole(field));
+            }
+        }
         if !dormant.is_empty() {
             rows.push(Row {
                 state: 0,
-                fields: dormant,
+                actions: dormant.into_boxed_slice(),
             });
         }
         let mut by_place = HashMap::default();
         for (index, point) in (3..).zip(points) {
-            let row = suspension(&mut needs, &owned, &mut by_place, first, point)?;
+            let row = suspension(
+                &mut needs,
+                &owned,
+                &mut by_place,
+                first,
+                point,
+                &mut partial,
+            )?;
             first += compact(point.spill_count())? + 1;
             if !row.is_empty() {
                 rows.push(Row {
                     state: index,
-                    fields: row,
+                    actions: row,
                 });
             }
         }
@@ -80,7 +93,12 @@ impl Plan {
             return Err("future cancellation did not consume its actual suspension storage");
         }
         facts.charge_caller_inputs(needs.steps, 0)?;
-        Ok((!rows.is_empty()).then(|| Box::new(Self(rows.into_boxed_slice()))))
+        Ok((!rows.is_empty()).then(|| {
+            Box::new(Self {
+                rows: rows.into_boxed_slice(),
+                parts: partial.finish(),
+            })
+        }))
     }
 }
 
@@ -93,8 +111,11 @@ impl Plan {
         state: TypeId,
     ) -> Result<(), &'static str> {
         let fields = storage(&facts.types, physical)?;
-        let rows = compact(self.0.len())?;
-        let steps = 10 + fields.len() + 8 * rows as usize;
+        let rows = compact(self.rows.len())?;
+        let steps = 10
+            + fields.len()
+            + 8 * rows as usize
+            + self.rows.iter().map(|row| row.actions.len()).sum::<usize>();
         facts.charge_caller_inputs(
             steps,
             steps.saturating_mul(size_of::<Block>() + size_of::<Value>()),
@@ -106,15 +127,16 @@ impl Plan {
                 ty,
             });
         }
+        body.projections.extend_from_slice(&self.parts);
         body.scalars.push(Scalar::Integer(1));
         body.values.extend(open_values(state));
         append(body, initial_actions(), Terminator::Jump(BlockId(1)))?;
-        for (index, row) in (0..).zip(&self.0) {
+        for (index, row) in (0..).zip(&self.rows) {
             body.scalars.push(Scalar::Integer(u128::from(row.state)));
             body.values.extend(Row::values(index, state));
             append(body, Row::test(index), branch(index, rows))?;
         }
-        for row in &self.0 {
+        for row in &self.rows {
             append(body, row.dispose(), Terminator::Jump(done(rows)))?;
         }
         let end = compact(body.statements.len())?;
@@ -129,10 +151,10 @@ impl Plan {
         state: TypeId,
     ) -> Result<(), &'static str> {
         let fields = storage(types, physical)?;
-        let rows = compact(self.0.len())?;
+        let rows = compact(self.rows.len())?;
         if rows == 0
             || body.blocks.len() != (done(rows).0 + 1) as usize
-            || body.projections.len() != fields.len() + 1
+            || body.projections.len() != fields.len() + self.parts.len() + 1
             || body.scalars.len() != rows as usize + 1
             || body.values.len() != 3 + (rows as usize * 2)
             || body.scalars[0] != Scalar::Integer(1)
@@ -150,6 +172,7 @@ impl Plan {
                 return Err("future cancellation changed its actual physical coordinate");
             }
         }
+        partial::validate(&self.parts, body, fields.len() + 1)?;
         self.require_dispatch(body, state, rows)?;
         require_return(body, done(rows))
     }
@@ -163,7 +186,7 @@ impl Plan {
             initial_actions(),
             Terminator::Jump(BlockId(1)),
         )?;
-        for (index, row) in (0..).zip(&self.0) {
+        for (index, row) in (0..).zip(&self.rows) {
             let value = 3 + index as usize * 2;
             if body.scalars[index as usize + 1] != Scalar::Integer(u128::from(row.state))
                 || !same_values(&body.values[value..value + 2], Row::values(index, state))
@@ -178,7 +201,7 @@ impl Plan {
                 branch(index, rows),
             )?;
         }
-        for (index, row) in (0..).zip(&self.0) {
+        for (index, row) in (0..).zip(&self.rows) {
             require_block(
                 body,
                 BlockId(index + rows + 1),
@@ -257,11 +280,13 @@ impl Row {
             place: Place::Projection(STATE),
             value: POISONED,
         })
-        .chain(self.fields.iter().flat_map(|field| {
-            let projection = ProjectionId(field + 1);
-            [Action::Project(projection), Action::FutureDrop(projection)]
-        }))
+        .chain(self.actions.iter().copied())
     }
+}
+
+fn whole(field: u32) -> [Action; 2] {
+    let projection = ProjectionId(field + 1);
+    [Action::Project(projection), Action::FutureDrop(projection)]
 }
 
 const fn done(rows: u32) -> BlockId {
@@ -373,29 +398,38 @@ fn suspension(
     by_place: &mut HashMap<Place, u32>,
     child: u32,
     point: &AwaitPoint,
-) -> Result<Box<[u32]>, &'static str> {
+    partial: &mut partial::Builder<'_>,
+) -> Result<Box<[Action]>, &'static str> {
     by_place.clear();
     by_place.extend(
         (child + 1..)
             .zip(point.spill_values())
             .map(|(i, place)| (place, i)),
     );
-    let mut fields = Vec::new();
+    let mut actions = Vec::new();
     if owned(needs, child)? {
-        fields.push(child);
+        actions.extend(whole(child));
     }
     for owner in &point.cancellation {
-        let CancellationOwner::Whole(place) = owner else {
-            return Err("future cancellation requires actual persisted initialization flags");
-        };
         let coordinate = *by_place
-            .get(place)
+            .get(&owner.place())
             .ok_or("future cancellation lost a checked owner")?;
         if owned(needs, coordinate)? {
-            fields.push(coordinate);
+            match *owner {
+                CancellationOwner::Whole(_) => actions.extend(whole(coordinate)),
+                CancellationOwner::Conditional(Place::Local(local)) => {
+                    let proof = point.partial_local(local).ok_or(
+                        "future cancellation requires actual persisted initialization flags",
+                    )?;
+                    partial.append(needs, coordinate, proof, &mut actions)?;
+                }
+                CancellationOwner::Conditional(_) => {
+                    return Err("unsupported conditional cancellation owner");
+                }
+            }
         }
     }
-    Ok(fields.into_boxed_slice())
+    Ok(actions.into_boxed_slice())
 }
 
 fn storage(types: &Store, physical: TypeId) -> Result<&[TypeId], &'static str> {

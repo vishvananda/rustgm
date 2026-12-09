@@ -173,6 +173,34 @@ pub(crate) fn transfer(
     Ok(projection)
 }
 
+/// A generated drop may use a nonempty frame coordinate or one of its fixed
+/// fields. Crossing any reference or indexing expression would drop other storage.
+pub(crate) fn cleanup_projection(
+    types: &Store,
+    body: &Body,
+    mut id: ProjectionId,
+) -> Result<(), &'static str> {
+    loop {
+        let projection = body
+            .projections
+            .get(id.0 as usize)
+            .ok_or("future cleanup lost its actual projection")?;
+        match projection.kind {
+            ProjectionKind::FutureField(_) if field(types, body, projection)? != 0 => return Ok(()),
+            ProjectionKind::Field(_) => {
+                let Place::Projection(parent) = projection.base else {
+                    return Err("future cleanup field does not belong to its frame");
+                };
+                if parent.0 >= id.0 {
+                    return Err("future cleanup field has no fixed parent coordinate");
+                }
+                id = parent;
+            }
+            _ => return Err("future cleanup cannot destroy this frame coordinate"),
+        }
+    }
+}
+
 /// Identify an ordinary owned product coordinate, never a raw or borrowed
 /// address. The suspension permit authenticates which such fields are vacant.
 pub(crate) fn hole(body: &Body, id: ProjectionId, target: LocalId) -> Result<(), &'static str> {

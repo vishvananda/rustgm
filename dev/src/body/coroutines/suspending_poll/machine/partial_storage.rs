@@ -30,14 +30,10 @@ pub(super) fn holes(
     local: LocalId,
     offset: u32,
 ) -> Result<Box<[FrameVacancy]>, &'static str> {
-    let Ok(slot) = point
-        .partial
-        .binary_search_by_key(&local.0, |slot| slot.local.0)
-    else {
+    let Some(slot) = point.partial_local(local) else {
         return Ok(Box::default());
     };
-    point.partial[slot]
-        .holes
+    slot.holes
         .iter()
         .map(|source| {
             let id = ProjectionId(

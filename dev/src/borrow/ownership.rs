@@ -403,13 +403,7 @@ impl BodyFacts {
                 }
             }
             Action::FutureDrop(id) => {
-                let projection = body
-                    .projections
-                    .get(id.0 as usize)
-                    .ok_or("future cleanup lost its actual projection")?;
-                if crate::body::coroutines::field(types, body, projection)? == 0 {
-                    return Err("future cleanup cannot destroy its state discriminant".into());
-                }
+                crate::body::coroutines::cleanup_projection(types, body, id)?;
                 let place = self.paths.place(Place::Projection(id))?;
                 if place.access != Access::Mutable {
                     return Err("future cleanup requires its actual exclusive frame".into());

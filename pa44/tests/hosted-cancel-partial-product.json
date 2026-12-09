@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cancel-partial-product/main.rs",
+  "source_sha256": "b141b25e27a1de122099cae2676298fdaa5fd90b1a67d7ca3f85f9eb94b272d5",
+  "stdout": "a definitely moved field is not destroyed again\n"
+}

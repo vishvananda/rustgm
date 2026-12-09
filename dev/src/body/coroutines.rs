@@ -17,7 +17,7 @@ use crate::{
 };
 pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
-pub(crate) use framing::{field, hole, transfer};
+pub(crate) use framing::{cleanup_projection, field, hole, transfer};
 pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::{build as cfg_poll_entry, suspended_borrow_roots};
@@ -106,6 +106,14 @@ pub(crate) struct PartialAwait {
     pub storage: Box<[PartialStorage]>,
 }
 impl AwaitPoint {
+    pub(crate) fn partial_local(&self, id: LocalId) -> Option<&PartialStorage> {
+        let index = self
+            .partial
+            .binary_search_by_key(&id.0, |row| row.local.0)
+            .ok()?;
+        self.partial.get(index)
+    }
+
     pub(crate) fn spill_values(&self) -> impl Iterator<Item = Place> + '_ {
         self.live_after.iter().chain(&self.cleanup_only).copied()
     }

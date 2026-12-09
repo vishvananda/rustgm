@@ -305,5 +305,5 @@ pub(crate) fn future_drop(
     let points = checked
         .await_points(identity)
         .ok_or("future Drop lost its checked suspension points")?;
-    coroutines::drop_entry(facts, future, points).map_err(String::from)
+    coroutines::drop_entry(facts, future, (points, &template.body)).map_err(String::from)
 }

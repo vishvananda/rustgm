@@ -37,7 +37,7 @@ pub(super) fn seal(
                 fields.iter().chain(captures).chain(owners).copied(),
             )?
         };
-        if cleanup && (!pinned.is_empty() || !whole_state_cleanup(facts, awaits)) {
+        if cleanup && (!pinned.is_empty() || !state_cleanup(facts, template, awaits)) {
             return Ok(());
         }
         facts
@@ -47,15 +47,35 @@ pub(super) fn seal(
     facts.wake_opaque_applications(identity)
 }
 
-fn whole_state_cleanup(facts: &Declarations, awaits: &[Await]) -> bool {
+fn state_cleanup(facts: &Declarations, template: &Template, awaits: &[Await]) -> bool {
     use crate::body::coroutines::CancellationOwner;
-    // Unwind and conditional cleanup require a state-specific continuation and
-    // saved initialization flags, respectively. They do not use this whole-owner path.
+    // Unwind needs a continuation, and genuinely conditional move paths need
+    // runtime flags. Fixed, definitely vacant product fields use neither.
     facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort
-        && awaits
-            .iter()
-            .flat_map(|point| &point.cancellation)
-            .all(|owner| matches!(owner, CancellationOwner::Whole(Place::Local(_))))
+        && awaits.iter().all(|point| {
+            point.cancellation.iter().all(|owner| match *owner {
+                CancellationOwner::Whole(Place::Local(_)) => true,
+                CancellationOwner::Conditional(Place::Local(local)) => {
+                    point.partial_local(local).is_some_and(|partial| {
+                        partial.holes.iter().all(|hole| {
+                            hole.kind == crate::body::ir::FrameVacancyKind::Vacant
+                                && template
+                                    .body
+                                    .projections
+                                    .get(hole.projection.0 as usize)
+                                    .is_some_and(|p| {
+                                        p.base == Place::Local(local)
+                                            && matches!(
+                                                p.kind,
+                                                crate::body::ir::ProjectionKind::Field(_)
+                                            )
+                                    })
+                        })
+                    })
+                }
+                _ => false,
+            })
+        })
 }
 
 fn needs_checked_capture_frame(
