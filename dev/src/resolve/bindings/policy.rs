@@ -121,6 +121,7 @@ pub(in crate::resolve) enum Feature {
     Coroutines = 97,
     GenBlocks = 98,
     SuperLet = 99,
+    OffsetOfSlice = 100,
 }
 
 #[cfg(test)]
@@ -236,6 +237,7 @@ impl Request {
             "cfg_target_has_reliable_f16_f128" => Self::Capability(Feature::CfgFloatReliability),
             "builtin_syntax" => Self::Capability(Feature::BuiltinSyntax),
             "offset_of_enum" => Self::Capability(Feature::OffsetOfEnum),
+            "offset_of_slice" => Self::Capability(Feature::OffsetOfSlice),
             "asm_goto_with_outputs" => Self::Capability(Feature::AsmGotoWithOutputs),
             "asm_unwind" => Self::Capability(Feature::AsmUnwind),
             "asm_experimental_reg" => Self::Capability(Feature::AsmExperimentalReg),
@@ -324,6 +326,7 @@ impl Features {
             || self.has(Feature::DiagnosticMove)
             || self.has(Feature::BuiltinSyntax)
             || self.has(Feature::OffsetOfEnum)
+            || self.has(Feature::OffsetOfSlice)
             || self.has(Feature::AsmGotoWithOutputs)
             || self.has(Feature::AsmUnwind)
             || self.has(Feature::AsmExperimentalReg)

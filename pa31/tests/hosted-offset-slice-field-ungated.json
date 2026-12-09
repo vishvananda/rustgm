@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/source-offset-of/hosted/selected-slice-field.rs",
+  "source_sha256": "2f95ed988bedb05c84ffe2fc2be3a5933ed4aa96637435ea28ed8c7621d09198",
+  "rustc_bootstrap": true,
+  "cfg": [
+    "ungated"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0658]",
+    "rustgm": "offset of a slice field requires the crate's offset_of_slice feature"
+  }
+}

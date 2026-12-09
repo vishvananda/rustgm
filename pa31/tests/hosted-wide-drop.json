@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-wide-drop/main.rs",
+  "source_sha256": "2fc3bca4d279cc81c093f583c6691885e695df42972c2ff8ca501610eb6521c7",
+  "stdout": "3 5 35 3579\n"
+}
