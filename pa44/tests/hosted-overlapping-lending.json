@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-overlapping-lending/main.rs",
+  "source_sha256": "3811fb7b59aeeccd48a56b223a2b5dd75b7a84853fe0f325dc52e96625d79f62",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0499",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}
