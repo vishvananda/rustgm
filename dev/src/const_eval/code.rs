@@ -334,6 +334,7 @@ impl AnonymousIndex {
 type AssociatedIndex = HashMap<(crate::sema::values::Instance, crate::types::TypeId), usize>;
 type SourceIndex =
     HashMap<crate::sema::values::execution::SourceComputation, (usize, crate::types::TypeId)>;
+type ExplicitDrops = HashMap<usize, std::rc::Rc<super::explicit_drop::Plan>>;
 #[derive(Default)]
 pub(crate) struct Catalog {
     pub bytes: usize,
@@ -346,6 +347,7 @@ pub(crate) struct Catalog {
     pub sources: Option<Box<SourceIndex>>,
     // Pure results and query state allocate only on reached source intrinsic calls.
     pub(super) source_results: Option<Box<super::results::SourceResults>>,
+    pub(crate) explicit_drops: Option<Box<ExplicitDrops>>,
 }
 impl Catalog {
     pub(crate) fn get(&self, index: usize) -> Option<&Code> {

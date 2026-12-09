@@ -14,8 +14,23 @@ pub(in crate::const_eval) struct Cursor {
     instance: usize,
     owner: Option<Rc<Bundle>>,
     flags: Vec<u64>,
+    pub(in crate::const_eval) explicit: Option<Box<crate::const_eval::explicit_drop::Cursor>>,
 }
 impl Cursor {
+    pub(in crate::const_eval) fn explicit(
+        instance: usize,
+        state: crate::const_eval::explicit_drop::Cursor,
+    ) -> Self {
+        Self {
+            event: None,
+            parent: None,
+            instance,
+            owner: None,
+            flags: Vec::new(),
+            explicit: Some(Box::new(state)),
+        }
+    }
+
     pub(in crate::const_eval) fn slots(
         code: &Code,
         parent: Option<NonZeroU32>,
@@ -65,12 +80,18 @@ impl Cursor {
             instance,
             owner,
             flags,
+            explicit: None,
         })))
     }
     pub(in crate::const_eval) fn retained_slots(&self) -> usize {
         size_of::<Self>()
             .saturating_add(self.flags.capacity().saturating_mul(size_of::<u64>()))
             .div_ceil(size_of::<Constant>())
+            .saturating_add(
+                self.explicit
+                    .as_deref()
+                    .map_or(0, crate::const_eval::explicit_drop::Cursor::slots),
+            )
     }
     fn require(&self, code: &Code, instance: usize) -> Result<&Bundle, Failure> {
         if self.instance != instance {

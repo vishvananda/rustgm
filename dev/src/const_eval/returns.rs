@@ -16,11 +16,25 @@ impl Machine<'_, '_> {
             .ok_or("constant return lacks a typed value")?
             .ty;
         let result = Self::value(&frame, value)?;
+        self.complete_return(frame, body, result, result_ty)
+    }
+
+    pub(super) fn complete_return(
+        &mut self,
+        frame: Frame,
+        body: &Code,
+        result: Constant,
+        result_ty: crate::types::TypeId,
+    ) -> Result<Option<Constant>, Failure> {
         self.slots -= frame.locals.len() + frame.values.len() + frame.cleanup_slots();
         self.memory.expire(&frame.allocations);
         self.validate_extended_storage(&frame, body)?;
         if matches!(frame.return_to, super::ReturnTo::Cleanup(_)) {
             self.cleanup_returned(frame, body, result, result_ty)?;
+            return Ok(None);
+        }
+        if matches!(frame.return_to, super::ReturnTo::ExplicitCleanup) {
+            self.explicit_drop_returned(&frame, body, result, result_ty)?;
             return Ok(None);
         }
         if let Owner::Initializer { definition, .. } = body.owner {

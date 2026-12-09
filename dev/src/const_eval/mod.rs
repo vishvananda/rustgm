@@ -20,6 +20,7 @@ mod bit_count_calls;
 mod caller_locations;
 mod compare_calls;
 mod entry_policy;
+pub(crate) mod explicit_drop;
 mod function_calls;
 mod identity_calls;
 mod invoked_values;
@@ -109,6 +110,7 @@ enum ReturnTo {
     Root,
     Value(ValueId),
     Cleanup(u32),
+    ExplicitCleanup,
 }
 struct Frame {
     instance: usize,
@@ -381,7 +383,13 @@ impl<'a, 'b> Machine<'a, 'b> {
                 })),
         );
         self.charge(slots)?;
-        let cleanup = self.prepare_cleanup(&body, cleanup_parent, cold_slots)?;
+        let cleanup = self.prepare_frame_cleanup(
+            index,
+            &body,
+            cleanup_parent,
+            cold_slots,
+            (return_to, arguments),
+        )?;
         let first = body
             .blocks
             .first()
@@ -407,21 +415,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             union_views: HashMap::default(),
             allocations: Vec::new(),
         };
-        let mut parameters = 0;
-        for (local, declaration) in body.locals.iter().enumerate() {
-            if let LocalKind::Parameter(ordinal) = declaration.kind {
-                let value = arguments
-                    .get(ordinal as usize)
-                    .copied()
-                    .ok_or("constant call has missing argument")?;
-                frame.locals[local] =
-                    Some(self.allocate(&mut frame.allocations, Some(value), declaration.ty)?);
-                parameters += 1;
-            }
-        }
-        if parameters != arguments.len() {
-            return Err("constant call argument arity mismatch".into());
-        }
+        self.bind_frame_arguments(&mut frame, &body, arguments)?;
         self.work.calls += 1;
         self.work.peak_frames = self.work.peak_frames.max(self.frames.len() + 1);
         self.work.peak_slots = self.work.peak_slots.max(self.slots);
@@ -434,23 +428,11 @@ impl<'a, 'b> Machine<'a, 'b> {
                 return Err((0, "missing constant execution frame".into()));
             };
             let index = frame.body;
-            self.validate_const_resume(&frame)
-                .map_err(|e| (index, e.into()))?;
-            self.context = frame.context;
-            self.read_operation = Some(ReadOperation {
-                frame: frame.instance,
-                position: frame.next,
-            });
-            let mut frame = if frame.operand_cursor == u32::MAX {
-                frame
-            } else {
-                let Some(frame) = self.prepare_operands(frame).map_err(|e| (index, e))? else {
-                    if let Some(requirement) = self.waiting.take() {
-                        return Ok(Progress::Prepare(requirement));
-                    }
-                    continue;
-                };
-                frame
+            let Some(mut frame) = self.resume_frame(frame).map_err(|e| (index, e))? else {
+                if let Some(requirement) = self.waiting.take() {
+                    return Ok(Progress::Prepare(requirement));
+                }
+                continue;
             };
             self.charge(1).map_err(|e| (index, e))?;
             let body = self.bodies[index].clone();

@@ -36,7 +36,10 @@ impl Machine<'_, '_> {
         if !default && !self.evaluator.facts().is_const_function(definition) {
             return Err("non-const calls are not allowed during constant execution".into());
         }
-        crate::sema::compiler_items::check_const_drop_glue(self.evaluator.facts(), target)?;
+        crate::sema::compiler_items::check_const_async_glue(self.evaluator.facts(), target)?;
+        if !matches!(form, Form::Direct) {
+            crate::sema::compiler_items::check_const_drop_glue(self.evaluator.facts(), target)?;
+        }
         if !default && let Some(catalog) = self.evaluator.facts().source_bindings.as_deref() {
             // Direct calls already passed the reached intrinsic dispatch lookup.
             let intrinsic = if matches!(form, Form::Direct) {

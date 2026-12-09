@@ -24,7 +24,7 @@ impl Engine {
             return self.closure_body(report, facts, instance);
         }
         let error = |e| Error::at(FileId(0), 0, e);
-        crate::sema::compiler_items::check_const_drop_glue(facts, instance).map_err(error)?;
+        crate::sema::compiler_items::check_const_async_glue(facts, instance).map_err(error)?;
         if facts
             .const_default_member(instance)
             .map_err(error)?
@@ -50,6 +50,7 @@ impl Engine {
             .map_err(error)?
             .unwrap_or(false);
         if !conditional {
+            crate::sema::compiler_items::check_const_drop_glue(facts, instance).map_err(error)?;
             return self.source_layout(report, facts, instance, state.as_deref());
         }
         let state = state
@@ -63,6 +64,12 @@ impl Engine {
             .reached_const_call(facts, &self.catalog, rows, instance, limits.steps)
             .map_err(error)?;
         if !self.function_for_reached(report, facts, &reached)? {
+            return Ok(false);
+        }
+        if let Some(selected) =
+            crate::sema::compiler_items::source_drop_glue(facts, instance).map_err(error)?
+            && !self.prepare_explicit_drop(report, facts, selected)?
+        {
             return Ok(false);
         }
         let limits = self.available_limits()?;

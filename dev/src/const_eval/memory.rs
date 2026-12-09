@@ -108,6 +108,13 @@ impl Memory {
             .and_then(|&cell| self.cells.get(cell))
             .is_some_and(|cell| matches!(cell, Cell::Frozen(_) | Cell::Fields { .. }))
     }
+
+    pub(super) fn has_backed_value(&self, root: LocationId) -> bool {
+        self.roots
+            .get(&root)
+            .and_then(|&cell| self.cells.get(cell))
+            .is_some_and(|cell| !matches!(cell, Cell::Empty))
+    }
 }
 impl Machine<'_, '_> {
     pub(super) fn allocate(

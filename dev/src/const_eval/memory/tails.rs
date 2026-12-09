@@ -12,7 +12,7 @@ use crate::{
 #[path = "../../../tests/invariants/dst_metadata.rs"]
 mod tests;
 impl Machine<'_, '_> {
-    pub(super) fn project_field<const ADDRESS: bool>(
+    pub(in crate::const_eval) fn project_field<const ADDRESS: bool>(
         &mut self,
         place: Resolved,
         field: Selection,
