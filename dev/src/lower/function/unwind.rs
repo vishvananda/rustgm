@@ -27,7 +27,8 @@ impl Lower<'_, '_, '_> {
             matches!(
                 self.context.types.kind(signature),
                 Some(Kind::Function { convention, .. })
-                    if matches!(convention.abi, Abi::Rust | Abi::RustCall | Abi::CUnwind)
+                    if matches!(convention.abi, Abi::Rust | Abi::RustCall)
+                        || convention.abi.permits_foreign_unwind()
             )
         })
     }

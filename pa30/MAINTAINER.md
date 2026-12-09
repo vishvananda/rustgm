@@ -58,6 +58,15 @@ It checks that passing an empty aggregate does not remove evaluation of its
 argument. The C observer receives only scalars because Rust layout does not
 promise compatibility with a C record.
 
+On Linux x86-64, `sysv64` and `sysv64-unwind` use the same machine register
+classes as the C conventions but remain distinct Rust function-pointer types.
+The [named SysV control](tests/spec/named-sysv/round-trip.rs) exercises direct
+and indirect imports, variadics, and mixed floating-point and integer returns
+with an independent C caller and callee. The existing C++ observer also passes
+with the named conventions, including propagation through `sysv64-unwind`
+and termination at a non-unwinding boundary. Transport formats that cannot
+represent these names reject them instead of converting them to C types.
+
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
 references; `python3 scripts/finite_contracts.py compose pa30` rewrites it when a

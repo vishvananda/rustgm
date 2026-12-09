@@ -59,8 +59,9 @@ pub(in crate::sema) fn consume_tracking(
         return Err(error("async caller tracking is not implemented"));
     }
     if policy == Consumer::IntrinsicNoUnwind
-        && crate::sema::declarations::callable_convention(report, declaration, abi)?.abi
-            == crate::types::callable::Abi::CUnwind
+        && crate::sema::declarations::callable_convention(report, declaration, abi)?
+            .abi
+            .permits_foreign_unwind()
     {
         return Err(error(
             "source nounwind requires its checked abort or non-unwinding ABI",
