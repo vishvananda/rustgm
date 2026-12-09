@@ -113,6 +113,22 @@ class ExportAssignments(unittest.TestCase):
         for name in json.loads(manifest.read_text())["sha256"]:
             self.assertIn((transport / name).relative_to(root).as_posix(), runtime)
 
+    def test_pa44_runtime_is_cutoff_gated_and_packs_each_hashed_input(self):
+        root = SCRIPTS.parent
+        runtime = follow_on_runtime_files("HEAD", ["pa44"])
+        self.assertFalse(any(path.startswith("pa44/") for path in follow_on_runtime_files("HEAD", ["pa43"])))
+        tests = root / "pa44/tests"
+        for manifest in tests.glob("hosted-*.json"):
+            source = json.loads(manifest.read_text())["source"]
+            self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+            self.assertIn((tests / source).relative_to(root).as_posix(), runtime)
+        self.assertIn("scripts/check_hosted_fixture.py", runtime)
+        transport = tests / "spec/source-borrowed-transport"
+        manifest = transport / "outcomes.json"
+        self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+        for name in json.loads(manifest.read_text())["sha256"]:
+            self.assertIn((transport / name).relative_to(root).as_posix(), runtime)
+
     def test_pa42_export_packs_the_pinned_census_and_hosted_controls(self):
         root = SCRIPTS.parent
         runtime = follow_on_runtime_files("HEAD", ["pa42"])
