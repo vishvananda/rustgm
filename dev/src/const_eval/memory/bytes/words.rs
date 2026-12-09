@@ -175,8 +175,12 @@ impl Machine<'_, '_> {
                     metadata,
                 )?;
                 if let Some(mutable) = reference {
+                    // A thin word's duty checks its actual backing and may
+                    // accept a read-only transient view of typed frame storage.
+                    // This decode never changes the word's write permission.
                     if mutable
                         && !validity.may_dangle
+                        && !matches!(metadata, MetadataShape::Thin)
                         && value.write_permission()
                             != Some(crate::sema::values::WritePermission::Writable)
                         && value

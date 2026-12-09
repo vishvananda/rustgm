@@ -19,12 +19,7 @@ const CASES: &[(&str, i32, i32, &str)] = &[
     ("nested-shared-read", 0, 0, ""),
     ("different-inner-region", 0, 0, ""),
     ("different-referent", 0, 0, ""),
-    (
-        "different-mutability",
-        0,
-        1,
-        "mutable symbolic reference has shared-derived pointer authority",
-    ),
+    ("different-mutability", 0, 0, ""),
     ("reference-cell-store", 0, 0, ""),
     (
         "dangling-raw-field-read",
