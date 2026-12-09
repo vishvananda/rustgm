@@ -1,0 +1,71 @@
+name: Qualify PA44 lending dispatch with authored trait results
+on:
+  push:
+    branches: [qualify/pa44-lending-execution-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Expose the first storage or type mismatch on this isolated checkout
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          p = Path('dev/src/types/opaque.rs')
+          s = p.read_text()
+          a = '            .ok_or("opaque storage requires a checked defining type")'
+          b = """            .ok_or_else(|| {
+                          eprintln!("PA44_OPAQUE kind={:?} id={ty:?}; {:?}", self.kind(ty), std::backtrace::Backtrace::force_capture());
+                          "opaque storage requires a checked defining type"
+                      })"""
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,b))
+          p = Path('dev/src/body/build/invocations.rs')
+          s = p.read_text()
+          a = '        if self.body.values[receiver.0 as usize].ty != *required || self.ty(node)? != result {'
+          b = """
+                      let actual = self.body.values[receiver.0 as usize].ty;
+                      let output = self.ty(node)?;
+                      eprintln!("PA44_OPEN actual={actual:?} {:?} required={required:?} {:?} result={result:?} {:?} output={output:?} {:?}", self.facts.types.kind(actual), self.facts.types.kind(*required), self.facts.types.kind(result), self.facts.types.kind(output));
+          """
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,a+b))
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-advanced-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-explicit-lending pa44/hosted-lending-async pa44/hosted-overlapping-lending pa44/hosted-owning-async-closure; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -28 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
