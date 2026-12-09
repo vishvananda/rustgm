@@ -185,16 +185,18 @@ pub(super) fn prepare_imported(
 
 /// Called only after real associated results and nominal declarations complete.
 pub(in crate::sema) fn prepare(report: &Report, facts: &mut Declarations) -> Result<(), Error> {
-    let has_role = facts.source_bindings.as_deref().is_some_and(|catalog| {
-        [
-            LangItem::PointeeTrait,
-            LangItem::MetadataType,
-            LangItem::DynMetadata,
-        ]
-        .into_iter()
-        .any(|role| catalog.language(role).is_some())
-    });
-    if !has_role {
+    let Some(catalog) = facts.source_bindings.as_deref() else {
+        return Ok(());
+    };
+    if catalog.language(LangItem::PointeeTrait).is_none()
+        && catalog.language(LangItem::MetadataType).is_none()
+    {
+        if let Some(nominal) = catalog.language(LangItem::DynMetadata) {
+            // A provider can name the actual nominal in an intrinsic declaration
+            // without supplying Pointee's associated projection. Check its
+            // declaration, but publish no family/operation authority.
+            return schemas::standalone_dyn_metadata(report, facts, catalog, nominal);
+        }
         return Ok(());
     }
     if facts

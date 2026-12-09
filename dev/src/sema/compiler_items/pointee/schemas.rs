@@ -187,12 +187,52 @@ pub(super) fn projection_contract(
     }
     Ok((application, schema))
 }
+pub(super) fn standalone_dyn_metadata(
+    report: &Report,
+    facts: &Declarations,
+    catalog: &Catalog,
+    declaration: Declaration,
+) -> Result<(), Error> {
+    crate::sema::header_attributes::charge_source_contract_query(facts, 3)?;
+    catalog
+        .require_provider_report(report)
+        .map_err(Error::unlocated)?;
+    // No layout or metadata operations are authorized by this header alone.
+    dyn_metadata_formal(report, facts, declaration).map(|_| ())
+}
+
 fn dyn_metadata(
     report: &Report,
     facts: &Declarations,
     catalog: &Catalog,
     declaration: Declaration,
 ) -> Result<(), Error> {
+    let error = |message| Declarations::error(report, declaration.origin, message);
+    let target = dyn_metadata_formal(report, facts, declaration)?;
+    let pointee = catalog
+        .header_role(LangItem::PointeeSized)
+        .map_err(error)?
+        .ok_or_else(|| error("source DynMetadata requires actual PointeeSized"))?;
+    crate::sema::header_attributes::charge_source_contract_query(
+        facts,
+        facts
+            .generics
+            .predicates
+            .get(&declaration.definition)
+            .map_or(0, Vec::len),
+    )?;
+    let inputs = facts
+        .generics
+        .declared_predicates_in_scope(declaration.definition)
+        .map(|clause| clause.value);
+    require_nominal_bound(facts, target, pointee.definition, inputs).map_err(error)
+}
+
+fn dyn_metadata_formal(
+    report: &Report,
+    facts: &Declarations,
+    declaration: Declaration,
+) -> Result<TypeId, Error> {
     let error = |message| Declarations::error(report, declaration.origin, message);
     let unit = report.package.unit(declaration.origin.file);
     let actual = report
@@ -215,24 +255,7 @@ fn dyn_metadata(
             "source DynMetadata requires an actual module structure",
         ));
     }
-    let target = nominal_formal(facts, declaration.definition).map_err(error)?;
-    let pointee = catalog
-        .header_role(LangItem::PointeeSized)
-        .map_err(error)?
-        .ok_or_else(|| error("source DynMetadata requires actual PointeeSized"))?;
-    crate::sema::header_attributes::charge_source_contract_query(
-        facts,
-        facts
-            .generics
-            .predicates
-            .get(&declaration.definition)
-            .map_or(0, Vec::len),
-    )?;
-    let inputs = facts
-        .generics
-        .declared_predicates_in_scope(declaration.definition)
-        .map(|clause| clause.value);
-    require_nominal_bound(facts, target, pointee.definition, inputs).map_err(error)
+    nominal_formal(facts, declaration.definition).map_err(error)
 }
 
 pub(super) fn require_nominal_bound(

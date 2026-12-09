@@ -12,6 +12,7 @@ import tempfile
 
 from case_inputs import support_files
 from course import ROOT, SIDECARS, check_relative_path, load_cases
+from course_suites import COMPANION_INVENTORY, companion_entries
 import hosted_configuration
 import upstream
 
@@ -89,6 +90,17 @@ def fixture_files(stage, manifest):
             paths.add(f"{stage}/{name}")
         paths.update(f"{stage}/{primary}{suffix}" for suffix in SIDECARS)
     return paths
+
+
+def companion_files(commit, stage, manifest):
+    inventory = manifest.get("companion_inventory")
+    if inventory is None:
+        return set()
+    if inventory != COMPANION_INVENTORY:
+        raise ValueError(f"{stage}: noncanonical companion inventory")
+    inventory = f"{stage}/{inventory}"
+    claims = companion_entries(git_json(commit, inventory), stage)
+    return {inventory, *(f"{stage}/{name}" for name in claims)}
 
 
 def consumer_files(commit, stage):
@@ -299,7 +311,9 @@ def export(revision, through, destination, *, include_pending=False):
         stage = entry["path"]
         kind = entry.get("suite_kind", "text")
         if kind == "text":
-            public.update(fixture_files(stage, git_json(commit, f"{stage}/tests/manifest.json")))
+            manifest = git_json(commit, f"{stage}/tests/manifest.json")
+            public.update(fixture_files(stage, manifest))
+            public.update(companion_files(commit, stage, manifest))
             dfiles = driver_files(commit, stage)
             if dfiles:
                 public.update(dfiles)
