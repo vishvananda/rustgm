@@ -66,7 +66,12 @@ suspending.
 The [partial-storage fixture](tests/hosted-async-partial-storage.json)
 moves one field from a local before awaiting a child. It checks the
 remaining field on either continuation, and separately restores the
-vacant field before moving the whole value.
+vacant field before moving the whole value. A branch can also leave the
+field initialized on some inputs and move it on others before the same
+await. Both paths can write the field after resumption.
+A nested product can be absent on one branch and partly initialized on
+another. Resuming preserves the initialized sibling and allows the source
+to replace the nested product on both paths.
 The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
 that stack-only locals and temporaries run their destructors before either await
 and on completion. It checks the trace at each pending poll and at `Ready`.

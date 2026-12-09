@@ -144,6 +144,18 @@ impl Recorder<'_> {
                 location,
                 effect: Effect::StorageEnd(end),
             },
+            Transition::RestoreConditional { start, end } => {
+                if !self.flags.is_empty() && start < end {
+                    self.charge(self.flags.len().ilog2() as usize + 1)?;
+                    let first = self.flags.partition_point(|flag| flag.0 < start);
+                    if self.flags.get(first).is_some_and(|flag| flag.0 < end) {
+                        return Err(
+                            "a conditionally initialized frame field has a runtime cleanup flag",
+                        );
+                    }
+                }
+                return Ok(());
+            }
             Transition::Initialize {
                 location,
                 start,

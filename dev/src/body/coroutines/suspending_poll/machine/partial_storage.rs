@@ -1,5 +1,5 @@
 //! A verified snapshot of fixed vacancies survives the physical backing transfer.
-use super::{Action, AwaitPoint, BlockId, Body, LocalId, ProjectionId, READY, Stage};
+use super::{Action, AwaitPoint, BlockId, Body, FrameVacancy, LocalId, ProjectionId, READY, Stage};
 use crate::support::retained::Growth;
 
 pub(super) fn growth(points: &[AwaitPoint]) -> (usize, Growth) {
@@ -14,7 +14,7 @@ pub(super) fn growth(points: &[AwaitPoint]) -> (usize, Growth) {
         duties.include(Growth::vector::<Saved>(0, 0, point.partial.len()));
         for part in &point.partial {
             holes = holes.saturating_add(part.holes.len());
-            duties.include(Growth::vector::<ProjectionId>(
+            duties.include(Growth::vector::<FrameVacancy>(
                 0,
                 0,
                 part.holes.len().saturating_mul(2),
@@ -29,7 +29,7 @@ pub(super) fn holes(
     body: &Body,
     local: LocalId,
     offset: u32,
-) -> Result<Box<[ProjectionId]>, &'static str> {
+) -> Result<Box<[FrameVacancy]>, &'static str> {
     let Ok(slot) = point
         .partial
         .binary_search_by_key(&local.0, |slot| slot.local.0)
@@ -42,12 +42,16 @@ pub(super) fn holes(
         .map(|source| {
             let id = ProjectionId(
                 source
+                    .projection
                     .0
                     .checked_add(offset)
                     .ok_or("future vacancy coordinate overflow")?,
             );
             crate::body::coroutines::hole(body, id, LocalId(local.0 + 2))?;
-            Ok(id)
+            Ok(FrameVacancy {
+                projection: id,
+                kind: source.kind,
+            })
         })
         .collect()
 }
@@ -63,7 +67,7 @@ struct Site {
 struct Saved {
     local: LocalId,
     field: ProjectionId,
-    holes: Box<[ProjectionId]>,
+    holes: Box<[FrameVacancy]>,
 }
 
 impl Plan {
@@ -146,12 +150,13 @@ impl Site {
             }) {
                 return Err("generated frame lost an authored partial restore");
             }
-            for &projection in &slot.holes {
+            for hole in &slot.holes {
                 if statements.next().is_none_or(|statement| {
                     statement.action
                         != Action::FutureHole {
-                            projection,
+                            projection: hole.projection,
                             target: slot.local,
+                            kind: hole.kind,
                         }
                 }) {
                     return Err("generated frame changed an authored vacancy");
