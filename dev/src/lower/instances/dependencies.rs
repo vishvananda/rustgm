@@ -850,11 +850,9 @@ impl Dependencies {
                 AsyncCleanupRecipe::Empty => {}
                 AsyncCleanupRecipe::Synchronous(ty) => objects.push(*ty),
                 AsyncCleanupRecipe::Product { fields, method } => {
-                    if let Some(
-                        AsyncCleanupMethod::Synchronous(instance)
-                        | AsyncCleanupMethod::Asynchronous(instance),
-                    ) = method
-                    {
+                    // Authored async constructors must be discovered at their
+                    // actual generated call, which proves the opened receiver.
+                    if let Some(AsyncCleanupMethod::Synchronous(instance)) = method {
                         calls.push(*instance);
                     }
                     objects.push(*ty);

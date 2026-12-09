@@ -1,4 +1,5 @@
 //! An await polls its pinned child from either entry and resumes its authored CFG.
+pub(super) mod compiled_drop;
 mod machine;
 use super::{AwaitPoint, Constructed, Permit, permit::Identity, resumption};
 use crate::{
@@ -317,12 +318,31 @@ fn inner_poll(
     child: ProjectionId,
     context_place: ProjectionId,
 ) -> Result<ValueId, &'static str> {
+    emit.statement(Action::Evaluate(suspension.method));
+    poll_call(
+        facts,
+        emit,
+        suspension.method,
+        suspension.signature,
+        child,
+        context_place,
+    )
+}
+
+fn poll_call(
+    facts: &mut Declarations,
+    emit: &mut Emit<'_>,
+    callee: ValueId,
+    signature: TypeId,
+    child: ProjectionId,
+    context_place: ProjectionId,
+) -> Result<ValueId, &'static str> {
     let Some(Kind::Function {
         parameters,
         result,
         bound_regions: 0,
         ..
-    }) = facts.types.kind(suspension.signature)
+    }) = facts.types.kind(signature)
     else {
         return Err("await lost its opened poll signature");
     };
@@ -346,7 +366,6 @@ fn inner_poll(
         return Err("child poll must use its actual frame and Context");
     }
     facts.aggregates.prepare(&mut facts.types, pin)?;
-    emit.statement(Action::Evaluate(suspension.method));
     let borrowed = emit.value(
         reference,
         Rvalue::Borrow {
@@ -379,8 +398,8 @@ fn inner_poll(
     emit.value(
         result,
         Rvalue::Call {
-            signature: suspension.signature,
-            callee: suspension.method,
+            signature,
+            callee,
             arguments,
         },
     )

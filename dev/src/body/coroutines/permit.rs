@@ -29,6 +29,11 @@ pub(super) enum Identity {
         evidence: Box<super::suspending_poll::GraphEvidence>,
         guards: FutureGuards,
     },
+    CompilerCleanup {
+        instance: Instance,
+        evidence: Box<super::suspending_poll::compiled_drop::Evidence>,
+        guards: FutureGuards,
+    },
     Drop {
         frame: TypeId,
         cleanup: Option<Box<super::disposal::Cancellation>>,
@@ -39,19 +44,20 @@ impl Permit {
         match self.identity {
             Identity::Constructor { instance, .. }
             | Identity::Poll { instance, .. }
-            | Identity::SuspendingPoll { instance, .. } => Some(instance),
+            | Identity::SuspendingPoll { instance, .. }
+            | Identity::CompilerCleanup { instance, .. } => Some(instance),
             Identity::Drop { .. } => None,
         }
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
         match self.identity {
             Identity::Constructor { .. } => None,
-            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => {
-                Some(crate::types::future::EntryKey {
-                    future: self.future,
-                    operation: crate::types::future::Operation::Poll,
-                })
-            }
+            Identity::Poll { .. }
+            | Identity::SuspendingPoll { .. }
+            | Identity::CompilerCleanup { .. } => Some(crate::types::future::EntryKey {
+                future: self.future,
+                operation: crate::types::future::Operation::Poll,
+            }),
             Identity::Drop { .. } => Some(crate::types::future::EntryKey {
                 future: self.future,
                 operation: crate::types::future::Operation::Drop,
@@ -66,10 +72,20 @@ impl Permit {
         place: crate::body::ir::Place,
         location: crate::body::storage::Location,
     ) -> bool {
-        matches!(&self.identity, Identity::SuspendingPoll { evidence, .. }
-            if matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
-                && body.source == self.source
-                && evidence.initializes_slot(body, place, location))
+        if !matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
+            || body.source != self.source
+        {
+            return false;
+        }
+        match &self.identity {
+            Identity::SuspendingPoll { evidence, .. } => {
+                evidence.initializes_slot(body, place, location)
+            }
+            Identity::CompilerCleanup { evidence, .. } => {
+                evidence.initializes(body, place, location)
+            }
+            _ => false,
+        }
     }
     /// The validated immutable family lends only its actual compiler state read.
     pub(crate) fn state_read(
@@ -81,7 +97,9 @@ impl Permit {
         use crate::body::ir::{Place, ProjectionId, ProjectionKind};
         let coordinate = match self.identity {
             Identity::Constructor { .. } => return Ok(false),
-            Identity::Poll { .. } | Identity::SuspendingPoll { .. } => 2,
+            Identity::Poll { .. }
+            | Identity::SuspendingPoll { .. }
+            | Identity::CompilerCleanup { .. } => 2,
             Identity::Drop { .. } => 1,
         };
         if place != Place::Projection(ProjectionId(coordinate)) {
@@ -159,6 +177,16 @@ impl Permit {
         } = self.identity
         {
             return super::suspending_poll::validate(types, body, self, evidence, guards);
+        }
+        if let Identity::CompilerCleanup {
+            ref evidence,
+            guards,
+            ..
+        } = self.identity
+        {
+            return super::suspending_poll::compiled_drop::validate(
+                types, body, self, evidence, guards,
+            );
         }
         if body.static_types.is_some() || body.static_permissions.is_some() {
             return Err("non-CFG future entry has unrelated static storage facts");

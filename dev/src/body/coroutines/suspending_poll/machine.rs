@@ -394,7 +394,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     )
 }
 
-fn add_context(types: &Store, body: &mut Body) -> Result<ProjectionId, &'static str> {
+pub(super) fn add_context(types: &Store, body: &mut Body) -> Result<ProjectionId, &'static str> {
     let Some(Kind::Reference {
         region,
         mutable: true,

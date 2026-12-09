@@ -22,7 +22,9 @@ pub(crate) use framing::{cleanup_projection, field, flag_slot, hole, transfer};
 pub(crate) use generateddrop_template::template as compiler_adrop_template;
 pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
-pub(crate) use suspending_poll::{build as cfg_poll_entry, suspended_borrow_roots};
+pub(crate) use suspending_poll::{
+    build as cfg_poll_entry, compiled_drop::build as compiled_drop_poll, suspended_borrow_roots,
+};
 
 pub(super) use invalid_poll::trap;
 

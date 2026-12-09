@@ -7,7 +7,6 @@ use crate::{
     support::hash::HashSet,
     types::{Kind, TypeId, arena::Identity, opaque::OpaqueId},
 };
-mod dropee_calls;
 #[path = "suspension_layout.rs"]
 mod suspension_layout;
 
@@ -201,10 +200,7 @@ pub(crate) fn future_poll(
         return Err("future poll requires lowering its checked suspension transitions".into());
     }
     facts.require_compiler_future_frame(method.key().future)?;
-    if facts.types.compiler_cleanup_frame(method.key().future) == Some(true) {
-        dropee_calls::prepare(facts, method.key().future)?;
-        return Err("async cleanup frame requires its generated recursive poll".into());
-    }
+    let compiler_cleanup = facts.types.compiler_cleanup_frame(method.key().future) == Some(true);
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(
         facts,
@@ -228,7 +224,9 @@ pub(crate) fn future_poll(
                 facts,
                 materialized.body.source.root_site(),
             )?;
-            if awaits.is_empty()
+            if compiler_cleanup {
+                coroutines::compiled_drop_poll(facts, materialized, &entry, guards)
+            } else if awaits.is_empty()
                 && !facts.types.has_checked_capture_frame(method.key().future)
                 && arguments == crate::types::GenericArgs::EMPTY
                 && coroutines::uses_scalar_poll(&facts.types, &materialized.body)
