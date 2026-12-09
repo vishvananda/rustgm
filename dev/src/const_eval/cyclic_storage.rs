@@ -1,5 +1,6 @@
 //! Backedges retain addresses immediately but seal content-dependent validity before publication.
 use super::{Constant, Failure, Machine, memory::BytePlace};
+mod resume;
 use crate::{
     body::ir::BodyOrigin,
     resolve::model::DefId,
@@ -49,6 +50,14 @@ pub(super) struct ByteDuty {
     pub length: u64,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct WordDuty {
+    pub address: Constant,
+    pub ty: TypeId,
+    pub mutable: bool,
+    pub may_dangle: bool,
+}
+
 type Seal = (DefId, (Constant, TypeId), Vec<ByteDuty>);
 
 #[derive(Default)]
@@ -58,6 +67,8 @@ pub(super) struct Pending {
     checked_keys: HashSet<(DefId, ByteDuty)>,
     completed: HashMap<Key, (Constant, TypeId)>,
     ready: VecDeque<DefId>,
+    words: VecDeque<WordDuty>,
+    terminal: Option<(usize, Constant)>,
     order: Vec<Publication>,
     retained: usize,
 }
@@ -194,27 +205,12 @@ impl Machine<'_, '_> {
         {
             pending.queue(definition)?;
         }
-        self.finish_ready_cycles()
+        Ok(())
     }
 
     pub(in crate::const_eval) fn cycle_static_pending(&self, owner: DefId) -> bool {
         self.active_initializers.contains(&owner)
             || self.completed_cycle_value(Key::Definition(owner)).is_some()
-    }
-
-    fn finish_ready_cycles(&mut self) -> Result<(), Failure> {
-        while let Some((owner, (value, ty), duties)) = self.take_cycle_duties()? {
-            self.validate_cycle_contents(owner, ty, value, &duties)?;
-        }
-        if self
-            .memory
-            .cyclic
-            .as_ref()
-            .is_some_and(|p| p.duties.is_empty())
-        {
-            self.commit_cycle_initializers()?;
-        }
-        Ok(())
     }
 
     fn take_cycle_duties(&mut self) -> Result<Option<Seal>, Failure> {
@@ -237,9 +233,9 @@ impl Machine<'_, '_> {
         Ok(Some((owner, value, duties)))
     }
 
-    fn commit_cycle_initializers(&mut self) -> Result<(), Failure> {
+    fn commit_cycle_initializers(&mut self) -> Result<Option<(usize, Constant)>, Failure> {
         let Some(pending) = self.memory.cyclic.take() else {
-            return Ok(());
+            return Ok(None);
         };
         self.charge(pending.order.len())?;
         for publication in pending.order {
@@ -249,7 +245,7 @@ impl Machine<'_, '_> {
                 .ok_or("cyclic initializer lost its staged value")?;
             self.commit_initializer(publication, result)?;
         }
-        Ok(())
+        Ok(pending.terminal)
     }
 
     fn commit_initializer(

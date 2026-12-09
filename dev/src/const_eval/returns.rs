@@ -80,6 +80,9 @@ impl Machine<'_, '_> {
                 result_ty,
             )?;
         }
+        if frame.return_to == super::ReturnTo::CycleStorage {
+            return Ok(None);
+        }
         if let Some(parent) = self.frames.last_mut() {
             // Storage-read preparation publishes its initializer without a value destination.
             if frame.return_to == super::ReturnTo::Root

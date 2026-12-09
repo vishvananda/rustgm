@@ -122,7 +122,7 @@ impl Machine<'_, '_> {
             }
             next = match actual.return_to {
                 super::ReturnTo::Value(value) => Some(value),
-                super::ReturnTo::Root => None,
+                super::ReturnTo::Root | super::ReturnTo::CycleStorage => None,
                 super::ReturnTo::Cleanup(_) | super::ReturnTo::ExplicitCleanup => {
                     return Err(
                         "tracked caller inheritance through cleanup is not implemented".into(),
