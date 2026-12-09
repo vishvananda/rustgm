@@ -1,0 +1,48 @@
+name: Qualify CPPGM v0.13.5 and PA37 at O3
+on:
+  push:
+    branches: [qualify/pre-pa44-cppgm-o3]
+permissions:
+  contents: read
+jobs:
+  inception:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Install and qualify the backend pin
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make test-backend
+      - name: Build the stage-0 seed
+        run: make all
+      - name: Build and compare stages 1 and 2 at O3
+        run: |
+          python3 scripts/storage.py run --no-prune -- make -C pa37 test
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for stage in ("stage1", "stage2"):
+              receipt = json.loads(Path(f"obj/pa37/{stage}/native/receipt.json").read_text())
+              assert receipt["tools"]["object_optimization"] == 3
+              assert "-O3" in receipt["commands"][0]["argv"]
+          PY
+          cmp obj/pa37/stage1/native/unit-*.o obj/pa37/stage2/native/unit-*.o
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cppgm-o3-inception-receipts
+          path: |
+            obj/pa37/summary.json
+            obj/pa37/stage*/native/*.stderr
+            obj/pa37/stage*/native/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
