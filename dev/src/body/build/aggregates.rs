@@ -330,7 +330,11 @@ impl Builder<'_> {
                         length,
                     }
                 }
-                Some(Operation::IndexSubslice { prefix, suffix }) => {
+                Some(Operation::IndexSubslice(window)) => {
+                    let (prefix, suffix) = self
+                        .facts
+                        .subslice_window(window)
+                        .ok_or_else(|| self.error(node, "missing checked array window"))?;
                     ProjectionKind::Subslice { prefix, suffix }
                 }
                 Some(Operation::IndexSlice) => {

@@ -39,7 +39,7 @@ pub(super) fn candidate(
         Some(_) if owner(facts, context, right, right_head)? == Some(item) => {
             Candidate::Present(Descriptor {
                 operation: Operation::DerivedEquality(kind),
-                operands: Operands::Derived(item),
+                operands: Operands::Derived,
             })
         }
         None => Candidate::Deferred,
@@ -72,14 +72,18 @@ pub(super) fn validate(
     parameters: [TypeId; 2],
     bound_regions: u32,
 ) -> Result<(), &'static str> {
-    let Operands::Derived(owner) = descriptor.operands else {
-        return Err("record equality lacks its derive owner");
+    if descriptor.operands != Operands::Derived {
+        return Err("record equality lacks its derive operand class");
+    }
+    // The exact canonical Self argument already owns its checked definition.
+    // Do not carry a duplicate owner in every hot primitive descriptor.
+    let Some(Kind::Adt(owner, GenericArgs::EMPTY)) = facts.types.kind(left) else {
+        return Err("record equality lacks its closed nominal owner");
     };
     if kind != Comparison::PartialEq
         || !eligible(facts, owner, kind)
         || bound_regions != 2
         || left != right
-        || facts.types.kind(left) != Some(Kind::Adt(owner, GenericArgs::EMPTY))
     {
         return Err("record equality differs from its validated derive");
     }

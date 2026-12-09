@@ -174,12 +174,17 @@ pub(crate) fn profile(
         glue.check_const_input(&facts.types)?;
         explicit_drop = true;
         true
-    } else if borrowed_callback(&facts.types, signature) {
-        // This is only an admissible profile. The const machine still requires
-        // an opened source selector at the actual reached caller statement.
-        true
     } else {
-        return Err("source const payment currently requires a closed callable signature");
+        let args = facts
+            .types
+            .list(parameters)
+            .ok_or("source const-call parameters disappeared")?;
+        charge(args.len())?;
+        if !borrowed_callback(&facts.types, signature) {
+            return Err("source const payment currently requires a closed callable signature");
+        }
+        // Shape alone grants nothing. The reached caller still owes its checked selector opening.
+        true
     };
     if matches!(result, ResultProfile::Primitive(Primitive::Str))
         || (!checked_reference && !closed_arguments(&facts.types, parameters, charge)?)
@@ -201,12 +206,12 @@ pub(crate) fn profile(
     Ok((definition, signature, arguments, result))
 }
 
-/// A shared late-bound input is usable only through a separately proved
-/// caller opening. The referent and the result do not acquire that binder.
+/// Shared late-bound inputs require the whole proved caller opening. No
+/// referent or result receives a fresh binder from this structural profile.
 pub(crate) fn borrowed_callback(types: &crate::types::Store, signature: TypeId) -> bool {
     let Some(Kind::Function {
         parameters,
-        bound_regions: 1,
+        bound_regions,
         unsafe_: false,
         convention: crate::types::callable::Convention::RUST,
         ..
@@ -214,15 +219,19 @@ pub(crate) fn borrowed_callback(types: &crate::types::Store, signature: TypeId) 
     else {
         return false;
     };
-    let Some(&[input]) = types.list(parameters) else {
+    let Some(inputs) = types.list(parameters) else {
         return false;
     };
-    matches!(types.kind(input), Some(Kind::Reference { referent, region, mutable: false })
-        if region.bound_parts() == Some((0, 0))
-            && types.is_sized(referent) == Some(true)
-            && types.needs_region_context(referent) == Some(false)
-            && types.contains_parameters(referent) == Some(false)
-            && types.contains_projections(referent) == Some(false))
+    bound_regions > 0
+        && bound_regions as usize <= inputs.len()
+        && inputs.iter().all(|&input| matches!(
+            types.kind(input), Some(Kind::Reference { referent, region, mutable: false })
+                if region.bound_parts().is_some_and(|(depth, slot)| depth == 0 && u32::from(slot) < bound_regions)
+                    && types.is_sized(referent) == Some(true)
+                    && types.needs_region_context(referent) == Some(false)
+                    && types.contains_parameters(referent) == Some(false)
+                    && types.contains_projections(referent) == Some(false)
+        ))
 }
 
 pub(crate) fn prepare(

@@ -61,7 +61,7 @@ pub(crate) enum Sequence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Operands {
     Scalars(Scalars),
-    Derived(crate::types::ItemId),
+    Derived,
     References {
         left_mutable: bool,
         right_mutable: bool,
@@ -136,7 +136,7 @@ impl Descriptor {
     pub(crate) fn scalars(self) -> Result<Scalars, &'static str> {
         match self.operands {
             Operands::Scalars(scalars) => Ok(scalars),
-            Operands::References { .. } | Operands::Sequences { .. } | Operands::Derived(_) => {
+            Operands::References { .. } | Operands::Sequences { .. } | Operands::Derived => {
                 Err("reference operands are not scalar operation types")
             }
         }
