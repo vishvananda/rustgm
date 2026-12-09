@@ -119,10 +119,10 @@ fn module_assembly(program: &Names<'_>, out: &mut impl Write) -> io::Result<()> 
             match *argument {
                 ModuleArgument::Integer(bits) => write!(out, "{bits}")?,
                 ModuleArgument::Function(id) => {
-                    write!(out, "@{}", program.target(Target::Function(id))?)?
+                    write!(out, "@{}", program.target(Target::Function(id))?)?;
                 }
                 ModuleArgument::Static(id) => {
-                    write!(out, "@{}", program.target(Target::Global(id))?)?
+                    write!(out, "@{}", program.target(Target::Global(id))?)?;
                 }
             }
         }
