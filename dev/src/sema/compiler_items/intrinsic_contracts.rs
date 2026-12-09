@@ -319,7 +319,9 @@ fn source_fallback(
         | "disjoint_bitor"
         | "select_unpredictable"
         | "rotate_left"
-        | "rotate_right" => crate::sema::header_attributes::intrinsic_fallback_is_spec(
+        | "rotate_right"
+        | "unchecked_funnel_shl"
+        | "unchecked_funnel_shr" => crate::sema::header_attributes::intrinsic_fallback_is_spec(
             facts,
             report,
             function.definition,
@@ -490,8 +492,16 @@ impl Catalog {
         kind: SourceIntrinsic,
     ) -> bool {
         matches!(kind, SourceIntrinsic::Declaration(identity)
-            if matches!(identity.name(), "carrying_mul_add" | "carryless_mul" | "disjoint_bitor"))
-            && self.uses_source_fallback(definition)
+        if matches!(
+            identity.name(),
+            "carrying_mul_add"
+                | "carryless_mul"
+                | "disjoint_bitor"
+                | "rotate_left"
+                | "rotate_right"
+                | "unchecked_funnel_shl"
+                | "unchecked_funnel_shr"
+        )) && self.uses_source_fallback(definition)
     }
 
     pub(crate) fn intrinsic(&self, definition: DefId) -> Result<bool, &'static str> {
