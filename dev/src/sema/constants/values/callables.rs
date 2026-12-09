@@ -48,9 +48,11 @@ impl Reader<'_> {
         {
             return Ok(Some(name));
         }
-        if bit_counts::named(name).is_some_and(bit_counts::Operation::is_rotation)
-            && catalog.uses_source_fallback(definition)
+        if let Some(operation) = bit_counts::named(name)
+            && (!operation.is_rotation() || catalog.uses_source_fallback(definition))
         {
+            // The checked direct call uses the actual bit operation regardless
+            // of whether the declaration spells a fallback body.
             return Ok(Some(name));
         }
         if !crate::sema::compiler_items::strict_bodiless_intrinsic(name)

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/derives/generic-payload/defaults-lifetimes.rs",
+  "source_sha256": "7723217a895ab58d2c47dad84cc84112a117b67acd69c75c65ebd2b7332ce9c4",
+  "rustc_bootstrap": true,
+  "stdout": "true Pair { left: 7, right: 9 }\n"
+}

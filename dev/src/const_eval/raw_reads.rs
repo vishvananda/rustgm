@@ -266,15 +266,14 @@ impl Machine<'_, '_> {
         ) {
             return self.checked_object_reference(place, mutable);
         }
-        if matches!(
-            place.address.metadata(),
-            Some(crate::sema::values::Metadata::Length(_))
-        ) && matches!(
-            self.evaluator.facts().types.kind(place.ty),
-            Some(crate::types::Kind::Adt(_, _) | crate::types::Kind::Tuple(_))
-        ) && self.evaluator.facts().types.is_sized(place.ty) == Some(false)
+        if let Some(metadata) = place.address.metadata()
+            && matches!(
+                self.evaluator.facts().types.kind(place.ty),
+                Some(crate::types::Kind::Adt(_, _) | crate::types::Kind::Tuple(_))
+            )
+            && self.evaluator.facts().types.is_sized(place.ty) == Some(false)
         {
-            return self.length_product_reference(place, mutable);
+            return self.raw_product_reference(place, metadata, mutable);
         }
         if let Some(selected) = self.byte_place(place)? {
             return self.checked_byte_reference(place, selected, mutable);

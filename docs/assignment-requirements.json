@@ -461,7 +461,7 @@
       "id": "26.8",
       "contract": "Built-in derives",
       "implementation": "partial",
-      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations.",
+      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations. Five retained generic and enum programs execute over original std, including specialized field calls, discriminant order and a non-Copy Clone.",
       "remaining": "Full fieldwise/generic/enum families, marker overlap and imported derive execution not all closed",
       "source": [
         "dev/src/resolve/expansion/derive_lists"
@@ -473,7 +473,12 @@
         "dev/tests/invariants/derive_headers.rs"
       ],
       "evidence": [
-        "docs/source-assert-implementation.md"
+        "docs/source-assert-implementation.md",
+        "pa26/tests/hosted-retained-derive-clone-noncopy.json",
+        "pa26/tests/hosted-retained-derive-defaults-lifetimes.json",
+        "pa26/tests/hosted-retained-derive-hash-fields.json",
+        "pa26/tests/hosted-retained-derive-partial-without-ord.json",
+        "pa26/tests/hosted-retained-derive-payload-order.json"
       ],
       "publication": "unpublished; deferred by the PA26 finite contract and carried by PA45",
       "units": [
@@ -709,8 +714,8 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits. Retyped slices over initialized bytes preserve their length and byte offset through indexing, rest patterns, and mutable element writes. Primitive cyclic ranges seal their whole extent before publication. Empty numeric slices and nonempty unit slices retain their address and length without acquiring provenance. Reinterpreted reference-free aggregate views in cyclic statics validate the completed active fields using their actual typed layouts and no padding reads. Invalid bool and char fields fail before publication. Whole reborrows over original slice-tail products check all typed prefixes, terminal metadata and backing extent. Raw reborrows of vtable-backed objects retain their checked allocation and vtable, and dispatch from a constant-created reference at runtime.",
-      "remaining": "Other tail shapes, further raw range storage families, and transitive duties in reinterpreted reference-bearing cyclic aggregates remain.",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits. Retyped slices over initialized bytes preserve their length and byte offset through indexing, rest patterns, and mutable element writes. Primitive cyclic ranges seal their whole extent before publication. Empty numeric slices and nonempty unit slices retain their address and length without acquiring provenance. Reinterpreted reference-free aggregate views in cyclic statics validate the completed active fields using their actual typed layouts and no padding reads. Invalid bool and char fields fail before publication. Whole reborrows over original slice-tail products check all typed prefixes, terminal metadata and backing extent. Raw reborrows of vtable-backed objects retain their checked allocation and vtable, and dispatch from a constant-created reference at runtime. A nested vtable-tailed product preserves both prefixes, dynamic tail padding, metadata and native dispatch through actual CTFE and runtime raw reborrows.",
+      "remaining": "Further raw range storage families and transitive duties in reinterpreted reference-bearing cyclic aggregates remain.",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
         "dev/src/const_eval/memory/tails.rs",
@@ -739,7 +744,8 @@
         "pa27/tests/hosted-cyclic-aggregate-invalid-code.json"
       ],
       "evidence": [
-        "docs/pa27-raw-slice-review.md"
+        "docs/pa27-raw-slice-review.md",
+        "pa27/tests/hosted-raw-object-product.json"
       ],
       "publication": "unpublished; deferred by the PA27 finite contract and carried by PA45",
       "units": [
@@ -830,8 +836,8 @@
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
       "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. All ten selected integer types, AtomicBool and AtomicPtr exercise scalar and slice accessors, raw pointer access, ownership extraction, update and accepted and declined try_update. A second thread forces AtomicU32::try_update and the Boolean, signed, unsigned and pointer update families to pass the observed replacement to a new callback invocation. The signed control declines after the retry; the Boolean, unsigned and pointer controls store using the newly observed value. The original carrying_mul_add, carryless_mul and disjoint_bitor fallbacks execute in CTFE and at runtime, with high-bit cases through 128 bits. Original minimum, maximum and number extrema preserve binary16, binary32, binary64 and binary128 in constant and native execution, including signed zeros, subnormals and NaN selection.",
-      "remaining": "Other numeric and bit intrinsics and their remaining selected source contracts",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. All ten selected integer types, AtomicBool and AtomicPtr exercise scalar and slice accessors, raw pointer access, ownership extraction, update and accepted and declined try_update. A second thread forces AtomicU32::try_update and the Boolean, signed, unsigned and pointer update families to pass the observed replacement to a new callback invocation. The signed control declines after the retry; the Boolean, unsigned and pointer controls store using the newly observed value. The original carrying_mul_add, carryless_mul and disjoint_bitor fallbacks execute in CTFE and at runtime, with high-bit cases through 128 bits. Original minimum, maximum and number extrema preserve binary16, binary32, binary64 and binary128 in constant and native execution, including signed zeros, subnormals and NaN selection. The retained ctpop declaration executes the actual typed operation at CTFE and natively, despite a different authored fallback. The frozen declaration matrix also covers the original pointer and variadic nominal shapes.",
+      "remaining": "Remaining selected numeric and source intrinsic operation families beyond the retained matrix.",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
@@ -850,7 +856,9 @@
         "pa28/tests/hosted-wide-extrema.json"
       ],
       "evidence": [
-        "docs/pa27-pa28-remaining.md"
+        "docs/pa27-pa28-remaining.md",
+        "scripts/check_retained_bit_execution.py",
+        "pa28/tests/spec/intrinsic-declarations/execution.tsv"
       ],
       "publication": "unpublished; deferred by the PA28 finite contract and carried by PA45",
       "units": [
@@ -887,8 +895,8 @@
       "id": "28.6",
       "contract": "Actual source transmute/layout/needs_drop and related calls",
       "implementation": "partial",
-      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple. Original offset_of executes typed nested nominal and tuple paths, generic owners, packed and union fields and selected enum payloads using actual const-only calls. Fixed prefix fields also execute in source products with slice and trait-object tails, without requesting a layout for the unsized value. With the original offset_of_slice feature, actual slice tail fields use the known element alignment; omitting the feature and requesting a dynamically aligned field remain distinct rejections. Original size_of_val and align_of_val execute at compile time and natively, using checked layout for sized values and type/metadata extents for strings, nested slices and vtable-backed products.",
-      "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and imported operation-policy transport remain; LIB-050 still requires fresh-client qualification of transported nested paths",
+      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple. Original offset_of executes typed nested nominal and tuple paths, generic owners, packed and union fields and selected enum payloads using actual const-only calls. Fixed prefix fields also execute in source products with slice and trait-object tails, without requesting a layout for the unsized value. With the original offset_of_slice feature, actual slice tail fields use the known element alignment; omitting the feature and requesting a dynamically aligned field remain distinct rejections. Original size_of_val and align_of_val execute at compile time and natively, using checked layout for sized values and type/metadata extents for strings, nested slices and vtable-backed products. LIB-050 now checks the independently linked fresh client of a retained generic nested offset path. Both CTFE and native runtime see offsets 8 and 16.",
+      "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and other imported operation-policy transport remain.",
       "source": [
         "dev/src/sema/compiler_items/intrinsic_contracts.rs",
         "dev/src/const_eval/transmute_calls.rs"
@@ -903,7 +911,8 @@
       "evidence": [
         "docs/source-transmute-runtime-checkpoint.md",
         "docs/pa28-source-needs-drop.md",
-        "docs/pa31-offset-of-plan.md"
+        "docs/pa31-offset-of-plan.md",
+        "pa31/tests/spec/source-offset-of/transport/outcomes.json"
       ],
       "publication": "unpublished; deferred by the PA28 finite contract and carried by PA45",
       "units": [

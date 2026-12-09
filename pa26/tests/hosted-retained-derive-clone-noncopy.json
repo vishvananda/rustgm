@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/derives/generic-payload/clone-noncopy.rs",
+  "source_sha256": "db05054f4d19df6799dabe4b5269761cd2ad14e4672bddcb4fb0fd04e691e55d",
+  "rustc_bootstrap": true,
+  "stdout": "7 9 11 3\n"
+}

@@ -97,7 +97,7 @@ fn named_intrinsics_require_the_actual_nominal_role_in_the_completed_signature()
             assert!(error.contains("nominal declaration"), "{path}: {error}");
         }
     }
-    assert_eq!(cases.lines().count(), 17);
+    assert_eq!(cases.lines().count(), 23);
     Ok(())
 }
 
@@ -188,10 +188,6 @@ fn reached_intrinsics_cannot_execute_their_authored_fallback() -> TestResult {
     );
     for (name, source) in [
         ("unhandled const", unhandled),
-        (
-            "runtime",
-            crate::test_source::fixture(&format!("{PACKET}/execution/runtime.rs"))?,
-        ),
         (
             "reified",
             crate::test_source::fixture(&format!("{PACKET}/execution/reified.rs"))?,

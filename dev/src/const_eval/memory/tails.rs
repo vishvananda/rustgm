@@ -116,19 +116,16 @@ impl Machine<'_, '_> {
             .projection(place.address, u64::from(index), stored)?;
         metadata.map_or(Ok(value), |metadata| value.with_metadata(metadata))
     }
-    /// Validate the same fixed-layout product in its sized storage. The
-    /// original anchor and length, not an intermediate field borrow, survive.
-    pub(in crate::const_eval) fn length_product_reference(
+    /// Retain whole raw DST references through their actual sized backing.
+    pub(in crate::const_eval) fn raw_product_reference(
         &mut self,
         original: Resolved,
+        metadata: Metadata,
         mutable: bool,
     ) -> Result<Option<Constant>, Failure> {
-        let Some(metadata @ Metadata::Length(length)) = original.address.metadata() else {
-            return Err("constant raw product lacks length metadata".into());
-        };
         let raw = original
             .raw
-            .ok_or("constant raw product lacks an access anchor")?;
+            .ok_or("constant raw product lacks its access anchor")?;
         if raw.ty != original.ty
             || raw.location != original.address.location()
             || original.union.is_some()
@@ -137,8 +134,8 @@ impl Machine<'_, '_> {
         }
         self.path(original.address)?.fields_only()?;
         let (base, physical) = self.raw_dst_backing(original)?;
-        self.check_length_product_extent(original, base, length, mutable)?;
-        if !self.validate_length_product(original.ty, base, physical, metadata)? {
+        self.check_raw_product_extent(original, base, mutable)?;
+        if !self.validate_raw_product(original.ty, base, physical, metadata)? {
             return Ok(None);
         }
         Ok(Some(if mutable {
@@ -149,11 +146,10 @@ impl Machine<'_, '_> {
         }))
     }
 
-    fn check_length_product_extent(
+    fn check_raw_product_extent(
         &mut self,
         original: Resolved,
         base: Constant,
-        length: u64,
         mutable: bool,
     ) -> Result<(), Failure> {
         use crate::sema::values::WordTarget;
@@ -161,24 +157,22 @@ impl Machine<'_, '_> {
         let WordTarget::Value(pointer) = pointer else {
             return Err("constant raw product lacks physical pointer provenance".into());
         };
-        let (address, address_steps) = self
+        let (address, steps) = self
             .evaluator
             .word_address(pointer, self.limits.steps.saturating_sub(self.work.steps))?;
-        self.charge(address_steps)?;
+        self.charge(steps)?;
         let root_ty = Reader::new(self.evaluator.facts())
             .location(address.root())?
             .ty;
         let root = self.footprint(root_ty)?;
-        let (tail, layout_steps) = self.evaluator.fixed_storage_tail(original.ty)?;
-        self.charge(layout_steps)?;
-        let align = tail
-            .ok_or("constant raw product has no fixed alignment")?
-            .align;
-        let end = self
-            .length_product_end(original.ty, length, address.offset())?
+        let align = self.pointed_extent(original.ty, original.address, false)?;
+        let bytes = self.pointed_extent(original.ty, original.address, true)?;
+        let end = address
+            .offset()
+            .checked_add(bytes)
             .filter(|&end| end <= root.size)
             .ok_or("constant raw product exceeds its original allocation")?;
-        if root.align < align || !address.offset().is_multiple_of(u64::from(align)) {
+        if u64::from(root.align) < align || !address.offset().is_multiple_of(align) {
             return Err("constant raw product reference is unaligned".into());
         }
         if mutable {
@@ -191,7 +185,7 @@ impl Machine<'_, '_> {
         Ok(())
     }
 
-    fn validate_length_product(
+    fn validate_raw_product(
         &mut self,
         mut logical: TypeId,
         mut base: Constant,
@@ -202,23 +196,7 @@ impl Machine<'_, '_> {
         loop {
             self.charge(1)?;
             let Some(tail_index) = self.product_tail_index(logical, physical)? else {
-                let address = base.with_metadata(metadata)?;
-                return self
-                    .checked_sequence_reference(
-                        Resolved {
-                            address,
-                            ty: logical,
-                            raw: Some(RawAccess {
-                                location: address.location(),
-                                ty: logical,
-                                alignment: super::RawAlignment::Required,
-                            }),
-                            union: None,
-                        },
-                        false,
-                        None,
-                    )
-                    .map(|selected| selected.is_some());
+                return self.validate_raw_product_tail(base, logical, metadata);
             };
             for index in 0..tail_index {
                 let selected = Reader::new(self.evaluator.facts())
@@ -242,11 +220,11 @@ impl Machine<'_, '_> {
                     return Ok(false);
                 }
             }
-            let (tail, work) = self.evaluator.fixed_storage_tail(logical)?;
+            let (tail, work) = self.evaluator.value_tail_extent(logical)?;
             self.charge(work)?;
             let next = tail
-                .ok_or("constant raw product has no original fixed tail")?
-                .ty;
+                .tail()
+                .ok_or("constant raw product has no original tail")?;
             let stored = self.raw_dst_field_type(logical, physical, tail_index, next, metadata)?;
             base = self
                 .evaluator
@@ -255,6 +233,30 @@ impl Machine<'_, '_> {
             physical = stored;
         }
     }
+    fn validate_raw_product_tail(
+        &mut self,
+        base: Constant,
+        ty: TypeId,
+        metadata: Metadata,
+    ) -> Result<bool, Failure> {
+        let address = base.with_metadata(metadata)?;
+        let place = Resolved {
+            address,
+            ty,
+            raw: Some(RawAccess {
+                location: address.location(),
+                ty,
+                alignment: super::RawAlignment::Required,
+            }),
+            union: None,
+        };
+        match metadata {
+            Metadata::Length(_) => self.checked_sequence_reference(place, false, None),
+            Metadata::Object { .. } => self.checked_object_reference(place, false),
+        }
+        .map(|selected| selected.is_some())
+    }
+
     fn product_tail_index(
         &mut self,
         logical: TypeId,
@@ -262,7 +264,7 @@ impl Machine<'_, '_> {
     ) -> Result<Option<u32>, Failure> {
         if matches!(
             self.evaluator.facts().types.kind(logical),
-            Some(Kind::Slice(_) | Kind::Primitive(Primitive::Str))
+            Some(Kind::Slice(_) | Kind::Primitive(Primitive::Str) | Kind::Dynamic { .. })
         ) {
             return Ok(None);
         }
@@ -387,8 +389,28 @@ impl Machine<'_, '_> {
         target: TypeId,
         metadata: Metadata,
     ) -> Result<TypeId, Failure> {
-        let (extent, work) = self.evaluator.fixed_storage_tail(logical)?;
-        self.charge(work)?;
+        let (parent_align, field) = match metadata {
+            Metadata::Length(_) => {
+                let (extent, work) = self.evaluator.fixed_storage_tail(logical)?;
+                self.charge(work)?;
+                (
+                    extent
+                        .ok_or("constant raw product lost its fixed tail")?
+                        .align,
+                    Reader::new(self.evaluator.facts()).fixed_unsized_field(logical, index)?,
+                )
+            }
+            Metadata::Object { concrete, .. } => {
+                let concrete_align = self.footprint(concrete)?.align;
+                let (extent, work) = self.evaluator.value_tail_extent(logical)?;
+                self.charge(work)?;
+                let (field, work) =
+                    self.evaluator
+                        .value_tail_offset(logical, index, concrete_align)?;
+                self.charge(work)?;
+                (extent.alignment(Some(concrete_align))?, Some(field))
+            }
+        };
         let facts = self.evaluator.facts();
         let reader = Reader::new(facts);
         let layout = facts
@@ -396,8 +418,8 @@ impl Machine<'_, '_> {
             .get(physical)
             .ok_or("missing raw product backing layout")?;
         let selected = reader.projection_layout(physical, u64::from(index))?;
-        if extent.is_none_or(|extent| extent.align != layout.align)
-            || reader.fixed_unsized_field(logical, index)? != Some((target, selected.offset))
+        if parent_align != layout.align
+            || field != Some((target, selected.offset))
             || !matches!(selected.storage, ProjectionStorage::Product)
             || !matches!(reader.tail_storage(logical, physical, u64::from(index), target, metadata)?, TailStorage::Field(stored) if stored == selected.ty)
         {

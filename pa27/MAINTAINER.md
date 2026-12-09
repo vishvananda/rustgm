@@ -429,3 +429,7 @@ typed prefix and tail layout in nested products, including a selected empty
 range with a nonempty original backing. The [raw vtable control](tests/hosted-raw-object-reference.json)
 retains the actual concrete storage and vtable. It separately observes a
 constant-created view and an ordinary runtime reborrow and dispatch.
+
+The [nested vtable-tail fixture](tests/hosted-raw-object-product.json) adds
+a dynamically aligned tail below two fixed prefixes. Its constant and
+runtime reborrows preserve the actual vtable, data layout and dispatch.

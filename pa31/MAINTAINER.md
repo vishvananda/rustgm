@@ -974,3 +974,7 @@ and [const panic](../pa26/tests/hosted-const-panic-fault.json) execute the
 source-designated const_panic_fmt replacement with their reached Arguments.
 The existing source formatter and panic_display supply the result. The native
 formatted assertion continues through the installed hook and abort path.
+
+The [fresh nested-offset consumer](tests/spec/source-offset-of/transport/outcomes.json)
+checks two separately compiled generic layouts. Native and CTFE outcomes are
+compared with pinned Rust under the same original `offset_of!` source.

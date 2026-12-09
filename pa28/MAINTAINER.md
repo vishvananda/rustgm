@@ -484,3 +484,8 @@ size_of_val and align_of_val over real sized, string, nested slice and nested
 trait-object views. Constant execution consumes the actual symbolic metadata
 and ABI extent through checked semantic values. The native observation checks
 the same layout with runtime inputs.
+
+The [retained declaration inventory](tests/spec/intrinsic-declarations/README.md)
+also checks native and constant `ctpop` against pinned Rust. The checked direct
+operation yields the bit count even when the source declaration has a different
+fallback body. Declaration acceptance and callable reification remain separate.

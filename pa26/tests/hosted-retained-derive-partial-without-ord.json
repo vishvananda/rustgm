@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/derives/generic-payload/partial-without-ord.rs",
+  "source_sha256": "13a865b9729199d21db65cd3188d78ea3a125e476700be87eb54b09449355e80",
+  "rustc_bootstrap": true,
+  "stdout": "F;None\nSome(Less)\n"
+}
