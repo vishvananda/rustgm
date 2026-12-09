@@ -1,0 +1,64 @@
+name: Verify the PA43 student archive has the published handout's hosted inputs
+on:
+  push:
+    branches: [qualify/pa43-student-hosted-inputs]
+permissions:
+  contents: read
+jobs:
+  guest-inputs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify the student archive inputs over disk-backed scratch
+        run: |
+          set -euo pipefail
+          base="$GITHUB_WORKSPACE/obj/qualification/pa43-student"
+          mkdir -p "$base/tmp"
+          filesystem=$(findmnt -T "$base" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$base/tmp"
+          python3 scripts/storage.py run --no-prune -- python3 -m unittest discover -s scripts/tests -p test_export_assignments.py
+          python3 scripts/storage.py run --no-prune -- env PYTHONPATH=scripts PYTHONDONTWRITEBYTECODE=1 STUDENT_VERIFY_DISK="$base" python3 - <<'PYCODE'
+          import json
+          import os
+          from pathlib import Path
+
+          from export_assignments import export, extract, follow_on_runtime_files
+
+          revision = os.environ['GITHUB_SHA']
+          tree = Path(os.environ['STUDENT_VERIFY_DISK']) / 'student'
+          # Exercise the exact overlay in a real exported student tree
+          # without changing PA43's current planned status.
+          export(revision, 'pa41', tree)
+          runtime = follow_on_runtime_files(revision, ['pa43'])
+          extract(revision, ['pa43'], runtime, sorted(runtime), tree)
+          manifest = json.loads((tree/'export.json').read_text())
+          assert 'pa43' not in manifest['cases']
+          PYCODE
+          tree="$base/student"
+          python3 scripts/storage.py run --no-prune -- env PYTHONPATH="$tree/scripts" PYTHONDONTWRITEBYTECODE=1 STUDENT_VERIFY_DISK="$tree" python3 - <<'PYCODE'
+          from collections import Counter
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          import check_pa43_hosted
+          from check_hosted_fixture import fixture
+          from course import ROOT
+
+          assert ROOT == Path(os.environ['STUDENT_VERIFY_DISK'])
+          assert check_pa43_hosted.ROOT == ROOT
+          tests = ROOT / 'pa43/tests'
+          profiles = Counter(fixture(plan)[1]['panic_strategy'] for plan in tests.glob('hosted-*.json'))
+          assert set(profiles) == {'abort', 'unwind'}
+          family = tests / 'spec/source-generated-transport'
+          source_records = json.loads((family/'outcomes.json').read_text())['sha256']
+          for name, expected in source_records.items():
+              assert hashlib.sha256((family/name).read_bytes()).hexdigest() == expected
+          print('PA43 original hosted manifests:', dict(profiles))
+          print('PA43 source transport inputs:', len(source_records))
+          PYCODE

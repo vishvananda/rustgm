@@ -1,5 +1,6 @@
 """The student export selects consecutive assignments directly without renumbering."""
 import ast
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -89,6 +90,25 @@ class ExportAssignments(unittest.TestCase):
             self.assertIn(f"pa41/tests/spec/edition-tokens/hosted/{source}", editions)
         for path in unwind | editions:
             self.assertTrue((SCRIPTS.parent / path).is_file(), path)
+
+    def test_pa43_export_packs_each_hosted_case_with_its_source_and_runner(self):
+        root = SCRIPTS.parent
+        runtime = follow_on_runtime_files("HEAD", ["pa43"])
+        self.assertEqual(imported_scripts("check_pa43_hosted") - PUBLIC_FILES - runtime, set())
+        tests = root / "pa43/tests"
+        checked_strategies = set()
+        for manifest in tests.glob("hosted-*.json"):
+            row = json.loads(manifest.read_text())
+            checked_strategies.add(row["panic_strategy"])
+            self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+            self.assertIn((tests / row["source"]).relative_to(root).as_posix(), runtime)
+        self.assertEqual(checked_strategies, {"abort", "unwind"})
+        self.assertIn("pa43/tests/units/async.json", runtime)
+        transport = tests / "spec/source-generated-transport"
+        manifest = transport / "outcomes.json"
+        self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+        for name in json.loads(manifest.read_text())["sha256"]:
+            self.assertIn((transport / name).relative_to(root).as_posix(), runtime)
 
 
 if __name__ == "__main__":

@@ -159,6 +159,26 @@ def follow_on_runtime_files(commit, stages):
         for name in manifest["sources"]:
             check_relative_path(name, "pa41")
             public.add(f"pa41/tests/{name}")
+    if "pa43" in stages:
+        tests = "pa43/tests"
+        files = git("ls-tree", "-rz", "--name-only", commit, "--", tests).decode().split("\0")
+        plans = [name for name in files
+                 if Path(name).parent.as_posix() == tests and Path(name).name.startswith("hosted-")
+                 and name.endswith(".json")]
+        if not plans:
+            raise ValueError("PA43 has no hosted fixtures to export")
+        public.update(("scripts/check_pa43_hosted.py", "scripts/check_hosted_fixture.py",
+                       "scripts/crate_qualification.py"))
+        for plan in plans:
+            source = git_json(commit, plan)["source"]
+            check_relative_path(source, "pa43")
+            public.update((plan, f"{tests}/{source}"))
+        transport = f"{tests}/spec/source-generated-transport"
+        manifest = f"{transport}/outcomes.json"
+        public.update((manifest, f"{tests}/units/async.json"))
+        for name in git_json(commit, manifest)["sha256"]:
+            check_relative_path(name, "pa43")
+            public.add(f"{transport}/{name}")
     return public
 
 
@@ -319,6 +339,16 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-native:\n"
                         f'\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/{folder} -- '
                         f'$(PYTHON) "$(ROOT)/scripts/{runner}.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
+                    )
+                if stage == "pa43":
+                    makefile += (
+                        "\n.PHONY: test-hosted\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
+                        "test-hosted: all\n"
+                        "endif\n"
+                        "test-hosted:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa43-hosted-async -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_pa43_hosted.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":
