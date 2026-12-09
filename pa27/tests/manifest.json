@@ -6,7 +6,8 @@
  "target": "x86_64-unknown-linux-gnu",
  "contract": "finite",
  "units": [
-  "unsafe-places"
+  "unsafe-places",
+  "raw-validity"
  ],
  "discovery": [
   "tests/prelude",
@@ -139,7 +140,136 @@
   "tests/spec/unions/unsafe-read.rs",
   "tests/spec/unions/update-init.rs",
   "tests/spec/unions/wildcard-pattern-safe.rs",
-  "tests/spec/unions-native"
+  "tests/spec/unions-native",
+  "tests/raw-slice-native/byte-literal.rs",
+  "tests/raw-slice-native/empty-pattern.rs",
+  "tests/raw-slice-native/generic-dynamic-index.rs",
+  "tests/raw-slice-native/mutable-element-reference.rs",
+  "tests/raw-slice-native/ordinary-read.rs",
+  "tests/raw-slice-native/ordinary-write.rs",
+  "tests/raw-slice-native/oversized-metadata-selected-in-backing.rs",
+  "tests/raw-slice-native/packed-element-field.rs",
+  "tests/raw-slice-native/retained-ordinary-raw-slice-index.rs",
+  "tests/raw-slice-native/shared-element-reference.rs",
+  "tests/raw-slice-native/subrange-write.rs",
+  "tests/raw-slice-native/suffix-pattern.rs",
+  "tests/raw-slice-native/wildcard-scrutinee-once.rs",
+  "tests/spec/raw-mutable-reference/call-product-copy.rs",
+  "tests/spec/raw-mutable-reference/escape.rs",
+  "tests/spec/raw-mutable-reference/expired-demanded.rs",
+  "tests/spec/raw-mutable-reference/expired.rs",
+  "tests/spec/raw-mutable-reference/local.rs",
+  "tests/spec/raw-mutable-reference/null-demanded.rs",
+  "tests/spec/raw-mutable-reference/null.rs",
+  "tests/spec/raw-mutable-reference/original-alias.rs",
+  "tests/spec/raw-mutable-reference/packed-field-aligned.rs",
+  "tests/spec/raw-mutable-reference/packed-field-unaligned.rs",
+  "tests/spec/raw-mutable-reference/packed-source-aligned.rs",
+  "tests/spec/raw-mutable-reference/packed-unaligned-demanded.rs",
+  "tests/spec/raw-mutable-reference/packed-whole.rs",
+  "tests/spec/raw-mutable-reference/raw-const-cast.rs",
+  "tests/spec/raw-mutable-reference/shared-call-product.rs",
+  "tests/spec/raw-mutable-reference/shared-derived-cast.rs",
+  "tests/spec/raw-mutable-reference/shared-derived-read.rs",
+  "tests/spec/raw-mutable-reference/shared-derived-write.rs",
+  "tests/spec/raw-mutable-reference/shared-reborrow-then-original.rs",
+  "tests/spec/raw-mutable-reference/symbolic-zst.rs",
+  "tests/spec/raw-mutable-reference/transient.rs",
+  "tests/spec/raw-mutable-reference/uninitialized.rs",
+  "tests/spec/raw-reference-cells/dangling-raw-field-read.rs",
+  "tests/spec/raw-reference-cells/dangling-raw-field.rs",
+  "tests/spec/raw-reference-cells/different-mutability.rs",
+  "tests/spec/raw-reference-cells/expired-reference-cell.rs",
+  "tests/spec/raw-reference-cells/expired-reference-demanded.rs",
+  "tests/spec/raw-reference-cells/live-reference-cell.rs",
+  "tests/spec/raw-reference-cells/nested-shared-read.rs",
+  "tests/spec/raw-reference-cells/nested-shared-write.rs",
+  "tests/spec/raw-reference-cells/ordinary-reference-cell-read.rs",
+  "tests/spec/raw-reference-cells/original-mutable-after-sharing.rs",
+  "tests/spec/raw-reference-cells/reference-cell-store.rs",
+  "tests/spec/raw-reference-cells/shared-reference-cell-store.rs",
+  "tests/spec/raw-shared-reference/array-field.rs",
+  "tests/spec/raw-shared-reference/const-function.rs",
+  "tests/spec/raw-shared-reference/escape.rs",
+  "tests/spec/raw-shared-reference/expired.rs",
+  "tests/spec/raw-shared-reference/local-scalar.rs",
+  "tests/spec/raw-shared-reference/null.rs",
+  "tests/spec/raw-shared-reference/packed-field-aligned.rs",
+  "tests/spec/raw-shared-reference/packed-field-unaligned.rs",
+  "tests/spec/raw-shared-reference/packed-source-aligned.rs",
+  "tests/spec/raw-shared-reference/packed-source-reference.rs",
+  "tests/spec/raw-shared-reference/packed-whole.rs",
+  "tests/spec/raw-shared-reference/product.rs",
+  "tests/spec/raw-shared-reference/shared-derived-write.rs",
+  "tests/spec/raw-shared-reference/shared-mut-type.rs",
+  "tests/spec/raw-shared-reference/static-field.rs",
+  "tests/spec/raw-shared-reference/static-reference.rs",
+  "tests/spec/raw-shared-reference/symbolic-zst.rs",
+  "tests/spec/raw-shared-reference/uninitialized.rs",
+  "tests/spec/raw-shared-reference/writable-alias.rs",
+  "tests/spec/raw-slice-index/byte-literal.rs",
+  "tests/spec/raw-slice-index/empty-index.rs",
+  "tests/spec/raw-slice-index/empty-pattern.rs",
+  "tests/spec/raw-slice-index/expired-binding-required.rs",
+  "tests/spec/raw-slice-index/expired-element-address-nonzero.rs",
+  "tests/spec/raw-slice-index/expired-element-address-outside-metadata.rs",
+  "tests/spec/raw-slice-index/expired-element-address-zero.rs",
+  "tests/spec/raw-slice-index/expired-length-pattern.rs",
+  "tests/spec/raw-slice-index/expired-literal-required.rs",
+  "tests/spec/raw-slice-index/expired-read.rs",
+  "tests/spec/raw-slice-index/expired-zst-element-address.rs",
+  "tests/spec/raw-slice-index/generic-dynamic-index.rs",
+  "tests/spec/raw-slice-index/literal-write.rs",
+  "tests/spec/raw-slice-index/metadata-end-index.rs",
+  "tests/spec/raw-slice-index/mutable-element-reference.rs",
+  "tests/spec/raw-slice-index/ordinary-read.rs",
+  "tests/spec/raw-slice-index/ordinary-write.rs",
+  "tests/spec/raw-slice-index/oversized-binding-required.rs",
+  "tests/spec/raw-slice-index/oversized-length-pattern.rs",
+  "tests/spec/raw-slice-index/oversized-literal-required.rs",
+  "tests/spec/raw-slice-index/oversized-metadata-selected-in-backing.rs",
+  "tests/spec/raw-slice-index/oversized-metadata-selected-outside-backing.rs",
+  "tests/spec/raw-slice-index/packed-data-read.rs",
+  "tests/spec/raw-slice-index/packed-element-field.rs",
+  "tests/spec/raw-slice-index/packed-length-pattern.rs",
+  "tests/spec/raw-slice-index/reference-metadata-full-range-required.rs",
+  "tests/spec/raw-slice-index/reference-metadata-published.rs",
+  "tests/spec/raw-slice-index/shared-derived-write.rs",
+  "tests/spec/raw-slice-index/shared-element-reference.rs",
+  "tests/spec/raw-slice-index/subrange-write.rs",
+  "tests/spec/raw-slice-index/suffix-pattern.rs",
+  "tests/spec/raw-slice-index/uninitialized-length-pattern.rs",
+  "tests/spec/raw-slice-index/uninitialized-selected-read.rs",
+  "tests/spec/raw-slice-index/zst-index.rs",
+  "tests/spec/raw-store-validity/array-bounds.rs",
+  "tests/spec/raw-store-validity/const-pointer-write.rs",
+  "tests/spec/raw-store-validity/expired-local.rs",
+  "tests/spec/raw-store-validity/local-raw-mut.rs",
+  "tests/spec/raw-store-validity/mut-to-const-to-mut.rs",
+  "tests/spec/raw-store-validity/mutable-field-address.rs",
+  "tests/spec/raw-store-validity/mutable-reference.rs",
+  "tests/spec/raw-store-validity/mutable-to-shared-coercion.rs",
+  "tests/spec/raw-store-validity/null.rs",
+  "tests/spec/raw-store-validity/packed-aligned.rs",
+  "tests/spec/raw-store-validity/packed-raw-base-field.rs",
+  "tests/spec/raw-store-validity/packed-unaligned.rs",
+  "tests/spec/raw-store-validity/promoted-shared.rs",
+  "tests/spec/raw-store-validity/raw-const-local-cast.rs",
+  "tests/spec/raw-store-validity/reinterpret-bool-invalid.rs",
+  "tests/spec/raw-store-validity/shared-aggregate.rs",
+  "tests/spec/raw-store-validity/shared-before-writable.rs",
+  "tests/spec/raw-store-validity/shared-call.rs",
+  "tests/spec/raw-store-validity/shared-field-address.rs",
+  "tests/spec/raw-store-validity/shared-pointer-copy.rs",
+  "tests/spec/raw-store-validity/shared-reference-reborrow.rs",
+  "tests/spec/raw-store-validity/shared-reference.rs",
+  "tests/spec/raw-store-validity/shared-runtime-allowed-lint.rs",
+  "tests/spec/raw-store-validity/static-immutable.rs",
+  "tests/spec/raw-store-validity/static-mutable.rs",
+  "tests/spec/raw-store-validity/typed-scalars.rs",
+  "tests/spec/raw-store-validity/writable-aggregate.rs",
+  "tests/spec/raw-store-validity/writable-before-shared.rs",
+  "tests/spec/raw-store-validity/writable-call.rs"
  ],
  "cases": [
   {
@@ -5270,6 +5400,2527 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/byte-literal.rs",
+   "source_sha256": "fad484d031cf04aa0555a9704de8255579a3d9ba70fef1f632f2f9c867af9282",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/empty-pattern.rs",
+   "source_sha256": "507225fc5c485157872965ae77fe8b13406b167233e221f05d15201ead9fccf2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/generic-dynamic-index.rs",
+   "source_sha256": "cf5496523fe4fb7b5d78c1b6e9e8c07f4659ff6d79146251f57fbbb1cdde6258",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/mutable-element-reference.rs",
+   "source_sha256": "822e32092ac14a7ca9f2cf44bdb82171291581f9912ea38e3684d3afa9ee6dac",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/ordinary-read.rs",
+   "source_sha256": "08a06d3eef881efd8fa4e06ca5d081c955deb3da1a2d3cccf21330912f58ba06",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/ordinary-write.rs",
+   "source_sha256": "06568f6ac01c46c104c7557e59fffa644f8a609d3f8af8355b77ace2fb09e93d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/oversized-metadata-selected-in-backing.rs",
+   "source_sha256": "c2c525b82be226faaec9a4b4ba8731a3263412c8a0f70e7401f01c7ffea262ac",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/packed-element-field.rs",
+   "source_sha256": "1dbd179192c0f4313f0139ad08e1becccefd1ff41682019e2721eb5d9a1fe131",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/retained-ordinary-raw-slice-index.rs",
+   "source_sha256": "75fb11bff0b7cf4b29e3fe6e4c43580570e54be38f8c03a1fbf9481a4f5514ca",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/shared-element-reference.rs",
+   "source_sha256": "fd552614cd9eb7f1c4def0e5b0a033149cca662980bbcfbd96fd562ee5891646",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/subrange-write.rs",
+   "source_sha256": "a1bcaf941a7a2335c55d42be808c34a7b3c5fd81a0b9fe3edb16d47e77521d01",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/suffix-pattern.rs",
+   "source_sha256": "251037186a12929548c853cd0cb2dbf5de698b7aaf75903c0aed374c475ea245",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/raw-slice-native/wildcard-scrutinee-once.rs",
+   "source_sha256": "4ebacb9b1bb0576acec578a7b2e44ab7a9105f7a2b20b97d274c2e3e08bce6f8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/call-product-copy.rs",
+   "source_sha256": "fbc24bbb5ec33ce0c7b3fd35039eb9553edf964502f80744d32df698b0a83b8b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/escape.rs",
+   "source_sha256": "944432dc1b4a311a6b734eb5174235353c7638949787ffb5a1da4bb1a42eab0e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/expired-demanded.rs",
+   "source_sha256": "002f14ce5be8ce42fd8b524df3faf381798bab7fd6bd489309168dc80463de68",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/expired.rs",
+   "source_sha256": "642a216579ff77a8816aaac3853db7117719e99f2d3b7ed1019ca278c6812175",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "diagnostic_contains": [
+    "constant pointer refers to expired storage"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "reason": "Producing a reference to a local after its scope exits is invalid. The seed does not diagnose this unused transient reference."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/local.rs",
+   "source_sha256": "9c042f42383269b717ed9362c6c3c1521a55ddadcc1e14f49715a1166ac9893a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/null-demanded.rs",
+   "source_sha256": "856e3abcf04a696cefe728b74cdd0e8cec5d1bd8b6ee4a627a32fb3c61728126",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/null.rs",
+   "source_sha256": "fd01dd87de1dd514223d09bd4923a7db1d19f7d59c18ed408df645d418b52f3e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "diagnostic_contains": [
+    "constant pointer has no allocation provenance"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "reason": "A null nonzero-sized reference is invalid when formed, even if unused. The seed does not diagnose this transient reference."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/original-alias.rs",
+   "source_sha256": "6cbcb918de39371753bca0938c40790eaba8999603f6c22e0e3a4af61bba0ad5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/packed-field-aligned.rs",
+   "source_sha256": "5f2c735eff4bca589bb9295b59baa62993dd00606ae99a0121ccf4fd57769b0a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/packed-field-unaligned.rs",
+   "source_sha256": "0f13bbfde5cb7c090bad57be1205dcef5ad00c87d3c9164c377b576e913c9640",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "diagnostic_contains": [
+    "constant raw mutable reference is unaligned"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "reason": "The packed byte-aligned backing and field offset do not justify an aligned u32 reference. The seed does not diagnose the unused reference formation."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/packed-source-aligned.rs",
+   "source_sha256": "c036424acf783ab77e9774c1aa93850f5fad2fb8ca050dedcf96fd6a3d9efef9",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/packed-unaligned-demanded.rs",
+   "source_sha256": "128ee81274e1dd800181eaeebc866f08bc65a7b185251274f81fd7430550846e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/packed-whole.rs",
+   "source_sha256": "bd96995dd073b8e7cd0c1d078b1d4b6cbbfcef8b4fcc2872b4b4487910d38a95",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/raw-const-cast.rs",
+   "source_sha256": "06efed89410a3a0505a0014e7c259c9fb4659ab2b7f7bcddaa06a46f995a83dc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/shared-call-product.rs",
+   "source_sha256": "646029a5047a3bc767e2b8a31ba8fbdd3c5c2b2655acb38f42325e4ad0b6ecb9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The retained source checks independent constant evaluation and object generation."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/shared-derived-cast.rs",
+   "source_sha256": "a150568f5d2b1884e50eeefb07e21583cf6763baad977929fbacfc88210e7bce",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The retained source checks independent constant evaluation and object generation."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/shared-derived-read.rs",
+   "source_sha256": "d56bb1f968b3686374981802d0761ed8e5c0d805f602a6fd1eb91185281eebd1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The retained source checks independent constant evaluation and object generation."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/shared-derived-write.rs",
+   "source_sha256": "196d0ab90a2295bd0bb2036a286c8eab5f1b8464780f94a96b017dc3b240c35a",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "diagnostic_contains": [
+    "constant raw pointer write is derived from a shared reference"
+   ]
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/shared-reborrow-then-original.rs",
+   "source_sha256": "081754a2a77dba2bce87efdb5ee8648db892dd4c9135628336464b883fc4e8fb",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/symbolic-zst.rs",
+   "source_sha256": "8e3424987198a2e9f73363ed10941b5f187c3b4505d1d0b8aa8ece25b11b14cc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/transient.rs",
+   "source_sha256": "5be11e0f2899f07e11c3a46e8b46ba272d647ca7c1815497448dd0b7bafc6c71",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-mutable-reference/uninitialized.rs",
+   "source_sha256": "53ffb8a737bd3ad34f79bfa850ec7e02a8a09edaf99e783b343accc9e712b019",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/dangling-raw-field-read.rs",
+   "source_sha256": "795a08cda66419bf43df447a2cbc12bbaf025babeebd52fe21333ca1f099174b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/dangling-raw-field.rs",
+   "source_sha256": "9bf380a28f7b61a4fd60c3429e1ede96c7e470b734a592c989d76c651c3ea3a0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/different-mutability.rs",
+   "source_sha256": "bfba149f3527be75cf82346c7206b0866c85f45a52224df0589af108b7c1c010",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The typed transient reference-cell reborrow makes no write and never leaves the constant initializer."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/expired-reference-cell.rs",
+   "source_sha256": "63abcf0ff6e0cfb2c921f4b7f15db512ed6e353d98c78c50b7e14ce2cad98f89",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/expired-reference-demanded.rs",
+   "source_sha256": "dffce80ccce76dfc4d523601fc096e695097b285c5539ff6f980a8a94c105c7b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/live-reference-cell.rs",
+   "source_sha256": "582fdc34f857c45bcf3b6aa4bf7b478e8b00bc66b2ff7d5b591b8064a1d76573",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/nested-shared-read.rs",
+   "source_sha256": "dfb31f1adbaaaf1fff27cf78a5e761e5dc1b5d8ca72c7f9dc11ab59946525b92",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/nested-shared-write.rs",
+   "source_sha256": "5d4ccc61dd00e0a8886709672c53aa71a8cbe56d3d19f3fe63ed5b7b8d8f6066",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/ordinary-reference-cell-read.rs",
+   "source_sha256": "bd22041f8b87da351c57b3ead823fc644f7a886a9025cbc8dc88ac39eed6803d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/original-mutable-after-sharing.rs",
+   "source_sha256": "09d4254176d997b51e326270c52ac4e31f13ddfa4017b3956ff6e97ba76467e5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/reference-cell-store.rs",
+   "source_sha256": "96df6fcfc0aadf06a0ec4341a5add10f3814faf185971c2ffc3cc981a5a475fe",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-reference-cells/shared-reference-cell-store.rs",
+   "source_sha256": "ace73d20528207f5cdeea017b33d46d98f0a5eabecc09bbfc7d923e851fd90e6",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/array-field.rs",
+   "source_sha256": "1a49caddd8b10b65e41a41d343d1698c73327375fd7d4ac158da9e8672cce396",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/const-function.rs",
+   "source_sha256": "cd970c47e6eca490917f04d6948c837b9a0d9c766ecff7a998df15257011799f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/escape.rs",
+   "source_sha256": "f99da32be120ded99e0b9d212fd5e54adeb501d33ae04659a598f48508246e65",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/expired.rs",
+   "source_sha256": "50d8e085551115ad0677904804cdc01b3f33caa9133286accd0292bcc256bdab",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/local-scalar.rs",
+   "source_sha256": "24f2833bf1fd457ea61c81f64bbf8e6dfa6641e2251d0beb9f5f842ffd7076d0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/null.rs",
+   "source_sha256": "a0d22b6d250ac8d599842dc892ee9fdd8dd1a980fabf2952e363cc1bfa2664a8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packed-field-aligned.rs",
+   "source_sha256": "90a52a999453f28bd4ea29f1940c984031bcdecc847fd8a1dff289249774f82f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packed-field-unaligned.rs",
+   "source_sha256": "8355cae95035f61cad9a10fd4da30b8b986b894c29553824709b14edf5ea1188",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packed-source-aligned.rs",
+   "source_sha256": "af6c0f95805d52cdb3377f7dcd54f41bb400ca432e619030ff8271b7e871c99f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packed-source-reference.rs",
+   "source_sha256": "65e3c062919473a050fe8401a421dce2a0d51478f9ca285bdc377a4cd0844a7b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/packed-whole.rs",
+   "source_sha256": "b7f9b180c960979464ea7cdf16254448eb36896b2525a4b8ee9db13e9ccf5e20",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/product.rs",
+   "source_sha256": "76ce0b8c1b72857163fee8c57bec00784a2f6bc37e1ae0797898ff6149076fa8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/shared-derived-write.rs",
+   "source_sha256": "377ed11c061b197b3db95f219661557fdf64fa4df1a695d6f3b3b3469ee4cf89",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/shared-mut-type.rs",
+   "source_sha256": "ee430ed772a293076b6fd000682679bcfdb17a71a6cecc220fa93962e3d08585",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/static-field.rs",
+   "source_sha256": "8f5680b7583608b7deaa95ab73727f7bc975798a861629fec5172427128cf1ae",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/static-reference.rs",
+   "source_sha256": "2ce893df81c92ff328d104542bb053b87b394bb24b265d84ff1088ab3cf7623a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/symbolic-zst.rs",
+   "source_sha256": "4a88e5fc35266ad792b2c431774ead0cb8e1265cf8a90a345a40889b121c29b5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/uninitialized.rs",
+   "source_sha256": "dfaa1f67167e64b620f63f80c434e84f15ecac31cede3053beb29a158a42ff06",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-shared-reference/writable-alias.rs",
+   "source_sha256": "8c77906180486964f846f079160a752595444c4d9bc6de3227b34edc2576eb90",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/byte-literal.rs",
+   "source_sha256": "d64f47934bc0b0361fb729a4a19b38a736046757fc608a8226ffe427492d3409",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/empty-index.rs",
+   "source_sha256": "df517780221af0ad3137ee90add0767220037277909b14b9be05dbb8bd780cd1",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/empty-pattern.rs",
+   "source_sha256": "5a73d03f52652042cd94c8c32764fe9e3e5fc3bc1db9141349955c54d4610701",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-binding-required.rs",
+   "source_sha256": "529551e5b5146ffdf56d8267b7721a6e39cf9576f62997bf4f8a51ea4c7cb96e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-element-address-nonzero.rs",
+   "source_sha256": "5a2b6cb1ec53eee1294d221b22891a9b8649192dadfb6f5517ac4c8c74c436e0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-element-address-outside-metadata.rs",
+   "source_sha256": "96bb7854f2cd4c2fc5279f1b994e4df022b688f8293825a56ce6468b4a652f37",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-element-address-zero.rs",
+   "source_sha256": "557ab0fb89742ea2f82acc8b7ba01a720e9a408f64d9a1ee1767854b1f24988d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-length-pattern.rs",
+   "source_sha256": "4fed84fac02a53fef06ed045402a22af29030069b543f311baf48358f14694e5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-literal-required.rs",
+   "source_sha256": "0196954f4ff83121a4edfb1d315c682f7fc2437e54b7c152fd71e0542ebec852",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-read.rs",
+   "source_sha256": "845b0dea3e0a86ac1082cbb54962d6e3914191d001e45253c4e96265f2a482ef",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/expired-zst-element-address.rs",
+   "source_sha256": "3d734547bb486449a7b6c87a3cdda43686cc4367795f4e07035f2973233b628d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/generic-dynamic-index.rs",
+   "source_sha256": "36ecaed1a95a1bf3310c5f1fd1e558ab30100813b1f0851f0596b6b7ce64fd61",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/literal-write.rs",
+   "source_sha256": "c378c48e822fb7ae35a3bd63fde92fe2732e4b7b58793e34fca49b42b6b67fbf",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/metadata-end-index.rs",
+   "source_sha256": "4147ec05eaa1045de75b1903bb1d4ba4945d48a68e791646c1a3b89df0174138",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/mutable-element-reference.rs",
+   "source_sha256": "3ac4ce4d2e16d12826bba91679ad9ade43b666a547aae079e977e50dd8a5737d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/ordinary-read.rs",
+   "source_sha256": "04f63ea703ef839661d6a487eee6a80e9e39eb3c4e2d1bc7db5c8f3416e19ce6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/ordinary-write.rs",
+   "source_sha256": "af8445544ad0c6850428114e3251c39373d7591d9c3b1d4e43ca510ab8960d8c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/oversized-binding-required.rs",
+   "source_sha256": "a298e4f0d8fc19bde6faf649eda6b826dddda5a5a43ad1c62225a2e1110c40a0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/oversized-length-pattern.rs",
+   "source_sha256": "fc53b83ca5015ca6950e2a3b0bbb673aaec20b1927654e13c79c5e0887aa1969",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/oversized-literal-required.rs",
+   "source_sha256": "9cb86374eda15ca066f611bfd71fd48c1806036a996a044c1cf1b7a61d6caec3",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/oversized-metadata-selected-in-backing.rs",
+   "source_sha256": "ab05dc70a35c72534fad3b51d2239a49747d1127b9621abec570970f908eb7e1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/oversized-metadata-selected-outside-backing.rs",
+   "source_sha256": "a1eb93e4d137264741237f1d785941e1a463a236690483c8ceb00ff90915d541",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/packed-data-read.rs",
+   "source_sha256": "9592b788b8bbbb930e088b6c43a3bafd8f2279656867d8f325917a78881081a0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/packed-element-field.rs",
+   "source_sha256": "05e633f1a3b41f8114547bfb6c82618e256d138914391ce05bdf222077269762",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/packed-length-pattern.rs",
+   "source_sha256": "424dd22d855008e72f46e680f1939832b37fb1fb90b6d87b3ca0b34bd922d7cd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/reference-metadata-full-range-required.rs",
+   "source_sha256": "8ed754f6027f4cc2956ec3a1ecbc7cae935488d0f713b1eb083de1c4f7b017d9",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "diagnostic_contains": [
+    "constant range is out of bounds"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "reason": "A produced slice reference must describe the full live allocation range. The seed accepts this constant because the selected element is in bounds, but the forged total length extends past its only backing allocation."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/reference-metadata-published.rs",
+   "source_sha256": "32304b5fc8b769600df385047275bcaacfaac7507b28ca0cb3cee7ac739768be",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/shared-derived-write.rs",
+   "source_sha256": "c37a7ac0ce381632f9eb09372ba86bc1b0a55e77d187cc496f37cbd3704d5a6f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/shared-element-reference.rs",
+   "source_sha256": "b86add60d94b2b571438fd13b3791037ba99d5a60cc90027be6d047bb7e69dc4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/subrange-write.rs",
+   "source_sha256": "a1917ffa7da0c6d63cf2533c5f04723f8f077675c19914de17ebd1638398e36c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/suffix-pattern.rs",
+   "source_sha256": "3caa008ab54f2d0a44e11185c4b464afd1d3191403ff01557be0baca5545de76",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/uninitialized-length-pattern.rs",
+   "source_sha256": "bbb3e14d75d08bebaf586b4491a8a722a2311e037b2347d00567c9ddffd09cae",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/uninitialized-selected-read.rs",
+   "source_sha256": "9b7acf6fd72490e11d0dbc79479a5f4d976a3206488dbac3d7f8c0a5c61fe54f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-slice-index/zst-index.rs",
+   "source_sha256": "ac2294a9fd8edfeeceb8a0c06cfebb8aa0ead2c2b2d4cf22ef301d1e37f6f539",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/array-bounds.rs",
+   "source_sha256": "7c37add07a65d69936788b6c8da732451631c532c9acb4a8e5010fbec21ba127",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/const-pointer-write.rs",
+   "source_sha256": "c53d4baf41c8212574c3281309e6fae24ba74fa024f30ec10aa84ebda3fe7baf",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/expired-local.rs",
+   "source_sha256": "742e31ac00ea6b8ea43c404fa51b1292e74c7ceebeb77ed1b6ebca3cb4b51080",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/local-raw-mut.rs",
+   "source_sha256": "50be71f70b5e4851e1a00366317687cfccb49fb4632217b56298c42885b745bd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/mut-to-const-to-mut.rs",
+   "source_sha256": "d1adb3588cd88468414c22e18e7710d695a67792d448a333bb513c94bc83de70",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/mutable-field-address.rs",
+   "source_sha256": "99c8acca48f22bfc3a66bb270f82f1029b80bdd56b91fcdee2077aaec08d80f4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/mutable-reference.rs",
+   "source_sha256": "147b295817bed2d3875059d090cbb3caeb50443bdca08d83a46fad4ec1b16784",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/mutable-to-shared-coercion.rs",
+   "source_sha256": "b5dc9769a0e6ba62e0298f1bf3bec88ea5df77fdf0b74a01fa3bee8a38be2f65",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/null.rs",
+   "source_sha256": "16c6f3ffb48cdd499f5e1b65da24f058fee70014df9b07d9e77f09db1fa9eec5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/packed-aligned.rs",
+   "source_sha256": "7c9704688fdc01fe40e939f678ff0fc6a605f7851ac9eca3794f1c52a9e95098",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/packed-raw-base-field.rs",
+   "source_sha256": "d9e62fb42806766f79145f275b7fbf0e5629659fb2ea973c4a6b76571d8d365a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/packed-unaligned.rs",
+   "source_sha256": "db02087014ae339d8b78dd56903898a901d2aa00bf1c6d4e7ec462dc75fe3d7d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/promoted-shared.rs",
+   "source_sha256": "f88c8e8608ec07dd2ef643bf9d796638876a336a87934c7923a4d0359def9ba2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/raw-const-local-cast.rs",
+   "source_sha256": "37488090293153c7711b00d7a7ed3e9b921ae7f286fb1dae21dbb346b9de5e28",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/reinterpret-bool-invalid.rs",
+   "source_sha256": "08d98dee96bd6562738a633f25c204c5b6a7bab060b3dfac604ddb2a02f85c9b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-aggregate.rs",
+   "source_sha256": "914a7ae7240b4b8541f7f459e349006a1c0dd1670b83cf0cf63de1363c7d14b5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-before-writable.rs",
+   "source_sha256": "27859033ea6773b8587b43ee2a02b69198af948df47e946103ed50b46c85b17d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-call.rs",
+   "source_sha256": "cc39a5515f588e8bf5707e6cb39596633e9c115f3ba76a7853e09e3fada250f1",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-field-address.rs",
+   "source_sha256": "7b1150d37b39733316bd056cfea25cc0f017511135e38f970fc1e3c83cb8aef5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-pointer-copy.rs",
+   "source_sha256": "b183024c53696a08781946784176e0a27fff354c882eac6651c8693095cc2b5d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-reference-reborrow.rs",
+   "source_sha256": "5fc52202aadc926b08f1e96e6d3796a55f4d5df0909c4109e040711c2557461b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-reference.rs",
+   "source_sha256": "a7febef2c52c93f2aebf509464ba4553b97f4b3648be3b7d4d9e3bb64405e0fa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/shared-runtime-allowed-lint.rs",
+   "source_sha256": "05c08721d41b23c5b32e5f03311f25004bc89c8076daa80632dbfdbb5eaeaa80",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/static-immutable.rs",
+   "source_sha256": "6bd04255af9acf2fb174c0698778d94f08715e9c91fd68becbaca20fc81b2d72",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/static-mutable.rs",
+   "source_sha256": "12eab6c61b01d99de946173a37d1ff5e0020f63f14112045a4fab51e9b0bd31e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/typed-scalars.rs",
+   "source_sha256": "5d71303f32a43dbcdf2ab544af09f99913414bcbd2d39ec7f64de3e634fa3a37",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/writable-aggregate.rs",
+   "source_sha256": "b1e954f270c02a3d39ff536a1e2af2bd63ac35acd0aec353a27fd063af584e41",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/writable-before-shared.rs",
+   "source_sha256": "5cc3b1319644d9c0139e4605bf24b5e4ae435b57996ec7486ee704c837bfbd30",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+   }
+  },
+  {
+   "path": "tests/spec/raw-store-validity/writable-call.rs",
+   "source_sha256": "26433153b5361a510b5f5bd1cb55ab5123738ba93a5ee0787280f5ce88cf2260",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.raw-validity"
+   ],
+   "work_units": [
+    "raw-validity"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
    }
   }
  ]

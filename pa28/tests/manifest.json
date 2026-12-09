@@ -7,7 +7,8 @@
  "contract": "finite",
  "units": [
   "runtime-memory",
-  "atomic-u32"
+  "atomic-u32",
+  "intrinsic-closure"
  ],
  "discovery": [
   "tests/byte-fill-native/argument-evaluation-once.rs",
@@ -275,7 +276,45 @@
   "tests/spec/atomic-storage/zero-array-repeat-return.rs",
   "tests/spec/atomic-storage/zero-array-return.rs",
   "tests/spec/atomic-storage-native",
-  "tests/spec/atomic-subtract"
+  "tests/spec/atomic-subtract",
+  "tests/spec/byte-fill/null-zero-allow.rs",
+  "tests/spec/byte-fill/null-zero-default.rs",
+  "tests/spec/byte-fill/numeric-misaligned-zero.rs",
+  "tests/spec/byte-fill/numeric-zst-literal.rs",
+  "tests/spec/byte-fill/numeric-zst.rs",
+  "tests/spec/byte-fill/packed-field-counted-sentinels.rs",
+  "tests/spec/byte-fill/packed-field-one.rs",
+  "tests/spec/byte-fill/packed-field-zero.rs",
+  "tests/spec/byte-fill/zst-null.rs",
+  "tests/spec/counted-memory/misaligned-zero.rs",
+  "tests/spec/counted-memory/null-destination-zero-allow.rs",
+  "tests/spec/counted-memory/null-destination-zero.rs",
+  "tests/spec/counted-memory/null-source-zero-allow.rs",
+  "tests/spec/counted-memory/null-source-zero.rs",
+  "tests/spec/counted-memory/numeric-zero.rs",
+  "tests/spec/counted-memory/zst-misaligned.rs",
+  "tests/spec/counted-memory/zst-null.rs",
+  "tests/spec/counted-memory/zst-numeric.rs",
+  "tests/spec/overlapping-memory/misaligned-zero.rs",
+  "tests/spec/overlapping-memory/null-destination-zero-allow.rs",
+  "tests/spec/overlapping-memory/null-destination-zero.rs",
+  "tests/spec/overlapping-memory/null-source-zero-allow.rs",
+  "tests/spec/overlapping-memory/null-source-zero.rs",
+  "tests/spec/overlapping-memory/numeric-zero.rs",
+  "tests/spec/overlapping-memory/zst-misaligned.rs",
+  "tests/spec/overlapping-memory/zst-null.rs",
+  "tests/spec/overlapping-memory/zst-numeric.rs",
+  "tests/spec/volatile/composite/aggregate-pointer.rs",
+  "tests/spec/volatile/composite/aggregate-read.rs",
+  "tests/spec/volatile/composite/aggregate-write.rs",
+  "tests/spec/volatile/composite/transfers.rs",
+  "tests/spec/volatile/composite/wide-pointer-read.rs",
+  "tests/spec/volatile/zero-size/zero-sized-read.rs",
+  "tests/spec/volatile/zero-size/zero-sized.rs",
+  "tests/spec/owned-pointer-memory/static-mutable-read.rs",
+  "tests/spec/owned-pointer-memory/static-mutable-snapshot.rs",
+  "tests/spec/owned-pointer-memory/const-mutable-static-through-call.rs",
+  "tests/spec/owned-pointer-memory/nested-const-mutable-static.rs"
  ],
  "cases": [
   {
@@ -12269,6 +12308,813 @@
     "outcome": "pass"
    },
    "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/byte-fill/null-zero-allow.rs",
+   "source_sha256": "1332fdce34a7fdae157606d50d96d26b2403812367ca949ddfaa167a30d7109f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/null-zero-default.rs",
+   "source_sha256": "5e9bd18662648b1c0e8967d8dc60973fd34555ddc49cef0bd56bb9b591c23cc7",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "diagnostic_contains": [
+    "invalid null pointer in arguments"
+   ]
+  },
+  {
+   "path": "tests/spec/byte-fill/numeric-misaligned-zero.rs",
+   "source_sha256": "bcef5cee9e40c472864e70e61e8c0470aaca874756c68b20320d1c59a08db8d5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/numeric-zst-literal.rs",
+   "source_sha256": "dde1bf7b948c3926ee6100be6dada108be17cad2106c742c8bd23c3b02c6f256",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/numeric-zst.rs",
+   "source_sha256": "72adb86396671096f1dc3f3c566617fb301ae7ef67cf6f486a39505f7327be70",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/packed-field-counted-sentinels.rs",
+   "source_sha256": "40509cd2cfe06531b791a786c5ca88e5c3dd055ca0b0b310a7c8531a9b6cb72a",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/packed-field-one.rs",
+   "source_sha256": "852f2802a8e1f6a604cd2c1fdacb5b84b39879edfb7ef40d7b76f16e7d7d6144",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/packed-field-zero.rs",
+   "source_sha256": "49c2f4609c252c4476ca4594428a6efdc40ad150707678365b4365b35df3b542",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/byte-fill/zst-null.rs",
+   "source_sha256": "419997b12f98668036af392e078a94d315e9556a15d17a12ee4b091f6a355d2f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.byte-fill"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/counted-memory/misaligned-zero.rs",
+   "source_sha256": "5192e96cbf058f6f665523146d2646e9a9457e135de747822257eccad6ba49f2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "diagnostic_contains": [
+    "constant counted pointer is unaligned"
+   ]
+  },
+  {
+   "path": "tests/spec/counted-memory/null-destination-zero-allow.rs",
+   "source_sha256": "71ed3e9364023a726c9cf31f6080a966487e7fcecbb0ed42feb15e97c424fead",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/counted-memory/null-destination-zero.rs",
+   "source_sha256": "0d570fd32551f268b5edac6512d66e5b25e0c7bf8039c1d16db5c782a62db0ca",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "diagnostic_contains": [
+    "invalid null pointer in arguments"
+   ]
+  },
+  {
+   "path": "tests/spec/counted-memory/null-source-zero-allow.rs",
+   "source_sha256": "42e04f3fc0ce9bdb91abec768378b3a9194c345b07e48aea1077110957126fd8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/counted-memory/null-source-zero.rs",
+   "source_sha256": "568d2ba644a21e9e636991e7e67517cbc5cc37b8e0d227ffa64617cc5a4d8e5f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "diagnostic_contains": [
+    "invalid null pointer in arguments"
+   ]
+  },
+  {
+   "path": "tests/spec/counted-memory/numeric-zero.rs",
+   "source_sha256": "f91ca075acadc66e8744f4d6fa5a102407862bd70f70b448f2abdbce1002d117",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/counted-memory/zst-misaligned.rs",
+   "source_sha256": "a681cc0824e9c58936d51aba860132e8fc43a30fcf8e0f907848f4129ecab3fd",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "diagnostic_contains": [
+    "constant counted pointer is unaligned"
+   ]
+  },
+  {
+   "path": "tests/spec/counted-memory/zst-null.rs",
+   "source_sha256": "7059fac7a27e5dfbd48f25dea91009cf03245be8c448b5bfc4f8395f5b2febb9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/counted-memory/zst-numeric.rs",
+   "source_sha256": "4964ce8ff07fd08aee1f3704ba84c09f3814065731f397b0199a9ccfbd51542a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.counted-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/overlapping-memory/misaligned-zero.rs",
+   "source_sha256": "ba5e6cb11722fef99c30ffb40cf68782e9ece9f556cb1c36c5375f7652bce425",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "diagnostic_contains": [
+    "constant counted pointer is unaligned"
+   ]
+  },
+  {
+   "path": "tests/spec/overlapping-memory/null-destination-zero-allow.rs",
+   "source_sha256": "50d22c2e1ad607367656ea3569e834fb28c788819acc3317cde8d96f92bc0b22",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/overlapping-memory/null-destination-zero.rs",
+   "source_sha256": "e04736a61c7a1116419bd39de439d51b572c5aad51685c2c18374f0377f7e686",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "diagnostic_contains": [
+    "invalid null pointer in arguments"
+   ]
+  },
+  {
+   "path": "tests/spec/overlapping-memory/null-source-zero-allow.rs",
+   "source_sha256": "fe36b9da938488344384d26746807d6b77d5ac4f54fbd9d2f8d9fb1c38e841dd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/overlapping-memory/null-source-zero.rs",
+   "source_sha256": "e26166131876bd94638f817834b7b9bb3c031f098336f84c58d36b457864ede7",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "diagnostic_contains": [
+    "invalid null pointer in arguments"
+   ]
+  },
+  {
+   "path": "tests/spec/overlapping-memory/numeric-zero.rs",
+   "source_sha256": "50943a79925e4ca753b93f7309cec18d7ff1d034f3917f02b1944f530574a06f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/overlapping-memory/zst-misaligned.rs",
+   "source_sha256": "bd4862cbada9474bb95737c8e91f0ec58fe12b1b36a166707f290b60cf37a643",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "diagnostic_contains": [
+    "constant counted pointer is unaligned"
+   ]
+  },
+  {
+   "path": "tests/spec/overlapping-memory/zst-null.rs",
+   "source_sha256": "f7f66098ebdf1f2ef428cb6bb0bd15b37dd0fb042469a779b25a3f2292c3770f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/overlapping-memory/zst-numeric.rs",
+   "source_sha256": "0f46609b38d55c6df9122d4174a94258b112dd630c6c9f509c04e446996c4478",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.overlapping-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/volatile/composite/aggregate-pointer.rs",
+   "source_sha256": "61eed340cb6ee7caea401644be328ee5acf1998a92ffaefa574b34bf2867c8d4",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/volatile/composite/aggregate-read.rs",
+   "source_sha256": "19ba20f7bb8aed40d467ba4d9e911cf69204f18be83153589b4300d7ca4db8e2",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/volatile/composite/aggregate-write.rs",
+   "source_sha256": "4f175c6e361ff6769e2de566f8a6526afde443fc3a34165d8f9cbee7d5e8985a",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/volatile/composite/transfers.rs",
+   "source_sha256": "f83d018c97cfe75be474cd8148eef4e790f00c76fe0a8f8acca4ef1e28200f9d",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "8 45 31 23 3 11\n",
+    "providers": [
+     "tests/spec/volatile/composite/observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/volatile/composite/wide-pointer-read.rs",
+   "source_sha256": "59dc8deff365c976909002b636c8b9a4decd5b035e15207182b48f7d8218d969",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/volatile/zero-size/zero-sized-read.rs",
+   "source_sha256": "529b83680d2ad0f2aa32892a439ad3411037a9b73da9001b828f05618b287246",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/volatile/zero-size/zero-sized.rs",
+   "source_sha256": "4dbdbb1d6bebeceb6abf040ea0f59e05ec6340587f4cb5a9d5e9a91b65c7c268",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.volatile"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "123456\n",
+    "providers": [
+     "tests/spec/volatile/zero-size/observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/owned-pointer-memory/static-mutable-read.rs",
+   "source_sha256": "efeb55fa8efaf36f2d8d1aa29ebd2a279afec01308e3040da67fe4705920e502",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa28.owned-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/owned-pointer-memory/static-mutable-snapshot.rs",
+   "source_sha256": "a8e54e7d17fdae0eb43adbc8e45be19e60027699a453b0459b6e46067cfa5ec9",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.owned-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/owned-pointer-memory/const-mutable-static-through-call.rs",
+   "source_sha256": "9dfb7eacfeccec4c0dd34b7bb032c7408d0b6fd31d62b897dfb36d6950b97906",
+   "exit_status": 1,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.owned-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   },
+   "diagnostic_contains": [
+    "constant execution cannot read mutable static storage"
+   ]
+  },
+  {
+   "path": "tests/spec/owned-pointer-memory/nested-const-mutable-static.rs",
+   "source_sha256": "83b82d35f36bcd17013188f134ea414c53c3ccb41f6f306d0b7cd8972ca3b935",
+   "exit_status": 1,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa28.owned-memory"
+   ],
+   "work_units": [
+    "intrinsic-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   },
+   "diagnostic_contains": [
+    "constant execution cannot read mutable static storage"
+   ]
   }
  ]
 }

@@ -20,7 +20,7 @@ concurrency:
 
 env:
   SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-  STUDENT_EXPORT_THROUGH: pa41
+  STUDENT_EXPORT_THROUGH: pa43
 
 jobs:
   prepare:
