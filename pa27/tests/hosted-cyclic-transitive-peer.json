@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cyclic-transitive/peer.rs",
+  "source_sha256": "168b644fa79d81d4c4311718d0f7a4bf4c758daae44ab8f5549e71296b9f52ef",
+  "stdout": "true 71 19 313\n"
+}
