@@ -453,9 +453,30 @@ impl Search<'_> {
             .clone()
             .ok_or("missing equality premise evidence")?;
         let resolution = match source {
+            Source::AsyncCallable(_) => {
+                // Acceptance equated the opened trait premise with this
+                // selected goal and retained the lifetime equations. Use
+                // the proved Self and tuple, leaving the request's own
+                // associated family arguments intact.
+                let mut application = opened
+                    .application
+                    .associated()
+                    .ok_or("async callable result requires an actual associated projection")?;
+                let goal = self.query.nodes[node].goal;
+                application.subject = goal.ty;
+                application.trait_application = goal
+                    .bound
+                    .trait_parts()
+                    .ok_or("async callable result lost its checked premise")?
+                    .0;
+                Resolution::Type(crate::sema::projections::implementation_result(
+                    facts,
+                    application,
+                    &source,
+                )?)
+            }
             Source::Implementation { .. }
             | Source::Callable { .. }
-            | Source::AsyncCallable(_)
             | Source::Future { .. }
             | Source::LanguageOperation { .. } => {
                 if let Some(application) = opened.application.associated() {
