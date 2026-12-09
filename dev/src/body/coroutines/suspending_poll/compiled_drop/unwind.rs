@@ -1,13 +1,12 @@
 //! Poll a recursive cleanup with real exceptional successors and common tails.
 use super::{
     Action, BlockId, Body, BorrowKind, Call, Dispatch, Emit, Entry, FutureGuards, Kind, Place,
-    Program, ProjectionId, ProjectionKind, Rvalue, Stage, SyncStep, Terminator, TypeId,
+    Program, ProjectionId, ProjectionKind, Rvalue, ShortLoans, Stage, SyncStep, Terminator, TypeId,
     async_region_inventory, child_constructor, index, prelude, project, require_branch,
-    require_return, require_state_test, require_state_write, requires_call, short_call_loan,
-    sync_step, tails,
+    require_return, require_state_test, require_state_write, requires_call, sync_step, tails,
 };
 use crate::{
-    body::{coroutines::invalid_poll, regions::Contract},
+    body::coroutines::invalid_poll,
     sema::{
         compiler_items::{AsyncCleanupOperation, compiler_cleanup_plan},
         model::Declarations,
@@ -143,7 +142,7 @@ pub(super) fn generate(
     guards: FutureGuards,
     context: ProjectionId,
     program: &Program,
-    contract: &mut Contract,
+    loans: &mut ShortLoans<'_>,
 ) -> Result<Evidence, &'static str> {
     let (_, target) = facts
         .compiler_drop_application(entry.frame)?
@@ -170,7 +169,7 @@ pub(super) fn generate(
     };
     let (codes, pending) = generation.dispatch(context)?;
     let starts = generation.normal(facts, entry, context, codes, &pending)?;
-    let tails = generation.cleanup(facts, contract, &topology.suffixes)?;
+    let tails = generation.cleanup(facts, loans, &topology.suffixes)?;
     invalid_poll::append_with_ready(
         facts,
         generation.emit.body,
@@ -181,10 +180,10 @@ pub(super) fn generate(
     )?;
     let operations = generation.operations.into_boxed_slice();
     Ok(Evidence {
+        graph,
         starts,
         operations,
         tails,
-        graph,
     })
 }
 
@@ -364,7 +363,7 @@ impl Generation<'_> {
     fn cleanup(
         &mut self,
         facts: &mut Declarations,
-        contract: &mut Contract,
+        loans: &mut ShortLoans<'_>,
         suffixes: &[tails::Continuation],
     ) -> Result<Box<[Edge]>, &'static str> {
         let mut edges = Vec::new();
@@ -374,7 +373,7 @@ impl Generation<'_> {
             };
             let projection = self.fields[suffix.field];
             let target = self.emit.body.projections[projection.0 as usize].ty;
-            let borrow = short_call_loan(facts, contract)?;
+            let borrow = loans.allocate(facts)?;
             let step = sync_step(
                 facts,
                 Box::new([]),

@@ -67,7 +67,7 @@ impl Topology {
             match recipe {
                 AsyncCleanupRecipe::Empty => {}
                 AsyncCleanupRecipe::Synchronous(_) => {
-                    topology.operation(facts, node.field, node.following)?
+                    topology.operation(facts, node.field, node.following)?;
                 }
                 AsyncCleanupRecipe::Product { method, fields } => {
                     let within = topology.children(facts, &mut work, node, fields)?;

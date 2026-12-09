@@ -24,7 +24,7 @@ use crate::{
         },
         coroutine_methods::{Entry, FutureMethod},
         members::Selection,
-        model::{BodyRegion, BodyRegionOrigin, Declarations},
+        model::Declarations,
     },
     support::hash::HashMap,
     types::{
@@ -153,7 +153,8 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, body.result)?;
     resumption::cleanup_free_protocol(facts, &body, TypeId::UNIT)?;
     let context = super::machine::add_context(&facts.types, &mut body)?;
-    let program = prepare_program(facts, &mut body, entry, &mut contract)?;
+    let mut loans = ShortLoans::new(facts, &mut contract)?;
+    let program = prepare_program(facts, &mut body, entry, &mut loans)?;
     let (slots, unwind) =
         if facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort {
             let graph = Graph::new(program.stages.len())?;
@@ -163,13 +164,7 @@ pub(crate) fn build(
             )
         } else {
             let unwind = unwind::generate(
-                facts,
-                &mut body,
-                entry,
-                guards,
-                context,
-                &program,
-                &mut contract,
+                facts, &mut body, entry, guards, context, &program, &mut loans,
             )?;
             (Box::new([]) as Box<[u32]>, Some(Box::new(unwind)))
         };
@@ -198,7 +193,7 @@ fn prepare_program(
     facts: &mut Declarations,
     body: &mut Body,
     entry: &Entry,
-    contract: &mut Contract,
+    loans: &mut ShortLoans<'_>,
 ) -> Result<Program, &'static str> {
     let (region, target) = facts
         .compiler_drop_application(entry.frame)?
@@ -230,7 +225,7 @@ fn prepare_program(
         let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
-            let borrow = short_call_loan(facts, contract)?;
+            let borrow = loans.allocate(facts)?;
             before.push(sync_step(facts, path, op, referent, borrow)?);
             return Ok(());
         };
@@ -246,7 +241,7 @@ fn prepare_program(
             calls.insert(item, actual);
             actual
         };
-        let child = open_poll_call(facts, contract, child, context_input)?;
+        let child = open_poll_call(facts, loans, child, context_input)?;
         if child.opened.future != storage {
             return Err("compiler cleanup changed its actual selected child");
         }
@@ -456,31 +451,59 @@ fn context_lifetime(types: &Store, body: &Body) -> Result<RegionId, &'static str
     Ok(cx)
 }
 
-fn short_call_loan(
-    facts: &mut Declarations,
-    contract: &mut Contract,
-) -> Result<RegionId, &'static str> {
-    let source = contract
-        .source
-        .source()
-        .ok_or("compiler cleanup lacks its source region owner")?;
-    facts.charge_caller_inputs(
-        1,
-        size_of::<BodyRegion>() + size_of::<regions::Obligation>(),
-    )?;
-    let id = facts.body_regions.allocate(BodyRegion {
-        body: source,
-        source,
-        origin: BodyRegionOrigin::ExpressionBorrow,
-    })?;
-    contract.obligations.push(regions::Obligation {
-        source: contract.source.into(),
-        kind: regions::Kind::Variable {
-            id,
-            needs_provenance: true,
-        },
-    });
-    Ok(id)
+/// Generated borrows are private to this concrete poll contract. Semantic
+/// body numbering does not include the retained, materialized proof's aliases.
+struct ShortLoans<'a> {
+    next: u32,
+    contract: &'a mut Contract,
+}
+
+impl<'a> ShortLoans<'a> {
+    fn new(facts: &Declarations, contract: &'a mut Contract) -> Result<Self, &'static str> {
+        let source = contract
+            .source
+            .source()
+            .ok_or("compiler cleanup lacks its actual source owner")?;
+        let mut next = facts.body_regions.frontier(source)?;
+        let count = contract
+            .proofs
+            .len()
+            .saturating_add(contract.obligations.len());
+        facts.charge_caller_inputs(count, 0)?;
+        for proof in &contract.proofs {
+            next = next.max(proof.proof.regions.end);
+        }
+        for obligation in &contract.obligations {
+            if let regions::Kind::Variable { id, .. } = obligation.kind {
+                next = next.max(id.0.saturating_add(1));
+            }
+        }
+        Ok(Self { next, contract })
+    }
+
+    fn allocate(&mut self, facts: &Declarations) -> Result<RegionId, &'static str> {
+        let id = RegionId(self.next);
+        self.next = self
+            .next
+            .checked_add(1)
+            .filter(|next| *next < RegionId::ERASED.0)
+            .ok_or("async cleanup call loan inventory exhausted")?;
+        let obligations = &mut self.contract.obligations;
+        let growth = crate::support::retained::Growth::vector::<regions::Obligation>(
+            obligations.len(),
+            obligations.capacity(),
+            1,
+        );
+        facts.charge_caller_inputs(growth.work.saturating_add(1), growth.bytes)?;
+        obligations.push(regions::Obligation {
+            source: self.contract.source.into(),
+            kind: regions::Kind::Variable {
+                id,
+                needs_provenance: true,
+            },
+        });
+        Ok(id)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -507,13 +530,13 @@ fn child_members(
 
 fn open_poll_call(
     facts: &mut Declarations,
-    contract: &mut Contract,
+    loans: &mut ShortLoans<'_>,
     child: ChildMembers,
     context: RegionId,
 ) -> Result<Child, &'static str> {
     let poll = child.poll;
-    let receiver = short_call_loan(facts, contract)?;
-    let context_loan = short_call_loan(facts, contract)?;
+    let receiver = loans.allocate(facts)?;
+    let context_loan = loans.allocate(facts)?;
     let (types, payments) = facts.caller_input_store()?;
     let pay = |work, bytes| payments.charge(work, bytes);
     let Some(Kind::FunctionItem { signature, .. }) = types.kind(poll.ty()) else {
