@@ -1,0 +1,71 @@
+name: Qualify compiler-owned cleanup over original std
+on:
+  push:
+    branches: [qualify/pa44-drop-execution-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Trace actual failing typed statements and layouts
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          p = Path('dev/src/borrow/loans.rs')
+          s = p.read_text()
+          a = '                    return Err(CONFLICT);'
+          pos = s.index(a)
+          b = '''                    if matches!(self.body.owner, crate::body::ir::Owner::FutureEntry { .. }) {
+                                  eprintln!("PA44_LOAN source={:?} place={place:?} mode={} depth={} live={:?} value={:?} at={:?}", self.body.source, mode as u32, depth as u32, self.places.root(loan.place), loan.value, std::backtrace::Backtrace::force_capture());
+
+                              }
+          '''
+          p.write_text(s[:pos]+b+s[pos:])
+          p = Path('dev/src/lower/function/aggregate.rs')
+          s = p.read_text()
+          a = '.ok_or("object value has no object representation")?;'
+          b = '''.ok_or_else(|| {
+                              eprintln!("PA44_REPRESENTATION source={:?} ty={ty:?} kind={:?} layout={:?} at={:?}", self.body.source, self.context.types.kind(ty), self.context.representation(ty).ok().map(|r| r.span()), std::backtrace::Backtrace::force_capture());
+                              "object value has no object representation"
+                          })?;'''
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,b))
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-compiler-drop-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-recursive-async-drop pa44/hosted-mixed-async-drop pa44/hosted-async-helper-cancel; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -100 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-compiler-drop-native-small-receipts
+          path: |
+            obj/qualification/pa44-compiler-drop-native/**/*.json
+            obj/qualification/pa44-compiler-drop-native/**/compile.stderr
+            obj/qualification/pa44-compiler-drop-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
