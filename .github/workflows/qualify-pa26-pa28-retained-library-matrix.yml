@@ -1,0 +1,56 @@
+name: Qualify source ranges, transitive storage and all-width bit operations
+on:
+  push:
+    branches: [qualify/pa26-pa28-retained-library-matrix]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Restore the compiler cache from the qualified development source
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            obj/rust/dev-fast
+            ~/.cargo/registry
+          key: dev-fast-${{ runner.os }}-rust-1.98-${{ hashFiles('dev/Cargo.lock', 'dev/Cargo.toml') }}-0e607b4481fe42f7e4bdd5da8eb61647ad79eed0
+      - name: Build the unchanged compiler and check upstream attribution
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/obj/rust" python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm
+          make test-upstream
+      - name: Compare new source controls with independent pinned Rust
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/pa26-pa28-retained-library-matrix
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa26/tests/hosted-borrowed-range-matrix.json pa28/tests/hosted-bit-counts-matrix.json pa27/tests/hosted-cyclic-transitive-peer.json --out "$d/checked" || status=$?
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,30p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-pa28-retained-library-matrix-receipts
+          path: |
+            obj/qualification/pa26-pa28-retained-library-matrix/**/compile.stderr
+            obj/qualification/pa26-pa28-retained-library-matrix/**/receipt.json
+            obj/qualification/pa26-pa28-retained-library-matrix/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
