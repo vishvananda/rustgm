@@ -37,6 +37,7 @@ pub(super) struct Call<'code> {
     value: ValueId,
     selection: Select,
     callback: Instance,
+    opened_callback: Option<TypeId>,
 }
 impl Call<'_> {
     pub(super) fn frame(&self) -> &Frame {
@@ -48,6 +49,10 @@ impl Call<'_> {
     pub(super) fn callback(&self) -> Instance {
         self.callback
     }
+    pub(super) fn opened_callback(&self) -> Option<TypeId> {
+        self.opened_callback
+    }
+
     pub(super) fn value(&self) -> ValueId {
         self.value
     }
@@ -214,6 +219,7 @@ pub(super) fn validate_source<'code>(
         value: id,
         selection,
         callback,
+        opened_callback: reference.as_ref().map(|row| row.signature),
     };
     #[cfg(test)]
     observation::record(facts, catalog, inputs, &call, reference.as_ref());

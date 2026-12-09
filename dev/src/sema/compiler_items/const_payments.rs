@@ -167,19 +167,23 @@ pub(crate) fn profile(
             );
         }
     };
-    let explicit_drop = if bound_regions == 0 {
+    let mut explicit_drop = false;
+    let checked_reference = if bound_regions == 0 {
         false
-    } else {
-        let Some(glue) = super::source_drop_glue(facts, instance)? else {
-            return Err("source const payment currently requires a closed callable signature");
-        };
+    } else if let Some(glue) = super::source_drop_glue(facts, instance)? {
         glue.check_const_input(&facts.types)?;
+        explicit_drop = true;
         true
+    } else if borrowed_callback(&facts.types, signature) {
+        // This is only an admissible profile. The const machine still requires
+        // an opened source selector at the actual reached caller statement.
+        true
+    } else {
+        return Err("source const payment currently requires a closed callable signature");
     };
     if matches!(result, ResultProfile::Primitive(Primitive::Str))
-        || (!explicit_drop
-            && (!closed_arguments(&facts.types, parameters, charge)?
-                || facts.types.needs_region_context(instance.ty()) != Some(false)))
+        || (!checked_reference && !closed_arguments(&facts.types, parameters, charge)?)
+        || (!explicit_drop && facts.types.needs_region_context(instance.ty()) != Some(false))
     {
         return Err(
             "source const payment for this open, lifetime-bearing or argument shape is not implemented",
@@ -195,6 +199,30 @@ pub(crate) fn profile(
         return Err("source const payment requires complete concrete generic arguments");
     }
     Ok((definition, signature, arguments, result))
+}
+
+/// A shared late-bound input is usable only through a separately proved
+/// caller opening. The referent and the result do not acquire that binder.
+pub(crate) fn borrowed_callback(types: &crate::types::Store, signature: TypeId) -> bool {
+    let Some(Kind::Function {
+        parameters,
+        bound_regions: 1,
+        unsafe_: false,
+        convention: crate::types::callable::Convention::RUST,
+        ..
+    }) = types.kind(signature)
+    else {
+        return false;
+    };
+    let Some(&[input]) = types.list(parameters) else {
+        return false;
+    };
+    matches!(types.kind(input), Some(Kind::Reference { referent, region, mutable: false })
+        if region.bound_parts() == Some((0, 0))
+            && types.is_sized(referent) == Some(true)
+            && types.needs_region_context(referent) == Some(false)
+            && types.contains_parameters(referent) == Some(false)
+            && types.contains_projections(referent) == Some(false))
 }
 
 pub(crate) fn prepare(

@@ -1,9 +1,6 @@
 //! Call-local opened input/output data is retained only under its exact proved Row.
 use super::{Declarations, HashMap, Instance, Kind, TypeId};
-use crate::{
-    body::ir::ValueId,
-    types::{GenericArgs, callable::Convention},
-};
+use crate::{body::ir::ValueId, types::callable::Convention};
 #[cfg(test)]
 #[path = "../../tests/invariants/opened_callbacks.rs"]
 mod tests;
@@ -50,9 +47,9 @@ pub(super) fn push(
 ) -> Result<(), &'static str> {
     *work = work.saturating_add(1);
     let Some(Kind::FunctionItem {
+        item,
         signature,
-        arguments: GenericArgs::EMPTY,
-        ..
+        arguments,
     }) = facts.types.kind(selection.types[1])
     else {
         return Ok(());
@@ -70,9 +67,6 @@ pub(super) fn push(
     if bound_regions == 0 {
         return Ok(());
     }
-    let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(selection.types[1]) else {
-        return Ok(());
-    };
     let definition = crate::resolve::model::DefId(item.0);
     *work = work.saturating_add(3);
     let catalog = facts
@@ -81,7 +75,7 @@ pub(super) fn push(
         .ok_or("reference selector source catalog disappeared")?;
     if facts.associated.owner(definition).is_some()
         || catalog.intrinsic_kind(definition)?.is_some()
-        || catalog.requires_const_payment(definition)?
+        || !completed_profile(facts, catalog, definition, signature, arguments)?
     {
         return Ok(());
     }
@@ -135,6 +129,23 @@ pub(super) fn push(
     );
     Ok(())
 }
+fn completed_profile(
+    facts: &Declarations,
+    catalog: &crate::sema::compiler_items::Catalog,
+    definition: crate::resolve::model::DefId,
+    signature: TypeId,
+    arguments: crate::types::GenericArgs,
+) -> Result<bool, &'static str> {
+    if !catalog.requires_const_payment(definition)? {
+        // Preserve the existing ordinary nongeneric reference route.
+        return Ok(arguments == crate::types::GenericArgs::EMPTY);
+    }
+    Ok(
+        crate::sema::compiler_items::const_payments::borrowed_callback(&facts.types, signature)
+            && facts.types.arguments_are_concrete(arguments)?,
+    )
+}
+
 impl Opening {
     fn finalize_code(
         &mut self,
@@ -210,21 +221,18 @@ impl Opening {
             return Err("reference selector descriptor changed its full selector or F instance");
         }
         let Some(Kind::FunctionItem {
-            arguments: GenericArgs::EMPTY,
+            item,
+            arguments,
             signature: public,
-            ..
         }) = facts.types.kind(actual.ty())
         else {
-            return Err("reference selector requires its complete nongeneric function item");
+            return Err("reference selector requires its complete function item");
         };
         if !matches!(facts.types.kind(public), Some(Kind::Function { bound_regions, unsafe_: false, convention: Convention::RUST, .. }) if bound_regions != 0)
             || facts.types.needs_region_context(actual.ty()) != Some(false)
         {
             return Err("reference selector changed its actual internally bound signature");
         }
-        let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(actual.ty()) else {
-            return Err("reference selector lost F item");
-        };
         let definition = crate::resolve::model::DefId(item.0);
         let catalog = facts
             .source_bindings
@@ -233,12 +241,10 @@ impl Opening {
         if !facts.is_const_function(definition)
             || facts.associated.owner(definition).is_some()
             || catalog.intrinsic_kind(definition)?.is_some()
-            || catalog.requires_const_payment(definition)?
+            || !completed_profile(facts, catalog, definition, public, arguments)?
             || facts.declaration_header(definition)?.is_none()
         {
-            return Err(
-                "reference selector requires its ordinary source const function declaration",
-            );
+            return Err("reference selector requires its checked source const declaration");
         }
         let Some(Kind::Tuple(fields)) = facts.types.kind(selection.types[0]) else {
             return Err("reference selector ARG is not a tuple");
