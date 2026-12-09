@@ -3,11 +3,13 @@ use super::{CallTrait, Declarations, DefId, GenericArgs, ItemId, Kind, LangItem,
 use crate::{
     support::constness::Constness,
     types::{
+        RegionId, TypeId,
         arguments::Argument,
         callable::Convention,
         infer::{Context, Instantiation},
         instance::Instance,
         parameters::predicates::{Bound, Predicate},
+        substitute,
     },
 };
 
@@ -137,56 +139,18 @@ impl Selected {
         if bound_regions != expected_binders || parameters != expected_parameters {
             return Err("async method changed its canonical parameter substitution");
         }
-        let family = self.method_family(facts)?.unwrap_or(self.future);
-        self.method_result(facts, kind, parent.arguments, expected_result, family, None)?;
-        let mut arguments = facts
-            .types
-            .arguments(parent.arguments)
-            .ok_or("missing async method trait arguments")?;
-        if arguments.len() != 1 || arguments.next() != Some(Argument::Type(tuple)) {
-            return Err("async method changed its actual argument tuple");
+        let inputs = MethodInputs::inside(facts, kind, self.subject, parent.arguments)?;
+        if tuple != inputs.tuple || !inputs.accepts_receiver(facts, receiver, bound_regions) {
+            return Err("async method changed its selected receiver or tuple input");
         }
-        let valid_receiver = match kind {
-            CallTrait::FnOnce => receiver == self.subject && bound_regions == 0,
-            CallTrait::Fn | CallTrait::FnMut => {
-                bound_regions == 1
-                    && matches!(facts.types.kind(receiver), Some(Kind::Reference { referent, mutable, region })
-                    if referent == self.subject && mutable == (kind == CallTrait::FnMut)
-                        && region.bound_parts() == Some((0, 0)))
-            }
+        let family = if self.authored_closure(facts) {
+            facts.open_lending_result(inputs.subject, tuple, inputs.receiver)?
+        } else {
+            self.future
         };
-        if !valid_receiver {
-            return Err("async method changed its selected receiver permission");
-        }
-        self.method_result(facts, kind, parent.arguments, result, family, context)?;
+        inputs.check_result(facts, expected_result, family, None)?;
+        inputs.check_result(facts, result, family, context)?;
         Ok(family)
-    }
-
-    fn method_family(
-        &self,
-        facts: &mut Declarations,
-    ) -> Result<Option<crate::types::TypeId>, &'static str> {
-        if !self.authored_closure(facts) {
-            return Ok(None);
-        }
-        let parent = facts
-            .types
-            .trait_application(self.application)
-            .ok_or("missing authored async method parent")?;
-        let kind = super::kind(facts, parent.item)?.ok_or("missing authored async method role")?;
-        let mut inputs = facts
-            .types
-            .arguments(parent.arguments)
-            .ok_or("missing authored async method arguments")?;
-        let (Some(Argument::Type(tuple)), None) = (inputs.next(), inputs.next()) else {
-            return Err("authored async method requires one actual tuple input");
-        };
-        let receiver = (kind != CallTrait::FnOnce)
-            .then(|| crate::types::RegionId::bound(0, 0))
-            .transpose()?;
-        facts
-            .open_lending_result(self.subject, tuple, receiver)
-            .map(Some)
     }
 
     fn require_application(
@@ -240,14 +204,77 @@ impl Selected {
         };
         Ok(signature)
     }
+}
 
-    fn method_result(
-        &self,
+struct MethodInputs {
+    kind: CallTrait,
+    subject: TypeId,
+    tuple: TypeId,
+    arguments: GenericArgs,
+    receiver: Option<RegionId>,
+}
+
+impl MethodInputs {
+    fn inside(
         facts: &mut Declarations,
         kind: CallTrait,
+        subject: TypeId,
         arguments: GenericArgs,
-        result: crate::types::TypeId,
-        future: crate::types::TypeId,
+    ) -> Result<Self, &'static str> {
+        let mut params = facts
+            .types
+            .arguments(arguments)
+            .ok_or("missing async method arguments")?;
+        let (Some(Argument::Type(tuple)), None) = (params.next(), params.next()) else {
+            return Err("authored async method requires one actual tuple input");
+        };
+        if kind == CallTrait::FnOnce {
+            return Ok(Self {
+                kind,
+                subject,
+                tuple,
+                arguments,
+                receiver: None,
+            });
+        }
+        // The trait application is outside the method's late receiver binder.
+        // Its stored Self and tuple move under that binder as complete inputs.
+        let (types, payments) = facts.caller_input_store()?;
+        let pay = |work, bytes| payments.charge(work, bytes);
+        let mut lift = substitute::Bound::shift(1);
+        let subject = lift.apply_charged(types, subject, &pay)?;
+        let inside_tuple = lift.apply_charged(types, tuple, &pay)?;
+        let arguments = if inside_tuple == tuple {
+            arguments
+        } else {
+            types.intern_arguments_observed::<true>(&[Argument::Type(inside_tuple)], &pay)?
+        };
+        Ok(Self {
+            kind,
+            subject,
+            tuple: inside_tuple,
+            arguments,
+            receiver: Some(RegionId::bound(0, 0)?),
+        })
+    }
+
+    fn accepts_receiver(&self, facts: &Declarations, actual: TypeId, bound_regions: u32) -> bool {
+        match self.receiver {
+            None => bound_regions == 0 && actual == self.subject,
+            Some(expected) => {
+                bound_regions == 1
+                    && matches!(facts.types.kind(actual), Some(Kind::Reference { referent, mutable, region })
+                    if referent == self.subject && mutable == (self.kind == CallTrait::FnMut)
+                        && region == expected)
+            }
+        }
+    }
+
+    fn check_result(
+        &self,
+        facts: &mut Declarations,
+        result: TypeId,
+        future: TypeId,
         context: Option<&mut Context>,
     ) -> Result<(), &'static str> {
         if result == future {
@@ -256,7 +283,7 @@ impl Selected {
         let Some(Kind::Projection(application)) = facts.types.kind(result) else {
             return Err("async method result differs from its selected returned future");
         };
-        let (owner, member) = if kind == CallTrait::FnOnce {
+        let (owner, member) = if self.kind == CallTrait::FnOnce {
             (LangItem::AsyncFnOnce, LangItem::CallOnceFuture)
         } else {
             (LangItem::AsyncFnMut, LangItem::CallRefFuture)
@@ -271,7 +298,7 @@ impl Selected {
             .types
             .arguments(application.arguments)
             .ok_or("missing async result family")?;
-        let valid_family = if kind == CallTrait::FnOnce {
+        let valid_family = if self.kind == CallTrait::FnOnce {
             family.len() == 0
         } else {
             family.len() == 1
@@ -279,7 +306,7 @@ impl Selected {
         };
         if application.item != ItemId(member.0)
             || parent.item != ItemId(owner.0)
-            || parent.arguments != arguments
+            || parent.arguments != self.arguments
             || !valid_family
         {
             return Err("async method changed its actual returned future family");
@@ -304,7 +331,11 @@ impl Selected {
                 &mut fold,
             )
             .map_err(|_| "async result could not instantiate its selected projection inputs")?;
-        let ambient: &[u32] = if kind == CallTrait::FnOnce { &[] } else { &[1] };
+        let ambient: &[u32] = if self.kind == CallTrait::FnOnce {
+            &[]
+        } else {
+            &[1]
+        };
         context
             .equate_trait_predicate_inside(
                 &mut facts.types,
