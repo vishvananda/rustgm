@@ -1,5 +1,5 @@
 //! Validate initialized bytes, not declared shape alone, for content-dependent backedges.
-use super::{Backing, Constant, Failure, Machine, Reader, TypeId, continuations::Source};
+use super::{Backing, Constant, Failure, Machine, Read, Reader, TypeId, continuations::Source};
 use crate::{
     const_eval::{cyclic_storage::ByteDuty, static_reads::ReadPurpose},
     resolve::model::DefId,
@@ -18,15 +18,6 @@ impl Machine<'_, '_> {
             return Ok(false);
         }
         let facts = self.evaluator.facts();
-        let layout = facts
-            .layouts
-            .get(ty)
-            .ok_or("cyclic byte target lacks layout")?;
-        if layout.contains_reference {
-            // Reference-bearing views need their own transitive proof, not
-            // recursive value reads while sealing an initializer cycle.
-            return Ok(false);
-        }
         Ok(matches!(
             Reader::new(facts).storage_shape(ty)?,
             StoredShape::Array { .. }
@@ -102,10 +93,44 @@ impl Machine<'_, '_> {
                 .checked_mul(width)
                 .and_then(|delta| duty.place.offset.checked_add(delta))
                 .ok_or("cyclic aggregate extent overflow")?;
+            // A reborrow normally checks the selected view, not every reachable
+            // referent. Here we own publication, so collect every symbolic duty
+            // and disallow opaque value reads that could conceal pointer words.
             let (_, duties) =
-                self.decode_byte_storage(source, offset, ty, ReadPurpose::ReferenceValidation)?;
-            if !duties.is_empty() {
-                return Err("cyclic aggregate acquired a transitive reference duty".into());
+                self.decode_byte_storage(source, offset, ty, ReadPurpose::Value, true)?;
+            let slots = duties
+                .capacity()
+                .saturating_mul(size_of::<super::continuations::Duty>())
+                .div_ceil(size_of::<Constant>());
+            let previous = self.slots;
+            self.reserve_cells(slots)?;
+            self.slots += slots;
+            let checked = self.seal_transitive_words(&duties);
+            self.slots = previous;
+            checked?;
+        }
+        Ok(())
+    }
+
+    fn seal_transitive_words(
+        &mut self,
+        duties: &[super::continuations::Duty],
+    ) -> Result<(), Failure> {
+        for duty in duties {
+            self.charge(1)?;
+            if duty.may_dangle {
+                self.reference_bits(duty.address, duty.ty)?;
+                continue;
+            }
+            let Read::Value(checked) =
+                self.validate_word_reference(duty.address, duty.ty, duty.mutable)?
+            else {
+                return Err(
+                    "transitive cyclic reference requires its prepared external storage".into(),
+                );
+            };
+            if checked != duty.address {
+                return Err("cyclic reference validation changed a symbolic word".into());
             }
         }
         Ok(())

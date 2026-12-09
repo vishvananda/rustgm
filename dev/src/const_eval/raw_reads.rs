@@ -405,7 +405,7 @@ impl Machine<'_, '_> {
         let crate::sema::values::Origin::Static(id) = origin else {
             return Ok(false);
         };
-        if self.active_initializers.contains(&id) {
+        if self.cycle_static_pending(id) {
             return Ok(true);
         }
         if !self.evaluator.facts().mutable_static(id) && self.check_static_read(id).is_ok() {

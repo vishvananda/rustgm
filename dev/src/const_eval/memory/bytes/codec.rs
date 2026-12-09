@@ -417,7 +417,7 @@ impl Machine<'_, '_> {
         if let Some(value) = self.resumed_byte_read(key)? {
             return Ok(value);
         }
-        let (value, duties) = self.decode_byte_storage(source, offset, ty, purpose)?;
+        let (value, duties) = self.decode_byte_storage(source, offset, ty, purpose, false)?;
         self.complete_byte_read(key, value, duties)
     }
     pub(super) fn decode_byte_storage(
@@ -426,6 +426,7 @@ impl Machine<'_, '_> {
         offset: u64,
         ty: TypeId,
         purpose: ReadPurpose,
+        strict_value: bool,
     ) -> Result<(Constant, Vec<Duty>), Failure> {
         self.reserve_cells(16)?;
         self.decode_byte_work(
@@ -435,7 +436,7 @@ impl Machine<'_, '_> {
                 offset,
             }],
             purpose,
-            false,
+            strict_value,
         )
     }
     pub(super) fn decode_byte_range(

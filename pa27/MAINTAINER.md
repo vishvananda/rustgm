@@ -433,3 +433,8 @@ constant-created view and an ordinary runtime reborrow and dispatch.
 The [nested vtable-tail fixture](tests/hosted-raw-object-product.json) adds
 a dynamically aligned tail below two fixed prefixes. Its constant and
 runtime reborrows preserve the actual vtable, data layout and dispatch.
+
+The [cyclic reference-word case](tests/hosted-cyclic-transitive.json) checks
+actual reference-bearing views of the completed initializer. Publication
+waits for the nested target's validity. An [invalid Boolean target](tests/hosted-cyclic-transitive-invalid.json)
+is independently compiled but never executed by the pinned Rust oracle.
