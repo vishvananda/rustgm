@@ -186,20 +186,23 @@ impl Declarations {
         else {
             return Err("lending result requires its actual closure application");
         };
-        let execution = self
+        let source = *self
             .closures
             .identity(identity)
-            .and_then(|body| body.execution)
+            .ok_or("lending result lost its actual closure body")?;
+        let execution = source
+            .execution
             .ok_or("lending result lost its checked closure execution")?;
         let nominal = self
             .declared_lending_result(identity)
             .ok_or("lending result lost its actual source Future")?;
         let (types, payments) = self.caller_input_store()?;
         let pay = |work, bytes| payments.charge(work, bytes);
-        let LendingInputs { bindings, ports } =
+        let LendingInputs { parameters, ports } =
             lending_inputs(types, execution, arguments, environment, tuple, &pay)?;
         let mut regions = late_result::input_regions(types, &ports, execution.universals, &pay)?
             .ok_or("lending result changed the checked capture or argument shape")?;
+        bind_inherited(&mut regions, parameters.inherited, source.inherited)?;
         match (execution.receiver, receiver) {
             (CallKind::Once, None) => {}
             (CallKind::Once, Some(_)) => {
@@ -219,7 +222,8 @@ impl Declarations {
             .into_iter()
             .collect::<Option<Vec<_>>>()
             .ok_or("lending call did not supply every captured lifetime")?;
-        let mut fold = Bound::parameters_captured_charged(types, &bindings, regions, &pay)?;
+        let mut fold =
+            Bound::parameters_captured_charged(types, &parameters.explicit, regions, &pay)?;
         fold.apply_charged(types, nominal, &pay)
     }
 
@@ -342,13 +346,16 @@ fn lending_inputs(
     else {
         return Err("lending result lost its canonical closure environment");
     };
-    let Some(Kind::Function { parameters, .. }) = types.kind(execution.signature) else {
+    let Some(Kind::Function {
+        parameters: inputs, ..
+    }) = types.kind(execution.signature)
+    else {
         return Err("lending result lost its checked body parameters");
     };
-    let bindings = explicit_inputs(types, formal, arguments, pay)?;
-    let mut fold = Bound::parameters_charged(types, &bindings, pay)?;
+    let parameters = explicit_inputs(types, formal, arguments, pay)?;
+    let mut fold = Bound::parameters_charged(types, &parameters.explicit, pay)?;
     let captured = fold.apply_charged(types, captured, pay)?;
-    let [_, authored @ ..] = types.list(parameters).ok_or("missing lending parameters")? else {
+    let [_, authored @ ..] = types.list(inputs).ok_or("missing lending parameters")? else {
         return Err("lending result lost its checked receiver parameter");
     };
     pay(
@@ -360,24 +367,46 @@ fn lending_inputs(
     let actual = types.intern_observed::<true>(Kind::Tuple(actual), pay)?;
     let authored = fold.apply_charged(types, actual, pay)?;
     Ok(LendingInputs {
-        bindings,
+        parameters,
         ports: [(captured, environment), (authored, tuple)],
     })
 }
 
 struct LendingInputs {
-    bindings: ExplicitInputs,
+    parameters: CallParameters,
     ports: [(TypeId, TypeId); 2],
 }
 
-type ExplicitInputs = Vec<(ParameterId, Argument)>;
+struct CallParameters {
+    explicit: Vec<(ParameterId, Argument)>,
+    inherited: Vec<RegionId>,
+}
+
+fn bind_inherited(
+    opened: &mut [Option<RegionId>],
+    inherited: Vec<RegionId>,
+    expected: u32,
+) -> Result<(), &'static str> {
+    if inherited.len() != expected as usize || inherited.len() > opened.len() {
+        return Err("lending call changed its inherited region inventory");
+    }
+    for (slot, caller) in opened.iter_mut().zip(inherited) {
+        if slot
+            .replace(caller)
+            .is_some_and(|matched| matched != caller)
+        {
+            return Err("lending capture disagrees with its inherited closure lifetime");
+        }
+    }
+    Ok(())
+}
 
 fn explicit_inputs(
     types: &Store,
     formal: GenericArgs,
     actual: GenericArgs,
     pay: &impl Fn(usize, usize) -> Result<(), &'static str>,
-) -> Result<ExplicitInputs, &'static str> {
+) -> Result<CallParameters, &'static str> {
     let left = types
         .arguments(formal)
         .ok_or("missing formal closure arguments")?;
@@ -390,14 +419,20 @@ fn explicit_inputs(
     let count = left.len();
     pay(
         count,
-        count.saturating_mul(size_of::<(ParameterId, Argument)>()),
+        count.saturating_mul(size_of::<(ParameterId, Argument)>() + size_of::<RegionId>()),
     )?;
-    let mut bindings = Vec::with_capacity(count);
+    let mut explicit = Vec::with_capacity(count);
+    let mut inherited = Vec::new();
     for (formal, actual) in left.zip(right) {
         match (formal, actual) {
-            (Argument::Lifetime(_), Argument::Lifetime(_)) => {}
-            (formal, actual) => bindings.push((argument_id(types, formal)?, actual)),
+            (Argument::Lifetime(_), Argument::Lifetime(region)) if explicit.is_empty() => {
+                inherited.push(region)
+            }
+            (formal, actual) => explicit.push((argument_id(types, formal)?, actual)),
         }
     }
-    Ok(bindings)
+    Ok(CallParameters {
+        explicit,
+        inherited,
+    })
 }
