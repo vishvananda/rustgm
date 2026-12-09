@@ -1,0 +1,37 @@
+name: Close the one outstanding debug assertion for PA42 and PA43
+on:
+  push:
+    branches: [qualify/pa42-pa43-debug-delta]
+permissions:
+  contents: read
+jobs:
+  debug-delta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          case "$(findmnt -T "$directory" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+          printf 'CARGO_TARGET_DIR=%s/obj/rust\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Prepare the pinned compiler and backend
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Verify the corrected debug case
+        run: |
+          set -euo pipefail
+          python3 scripts/storage.py run -- cargo test --manifest-path dev/Cargo.toml --locked \
+            --test suite_frontend bringup_stubs::a_noninteger_bit_count_is_a_hard_error_even_in_bringup \
+            -- --exact | tee obj/qualification/pa42-pa43-debug-delta.log
+          rg -F 'test result: ok. 1 passed; 0 failed;' obj/qualification/pa42-pa43-debug-delta.log
