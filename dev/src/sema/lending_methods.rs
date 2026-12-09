@@ -105,6 +105,48 @@ impl Method {
     }
 }
 
+pub(super) fn source_trait(
+    facts: &Declarations,
+    kind: CallTrait,
+) -> Result<Option<DefId>, &'static str> {
+    use crate::support::bindings::LangItem;
+    let Some(catalog) = facts.source_bindings.as_deref() else {
+        return Ok(None);
+    };
+    let role = match kind {
+        CallTrait::Fn => LangItem::AsyncFn,
+        CallTrait::FnMut => LangItem::AsyncFnMut,
+        CallTrait::FnOnce => LangItem::AsyncFnOnce,
+    };
+    Ok(catalog.validated_role(role)?.map(|role| role.definition))
+}
+
+/// The selected source trait owns one call function. The ordinary opened
+/// method signature still checks its receiver, tuple and lending result.
+pub(super) fn source_method(facts: &Declarations, kind: CallTrait) -> Result<DefId, &'static str> {
+    let trait_ =
+        source_trait(facts, kind)?.ok_or("async invocation lost its actual source trait")?;
+    let owner = facts
+        .associated
+        .owner(trait_)
+        .ok_or("async invocation lost its actual source owner")?;
+    let members = facts
+        .associated
+        .owner_members(owner)
+        .ok_or("async invocation lost its actual source members")?;
+    facts.charge_caller_inputs(members.len(), 0)?;
+    let mut function = None;
+    for &member in members {
+        if facts.declaration_header(member)?.is_some()
+            && (facts.associated.trait_owner(member) != Some(trait_)
+                || function.replace(member).is_some())
+        {
+            return Err("async invocation requires exactly its actual source call member");
+        }
+    }
+    function.ok_or("async invocation lost its actual source call member")
+}
+
 pub(in crate::sema) fn retain(
     facts: &mut Declarations,
     instance: Instance,

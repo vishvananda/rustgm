@@ -8,4 +8,5 @@ pub(crate) struct Invocation {
     pub dereferences: u32,
     pub borrow: Option<TypeId>,
     pub receiver: TypeId,
+    pub async_call: Option<super::iteration::Call>,
 }

@@ -3,7 +3,7 @@ use super::{
     Checker, Constructor, Dependency, Error, Expectation, List, NodeId, TermId, Work,
     access_paths::{AccessPlanId, OpenAccess, StepRange},
     deref_coercions::SidePlan,
-    protocol_control::{OpenKind, OpenPlan},
+    protocol_control::{OpenCall, OpenKind, OpenPlan},
 };
 use crate::{
     sema::{
@@ -29,6 +29,7 @@ pub(super) struct Pending {
     dereferences: u32,
     borrow: Option<TermId>,
     pub receiver: TermId,
+    async_call: Option<OpenCall>,
 }
 impl Pending {
     pub(super) const fn capture_receiver(&self) -> (Option<CallTrait>, u32) {
@@ -113,9 +114,22 @@ impl Checker<'_> {
             if head.is_none() {
                 return Err(self.error(node, "call requires a known function type"));
             }
-            if let Some((kind, tuple)) = self.select_invocation(node, subject, head)? {
+            if let Some((kind, tuple)) = self.select_invocation(node, subject, head, false)? {
                 let signature = self.invocation_inputs(node, subject, tuple, arguments)?;
                 self.finish_invocation_target(node, callee, subject, dereferences, Some(kind))?;
+                return Ok(Progress::Ready {
+                    signature,
+                    callee: subject,
+                });
+            }
+            if let Some((kind, tuple)) = self.select_invocation(node, subject, head, true)? {
+                let signature = self.async_invocation(
+                    node,
+                    callee,
+                    subject,
+                    dereferences,
+                    (kind, tuple, arguments),
+                )?;
                 return Ok(Progress::Ready {
                     signature,
                     callee: subject,
@@ -264,11 +278,18 @@ impl Checker<'_> {
         node: NodeId,
         subject: TermId,
         head: Option<Constructor>,
+        asynchronous: bool,
     ) -> Result<Option<(CallTrait, TermId)>, Error> {
         let assumptions = self.trait_assumptions(node)?.unwrap_or_default();
         let environment = self.trait_query_environment(node)?;
         for kind in CallTrait::ALL {
-            let Some(item) = self.facts.associated.callable_definition(kind) else {
+            let selected = if asynchronous {
+                crate::sema::lending_methods::source_trait(self.facts, kind)
+                    .map_err(|error| self.error(node, error))?
+            } else {
+                self.facts.associated.callable_definition(kind)
+            };
+            let Some(item) = selected else {
                 continue;
             };
             if let Some(Constructor::Parameter(id)) = head
@@ -376,6 +397,33 @@ impl Checker<'_> {
         tuple: TermId,
         arguments: List,
     ) -> Result<TermId, Error> {
+        let fields = self.invocation_tuple(node, tuple, arguments)?;
+        let output = self
+            .facts
+            .associated
+            .callable_output()
+            .ok_or_else(|| self.error(node, "missing call Output"))?;
+        let result = self
+            .state
+            .infer
+            .projected(
+                &self.facts.types,
+                ItemId(output.0),
+                subject,
+                &[Argument::Type(tuple)],
+                &[],
+            )
+            .map_err(|e| self.error(node, e))?;
+        self.defer_normalization(node, crate::types::lifetime_proof::ScopeId::ROOT, result)?;
+        self.flattened_invocation(node, fields, result)
+    }
+
+    fn invocation_tuple(
+        &mut self,
+        node: NodeId,
+        tuple: TermId,
+        arguments: List,
+    ) -> Result<Vec<TermId>, Error> {
         if self.head(node, tuple)?.is_none() {
             let count = self
                 .report
@@ -415,26 +463,18 @@ impl Checker<'_> {
         for index in 0..count {
             fields.push(self.child(node, tuple, index)?);
         }
-        let output = self
-            .facts
-            .associated
-            .callable_output()
-            .ok_or_else(|| self.error(node, "missing call Output"))?;
-        let result = self
-            .state
-            .infer
-            .projected(
-                &self.facts.types,
-                ItemId(output.0),
-                subject,
-                &[Argument::Type(tuple)],
-                &[],
-            )
-            .map_err(|e| self.error(node, e))?;
-        self.defer_normalization(node, crate::types::lifetime_proof::ScopeId::ROOT, result)?;
-        fields.push(result);
+        Ok(fields)
+    }
+
+    fn flattened_invocation(
+        &mut self,
+        node: NodeId,
+        mut fields: Vec<TermId>,
+        result: TermId,
+    ) -> Result<TermId, Error> {
         let parameters =
-            u32::try_from(count).map_err(|_| self.error(node, "too many call arguments"))?;
+            u32::try_from(fields.len()).map_err(|_| self.error(node, "too many call arguments"))?;
+        fields.push(result);
         self.state
             .infer
             .construct(
@@ -447,6 +487,51 @@ impl Checker<'_> {
                 &fields,
             )
             .map_err(|e| self.error(node, e))
+    }
+
+    fn async_invocation(
+        &mut self,
+        node: NodeId,
+        callee: NodeId,
+        subject: TermId,
+        dereferences: u32,
+        (kind, tuple, arguments): (CallTrait, TermId, List),
+    ) -> Result<TermId, Error> {
+        let fields = self.invocation_tuple(node, tuple, arguments)?;
+        self.finish_invocation_target(node, callee, subject, dereferences, Some(kind))?;
+        let receiver = self
+            .state
+            .call_types
+            .invocations
+            .last()
+            .filter(|(actual, _)| *actual == node)
+            .map(|(_, pending)| pending.receiver)
+            .ok_or_else(|| self.error(node, "async invocation lost its actual receiver"))?;
+        let method = crate::sema::lending_methods::source_method(self.facts, kind)
+            .map_err(|error| self.error(node, error))?;
+        let callable = self.implicit_source_function(node, method)?;
+        let signature = self.child(node, callable, 0)?;
+        let signature = self.call_signature(node, signature)?;
+        let call = OpenCall {
+            callable,
+            signature,
+        };
+        let expected_receiver = self.child(node, call.signature, 0)?;
+        let expected_tuple = self.child(node, call.signature, 1)?;
+        let result = self.child(node, call.signature, 2)?;
+        self.equate(node, receiver, expected_receiver)?;
+        self.equate(node, tuple, expected_tuple)?;
+        let Some((_, pending)) = self
+            .state
+            .call_types
+            .invocations
+            .last_mut()
+            .filter(|(actual, _)| *actual == node)
+        else {
+            return Err(self.error(node, "async invocation lost its actual call record"));
+        };
+        pending.async_call = Some(call);
+        self.flattened_invocation(node, fields, result)
     }
 
     pub(super) fn retain_invocation(
@@ -500,6 +585,7 @@ impl Checker<'_> {
                 dereferences,
                 borrow,
                 receiver: borrow.unwrap_or(subject),
+                async_call: None,
             },
         ));
         Ok(())
@@ -514,6 +600,10 @@ impl Checker<'_> {
                     dereferences: pending.dereferences,
                     borrow: pending.borrow.map(|term| solved.types[term.0 as usize]),
                     receiver: solved.types[pending.receiver.0 as usize],
+                    async_call: pending.async_call.map(|call| crate::sema::iteration::Call {
+                        callable: solved.types[call.callable.0 as usize],
+                        signature: solved.types[call.signature.0 as usize],
+                    }),
                 },
             );
         }

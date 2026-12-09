@@ -56,6 +56,7 @@ fn pending_pointer_and_local_calls_keep_the_real_receiver_read() -> Result {
                     dereferences: 0,
                     borrow: None,
                     receiver,
+                    async_call: None,
                 },
             );
         }

@@ -125,6 +125,12 @@ impl Builder<'_> {
         receiver: ValueId,
         arguments: List,
     ) -> Result<ValueId, Error> {
+        if let Some(call) = self
+            .invocation(node)
+            .and_then(|selected| selected.async_call)
+        {
+            return self.invoke_async_member(node, call, receiver, arguments);
+        }
         let Some(Operation::Call { signature, .. }) = self.fact(node)?.operation else {
             return Err(self.error(node, "missing call signature"));
         };
@@ -136,6 +142,53 @@ impl Builder<'_> {
                 kind,
                 signature,
                 arguments,
+            },
+        )
+    }
+
+    fn invoke_async_member(
+        &mut self,
+        node: NodeId,
+        call: crate::sema::iteration::Call,
+        receiver: ValueId,
+        arguments: List,
+    ) -> Result<ValueId, Error> {
+        let Some(crate::types::Kind::Function {
+            parameters, result, ..
+        }) = self.facts.types.kind(call.signature)
+        else {
+            return Err(self.error(node, "async call lost its actual opened member signature"));
+        };
+        let Some([required, tuple]) = self.facts.types.list(parameters) else {
+            return Err(self.error(node, "async call requires its actual receiver and tuple"));
+        };
+        if self.body.values[receiver.0 as usize].ty != *required || self.ty(node)? != result {
+            return Err(self.error(
+                node,
+                "async call changed its checked receiver or lending result",
+            ));
+        }
+        let tuple = *tuple;
+        let fields = self.call_inputs(node, arguments, None)?;
+        let tuple = self.evaluate(
+            node,
+            tuple,
+            Rvalue::Aggregate {
+                variant: None,
+                fields,
+            },
+        )?;
+        let callee = self.protocol_callee(node, call.callable)?;
+        let start = self.index(node, self.body.arguments.len())?;
+        self.body.arguments.extend([receiver, tuple]);
+        let end = self.index(node, self.body.arguments.len())?;
+        self.evaluate(
+            node,
+            result,
+            Rvalue::Call {
+                signature: call.signature,
+                callee,
+                arguments: ValueList { start, end },
             },
         )
     }
