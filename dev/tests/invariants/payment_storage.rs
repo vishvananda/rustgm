@@ -20,10 +20,11 @@ fn ordinary_and_effect_free_source_constants_keep_payment_storage_absent() -> Te
         assert!(engine.const_calls.is_none());
         assert!(!engine.catalog.functions.is_empty());
     }
-    // Only this cold proof result grows; executable record density is unchanged.
+    // Per-code records stay unchanged. Suspended state has one additional
+    // lazy pointer for the pending cyclic allocation in Memory.
     assert!(size_of::<CheckedInput>() >= size_of::<const_eval::code::Prepared>());
     assert_eq!(size_of::<const_eval::code::Code>(), 304);
-    assert_eq!(size_of::<const_eval::State>(), 448);
+    assert_eq!(size_of::<const_eval::State>(), 456);
     println!(
         "Engine={} Machine={} State={} Body={} Code={} Value={} CheckedInput={} Prepared={} Row={} Continuation={}",
         size_of::<Engine>(),

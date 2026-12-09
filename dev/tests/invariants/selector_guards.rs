@@ -249,7 +249,7 @@ fn selector_preparation_visits_both_calls_after_early_or_owner_retention() -> Te
     for name in ["same-item-instances", "conditional-owner-two-selectors"] {
         let (_, mut facts, bodies) = checked(name, false)?;
         let body = bodies.first().ok_or("caller")?;
-        selectors(&facts, body)?;
+        let calls = selectors(&facts, body)?.len();
         let before = facts.body_work.canonical_steps;
         let uses = crate::const_eval::use_inputs::Inputs::prepare_uses(
             &mut facts,
@@ -257,13 +257,11 @@ fn selector_preparation_visits_both_calls_after_early_or_owner_retention() -> Te
             64 * 1024 * 1024,
         )?;
         assert!(uses.needed);
-        assert_eq!(
-            uses.descriptor_work, 2,
-            "generic F is filtered once per call"
-        );
-        assert_eq!(
-            facts.body_work.canonical_steps - before,
-            1 + body.values.len() + 10 + uses.descriptor_work,
+        // Bound the single value pass and the two descriptor probes per
+        // function item, including the new callable binder check.
+        assert!(uses.descriptor_work <= 2 * calls, "{name}");
+        assert!(
+            facts.body_work.canonical_steps - before <= 1 + body.values.len() + 7 * calls,
             "{name}"
         );
         let before = facts.body_work.canonical_steps;

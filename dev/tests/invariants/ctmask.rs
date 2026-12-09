@@ -114,7 +114,8 @@ fn no_cleanup_path_owns_no_cold_allocation_and_existing_widths_are_preserved() -
             .map_err(|e| e.message().to_owned())?
             .is_none()
     );
-    assert_eq!(size_of::<Cursor>(), 48);
+    // The optional explicit-drop cursor adds one word only to cold cleanup state.
+    assert_eq!(size_of::<Cursor>(), 56);
     assert_eq!(size_of::<Frame>(), 248);
     assert_eq!(size_of::<Code>(), 304);
     assert_eq!(size_of::<Guard>(), 4);

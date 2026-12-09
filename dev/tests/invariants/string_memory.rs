@@ -121,7 +121,7 @@ fn str_one_past_empty_reference_uses_original_range_and_pointer_restriction() ->
     })
 }
 #[test]
-fn str_storage_requires_exact_byte_elements_and_stable_ordinary_layouts() -> Result<(), String> {
+fn str_raw_retyping_uses_byte_bounds_without_changing_ordinary_layouts() -> Result<(), String> {
     assert_eq!(size_of::<Constant>(), 32);
     assert_eq!(size_of::<crate::sema::values::Location>(), 64);
     with_storage(
@@ -136,10 +136,17 @@ fn str_storage_requires_exact_byte_elements_and_stable_ordinary_layouts() -> Res
             let value = machine.evaluator.fields(&[scalar(1), scalar(2)], None)?;
             let address = machine.allocate(&mut Vec::new(), Some(value), array)?;
             let ty = TypeId::primitive(Primitive::Str);
+            // A typed projection still requires byte elements. A raw reborrow
+            // can instead select the four initialized bytes of the original array.
             assert!(machine.evaluator.subsequence(address, 0, 2, ty).is_err());
+            let reference = machine
+                .shared_raw_reference(raw(address.unsize(4)?, ty))?
+                .ok_or("raw str byte reborrow")?;
+            assert_eq!(reference.length(), Some(4));
+            assert_eq!(Some(machine.path(reference)?.root), address.location());
             assert!(
                 machine
-                    .shared_raw_reference(raw(address.unsize(2)?, ty))
+                    .shared_raw_reference(raw(address.unsize(5)?, ty))
                     .is_err()
             );
             assert!(

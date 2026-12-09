@@ -690,8 +690,8 @@ const LOWERED: &str = "\
 #[unsafe(no_mangle)]pub fn ones(x:u32)->u32{ctpop(x)}
 #[unsafe(no_mangle)]pub unsafe fn third(p:*const u32)->u32{unsafe{read_via_copy(offset(p,3isize))}}
 ";
-/// A call with a type that the lowering of the same intrinsic does not handle.
-const UNHANDLED: &str = "#[unsafe(no_mangle)]pub fn truth(x:bool)->u32{ctpop(x)}\n";
+/// The qualified intrinsic cannot count bits in a boolean.
+const INVALID_BIT_COUNT: &str = "#[unsafe(no_mangle)]pub fn truth(x:bool)->u32{ctpop(x)}\n";
 /// Atomic accesses of a narrow integer, a machine word and a pointer.
 const ATOMICS: &str = "\
 #[rustc_intrinsic] unsafe fn atomic_load<T,const ORD:bool>(src:*const T)->T;
@@ -789,14 +789,6 @@ const LOWERINGS: &[Lowering] = &[
         lowered: &[],
         emitted: SCALAR,
         trapped: None,
-    },
-    Lowering {
-        name: "unhandled",
-        source: [LOWERED, UNHANDLED],
-        fence: DECLARED,
-        lowered: &[],
-        emitted: SCALAR,
-        trapped: Some("ctpop"),
     },
     // Atomics use the word's own width; a pointer is carried as a machine word.
     Lowering {
@@ -901,6 +893,31 @@ fn intrinsics_with_an_unqualified_lowering_are_named_and_stay_fenced_when_strict
             "{text}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_noninteger_bit_count_is_a_hard_error_even_in_bringup() -> Result {
+    let source = format!("{HEAD}{LOWERED}{INVALID_BIT_COUNT}");
+    let (rejected, _) = library(
+        "invalid-bit-count",
+        &source,
+        "invalid_bits",
+        Some(""),
+        false,
+    )?;
+    let stderr = String::from_utf8(rejected.stderr)?;
+    assert_eq!(rejected.status.code(), Some(1), "{stderr}");
+    assert!(rejected.stdout.is_empty());
+    assert!(
+        stderr.contains("source bit count execution requires a closed integer type"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains(&format!("{UNQUALIFIED}ctpop"))
+            && !stderr.contains(&format!("{UNLOWERED}ctpop")),
+        "{stderr}"
+    );
     Ok(())
 }
 

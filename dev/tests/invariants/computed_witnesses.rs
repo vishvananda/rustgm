@@ -305,8 +305,9 @@ fn common_request_layout_and_closed_argument_rules_are_unchanged() {
     assert_eq!(size_of::<Target>(), 28);
     assert_eq!(size_of::<Request>(), 56);
     assert_eq!(size_of::<(Target, usize)>(), 40);
-    // Source initializers and pure layout results each add one lazy owner slot.
-    assert_eq!(size_of::<crate::const_eval::code::Catalog>(), 160);
+    // Explicit drop plans, source initializers and pure layout results each
+    // keep a lazy owner slot in the catalog, not in every code record.
+    assert_eq!(size_of::<crate::const_eval::code::Catalog>(), 168);
     eprintln!(
         "caller-layout source={} target={} request={} code={} declarations={}",
         size_of::<SourceComputation>(),

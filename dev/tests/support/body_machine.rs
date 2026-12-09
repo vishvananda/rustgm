@@ -79,17 +79,7 @@ impl Machine<'_> {
                     }
                     Action::Mention(_) => {}
                     Action::StorageLive(local) => {
-                        let local = local.0 as usize;
-                        if frame.live[local] {
-                            return Err(format!("local {local} is already live"));
-                        }
-                        frame.live[local] = true;
-                        frame.locals[local] =
-                            if let LocalKind::Parameter(index) = body.locals[local].kind {
-                                Some(*arguments.get(index as usize).ok_or("missing argument")?)
-                            } else {
-                                None
-                            };
+                        frame.begin_storage(local.0 as usize, arguments)?
                     }
                     Action::StorageDead(local) => frame.end_storage(local.0 as usize)?,
                     Action::StorageEnd { first, last } => {
@@ -303,6 +293,19 @@ struct Frame<'a> {
     live: Vec<bool>,
 }
 impl Frame<'_> {
+    fn begin_storage(&mut self, local: usize, arguments: &[Data]) -> Result<(), String> {
+        if self.live[local] {
+            return Err(format!("local {local} is already live"));
+        }
+        self.locals[local] = if let LocalKind::Parameter(index) = self.body.locals[local].kind {
+            Some(*arguments.get(index as usize).ok_or("missing argument")?)
+        } else {
+            None
+        };
+        self.live[local] = true;
+        Ok(())
+    }
+
     fn end_storage(&mut self, local: usize) -> Result<(), String> {
         if !self.live[local] {
             return Err(format!("local {local} was not live"));

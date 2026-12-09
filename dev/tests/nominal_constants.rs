@@ -431,39 +431,43 @@ fn nominal_patterns_keep_use_sites_and_checked_borrows() -> Result<(), Box<dyn s
 fn recursive_derive_obligations_and_operator_boundary_are_explicit()
 -> Result<(), Box<dyn std::error::Error>> {
     let directory = folder()?;
-    for (name, source, boundary) in [
+    for (name, source, accepted) in [
         (
             "recursive",
             "#[derive(PartialEq,Eq)]struct S{next:&'static S}",
-            None,
+            true,
         ),
         (
             "mutual",
             "#[derive(PartialEq,Eq)]struct A{b:&'static B}#[derive(PartialEq,Eq)]struct B{a:&'static A}",
-            None,
+            true,
         ),
         (
-            "operator-boundary",
+            "derived-operator",
             "#[derive(PartialEq)]struct S(u8);fn f()->bool{S(7)==S(7)}",
-            Some("trait obligation requires an unambiguous matching assumption or implementation"),
+            true,
+        ),
+        (
+            "operator-without-impl",
+            "struct S(u8);fn f()->bool{S(7)==S(7)}",
+            false,
         ),
     ] {
         let path = directory.join(format!("{name}.rs"));
         std::fs::write(&path, format!("{source}fn main(){{}}"))?;
         let output = frontend(&path, "--emit-patterns")?;
-        if let Some(message) = boundary {
-            assert_eq!(output.status.code(), Some(1));
-            assert!(output.stdout.is_empty());
-            assert!(
-                String::from_utf8_lossy(&output.stderr).contains(message),
-                "{name}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-        } else {
+        if accepted {
             assert!(
                 output.status.success() && output.stderr.is_empty(),
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
+            );
+        } else {
+            assert_eq!(output.status.code(), Some(1), "{name}");
+            assert!(output.stdout.is_empty());
+            assert!(
+                String::from_utf8_lossy(&output.stderr).contains("ERROR:"),
+                "{name}"
             );
         }
         let rustc = Command::new("rustc")
@@ -478,11 +482,18 @@ fn recursive_derive_obligations_and_operator_boundary_are_explicit()
             .arg(path.with_extension("rmeta"))
             .output()?;
         std::fs::write(path.with_extension("rustc-stderr"), &rustc.stderr)?;
-        assert!(
-            rustc.status.success(),
+        assert_eq!(
+            rustc.status.code(),
+            Some(if accepted { 0 } else { 1 }),
             "{name}: {}",
             String::from_utf8_lossy(&rustc.stderr)
         );
+        if !accepted {
+            assert!(
+                String::from_utf8_lossy(&rustc.stderr).contains("E0369"),
+                "{name}"
+            );
+        }
     }
     Ok(())
 }

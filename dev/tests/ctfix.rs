@@ -108,7 +108,17 @@ fn no_drop_repair_keeps_reached_intrinsic_body_fences() -> Result {
             ),
         }
     }
-    // An intrinsic without a constant handler keeps its reached body fenced.
+    let runtime = source::fixture(&format!("{execution}/runtime.rs"))?;
+    let mut lowir = Vec::new();
+    rustgm::lowir::writer::write(&program_text(&runtime)?, &mut lowir)?;
+    let text = String::from_utf8(lowir)?;
+    assert!(
+        text.contains("binary ushr") && !text.contains("rg.trap."),
+        "{text}"
+    );
+
+    // Rotation without its authenticated fallback keeps the reached const
+    // body fenced even though runtime bit operations have a direct lowering.
     let unhandled = constant
         .replace(
             "ctpop<T0:Copy>(a0:T0)->u32{7}",
@@ -121,10 +131,6 @@ fn no_drop_repair_keeps_reached_intrinsic_body_fences() -> Result {
     );
     for (name, text) in [
         ("const", unhandled),
-        (
-            "runtime",
-            source::fixture(&format!("{execution}/runtime.rs"))?,
-        ),
         (
             "reified",
             source::fixture(&format!("{execution}/reified.rs"))?,
