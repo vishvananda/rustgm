@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-raw-byte-ranges/main.rs",
+  "source_sha256": "65f53ea13749dbcd8cf98f770137f361f45c20d412e7ac500d40e3919e984631",
+  "cfg": [
+    "reject_word"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0080]",
+    "rustgm": "cyclic numeric reference uses symbolic pointer bytes"
+  }
+}

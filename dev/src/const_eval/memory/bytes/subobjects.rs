@@ -73,7 +73,7 @@ impl Machine<'_, '_> {
             )
     }
 
-    fn all_numeric_bits_valid(&self, ty: TypeId) -> bool {
+    pub(super) fn all_numeric_bits_valid(&self, ty: TypeId) -> bool {
         use crate::types::{Kind, Primitive};
         matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Primitive(value))
             if value.integer().is_some()

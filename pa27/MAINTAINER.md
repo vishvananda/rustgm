@@ -239,8 +239,11 @@ self and peer addresses when a scalar view must check validity against the
 initializer's completed bytes. The owning initializer checks the active
 payload and initialized bits before publishing dependent values. Opposing
 typed loads reject invalid booleans, invalid characters, and uninitialized
-inactive payloads. Content-dependent aggregate and whole raw ranges remain
-separate requirements.
+inactive payloads. The [byte-range controls](tests/hosted-raw-byte-ranges.json)
+check a retyped static slice, a mutable slice of local storage, and numeric
+zero-byte slices. Alignment, backing extent, and symbolic relocation checks
+are independent of slice metadata. Whole unsized values and additional
+raw-range storage families remain separate requirements.
 
 Raw-derived references into scalar union Images retain the canonical typed
 field projection. Reads and stores through them use the same current Image bytes

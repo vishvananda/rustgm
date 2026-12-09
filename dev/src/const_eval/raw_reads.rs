@@ -208,7 +208,7 @@ impl Machine<'_, '_> {
                 // The zero-length case never promises an element value.
                 // For numeric, nonempty ZST storage this profile has a
                 // direct inhabitant for unit, not for an arbitrary ZST.
-                if length != 0 && element != TypeId::primitive(Primitive::Unit) {
+                if length != 0 && element != TypeId::UNIT {
                     return Ok(None);
                 }
                 self.reference_extent(place.address, place.ty).map(Some)

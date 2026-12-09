@@ -42,11 +42,17 @@ impl Publication {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct ByteDuty {
+    pub place: BytePlace,
+    pub length: u64,
+}
+
 #[derive(Default)]
 pub(super) struct Pending {
     // The vectors retain discovery order so that failure selection is deterministic.
-    duties: HashMap<DefId, Vec<BytePlace>>,
-    checked_keys: HashSet<(DefId, BytePlace)>,
+    duties: HashMap<DefId, Vec<ByteDuty>>,
+    checked_keys: HashSet<(DefId, ByteDuty)>,
     completed: HashMap<Key, Constant>,
     order: Vec<Publication>,
     retained: usize,
@@ -61,19 +67,19 @@ impl Machine<'_, '_> {
     pub(in crate::const_eval) fn defer_cycle_contents(
         &mut self,
         owner: DefId,
-        place: BytePlace,
+        duty: ByteDuty,
     ) -> Result<(), Failure> {
         self.charge(1)?;
         if self
             .memory
             .cyclic
             .as_ref()
-            .is_some_and(|pending| pending.checked_keys.contains(&(owner, place)))
+            .is_some_and(|pending| pending.checked_keys.contains(&(owner, duty)))
         {
             return Ok(());
         }
         // One vector entry and a conservatively charged pair of sparse-table entries.
-        let slots = 32 + 4 * size_of::<(DefId, BytePlace)>().div_ceil(size_of::<Constant>());
+        let slots = 32 + 4 * size_of::<(DefId, ByteDuty)>().div_ceil(size_of::<Constant>());
         self.reserve_cells(slots)?;
         let pending = self
             .memory
@@ -91,8 +97,8 @@ impl Machine<'_, '_> {
         duties
             .try_reserve(1)
             .map_err(|_| "cyclic reference duty allocation failed")?;
-        duties.push(place);
-        pending.checked_keys.insert((owner, place));
+        duties.push(duty);
+        pending.checked_keys.insert((owner, duty));
         pending.retained = pending.retained.saturating_add(slots);
         Ok(())
     }

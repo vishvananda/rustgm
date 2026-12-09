@@ -174,7 +174,11 @@ impl Evaluator<'_> {
         pointer.metadata = None;
         let (address, used) = self.word_address(Constant(Value::Reference(pointer)), limit)?;
         let (value, work) = self.byte_view(address, offset, ty, limit.saturating_sub(used))?;
-        Ok((value, work.saturating_add(used)))
+        let total = work
+            .checked_add(used)
+            .filter(|&total| total <= limit)
+            .ok_or("constant byte address work budget exceeded")?;
+        Ok((value, total))
     }
     /// Retain a sequence view's physical data offset and independent logical extent.
     pub(crate) fn byte_sequence_word(
@@ -203,6 +207,9 @@ impl Evaluator<'_> {
     ) -> Result<(Constant, usize), Failure> {
         let root = Reader::new(self.facts()).location(address.root)?.ty;
         let (layout, work) = self.storage_layout(root, limit)?;
+        if work > limit {
+            return Err("constant byte address work budget exceeded".into());
+        }
         let offset = address
             .offset
             .checked_add(displacement)

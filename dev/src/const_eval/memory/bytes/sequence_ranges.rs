@@ -69,10 +69,10 @@ impl Machine<'_, '_> {
         let crate::sema::values::WordTarget::Value(data) = target else {
             return Err("byte subsequence requires its actual data pointer".into());
         };
-        let (word, work) = self
+        let (word, charged) = self
             .evaluator
             .word_address(data, self.limits.steps.saturating_sub(self.work.steps))?;
-        self.charge(work)?;
+        self.charge(charged)?;
         let offset = self
             .footprint(sequence.element)?
             .size
@@ -157,7 +157,28 @@ impl Machine<'_, '_> {
         if let Origin::Static(owner) = location.origin {
             self.check_static_read(owner)?;
             if self.active_initializers.contains(&owner) {
-                return Err("unproved cyclic byte sequence contents".into());
+                if mutable || self.evaluator.facts().mutable_static(owner) {
+                    return Err("cyclic byte references require immutable static storage".into());
+                }
+                if sequence.length != 0 {
+                    if !self.cyclic_content_target(sequence.element) {
+                        return Err(
+                            "cyclic byte sequence requires a checked primitive element".into()
+                        );
+                    }
+                    self.defer_cycle_contents(
+                        owner,
+                        crate::const_eval::cyclic_storage::ByteDuty {
+                            place: crate::const_eval::memory::BytePlace {
+                                root: sequence.root,
+                                offset: sequence.offset,
+                                ty: sequence.element,
+                            },
+                            length: sequence.length,
+                        },
+                    )?;
+                }
+                return self.evaluator.share_reference(address, ty).map(Read::Value);
             }
         }
         if matches!(

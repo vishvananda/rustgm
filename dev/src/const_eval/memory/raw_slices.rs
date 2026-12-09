@@ -99,7 +99,7 @@ impl Machine<'_, '_> {
             return Err("constant raw slice element differs from its checked type".into());
         }
         let stride = self.footprint(element)?.size;
-        index
+        let displacement = index
             .checked_mul(stride)
             .filter(|&offset| i64::try_from(offset).is_ok())
             .ok_or("constant raw slice element offset exceeds allocation size")?;
@@ -124,7 +124,7 @@ impl Machine<'_, '_> {
             if matches!(path.terminal, Some(Terminal::Bytes { ty, .. }) if direct && ty == place.ty)
                 && path.fields.is_empty()
             {
-                return self.byte_address(place, index * stride, result);
+                return self.byte_address(place, displacement, result);
             }
             self.check_slice_storage(&path, place.address, element)?;
             if path.fields.is_empty()

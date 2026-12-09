@@ -171,7 +171,13 @@ impl Machine<'_, '_> {
                 if !self.cyclic_content_target(selected.ty) {
                     return Err("cyclic byte reference requires a supported scalar type".into());
                 }
-                self.defer_cycle_contents(owner, selected)?;
+                self.defer_cycle_contents(
+                    owner,
+                    crate::const_eval::cyclic_storage::ByteDuty {
+                        place: selected,
+                        length: 1,
+                    },
+                )?;
             }
         } else if self
             .read_byte_access(
