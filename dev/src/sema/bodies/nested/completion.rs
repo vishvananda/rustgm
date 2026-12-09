@@ -74,6 +74,11 @@ impl Checker<'_> {
             return Ok(false);
         };
         let source = scheduler.entries[index].source;
+        let closure = scheduler.entries[index]
+            .payload
+            .closure()
+            .ok()
+            .map(|body| body.identity());
         let mut generator = None;
         let async_owner = match &mut scheduler.entries[index].payload {
             super::Payload::Async(block) => Some(block.owner),
@@ -97,6 +102,9 @@ impl Checker<'_> {
         self.state = *parent;
         scheduler.active = active;
         self.state.closures = Some(scheduler);
+        if let Some(closure) = closure {
+            self.wake_lending_projections(closure)?;
+        }
         if let Some(owner) = async_owner {
             self.complete_async_block_expression(source, owner)?;
         }

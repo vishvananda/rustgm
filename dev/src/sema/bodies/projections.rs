@@ -3,6 +3,7 @@ mod contracts;
 pub(super) mod evidence;
 mod inputs;
 mod known;
+mod lending;
 mod normalization;
 mod parents;
 mod selection;
@@ -12,6 +13,7 @@ use crate::{
     sema::{alias_requirements::Expansion, annotations::Fields, generics::AnnotationArgument},
     types::{
         RegionId, TypeId,
+        closure::ClosureId,
         infer::{
             arguments::Argument,
             deferred::{EquationId, Outcome, Relation},
@@ -45,6 +47,7 @@ pub(super) enum Advance {
 }
 enum Completion {
     Waiting(Query, bool),
+    LendingChild(Query, ClosureId),
     Complete,
     Dependency(super::Requirement, Continuation),
 }
@@ -76,6 +79,7 @@ struct Data {
         Option<std::sync::Arc<crate::types::parameters::environment::Environment>>,
     >,
     tasks: HashMap<WatchId, Query>,
+    lending_waits: HashMap<ClosureId, Vec<Query>>,
     equations: HashMap<EquationId, NodeId>,
     normalizations: HashSet<(ScopeId, TermId)>,
     normalization_terms: HashSet<TermId>,
@@ -92,6 +96,7 @@ impl Default for Data {
             continuation: None,
             environment: std::cell::OnceCell::new(),
             tasks: HashMap::default(),
+            lending_waits: HashMap::default(),
             equations: HashMap::default(),
             normalizations: HashSet::default(),
             normalization_terms: HashSet::default(),
@@ -134,7 +139,10 @@ impl Pending {
     }
     pub fn active(&self) -> bool {
         self.data.as_ref().is_some_and(|data| {
-            data.continuation.is_some() || !data.tasks.is_empty() || !data.equations.is_empty()
+            data.continuation.is_some()
+                || !data.tasks.is_empty()
+                || !data.lending_waits.is_empty()
+                || !data.equations.is_empty()
         })
     }
     pub fn scope(&mut self, parent: ScopeId, count: u32) -> Result<ScopeId, &'static str> {
@@ -632,6 +640,10 @@ impl Checker<'_> {
                 self.state.projections.insert(watch, query);
                 Ok(Advance::Ready(advanced))
             }
+            Completion::LendingChild(query, child) => {
+                self.park_lending_projection(watch, query, child)?;
+                Ok(Advance::Ready(false))
+            }
             Completion::Complete => {
                 self.state
                     .notifications
@@ -668,6 +680,9 @@ impl Checker<'_> {
         watch: WatchId,
     ) -> Result<Completion, Error> {
         let node = query.node;
+        if let Some(child) = self.pending_lending_projection(&query)? {
+            return Ok(Completion::LendingChild(query, child));
+        }
         let input = match query.task {
             Task::Normalize { output, .. } | Task::Symbolic { output, .. } => Some(output),
             Task::Contract(_) => None,
