@@ -362,18 +362,17 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
     }
     let schedule = destruction::schedule::Schedule::concrete(&prepared.plan)
         .with_selected(prepared.body(), prepared.facts.selected())
-        .map_err(error)?
-        .with_future(prepared.future);
+        .map_err(error)?;
     // Only this exact sealed source-original plan reaches concrete native loans.
     // The public concrete-plan API retains its independent CTFE fence.
-    loans::check_schedule(
+    loans::check_schedule_with_future(
         environment.types,
         environment.definitions,
         &mut reused.components,
         scoped.as_mut().unwrap_or(drop_regions),
         &prepared.facts,
         contract,
-        schedule,
+        (schedule, prepared.future),
     )
     .map_err(|e| Error {
         moved: None,

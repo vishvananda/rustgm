@@ -74,6 +74,7 @@ struct Flow<'a> {
     types: &'a Store,
     body: &'a Body,
     destruction: Option<super::destruction::schedule::Schedule<'a>>,
+    future: Option<&'a crate::body::coroutines::Permit>,
     owned: &'a BodyFacts,
     storage: &'a storage::Analysis,
     places: Index,
@@ -399,8 +400,8 @@ impl Flow<'_> {
     fn suspension_access(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
         if let Action::FutureSave { projection, source } = action
             && self
-                .destruction
-                .is_some_and(|plan| plan.parks_cleanup_capture(self.body, projection, source))
+                .future
+                .is_some_and(|permit| permit.parks_cleanup_capture(self.body, projection, source))
         {
             // The authorized transfer writes the two reference slots without
             // touching the separate referent which the child still borrows.
@@ -795,6 +796,29 @@ pub(crate) fn check_schedule(
     contract: &regions::Body,
     plan: super::destruction::schedule::Schedule<'_>,
 ) -> Result<Analysis, Error> {
+    check_schedule_with_future(
+        types,
+        definitions,
+        components,
+        drops,
+        facts,
+        contract,
+        (plan, None),
+    )
+}
+
+pub(crate) fn check_schedule_with_future(
+    types: &Store,
+    definitions: &crate::types::aggregate::Definitions,
+    components: &mut LiveRegions,
+    drops: &mut crate::types::destruction::regions::Regions,
+    facts: &super::ownership::initialization::Facts<'_>,
+    contract: &regions::Body,
+    (plan, future): (
+        super::destruction::schedule::Schedule<'_>,
+        Option<&crate::body::coroutines::Permit>,
+    ),
+) -> Result<Analysis, Error> {
     let body = facts.body();
     let error = |message| Error {
         node: body.source.into(),
@@ -832,7 +856,11 @@ pub(crate) fn check_schedule(
         &facts.ownership,
         &facts.storage,
         uses,
-        Some((plan, drops)),
+        Some(CleanupAnalysis {
+            schedule: plan,
+            regions: drops,
+            future,
+        }),
     )?
     .analysis;
     analysis.steps = analysis.steps.saturating_add(defining_steps);
@@ -841,6 +869,12 @@ pub(crate) fn check_schedule(
 pub(super) struct Report {
     pub analysis: Analysis,
     pub inspection: Option<Inspection>,
+}
+
+struct CleanupAnalysis<'a> {
+    schedule: super::destruction::schedule::Schedule<'a>,
+    regions: &'a crate::types::destruction::regions::Regions,
+    future: Option<&'a crate::body::coroutines::Permit>,
 }
 pub(super) fn analyze<const RECORD: bool>(
     types: &Store,
@@ -891,10 +925,7 @@ fn finish<const RECORD: bool>(
     owned: &BodyFacts,
     storage: &storage::Analysis,
     uses: liveness::Analysis,
-    cleanup: Option<(
-        super::destruction::schedule::Schedule<'_>,
-        &crate::types::destruction::regions::Regions,
-    )>,
+    cleanup: Option<CleanupAnalysis<'_>>,
 ) -> Result<Report, Error> {
     let error = |message| Error {
         node: body.source.into(),
@@ -945,10 +976,11 @@ fn finish<const RECORD: bool>(
     let mut flow = Flow {
         types,
         body,
-        destruction: cleanup.map(|(schedule, _)| schedule),
+        destruction: cleanup.as_ref().map(|cleanup| cleanup.schedule),
+        future: cleanup.as_ref().and_then(|cleanup| cleanup.future),
         owned,
         storage,
-        places: Index::new(body, cleanup.map(|(_, drops)| (types, drops))).map_err(error)?,
+        places: Index::new(body, cleanup.map(|cleanup| (types, cleanup.regions))).map_err(error)?,
         loans: Vec::new(),
         generated: vec![(0, 0); body.values.len()],
         origins: vec![None; body.values.len()],
