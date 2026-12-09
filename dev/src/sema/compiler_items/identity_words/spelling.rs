@@ -9,7 +9,6 @@ use crate::{
     types::{
         GenericArgs, ItemId, Kind, RegionId, TypeId,
         arguments::{Argument, ConstKind},
-        callable::Abi,
         closure::ClosureId,
     },
 };
@@ -276,16 +275,7 @@ impl<'a> Spelling<'a> {
                 self.tag(b'F')?;
                 self.tag(u8::from(unsafe_))?;
                 self.tag(u8::from(convention.variadic))?;
-                self.text(match convention.abi {
-                    Abi::Rust => "Rust",
-                    Abi::RustCall => "rust-call",
-                    Abi::C => "C",
-                    Abi::CUnwind => "C-unwind",
-                    Abi::Sysv64 => "sysv64",
-                    Abi::Sysv64Unwind => "sysv64-unwind",
-                    Abi::Unadjusted => "unadjusted",
-                    Abi::Custom => "custom",
-                });
+                self.text(convention.abi.source_name());
                 self.signature(parameters, result)
             }
             Kind::FunctionItem {
