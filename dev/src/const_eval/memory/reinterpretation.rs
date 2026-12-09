@@ -159,7 +159,7 @@ impl Machine<'_, '_> {
         self.check_byte_access(place, selected, true)?;
         let cyclic = if let crate::sema::values::Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
-            self.active_initializers.contains(&id).then_some(id)
+            self.cycle_static_pending(id).then_some(id)
         } else {
             None
         };
@@ -170,7 +170,7 @@ impl Machine<'_, '_> {
             if !self.cyclic_numeric_bytes(location.ty, selected.offset, selected.ty)? {
                 if !self.cyclic_content_target(selected.ty)? {
                     return Err(
-                        "cyclic byte reference requires scalar or reference-free aggregate storage"
+                        "cyclic byte reference requires a supported scalar or aggregate storage"
                             .into(),
                     );
                 }
