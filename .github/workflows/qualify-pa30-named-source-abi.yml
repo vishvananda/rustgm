@@ -1,0 +1,50 @@
+name: Qualify exact named SysV signatures through source metadata
+on:
+  push:
+    branches: [qualify/pa30-named-source-abi]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep build and link scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check callable identities and prior artifact profiles
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='foreign_conventions::conventions_preserve_independent_abi_and_safety artifact_selections'
+          make test-upstream
+      - name: Compare fresh native users of the named ABI and the older C profile
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          p=obj/qualification/named-source-abi
+          mkdir -p "$p"
+          seed="$(rustc --print sysroot)/bin/rustc"
+          for case_name in source-named-sysv source-variadic-import; do
+            python3 scripts/storage.py run --prune-under "$p" -- python3 scripts/check_source_artifact_clients.py --app obj/rust/dev-fast/rustgm --rustc "$seed" --case "$case_name" --out "$p/$case_name"
+          done
+          python3 scripts/storage.py run --prune-under "$p" -- python3 scripts/check_pa27_pointer_transport.py --app obj/rust/dev-fast/rustgm --rustc "$seed" --out "$p/pointer-control"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa30-named-source-abi-receipts
+          path: |
+            obj/qualification/fast/**/receipt.json
+            obj/qualification/fast/**/compile-*.stderr
+            obj/qualification/named-source-abi/**/*.stderr
+            obj/qualification/named-source-abi/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
