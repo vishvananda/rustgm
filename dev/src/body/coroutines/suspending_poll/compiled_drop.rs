@@ -57,7 +57,15 @@ struct SyncStep {
     path: Box<[ProjectionId]>,
 }
 
+#[derive(Clone, Copy)]
+struct Capture {
+    field: ProjectionId,
+    local: LocalId,
+    root: ProjectionId,
+}
+
 struct Program {
+    capture: Capture,
     stages: Box<[Stage]>,
     tail: Box<[SyncStep]>,
 }
@@ -174,7 +182,6 @@ fn prepare_program(
         .compiler_drop_application(entry.frame)?
         .ok_or("compiler cleanup lost its exact execution dropee")?;
     let capture = frame_capture(&facts.types, body, entry.frame)?;
-    let place = dereference(&facts.types, body, capture)?;
     let poll_regions = poll_regions(&facts.types, body)?;
     let plan = compiler_cleanup_plan(facts, target)
         .map_err(|_| "compiler cleanup lost its sealed execution program")?;
@@ -190,7 +197,7 @@ fn prepare_program(
     let mut stages = Vec::with_capacity(children.len());
     let mut before = Vec::new();
     plan.for_each_operation(facts, |facts, path, op| {
-        let (path, referent) = project_fields(facts, body, place, path)?;
+        let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
             before.push(sync_step(facts, path, op, referent, region)?);
@@ -237,6 +244,7 @@ fn prepare_program(
         return Err("compiler cleanup omitted a sealed child coordinate");
     }
     Ok(Program {
+        capture,
         stages: stages.into_boxed_slice(),
         tail: before.into_boxed_slice(),
     })
@@ -292,20 +300,38 @@ fn sync_step(
     })
 }
 
-fn frame_capture(
-    types: &Store,
-    body: &mut Body,
-    frame: TypeId,
-) -> Result<ProjectionId, &'static str> {
+fn frame_capture(types: &Store, body: &mut Body, frame: TypeId) -> Result<Capture, &'static str> {
     let &[capture] = super::super::framing::capture_types(types, frame)? else {
         return Err("compiler cleanup requires its exact single capture");
     };
-    project(
+    let field = project(
         body,
         Place::Projection(FRAME),
         ProjectionKind::FutureField(1),
         capture,
-    )
+    )?;
+    let Some(Kind::Reference {
+        mutable: true,
+        referent,
+        region,
+    }) = types.kind(capture)
+    else {
+        return Err("compiler cleanup lost its actual exclusive capture type");
+    };
+    // This reference owns its loan of the caller's dropee. Move the reference
+    // itself into the local before lending a field to a child. Projecting
+    // through the poll receiver would incorrectly shorten the dropee loan.
+    let local = result_local(body, capture)?;
+    let root = project(
+        body,
+        Place::Local(local),
+        ProjectionKind::Dereference {
+            mutable: true,
+            region,
+        },
+        referent,
+    )?;
+    Ok(Capture { field, local, root })
 }
 
 fn project(
@@ -317,30 +343,6 @@ fn project(
     let id = ProjectionId(index(body.projections.len())?);
     body.projections.push(Projection { base, kind, ty });
     Ok(id)
-}
-
-fn dereference(
-    types: &Store,
-    body: &mut Body,
-    reference: ProjectionId,
-) -> Result<ProjectionId, &'static str> {
-    let Some(Kind::Reference {
-        mutable: true,
-        referent,
-        region,
-    }) = types.kind(body.projections[reference.0 as usize].ty)
-    else {
-        return Err("compiler cleanup lost its actual unique reference");
-    };
-    project(
-        body,
-        Place::Projection(reference),
-        ProjectionKind::Dereference {
-            mutable: true,
-            region,
-        },
-        referent,
-    )
 }
 
 fn project_fields(
@@ -474,11 +476,23 @@ fn generate(
         owned_result: false,
     };
     let stages = &program.stages;
-    let root = ProjectionId(context.0 + 2);
+    let capture = program.capture;
     let (codes, pending) = dispatch(&mut emit, graph, context, stages)?;
     let mut slots = Vec::with_capacity(stages.len());
+    let mut needs = crate::types::destruction::NeedsDrop::sparse_ordinary(
+        facts
+            .destructors
+            .implementations()
+            .iter()
+            .map(|implementation| implementation.item),
+    );
     for ((offset, stage), &pending) in (0..).zip(stages).zip(&pending) {
-        let at = initialize(facts, &mut emit, stage, root, codes.running)?;
+        let ty = stage.child.opened.opaque;
+        let start = needs.steps;
+        needs.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
+        let owned = needs.demand(&facts.types, &facts.aggregates, ty)?;
+        facts.charge_caller_inputs(needs.steps.saturating_sub(start), 0)?;
+        let at = initialize(&mut emit, stage, capture, codes.running, owned)?;
         slots.push(at);
         emit.block(Terminator::Jump(graph.poll(offset)))?;
         let callee = emit.value(
@@ -515,7 +529,11 @@ fn generate(
         emit.state(pending);
         finish_state(&mut emit, entry.result, entry.pending, false)?;
     }
-    execute_sync(&mut emit, root, &program.tail)?;
+    if !program.tail.is_empty() {
+        capture.take(&mut emit);
+        execute_sync(&mut emit, capture.root, &program.tail)?;
+        capture.save(&mut emit);
+    }
     emit.state(codes.returned);
     finish_state(&mut emit, entry.result, entry.ready, true)?;
     super::super::invalid_poll::append_with_ready(
@@ -569,15 +587,16 @@ fn dispatch(
 }
 
 fn initialize(
-    facts: &Declarations,
     emit: &mut Emit<'_>,
     stage: &Stage,
-    root: ProjectionId,
+    capture: Capture,
     running: ValueId,
+    owned: bool,
 ) -> Result<u32, &'static str> {
     emit.state(running);
-    execute_sync(emit, root, &stage.before)?;
-    let endpoint = project_path(emit, root, &stage.path);
+    capture.take(emit);
+    execute_sync(emit, capture.root, &stage.before)?;
+    let endpoint = project_path(emit, capture.root, &stage.path);
     let child = stage.child.opened;
     let callee = emit.value(
         stage.child.constructor.item.ty(),
@@ -607,7 +626,7 @@ fn initialize(
             arguments,
         },
     )?;
-    if crate::body::drops::values::needs_output(facts, child.future)? {
+    if owned {
         crate::body::drops::values::generated_birth(emit.body, value, None)?;
     }
     let at = index(emit.body.statements.len())?;
@@ -615,11 +634,30 @@ fn initialize(
         place: Place::Projection(stage.field),
         value,
     });
+    capture.save(emit);
     Ok(at)
 }
 
+impl Capture {
+    fn take(self, emit: &mut Emit<'_>) {
+        emit.statement(Action::StorageLive(self.local));
+        emit.statement(Action::Project(self.field));
+        emit.statement(Action::FutureTake {
+            projection: self.field,
+            target: self.local,
+        });
+    }
+
+    fn save(self, emit: &mut Emit<'_>) {
+        emit.statement(Action::FutureSave {
+            projection: self.field,
+            source: self.local,
+        });
+        emit.statement(Action::StorageDead(self.local));
+    }
+}
+
 fn project_path(emit: &mut Emit<'_>, root: ProjectionId, path: &[ProjectionId]) -> ProjectionId {
-    emit.statement(Action::Project(ProjectionId(root.0 - 1)));
     emit.statement(Action::Project(root));
     for &part in path {
         emit.statement(Action::Project(part));
@@ -728,6 +766,11 @@ pub(in crate::body::coroutines) fn validate(
     {
         return Err("compiler cleanup changed its actual future, origin or ABI");
     }
+    let capture = witness.program.capture;
+    let saved = super::super::framing::transfer(types, body, capture.field, capture.local)?;
+    if !matches!(saved.kind, ProjectionKind::FutureField(1)) {
+        return Err("compiler cleanup lost its actual dropee capture coordinate");
+    }
     let state = checked_state(body, 5, |value| {
         matches!(value, Rvalue::Read(Place::Projection(super::STATE)))
     })?;
@@ -767,6 +810,19 @@ fn require_stage(
     )?;
     require_state_test(body, resume, state, u128::from(i + 3))?;
     require_state_write(body, graph.init(i), 1)?;
+    let capture = witness.program.capture;
+    let init_block = body
+        .blocks
+        .get(graph.init(i).0 as usize)
+        .ok_or("compiler cleanup lost its actual capture transfer block")?;
+    let before = init_block.start as usize + 1;
+    if !matches!(body.statements.get(before..before + 3),
+        Some([live, project, take]) if live.action == Action::StorageLive(capture.local)
+            && project.action == Action::Project(capture.field)
+            && take.action == (Action::FutureTake { projection: capture.field, target: capture.local }))
+    {
+        return Err("compiler cleanup changed its actual capture transfer before borrowing");
+    }
     require_sync_calls(
         body,
         graph.init(i),
@@ -778,7 +834,11 @@ fn require_stage(
         .get(graph.init(i).0 as usize)
         .ok_or("compiler cleanup lost initialization")?;
     if init.terminator != Terminator::Jump(graph.poll(i))
-        || init.end.checked_sub(1) != Some(store)
+        || init.end.checked_sub(3) != Some(store)
+        || !matches!(body.statements.get((store + 1) as usize..(store + 3) as usize),
+            Some([save, dead]) if save.action == (Action::FutureSave {
+                projection: witness.program.capture.field, source: witness.program.capture.local,
+            }) && dead.action == Action::StorageDead(witness.program.capture.local))
         || !matches!(body.statements.get(store as usize).map(|statement| statement.action),
             Some(Action::Store { place: Place::Projection(field), value })
                 if field == stage.field && requires_call(body, value, stage.child.constructor))
