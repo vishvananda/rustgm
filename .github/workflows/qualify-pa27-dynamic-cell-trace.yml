@@ -1,0 +1,62 @@
+name: Trace unpublished physical metadata readiness
+on:
+  push:
+    branches: [qualify/pa27-dynamic-cell-trace]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Locate the first read of the uninstantiated field table
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 - <<'PY_TRACE'
+          from pathlib import Path
+          p=Path('dev/src/types/aggregate.rs')
+          source=p.read_text()
+          needle='''        let fields = if types.region_args(arguments).is_some()'''
+          assert source.count(needle) == 1
+          trace='''        if types.region_args(arguments).is_none()
+                      && !self.instances.as_ref().is_some_and(|rows| rows.contains(ty))
+                  {
+                      static MISSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                      if MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
+                          eprintln!(
+                              "PA27 shape readiness miss {ty:?} {item:?} {:?}: {}",
+                              types.arguments(arguments).map(|a| a.take(5).map(|row| match row { crate::types::arguments::Argument::Type(child) => format!("{row:?} {:?}", types.kind(child)), _ => format!("{row:?}") }).collect::<Vec<_>>()),
+                              std::backtrace::Backtrace::force_capture()
+                          );
+                      }
+                  }
+          '''
+          p.write_text(source.replace(needle, trace+needle))
+          PY_TRACE
+          python3 scripts/storage.py run --no-prune -- cargo +1.98.0 build --manifest-path dev/Cargo.toml --profile dev-fast --target-dir obj/rust --bin rustgm
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/dynamic-cell-trace
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa27/tests/hosted-dynamic-cell.json --out "$d/observed" || status=$?
+          find "$d" -name compile.stderr -exec sed -n '1,440p' {} +
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-dynamic-cell-readiness
+          path: obj/qualification/dynamic-cell-trace/**/compile.stderr
+          if-no-files-found: ignore
+          retention-days: 7
