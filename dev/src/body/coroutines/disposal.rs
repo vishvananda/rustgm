@@ -1,4 +1,5 @@
 //! State-dependent cleanup owns the real frame, with no invented Drop declaration.
+mod cancellation;
 use super::{Constructed, Permit, permit::Identity};
 use crate::{
     body::{
@@ -17,8 +18,13 @@ use crate::{
         future::{EntryKey, Operation},
     },
 };
+pub(super) use cancellation::Plan as Cancellation;
 
-pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Constructed, &'static str> {
+pub(crate) fn build(
+    facts: &mut Declarations,
+    future: TypeId,
+    points: &[super::AwaitPoint],
+) -> Result<Constructed, &'static str> {
     let (_, source) = facts.checked_future_origin(future)?;
     facts.charge_caller_inputs(
         512,
@@ -55,11 +61,19 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
     body.storage = Some(storage);
     let state_type = facts.types.future_state_type(physical)?;
     frame(&mut body, reference, physical, region, state_type);
-    values(&mut body, completion(&facts.types, future), state_type);
-    flow(&mut body)?;
+    let cleanup = cancellation::Plan::for_frame(facts, physical, points)?;
+    if let Some(plan) = &cleanup {
+        plan.generate(facts, &mut body, physical, state_type)?;
+    } else {
+        values(&mut body, completion(&facts.types, future), state_type);
+        flow(&mut body)?;
+    }
     let contract = super::entry_contract(&body, signature, universals);
     let permit = Permit {
-        identity: Identity::Drop { frame: physical },
+        identity: Identity::Drop {
+            frame: physical,
+            cleanup,
+        },
         future,
         public: signature,
         execution: signature,
@@ -243,7 +257,11 @@ fn statement(body: &mut Body, action: Action) {
 }
 
 pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<(), &'static str> {
-    let Identity::Drop { frame: physical } = permit.identity else {
+    let Identity::Drop {
+        frame: physical,
+        ref cleanup,
+    } = permit.identity
+    else {
         return Err("future Drop lost its actual execution frame");
     };
     super::framing::capture_types(types, physical)?;
@@ -277,11 +295,10 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         || body.owned.is_some()
         || !body.guards.is_empty()
         || !body.guard_places.is_empty()
-        || body.scalars != [Scalar::Integer(0), Scalar::Integer(2)]
     {
         return Err("future Drop differs from its exact scalar frame contract");
     }
-    let [frame, state] = body.projections.as_slice() else {
+    let [frame, state, ..] = body.projections.as_slice() else {
         return Err("future Drop lost its frame/state coordinates");
     };
     let state_type = types.future_state_type(physical)?;
@@ -293,6 +310,12 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
         || !matches!(state.kind, ProjectionKind::FutureField(0))
     {
         return Err("future Drop changed its actual state place");
+    }
+    if let Some(plan) = cleanup {
+        return plan.validate(types, body, physical, state_type);
+    }
+    if body.projections.len() != 2 || body.scalars != [Scalar::Integer(0), Scalar::Integer(2)] {
+        return Err("future Drop gained a frame field without checked cancellation");
     }
     graph(body, completion(types, permit.future), state_type)?;
     let storage = body

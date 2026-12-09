@@ -23,6 +23,7 @@ pub enum Cause {
     Storage,
     Replacement,
     Discard,
+    Frame,
 }
 /// A cleanup opportunity, before changing initialization. Never-initialized paths
 /// need no drop. Mixed aggregates require field/segment decisions, not one flag.
@@ -387,6 +388,18 @@ impl Flow<'_> {
                         cause: Cause::Replacement,
                         place,
                         path,
+                    })),
+                    state,
+                )?;
+            }
+            Action::FutureDrop(projection) => {
+                state.charge(1)?;
+                visitor(
+                    Transition::Observe(Event::Cleanup(Candidate {
+                        location,
+                        cause: Cause::Frame,
+                        place: Place::Projection(projection),
+                        path: None,
                     })),
                     state,
                 )?;

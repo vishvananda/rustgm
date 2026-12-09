@@ -311,7 +311,10 @@ impl Flow<'_> {
     }
     fn inspect(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
         match action {
-            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
+            Action::FutureTake { .. }
+            | Action::FutureSave { .. }
+            | Action::FutureHole { .. }
+            | Action::FutureDrop(_) => {
                 self.suspension_access(state, action)?;
             }
             Action::Evaluate(id) => match self.body.values[id.0 as usize].kind {
@@ -394,7 +397,9 @@ impl Flow<'_> {
                 (projection, Some((target, Depth::Shallow)))
             }
             Action::FutureSave { projection, source } => (projection, Some((source, Depth::Deep))),
-            Action::FutureHole { projection, .. } => (projection, None),
+            Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
+                (projection, None)
+            }
             _ => return Err("expected a generated suspension transfer"),
         };
         self.access(

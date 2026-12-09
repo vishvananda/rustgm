@@ -31,6 +31,7 @@ pub(super) enum Identity {
     },
     Drop {
         frame: TypeId,
+        cleanup: Option<Box<super::disposal::Cancellation>>,
     },
 }
 impl Permit {

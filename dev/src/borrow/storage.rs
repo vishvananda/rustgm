@@ -280,7 +280,7 @@ fn inspect_action(
             inspect_place(index, state, Place::Projection(projection))?;
             inspect_place(index, state, Place::Local(target))?;
         }
-        Action::FutureHole { projection, .. } => {
+        Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
             inspect_place(index, state, Place::Projection(projection))?;
         }
         Action::Project(id) | Action::Select { projection: id, .. } => {

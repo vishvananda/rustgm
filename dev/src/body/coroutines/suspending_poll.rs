@@ -46,6 +46,7 @@ pub(super) struct SiteEvidence {
     source_start: u32,
     entry: BlockId,
     child: ProjectionId,
+    cleanup_child: bool,
     owned_result: bool,
 }
 

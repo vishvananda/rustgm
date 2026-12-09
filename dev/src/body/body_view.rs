@@ -301,6 +301,9 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                     write!(out, "select p{} anchor=", projection.0)?;
                     place(anchor, out)?;
                 }
+                Action::FutureDrop(projection) => {
+                    write!(out, "future-drop p{}", projection.0)?;
+                }
                 Action::FutureTake { projection, target } => {
                     write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
                 }

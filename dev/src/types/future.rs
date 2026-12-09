@@ -60,6 +60,7 @@ pub(super) struct Shape {
     output: TypeId,
     authored_await: bool,
     frame: Frame,
+    state_cleanup: bool,
     applications: HashMap<GenericArgs, Cached>,
     budget: Rc<Budget>,
 }
@@ -184,6 +185,7 @@ impl Store {
             body_signature,
             output,
             authored_await,
+            state_cleanup: false,
             frame: if pending {
                 Frame::Pending
             } else {
@@ -312,7 +314,8 @@ impl Store {
     /// Dormant captures still need an exact destruction query.
     pub(crate) fn cleanup_free_frame_captures(&self, ty: TypeId) -> Option<&[TypeId]> {
         let (_, arguments, shape) = self.frame_shape(ty)?;
-        if matches!(shape.frame, Frame::Pending)
+        if shape.state_cleanup
+            || matches!(shape.frame, Frame::Pending)
             || matches!(shape.frame, Frame::Captures { checked: false }) && shape.authored_await
         {
             return None;
@@ -362,6 +365,11 @@ impl Store {
             .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
     }
 
+    pub(crate) fn has_state_cleanup(&self, future: TypeId) -> bool {
+        self.frame_shape(future)
+            .is_some_and(|(_, _, shape)| shape.state_cleanup)
+    }
+
     /// Source-frame proof or a nonsuspending frame of intrinsically drop-free values.
     pub(crate) fn admits_stack_cleanup(&self, future: TypeId) -> bool {
         self.has_suspension_frame(future)
@@ -404,7 +412,7 @@ impl Store {
         arena: &super::arena::Identity,
         checked: bool,
     ) -> Result<(), &'static str> {
-        self.seal_frame(identity, arena, Frame::Captures { checked })
+        self.seal_frame(identity, arena, Frame::Captures { checked }, false)
     }
 
     pub(crate) fn seal_suspension_frame(
@@ -413,6 +421,7 @@ impl Store {
         arena: &super::arena::Identity,
         suspension: &[TypeId],
         sites: usize,
+        state_cleanup: bool,
     ) -> Result<(), &'static str> {
         let Some(Kind::Future {
             identity,
@@ -464,7 +473,13 @@ impl Store {
             let spills = self.intern_list_observed::<true>(&fields, &|steps, bytes| {
                 budget.charge(steps, bytes)
             })?;
-            return self.seal_generic_suspension(identity, arena, arguments, spills, &budget);
+            return self.seal_generic_suspension(
+                identity,
+                arena,
+                (arguments, spills),
+                &budget,
+                state_cleanup,
+            );
         }
         let count = captures
             .len()
@@ -477,16 +492,16 @@ impl Store {
         fields.extend_from_slice(suspension);
         let fields = self
             .intern_list_observed::<true>(&fields, &|steps, bytes| budget.charge(steps, bytes))?;
-        self.seal_frame(identity, arena, Frame::Suspension(fields))
+        self.seal_frame(identity, arena, Frame::Suspension(fields), state_cleanup)
     }
 
     fn seal_generic_suspension(
         &mut self,
         identity: OpaqueId,
         arena: &super::arena::Identity,
-        formal: GenericArgs,
-        spills: ListId,
+        (formal, spills): (GenericArgs, ListId),
         budget: &Budget,
+        state_cleanup: bool,
     ) -> Result<(), &'static str> {
         let cache = self.future_cache(identity)?;
         let count = cache.len();
@@ -507,7 +522,12 @@ impl Store {
             application.storage =
                 self.map_suspension(formal, *arguments, application.storage, spills, &charge)?;
         }
-        self.seal_frame(identity, arena, Frame::GenericSuspension(spills))?;
+        self.seal_frame(
+            identity,
+            arena,
+            Frame::GenericSuspension(spills),
+            state_cleanup,
+        )?;
         let cache = self.future_cache(identity)?;
         for (arguments, application) in storage {
             cache.insert(arguments, Cached::Ready(application));
@@ -554,6 +574,7 @@ impl Store {
         identity: OpaqueId,
         arena: &super::arena::Identity,
         frame: Frame,
+        state_cleanup: bool,
     ) -> Result<(), &'static str> {
         if !self.has_identity(arena) {
             return Err("future frame belongs to another actual type store");
@@ -568,6 +589,7 @@ impl Store {
             return Err("future frame storage has already been sealed");
         }
         shape.frame = frame;
+        shape.state_cleanup = state_cleanup;
         Ok(())
     }
     pub(super) fn prepare_future<const CHARGED: bool>(

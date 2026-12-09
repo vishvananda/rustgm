@@ -386,6 +386,8 @@ pub enum Action {
         target: LocalId,
         kind: FrameVacancyKind,
     },
+    /// Destroy one occupied frame field in place under the generated state proof.
+    FutureDrop(ProjectionId),
 }
 impl Action {
     #[must_use]

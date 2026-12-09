@@ -601,7 +601,8 @@ impl<'a> Prover<'a> {
                 }
                 Action::FutureTake { .. }
                 | Action::FutureSave { .. }
-                | Action::FutureHole { .. } => {
+                | Action::FutureHole { .. }
+                | Action::FutureDrop(_) => {
                     return Err("source variant facts cannot follow this statement form");
                 }
             }

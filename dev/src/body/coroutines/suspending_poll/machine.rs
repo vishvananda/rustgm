@@ -41,6 +41,7 @@ struct Slot {
     source: LocalId,
     projection: ProjectionId,
     holes: Box<[FrameVacancy]>,
+    owned: bool,
 }
 
 const RESUME: u32 = 1;
@@ -291,7 +292,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         growth.include(Growth::vector::<crate::body::ir::Temporary>(
             owned.created.len(),
             owned.created.capacity(),
-            sites,
+            sites + saved,
         ));
         growth.include(Growth::map::<ValueId, usize>(0, 0, sites));
     }
@@ -343,6 +344,7 @@ fn prepare_stages(
     let count = index(points.len())?;
     let steps = CONTINUE + u32::from(first.cleanup.is_some());
     let mut live = vec![0; body.locals.len()];
+    let mut child_cleanup = child_cleanup(facts, body);
     for (ordinal, (mut suspension, point)) in (0..).zip(suspensions.iter().copied().zip(points)) {
         suspension.signature = context_signature(
             facts,
@@ -351,6 +353,7 @@ fn prepare_stages(
         )?;
         let ty = body.values[suspension.converted.0 as usize].ty;
         let child = frame_field(&facts.types, body, &mut field, ty)?;
+        let cleanup_child = owned_slot(facts, child_cleanup.as_mut(), ty)?;
         let known = ordinal + 1;
         if point.spill_count() != 0
             && let Some((first, last)) = suspension.storage
@@ -360,12 +363,13 @@ fn prepare_stages(
             }
         }
         let saved = prepare_slots(
-            &facts.types,
+            facts,
             body,
             point,
             &live,
             (known, captures + 3),
             &mut field,
+            child_cleanup.as_mut(),
         )?;
         let result = result_local(facts, body, suspension)?;
         let source_start = stages
@@ -385,13 +389,47 @@ fn prepare_stages(
                 source_start: source_start.max(captures),
                 entry: BlockId(count + 2 + suspension.source_block.0 + steps * ordinal),
                 child,
+                cleanup_child,
                 owned_result,
             },
             saved,
             result,
         });
     }
+    if let Some(needed) = child_cleanup {
+        facts.charge_caller_inputs(needed.steps, 0)?;
+    }
     Ok(stages)
+}
+
+fn child_cleanup(
+    facts: &Declarations,
+    body: &Body,
+) -> Option<crate::types::destruction::NeedsDrop> {
+    let Owner::FutureEntry { key, .. } = body.owner else {
+        return None;
+    };
+    facts.types.has_state_cleanup(key.future).then(|| {
+        crate::types::destruction::NeedsDrop::sparse_ordinary(
+            facts
+                .destructors
+                .implementations()
+                .iter()
+                .map(|drop| drop.item),
+        )
+    })
+}
+
+fn owned_slot(
+    facts: &Declarations,
+    needs: Option<&mut crate::types::destruction::NeedsDrop>,
+    ty: TypeId,
+) -> Result<bool, &'static str> {
+    let Some(needs) = needs else { return Ok(false) };
+    if needs.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)? {
+        return Ok(false);
+    }
+    needs.demand(&facts.types, &facts.aggregates, ty)
 }
 
 fn frame_field(
@@ -413,12 +451,13 @@ fn frame_field(
 }
 
 fn prepare_slots(
-    types: &Store,
+    facts: &Declarations,
     body: &mut Body,
     point: &AwaitPoint,
     live: &[u32],
     (known, offset): (u32, u32),
     field: &mut u32,
+    mut cleanup: Option<&mut crate::types::destruction::NeedsDrop>,
 ) -> Result<Vec<Slot>, &'static str> {
     point
         .spill_values()
@@ -432,8 +471,9 @@ fn prepare_slots(
             let ty = body.locals[(local.0 + 2) as usize].ty;
             Ok(Slot {
                 source: LocalId(local.0 + 2),
-                projection: frame_field(types, body, field, ty)?,
+                projection: frame_field(&facts.types, body, field, ty)?,
                 holes: partial_storage::holes(point, body, local, offset)?,
+                owned: owned_slot(facts, cleanup.as_deref_mut(), ty)?,
             })
         })
         .collect()
@@ -809,6 +849,9 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
         }
         let ty = emit.body.locals[local.0 as usize].ty;
         let value = emit.value(ty, Rvalue::Read(Place::Local(local)))?;
+        if slot.owned {
+            generated_birth(emit.body, value, None)?;
+        }
         emit.statement(Action::Store {
             place: Place::Projection(slot.projection),
             value,
@@ -852,6 +895,9 @@ fn ready_child(
         suspension.awaited,
         suspension.ready,
     )?;
+    if evidence.cleanup_child {
+        emit.statement(Action::FutureDrop(evidence.child));
+    }
     let at = suspension.source_end + 1;
     source.append(
         emit,
@@ -1173,6 +1219,7 @@ pub(in crate::body::coroutines) fn validate(
     for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
     }
+    validate_child_cleanup(body, graph.sites)?;
     evidence.partial.validate(body)?;
     let state_type = types.future_state_type(permit.future)?;
     let state = state_input(body, state_type, 5, |kind| {
@@ -1183,6 +1230,34 @@ pub(in crate::body::coroutines) fn validate(
         if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
     })?;
     super::super::invalid_poll::validate(types, body, graph.invalid().0, state, returned, guards)
+}
+
+fn validate_child_cleanup(body: &Body, sites: &[SiteEvidence]) -> Result<(), &'static str> {
+    let mut count = 0;
+    for site in sites {
+        let ready = &body.blocks[site.phase(READY).0 as usize];
+        let drops = body
+            .statements(ready)
+            .iter()
+            .filter_map(|stmt| match stmt.action {
+                Action::FutureDrop(field) => Some(field),
+                _ => None,
+            });
+        if !drops.eq(site.cleanup_child.then_some(site.child)) {
+            return Err("future poll changed its actual completed child cleanup");
+        }
+        count += usize::from(site.cleanup_child);
+    }
+    if count
+        != body
+            .statements
+            .iter()
+            .filter(|stmt| matches!(stmt.action, Action::FutureDrop(_)))
+            .count()
+    {
+        return Err("future poll added unauthenticated frame cleanup");
+    }
+    Ok(())
 }
 
 fn state_input(

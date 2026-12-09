@@ -4,7 +4,7 @@ pub(crate) mod schedule;
 pub mod values;
 pub(crate) mod view;
 use super::{
-    ir::{Action, Body, LocalId, LocalKind, Place, Program, ProofSite},
+    ir::{Action, Body, LocalId, LocalKind, Place, Program, ProjectionId, ProofSite},
     storage::Location,
 };
 use crate::{
@@ -25,9 +25,13 @@ pub struct Method {
 #[derive(Clone, Copy, Debug)]
 pub enum Trigger {
     /// The persistent live-stack range, without copying its member locals.
-    Locals { first: LocalId, last: LocalId },
+    Locals {
+        first: LocalId,
+        last: LocalId,
+    },
     /// A potential replacement: later initialization analysis selects old-value drops.
     Store(Place),
+    Frame(ProjectionId),
     /// Index into the body's retained scope/temporary exits.
     Exit(u32),
 }
@@ -267,6 +271,7 @@ pub(crate) fn requirements(
                 Action::Store { place, .. } if place_needs(facts, &result, query, place)? => {
                     Some(Trigger::Store(place))
                 }
+                Action::FutureDrop(id) => Some(Trigger::Frame(id)),
                 _ => None,
             };
             if let Some(trigger) = trigger {

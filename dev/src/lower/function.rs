@@ -403,6 +403,9 @@ impl Lower<'_, '_, '_> {
         match action {
             Action::FutureTake { projection, target } => self.future_take(projection, target)?,
             Action::FutureSave { projection, source } => self.future_save(projection, source)?,
+            Action::FutureDrop(_) if self.cleanup.is_none() => {
+                return Err("future cleanup has no proved destruction plan");
+            }
             Action::BindView { view, place } => self.bind_view(view, place)?,
             Action::Project(id) => self.project(id)?,
             Action::Select { projection, anchor } => self.select(projection, anchor)?,
@@ -413,6 +416,7 @@ impl Lower<'_, '_, '_> {
             }
             Action::CheckInitialized(_)
             | Action::FutureHole { .. }
+            | Action::FutureDrop(_)
             | Action::Mention(_)
             | Action::GuardStart(_)
             | Action::GuardUse(_)

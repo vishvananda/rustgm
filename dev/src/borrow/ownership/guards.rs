@@ -156,7 +156,7 @@ impl<'a> Proof<'a> {
             Action::FutureSave { source, .. } => {
                 self.read(Place::Local(source), live)?;
             }
-            Action::FutureHole { projection, .. } => {
+            Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
                 self.read(Place::Projection(projection), live)?;
             }
             Action::GuardStart(id) => self.group(id, live, false)?,

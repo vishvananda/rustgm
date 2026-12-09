@@ -297,5 +297,8 @@ pub(crate) fn future_drop(
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
     facts.require_closed_future_formation(future)?;
     facts.prepare_opaque_storage()?;
-    coroutines::drop_entry(facts, future).map_err(String::from)
+    let points = checked
+        .await_points(identity)
+        .ok_or("future Drop lost its checked suspension points")?;
+    coroutines::drop_entry(facts, future, points).map_err(String::from)
 }

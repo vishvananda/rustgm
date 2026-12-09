@@ -298,7 +298,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 self.local(source, live, true)?;
                 self.use_place(Place::Projection(projection), live)?;
             }
-            Action::FutureHole { projection, .. } => {
+            Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
                 self.use_place(Place::Projection(projection), live)?;
             }
             Action::CheckInitialized(place) | Action::Mention(place) => {

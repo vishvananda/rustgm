@@ -345,6 +345,7 @@ impl BodyFacts {
                 }
             }
             Action::FutureSave { .. }
+            | Action::FutureDrop(_)
             | Action::CheckInitialized(_)
             | Action::Mention(_)
             | Action::GuardStart(_)
@@ -399,6 +400,19 @@ impl BodyFacts {
                     return Err("future vacancy requires its actual owned fixed move path".into());
                 }
             }
+            Action::FutureDrop(id) => {
+                let projection = body
+                    .projections
+                    .get(id.0 as usize)
+                    .ok_or("future cleanup lost its actual projection")?;
+                if crate::body::coroutines::field(types, body, projection)? == 0 {
+                    return Err("future cleanup cannot destroy its state discriminant".into());
+                }
+                let place = self.paths.place(Place::Projection(id))?;
+                if place.access != Access::Mutable {
+                    return Err("future cleanup requires its actual exclusive frame".into());
+                }
+            }
             _ => return Err("expected a generated suspension transfer".into()),
         }
         Ok(())
@@ -411,7 +425,10 @@ impl BodyFacts {
         action: Action,
     ) -> Result<(), InspectionError> {
         match action {
-            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
+            Action::FutureTake { .. }
+            | Action::FutureSave { .. }
+            | Action::FutureHole { .. }
+            | Action::FutureDrop(_) => {
                 self.inspect_suspension(body, types, state, action)?;
             }
             Action::CheckInitialized(place) => {
