@@ -2,6 +2,7 @@
 use super::super::frame_cleanup::types_cleanup_free;
 use crate::{
     body::{
+        coroutines::stack_only_borrows,
         ir::{LocalKind, Place, Rvalue},
         templates::Template,
     },
@@ -90,15 +91,24 @@ fn suspending_fields(
         return Ok(None);
     }
     let captures = future_captures(facts, future)?;
-    if captures.iter().any(|&capture| !frame_field(facts, capture))
-        || body.values.iter().any(|value| {
-            matches!(
-                value.kind,
-                Rvalue::Address(_) | Rvalue::Borrow { .. } | Rvalue::Reborrow { .. }
-            )
-        })
-    {
+    if captures.iter().any(|&capture| !frame_field(facts, capture)) {
         return Ok(None);
+    }
+    if body.values.iter().any(|value| {
+        matches!(
+            value.kind,
+            Rvalue::Address(_) | Rvalue::Borrow { .. } | Rvalue::Reborrow { .. }
+        )
+    }) {
+        let work =
+            body.locals.len() + body.blocks.len() + body.statements.len() + body.values.len();
+        let bytes = (body.locals.len() + body.values.len())
+            .saturating_mul(2 * size_of::<u32>())
+            .saturating_add(body.blocks.len().saturating_mul(4 * size_of::<usize>()));
+        facts.charge_caller_inputs(work.saturating_mul(2), bytes)?;
+        if !stack_only_borrows(body, awaits)? {
+            return Ok(None);
+        }
     }
     let count = awaits.iter().fold(0_usize, |count, await_point| {
         count
