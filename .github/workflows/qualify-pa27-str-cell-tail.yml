@@ -1,0 +1,52 @@
+name: Qualify original string-backed interior mutation
+on:
+  push:
+    branches: [qualify/pa27-str-cell-tail]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check raw byte references, reconstruction and source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects byte_access::byte_access_matches_independently_declared_objects'
+          make test-upstream
+      - name: Compare string-cell storage over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/str-cell-tail
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          for manifest in hosted-str-cell-tail; do
+            status=0
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest "pa27/tests/$manifest.json" --out "$d/$manifest" || status=$?
+            if test "$status" -ne 0; then
+              find "$d/$manifest" -name compile.stderr -exec sed -n '1,24p' {} +
+              exit "$status"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-str-cell-tail-receipts
+          path: |
+            obj/qualification/str-cell-tail/**/compile.stderr
+            obj/qualification/str-cell-tail/**/receipt.json
+            obj/qualification/str-cell-tail/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
