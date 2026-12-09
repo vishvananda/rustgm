@@ -12,6 +12,9 @@ from course import ROOT, check_relative_path
 from crate_qualification import Check, sha
 import host_tools
 
+# Keep the hosted graph below the CLI's source-guest cap (dev/bin/crates.rs).
+SOURCE_GUEST_LIMIT = 64
+
 
 def cpu_features():
     cpu = Path("/proc/cpuinfo").read_text()
@@ -108,7 +111,7 @@ def compare(check, name, program, plan, args=()):
 
 
 def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
-    """Build one hosted graph and run every fixture in its own process."""
+    """Build bounded hosted graphs and run every fixture in its own process."""
     cases = [fixture(path.resolve(strict=True)) for path in manifests]
     if any("compile_error" in plan for _, plan, _ in cases):
         raise ValueError("hosted batch requires executable fixtures")
@@ -119,6 +122,22 @@ def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
     if len(strategies) != 1:
         raise ValueError("hosted batch requires a common panic strategy")
     strategy, = strategies
+    # host_tools prepends the actual std graph and batch_sources adds app.
+    std_guests = host_tools.session((), panic_strategy=strategy)["guests"]
+    capacity = SOURCE_GUEST_LIMIT - len(std_guests) - 1
+    if capacity <= 0:
+        raise ValueError("the hosted std graph leaves no fixture guest slots")
+    if len(cases) <= capacity:
+        return qualify_graph(app, cases, out, strategy, allow_missing_avx512=allow_missing_avx512)
+    for part, offset in enumerate(range(0, len(cases), capacity), start=1):
+        group = cases[offset:offset + capacity]
+        print(f"Hosted graph {part}: {len(group)} fixtures", flush=True)
+        qualify_graph(app, group, out / f"part-{part:02}", strategy,
+                      allow_missing_avx512=allow_missing_avx512)
+    return None
+
+
+def qualify_graph(app, cases, out, strategy, *, allow_missing_avx512):
     folder = out.resolve()
     folder.mkdir(parents=True, exist_ok=False)
     inputs, guests, executable = batch_sources(cases, folder)
