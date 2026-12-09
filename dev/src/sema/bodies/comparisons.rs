@@ -359,7 +359,10 @@ impl Checker<'_> {
             expected: rhs,
             borrow: self.state.call_types.comparison_borrows.len(),
         };
-        Ok((self.inferred_regions(node, subject)?, rhs, coerce))
+        // Keep a not-yet-normalized subject intact. Its pending projection
+        // proof can complete before selection, but it cannot supply fresh
+        // lifetime ports until its actual form is known.
+        Ok((self.directed_source(node, subject, rhs)?, rhs, coerce))
     }
 
     fn source_comparison_call(

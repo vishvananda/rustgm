@@ -103,7 +103,10 @@ fn borrow_roots(body: &Body) -> Vec<BorrowRoot> {
     let mut roots = Vec::with_capacity(body.projections.len());
     for projection in &body.projections {
         let root = match projection.kind {
-            ProjectionKind::Field(_)
+            // The capture boundary restricts access, without creating new
+            // storage. A captured reference keeps the dereference's backing.
+            ProjectionKind::CaptureBoundary { .. }
+            | ProjectionKind::Field(_)
             | ProjectionKind::ConstantIndex(_)
             | ProjectionKind::Index { .. } => borrow_root(&roots, projection.base),
             ProjectionKind::Dereference { .. } => BorrowRoot::Existing,
