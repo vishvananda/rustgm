@@ -74,11 +74,14 @@ fn authored_async_closure_retains_its_body_output_before_lending_execution()
     assert_eq!(ordinary.len(), 1);
     assert!(matches!(analysis.facts.types.kind(deferred.signature),
         Some(Type::Function { result, .. }) if result == TypeId::primitive(Primitive::U32)));
-    assert!(
+    assert_eq!(
+        deferred.deferred,
         report
             .resolution
             .async_closure(ModuleId(0), deferred.source.node)
-            .is_some()
     );
+    let receiver = deferred.execution.ok_or("actual lending receiver")?;
+    assert_eq!(receiver.universals, deferred.universals + 1);
+    assert_eq!(receiver.receiver, crate::types::closure::CallKind::Shared);
     Ok(())
 }

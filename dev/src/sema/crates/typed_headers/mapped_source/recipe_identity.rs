@@ -189,6 +189,7 @@ impl Graph {
                         signature,
                         internal_result: None,
                         owner: Some(owner),
+                        deferred: None,
                         universals: header.universals,
                         inherited: header.inherited,
                         execution,

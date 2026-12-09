@@ -17,11 +17,7 @@ pub(super) fn concrete(
     // The bring-up profile reports every closure body this stage rejects.
     let mut deferral = crate::body::bringup::Deferral::new(crate::support::bringup::Stage::Cfg);
     for closure in facts.closures.all() {
-        if facts
-            .types
-            .closure_declaration(closure.identity)
-            .is_some_and(crate::types::closure::Declaration::deferred)
-        {
+        if closure.deferred.is_some() {
             continue;
         }
         if closure.owner.is_some_and(|owner| {

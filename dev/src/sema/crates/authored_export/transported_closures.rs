@@ -514,11 +514,7 @@ impl Stage {
             let Some(owner_body) = self.exported_owner_body(owner) else {
                 continue;
             };
-            if facts
-                .types
-                .closure_declaration(body.identity)
-                .is_some_and(crate::types::closure::Declaration::deferred)
-            {
+            if body.deferred.is_some() {
                 return Err("authored async closure requires its actual lending body transport");
             }
             let index = kept.len();

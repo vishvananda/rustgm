@@ -521,11 +521,7 @@ impl Prepared {
             bodies.push(self.initializer(report, facts, initializer)?);
         }
         for closure in facts.closures.all() {
-            if facts
-                .types
-                .closure_declaration(closure.identity)
-                .is_some_and(crate::types::closure::Declaration::deferred)
-            {
+            if closure.deferred.is_some() {
                 continue;
             }
             if let Some(owner) = closure.owner

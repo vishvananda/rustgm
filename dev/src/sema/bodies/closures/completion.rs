@@ -169,6 +169,7 @@ impl Checker<'_> {
             return Err(self.error(source, "closure changed its actual deferred source kind"));
         }
         let identity = metadata.identity;
+        let deferred = metadata.deferred;
         let constant = metadata.constant;
         let root = metadata.root;
         let parameters = metadata.parameters;
@@ -199,6 +200,7 @@ impl Checker<'_> {
             signature,
             internal_result: (internal_result != result).then_some(internal_result),
             owner: self.state.environment_owner,
+            deferred,
             universals: self.state.body_binders,
             inherited,
             execution,

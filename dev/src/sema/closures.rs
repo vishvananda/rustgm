@@ -32,6 +32,8 @@ pub struct Body {
     /// Solved internal result before the lifetime-only formal signature fold.
     pub internal_result: Option<TypeId>,
     pub owner: Option<DefId>,
+    /// Authored closure's distinct deferred declaration, never its enclosing owner.
+    pub(crate) deferred: Option<DefId>,
     pub universals: u32,
     /// Leading body universals inherited from the immediate enclosing body.
     pub inherited: u32,

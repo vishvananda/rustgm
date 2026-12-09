@@ -158,7 +158,31 @@ impl Checker<'_> {
             .closure_mut()
             .map_err(|e| self.error(source, e))?;
         let Some(captures) = metadata.captures.take() else {
-            return Ok(None);
+            if metadata.deferred.is_none() {
+                return Ok(None);
+            }
+            // A stateless async closure still has an actual selected receiver,
+            // separate from the arguments passed to its authored body.
+            let kind = self
+                .facts
+                .types
+                .closure_kind(metadata.identity)
+                .ok_or_else(|| self.error(source, "deferred closure lost its selected receiver"))?;
+            let mut fold = self.capture_body_fold(source, solved)?;
+            let self_ty = fold
+                .apply(
+                    &mut self.facts.types,
+                    solved.types[metadata.self_ty.0 as usize],
+                )
+                .map_err(|e| self.error(source, e))?;
+            let (self_ty, work) = metadata
+                .lifetimes
+                .execution_self(&mut self.facts.types, self_ty, signature)
+                .map_err(|e| self.error(source, e))?;
+            self.facts.body_work.canonical_steps += work;
+            return self
+                .capture_execution(source, self_ty, signature, kind)
+                .map(Some);
         };
         let mut body_fold = self.capture_body_fold(source, solved)?;
         let (_, parent) = scheduler
@@ -223,7 +247,7 @@ impl Checker<'_> {
             .map_err(|e| self.error(source, e))?;
         self.facts.body_work.canonical_steps += signature_work;
         let binding_mutability = self.capture_binding_mutability(source, &metadata.bindings)?;
-        let execution = if captures.plan.captures().is_empty() {
+        let execution = if captures.plan.captures().is_empty() && metadata.deferred.is_none() {
             None
         } else {
             Some(self.capture_execution(source, self_ty, signature, captures.kind)?)
