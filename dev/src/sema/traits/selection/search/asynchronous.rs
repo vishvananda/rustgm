@@ -178,6 +178,7 @@ impl Search<'_> {
                 let Some(result) = facts.declared_lending_result(identity) else {
                     return Ok(false);
                 };
+                facts.authenticate_lending_result(identity, result)?;
                 (result, Some(output))
             } else {
                 (output, None)

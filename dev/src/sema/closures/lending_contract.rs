@@ -426,7 +426,7 @@ fn explicit_inputs(
     for (formal, actual) in left.zip(right) {
         match (formal, actual) {
             (Argument::Lifetime(_), Argument::Lifetime(region)) if explicit.is_empty() => {
-                inherited.push(region)
+                inherited.push(region);
             }
             (formal, actual) => explicit.push((argument_id(types, formal)?, actual)),
         }
