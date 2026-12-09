@@ -191,7 +191,7 @@ impl Engine {
                     .copied()
                     .ok_or_else(|| error("missing component closure"))?;
                 let owner = closure
-                    .owner
+                    .owner()
                     .ok_or_else(|| error("component closure has no declaration"))?;
                 (
                     self.construction.closure(report, facts, &closure, owner)?,

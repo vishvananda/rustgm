@@ -47,15 +47,15 @@ pub(super) fn for_goal(
             if declaration.constant() != Some(facts.closures.is_const(identity)) {
                 return Err("const closure qualification changed its actual source owner".into());
             }
-            let default_body = match body.owner {
+            let default_body = match body.owner() {
                 Some(owner) => const_trait_default(facts, owner)?,
                 None => false,
             };
             let mut needs_contract = default_body
-                || body.owner.is_some_and(|owner| {
+                || body.owner().is_some_and(|owner| {
                     facts.generics.parameters_in_scope(owner).next().is_some()
                 });
-            if let Some(owner) = body.owner
+            if let Some(owner) = body.owner()
                 && !default_body
                 && (facts.function_indices.contains_key(&owner)
                     || facts.constant_functions.contains(&owner))

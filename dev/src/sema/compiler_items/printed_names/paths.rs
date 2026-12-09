@@ -326,7 +326,7 @@ impl<'a> Printer<'a> {
             return Err("type name of another crate's closure is not implemented");
         }
         let owner = body
-            .owner
+            .owner()
             .ok_or("type name of a closure outside a declaration is not implemented")?;
         let depth = self.closure_depth(&body, owner)?;
         let arguments = self.arguments(arguments)?;

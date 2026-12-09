@@ -40,7 +40,7 @@ pub(super) fn selected(
     adapter: Adapter,
 ) -> Result<Requirements, &'static str> {
     if !source
-        .owner
+        .owner()
         .is_some_and(|owner| crate::body::templates::owns(facts, owner))
     {
         return Ok(Requirements(Vec::new()));

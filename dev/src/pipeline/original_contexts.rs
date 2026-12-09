@@ -415,7 +415,7 @@ impl Original {
             Owner::Closure { identity, .. } => facts
                 .closures
                 .identity(identity)
-                .and_then(|c| c.owner)
+                .and_then(crate::sema::closures::Body::owner)
                 .is_some_and(|o| crate::body::templates::owns(facts, o)),
             Owner::AnonymousConstant => facts
                 .inline_constants

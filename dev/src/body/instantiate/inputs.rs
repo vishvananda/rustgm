@@ -383,7 +383,7 @@ pub(super) fn owner(
     if source.instance.is_some() {
         return Err("instance does not select an original body template");
     }
-    match (source.owner(), facts.types.kind(instance.ty())) {
+    match (source.owner, facts.types.kind(instance.ty())) {
         (
             Owner::Function {
                 definition,

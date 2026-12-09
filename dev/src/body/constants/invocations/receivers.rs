@@ -87,7 +87,7 @@ impl Bindings {
     ) -> Result<Self, &'static str> {
         let source = super::closure_source(report, facts, body, work)?;
         let owner = source
-            .owner
+            .owner()
             .ok_or("const captured invocation has no enclosing generic owner")?;
         let formals = crate::sema::closures::actual::defining_parameters(facts, owner)?;
         work.charge(1 + formals.len() + source.inherited as usize)?;

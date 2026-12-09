@@ -116,7 +116,7 @@ fn ordinary_owner(facts: &Declarations, body: &Body) -> Result<DefId, &'static s
                 return Err("ordinary closure caller changed source");
             }
             closure
-                .owner
+                .owner()
                 .ok_or("ordinary closure caller requires its actual declaration scope")
         }
         Owner::Initializer { definition, .. }

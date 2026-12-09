@@ -75,7 +75,7 @@ fn authored_async_closure_retains_its_body_output_before_lending_execution()
     assert!(matches!(analysis.facts.types.kind(body.signature),
         Some(Type::Function { result, .. }) if result == TypeId::primitive(Primitive::U32)));
     assert_eq!(
-        body.deferred,
+        body.deferred(),
         report
             .resolution
             .async_closure(ModuleId(0), body.source.node)

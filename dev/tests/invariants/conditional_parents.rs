@@ -23,7 +23,7 @@ fn component(source: &str) -> Result<Component> {
         .ok_or("inline closure child")?;
     let child_source = inline.source;
     let closure = *facts.closures.get(inline.parent_body).ok_or("closure")?;
-    let owner = closure.owner.ok_or("closure owner")?;
+    let owner = closure.owner().ok_or("closure owner")?;
     let function = *facts
         .function_indices
         .get(&owner)

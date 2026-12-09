@@ -85,7 +85,7 @@ fn environment(facts: &mut Declarations, body: &Body) -> Result<Option<Arc<Envir
         Owner::Closure { identity, .. } => facts
             .closures
             .identity(identity)
-            .and_then(|closure| closure.owner),
+            .and_then(crate::sema::closures::Body::owner),
         Owner::AnonymousConstant | Owner::AnonymousInstance(_) => facts
             .inline_constants
             .as_deref()

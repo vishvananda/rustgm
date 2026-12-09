@@ -434,7 +434,7 @@ fn closure_contract(
         .execution
         .map_or(closure.universals, |execution| execution.universals);
     if let Some(scheme) = closure
-        .owner
+        .owner()
         .and_then(|owner| facts.lifetimes.functions.get(&owner))
     {
         contract.assumptions.clone_from(&scheme.bounds);

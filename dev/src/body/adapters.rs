@@ -107,7 +107,7 @@ pub(crate) fn build(
     // so its closure reaches this wrapper as an instance of that original.
     let generic = origin.source().is_none()
         || source
-            .owner
+            .owner()
             .is_some_and(|owner| crate::body::templates::owns(facts, owner));
     let instance = generic.then_some(adapter.instance());
     let public = if generic {

@@ -22,7 +22,7 @@ pub(super) fn prepare(
 ) -> Result<Prepared, &'static str> {
     let mut canonical = validate_execution(&facts.types, source)?;
     let generic = source
-        .owner
+        .owner()
         .is_some_and(|owner| crate::body::templates::owns(facts, owner));
     let mut proofs = Vec::new();
     let mut equalities = Vec::new();

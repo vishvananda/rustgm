@@ -39,7 +39,7 @@ fn fixture() -> Result<Fixture> {
     // The plain builder keeps the whole original family; specialized lowering
     // uses the complementary family selection instead of duplicating the child.
     let plain = body::build_concrete(&report, &facts)?;
-    let owner = closure.owner.ok_or("owner")?;
+    let owner = closure.owner().ok_or("owner")?;
     for key in [
         body::ir::BodyKey::Declaration(owner),
         body::ir::BodyKey::Closure(closure.identity),

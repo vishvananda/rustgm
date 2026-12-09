@@ -113,7 +113,7 @@ impl Graph {
             || unit.universals != header.contract_universals()
             || installed.signature != signature
             || installed.execution.map(|exec| exec.signature) != execution
-            || installed.owner != Some(owner)
+            || installed.owner() != Some(owner)
             || facts.closures.origin(identity) != Some(catalog.origin(body)?)
             || input.builtins.as_ref().is_some_and(|builtins| {
                 builtins.environment != s::EnvironmentOrigin::Absent

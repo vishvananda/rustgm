@@ -498,7 +498,7 @@ pub(crate) fn original_context(
         Owner::Closure { identity, .. } => facts
             .closures
             .identity(identity)
-            .and_then(|closure| closure.owner),
+            .and_then(crate::sema::closures::Body::owner),
         _ => None,
     };
     if owner.is_some_and(|owner| facts.generics.has_parameters(owner)) {

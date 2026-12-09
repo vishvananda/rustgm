@@ -121,7 +121,7 @@ fn parent_context(
         Owner::Closure { identity, .. } => facts
             .closures
             .identity(identity)
-            .and_then(|c| c.owner)
+            .and_then(crate::sema::closures::Body::owner)
             .ok_or("conditional closure has no original owner")?,
         _ => return Err("conditional parent owner is not implemented"),
     };

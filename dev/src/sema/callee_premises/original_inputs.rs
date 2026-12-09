@@ -48,7 +48,7 @@ impl OriginalInputs {
         owner: Option<DefId>,
     ) -> Result<(Option<TypeId>, u32), &'static str> {
         Ok(if let Some(closure) = facts.closures.get(source) {
-            if closure.owner != owner {
+            if closure.owner() != owner {
                 return Err("prepared input closure owner changed");
             }
             (

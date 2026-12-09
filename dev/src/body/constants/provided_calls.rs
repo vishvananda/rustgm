@@ -672,7 +672,7 @@ fn closed_effect(
         Constness::Conditional => {
             if matches!(body.owner, Owner::Closure { .. }) {
                 let closure = super::invocations::closure_source(Some(report), facts, body, work)?;
-                if let Some(owner) = closure.owner {
+                if let Some(owner) = closure.owner() {
                     work.charge(7)?;
                     let parent = facts
                         .function_indices

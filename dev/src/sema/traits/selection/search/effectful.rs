@@ -190,7 +190,7 @@ fn closure_inputs(
         .identity(identity)
         .ok_or("missing const closure source")?;
     let owner = body
-        .owner
+        .owner()
         .ok_or("const closure has no defining contract owner")?;
     let count = declaration_inputs::all(&facts.generics, facts.crates.as_deref(), owner)?.count();
     let region_count = owner_bounds(facts, owner).len();

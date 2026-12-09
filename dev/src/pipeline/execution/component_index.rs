@@ -68,9 +68,10 @@ impl Index {
                     // The consuming original has its own checked execution key.
                     continue;
                 }
-                let declaration = facts
-                    .lending_constructor(function)
-                    .map_or(Some(function.definition), |closure| closure.owner);
+                let declaration = facts.lending_constructor(function).map_or(
+                    Some(function.definition),
+                    crate::sema::closures::Body::owner,
+                );
                 index.add(
                     facts,
                     source,
@@ -97,7 +98,7 @@ impl Index {
                 facts,
                 closure.semantic_source(),
                 Owner::Closure(closure.identity),
-                closure.owner,
+                closure.owner(),
             )?;
         }
         for slot in 0..inline_count {
@@ -265,7 +266,7 @@ impl Index {
                 .is_some_and(|i| i.semantic_source() == node.source && Some(i.ty) == node.header),
             Owner::Closure(identity) => facts.closures.identity(identity).is_some_and(|c| {
                 c.semantic_source() == node.source
-                    && c.owner == node.declaration
+                    && c.owner() == node.declaration
                     && Some(c.signature) == node.header
             }),
             Owner::Anonymous => facts

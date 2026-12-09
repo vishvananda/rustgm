@@ -666,7 +666,7 @@ impl Source {
         let Some(closure) = facts.closures.identity(identity) else {
             return Ok(false);
         };
-        let Some(owner) = closure.owner else {
+        let Some(owner) = closure.owner() else {
             return Ok(false);
         };
         if !self.stage.evaluated_static(owner)? {
@@ -705,7 +705,7 @@ impl Source {
         if self.stage.has_closure(identity) {
             return Ok(false);
         }
-        let skipped = match closure.owner {
+        let skipped = match closure.owner() {
             None => true,
             Some(owner) => {
                 self.stage.evaluated_static(owner)?
@@ -987,7 +987,7 @@ impl Source {
                     .identity(identity)
                     .ok_or("source closure original lost its actual semantic body")?;
                 let owner = closure
-                    .owner
+                    .owner()
                     .ok_or("source closure original has no enclosing declaration")?;
                 if body.source.source() != Some(closure.semantic_source())
                     || closure.signature != signature

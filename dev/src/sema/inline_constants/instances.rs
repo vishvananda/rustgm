@@ -82,7 +82,7 @@ impl InlineInstance {
                         facts
                             .closures
                             .identity(identity)
-                            .and_then(|closure| closure.owner)
+                            .and_then(crate::sema::closures::Body::owner)
                             .ok_or("anonymous enclosing closure has no declaration owner")?
                     }
                     _ => return Err("anonymous context is not a selected callable"),

@@ -24,7 +24,7 @@ fn captured_invocations_authenticate_the_actual_const_closure_contract() -> Test
                 &report,
                 &facts,
                 closure,
-                closure.owner.ok_or("actual enclosing owner")?,
+                closure.owner().ok_or("actual enclosing owner")?,
             )?
             .body;
         let validate = |body: &Body, report| {

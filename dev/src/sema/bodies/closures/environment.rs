@@ -24,7 +24,7 @@ impl Checker<'_> {
         if self.facts.source_bindings.is_none() {
             return Ok(());
         }
-        let Some(owner) = body.owner else {
+        let Some(owner) = body.owner() else {
             return Ok(());
         };
         let Some(environment) = self.caller_declaration_environment(node, owner)? else {
