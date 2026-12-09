@@ -1,4 +1,4 @@
-# RustGM handoff · 2026-12-08
+# RustGM handoff · 2026-12-09
 
 ## Where things stand
 
@@ -35,11 +35,17 @@ handoff, with the November lane history, is
   compiles guests from all four editions over original std and checks array
   dispatch, macro origins, capture and destruction behavior. See the
   [PA41 handout](pa41/README.md).
-- **PA42–PA45 remain planned as whole assignments.** PA42's three released
-  components have [67 course cases](pa42/MAINTAINER.md#released-components).
-  PA42's target closure and PA43's async course suite are not yet released.
-  The [full self-hosting plan](docs/full-self-hosting-plan.md) governs them,
-  and `AGENTS.md` states its rules.
+- **PA42 and PA43 are implemented.** [PA42](pa42/README.md) includes 76
+  course cases and grades target instructions, inline assembly and ABI
+  boundaries. [PA43](pa43/README.md) includes 22 course cases and grades
+  generated async, iterator and coroutine execution. The five earlier
+  prerequisite units shipped with them in PA26, PA27, PA28, PA30 and PA31.
+  The configured [student export](https://github.com/vishvananda/rustgm-assignments)
+  now goes through PA43.
+- **PA44 and PA45 remain planned.** [PA44](pa44/README.md) owns borrowed and
+  pinned suspension state, cancellation and source `AsyncDrop`. PA45 owns
+  complete self-hosting and the remaining frontend acceptance work under the
+  [full self-hosting plan](docs/full-self-hosting-plan.md).
 - **Backend.** CPPGM v0.13.4 is pinned in `backend.lock.json`. It supports
   wide SysV vector arguments and results, inline assembly that unwinds,
   and explicit x87, MMX and tile clobbers. The pin moves only when the user asks.
@@ -75,7 +81,7 @@ provider's own instances, and no test checks that.
 
 ### PA42 Target features and assembly
 
-The development checkpoints are on `origin/pa42-target-closure`.
+PA42's published contract is in the [maintainer handout](pa42/MAINTAINER.md).
 
 The PA27 raw-validity work now checks which bytes a shared borrow can write
 through the original `UnsafeCell` declaration. The PA28 hosted control also
@@ -87,7 +93,7 @@ Runtime null-pointer argument diagnostics now follow the actual pointer and
 slice declaration identities, immutable aliases and casts. The
 [PA27 compile-only matrix](pa27/tests/runtime-null-arguments.json) checks
 the source call families, zero-sized pointee exceptions and lint policy.
-The broader raw validity unit remains open.
+The remaining finite raw-validity cases are in the released PA27 unit.
 
 The [hosted indexed-memory controls](pa42/tests/hosted-indexed-memory.json)
 cover all 48 pinned stdarch AVX-512 masked gather and scatter declarations.
@@ -201,7 +207,7 @@ native symbols. [PA30 weak static fixture](https://github.com/vishvananda/rustgm
   writes the output. The guarded variant preserves lexical cleanup and
   interrupted-result storage. The observer checks that the Rust destructor
   runs once on each path.
-- `target-closure` is partial. The draft manifest checks original stdarch
+- `target-closure` is released. Its checks cover original stdarch
   packed float add, subtract, multiply and shuffle bodies, wrapping integer
   arithmetic, constant evaluation and a 256-bit result passed by address.
   It checks all six lane comparisons, NaN and signed-zero behavior, signed
@@ -266,7 +272,7 @@ native symbols. [PA30 weak static fixture](https://github.com/vishvananda/rustgm
   both contiguous masked transfers across 256 lanes.
   Saturating signed and unsigned lane addition and subtraction share the
   scalar overflow rules in native and constant execution.
-  The PA30 `ffi-closure` draft checks `repr(C)` union and tagged enum
+  The released PA30 `ffi-closure` checks `repr(C)` union and tagged enum
   classification in both call directions. The C++ observer checks 256-bit
   arguments and results, including a nested lone vector, a tagged wrapper and
   a mixed signature that passes wide values on the stack through an indirect
@@ -275,9 +281,8 @@ native symbols. [PA30 weak static fixture](https://github.com/vishvananda/rustgm
   object. Fresh v14 consumers call a private C variadic import directly and
   through a function pointer. Their observer reads the promoted integer and
   double. The PA28
-  `intrinsic-closure` draft now checks zero-sized, aggregate and wide-pointer
-  volatile effects. The `ffi-closure` and `intrinsic-closure` prerequisites
-  remain open. The [hosted stdarch fixture](pa42/tests/hosted-stdarch.json)
+  `intrinsic-closure` also checks zero-sized, aggregate and wide-pointer
+  volatile effects. The [hosted stdarch fixture](pa42/tests/hosted-stdarch.json)
   exercises SSE and AVX2 through original std. All 16 masked AVX2 gather
   forms check signed offsets and inactive lanes. The floating-point cases
   preserve NaN payloads and signed zero, and the two-index dword forms clear
@@ -326,11 +331,10 @@ native symbols. [PA30 weak static fixture](https://github.com/vishvananda/rustgm
   `update`, exclusive access, raw-pointer access and ownership extraction.
   A second thread changes the value during `try_update` and the fixture
   checks that the closure retries with the new value.
-  PA42 grading is still planned.
 
 ### PA43 Async lowering and PA44 Async ownership
 
-The PA43 development branch transports authored iterators and static
+PA43 transports authored iterators and static
 coroutines through v16 metadata. Fresh ordinary clients rebuild the frames
 from the checked original bodies and dispatch through opaque return types.
 The iterator preserves its capture and stays exhausted. The coroutine
@@ -358,7 +362,7 @@ order. Relocated calls keep their original lifetime constraints and actual
 selected source targets. Fresh v16 clients also execute nested generic
 iterators with distinct type and const arguments.
 
-The draft [PA43 async component](pa43/tests/units/async.json) checks
+The [released PA43 async component](pa43/tests/units/async.json) checks
 async functions returning a scalar through the authenticated `Future::poll`
 signature. Scalar parameters are stored during construction and transferred
 to their authored bindings after the first poll marks the frame running.
@@ -449,8 +453,8 @@ can reconstruct and poll imported async functions, including two distinct
 proves each body and computes its suspension frame. A generic `async move`
 block returned through `impl Future` also carries its enclosing `Copy` bound
 and const argument into the consumer. The fixture covers closed generated
-iterators and static coroutines. Broader generated types, general captured
-storage, and the `source-runtime` prerequisite remain open.
+iterators and static coroutines. The `source-runtime` prerequisite is
+released. Broader captured-storage requirements belong to PA44.
 The syntax cases retain `yield`, static coroutine closures, and both `gen`
 block forms.
 Capture-free `gen` blocks have a distinct authored CFG with typed yields and
@@ -491,12 +495,12 @@ subsequent resume inputs through the original `Coroutine` trait.
 
 Beyond the F-gates, PA45 owes:
 
-- **Units carried from PA25–PA30** (`pa45/MAINTAINER.md#carried-requirements`):
-  `const-memory`, `const-callables`, `source-runtime`, `hook-closure`,
-  `format-derive`, `generic-transport`, `raw-validity`, `intrinsic-closure`,
-  `value-metadata`, `provided-profile` and `ffi-closure`. Their requirement rows
-  are 25.3–25.9, 26.1, 26.3, 26.6–26.10, 27.4–27.7, 28.1, 28.4–28.6,
-  29.2–29.6, 30.5 and 30.6.
+- **Six units and 23 requirement rows are still carried from PA25–PA30.**
+  The units are `const-memory`, `const-callables`, `format-derive`,
+  `generic-transport`, `value-metadata` and `provided-profile`. In
+  [the requirement ledger](docs/assignment-requirements.json), the rows
+  are 25.3–25.9, 26.7–26.10, 27.4–27.5, 28.1, 28.5–28.6,
+  29.2–29.6 and 30.5–30.6.
 - **Other open units:**
   - PA34 `host-graph-closure` (partial): Cargo workspace and feature-resolver
     edge cases beyond the finite contract.
