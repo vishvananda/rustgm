@@ -64,8 +64,12 @@ The [named SysV control](tests/spec/named-sysv/round-trip.rs) exercises direct
 and indirect imports, variadics, and mixed floating-point and integer returns
 with an independent C caller and callee. The existing C++ observer also passes
 with the named conventions, including propagation through `sysv64-unwind`
-and termination at a non-unwinding boundary. Transport formats that cannot
-represent these names reject them instead of converting them to C types.
+and termination at a non-unwinding boundary. The [source artifact control](tests/spec/source-named-sysv/outcomes.json)
+imports v17's exact conventions into a separate client. It exercises mixed
+INTEGER/SSE record calls, direct and reified variadic calls, and C++ unwinding
+through an imported function pointer. It also rejects changing the convention
+to C or changing the unwind contract. Earlier source profiles and ordinary
+packet formats that cannot carry these names still reject them.
 
 PA30 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their

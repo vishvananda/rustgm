@@ -47,6 +47,8 @@ impl Stage {
                 facts.types.kind(function.signature),
                 Some(crate::types::Kind::Function { convention, .. })
                     if convention.abi == crate::types::callable::Abi::C
+                        || self.checked_calls()
+                            && matches!(convention.abi, crate::types::callable::Abi::Sysv64 | crate::types::callable::Abi::Sysv64Unwind)
                         || !convention.variadic && matches!(
                             convention.abi,
                             crate::types::callable::Abi::CUnwind

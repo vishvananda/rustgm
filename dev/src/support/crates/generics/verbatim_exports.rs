@@ -104,14 +104,14 @@ pub(super) fn validate(
             {
                 return Err("source runtime import cannot acquire an original body");
             }
-            runtime_signatures(rows, header, private_import, work)?;
+            runtime_signatures(rows, headers, header, private_import, work)?;
         } else {
             let body = row
                 .body
                 .ok_or("source exact import has no actual runtime role")?;
             original_owner(rows, headers, header, body)?;
             for signature in [header.original, header.callable] {
-                signature_shape(rows, signature, false, false, work)?;
+                signature_shape(rows, headers, signature, false, false, work)?;
             }
         }
     }
@@ -303,13 +303,14 @@ fn original_owner(
 
 fn runtime_signatures(
     rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
     header: &super::super::FunctionHeader,
     private_import: bool,
     work: &mut Work,
 ) -> Result<(), &'static str> {
     let (original, callable) = (header.original, header.callable);
     for signature in [original, callable] {
-        signature_shape(rows, signature, true, private_import, work)?;
+        signature_shape(rows, headers, signature, true, private_import, work)?;
     }
     if original.unsafe_ != callable.unsafe_
         || original.convention != callable.convention
@@ -350,6 +351,7 @@ fn unadjusted_type(
 
 fn signature_shape(
     rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
     signature: crate::support::crates::generics::Signature,
     runtime: bool,
     private_import: bool,
@@ -359,9 +361,11 @@ fn signature_shape(
     work.charge(parameters.len().saturating_add(2))?;
     let unadjusted = private_import && signature.convention == Convention::Unadjusted;
     let c_unwind = private_import && signature.convention == Convention::CUnwind;
-    if !(signature.convention == Convention::C || c_unwind || unadjusted)
-        || signature.variadic && !(private_import && signature.convention == Convention::C)
-        || !runtime && signature.unsafe_
+    // The enclosing domain seal requires the named conventions to belong to v17.
+    let named = (private_import || !runtime) && signature.convention.named_sysv();
+    if !(signature.convention == Convention::C || c_unwind || unadjusted || named)
+        || signature.variadic && !(private_import && signature.convention.variadic_source())
+        || !runtime && signature.unsafe_ && !named
         || rows
             .binders
             .get(signature.binder.0 as usize)
@@ -381,7 +385,10 @@ fn signature_shape(
             match rows.types.get(ty.0 as usize) {
                 Some(Type::Scalar(_)) => true,
                 Some(Type::Never) => result && runtime && private_import,
-                Some(Type::RawPointer { pointee, .. }) if runtime => matches!(
+                Some(Type::Nominal { declaration, .. }) if named => {
+                    named_record(rows, headers, *declaration, work)?
+                }
+                Some(Type::RawPointer { pointee, .. }) if runtime || named => matches!(
                     rows.types.get(pointee.0 as usize),
                     Some(Type::Nominal { .. } | Type::Scalar(_))
                 ),
@@ -397,4 +404,23 @@ fn signature_shape(
         }
     }
     Ok(())
+}
+
+fn named_record(
+    rows: &SourceRows,
+    headers: &HeaderIndex<'_>,
+    declaration: DeclarationAddress,
+    work: &mut Work,
+) -> Result<bool, &'static str> {
+    use crate::support::crates::RecordRepr;
+    if declaration.artifact != ArtifactRef(0) {
+        return Ok(false);
+    }
+    let Some(HeaderRef::Nominal(index)) = headers.header(declaration.declaration, work)? else {
+        return Ok(false);
+    };
+    Ok(matches!(
+        rows.nominals[index as usize].repr,
+        RecordRepr::C | RecordRepr::Transparent
+    ))
 }

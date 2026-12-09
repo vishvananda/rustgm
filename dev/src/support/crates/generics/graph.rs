@@ -143,13 +143,6 @@ pub(super) fn validate(rows: &Rows, work: &mut Work) -> Result<Graph, &'static s
                         return Err("nested callable changed its actual containing binder");
                     }
                 }
-                let convention = match signature.convention {
-                    Convention::Rust => 0,
-                    Convention::RustCall => 1,
-                    Convention::C => 2,
-                    Convention::Unadjusted => 3,
-                    Convention::CUnwind => 4,
-                };
                 (
                     owner,
                     depth,
@@ -158,7 +151,7 @@ pub(super) fn validate(rows: &Rows, work: &mut Work) -> Result<Graph, &'static s
                         parameters,
                         result: signature.result,
                         unsafe_: signature.unsafe_,
-                        convention,
+                        convention: signature.convention.source_tag(),
                         variadic: signature.variadic,
                     },
                 )

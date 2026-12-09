@@ -1,0 +1,23 @@
+{
+  "inputs": ["provider.rs", "client.rs", "observe.cc", "not-c.rs", "not-nonunwind.rs"],
+  "prefix_marker": "#[lang=\"tuple_trait\"]",
+  "profile": "module-checked-calls-v17",
+  "observer": "observe.cc",
+  "panic": "unwind",
+  "stdout": "3.25 16 4.50 18 37 34\n9 77\n",
+  "older_encoder": "module-generated-bodies-v16",
+  "older_profile": "named SysV ABI requires checked calls version seventeen",
+  "older_reader": "unsupported source row version or defining edition",
+  "restricted_clients": [
+    {
+      "path": "not-c.rs",
+      "rustc": "mismatched types",
+      "rustgm": "incompatible callable convention or safety"
+    },
+    {
+      "path": "not-nonunwind.rs",
+      "rustc": "mismatched types",
+      "rustgm": "incompatible callable convention or safety"
+    }
+  ]
+}

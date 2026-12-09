@@ -672,11 +672,14 @@ impl Builder<'_, '_> {
         Ok(summary)
     }
     fn signature(&self, signature: g::Signature, work: &mut Work) -> Result<Summary, &'static str> {
+        if signature.convention.named_sysv() && !self.profile.checked_calls() {
+            return Err("named SysV ABI requires checked calls version seventeen");
+        }
         if signature.convention == g::Convention::CUnwind && !self.profile.declaration_policies() {
             return Err("source C-unwind function types require version fourteen");
         }
         if signature.variadic
-            && !(self.profile.declaration_policies() && signature.convention == g::Convention::C)
+            && !(self.profile.declaration_policies() && signature.convention.variadic_source())
         {
             return Err("source variadic function types require the version-fourteen C profile");
         }

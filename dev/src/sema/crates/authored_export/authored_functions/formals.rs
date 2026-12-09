@@ -22,7 +22,13 @@ impl Stage {
         let foreign_ellipsis = self.declaration_policies()
             && function.body.is_none()
             && convention.variadic
-            && convention.abi == crate::types::callable::Abi::C;
+            && (convention.abi == crate::types::callable::Abi::C
+                || self.checked_calls()
+                    && matches!(
+                        convention.abi,
+                        crate::types::callable::Abi::Sysv64
+                            | crate::types::callable::Abi::Sysv64Unwind
+                    ));
         let unit = report.package.unit(function.node.file);
         let ast = &unit.configured.ast;
         let start =

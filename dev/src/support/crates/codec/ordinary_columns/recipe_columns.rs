@@ -308,13 +308,7 @@ pub(super) fn signature_write(out: &mut Writer, row: g::Signature) -> Result<(),
     range(out, row.parameters)?;
     id(out, row.result.0)?;
     out.u8(u8::from(row.unsafe_))?;
-    out.u8(match row.convention {
-        g::Convention::Rust => 0,
-        g::Convention::RustCall => 1,
-        g::Convention::C => 2,
-        g::Convention::Unadjusted => 3,
-        g::Convention::CUnwind => 4,
-    })?;
+    out.u8(row.convention.source_tag())?;
     out.u8(u8::from(row.variadic))
 }
 pub(super) fn signature_read(read: &mut Input<'_, '_>) -> Result<g::Signature, &'static str> {
@@ -328,6 +322,8 @@ pub(super) fn signature_read(read: &mut Input<'_, '_>) -> Result<g::Signature, &
         2 => g::Convention::C,
         3 if read.profile.declaration_policies() => g::Convention::Unadjusted,
         4 if read.profile.declaration_policies() => g::Convention::CUnwind,
+        5 if read.profile.checked_calls() => g::Convention::Sysv64,
+        6 if read.profile.checked_calls() => g::Convention::Sysv64Unwind,
         _ => return Err("unknown source function convention"),
     };
     Ok(g::Signature {

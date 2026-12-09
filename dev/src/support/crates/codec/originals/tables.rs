@@ -133,6 +133,9 @@ fn type_write(out: &mut Writer, ty: g::Type, calls: bool) -> Result<(), &'static
                 g::Convention::CUnwind => {
                     return Err("C-unwind source metadata requires its versioned unwind ABI");
                 }
+                g::Convention::Sysv64 | g::Convention::Sysv64Unwind => {
+                    return Err("named SysV ABI requires checked calls version seventeen");
+                }
             })?;
             out.u8(u8::from(signature.variadic))
         }

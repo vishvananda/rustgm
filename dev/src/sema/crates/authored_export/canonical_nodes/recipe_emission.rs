@@ -326,7 +326,7 @@ impl Stage {
             .needs_region_context(key.ty)
             .ok_or("source anonymous callable has no actual region summary")?;
         if ((parts.bound_regions != 0 || contextual) && !self.declaration_policies())
-            || !parts.anonymous_source(self.declaration_policies())
+            || !parts.anonymous_source(self.declaration_policies(), self.checked_calls())
         {
             return Err("source anonymous callable requires its supported closed Rust frame");
         }

@@ -730,7 +730,7 @@ fn functions(
             (safety || !signature.unsafe_)
                 && (!signature.variadic
                     || roles.definition_policies != 0
-                        && signature.convention == Convention::C
+                        && signature.convention.variadic_source()
                         && header.body == FunctionBody::Absent
                         && !rows.declarations[header.declaration.0 as usize].public)
                 && (callable
@@ -2658,7 +2658,7 @@ fn admitted_convention(
 ) -> bool {
     // A checked fixed-arity definition retains its ABI independently of its symbol name.
     if declaration_policies
-        && matches!(convention, Convention::C | Convention::CUnwind)
+        && (matches!(convention, Convention::C | Convention::CUnwind) || convention.named_sysv())
         && header.parent.is_none()
         && matches!(header.body, FunctionBody::Original(_))
     {
@@ -2674,7 +2674,8 @@ fn admitted_convention(
                 | NamespaceProfile::CompilerOperations
         ) && (convention == Convention::C
             || declaration_policies
-                && matches!(convention, Convention::Unadjusted | Convention::CUnwind))
+                && (matches!(convention, Convention::Unadjusted | Convention::CUnwind)
+                    || convention.named_sysv()))
             && rows
                 .exact_callables
                 .binary_search_by_key(&header.declaration.0, |row| row.declaration.0)
