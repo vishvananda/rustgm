@@ -43,14 +43,17 @@ impl<'a> Builder<'a> {
             })
         })
     }
-    pub(super) fn prepare_capture_receiver(&mut self) -> Result<(), Error> {
+    pub(super) fn prepare_entry_bindings(
+        &mut self,
+        parameters: Option<super::List>,
+    ) -> Result<(), Error> {
         let Owner::Closure {
             identity,
             execution: signature,
             ..
         } = self.body.owner
         else {
-            return Ok(());
+            return self.initialize_parameters(parameters);
         };
         let facts = self.facts;
         let source = facts
@@ -63,10 +66,10 @@ impl<'a> Builder<'a> {
                 .filter(|exec| source.deferred.is_some() && signature == Some(exec.signature))
             {
                 self.capture_receiver(source.body.node, execution)?;
-                return Ok(());
+                return self.initialize_parameters(parameters);
             }
             return if signature.is_none() {
-                Ok(())
+                self.initialize_parameters(parameters)
             } else {
                 Err(self.error(source.body.node, "missing captured environment plan"))
             };
@@ -80,7 +83,7 @@ impl<'a> Builder<'a> {
                     validated: crate::support::hash::HashSet::default(),
                 }));
             }
-            return Ok(());
+            return self.initialize_parameters(parameters);
         };
         let execution = crate::body::invocation_entries::validate_execution(&facts.types, *source)
             .map_err(|message| self.error(source.body.node, message))?;
@@ -90,7 +93,13 @@ impl<'a> Builder<'a> {
                 "closure execution signature differs from source contract",
             ));
         }
-        let base = self.capture_receiver(source.body.node, execution)?;
+        let receiver = self.capture_receiver(source.body.node, execution)?;
+        if source.deferred.is_some() {
+            // The constructor moves all inputs into its frame as one
+            // prefix. Derive logical capture places after those live events.
+            self.initialize_parameters(parameters)?;
+        }
+        let base = self.capture_receiver_place(source.body.node, receiver, execution.self_ty)?;
         let Some(Type::Closure {
             identity: selected,
             environment: stored,
@@ -136,7 +145,11 @@ impl<'a> Builder<'a> {
             mentions,
             validated: crate::support::hash::HashSet::default(),
         }));
-        Ok(())
+        if source.deferred.is_some() {
+            Ok(())
+        } else {
+            self.initialize_parameters(parameters)
+        }
     }
     pub(super) fn prepare_resumable_captures(
         &mut self,
@@ -167,7 +180,7 @@ impl<'a> Builder<'a> {
         &mut self,
         node: NodeId,
         execution: crate::sema::closures::Execution,
-    ) -> Result<Place, Error> {
+    ) -> Result<LocalId, Error> {
         let Some(Type::Function { parameters, .. }) = self.facts.types.kind(execution.signature)
         else {
             return Err(self.error(node, "missing execution function signature"));
@@ -182,11 +195,21 @@ impl<'a> Builder<'a> {
         if local != LocalId(0) {
             return Err(self.error(node, "hidden closure receiver is not first"));
         }
-        if receiver == execution.self_ty {
-            Ok(Place::Local(local))
+        Ok(local)
+    }
+
+    fn capture_receiver_place(
+        &mut self,
+        node: NodeId,
+        local: LocalId,
+        subject: TypeId,
+    ) -> Result<Place, Error> {
+        let place = Place::Local(local);
+        if self.place_type(node, place)? == subject {
+            Ok(place)
         } else {
-            let base = self.dereference_place(node, Place::Local(local))?;
-            if self.place_type(node, base)? != execution.self_ty {
+            let base = self.dereference_place(node, place)?;
+            if self.place_type(node, base)? != subject {
                 return Err(self.error(node, "hidden receiver differs from canonical closure Self"));
             }
             Ok(base)

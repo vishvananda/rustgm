@@ -278,7 +278,8 @@ fn authored_projections(body: &Body) -> bool {
         .all(|(ordinal, projection)| {
             matches!(
                 projection.kind,
-                ProjectionKind::Field(_)
+                ProjectionKind::CaptureBoundary { .. }
+                    | ProjectionKind::Field(_)
                     | ProjectionKind::ConstantIndex(_)
                     | ProjectionKind::Index { .. }
                     | ProjectionKind::Dereference { .. }

@@ -1122,8 +1122,7 @@ impl<'a> Builder<'a> {
         let entry = self.new_block(root)?;
         self.scratch.reach[entry.0 as usize].incoming = true;
         self.switch(root, entry)?;
-        self.prepare_capture_receiver()?;
-        self.initialize_parameters(parameters)?;
+        self.prepare_entry_bindings(parameters)?;
         if self.stub {
             self.terminate(root, Terminator::Panic);
         } else {
