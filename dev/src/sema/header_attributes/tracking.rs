@@ -239,7 +239,6 @@ impl Declarations {
     pub(crate) fn recorded_caller_tracking(&self, definition: DefId) -> Result<bool, &'static str> {
         if self.constructor_tracking_absent(definition)?
             || self.authored_async_block_constructor(definition)?
-            || self.authored_lending_constructor(definition)
         {
             return Ok(false);
         }
@@ -288,6 +287,9 @@ impl Declarations {
             return Ok(header.tracking.tracked());
         }
         if self.function_indices.contains_key(&definition) {
+            if self.authored_lending_constructor(definition) {
+                return Ok(false);
+            }
             return Err("source function lacks its caller policy header");
         }
         Err("imported caller tracking policy is unknown")

@@ -129,7 +129,7 @@ pub(super) fn rigid_initializer(
     Ok((bound, contract))
 }
 /// A lending future has a closure's conditional output interface even
-/// though its execution original is authenticated as an AsyncBody.
+/// though its execution original is authenticated as an `AsyncBody`.
 fn authored_lending(facts: &Declarations, original: &Contract) -> bool {
     let crate::body::ir::BodyKey::AsyncBody(identity) = original.key else {
         return false;
