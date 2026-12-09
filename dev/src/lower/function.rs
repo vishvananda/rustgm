@@ -406,7 +406,7 @@ impl Lower<'_, '_, '_> {
             Action::FutureTake { projection, target } => self.future_take(projection, target)?,
             Action::FutureSave { projection, source } => self.future_save(projection, source)?,
             Action::FutureAnchor { projection, source } => {
-                self.future_anchor(projection, source)?
+                self.future_anchor(projection, source)?;
             }
             Action::FutureDrop(_) | Action::FutureDropIf { .. } | Action::FutureFlag { .. }
                 if self.cleanup.is_none() =>

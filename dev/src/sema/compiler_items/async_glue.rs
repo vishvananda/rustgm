@@ -1,5 +1,5 @@
 //! Compiler-owned async cleanup never executes the helper's written placeholder.
-mod authored_destructor;
+mod adrop_dispatch;
 mod demand;
 mod recipes;
 use super::Catalog;
@@ -9,7 +9,7 @@ use crate::{
     support::bindings::LangItem,
     types::{Kind, TypeId, arguments::Argument, callable::Convention},
 };
-pub(crate) use authored_destructor::selected as source_async_drop_member;
+pub(crate) use adrop_dispatch::selected as source_async_drop_member;
 pub(crate) use demand::target as source_async_drop_glue;
 pub(crate) use recipes::recipe;
 
