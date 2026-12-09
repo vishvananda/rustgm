@@ -172,6 +172,9 @@ fn conforming(
     )
 }
 
+mod redirects;
+pub(crate) use redirects::{Selection as FormatRedirect, const_format_redirect};
+
 pub(crate) fn runtime_format_entry(
     facts: &Declarations,
     definition: DefId,

@@ -150,7 +150,7 @@ impl Machine<'_, '_> {
             _ => Err("symbolic word is not a data address".into()),
         }
     }
-    pub(super) fn erased_word_type(
+    pub(in crate::const_eval) fn erased_word_type(
         &mut self,
         ty: crate::types::TypeId,
     ) -> Result<crate::types::TypeId, Failure> {

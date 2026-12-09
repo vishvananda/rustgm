@@ -476,3 +476,11 @@ PA25, unsafe PA27, C ABI PA28 and source-role PA31 reductions. Local/callee expi
 and mutable temporary restrictions remain checked. Qualified native programs do
 not replace the required named mutable-static and library metadata surfaces.
 Whole-assignment status and the separate const-machine component are unchanged.
+
+## Reached constant value layout
+
+The [original value-layout fixture](tests/hosted-pointed-extent.json) compares
+size_of_val and align_of_val over real sized, string, nested slice and nested
+trait-object views. Constant execution consumes the actual symbolic metadata
+and ABI extent through checked semantic values. The native observation checks
+the same layout with runtime inputs.

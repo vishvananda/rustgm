@@ -261,25 +261,20 @@ impl Machine<'_, '_> {
             return self.checked_sequence_reference(place, mutable, cstr);
         }
         if matches!(
+            self.evaluator.facts().types.kind(place.ty),
+            Some(crate::types::Kind::Dynamic { .. })
+        ) {
+            return self.checked_object_reference(place, mutable);
+        }
+        if matches!(
             place.address.metadata(),
             Some(crate::sema::values::Metadata::Length(_))
-        ) && let Some(crate::types::Kind::Adt(item, arguments)) =
-            self.evaluator.facts().types.kind(place.ty)
-            && self.evaluator.unsafe_cell_item()? == Some(item)
-            && self
-                .evaluator
-                .facts()
-                .types
-                .arguments(arguments)
-                .is_some_and(|mut args| {
-                    args.next()
-                        == Some(crate::types::arguments::Argument::Type(TypeId::primitive(
-                            crate::types::Primitive::Str,
-                        )))
-                        && args.next().is_none()
-                })
+        ) && matches!(
+            self.evaluator.facts().types.kind(place.ty),
+            Some(crate::types::Kind::Adt(_, _) | crate::types::Kind::Tuple(_))
+        ) && self.evaluator.facts().types.is_sized(place.ty) == Some(false)
         {
-            return self.str_cell_reference(place, mutable);
+            return self.length_product_reference(place, mutable);
         }
         if let Some(selected) = self.byte_place(place)? {
             return self.checked_byte_reference(place, selected, mutable);

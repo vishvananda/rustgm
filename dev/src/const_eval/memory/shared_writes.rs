@@ -97,7 +97,7 @@ impl Machine<'_, '_> {
             if matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
             {
                 let end = if let Some(length) = length {
-                    self.cell_length_end(ty, length, offset)?
+                    self.length_product_end(ty, length, offset)?
                 } else if let Some(metadata @ Metadata::Object { .. }) = origin.metadata() {
                     self.cell_object_end(ty, origin, metadata, offset)?
                 } else {
@@ -191,7 +191,7 @@ impl Machine<'_, '_> {
         Ok(offset.checked_add(tail.size))
     }
 
-    fn cell_length_end(
+    pub(super) fn length_product_end(
         &mut self,
         mut ty: TypeId,
         length: u64,
@@ -221,7 +221,7 @@ impl Machine<'_, '_> {
         let mut size = length
             .checked_mul(self.footprint(element)?.size)
             .filter(|&size| i64::try_from(size).is_ok())
-            .ok_or("shared cell length exceeds its target object size")?;
+            .ok_or("constant length exceeds its target object size")?;
         // Slice metadata is the leaf length. Each enclosing product includes
         // its own prefix and end padding, starting with the innermost layer.
         for layer in layers.into_iter().rev() {
@@ -394,7 +394,7 @@ impl Search {
         };
         if matches!(machine.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == self.cell)
         {
-            let Some(end) = machine.cell_length_end(ty, length, offset)? else {
+            let Some(end) = machine.length_product_end(ty, length, offset)? else {
                 return Ok(false);
             };
             self.allow(machine, offset, end)?;

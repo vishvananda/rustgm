@@ -53,7 +53,8 @@ impl Machine<'_, '_> {
                     || crate::sema::compiler_items::assume_contract::is_assumption(kind)
                     || crate::sema::compiler_items::guaranteed_compare::is_operation(kind)
                     || crate::sema::compiler_items::knowledge::is_operation(kind)
-                    || crate::sema::compiler_items::runtime_check_intrinsic(kind) =>
+                    || crate::sema::compiler_items::runtime_check_intrinsic(kind)
+                    || super::pointed_extent::is_operation(kind) =>
             {
                 // The reached direct-call arithmetic or `assume` owner
                 // authenticates and executes this operation; it is not a
@@ -221,6 +222,9 @@ impl Machine<'_, '_> {
             return Ok(answer);
         }
         if let Some(answer) = self.source_runtime_check(body, frame, position, target)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.source_pointed_extent(body, frame, position, target)? {
             return Ok(answer);
         }
         self.source_layout_answer(body, frame, position, target)

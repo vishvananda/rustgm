@@ -23,6 +23,8 @@ mod name_values;
 mod niches;
 mod physical_types;
 mod ptr_values;
+mod referent_sizes;
+pub(crate) use referent_sizes::{PointerLayout, TailExtent};
 mod subtraction_values;
 mod va_src;
 mod variant_queries;

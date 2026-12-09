@@ -421,3 +421,11 @@ PA25, unsafe PA27, C ABI PA28 and source-role PA31 reductions. Local/callee expi
 and mutable temporary restrictions remain checked. Qualified native programs do
 not replace the required named mutable-static and library metadata surfaces.
 Whole-assignment status and the separate const-machine component are unchanged.
+
+## Whole raw reborrows
+
+The [slice-tail control](tests/hosted-raw-product-reference.json) preserves
+typed prefix and tail layout in nested products, including a selected empty
+range with a nonempty original backing. The [raw vtable control](tests/hosted-raw-object-reference.json)
+retains the actual concrete storage and vtable. It separately observes a
+constant-created view and an ordinary runtime reborrow and dispatch.

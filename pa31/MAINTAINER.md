@@ -966,3 +966,11 @@ distinct rejection boundaries. The [wide cleanup program](tests/hosted-wide-drop
 executes original drop_in_place on a trait object and checks destruction of a
 Box holding a trait object and a Box holding a slice. These are native checks,
 not a const Box contract. Fresh nested offset transport is tracked separately.
+
+## Original formatted const faults
+
+The original [const assertion](../pa26/tests/hosted-const-assertion-fault.json)
+and [const panic](../pa26/tests/hosted-const-panic-fault.json) execute the
+source-designated const_panic_fmt replacement with their reached Arguments.
+The existing source formatter and panic_display supply the result. The native
+formatted assertion continues through the installed hook and abort path.

@@ -116,61 +116,172 @@ impl Machine<'_, '_> {
             .projection(place.address, u64::from(index), stored)?;
         metadata.map_or(Ok(value), |metadata| value.with_metadata(metadata))
     }
-    /// A transparent string cell has the same checked byte range as its only
-    /// field. Validate the initialized byte range without sizing the nominal DST.
-    pub(in crate::const_eval) fn str_cell_reference(
+    /// Validate the same fixed-layout product in its sized storage. The
+    /// original anchor and length, not an intermediate field borrow, survive.
+    pub(in crate::const_eval) fn length_product_reference(
         &mut self,
-        place: Resolved,
+        original: Resolved,
         mutable: bool,
     ) -> Result<Option<Constant>, Failure> {
-        let metadata = place
-            .address
-            .metadata()
-            .ok_or("constant string cell lacks length")?;
-        let raw = place
+        let Some(metadata @ Metadata::Length(length)) = original.address.metadata() else {
+            return Err("constant raw product lacks length metadata".into());
+        };
+        let raw = original
             .raw
-            .ok_or("constant string cell lacks its raw anchor")?;
-        if raw.ty != place.ty || raw.location != place.address.location() || place.union.is_some() {
-            return Err("constant string cell differs from its checked raw anchor".into());
-        }
-        self.path(place.address)?.fields_only()?;
-        let (base, physical) = self.raw_dst_backing(place)?;
-        let str_ty = TypeId::primitive(Primitive::Str);
-        let stored = self.raw_dst_field_type(place.ty, physical, 0, str_ty, metadata)?;
-        let reader = Reader::new(self.evaluator.facts());
-        if reader.projection_layout(physical, 0)?.offset != 0
-            || !matches!(reader.storage_shape(physical)?, StoredShape::Product { fields: [only], union: false, .. } if *only == stored)
+            .ok_or("constant raw product lacks an access anchor")?;
+        if raw.ty != original.ty
+            || raw.location != original.address.location()
+            || original.union.is_some()
         {
-            return Err("constant string cell is not its original transparent storage".into());
+            return Err("constant raw product differs from its checked anchor".into());
         }
-        let field = self
-            .evaluator
-            .projection(base, 0, stored)?
-            .with_metadata(metadata)?;
-        if self
-            .checked_sequence_reference(
-                Resolved {
-                    address: field,
-                    raw: Some(RawAccess {
-                        location: field.location(),
-                        ty: str_ty,
-                        ..raw
-                    }),
-                    ty: str_ty,
-                    union: None,
-                },
-                mutable,
-                None,
-            )?
-            .is_none()
-        {
+        self.path(original.address)?.fields_only()?;
+        let (base, physical) = self.raw_dst_backing(original)?;
+        self.check_length_product_extent(original, base, length, mutable)?;
+        if !self.validate_length_product(original.ty, base, physical, metadata)? {
             return Ok(None);
         }
         Ok(Some(if mutable {
-            place.address
+            original.address
         } else {
-            self.evaluator.share_reference(place.address, place.ty)?
+            self.evaluator
+                .share_reference(original.address, original.ty)?
         }))
+    }
+
+    fn check_length_product_extent(
+        &mut self,
+        original: Resolved,
+        base: Constant,
+        length: u64,
+        mutable: bool,
+    ) -> Result<(), Failure> {
+        use crate::sema::values::WordTarget;
+        let (pointer, _) = self.evaluator.pointer_words(base)?;
+        let WordTarget::Value(pointer) = pointer else {
+            return Err("constant raw product lacks physical pointer provenance".into());
+        };
+        let (address, address_steps) = self
+            .evaluator
+            .word_address(pointer, self.limits.steps.saturating_sub(self.work.steps))?;
+        self.charge(address_steps)?;
+        let root_ty = Reader::new(self.evaluator.facts())
+            .location(address.root())?
+            .ty;
+        let root = self.footprint(root_ty)?;
+        let (tail, layout_steps) = self.evaluator.fixed_storage_tail(original.ty)?;
+        self.charge(layout_steps)?;
+        let align = tail
+            .ok_or("constant raw product has no fixed alignment")?
+            .align;
+        let end = self
+            .length_product_end(original.ty, length, address.offset())?
+            .filter(|&end| end <= root.size)
+            .ok_or("constant raw product exceeds its original allocation")?;
+        if root.align < align || !address.offset().is_multiple_of(u64::from(align)) {
+            return Err("constant raw product reference is unaligned".into());
+        }
+        if mutable {
+            self.check_raw_write_authority(
+                original.address,
+                address.root(),
+                &(address.offset()..end),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn validate_length_product(
+        &mut self,
+        mut logical: TypeId,
+        mut base: Constant,
+        mut physical: TypeId,
+        metadata: Metadata,
+    ) -> Result<bool, Failure> {
+        use crate::const_eval::static_reads::ReadPurpose;
+        loop {
+            self.charge(1)?;
+            let Some(tail_index) = self.product_tail_index(logical, physical)? else {
+                let address = base.with_metadata(metadata)?;
+                return self
+                    .checked_sequence_reference(
+                        Resolved {
+                            address,
+                            ty: logical,
+                            raw: Some(RawAccess {
+                                location: address.location(),
+                                ty: logical,
+                                alignment: super::RawAlignment::Required,
+                            }),
+                            union: None,
+                        },
+                        false,
+                        None,
+                    )
+                    .map(|selected| selected.is_some());
+            };
+            for index in 0..tail_index {
+                let selected = Reader::new(self.evaluator.facts())
+                    .projection_layout(physical, u64::from(index))?;
+                self.raw_dst_field_type(logical, physical, index, selected.ty, metadata)?;
+                let address = self
+                    .evaluator
+                    .projection(base, u64::from(index), selected.ty)?;
+                if self
+                    .read_for(
+                        Resolved {
+                            address,
+                            ty: selected.ty,
+                            raw: None,
+                            union: None,
+                        },
+                        ReadPurpose::ReferenceValidation,
+                    )?
+                    .is_none()
+                {
+                    return Ok(false);
+                }
+            }
+            let (tail, work) = self.evaluator.fixed_storage_tail(logical)?;
+            self.charge(work)?;
+            let next = tail
+                .ok_or("constant raw product has no original fixed tail")?
+                .ty;
+            let stored = self.raw_dst_field_type(logical, physical, tail_index, next, metadata)?;
+            base = self
+                .evaluator
+                .projection(base, u64::from(tail_index), stored)?;
+            logical = next;
+            physical = stored;
+        }
+    }
+    fn product_tail_index(
+        &mut self,
+        logical: TypeId,
+        physical: TypeId,
+    ) -> Result<Option<u32>, Failure> {
+        if matches!(
+            self.evaluator.facts().types.kind(logical),
+            Some(Kind::Slice(_) | Kind::Primitive(Primitive::Str))
+        ) {
+            return Ok(None);
+        }
+        self.prepare_field_layout(physical)?;
+        let StoredShape::Product {
+            fields,
+            union: false,
+            ..
+        } = Reader::new(self.evaluator.facts()).storage_shape(physical)?
+        else {
+            return Err("constant raw product has no initialized storage fields".into());
+        };
+        let index = fields
+            .len()
+            .checked_sub(1)
+            .ok_or("constant raw product has no tail")?;
+        u32::try_from(index)
+            .map(Some)
+            .map_err(|_| "constant raw product has too many fields".into())
     }
 
     fn field_ordinal(&self, field: Selection) -> Result<u32, Failure> {
