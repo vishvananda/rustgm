@@ -1,0 +1,42 @@
+name: Qualify affected async ownership and nested inference
+on:
+  push:
+    branches: [qualify/pa44-scheduler-and-ownership-gates]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch and pinned tools
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          export TMPDIR="$scratch"
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/storage.py run --no-prune -- make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run strict checks and directly affected proofs
+        run: |
+          make fastcheck FAST_ARGS='source_closures::source_closures_reach_checked_lowir source_closures::nested_body_work_tracks_source_size smart_receivers::pinned_calls::pinned_inherent_receivers_answer_method_calls_like_rustc stateframe::awaiting::deferred_await_keeps_the_conversion_and_the_authored_ready_value --lib-case body::lending::tests::actual_invocation_graph_cannot_be_replaced_with_a_constant_or_forged_contract --lib-case body::lending::tests::source_method_header_and_public_substitution_remain_authoritative'
+          python3 scripts/storage.py run --no-prune -- make test-upstream
+      - name: Compare native resumption and cancellation from a v16 provider
+        run: |
+          python3 scripts/storage.py run --prune-under obj/qualification/pa44-transport -- \
+            python3 scripts/check_pa44_source_transport.py --app obj/rust/dev-fast/rustgm \
+              --out obj/qualification/pa44-transport
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-cancellation-small-receipts
+          path: |
+            obj/qualification/fast/**/*.json
+            obj/qualification/fast/**/summary.txt
+          if-no-files-found: ignore
+          retention-days: 7
