@@ -13,6 +13,7 @@ mod conversion_reads;
 mod digest_values;
 mod enumerations;
 mod environments;
+mod extremum_values;
 mod footprints;
 mod guaranteed_pointers;
 mod interned_products;

@@ -1,6 +1,8 @@
 //! Reification keeps callable identity distinct from a zero-sized closure value.
 use super::{Constant, Evaluator, Failure, Reader, Type, TypeId, View};
-use crate::{sema::compiler_items::bit_counts, types::instance::Instance};
+use crate::{
+    sema::compiler_items::bit_counts, support::bindings::SourceIntrinsic, types::instance::Instance,
+};
 
 impl Reader<'_> {
     pub(crate) fn arithmetic_guard(
@@ -33,20 +35,16 @@ impl Reader<'_> {
         let Some(catalog) = self.facts.source_bindings.as_deref() else {
             return Ok(None);
         };
-        let Some(crate::support::bindings::SourceIntrinsic::Declaration(identity)) =
+        let Some(kind @ SourceIntrinsic::Declaration(identity)) =
             catalog.intrinsic_kind(definition)?
         else {
             return Ok(None);
         };
         let name = identity.name();
+        // The original extrema retain real fallback bodies, but a reached
+        // direct Call has a native lowering. Reification still needs a body.
         if name == crate::sema::compiler_items::swap_contract::NAME
-            || matches!(
-                name,
-                "minimum_number_nsz_f32"
-                    | "minimum_number_nsz_f64"
-                    | "maximum_number_nsz_f32"
-                    | "maximum_number_nsz_f64"
-            )
+            || crate::sema::compiler_items::ieee_extrema::operation(kind).is_some()
         {
             return Ok(Some(name));
         }

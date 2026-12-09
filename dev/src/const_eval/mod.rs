@@ -21,6 +21,7 @@ mod caller_locations;
 mod compare_calls;
 mod entry_policy;
 pub(crate) mod explicit_drop;
+mod extremum_calls;
 mod function_calls;
 mod identity_calls;
 mod invoked_values;
