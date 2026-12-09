@@ -471,6 +471,26 @@ impl Store {
         Ok(())
     }
 
+    /// A compiler operation requests its own checked frame before the
+    /// provisional capture coordinates may be used for any native layout.
+    pub(crate) fn defer_compiler_capture_frame(
+        &mut self,
+        identity: OpaqueId,
+    ) -> Result<(), &'static str> {
+        let shape = self
+            .opaques
+            .as_mut()
+            .and_then(|rows| rows.get_mut(identity.0 as usize))
+            .and_then(|entry| entry.future.as_deref_mut())
+            .ok_or("compiler frame requires its genuine registered shape")?;
+        match shape.frame {
+            Frame::Captures { checked: false } => shape.frame = Frame::Pending,
+            Frame::Pending | Frame::Captures { checked: true } => {}
+            _ => return Err("compiler capture frame unexpectedly has authored suspension slots"),
+        }
+        Ok(())
+    }
+
     pub(crate) fn seal_capture_frame(
         &mut self,
         identity: OpaqueId,

@@ -2,8 +2,11 @@
 use super::{StorageFailure, applications::Preparation};
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
-    sema::model::Declarations,
-    types::{Kind, TypeId},
+    sema::{
+        compiler_items::{AsyncCleanupKind, classify_async_cleanup},
+        model::Declarations,
+    },
+    types::{Kind, TypeId, arguments::Argument},
 };
 
 /// Pending hidden types by application, the roots in order, and the first
@@ -227,10 +230,6 @@ impl Declarations {
         {
             return Ok(());
         }
-        use crate::{
-            sema::compiler_items::{AsyncCleanupKind, classify_async_cleanup},
-            types::arguments::Argument,
-        };
         let mut inputs = self
             .types
             .arguments(arguments)

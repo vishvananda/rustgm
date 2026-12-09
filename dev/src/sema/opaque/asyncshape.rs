@@ -302,10 +302,15 @@ impl Declarations {
         report: &Report,
         owner: DefId,
     ) -> Result<(), Error> {
-        let function = *crate::sema::compiler_items::async_operation_recipe(report, self, owner)?
-            .ok_or_else(|| Error::unlocated("generated async drop lost its actual source recipe"))?
-            .function;
+        let recipe = crate::sema::compiler_items::async_operation_recipe(report, self, owner)?
+            .ok_or_else(|| {
+                Error::unlocated("generated async drop lost its actual source recipe")
+            })?;
+        let (function, opaque) = (*recipe.function, recipe.opaque);
         self.prepare_source_future_shape(report, &function, || false)?;
+        self.types
+            .defer_compiler_capture_frame(opaque)
+            .map_err(|message| report.body_error(function.node, message))?;
         self.opaques.async_drop_sync =
             crate::sema::compiler_items::select_async_drop_sync(self, owner, function.signature)
                 .map_err(|message| report.body_error(function.node, message))?;

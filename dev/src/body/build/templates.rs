@@ -496,22 +496,7 @@ impl Prepared {
                     function.definition,
                 )?
             {
-                if facts
-                    .authored_async_family(function.definition)
-                    .map_err(|message| report.body_error(function.node, message))?
-                    .is_some()
-                {
-                    let environment =
-                        environment(report, facts, function.definition, function.node)?;
-                    bodies.push(
-                        crate::body::coroutines::compiler_adrop_template(
-                            facts,
-                            &recipe,
-                            environment,
-                        )
-                        .map_err(|message| report.body_error(function.node, message))?,
-                    );
-                }
+                bodies.extend(compiler_drop_template(report, facts, &recipe)?);
                 continue;
             }
             if (function.body.is_some()
@@ -667,6 +652,26 @@ impl Prepared {
         })
     }
 }
+fn compiler_drop_template(
+    report: &Report,
+    facts: &Declarations,
+    recipe: &crate::sema::compiler_items::AsyncDropRecipe<'_>,
+) -> Result<Option<Template>, Error> {
+    let function = recipe.function;
+    let error = |message| report.body_error(function.node, message);
+    if facts
+        .authored_async_family(function.definition)
+        .map_err(error)?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let environment = environment(report, facts, function.definition, function.node)?;
+    crate::body::coroutines::compiler_adrop_template(facts, recipe, environment)
+        .map(Some)
+        .map_err(error)
+}
+
 fn environment(
     report: &Report,
     facts: &Declarations,
