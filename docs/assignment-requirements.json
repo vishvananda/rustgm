@@ -600,7 +600,7 @@
       "contract": "CTFE raw access, references and symbolic permissions",
       "implementation": "partial",
       "implemented": "Qualified exact typed symbolic reads/stores/ref reconstruction with bounds/init/alignment/lifetime. Exact raw shared reborrows of mutable Rust and ordinary external statics need only their checked address contract. Raw mutable reborrows of checked mutable static objects and their product fields retain the exact symbol and offset without reading or writing the initializer. A live local scalar union field can be initialized or repaired through a mutable reborrow without validating the overwritten bytes as a read",
-      "remaining": "Other numeric/null/ZST profiles, unused-reference validity timing, and byte-reconstructed or active-variant-dependent references in cyclic storage remain. CTFE contents reads through mutable and ordinary foreign static addresses stay separately restricted",
+      "remaining": "Other numeric/null/ZST profiles, unused-reference validity timing, and content-dependent byte or active-variant references in cyclic storage remain. CTFE contents reads through mutable and ordinary foreign static addresses stay separately restricted",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/image_paths.rs",
@@ -693,8 +693,8 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
-      "remaining": "General whole raw/unsized ranges and content-dependent references in cyclic storage, including byte reinterpretation and active-variant-dependent subobjects, remain",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field and exclude padding, pointer fragments and constrained values. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
+      "remaining": "General whole raw/unsized ranges and content-dependent references in cyclic storage, including constrained scalar reinterpretation and active-variant-dependent subobjects, remain",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
         "dev/src/const_eval/memory/tails.rs",

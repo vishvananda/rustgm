@@ -156,24 +156,30 @@ impl Machine<'_, '_> {
                 selected.ty,
             )?;
         }
-        if let crate::sema::values::Origin::Static(id) = location.origin {
+        let cyclic = if let crate::sema::values::Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
-            if self.active_initializers.contains(&id) {
+            self.active_initializers.contains(&id)
+        } else {
+            false
+        };
+        self.check_byte_access(place, selected, true)?;
+        if cyclic {
+            if mutable || !self.cyclic_numeric_bytes(location.ty, selected.offset, selected.ty)? {
                 return Err(
                     "constant raw references to cyclic static storage are not implemented".into(),
                 );
             }
-        }
-        self.check_byte_access(place, selected, true)?;
-        let Some(_value) = self.read_byte_access(
-            selected.root,
-            selected.offset,
-            selected.ty,
-            crate::const_eval::static_reads::ReadPurpose::ReferenceValidation,
-        )?
-        else {
+        } else if self
+            .read_byte_access(
+                selected.root,
+                selected.offset,
+                selected.ty,
+                crate::const_eval::static_reads::ReadPurpose::ReferenceValidation,
+            )?
+            .is_none()
+        {
             return Ok(None);
-        };
+        }
         let retained = Reader::new(self.evaluator.facts()).location(
             place
                 .address
