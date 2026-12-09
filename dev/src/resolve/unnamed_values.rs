@@ -193,5 +193,5 @@ impl Resolver<'_> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/invariants/async_closure_owners.rs"]
+#[path = "../../tests/invariants/lendingowner_identity.rs"]
 mod tests;
