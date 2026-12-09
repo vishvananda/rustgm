@@ -1,0 +1,32 @@
+name: PA44 remaining independent release checks
+on:
+  push:
+    branches: [qualify/pa44-independent-tail]
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Prepare the pinned backend
+        run: python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run the earlier independent Rust and native suites
+        run: make test-rustc test-native
+      - name: Run the earlier hosted PA43 contract
+        run: make test-hosted-pa43
+      - name: Qualify the linked Pin receiver course observer
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa44 -- \
+            python3 scripts/check_native.py pa44 --app obj/rust/release/rustgm --jobs 2
