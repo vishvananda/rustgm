@@ -107,6 +107,7 @@ pub(crate) fn uses_scalar_poll(types: &Store, body: &Body) -> bool {
         && body.blocks.len() == 1
         && body.arguments.is_empty()
         && body.projections.is_empty()
+        && body.static_types.is_none()
         && body
             .locals
             .iter()

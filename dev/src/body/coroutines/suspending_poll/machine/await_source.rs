@@ -175,7 +175,7 @@ pub(super) fn capture_count(body: &Body) -> Result<u32, &'static str> {
     index(captures)
 }
 
-fn local_selections(body: &Body) -> bool {
+fn authored_projections(body: &Body) -> bool {
     body.projections
         .iter()
         .enumerate()
@@ -190,14 +190,17 @@ fn local_selections(body: &Body) -> bool {
                 Place::Local(id) => (id.0 as usize) < body.locals.len(),
                 Place::Projection(id) => (id.0 as usize) < ordinal,
                 Place::Temporary(value) => (value.0 as usize) < body.values.len(),
-                Place::Static(_) => false,
+                // The original static remains the base in the generated
+                // body. Only evaluated local inputs, such as an array
+                // index, can need suspension storage.
+                Place::Static(_) => body.place_type(projection.base).is_some(),
             }
         })
 }
 
 fn check_locals(body: &Body) -> Result<u32, &'static str> {
     let captures = capture_count(body)?;
-    if !local_selections(body)
+    if !authored_projections(body)
         || body.assembly.is_some()
         || body.locals[captures as usize..].iter().any(|local| {
             !matches!(
@@ -845,15 +848,20 @@ pub(super) fn require_guards(
     Ok(())
 }
 
-/// Revalidate local projections against the authored graph. Replay of the
+/// Revalidate projections against the authored graph. Replay of the
 /// specialized body proves their concrete types, bounds and access permissions.
 pub(super) fn require_selections(
     original: &Body,
     body: &Body,
     offset: u32,
 ) -> Result<(), &'static str> {
-    if !local_selections(original) {
-        return Err("suspending poll requires supported authored local projections");
+    if !authored_projections(original) {
+        return Err("suspending poll requires supported authored projections");
+    }
+    // Instantiation keeps the original static-type and permission tables.
+    // The permission table is stripped when the body uses no statics.
+    if !retains_static_facts(original, body) {
+        return Err("suspending poll changed its authored static storage facts");
     }
     if original.temporaries.len() != body.temporaries.len()
         || original
@@ -902,4 +910,20 @@ pub(super) fn require_selections(
         }
     }
     Ok(())
+}
+
+fn retains_static_facts(original: &Body, body: &Body) -> bool {
+    use std::sync::Arc;
+    match (&original.static_types, &body.static_types) {
+        (None, None) => body.static_permissions.is_none(),
+        (Some(source), Some(generated)) => {
+            Arc::ptr_eq(source, generated)
+                && match (&original.static_permissions, &body.static_permissions) {
+                    (None, None) => true,
+                    (Some(source), Some(generated)) => Arc::ptr_eq(source, generated),
+                    _ => false,
+                }
+        }
+        _ => false,
+    }
 }

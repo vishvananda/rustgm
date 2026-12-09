@@ -131,9 +131,7 @@ impl Permit {
     }
     pub(crate) fn require_current(&self, types: &Store, body: &Body) -> Result<(), &'static str> {
         self.family(types)?;
-        if body.static_types.is_some()
-            || body.static_permissions.is_some()
-            || body.promotions.is_some()
+        if body.promotions.is_some()
             || body.closure_calls.is_some()
             || body.has_resolved_callables()
         {
@@ -149,6 +147,9 @@ impl Permit {
         } = self.identity
         {
             return super::suspending_poll::validate(types, body, self, evidence, guards);
+        }
+        if body.static_types.is_some() || body.static_permissions.is_some() {
+            return Err("non-CFG future entry has unrelated static storage facts");
         }
         let Some(instance) = self.instance() else {
             if body.instance.is_some()
