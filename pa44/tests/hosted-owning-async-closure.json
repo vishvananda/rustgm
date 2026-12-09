@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-owning-async-closure/main.rs",
+  "source_sha256": "aeb2104a5bb4ca21ad91a94e0f8f98d1541268da38ca552260097adc10b28cd4",
+  "stdout": "an owning async closure drops its transferred capture once\n"
+}
