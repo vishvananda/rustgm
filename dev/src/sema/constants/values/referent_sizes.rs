@@ -79,6 +79,37 @@ impl Evaluator<'_> {
         Ok((plan, work))
     }
 
+    pub(crate) fn value_tail_offset(
+        &mut self,
+        ty: TypeId,
+        index: u32,
+        object_align: u32,
+    ) -> Result<((TypeId, u64), usize), Failure> {
+        let facts = &mut *self.queries.typing.facts;
+        let before = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps);
+        let (field, offset) = facts
+            .layouts
+            .unsized_field(&facts.types, &facts.aggregates, ty, index)
+            .map_err(|error| Failure::Invalid(error.message))?;
+        let bytes = match offset {
+            Offset::Fixed(bytes) => bytes,
+            Offset::Aligned { prefix, alignment } => {
+                padded(prefix, alignment_for(alignment, Some(object_align))?)?
+            }
+        };
+        let steps = facts
+            .layouts
+            .tail_steps()
+            .saturating_add(facts.layouts.steps);
+        Ok((
+            (field, bytes),
+            steps.saturating_sub(before).saturating_add(1),
+        ))
+    }
+
     pub(crate) fn value_tail_extent(&mut self, ty: TypeId) -> Result<(TailExtent, usize), Failure> {
         let facts = &mut *self.queries.typing.facts;
         let before = facts

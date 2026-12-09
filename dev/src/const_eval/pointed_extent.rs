@@ -89,7 +89,7 @@ impl Machine<'_, '_> {
         )))))
     }
 
-    fn pointed_extent(
+    pub(in crate::const_eval) fn pointed_extent(
         &mut self,
         ty: TypeId,
         pointer: Constant,
