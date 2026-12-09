@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pinned-interior/main.rs",
+  "source_sha256": "bcfa397a1c5a8304848249be21147c5942a6705c5231a4cc348693f815421590",
+  "stdout": "the frame referent stays at its pinned address\n"
+}

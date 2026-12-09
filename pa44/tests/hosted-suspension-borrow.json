@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-suspension-borrow/main.rs",
+  "source_sha256": "5b5879cc9cb709034bfeae08f5fa0b95e379f7dca63c76a85d6bbabaa0b7c6f9",
+  "stdout": "the caller's mutable loan survives suspension\n"
+}
