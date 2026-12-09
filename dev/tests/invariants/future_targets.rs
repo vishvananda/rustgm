@@ -129,27 +129,7 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
             ),
         ]
     );
-    let array = facts.types.intern(Kind::Array {
-        element: target,
-        length: 2,
-    })?;
-    let array = super::super::adrop_recipe::Plan::build(&report, &mut facts, array)?;
-    let mut indices = Vec::new();
-    array.for_each_operation(&mut facts, |_, path, operation| {
-        if !matches!(operation, Operation::Method(Method::Asynchronous(actual)) if actual == method)
-        {
-            return Err("array cleanup selected a different element destructor");
-        }
-        let [(Place::Element(index), actual)] = path else {
-            return Err("array cleanup did not name an actual element");
-        };
-        if *actual != target {
-            return Err("array cleanup changed the element type");
-        }
-        indices.push(*index);
-        Ok(())
-    })?;
-    assert_eq!(indices, [0, 1]);
+    check_array_element_order(&report, &mut facts, target, method)?;
     let mut visited = Vec::new();
     product.for_each_operation(&mut facts, |_, path, operation| {
         if !matches!(operation, Operation::Method(Method::Asynchronous(actual)) if actual == method)
@@ -187,5 +167,36 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
             .any(|argument| argument == Argument::Lifetime(region))
     );
     assert!(super::super::adrop_dispatch::selected(&report, &mut facts, argument)?.is_none());
+    Ok(())
+}
+
+fn check_array_element_order(
+    report: &crate::resolve::expansion::Report,
+    facts: &mut crate::sema::model::Declarations,
+    target: TypeId,
+    method: crate::types::instance::Instance,
+) -> Result {
+    use super::super::adrop_recipe::{Method, Place, dropee_order::Operation};
+    let array = facts.types.intern(Kind::Array {
+        element: target,
+        length: 2,
+    })?;
+    let array = super::super::adrop_recipe::Plan::build(report, facts, array)?;
+    let mut indices = Vec::new();
+    array.for_each_operation(facts, |_, path, operation| {
+        if !matches!(operation, Operation::Method(Method::Asynchronous(actual)) if actual == method)
+        {
+            return Err("array cleanup selected a different element destructor");
+        }
+        let [(Place::Element(index), actual)] = path else {
+            return Err("array cleanup did not name an actual element");
+        };
+        if *actual != target {
+            return Err("array cleanup changed the element type");
+        }
+        indices.push(*index);
+        Ok(())
+    })?;
+    assert_eq!(indices, [0, 1]);
     Ok(())
 }

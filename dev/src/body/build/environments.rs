@@ -104,71 +104,75 @@ impl<'a> Builder<'a> {
             // prefix. Derive logical capture places after those live events.
             self.initialize_parameters(parameters)?;
         }
-        let Some(Type::Closure {
-            identity: selected,
-            environment: stored,
-            ..
-        }) = facts.types.kind(execution.self_ty)
-        else {
-            return Err(self.error(
-                source.body.node,
-                "execution receiver has no nominal closure Self",
-            ));
-        };
-        if selected != identity {
-            return Err(self.error(
-                source.body.node,
-                "execution receiver selects a different closure",
-            ));
-        }
-        let Some(Type::Tuple(fields)) = facts.types.kind(stored) else {
-            return Err(self.error(source.body.node, "closure environment is not a tuple"));
-        };
-        let fields = facts
-            .types
-            .list(fields)
-            .ok_or_else(|| self.error(source.body.node, "missing closure environment fields"))?;
-        if fields != environment.field_types || fields.len() != environment.plan.captures().len() {
-            return Err(self.error(
-                source.body.node,
-                "closure environment field coverage differs from capture plan",
-            ));
-        }
-        let prefixes = if source.deferred.is_some() {
-            // The stored receiver survives suspension. Its transient derived
-            // addresses do not: project each capture at its actual use.
-            Prefixes::Deferred {
-                receiver,
-                subject: execution.self_ty,
-            }
-        } else {
-            let base =
-                self.capture_receiver_place(source.body.node, receiver, execution.self_ty)?;
-            let mut places = Vec::with_capacity(fields.len());
-            for (index, (&ty, capture)) in
-                fields.iter().zip(environment.plan.captures()).enumerate()
-            {
-                places.push(self.capture_prefix(
-                    source.body.node,
-                    environment,
-                    *capture,
-                    (index, ty),
-                    base,
-                )?);
-            }
-            Prefixes::Eager(places)
-        };
+        let deferred = source.deferred.is_some();
+        let prefixes = self.verified_capture_prefixes(
+            source.body.node,
+            environment,
+            (identity, execution.self_ty),
+            receiver,
+            deferred,
+        )?;
         self.capture_places = Some(Box::new(Places {
             prefixes,
             mentions,
             validated: crate::support::hash::HashSet::default(),
         }));
-        if source.deferred.is_some() {
+        if deferred {
             Ok(())
         } else {
             self.initialize_parameters(parameters)
         }
     }
+
+    fn verified_capture_prefixes(
+        &mut self,
+        node: NodeId,
+        environment: &Environment,
+        (identity, subject): (crate::types::closure::ClosureId, TypeId),
+        receiver: LocalId,
+        deferred: bool,
+    ) -> Result<Prefixes, Error> {
+        let Some(Type::Closure {
+            identity: selected,
+            environment: stored,
+            ..
+        }) = self.facts.types.kind(subject)
+        else {
+            return Err(self.error(node, "execution receiver has no nominal closure Self"));
+        };
+        if selected != identity {
+            return Err(self.error(node, "execution receiver selects a different closure"));
+        }
+        let Some(Type::Tuple(fields)) = self.facts.types.kind(stored) else {
+            return Err(self.error(node, "closure environment is not a tuple"));
+        };
+        let fields = self
+            .facts
+            .types
+            .list(fields)
+            .ok_or_else(|| self.error(node, "missing closure environment fields"))?;
+        if fields != environment.field_types || fields.len() != environment.plan.captures().len() {
+            return Err(self.error(
+                node,
+                "closure environment field coverage differs from capture plan",
+            ));
+        }
+        if deferred {
+            // The stored receiver survives suspension. Its transient derived
+            // addresses do not: project each capture at its actual use.
+            Ok(Prefixes::Deferred { receiver, subject })
+        } else {
+            let base = self.capture_receiver_place(node, receiver, subject)?;
+            let mut places = Vec::with_capacity(fields.len());
+            for (index, (&ty, capture)) in
+                fields.iter().zip(environment.plan.captures()).enumerate()
+            {
+                places.push(self.capture_prefix(node, environment, *capture, (index, ty), base)?);
+            }
+            Ok(Prefixes::Eager(places))
+        }
+    }
+
     pub(super) fn prepare_resumable_captures(
         &mut self,
         environment: &Environment,
