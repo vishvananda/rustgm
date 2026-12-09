@@ -523,7 +523,7 @@ Assignments closed at a finite contract grade the union of their released units.
 | [41](pa41/README.md) | Edition and attribute closure | implemented |
 | [42](pa42/README.md) | Target-specific closure | implemented |
 | [43](pa43/README.md) | Async lowering | implemented |
-| [44](pa44/README.md) | Async ownership | planned |
+| [44](pa44/README.md) | Async ownership | implemented |
 | [45](pa45/README.md) | Frontend acceptance | planned |
 
 The goal remains all assignment requirements needed to build original pinned

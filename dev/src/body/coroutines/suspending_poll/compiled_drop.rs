@@ -1281,10 +1281,10 @@ fn require_park_inventory(
                 }
                 projected = true;
             }
-            Action::FutureSave { projection, source } if projection == field => {
-                if expected.next() != Some(source) {
-                    return Err("compiler cleanup changed an exact capture return");
-                }
+            Action::FutureSave { projection, source }
+                if projection == field && expected.next() != Some(source) =>
+            {
+                return Err("compiler cleanup changed an exact capture return");
             }
             _ => {}
         }

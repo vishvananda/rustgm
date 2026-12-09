@@ -23,10 +23,13 @@ and cancellation through the typed source artifact.
 
 The generated `async_drop_in_place` future runs actual source destructors
 when polled. Struct, tuple and fixed-array children retain their cleanup
-order across suspension. Dropping the generated helper does not poll or
-finish its unfinished async cleanup. If a destructor unwinds, synchronous
-cleanup runs for the remaining fields without repeating a completed
-destructor or re-entering the failed one.
+order across suspension. For an enum, the helper selects the active variant
+before cleaning up its fields. A box releases its allocation after the
+pointee's async cleanup completes or unwinds.
+
+Dropping the generated helper does not poll it or finish unfinished async
+cleanup. If a destructor unwinds, synchronous cleanup runs for the remaining
+fields without repeating a completed destructor or re-entering the failed one.
 
 The suspending-array fixture uses Rust 1.100.0 as its independent oracle.
 The rest use the project's Rust toolchain. This does not change the
