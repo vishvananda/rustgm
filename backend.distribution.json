@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "backend_lock_sha256": "9ae68cd50f79a1406bcd24c62b74e4cc45ea5fe6c20e5b1127eebffc8ded9a3e",
-  "url": "https://github.com/vishvananda/cppgm/releases/download/v0.13.4/cppgm-v0.13.4-linux-x86_64.tar.gz",
-  "sha256": "871b8195d2befe1d211713b6588f14871f4fd534045f968bc7d81ba6a3c61f38",
-  "prefix": "cppgm-v0.13.4-linux-x86_64"
+  "backend_lock_sha256": "ce7942441f9ffa8731c950a1dee809e8cc2f58abee66b70a8c4a86726321c94c",
+  "url": "https://github.com/vishvananda/cppgm/releases/download/v0.13.5/cppgm-v0.13.5-linux-x86_64.tar.gz",
+  "sha256": "a9822d49ef665335367e7fd63dcbcb5f8c741106678192d5b20c931a3f2c11ea",
+  "prefix": "cppgm-v0.13.5-linux-x86_64"
 }

@@ -246,7 +246,7 @@ def do_freeze(root, work_dir, stage0, linker, *, rust_src=None, crate_cache=None
     return sources, graph_path, graph
 
 
-def do_stage1(root, work_dir, stage0, linker, *, optimization=1, timeout=1800,
+def do_stage1(root, work_dir, stage0, linker, *, optimization=3, timeout=1800,
               rust_src=None, crate_cache=None, skip_core_hash=False):
     stage0 = Path(stage0).resolve(strict=True)
     linker = Path(linker).resolve(strict=True)
@@ -279,7 +279,7 @@ def do_stage1(root, work_dir, stage0, linker, *, optimization=1, timeout=1800,
     return t_receipt, l_receipt
 
 
-def do_stage2(work_dir, linker, *, optimization=1, timeout=3600):
+def do_stage2(work_dir, linker, *, optimization=3, timeout=3600):
     work_dir = Path(work_dir).resolve()
     linker = Path(linker).resolve(strict=True)
     graph_path = work_dir / "graph.json"
@@ -435,7 +435,7 @@ def main():
     parser.add_argument("--linker", type=Path, help="host C linker (default: cc)")
     parser.add_argument("--rust-src", type=Path, help="pinned Rust 1.98.0 library directory")
     parser.add_argument("--crate-cache", type=Path, help=".crate cache directory")
-    parser.add_argument("--optimization", type=int, choices=(0, 1), default=1)
+    parser.add_argument("--optimization", type=int, choices=range(4), default=3)
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
     parser.add_argument("--stage1-timeout", type=int, default=1800)
     parser.add_argument("--stage2-timeout", type=int, default=3600)
@@ -454,6 +454,8 @@ def main():
     test_cmd.add_argument("--through", type=int, default=24, help="ladder ceiling (default: 24)")
     test_cmd.add_argument("--build-stage0", action="store_true", help="build stage 0 first if missing")
     args = parser.parse_args()
+    if args.action == "test" and args.optimization != 3:
+        parser.error("the graded PA37 test requires -O3 for both self-hosted stages")
 
     work_dir = args.work.resolve()
     try:

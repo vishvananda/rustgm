@@ -126,8 +126,8 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
         raise ValueError('stage link tools differ from the frozen source graph')
     if type(timeout) is not int or timeout <= 0:
         raise ValueError('native stage link requires a positive whole-number timeout')
-    if type(optimization) is not int or optimization not in (0, 1):
-        raise ValueError('native stage link supports CPPGM optimization levels 0 and 1')
+    if type(optimization) is not int or optimization not in range(4):
+        raise ValueError('native stage link supports CPPGM optimization levels 0 through 3')
     output.mkdir(parents=True)
     receipt_path = output / 'receipt.json'
     receipt = {
@@ -207,7 +207,7 @@ def main():
     parser.add_argument('--linker', type=Path, required=True)
     parser.add_argument('--linker-sha256', required=True)
     parser.add_argument('--timeout', type=int, default=DEFAULT_TIMEOUT)
-    parser.add_argument('--optimization', type=int, choices=(0, 1), default=0,
+    parser.add_argument('--optimization', type=int, choices=range(4), default=0,
                         help='CPPGM object optimization level recorded in the link receipt')
     args = parser.parse_args()
     try:

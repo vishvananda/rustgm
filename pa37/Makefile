@@ -3,7 +3,7 @@
 ROOT := $(abspath ..)
 PYTHON ?= python3
 PA37_WORK ?= $(ROOT)/obj/pa37
-PA37_OPT_LEVEL ?= 1
+PA37_OPT_LEVEL ?= 3
 PA37_LADDER_THROUGH ?= 24
 RUSTGM_TEST_JOBS ?= 4
 PA37_ARGS ?=

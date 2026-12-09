@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "repository": "https://github.com/vishvananda/cppgm",
-  "release": "v0.13.4",
-  "commit": "1bfec8c765cff252346424b2f743f84c8091b0d1",
+  "release": "v0.13.5",
+  "commit": "ef7af0a28bbd6cef84abb11fccc9a3394e012c9a",
   "target": "x86_64-linux",
   "sha256": {
     "lowir": "987f7b5268542ab56e3829d84d4dad15222e8054844534f5be08843db728c99f",
-    "lowir2native": "89bc757c776a3d963916122d599aabd7a5fd51672586e180e71b4afaa7da7fc8"
+    "lowir2native": "5b58fa31624330768d079d735c52f8aaec0c6e2aab420ef8e6d3191598934cbd"
   },
   "optional": {
     "object": {
-      "commit": "1bfec8c765cff252346424b2f743f84c8091b0d1",
+      "commit": "ef7af0a28bbd6cef84abb11fccc9a3394e012c9a",
       "target": "x86_64-linux",
       "object_format": "elf64-x86-64",
       "capabilities": [
@@ -18,11 +18,11 @@
         "assembly"
       ],
       "sha256": {
-        "cppgm": "08d961588074e40d7b487738a18337112d60c01191a45251cb34d6ba50987a7d"
+        "cppgm": "2d19997c97330b311c70ca94cc6657de219b654183cd58713ecf45ace1274d0e"
       }
     },
     "library": {
-      "commit": "1bfec8c765cff252346424b2f743f84c8091b0d1",
+      "commit": "ef7af0a28bbd6cef84abb11fccc9a3394e012c9a",
       "target": "x86_64-linux",
       "abi_version": 5,
       "sha256": {
@@ -32,8 +32,8 @@
         "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
         "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
         "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-        "libcppgm_lowir.a": "fae14cb92ee40d23bb06eac6b1c92d8b15fa039bbe36b866638688cc1b1d90e0",
-        "libcppgm_lowir.so": "f66f818f81f600feea6b2879890226e08bda4aee0eea1498eb7620abd06ca05f"
+        "libcppgm_lowir.a": "cd6c0450875cadec882db921e381d19191afb1c864fc6d5a8c7de855262feaa4",
+        "libcppgm_lowir.so": "42897889c2090947869616784c7f084113f6a484d47bf10d9176b97074634553"
       }
     }
   }
