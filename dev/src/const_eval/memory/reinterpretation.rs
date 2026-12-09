@@ -1,7 +1,7 @@
 //! Logical raw selections retain physical allocation coordinates independently of type.
 use super::{Constant, Failure, Machine, Origin, RawAlignment, Reader, Resolved, Terminal, TypeId};
 use crate::sema::values::LocationId;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(in crate::const_eval) struct BytePlace {
     pub root: LocationId,
     pub offset: u64,
@@ -156,18 +156,22 @@ impl Machine<'_, '_> {
                 selected.ty,
             )?;
         }
+        self.check_byte_access(place, selected, true)?;
         let cyclic = if let crate::sema::values::Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
-            self.active_initializers.contains(&id)
+            self.active_initializers.contains(&id).then_some(id)
         } else {
-            false
+            None
         };
-        self.check_byte_access(place, selected, true)?;
-        if cyclic {
-            if mutable || !self.cyclic_numeric_bytes(location.ty, selected.offset, selected.ty)? {
-                return Err(
-                    "constant raw references to cyclic static storage are not implemented".into(),
-                );
+        if let Some(owner) = cyclic {
+            if mutable || self.evaluator.facts().mutable_static(owner) {
+                return Err("cyclic byte references require immutable static storage".into());
+            }
+            if !self.cyclic_numeric_bytes(location.ty, selected.offset, selected.ty)? {
+                if !self.cyclic_content_target(selected.ty) {
+                    return Err("cyclic byte reference requires a supported scalar type".into());
+                }
+                self.defer_cycle_contents(owner, selected)?;
             }
         } else if self
             .read_byte_access(

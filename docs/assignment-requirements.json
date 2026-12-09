@@ -693,8 +693,8 @@
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field and exclude padding, pointer fragments and constrained values. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
-      "remaining": "General whole raw/unsized ranges and content-dependent references in cyclic storage, including constrained scalar reinterpretation and active-variant-dependent subobjects, remain",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits.",
+      "remaining": "General whole raw/unsized ranges and content-dependent aggregate and wide references in cyclic storage remain",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
         "dev/src/const_eval/memory/tails.rs",
@@ -708,6 +708,10 @@
         "pa27/tests/hosted-interior-dst-prefixed-cell.json",
         "pa27/tests/raw-slice-outcomes.json",
         "pa27/tests/hosted-raw-static-cycles.json",
+        "pa27/tests/hosted-cyclic-content.json",
+        "pa27/tests/hosted-cyclic-content-invalid-bool.json",
+        "pa27/tests/hosted-cyclic-content-invalid-char.json",
+        "pa27/tests/hosted-cyclic-content-inactive.json",
         "pa27/tests/hosted-numeric-empty-reborrow.json",
         "pa27/tests/hosted-numeric-empty-misaligned.json"
       ],
