@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-recursive-async-drop/main.rs",
+  "source_sha256": "cd48a7a913b47347b3bb2a7b07c4ca79aee4f724b308847f8ee07d5f9f81c344",
+  "stdout": "async cleanup resumes each owned array element in index order\n",
+  "cfg": [
+    "array_suspending_cleanup"
+  ],
+  "rustc_oracle_toolchain": "1.100.0"
+}

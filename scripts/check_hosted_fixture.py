@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -31,6 +32,10 @@ def fixture(manifest):
     if ((plan["schema"], target, edition) != (1, "x86_64-unknown-linux-gnu", "2024")
             or panic not in ("abort", "unwind")):
         raise ValueError(f"unrecognized hosted profile in {manifest}")
+    toolchain = plan.get("rustc_oracle_toolchain", "")
+    if "rustc_oracle_toolchain" in plan and (
+            not isinstance(toolchain, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", toolchain)):
+        raise ValueError(f"hosted oracle toolchain must be an exact Rust release in {manifest}")
     abort = plan.get("expected_abort", False)
     if type(abort) is not bool or (abort and (panic != "abort" or "compile_error" in plan)):
         raise ValueError(f"invalid expected_abort in {manifest}")
@@ -53,7 +58,9 @@ def oracle(check, plan, source):
         cfg.append("--cfg=rustc_oracle")
     rejection = plan.get("compile_error")
     status = rejection["rustc_status"] if rejection else 0
-    check.run("rustc", ["rustc", *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
+    toolchain = plan.get("rustc_oracle_toolchain")
+    rustc = ["rustup", "run", toolchain, "rustc"] if toolchain else ["rustc"]
+    check.run("rustc", [*rustc, *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
                         f"-Cpanic={plan['panic_strategy']}",
                         "-Coverflow-checks=yes", "-Cdebug-assertions=off", source, "-o", oracle],
               expected=status,

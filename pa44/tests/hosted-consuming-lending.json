@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-consuming-lending/main.rs",
+  "source_sha256": "6d0d9aad51e34318d167896f2105c0bc9edae4bc6498484df919be92c4792ae9",
+  "stdout": "one async closure lends or transfers its captures according to the call\n",
+  "rustc_bootstrap": true
+}
