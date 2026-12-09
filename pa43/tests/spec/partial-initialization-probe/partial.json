@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "partial.rs",
+  "source_sha256": "495f16c9b7cb440be4b32f64dbce6c0b144110600cdb00f7b467d5c837245f5e",
+  "stdout": "only the initialized field survives suspension\n"
+}

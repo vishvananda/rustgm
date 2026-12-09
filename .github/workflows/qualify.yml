@@ -1,0 +1,48 @@
+name: Locate partial initialization in an authored async frame
+on:
+  push:
+    branches: [qualify/pa43-partial-initialization-baseline]
+permissions:
+  contents: read
+jobs:
+  solve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Confirm scratch uses the worker disk
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Compare the unchanged partial move and identify where lowering rejects it
+        run: |
+          set -euo pipefail
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          folder=obj/qualification/partial-async-initialization
+          mkdir -p "$folder"
+          code=0
+          python3 scripts/storage.py run --prune-under "$folder" -- python3 scripts/check_hosted_fixture.py \
+            --app obj/rust/release/rustgm --manifest pa43/tests/spec/partial-initialization-probe/partial.json \
+            --out "$folder/results" || code=$?
+          if [ "$code" -ne 0 ]; then
+            find "$folder" -name compile.stderr -exec sed -n '1,36p' {} +
+          fi
+          exit "$code"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: partial-initialization-observation
+          path: |
+            obj/qualification/partial-async-initialization/**/compile.stderr
+            obj/qualification/partial-async-initialization/**/receipt.json
+            obj/qualification/partial-async-initialization/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
