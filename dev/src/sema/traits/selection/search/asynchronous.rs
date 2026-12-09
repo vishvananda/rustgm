@@ -101,21 +101,6 @@ impl Search<'_> {
             .head(&facts.types, frame.goal.subject())
             .map_err(inference)?
         {
-            Some(Constructor::Closure(identity, _))
-                if facts
-                    .types
-                    .closure_declaration(identity)
-                    .is_some_and(crate::types::closure::Declaration::deferred) =>
-            {
-                // This operation cannot use the blanket Fn-to-Future proof.
-                // Its own nominal family is not yet opened for this receiver.
-                let pending = if facts.declared_lending_result(identity).is_some() {
-                    Action::Complete(Decision::Deferred)
-                } else {
-                    self.pending_async_callable(frame)
-                };
-                return Ok(Some(pending));
-            }
             Some(
                 Constructor::Function { .. }
                 | Constructor::FunctionItem(..)
@@ -174,6 +159,20 @@ impl Search<'_> {
             Ok(value) => value,
             Err(infer::Error::Unresolved | infer::Error::Normalization) => return Ok(false),
             Err(error) => return Err(inference(error)),
+        };
+        let future = if let Some(crate::types::Kind::Closure { identity, .. }) =
+            facts.types.kind(goal.ty)
+            && facts
+                .types
+                .closure_declaration(identity)
+                .is_some_and(crate::types::closure::Declaration::deferred)
+        {
+            let Some(result) = facts.declared_lending_result(identity) else {
+                return Ok(false);
+            };
+            result
+        } else {
+            future
         };
         let future = asynchronous::future_goal(facts, future)?;
         let payments =

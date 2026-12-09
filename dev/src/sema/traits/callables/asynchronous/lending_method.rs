@@ -11,6 +11,9 @@ impl Selected {
         facts: &mut Declarations,
         instance: Instance,
     ) -> Result<Instance, &'static str> {
+        if self.authored_closure(facts) {
+            return Err("authored async closure requires its actual generated lending constructor");
+        }
         self.require_method(facts, instance)?;
         crate::sema::lending_methods::retain(facts, instance, self.future)
     }

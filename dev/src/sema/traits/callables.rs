@@ -106,6 +106,7 @@ pub(in crate::sema) fn match_output_signature(
 enum SignatureUse {
     Direct,
     Output,
+    Deferred,
 }
 
 fn open_signature(
@@ -134,7 +135,14 @@ pub(in crate::sema) fn match_signature_as(
     kind: CallTrait,
     first: u32,
 ) -> Result<Matched, infer::Error> {
-    let opened = open_signature_as(facts, context, goal, kind, SignatureUse::Direct, first)?;
+    let deferred = matches!(context.head(&facts.types, goal.subject())?,
+        Some(Constructor::Closure(id, _)) if facts.types.closure_declaration(id).is_some_and(crate::types::closure::Declaration::deferred));
+    let use_ = if deferred {
+        SignatureUse::Deferred
+    } else {
+        SignatureUse::Direct
+    };
+    let opened = open_signature_as(facts, context, goal, kind, use_, first)?;
     opened.equate_inputs(&mut facts.types, context)?;
     Ok(opened.signature)
 }
@@ -155,7 +163,9 @@ fn open_signature_as(
     };
     let forward = matches!(use_, SignatureUse::Output)
         && goal.constness() == Some(crate::support::constness::Constness::Ordinary);
-    let (signature, permission) = signature(facts, context, goal.subject(), kind, forward)?;
+    let deferred = matches!(use_, SignatureUse::Deferred);
+    let (signature, permission) =
+        signature(facts, context, goal.subject(), kind, forward, deferred)?;
     let Some(Constructor::Function {
         bound_regions,
         parameters,
@@ -200,6 +210,7 @@ fn signature(
     mut subject: TermId,
     mut required: CallTrait,
     forward: bool,
+    deferred: bool,
 ) -> Result<(TermId, Permission), infer::Error> {
     let mut head = context.head(&facts.types, subject)?;
     if forward && matches!(head, Some(Constructor::Reference { .. })) {
@@ -238,7 +249,7 @@ fn signature(
                 .types
                 .closure_declaration(id)
                 .ok_or(infer::Error::InvalidIdentity)?;
-            if declaration.deferred() {
+            if declaration.deferred() != deferred {
                 // The body Output is not the return type of an ordinary callable.
                 return Err(infer::Error::Mismatch);
             }

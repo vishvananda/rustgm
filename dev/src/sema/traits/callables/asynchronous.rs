@@ -67,6 +67,11 @@ pub(in crate::sema) fn future_goal(
 }
 
 impl Selected {
+    fn authored_closure(&self, facts: &Declarations) -> bool {
+        matches!(facts.types.kind(self.subject), Some(Kind::Closure { identity, .. })
+            if facts.declared_lending_result(identity) == Some(self.future))
+    }
+
     pub(in crate::sema) fn new(
         facts: &mut Declarations,
         goal: Predicate,
@@ -178,6 +183,11 @@ impl Selected {
             };
             if !valid {
                 return Err("async callable member has invalid family arguments");
+            }
+            if member_role != LangItem::AsyncFnOnceOutput && self.authored_closure(facts) {
+                return Err(
+                    "authored async closure future requires its actual selected receiver opening",
+                );
             }
             return Ok(if member_role == LangItem::AsyncFnOnceOutput {
                 self.output
