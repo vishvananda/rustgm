@@ -80,6 +80,7 @@ pub(crate) mod checked_atomic_access;
 mod cold_fallback;
 pub(crate) mod guaranteed_compare;
 pub(crate) mod identity_words;
+pub(crate) mod ieee_extrema;
 pub(crate) mod knowledge;
 pub(crate) mod printed_names;
 mod simd_contract;

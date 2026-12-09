@@ -44,6 +44,7 @@ impl Machine<'_, '_> {
         match catalog.intrinsic_kind(definition)? {
             Some(kind)
                 if crate::sema::compiler_items::scalar_arithmetic(kind)
+                    || crate::sema::compiler_items::ieee_extrema::operation(kind).is_some()
                     || crate::sema::compiler_items::bit_counts::operation(kind)
                         .is_some_and(|op| !op.is_rotation())
                     || crate::sema::compiler_items::identity_words::is_operation(kind)
@@ -181,6 +182,9 @@ impl Machine<'_, '_> {
             return Ok(answer);
         }
         if let Some(answer) = self.source_bit_count(body, frame, position, target)? {
+            return Ok(answer);
+        }
+        if let Some(answer) = self.source_float_extremum(body, frame, position, target)? {
             return Ok(answer);
         }
         if let Some(answer) = self.source_simd_call(body, frame, position, target)? {

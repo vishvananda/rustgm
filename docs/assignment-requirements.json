@@ -828,6 +828,7 @@
         "pa28/tests/hosted-atomics.json",
         "pa28/tests/hosted-atomic-accessors.json",
         "pa28/tests/hosted-atomic-retries.json",
+        "pa28/tests/hosted-float-extrema.json",
         "pa28/tests/hosted-bit-arithmetic.json",
         "pa28/tests/hosted-wide-integers.json"
       ],

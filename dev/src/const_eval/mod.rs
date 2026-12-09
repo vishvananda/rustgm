@@ -20,6 +20,7 @@ mod bit_count_calls;
 mod caller_locations;
 mod compare_calls;
 mod entry_policy;
+mod extremum_calls;
 mod function_calls;
 mod identity_calls;
 mod invoked_values;
