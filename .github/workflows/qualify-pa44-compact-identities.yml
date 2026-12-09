@@ -1,0 +1,39 @@
+name: PA44 record-width and related regression qualification
+on:
+  push:
+    branches: [qualify/pa44-compact-identities]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Prepare the exact compiler lint and backend
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Check the previous failures by exact test identity
+        run: make fastcheck FAST_ARGS='closureconst::const_qualification_keeps_existing_hot_record_widths stateframe::selected_future_applications_revalidate_store_and_warm_publication --lib-case body::defining_cleanups::tests::functions::symbolic_const_cleanup_cannot_authorize_concrete_glue_or_an_instance'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: focused-private-and-frontend-evidence
+          path: |
+            obj/qualification/fast/**/*.stdout
+            obj/qualification/fast/**/*.stderr
+            obj/qualification/fast/**/*.json
+          if-no-files-found: ignore
+          retention-days: 7
