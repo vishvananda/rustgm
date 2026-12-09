@@ -1,0 +1,42 @@
+name: Qualify PA44 pinned reuse and first writes to owned state
+on:
+  push:
+    branches: [qualify/pa44-state-native]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Build the checkpoint once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+          python3 scripts/storage.py run --no-prune -- make test-upstream
+      - name: Compare owned cancellation and pinned backing in one original-std graph
+        run: |
+          root=obj/qualification/pa44-state-native
+          mkdir -p "$root"
+          status=0
+          python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/release/rustgm" --batch pa44/tests/hosted-cancel-guards.json pa44/tests/hosted-pinned-interior.json --out "$root/native" || status=1
+          find "$root/native" -name '*.stderr' -exec tail -16 {} \;
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-state-native-small-receipts
+          path: |
+            obj/qualification/pa44-state-native/**/*.json
+            obj/qualification/pa44-state-native/**/*.stderr
+          if-no-files-found: ignore
+          retention-days: 7
