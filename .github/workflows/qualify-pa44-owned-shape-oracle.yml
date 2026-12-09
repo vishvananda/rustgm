@@ -1,0 +1,124 @@
+name: PA44 owned-shape Rust oracle
+on:
+  push:
+    branches: [qualify/pa44-owned-shape-oracle]
+permissions:
+  contents: read
+jobs:
+  rustc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/owned-shape-oracle"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Run the same enum and boxed cleanup cases on both Rust versions
+        run: |
+          cat > "$TMPDIR/probe.rs" <<'EOF'
+          #![feature(async_drop)]
+
+          use std::{
+              future::{AsyncDrop, Future, async_drop_in_place},
+              mem::ManuallyDrop,
+              pin::Pin,
+              sync::atomic::{AtomicU32, Ordering::Relaxed},
+              task::{Context, Poll, Waker},
+          };
+
+          static TRACE: AtomicU32 = AtomicU32::new(0);
+
+          fn mark(tag: u32) {
+              TRACE.store(TRACE.load(Relaxed) * 10 + tag, Relaxed);
+          }
+
+          struct YieldOnce(bool);
+          impl Future for YieldOnce {
+              type Output = ();
+
+              fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+                  if self.0 {
+                      self.0 = false;
+                      context.waker().wake_by_ref();
+                      Poll::Pending
+                  } else {
+                      Poll::Ready(())
+                  }
+              }
+          }
+
+          struct Leaf(u32);
+          impl AsyncDrop for Leaf {
+              async fn drop(self: Pin<&mut Self>) {
+                  mark(self.0);
+                  YieldOnce(true).await;
+                  mark(self.0 + 4);
+              }
+          }
+          impl Drop for Leaf {
+              fn drop(&mut self) {
+                  mark(9);
+              }
+          }
+
+          #[cfg(not(box_case))]
+          enum Owned {
+              Pair(Leaf, Leaf),
+              One { _leaf: Leaf },
+              Empty,
+          }
+
+          fn observed<T>(value: T, pending: &[u32], done: u32) {
+              TRACE.store(0, Relaxed);
+              let mut value = ManuallyDrop::new(value);
+              let mut context = Context::from_waker(Waker::noop());
+              let mut cleanup = std::pin::pin!(unsafe { async_drop_in_place(&mut *value) });
+              assert_eq!(TRACE.load(Relaxed), 0);
+              for &trace in pending {
+                  assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Pending);
+                  assert_eq!(TRACE.load(Relaxed), trace);
+              }
+              assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Ready(()));
+              assert_eq!(TRACE.load(Relaxed), done);
+          }
+
+          fn main() {
+              #[cfg(not(box_case))]
+              {
+                  observed(Owned::Pair(Leaf(2), Leaf(3)), &[2, 263], 2637);
+                  observed(Owned::One { _leaf: Leaf(4) }, &[4], 48);
+                  observed(Owned::Empty, &[], 0);
+                  println!("async cleanup resumes only initialized fields of the active variant");
+              }
+              #[cfg(box_case)]
+              {
+                  observed(Box::new(Leaf(2)), &[2], 26);
+                  println!("async cleanup resumes the Box's owned pointee");
+              }
+          }
+          EOF
+          for toolchain in 1.98.0 1.100.0; do
+            python3 scripts/storage.py run --no-prune -- rustup toolchain install "$toolchain" --profile minimal
+          done
+          export RUSTC_BOOTSTRAP=1
+          for toolchain in 1.98.0 1.100.0; do
+            for shape in enum box; do
+              for level in 0 3; do
+                args=()
+                if [ "$shape" = box ]; then args+=(--cfg box_case); fi
+                printf 'Rust %s shape %s -O%s\n' "$toolchain" "$shape" "$level"
+                if python3 scripts/storage.py run --no-prune -- rustc +"$toolchain" --edition 2024 -C "opt-level=$level" -C panic=abort "${args[@]}" "$TMPDIR/probe.rs" -o "$TMPDIR/probe"; then
+                  status=0
+                  python3 scripts/storage.py run --no-prune -- "$TMPDIR/probe" || status=$?
+                  printf 'Native observation status %s\n' "$status"
+                else
+                  printf 'Compiler did not produce an executable\n'
+                fi
+              done
+            done
+          done
