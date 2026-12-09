@@ -80,6 +80,12 @@ type inference for an unsuffixed assignment. An ordinary inherent method
 with the same name takes precedence over the method on the dereferenced
 slice.
 
+The retained [derived equality](tests/hosted-retained-derive.json),
+[unsized reference bound](tests/hosted-retained-unsized.json) and
+[range metadata](tests/hosted-retained-range.json) sources also run without
+changes against original std. This lane verifies the defining library
+implementations and does not replace the separate source-free checks.
+
 The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
 String through the original Formatter and Write implementations. It checks
 dynamic width, precision, fill, numeric formatting and a generic derived

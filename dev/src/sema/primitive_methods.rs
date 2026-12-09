@@ -54,6 +54,7 @@ pub(crate) enum Sequence {
     Slice,
     SharedSlice,
     MutableSlice,
+    Str,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Operands {

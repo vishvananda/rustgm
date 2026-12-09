@@ -267,7 +267,8 @@ impl Lower<'_, '_, '_> {
         if matches!(
             self.context.types.kind(base_type),
             Some(crate::types::Kind::Slice(_))
-        ) {
+        ) || matches!(projection.kind, ProjectionKind::Subslice { .. })
+        {
             return self
                 .project_slice_pattern(id, base.ok_or("slice pattern has no data address")?);
         }

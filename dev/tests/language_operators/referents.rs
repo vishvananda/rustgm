@@ -16,6 +16,7 @@ const CASES: &[(&str, bool, bool)] = &[
     ("contract-ord-mutable", true, false),
     ("contract-generic-reference-gap", true, false),
     ("contract-unsized-pointee", true, false),
+    ("string-runtime", true, false),
     ("contract-nested-shared", true, false),
     ("contract-nested-mutable", true, false),
     ("contract-nested-mixed-same-shape", true, false),
@@ -79,8 +80,7 @@ fn reference_comparison_outcomes() -> Result<(), Box<dyn std::error::Error>> {
             accepted,
         )?;
         let checked = frontend::checked(&source);
-        let implemented = accepted && name != "contract-unsized-pointee";
-        if checked.is_ok() != implemented {
+        if checked.is_ok() != accepted {
             failures.push(format!("{name}: {:?}", checked.err()));
         }
     }

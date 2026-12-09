@@ -10,6 +10,57 @@ use crate::{
     },
 };
 impl Checker<'_> {
+    /// In source-free mode only, a literal range wholly inside its fixed array
+    /// is an ordinary slice place. Dynamic ranges still require source indexing.
+    pub(super) fn literal_subslice(
+        &mut self,
+        range: NodeId,
+        length: u64,
+    ) -> Result<Option<(u64, u64)>, Error> {
+        use crate::{
+            literal::value::{IntegerType, Value},
+            syntax::ast::Kind,
+            types::{Primitive, TypeId},
+        };
+        let Kind::Range {
+            inclusive: false,
+            start: Some(start),
+            end: Some(end),
+        } = self.kind(range)
+        else {
+            return Ok(None);
+        };
+        let source = self.report.package.unit(self.state.file);
+        let endpoint = |node| -> Result<Option<u64>, Error> {
+            let Kind::Literal(index) = self.kind(node) else {
+                return Ok(None);
+            };
+            let Value::Integer(value) = source
+                .literal(index)
+                .map_err(|error| self.error(node, error.message))?
+            else {
+                return Ok(None);
+            };
+            if value
+                .suffix
+                .is_some_and(|suffix| suffix != IntegerType::Usize)
+            {
+                return Ok(None);
+            }
+            Ok(u64::try_from(value.magnitude).ok())
+        };
+        let (Some(prefix), Some(stop)) = (endpoint(start)?, endpoint(end)?) else {
+            return Ok(None);
+        };
+        if prefix > stop || stop > length {
+            return Ok(None);
+        }
+        let usize = self.known(range, TypeId::primitive(Primitive::Usize))?;
+        self.coerce(start, usize)?;
+        self.coerce(end, usize)?;
+        Ok(Some((prefix, length - stop)))
+    }
+
     pub(super) fn enter_range(
         &mut self,
         node: NodeId,

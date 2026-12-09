@@ -116,7 +116,7 @@ impl Machine<'_, '_> {
         }
         let length = match self.evaluator.facts().types.kind(place.ty) {
             Some(Kind::Array { length, .. }) => length,
-            Some(Kind::Slice(_)) => place
+            Some(Kind::Slice(_) | Kind::Primitive(crate::types::Primitive::Str)) => place
                 .address
                 .length()
                 .ok_or("constant slice place lacks length metadata")?,

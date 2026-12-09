@@ -34,12 +34,24 @@ impl Lower<'_, '_, '_> {
             let address = self.field_address(base, offset, metadata)?;
             return Ok((address, metadata));
         }
-        let Some(Kind::Slice(element)) = self.context.types.kind(self.place_type(projection.base)?)
-        else {
-            return Err("dynamic pattern selection requires a slice");
+        let (element, length) = match self.context.types.kind(self.place_type(projection.base)?) {
+            Some(Kind::Slice(element)) => (
+                element,
+                metadata.ok_or("dynamic selection lacks slice length")?,
+            ),
+            Some(Kind::Array { element, length })
+                if matches!(projection.kind, ProjectionKind::Subslice { prefix, suffix }
+                    if prefix.checked_add(suffix).is_some_and(|sum| sum <= length))
+                    && matches!(self.context.types.kind(projection.ty), Some(Kind::Slice(actual)) if actual == element) =>
+            {
+                (
+                    element,
+                    self.builder.integer(Type::I64, u128::from(length))?,
+                )
+            }
+            _ => return Err("dynamic pattern selection requires a checked slice or array window"),
         };
         let leaf = self.context.layout(element)?;
-        let length = metadata.ok_or("dynamic selection lacks slice length")?;
         if length.ty != Type::I64 {
             return Err("slice selection requires length metadata");
         }
@@ -108,8 +120,15 @@ impl Lower<'_, '_, '_> {
                 .ok_or("slice pattern offset overflow")?;
             (self.offset(base, offset)?, None)
         } else {
-            let length = self.slice_length(projection.base)?;
-            self.dynamic_selection(id, base, Some(length))?
+            let length = if matches!(
+                self.context.types.kind(self.place_type(projection.base)?),
+                Some(Kind::Slice(_))
+            ) {
+                Some(self.slice_length(projection.base)?)
+            } else {
+                None
+            };
+            self.dynamic_selection(id, base, length)?
         };
         if let Some(length) = length {
             self.place_metadata.insert(id, length);
@@ -294,8 +313,12 @@ impl Lower<'_, '_, '_> {
     ) -> Result<(), &'static str> {
         let projection = &self.body.projections[id.0 as usize];
         let place = projection.base;
-        let Some(Kind::Slice(element)) = self.context.types.kind(self.place_type(place)?) else {
-            return Err("dynamic index requires a slice place");
+        let element = match self.context.types.kind(self.place_type(place)?) {
+            Some(Kind::Slice(element)) => element,
+            Some(Kind::Primitive(crate::types::Primitive::Str)) => {
+                TypeId::primitive(crate::types::Primitive::U8)
+            }
+            _ => return Err("dynamic index requires a slice place"),
         };
         if element != projection.ty {
             return Err("slice index differs from its element type");

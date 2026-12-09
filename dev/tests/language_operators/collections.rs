@@ -23,6 +23,7 @@ const CASES: &[(&str, bool)] = &[
     ("aliased-shapes", true),
     ("zero-sized-elements", true),
     ("rest-pattern-metadata", true),
+    ("rest-metadata", true),
     ("local-source-implementation", true),
     ("shared-slice-reference", true),
     ("mutable-slice-reference", true),

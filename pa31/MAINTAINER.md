@@ -274,6 +274,12 @@ component, less the fixtures on that component's deferred list.
 The released [source-declarations component](../docs/pa31-source-declarations-release.md)
 is the current grading contract.
 
+Original [fixed DST prefix offsets](tests/hosted-offset-unsized-prefix.json)
+execute over products with unsized slice and trait-object tails. Separately
+compiled clients exercise [conditional composite cleanup](tests/spec/source-conditional-cleanup/outcomes.json)
+and [explicit drop-glue transport](tests/spec/source-drop-glue-transport/outcomes.json),
+including owned, parameterized and lifetime-captured cleanup.
+
 `source-runtime` is unpublished. Its [draft contract](tests/units/source-runtime.json)
 checks source `const_eval_select` in constant and native execution, including
 conditional callback payment, owned argument order and selected faults. It

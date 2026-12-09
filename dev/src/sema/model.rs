@@ -48,6 +48,10 @@ pub enum Operation {
     },
     Dereference,
     IndexSlice,
+    IndexSubslice {
+        prefix: u64,
+        suffix: u64,
+    },
     Construct {
         variant: super::members::VariantId,
     },
