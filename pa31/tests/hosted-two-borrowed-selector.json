@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-two-borrowed-selector/main.rs",
+  "source_sha256": "fce312e768e08a2fb824126eb70ee5617f394b18aa8043b7628b8bc43b3b481b",
+  "stdout": "31 47 53 61 13 17\n",
+  "rustc_bootstrap": true
+}
