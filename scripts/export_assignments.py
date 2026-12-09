@@ -209,6 +209,9 @@ def follow_on_runtime_files(commit, stages):
             check_relative_path(name, "pa43")
             public.add(f"{transport}/{name}")
     if "pa44" in stages:
+        from source_async_transport import PREFIX_FILES
+        public.update(("scripts/check_pa44_source_transport.py", "scripts/source_async_transport.py",
+                       *PREFIX_FILES))
         transport = "pa44/tests/spec/source-borrowed-transport"
         manifest = f"{transport}/outcomes.json"
         public.add(manifest)
@@ -408,15 +411,19 @@ def export(revision, through, destination, *, include_pending=False):
                     )
                 if stage == "pa44":
                     makefile += (
-                        "\ntest: test-hosted\n"
-                        ".PHONY: test-hosted\n"
+                        "\ntest: test-hosted test-source-transport\n"
+                        ".PHONY: test-hosted test-source-transport\n"
                         "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
-                        "test-hosted: all\n"
+                        "test-hosted test-source-transport: all\n"
                         "endif\n"
                         "test-hosted:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa44-hosted -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa44 '
                         '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa44-hosted/$$(date +%s%N)"\n'
+                        "test-source-transport:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa44-transport -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_pa44_source_transport.py" '
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa44-transport/$$(date +%s%N)"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":

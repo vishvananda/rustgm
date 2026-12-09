@@ -4,26 +4,13 @@ import argparse
 import json
 from pathlib import Path
 
-import backend
-from check_source_artifact_clients import FOUNDATION, assemble_provider
+from check_source_artifact_clients import assemble_provider
 from check_source_nominal_transport import FIXTURES, ROOT, RUSTGM, source_prefix
 from crate_qualification import Check, sha
+from source_async_transport import async_prefix, native, oracle
 
 FIXTURE = ROOT / "pa43/tests/spec/source-generated-transport"
 ROLES = FIXTURES / "source-async-drop-transport"
-
-
-def oracle(check, rustc, provider, consumer, expected, cfg=(), *, environment=None):
-    common = [rustc, "--edition=2024", "-Cpanic=abort", *cfg]
-    metadata = check.folder / "libbase.rlib"
-    program = check.folder / "consumer"
-    check.run("provider", [*common, "--crate-type=rlib", "--crate-name", "base",
-                           "-o", metadata, provider], timeout=30, environment=environment)
-    check.run("consumer", [*common, "--extern", f"base={metadata}", "-o", program, consumer],
-              timeout=30, environment=environment)
-    observed = check.run("poll", [program], timeout=10)
-    if observed.stdout != expected or observed.stderr:
-        raise ValueError(f"separate compiled oracle produced {observed.stdout!r}, {observed.stderr!r}")
 
 
 def legacy(check, provider, expected):
@@ -40,39 +27,6 @@ def legacy(check, provider, expected):
     ], 1, [expected], timeout=30)
     if packet.exists() or result.stdout or (lowir.exists() and lowir.stat().st_size):
         raise ValueError("version fourteen published part of a generated future artifact")
-
-
-def async_prefix():
-    roles = source_prefix(ROLES / "provider.rs", '#[lang = "async_drop"]')
-    return (b"#![feature(auto_traits,fundamental)]\n"
-            + source_prefix(FOUNDATION, '#[lang="tuple_trait"]') + roles)
-
-
-def native(check, provider, consumer, observer, expected, *, prefix=None):
-    root = check.folder / "provider.rs"
-    if prefix is None:
-        prefix = async_prefix()
-    root.write_bytes(prefix + provider.read_bytes())
-    packet = check.folder / "base.rgcrate"
-    library = check.folder / "base.lowir"
-    client = check.folder / "client.lowir"
-    identity = "base@pa43_generated"
-    common = [check.app, *RUSTGM, "--crate-type=lib", "--panic=abort"]
-    check.run("provider", [*common, "--crate-name", "base", "--crate-disambiguator", "pa43_generated",
-                           "--source-core", identity, "--source-profile", "module-generated-bodies-v16",
-                           "--metadata-output", packet, "-o", library, root], timeout=30)
-    if packet.read_bytes()[13:15] != (16).to_bytes(2, "little"):
-        raise ValueError("provider did not emit a generated-body version sixteen packet")
-    check.run("client", [*common, "--crate-name", "client", "--crate-disambiguator", "pa43_client",
-                         "--source-client", identity, "--extern", f"base={packet}", "-o", client,
-                         consumer], timeout=30)
-    native_observer = check.folder / "observer.o"
-    check.run("observer", ["cc", "-c", observer, "-o", native_observer], timeout=15)
-    program = check.folder / "observe"
-    backend.build_many([library, client], program, native_objects=[native_observer])
-    observed = check.run("poll", [program], timeout=15)
-    if observed.stdout != expected or observed.stderr:
-        raise ValueError(f"separate native client produced {observed.stdout!r}, {observed.stderr!r}")
 
 
 def resumption(check, rustc, out, fixture, feature, prefix):

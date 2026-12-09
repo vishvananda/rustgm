@@ -123,6 +123,14 @@ class ExportAssignments(unittest.TestCase):
             self.assertIn(manifest.relative_to(root).as_posix(), runtime)
             self.assertIn((tests / source).relative_to(root).as_posix(), runtime)
         self.assertIn("scripts/check_hosted_fixture.py", runtime)
+        self.assertEqual(
+            imported_scripts("check_pa44_source_transport", eager=True) - PUBLIC_FILES - runtime,
+            set(),
+        )
+        for prefix in ("source-enum-role-transport", "source-async-drop-transport"):
+            self.assertIn(f"pa31/tests/spec/{prefix}/provider.rs", runtime)
+        self.assertNotIn("scripts/check_pa44_source_transport.py",
+                         follow_on_runtime_files("HEAD", ["pa43"]))
         transport = tests / "spec/source-borrowed-transport"
         manifest = transport / "outcomes.json"
         self.assertIn(manifest.relative_to(root).as_posix(), runtime)
