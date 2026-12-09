@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-helper-cancel/main.rs",
+  "source_sha256": "317c5fff1d08946824b9a6476c68fc94b58357f856d75406500563125e958789",
+  "stdout": "ordinary cancellation does not run a pending async cleanup\n",
+  "rustc_bootstrap": true
+}
