@@ -1,9 +1,12 @@
 """Verify PA37 self-hosting student discovery, tree copying, and negative controls."""
+from contextlib import redirect_stderr
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_self_hosting as whole
@@ -11,6 +14,14 @@ import pa37_self_host
 
 
 class Pa37SelfHost(unittest.TestCase):
+    def test_graded_gate_rejects_o0_before_building(self):
+        with (patch.object(sys, 'argv', ['pa37_self_host.py', '--optimization', '0', 'test']),
+              redirect_stderr(StringIO()) as errors):
+            with self.assertRaises(SystemExit) as status:
+                pa37_self_host.main()
+        self.assertEqual(status.exception.code, 2)
+        self.assertIn('requires -O3 for both self-hosted stages', errors.getvalue())
+
     def test_copy_tree_regular_skips_symlinks_and_scratch_dirs(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -53,7 +64,7 @@ class Pa37SelfHost(unittest.TestCase):
             # Validated by build_self_hosting's strict configuration checker.
             whole.source_arguments(config)
 
-    def test_negative_controls_reject_perturbed_lowir_and_bringup_stderr(self):
+    def test_negative_controls_reject_perturbed_binary_and_bringup_stderr(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             config = {

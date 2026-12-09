@@ -27,7 +27,7 @@ static int compile_main(CppgmLowir *module)
     /* Returning a literal defines no temporaries. */
     return cppgm_lowir_body_commit(module, symbol, &counts, 0) &&
            cppgm_lowir_validate(module) &&
-           cppgm_lowir_compile(module, 1, CPPGM_CODE_PIC);
+           cppgm_lowir_compile(module, 3, CPPGM_CODE_PIC);
 }
 
 static int write_object(CppgmLowir *module, const char *path)

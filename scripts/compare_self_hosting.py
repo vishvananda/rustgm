@@ -95,7 +95,7 @@ def compiler_arguments(step, paths):
         previous = argument
 
 
-def link_receipt(folder, target_sha256, binary, artifact, steps, *, graph_row=None):
+def link_receipt(folder, target_sha256, binary, artifact, steps, *, graph_row=None, profile=None):
     """Bind the compared executable to this strict build's completed link."""
     receipt_path = binary.parent / 'receipt.json'
     receipt = json.loads(receipt_path.read_bytes())
@@ -114,7 +114,20 @@ def link_receipt(folder, target_sha256, binary, artifact, steps, *, graph_row=No
     if not any(step['unit'] == selected['unit'] and step['crate_name'] == selected['crate']
                and step['library'] is False for step in steps):
         raise ValueError(f'{binary} link receipt omits its binary target')
-    return selected['unit'], receipt['tools'], receipt['implementation_sha256']
+    if profile is not None:
+        if receipt['tools']['object_optimization'] != profile['optimization']:
+            raise ValueError('linked object optimization differs from the frozen PA37 profile')
+        path = binary.parent / f"unit-{selected['unit']}.o"
+        objects = receipt['objects']
+        if (len(objects) != 1 or objects[0]['unit'] != selected['unit']
+                or objects[0]['path'] != str(path) or path.is_symlink() or not path.is_file()):
+            raise ValueError('PA37 link receipt omits its independently built native object')
+        if (profile['artifact'] == 'object'
+                and objects[0]['sha256'] != graph_row['artifacts']['object']['sha256']):
+            raise ValueError('PA37 linker did not use the compiler-produced native object')
+    else:
+        objects = []
+    return selected['unit'], receipt['tools'], receipt['implementation_sha256'], objects
 
 
 def compare_whole_graph(stages, receipts, receipt_hashes, binaries):
@@ -125,8 +138,10 @@ def compare_whole_graph(stages, receipts, receipt_hashes, binaries):
     linked = compare_files(*binaries, 'linked RustGM compiler')
     if linked['sha256'] != second['rustgm']['sha256']:
         raise ValueError('stage 2 did not use the linked stage 1 compiler')
+    profile = whole.pa37_profile(graph)
     outputs = {}
-    for name in whole.OUTPUTS:
+    frontend_outputs = whole.OUTPUTS if profile is None else ()
+    for name in frontend_outputs:
         entries = [receipt['outputs'][name] for receipt in receipts]
         result = compare_files(*(Path(row['path']) for row in entries), name)
         if any(row[key] != value for row in entries for key, value in result.items()):
@@ -138,13 +153,20 @@ def compare_whole_graph(stages, receipts, receipt_hashes, binaries):
     for folder, sha256, binary, receipt in zip(stages, receipt_hashes, binaries, receipts, strict=True):
         if digest(folder / 'receipt.json') != sha256:
             raise ValueError('a strict target receipt changed during comparison')
-        graph_row = {'unit': selected, 'crate': 'app', 'artifacts': receipt['outputs']}
-        link = link_receipt(folder, sha256, binary, linked, steps, graph_row=graph_row)
+        artifacts = whole.stage_artifacts(folder, receipt, verify=profile is not None)
+        graph_row = {'unit': selected, 'crate': 'app', 'artifacts': artifacts}
+        link = link_receipt(folder, sha256, binary, linked, steps, graph_row=graph_row, profile=profile)
         if whole.link_pins(link[1]) != graph['tools']:
             raise ValueError('stage link tools differ from the frozen source graph')
         links.append(link)
-    if links[0] != links[1]:
+    if links[0][:3] != links[1][:3]:
         raise ValueError('the stages used different native link tools or implementations')
+    if profile is not None:
+        objects = [link[3][0] for link in links]
+        native = compare_files(*(Path(row['path']) for row in objects), 'native compiler object')
+        if any(row['sha256'] != native['sha256'] for row in objects):
+            raise ValueError('native compiler object differs from its link receipt')
+        outputs['object'] = native
     return {'outputs': outputs, 'linked_compiler': linked, 'bringup_records': 0}
 
 

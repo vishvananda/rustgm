@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -98,6 +99,11 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
     target_receipt = folder / 'receipt.json'
     target, target_sha256 = stage_receipt(folder)
     source_graph = target.get('format') == whole.FORMAT
+    if type(optimization) is not int or optimization not in range(4):
+        raise ValueError('native stage link supports CPPGM optimization levels 0 through 3')
+    profile = whole.pa37_profile(target['graph']) if source_graph else None
+    if profile is not None and optimization != profile['optimization']:
+        raise ValueError('native link optimization differs from the frozen PA37 profile')
     verified = stage_inputs(folder, target, selected)
     plan = native_links.read_plan(verified[0]['artifacts']['native_links']['path'])
     libraries = plan['libraries']
@@ -126,8 +132,6 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
         raise ValueError('stage link tools differ from the frozen source graph')
     if type(timeout) is not int or timeout <= 0:
         raise ValueError('native stage link requires a positive whole-number timeout')
-    if type(optimization) is not int or optimization not in range(4):
-        raise ValueError('native stage link supports CPPGM optimization levels 0 through 3')
     output.mkdir(parents=True)
     receipt_path = output / 'receipt.json'
     receipt = {
@@ -164,10 +168,14 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
         objects = []
         for item in verified:
             unit = item['unit']
-            source = Path(item['artifacts']['lowir']['path'])
             object_path = output / f'unit-{unit}.o'
-            backend.emit_object(source, object_path, {'cppgm': cppgm},
-                                run=lambda command: run(f'unit-{unit}-object', command))
+            if 'object' in item['artifacts']:
+                shutil.copyfile(item['artifacts']['object']['path'], object_path)
+                backend.verify_object(object_path)
+            else:
+                source = Path(item['artifacts']['lowir']['path'])
+                backend.emit_object(source, object_path, {'cppgm': cppgm},
+                                    run=lambda command: run(f'unit-{unit}-object', command))
             if objcopy is not None:
                 backend.bind_rust_personality(
                     object_path, objcopy=objcopy,

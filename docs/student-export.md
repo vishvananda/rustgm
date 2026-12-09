@@ -19,8 +19,9 @@ grading suites: PA1–PA31 and PA34 use text/native oracle manifests (with PA34
 also running its host `build.rs` driver suite), PA32/PA33/PA35/PA36 run real
 upstream library and crate consumer suites via `scripts/grade_consumers.py`,
 and PA37 runs the reproducible self-hosting gate (`stage0` → `stage1` →
-PA1–PA24 ladder → `stage2` → byte-for-byte compare + negative controls) via
-`scripts/pa37_self_host.py`.
+PA1–PA24 ladder → `stage2` → byte-for-byte native compare at `-O3` and
+negative controls) via `scripts/pa37_self_host.py`. Exported student builds
+prefer the CPPGM library and can use the LowIR text adapter explicitly.
 
 Export the complete PA1–PA37 student repository from a committed revision:
 

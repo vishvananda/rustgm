@@ -210,21 +210,19 @@ source image -> Rust lexer -> token-tree/parser/expansion/resolution worklist
              -> syntax with canonical semantic facts
              -> typed Rust body CFG -> initialization/ownership/region checks
              -> drops, demanded instances, closure/async transformations
-             -> typed LowIR -> explicit text backend adapter -> CPPGM native
+             -> typed LowIR -> CPPGM LowIR library -> native object -> host linker
 ```
 
-The external LowIR serialization is an authorized temporary backend boundary.
-The [backend lock](backend.lock.json) pins all three CPPGM tools to
-release v0.13.4 (1bfec8c76). Its object profile records the optional
-`assembly` capability used by PA42's checked assembly bodies. The lock
-also records the release's in-process LowIR
-library, at interface version 5, as an optional capability
-with its own handshake. The optional crate `dev/backend-bridge`, outside the
-frontend library, states RustGM's LowIR to it in process; the frontend and
-every default path still use the text. Host-object units use the locked
-object driver's parser/validator directly; the standalone executable-profile
-reader cannot validate every host ABI class. Every object input retains the
-`.lowir` suffix gate. Emit `convert trunc exact` only with a real representability proof, as in
+Prefer passing checked LowIR directly to CPPGM's in-process library. Keep the
+backend bridge outside the Rust frontend library. Serialize LowIR for explicit
+`--emit-lowir` checks and diagnostics, or when choosing the text compatibility
+path. The [backend lock](backend.lock.json) pins CPPGM v0.13.5 (`ef7af0a28`),
+including the object driver's assembly capability and the LowIR library's
+ABI 5 handshake. The optional crate `dev/backend-bridge` demonstrates the
+in-process API. Maintainer jobs that use the reference frontend without that
+bridge still use the text path. Its native object driver validates with the
+host ABI, and accepts only `.lowir` inputs to prevent it from selecting the C++
+frontend. Emit `convert trunc exact` only with a real representability proof, as in
 the 0/1 comparison carrier for atomic min/max. Ordinary casts and wrapping masks
 retain their semantics. Available vector/debug/equivalent-entry vocabulary
 requires actual typed producer, feature, ABI and identity proofs before use.
@@ -234,8 +232,9 @@ their callers. A canonical Ordering with a scalar byte ABI is already a value;
 only an actual object parameter supplies a tag address. Preserve hidden result
 offsets and all dynamic order validation in compare-exchange and retry adapters.
 No Rust frontend phase may communicate by printing and reparsing token, syntax,
-type or diagnostic text. After an in-process backend becomes available, pass
-typed LowIR directly. All backend-visible facts must have a LowIR spelling.
+type or diagnostic text. Both backend paths use the same typed LowIR facts.
+All backend-visible facts must have a LowIR spelling, even when no file is
+written.
 
 The explicit PA29 `module-nominals-v10` source profile preserves actual named
 struct declaration addresses, generic arguments, complete owner-ordered fields,
@@ -8261,9 +8260,10 @@ runtime. The native paths retain the actual exception payload. The whole-graph
 ELF link plan binds the original Rust personality without changing other
 objects' bindings.
 
-Use the shared LowIR model contract; serialized text is an output view. The
-temporary backend adapter accepts LowIR only, validates it with CPPGM and then
-builds native code. No oracle object or reference function may replace a failed
+Use the shared LowIR model contract. Validate an in-process module through
+the library API. The text compatibility adapter accepts and validates
+serialized LowIR. PA37 assesses the resulting native artifacts, not the
+serialization. No oracle object or reference function may replace a failed
 Rust compilation. General assembly and target intrinsics require an explicit
 capability review before their first required workload and broad closure at PA42;
 the initial backend is not assumed complete. A required backend extension is

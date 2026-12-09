@@ -34,11 +34,26 @@ The build performs three generations:
 
 Each self-hosted stage is one strict whole-graph build with **zero bring-up
 records**, zero unproven obligations, zero waivers, and no trapping stubs.
-Stage 1 and stage 2 must match byte for byte on:
+Both self-hosted builds must use **CPPGM `-O3`**. Stage 1 and stage 2 must
+produce byte-identical native objects and linked `rustgm` executables. The
+Rust-built stage 0 seed is not one of the comparison targets. PA37 does not
+require validation of a separate LowIR text file or a match between LowIR
+dumps. Backend validation still applies to the module being compiled.
 
-- `program.lowir`
-- `program.native-links.json`
-- the linked `rustgm` executable
+### Backend transport
+
+Use the pinned CPPGM LowIR library directly. This is the default student
+path. On the same whole-graph command used for `--emit-lowir`, support
+`--emit-object --object-opt-level=3` and write a Linux x86-64 relocatable ELF
+object to `-o`. Keep supporting `--native-links-output` for the host link plan.
+Pass the requested level to the library's compile call. See the exported
+`examples/lowir-library/return42.c` example and run `make backend-example`.
+
+If your driver still serializes LowIR, run `make -C pa37 test PA37_ARTIFACT=lowir`.
+The harness then passes that file to pinned CPPGM for object generation at
+`-O3`. Both transports have the same native gate. The maintainer uses the
+text compatibility path until its self-hosted driver includes the bridge.
+The earlier text-oracle ladder still checks the explicit LowIR views it owns.
 
 A passing run also verifies negative controls (a perturbed stage 2 output and
 a nonzero bring-up record both fail) and prints `MATCH rustgm`.
@@ -69,8 +84,9 @@ or extend the ladder all the way through PA30 with `make -C pa37 test-through-pa
   dependencies plus `src/lib.rs` if present and `src/main.rs` as `app`). If you
   need custom crate settings, supply `pa37/student-configuration.json`.
 - Freeze the source inventory, configuration, compiler and linker identities,
-  and backend lock before both stages. Prevent timestamps, machine paths, or
-  unordered traversal from changing emitted LowIR or linked binaries.
-- Pass `PA37_OPT_LEVEL=0` or `PA37_OPT_LEVEL=1` (default `1`) to select the
-  CPPGM object optimization level used identically for both stages.
+  backend lock, selected transport and optimization level before both
+  stages. Keep timestamps, machine paths and unordered traversal out of
+  the graded native artifacts.
+- Use `PA37_OPT_LEVEL=0`, `1` or `2` with the standalone stage commands for
+  diagnosis. `test` and `inception` require `3`, the default.
 - Pass `PA37_WORK=../obj/pa37-experiment` to keep experimental builds separate.

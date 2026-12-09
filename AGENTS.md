@@ -24,8 +24,10 @@ path; its adopted direction is summarized below.
   signals, timeouts and panics are infrastructure/implementation failures.
 - Reuse typed phase results. Do not call rustc, CPPGM or another frontend to
   implement Rust lexing, parsing, semantics or Rust-to-LowIR lowering.
-  CPPGM is expressly allowed as the external LowIR-to-native backend and in
-  test execution. Keep that bridge outside the Rust frontend library.
+  Use CPPGM only as the native backend or test executor. Prefer passing the
+  checked, typed LowIR directly to its in-process library and emitting a native
+  object. Keep the backend call outside the frontend library. Serialized LowIR
+  belongs to explicit course views, debugging, and the compatibility adapter.
 - Read CPPGM's specification and implementation for performance guidance;
   `docs/cppgm-spec.md` and `shared/CPPGM-NOTICE` record the initial baseline.
   Do not modify the active C++ or v5rust checkouts while working here.

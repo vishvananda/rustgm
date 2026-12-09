@@ -2,7 +2,11 @@
 
 This releases the **self-hosting** work unit and completes PA37.
 
-## Released contract
+## Original release contract
+
+This records the initial `-O1` milestone. The [current PA37
+handout](../pa37/README.md) requires matching native artifacts at `-O3`
+and permits direct object emission through the CPPGM library.
 
 The grading manifest is [suite.json](../pa37/tests/suite.json) (`suite_kind:
 "self-hosting"`), driven by [pa37_self_host.py](../scripts/pa37_self_host.py)

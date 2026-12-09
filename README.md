@@ -3,7 +3,7 @@
 A cumulative Rust compiler course and its maintainer reference implementation.
 The destination is Rust source to typed LowIR, including original upstream core,
 alloc and std and real crate builds. CPPGM supplies the LowIR reader, validator
-and native backend during frontend development.
+and native backend. Use its library for direct native object emission.
 
 This is the **solution repository**, following cppgm-extended's arrangement:
 `dev/` owns the implementation; `paN/` owns handouts, fixtures and committed
@@ -116,8 +116,12 @@ All LowIR lanes retain complete execution proofs.
 
 ## CPPGM backend
 
-Install the CPPGM release package that `backend.lock.json` and
-`backend.distribution.json` name:
+Prefer CPPGM's in-process LowIR library for native code generation. Build the
+checked program through the library API and hand the resulting ELF object to
+the host linker. Keep `--emit-lowir` as the course/debug view. The commands
+below exercise the reference compiler's text compatibility path as well as the
+library. Install the release pinned by `backend.lock.json` and
+`backend.distribution.json`:
 
 ```sh
 python3 scripts/setup_backend.py
@@ -135,7 +139,7 @@ binary hashes before use, writes only under this repository, and never
 rebuilds or edits CPPGM. A local build of the same commit has different
 bytes: using one needs an explicit reviewed lock update and backend
 validation, not a silent repin. The
-[backend lock](backend.lock.json) pins CPPGM v0.13.4 and its LowIR library
+[backend lock](backend.lock.json) pins CPPGM v0.13.5 and its LowIR library
 ABI 5. The [v0.9.3 checkpoint](docs/backend-current-checkpoint.md) records the
 previous pin and its measurements.
 

@@ -91,8 +91,8 @@ Applied in the same change:
 
 ## What full self-hosting means
 
-Four criteria, in order. PA37's whole-graph strict build, with stage 1 equal to
-stage 2, is the base they extend.
+Four criteria, in order. They extend PA37's strict whole-graph build, where
+stages 1 and 2 produce byte-identical native artifacts at `-O3`.
 
 | # | Criterion | Exit |
 | --- | --- | --- |

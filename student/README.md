@@ -62,22 +62,28 @@ manifest, and a runnable `make -C paN test` target.
 
 ## CPPGM backend
 
-Starting with PA11, RustGM emits [LowIR](shared/lowir.md). The Python driver
-passes LowIR to the pinned CPPGM backend and links the resulting executable.
-Installation and the library example require Linux x86-64 and C/C++ build tools.
+**Use CPPGM's in-process LowIR library for native code generation.** Lower
+into a typed program, build the module through the library API and send its
+ELF object to the host linker. You do not need to write a temporary LowIR file
+or launch a parser for each native build. Keep `--emit-lowir` for the
+assignments that grade [the text view](shared/lowir.md) and for debugging.
 
 ```sh
 make setup-backend
-python3 scripts/backend.py obj/program.lowir -o obj/program
 make backend-example
 ```
+
+[Start with the C example](examples/lowir-library/return42.c). It creates a
+module through the public interface, validates it in memory, compiles it and
+writes an ELF object. The library takes LowIR, not Rust source. Your compiler
+still owns Rust parsing, semantics and lowering. The example needs Linux
+x86-64 and C/C++ build tools.
+
+Use `python3 scripts/backend.py obj/program.lowir -o obj/program` to try a text
+example or use the compatibility path. [PA37](pa37/README.md) accepts that
+path, but grades matching native objects and executables, so a library-based
+build does not need to emit LowIR text at all.
 
 `scripts/setup_backend.py --bundle PATH` installs from a downloaded bundle.
 Either installation path verifies the bundle and the individual tool, library
 and header hashes. The lock records the CPPGM release and library ABI.
-
-[The C example](examples/lowir-library/return42.c) builds the same kind of
-backend input through the library's public header. It defines a LowIR function,
-validates the module, emits an ELF object and runs the linked program. Its
-interface starts at LowIR. You can use it as a starting point for calling the
-library from your own driver.

@@ -7,6 +7,7 @@ PA37_OPT_LEVEL ?= 3
 PA37_LADDER_THROUGH ?= 24
 RUSTGM_TEST_JOBS ?= 4
 PA37_ARGS ?=
+PA37_ARTIFACT ?=
 
 ifdef RUSTGM_RUST_SRC
 PA37_RUST_SRC_ARG := --rust-src "$(RUSTGM_RUST_SRC)"
@@ -26,11 +27,15 @@ else
 PA37_LINKER_ARG :=
 endif
 
+ifdef PA37_ARTIFACT
+PA37_ARTIFACT_ARG := --artifact "$(PA37_ARTIFACT)"
+endif
+
 DRIVER = $(PYTHON) "$(ROOT)/scripts/pa37_self_host.py" \
 	--work "$(PA37_WORK)" \
 	--optimization "$(PA37_OPT_LEVEL)" \
 	--jobs "$(RUSTGM_TEST_JOBS)" \
-	$(PA37_STAGE0_ARG) $(PA37_LINKER_ARG) $(PA37_RUST_SRC_ARG) $(PA37_ARGS)
+	$(PA37_STAGE0_ARG) $(PA37_LINKER_ARG) $(PA37_RUST_SRC_ARG) $(PA37_ARTIFACT_ARG) $(PA37_ARGS)
 
 PA_STAGES := $(shell seq 1 30)
 TEST_PA_TARGETS := $(addprefix test-pa,$(PA_STAGES))

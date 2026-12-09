@@ -13,8 +13,8 @@ Stages:
      `RUSTGM_TEST_APP` (default gate: PA1-PA24; ladder targets reach PA30).
   3. Stage 2 (inception): Stage 1 compiles the exact same frozen graph and
      links with the exact same CPPGM and linker pins.
-  4. Byte comparison: Stage 1 and Stage 2 LowIR, native link manifests, and
-     linked compiler executables must match byte for byte (`MATCH rustgm`).
+  4. Byte comparison: Stage 1 and Stage 2 native objects and linked compiler
+     executables at -O3 must match byte for byte (`MATCH rustgm`).
   5. Negative controls: verify perturbed stage output and nonzero bring-up
      records are rejected by the strict comparison and receipt checks.
 """
@@ -235,24 +235,26 @@ def build_stage0(root):
     return default_stage0(root)
 
 
-def do_freeze(root, work_dir, stage0, linker, *, rust_src=None, crate_cache=None, skip_core_hash=False):
+def do_freeze(root, work_dir, stage0, linker, *, artifact, optimization,
+              rust_src=None, crate_cache=None, skip_core_hash=False):
     sources, _, config = assemble_sources(
         root, work_dir, rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash
     )
     graph_path = work_dir / "graph.json"
     if graph_path.exists():
         graph_path.unlink()
-    graph = whole.freeze(config, sources, stage0, linker, graph_path)
+    profile = {'artifact': artifact, 'optimization': optimization}
+    graph = whole.freeze(config, sources, stage0, linker, graph_path, pa37=profile)
     return sources, graph_path, graph
 
 
-def do_stage1(root, work_dir, stage0, linker, *, optimization=3, timeout=1800,
+def do_stage1(root, work_dir, stage0, linker, *, artifact='lowir', optimization=3, timeout=1800,
               rust_src=None, crate_cache=None, skip_core_hash=False):
     stage0 = Path(stage0).resolve(strict=True)
     linker = Path(linker).resolve(strict=True)
     work_dir = Path(work_dir).resolve()
     sources, graph_path, graph = do_freeze(
-        root, work_dir, stage0, linker,
+        root, work_dir, stage0, linker, artifact=artifact, optimization=optimization,
         rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash,
     )
     for sub in ("stage1", "stage2"):
@@ -266,7 +268,7 @@ def do_stage1(root, work_dir, stage0, linker, *, optimization=3, timeout=1800,
     print(
         f"PA37 stage 1 frontend OK: {t_receipt['command']['seconds']:.1f}s, "
         f"peak {t_receipt['command']['peak_mib']:.1f} MiB, "
-        f"lowir {t_receipt['outputs']['lowir']['bytes']} bytes, bringup_records=0",
+        f"backend artifact {t_receipt['outputs'][artifact]['bytes']} bytes, bringup_records=0",
         flush=True,
     )
     print(f"PA37 stage 1: linking through CPPGM -O{optimization}...", flush=True)
@@ -279,7 +281,7 @@ def do_stage1(root, work_dir, stage0, linker, *, optimization=3, timeout=1800,
     return t_receipt, l_receipt
 
 
-def do_stage2(work_dir, linker, *, optimization=3, timeout=3600):
+def do_stage2(work_dir, linker, *, artifact='lowir', optimization=3, timeout=3600):
     work_dir = Path(work_dir).resolve()
     linker = Path(linker).resolve(strict=True)
     graph_path = work_dir / "graph.json"
@@ -288,6 +290,8 @@ def do_stage2(work_dir, linker, *, optimization=3, timeout=3600):
     stage1_bin = Path(stage1_link["linked_compiler"]["path"])
     stage1_sha = stage1_link["linked_compiler"]["sha256"]
     graph = json.loads(graph_path.read_text())
+    if whole.pa37_profile(graph) != {'artifact': artifact, 'optimization': optimization}:
+        raise ValueError('stage 2 must use the frozen stage 1 artifact and optimization profile')
     linker_sha = graph["tools"]["linker"]
     stage2_dir = work_dir / "stage2"
     if stage2_dir.exists():
@@ -299,12 +303,7 @@ def do_stage2(work_dir, linker, *, optimization=3, timeout=3600):
         f"peak {t_receipt['command']['peak_mib']:.1f} MiB, bringup_records=0",
         flush=True,
     )
-    # Fail fast if LowIR or native-links differ before spending time on the second native link.
-    for filename in whole.OUTPUTS.values():
-        left = work_dir / "stage1/target" / filename
-        right = work_dir / "stage2/target" / filename
-        cmp_stages.compare_files(left, right, filename)
-    print("PA37 stage 2 frontend outputs match stage 1 byte for byte; linking stage 2...", flush=True)
+    print(f"PA37 stage 2: linking through CPPGM -O{optimization}...", flush=True)
     l_receipt = link_stage.link(
         stage2_dir / "target", None, stage2_dir / "native",
         linker, linker_sha, timeout=timeout, optimization=optimization,
@@ -378,45 +377,32 @@ def do_negative_controls(work_dir):
     s2_bin = work_dir / "stage2/native/rustgm"
     with tempfile.TemporaryDirectory(dir=work_dir, prefix=".neg-control-") as scratch:
         scratch = Path(scratch)
-        # 1. Perturbed stage 2 LowIR must fail byte comparison.
-        perturbed = scratch / "stage2-perturbed"
-        perturbed.mkdir()
-        for name in ("compile.stdout", "compile.stderr", "program.native-links.json"):
-            shutil.copyfile(s2_target / name, perturbed / name)
-        lowir = perturbed / "program.lowir"
-        data = bytearray((s2_target / "program.lowir").read_bytes())
-        data[-1] ^= 0x01
-        lowir.write_bytes(data)
-        receipt = json.loads((s2_target / "receipt.json").read_text())
-        if "command" in receipt and "argv" in receipt["command"]:
-            receipt["command"]["argv"] = [
-                arg.replace(str(s2_target), str(perturbed)) for arg in receipt["command"]["argv"]
-            ]
-        receipt["outputs"]["lowir"]["path"] = str(lowir)
-        receipt["outputs"]["lowir"]["sha256"] = digest(lowir)
-        receipt["outputs"]["native_links"]["path"] = str(perturbed / "program.native-links.json")
-        (perturbed / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        # A changed native binary fails without requiring a LowIR dump.
+        perturbed = scratch / "rustgm-perturbed"
+        shutil.copyfile(s2_bin, perturbed)
+        with perturbed.open("r+b") as file:
+            file.seek(-1, 2)
+            byte = file.read(1)[0]
+            file.seek(-1, 2)
+            file.write(bytes([byte ^ 1]))
         try:
-            cmp_stages.compare(s1_target, perturbed, s1_bin, s2_bin)
+            cmp_stages.compare(s1_target, s2_target, s1_bin, perturbed)
         except ValueError as err:
-            if "differs" not in str(err):
+            if "linked RustGM compiler differs" not in str(err):
                 raise ValueError(f"perturbed stage 2 failed for unexpected reason: {err}") from err
         else:
-            raise ValueError("negative control failed: perturbed stage 2 LowIR was accepted")
+            raise ValueError("negative control failed: perturbed stage 2 executable was accepted")
 
         # 2. Nonzero bring-up record must fail strict verification.
         dirty = scratch / "stage1-bringup"
         dirty.mkdir()
-        for name in ("compile.stdout", "program.lowir", "program.native-links.json"):
-            shutil.copyfile(s1_target / name, dirty / name)
+        (dirty / "compile.stdout").write_bytes(b"")
         (dirty / "compile.stderr").write_text("bringup-blocker\tsynthetic\tnegative-control\n")
         dirty_receipt = json.loads((s1_target / "receipt.json").read_text())
         if "command" in dirty_receipt and "argv" in dirty_receipt["command"]:
             dirty_receipt["command"]["argv"] = [
                 arg.replace(str(s1_target), str(dirty)) for arg in dirty_receipt["command"]["argv"]
             ]
-        dirty_receipt["outputs"]["lowir"]["path"] = str(dirty / "program.lowir")
-        dirty_receipt["outputs"]["native_links"]["path"] = str(dirty / "program.native-links.json")
         try:
             whole.verify_stage(dirty, dirty_receipt)
         except ValueError as err:
@@ -436,6 +422,8 @@ def main():
     parser.add_argument("--rust-src", type=Path, help="pinned Rust 1.98.0 library directory")
     parser.add_argument("--crate-cache", type=Path, help=".crate cache directory")
     parser.add_argument("--optimization", type=int, choices=range(4), default=3)
+    parser.add_argument("--artifact", choices=("object", "lowir"),
+                        help="backend transport (student default: object, maintainer default: lowir)")
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
     parser.add_argument("--stage1-timeout", type=int, default=1800)
     parser.add_argument("--stage2-timeout", type=int, default=3600)
@@ -457,6 +445,7 @@ def main():
     if args.action == "test" and args.optimization != 3:
         parser.error("the graded PA37 test requires -O3 for both self-hosted stages")
 
+    artifact = args.artifact or ("lowir" if is_maintainer_repo(ROOT) else "object")
     work_dir = args.work.resolve()
     try:
         if args.action == "stage0":
@@ -468,11 +457,12 @@ def main():
             stage0 = args.stage0 or default_stage0(ROOT)
             do_stage1(
                 ROOT, work_dir, stage0, linker,
-                optimization=args.optimization, timeout=args.stage1_timeout,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
                 rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
             )
         elif args.action == "stage2":
-            do_stage2(work_dir, linker, optimization=args.optimization, timeout=args.stage2_timeout)
+            do_stage2(work_dir, linker, artifact=artifact, optimization=args.optimization,
+                      timeout=args.stage2_timeout)
         elif args.action == "compare":
             do_compare(work_dir)
         elif args.action == "negative-controls":
@@ -487,14 +477,15 @@ def main():
                 stage0 = build_stage0(ROOT)
             s1_target, s1_link = do_stage1(
                 ROOT, work_dir, stage0, linker,
-                optimization=args.optimization, timeout=args.stage1_timeout,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
                 rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
             )
             ladder_receipt = do_ladder(
                 ROOT, work_dir, [f"pa{n}" for n in range(1, args.through + 1)], jobs=args.jobs
             )
             s2_target, s2_link = do_stage2(
-                work_dir, linker, optimization=args.optimization, timeout=args.stage2_timeout
+                work_dir, linker, artifact=artifact, optimization=args.optimization,
+                timeout=args.stage2_timeout
             )
             cmp_result = do_compare(work_dir)
             neg_result = do_negative_controls(work_dir)
@@ -506,6 +497,8 @@ def main():
                 "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"]},
                 "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"]},
                 "ladder": {"through": args.through, "passed": ladder_receipt["passed"]},
+                "artifact": artifact,
+                "optimization": args.optimization,
                 "comparison": cmp_result,
                 "negative_controls": neg_result,
             }

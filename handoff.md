@@ -46,7 +46,7 @@ handoff, with the November lane history, is
   pinned suspension state, cancellation and source `AsyncDrop`. PA45 owns
   complete self-hosting and the remaining frontend acceptance work under the
   [full self-hosting plan](docs/full-self-hosting-plan.md).
-- **Backend.** CPPGM v0.13.4 is pinned in `backend.lock.json`. It supports
+- **Backend.** CPPGM v0.13.5 is pinned in `backend.lock.json`. It supports
   wide SysV vector arguments and results, inline assembly that unwinds,
   and explicit x87, MMX and tile clobbers. The pin moves only when the user asks.
 
