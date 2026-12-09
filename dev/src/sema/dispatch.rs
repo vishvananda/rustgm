@@ -381,6 +381,8 @@ impl Dispatcher {
                     let selected = selected.retain_method(
                         facts,
                         crate::types::instance::Instance::new(&facts.types, ty)?,
+                        predicate,
+                        &mut self.context,
                     )?;
                     self.extend_evidence(proof)?;
                     self.selected.insert(ty, selected.ty());

@@ -986,6 +986,10 @@ pub(super) fn require_selections(
         .ok_or("suspending poll lost its authored projections")?;
     for (source, target) in original.projections.iter().zip(relocated) {
         let same_selection = match (source.kind, target.kind) {
+            (
+                ProjectionKind::CaptureBoundary { mutable },
+                ProjectionKind::CaptureBoundary { mutable: actual },
+            ) => mutable == actual,
             (ProjectionKind::Field(expected), ProjectionKind::Field(actual)) => expected == actual,
             (ProjectionKind::ConstantIndex(expected), ProjectionKind::ConstantIndex(actual)) => {
                 expected == actual

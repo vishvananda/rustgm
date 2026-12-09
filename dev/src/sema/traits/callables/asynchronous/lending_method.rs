@@ -2,7 +2,13 @@
 use super::{CallTrait, Declarations, DefId, GenericArgs, ItemId, Kind, LangItem, Selected, role};
 use crate::{
     support::constness::Constness,
-    types::{arguments::Argument, callable::Convention, instance::Instance},
+    types::{
+        arguments::Argument,
+        callable::Convention,
+        infer::{Context, Instantiation},
+        instance::Instance,
+        parameters::predicates::{Bound, Predicate},
+    },
 };
 
 impl Selected {
@@ -10,9 +16,52 @@ impl Selected {
         &self,
         facts: &mut Declarations,
         instance: Instance,
+        caller: Predicate,
+        context: &mut Context,
     ) -> Result<Instance, &'static str> {
-        let future = self.require_method(facts, instance)?;
+        let future = self.method_in_caller(facts, instance, caller, context)?;
         crate::sema::lending_methods::retain(facts, instance, future)
+    }
+
+    fn method_in_caller(
+        &self,
+        facts: &mut Declarations,
+        instance: Instance,
+        caller: Predicate,
+        context: &mut Context,
+    ) -> Result<crate::types::TypeId, &'static str> {
+        let Some((application, Constness::Ordinary)) = caller.bound.trait_parts() else {
+            return Err("async method lost its checked ordinary call premise");
+        };
+        if !self.authored_closure(facts)
+            || (self.subject, self.application) == (caller.ty, application)
+        {
+            return self.require_method(facts, instance);
+        }
+        // The selected solver can open closure storage in fresh regions.
+        // Relate its complete inputs back to the caller, so a selected
+        // method stays in the exact signature namespace of the original call.
+        let mut fold = Instantiation::new(context, &facts.types, &[]).map_err(|e| e.message())?;
+        let caller_goal = context
+            .instantiate_predicate(&mut facts.types, caller, &mut fold)
+            .map_err(|e| e.message())?;
+        context
+            .equate_trait_predicate(
+                &mut facts.types,
+                &caller_goal,
+                Predicate {
+                    ty: self.subject,
+                    bound: Bound::Trait(self.application),
+                },
+            )
+            .map_err(|e| e.message())?;
+        Self {
+            subject: caller.ty,
+            application,
+            future: self.future,
+            output: self.output,
+        }
+        .require_method(facts, instance)
     }
 
     pub(in crate::sema) fn require_method(
