@@ -18,7 +18,19 @@ pub(crate) fn operation(kind: SourceIntrinsic) -> Option<Operation> {
     let SourceIntrinsic::Declaration(identity) = kind else {
         return None;
     };
-    let (primitive, minimum, number) = match identity.name() {
+    named(identity.name())
+}
+
+pub(crate) fn named(name: &str) -> Option<Operation> {
+    let (primitive, minimum, number) = match name {
+        "minimumf16" => (Primitive::F16, true, false),
+        "minimumf128" => (Primitive::F128, true, false),
+        "maximumf16" => (Primitive::F16, false, false),
+        "maximumf128" => (Primitive::F128, false, false),
+        "minimum_number_nsz_f16" => (Primitive::F16, true, true),
+        "minimum_number_nsz_f128" => (Primitive::F128, true, true),
+        "maximum_number_nsz_f16" => (Primitive::F16, false, true),
+        "maximum_number_nsz_f128" => (Primitive::F128, false, true),
         "minimumf32" => (Primitive::F32, true, false),
         "minimumf64" => (Primitive::F64, true, false),
         "maximumf32" => (Primitive::F32, false, false),
@@ -41,38 +53,60 @@ impl Operation {
         TypeId::primitive(self.primitive)
     }
 
+    pub(crate) const fn wide(self) -> bool {
+        matches!(self.primitive, Primitive::F16 | Primitive::F128)
+    }
+
+    pub(crate) const fn minimum(self) -> bool {
+        self.minimum
+    }
+
+    pub(crate) const fn ignores_one_nan(self) -> bool {
+        self.number
+    }
+
+    pub(crate) fn format(self) -> Result<(u128, u128, u128), &'static str> {
+        let (sign, infinity, quiet_nan) = match self.primitive {
+            Primitive::F16 => (1 << 15, 0x7c00, 0x7e00),
+            Primitive::F32 => (1 << 31, 0x7f80_0000, 0x7fc0_0000),
+            Primitive::F64 => (1 << 63, 0x7ff0_0000_0000_0000, 0x7ff8_0000_0000_0000),
+            Primitive::F128 => (1 << 127, 0x7fff_u128 << 112, 0x7fff8_u128 << 108),
+            _ => return Err("source floating extremum has no exact binary format"),
+        };
+        Ok((sign, infinity, quiet_nan))
+    }
+
     pub(crate) fn evaluate(
         self,
         left: FloatBits,
         right: FloatBits,
     ) -> Result<FloatBits, &'static str> {
+        let format = self.format()?;
+        let value = self.bits(left.bits(), right.bits(), format);
+        let width_error = |_| "source floating extremum changed operand width";
         match (self.primitive, left, right) {
-            (Primitive::F32, FloatBits::F32(left), FloatBits::F32(right)) => {
-                let value = self.bits(
-                    u64::from(left),
-                    u64::from(right),
-                    1 << 31,
-                    0x7f80_0000,
-                    0x7fc0_0000,
-                );
-                u32::try_from(value)
-                    .map(FloatBits::F32)
-                    .map_err(|_| "f32 extremum changed operand width")
-            }
-            (Primitive::F64, FloatBits::F64(left), FloatBits::F64(right)) => {
-                Ok(FloatBits::F64(self.bits(
-                    left,
-                    right,
-                    1 << 63,
-                    0x7ff0_0000_0000_0000,
-                    0x7ff8_0000_0000_0000,
-                )))
+            (Primitive::F16, FloatBits::F16(_), FloatBits::F16(_)) => u16::try_from(value)
+                .map(FloatBits::F16)
+                .map_err(width_error),
+            (Primitive::F32, FloatBits::F32(_), FloatBits::F32(_)) => u32::try_from(value)
+                .map(FloatBits::F32)
+                .map_err(width_error),
+            (Primitive::F64, FloatBits::F64(_), FloatBits::F64(_)) => u64::try_from(value)
+                .map(FloatBits::F64)
+                .map_err(width_error),
+            (Primitive::F128, FloatBits::F128 { .. }, FloatBits::F128 { .. }) => {
+                Ok(FloatBits::from_quad(value))
             }
             _ => Err("source floating extremum lacks values at its exact precision"),
         }
     }
 
-    fn bits(self, left: u64, right: u64, sign: u64, infinity: u64, quiet_nan: u64) -> u64 {
+    fn bits(
+        self,
+        left: u128,
+        right: u128,
+        (sign, infinity, quiet_nan): (u128, u128, u128),
+    ) -> u128 {
         let left_abs = left & (sign - 1);
         let right_abs = right & (sign - 1);
         match (left_abs > infinity, right_abs > infinity) {
@@ -91,7 +125,7 @@ impl Operation {
             };
         }
         let mask = sign | (sign - 1);
-        let key = |bits: u64| {
+        let key = |bits: u128| {
             if bits & sign == 0 {
                 bits | sign
             } else {

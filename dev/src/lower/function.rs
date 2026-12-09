@@ -5,6 +5,7 @@ mod asm_invocations;
 mod assertions;
 mod bit_intrinsics;
 mod boxed_write_call;
+mod extrema_payloads;
 mod math_intrinsics;
 mod sign_bits;
 pub(super) use boxed_write_call::checked as checked_boxed_write;
