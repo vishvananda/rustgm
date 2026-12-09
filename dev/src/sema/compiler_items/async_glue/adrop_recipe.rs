@@ -1,4 +1,5 @@
 //! Concrete products retain declaration-order child paths and selected destructors.
+pub(super) mod dropee_order;
 use super::{Cleanup, classify};
 use crate::{
     resolve::{expansion::Report, package::Error},
@@ -8,10 +9,9 @@ use crate::{
     },
     support::{hash::HashMap, retained::Growth},
     types::{
-        Kind, RegionId, TypeId,
+        Kind, TypeId,
         aggregate::{FieldDestruction, Kind as Aggregate},
         instance::Instance,
-        substitute::Bound,
     },
 };
 
@@ -137,78 +137,6 @@ impl Plan {
     pub(crate) fn parts(&self) -> (TypeId, &[(TypeId, Recipe)]) {
         (self.root, &self.rows)
     }
-
-    /// Native fields for the exact authored method futures, in source order.
-    /// Each path gets its own coordinate even when the nominal recipe is shared.
-    pub(in crate::sema) fn child_storage(
-        &self,
-        facts: &mut Declarations,
-        region: RegionId,
-    ) -> Result<Vec<TypeId>, &'static str> {
-        facts.charge_caller_inputs(self.rows.len(), self.rows.len().saturating_mul(64))?;
-        let mut by_type = HashMap::default();
-        by_type.extend(self.rows.iter().map(|(ty, recipe)| (*ty, recipe)));
-        let mut work = Vec::new();
-        retain(facts, &mut work, self.root)?;
-        let mut storage = Vec::new();
-        let mut opened = HashMap::default();
-        while let Some(ty) = work.pop() {
-            facts.charge_caller_inputs(1, 0)?;
-            let recipe = by_type
-                .get(&ty)
-                .ok_or("async cleanup lost its actual field recipe")?;
-            if let Recipe::Product { method, fields } = recipe {
-                if let Some(Method::Asynchronous(method)) = *method {
-                    let ty = if let Some(&child) = opened.get(&method) {
-                        child
-                    } else {
-                        let child = open_child(facts, method, region)?;
-                        facts.charge_caller_inputs(1, 64)?;
-                        opened.insert(method, child);
-                        child
-                    };
-                    retain(facts, &mut storage, ty)?;
-                }
-                for &(_, child) in fields.iter().rev() {
-                    retain(facts, &mut work, child)?;
-                }
-            }
-        }
-        Ok(storage)
-    }
-}
-
-fn open_child(
-    facts: &mut Declarations,
-    method: Instance,
-    region: RegionId,
-) -> Result<TypeId, &'static str> {
-    let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(method.ty()) else {
-        return Err("generated cleanup requires its actual selected child");
-    };
-    let Some(Kind::Function {
-        bound_regions: 1, ..
-    }) = facts.types.kind(signature)
-    else {
-        return Err("generated cleanup child requires its own receiver binder");
-    };
-    let (types, payments) = facts.caller_input_store()?;
-    let pay = |work, bytes| payments.charge(work, bytes);
-    pay(1, size_of::<RegionId>())?;
-    let signature = Bound::new(vec![region]).signature_charged(types, signature, 0, &pay)?;
-    let Some(Kind::Function { result, .. }) = types.kind(signature) else {
-        return Err("generated child lost its actual opened signature");
-    };
-    let Some(Kind::Opaque(identity, arguments)) = types.kind(result) else {
-        return Err("generated child lost its actual opened opaque result");
-    };
-    types.intern_observed::<true>(
-        Kind::Future {
-            identity,
-            arguments,
-        },
-        &pay,
-    )
 }
 
 fn seal(

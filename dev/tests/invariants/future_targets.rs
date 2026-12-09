@@ -72,6 +72,7 @@ fn unused_static_receiver_cannot_authorize_general_async_cleanup_borrows() -> Re
 
 #[test]
 fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Result {
+    use super::super::adrop_recipe::{Method, dropee_order::Operation};
     use crate::types::ItemId;
     let source = test_source::fixture("pa44/tests/spec/async-destructors/actual-generic.rs")?;
     let report = test_source::source_provider(&source, "closed_async_drop")?;
@@ -122,6 +123,16 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
             (crate::sema::members::Selection::Tuple(2), target),
         ]
     );
+    let mut visited = Vec::new();
+    product.for_each_operation(&mut facts, |_, path, operation| {
+        if !matches!(operation, Operation::Method(Method::Asynchronous(actual)) if actual == method)
+        {
+            return Err("cleanup selected a different method for a child");
+        }
+        visited.push(path.to_vec());
+        Ok(())
+    })?;
+    assert_eq!(visited, [vec![fields[0]], vec![fields[1]]]);
     let region = crate::types::RegionId::bound(0, 0)?;
     let children = product.child_storage(&mut facts, region)?;
     let [first, second] = children.as_slice() else {
