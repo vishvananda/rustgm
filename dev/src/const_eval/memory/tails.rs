@@ -117,7 +117,7 @@ impl Machine<'_, '_> {
         metadata.map_or(Ok(value), |metadata| value.with_metadata(metadata))
     }
     /// A transparent string cell has the same checked byte range as its only
-    /// field. Validate the actual UTF-8 field without sizing the nominal DST.
+    /// field. Validate the initialized byte range without sizing the nominal DST.
     pub(in crate::const_eval) fn str_cell_reference(
         &mut self,
         place: Resolved,

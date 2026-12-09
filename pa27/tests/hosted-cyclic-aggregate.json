@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cyclic-aggregate/main.rs",
+  "source_sha256": "b2f8016d653a056aacadc0dd827c65be531534dabfbb44eedac4a40405848c22",
+  "stdout": "true 127807 true 127807 true\n"
+}

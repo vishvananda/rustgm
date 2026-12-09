@@ -55,42 +55,52 @@ impl Machine<'_, '_> {
         source: TypeId,
         destination: TypeId,
     ) -> Result<(Constant, Vec<super::continuations::Duty>), Failure> {
-        self.reserve_transmute_root()?;
-        let count = self.memory.bytes.roots.len();
-        let id = Id(u32::try_from(count).map_err(|_| "transmute backing identity exhausted")?);
-        // No LocationId is registered for this scratch. Every reconstructed
-        // pointer/duty comes from an existing canonical symbolic word target.
-        self.memory.bytes.roots.push(backing);
-        let decoded = (|| {
-            let (_, mut source_duties) = self.decode_strict_value(Source::Backing(id), source)?;
+        self.with_scratch_backing(backing, |machine, id| {
+            let (_, mut source_duties) =
+                machine.decode_strict_value(Source::Backing(id), source)?;
             let (value, destination_duties) =
-                self.decode_strict_value(Source::Backing(id), destination)?;
+                machine.decode_strict_value(Source::Backing(id), destination)?;
             let slots = source_duties
                 .capacity()
                 .saturating_add(destination_duties.capacity())
                 .saturating_add(destination_duties.len())
                 .saturating_mul(size_of::<super::continuations::Duty>())
                 .div_ceil(size_of::<Constant>());
-            self.reserve_cells(slots)?;
+            machine.reserve_cells(slots)?;
             source_duties
                 .try_reserve(destination_duties.len())
                 .map_err(|_| "transmute reference duty allocation failed")?;
             source_duties.extend(destination_duties);
             Ok((value, source_duties))
-        })();
+        })
+    }
+
+    /// Temporary decoding sees no registered allocation; retained pointers can
+    /// only name the real provenance already carried by the bytes.
+    pub(super) fn with_scratch_backing<T>(
+        &mut self,
+        backing: super::Backing,
+        decode: impl FnOnce(&mut Self, Id) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        self.reserve_scratch_root()?;
+        let count = self.memory.bytes.roots.len();
+        let id =
+            Id(u32::try_from(count).map_err(|_| "constant scratch backing identity exhausted")?);
+        self.memory.bytes.roots.push(backing);
+        let decoded = decode(self, id);
         self.memory
             .bytes
             .roots
             .pop()
-            .ok_or("transmute scratch disappeared")?;
+            .ok_or("constant byte scratch disappeared")?;
         if self.memory.bytes.roots.len() != count {
-            return Err("transmute scratch nesting changed".into());
+            return Err("constant byte scratch nesting changed".into());
         }
         // Decode has retained values and duties only. The suspended caller frame
         // and Evaluator arenas own their original roots; scratch never owned them.
         decoded
     }
-    fn reserve_transmute_root(&mut self) -> Result<(), Failure> {
+    fn reserve_scratch_root(&mut self) -> Result<(), Failure> {
         let roots = &self.memory.bytes.roots;
         if roots.len() < roots.capacity() {
             return Ok(());
@@ -109,7 +119,7 @@ impl Machine<'_, '_> {
             .bytes
             .roots
             .try_reserve(1)
-            .map_err(|_| "transmute backing index allocation failed")?;
+            .map_err(|_| "constant scratch backing index allocation failed")?;
         let actual = self.memory.bytes.roots.capacity();
         // Preserve the actual amortized Vec capacity payment after scratch pop.
         let slots = actual
@@ -121,7 +131,7 @@ impl Machine<'_, '_> {
             .bytes
             .retained
             .checked_add(slots)
-            .ok_or("transmute backing index retention overflow")?;
+            .ok_or("constant scratch backing index retention overflow")?;
         self.reserve_cells(0)
     }
 }

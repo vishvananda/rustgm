@@ -161,9 +161,9 @@ impl Machine<'_, '_> {
                     return Err("cyclic byte references require immutable static storage".into());
                 }
                 if sequence.length != 0 {
-                    if !self.cyclic_content_target(sequence.element) {
+                    if !self.cyclic_content_target(sequence.element)? {
                         return Err(
-                            "cyclic byte sequence requires a checked primitive element".into()
+                            "cyclic byte sequence requires scalar or reference-free aggregate elements".into()
                         );
                     }
                     self.defer_cycle_contents(

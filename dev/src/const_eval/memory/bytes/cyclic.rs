@@ -1,8 +1,41 @@
 //! Validate initialized bytes, not declared shape alone, for content-dependent backedges.
-use super::{Backing, Constant, Failure, Machine, Reader, TypeId};
-use crate::{const_eval::cyclic_storage::ByteDuty, resolve::model::DefId, sema::values::Origin};
+use super::{Backing, Constant, Failure, Machine, Reader, TypeId, continuations::Source};
+use crate::{
+    const_eval::{cyclic_storage::ByteDuty, static_reads::ReadPurpose},
+    resolve::model::DefId,
+    sema::values::{Origin, StoredShape},
+};
 
 impl Machine<'_, '_> {
+    pub(in crate::const_eval::memory) fn cyclic_content_target(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<bool, Failure> {
+        if self.cyclic_scalar_target(ty) {
+            return Ok(true);
+        }
+        if !self.byte_family(ty)? {
+            return Ok(false);
+        }
+        let facts = self.evaluator.facts();
+        let layout = facts
+            .layouts
+            .get(ty)
+            .ok_or("cyclic byte target lacks layout")?;
+        if layout.contains_reference {
+            // Reference-bearing views need their own transitive proof, not
+            // recursive value reads while sealing an initializer cycle.
+            return Ok(false);
+        }
+        Ok(matches!(
+            Reader::new(facts).storage_shape(ty)?,
+            StoredShape::Array { .. }
+                | StoredShape::Product { union: false, .. }
+                | StoredShape::Enumeration { .. }
+                | StoredShape::Niche
+        ))
+    }
+
     pub(in crate::const_eval) fn validate_cycle_contents(
         &mut self,
         owner: DefId,
@@ -10,12 +43,12 @@ impl Machine<'_, '_> {
         value: Constant,
         duties: &[ByteDuty],
     ) -> Result<(), Failure> {
-        let mut backing = self.empty_backing(ty)?;
+        let backing = self.empty_backing(ty)?;
         let previous = self.slots;
         self.slots = previous
             .checked_add(backing.retained_slots())
             .ok_or("cyclic initializer backing retention overflow")?;
-        let result = self.validate_cycle_backing(owner, ty, value, duties, &mut backing);
+        let result = self.validate_cycle_backing(owner, ty, value, duties, backing);
         self.slots = previous;
         result
     }
@@ -26,15 +59,54 @@ impl Machine<'_, '_> {
         ty: TypeId,
         value: Constant,
         duties: &[ByteDuty],
-        backing: &mut Backing,
+        mut backing: Backing,
     ) -> Result<(), Failure> {
-        self.encode_bytes(backing, 0, ty, value)?;
+        self.encode_bytes(&mut backing, 0, ty, value)?;
+        let mut aggregate = false;
         for &duty in duties {
             let location = Reader::new(self.evaluator.facts()).location(duty.place.root)?;
             if location.origin != Origin::Static(owner) || location.ty != ty {
                 return Err("cyclic reference differs from its completed initializer".into());
             }
-            self.validate_cycle_span(backing, duty)?;
+            if self.cyclic_scalar_target(duty.place.ty) {
+                self.validate_cycle_span(&backing, duty)?;
+            } else {
+                aggregate = true;
+            }
+        }
+        if aggregate {
+            self.with_scratch_backing(backing, |machine, id| {
+                for &duty in duties {
+                    machine.charge(1)?;
+                    if !machine.cyclic_scalar_target(duty.place.ty) {
+                        machine.validate_cycle_aggregate(Source::Backing(id), duty)?;
+                    }
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    fn validate_cycle_aggregate(&mut self, source: Source, duty: ByteDuty) -> Result<(), Failure> {
+        let ty = duty.place.ty;
+        let width = self.footprint(ty)?.size;
+        let count = if width == 0 {
+            duty.length.min(1)
+        } else {
+            duty.length
+        };
+        for index in 0..count {
+            self.charge(1)?;
+            let offset = index
+                .checked_mul(width)
+                .and_then(|delta| duty.place.offset.checked_add(delta))
+                .ok_or("cyclic aggregate extent overflow")?;
+            let (_, duties) =
+                self.decode_byte_storage(source, offset, ty, ReadPurpose::ReferenceValidation)?;
+            if !duties.is_empty() {
+                return Err("cyclic aggregate acquired a transitive reference duty".into());
+            }
         }
         Ok(())
     }

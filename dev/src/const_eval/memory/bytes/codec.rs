@@ -420,7 +420,7 @@ impl Machine<'_, '_> {
         let (value, duties) = self.decode_byte_storage(source, offset, ty, purpose)?;
         self.complete_byte_read(key, value, duties)
     }
-    fn decode_byte_storage(
+    pub(super) fn decode_byte_storage(
         &mut self,
         source: Source,
         offset: u64,
