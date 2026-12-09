@@ -11,7 +11,7 @@ mod suspending_poll;
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
 use crate::{
-    body::ir::{BlockId, Body, LocalId, Owner, Place, ProjectionId, ValueId},
+    body::ir::{BlockId, Body, FrameVacancyKind, LocalId, Owner, Place, ProjectionId, ValueId},
     resolve::model::DefId,
     sema::model::Declarations,
 };
@@ -58,12 +58,18 @@ pub struct AwaitPoint {
     pub(crate) partial: Box<[PartialStorage]>,
 }
 
-/// An initialized local with precisely these fixed, disjoint subplaces moved
-/// out at the suspension. The source ownership proof retains these paths.
+/// An initialized local with fixed subplaces that need an initialization
+/// correction at the suspension. The original ownership proof retains them.
 #[derive(Debug)]
 pub(crate) struct PartialStorage {
     pub local: LocalId,
-    pub holes: Box<[ProjectionId]>,
+    pub holes: Box<[FrameVacancy]>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FrameVacancy {
+    pub projection: ProjectionId,
+    pub kind: FrameVacancyKind,
 }
 
 pub(crate) struct PartialAwait {

@@ -17,7 +17,7 @@ pub struct Error {
     pub(crate) moved: Option<crate::types::TypeId>,
 }
 use crate::{
-    body::ir::{Action, Body, LocalKind, Place, Program, ProjectionKind, Rvalue},
+    body::ir::{Action, Body, FrameVacancyKind, LocalKind, Place, Program, ProjectionKind, Rvalue},
     types::{
         ItemId, Kind, Store,
         aggregate::Definitions,
@@ -278,13 +278,19 @@ impl BodyFacts {
                 state.fill(path, true)?;
                 state.written(path.start, true);
             }
-            Action::FutureHole { projection, .. } => {
+            Action::FutureHole {
+                projection, kind, ..
+            } => {
                 let path = self
                     .paths
                     .place(Place::Projection(projection))?
                     .path
                     .ok_or("future vacancy lost its actual move path")?;
-                state.fill(&self.paths.entries[path.0 as usize], false)?;
+                let path = &self.paths.entries[path.0 as usize];
+                match kind {
+                    FrameVacancyKind::Vacant => state.fill(path, false)?,
+                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(path)?,
+                }
             }
             Action::BindView { view, .. } => {
                 let path = &self.paths.entries[view.0 as usize];
@@ -383,7 +389,9 @@ impl BodyFacts {
                     );
                 }
             }
-            Action::FutureHole { projection, target } => {
+            Action::FutureHole {
+                projection, target, ..
+            } => {
                 crate::body::coroutines::hole(body, projection, target)?;
                 let info = self.paths.place(Place::Projection(projection))?;
                 if info.access != Access::Owned || info.union || info.indexed || info.path.is_none()

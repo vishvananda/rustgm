@@ -86,6 +86,9 @@ impl Lower<'_, '_, '_> {
     ) -> Result<(), &'static str> {
         let projection =
             crate::body::coroutines::transfer(self.context.types, self.body, id, source)?;
+        if self.context.layout(projection.ty)?.size == 0 {
+            return Ok(());
+        }
         let address = self
             .place(Place::Local(source))?
             .ok_or("future partial save lost its actual source backing")?;

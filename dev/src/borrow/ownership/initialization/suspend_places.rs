@@ -2,8 +2,8 @@
 use super::{Facts, Point, Status};
 use crate::{
     body::{
-        coroutines::{PartialAwait, PartialStorage},
-        ir::{LocalId, Owner, Place, ProjectionId, ProjectionKind, Rvalue},
+        coroutines::{FrameVacancy, PartialAwait, PartialStorage},
+        ir::{FrameVacancyKind, LocalId, Owner, Place, ProjectionId, ProjectionKind, Rvalue},
     },
     borrow::ownership::{Path, PathId, Paths, Root, paths::Access},
     support::hash::{HashMap, HashSet},
@@ -113,7 +113,7 @@ impl Candidates {
         point: &mut Point<'_>,
         candidate: &Candidate,
         root: &Path,
-    ) -> Result<Option<Box<[ProjectionId]>>, &'static str> {
+    ) -> Result<Option<Box<[FrameVacancy]>>, &'static str> {
         let mut holes = Vec::new();
         let mut skipped = root.start + 1;
         for id in &candidate.paths {
@@ -121,21 +121,37 @@ impl Candidates {
             if path.start < skipped || path.start == path.end {
                 continue;
             }
-            match point.status(path)? {
-                Status::Always => skipped = path.end,
-                Status::Never => {
-                    let Some(&place) = self.places.get(id) else {
-                        return Ok(None);
-                    };
-                    holes.push(place);
-                    skipped = path.end;
-                }
-                Status::Conditional if point.bit(path.start)? == Status::Always => {}
-                Status::Conditional => return Ok(None),
+            let Some((whole, kind)) = vacancy(point, path)? else {
+                return Ok(None);
+            };
+            if whole {
+                skipped = path.end;
+            }
+            if let Some(kind) = kind {
+                let Some(&projection) = self.places.get(id) else {
+                    return Ok(None);
+                };
+                holes.push(FrameVacancy { projection, kind });
             }
         }
         Ok((!holes.is_empty()).then(|| holes.into_boxed_slice()))
     }
+}
+
+fn vacancy(
+    point: &mut Point<'_>,
+    path: &Path,
+) -> Result<Option<(bool, Option<FrameVacancyKind>)>, &'static str> {
+    let effect = match point.status(path)? {
+        Status::Always => (true, None),
+        Status::Never => (true, Some(FrameVacancyKind::Vacant)),
+        Status::Conditional => match point.bit(path.start)? {
+            Status::Always => (false, None),
+            Status::Conditional => (false, Some(FrameVacancyKind::MaybeShallow)),
+            Status::Never => return Ok(None),
+        },
+    };
+    Ok(Some(effect))
 }
 
 fn fixed_path(paths: &Paths, id: ProjectionId) -> Option<PathId> {

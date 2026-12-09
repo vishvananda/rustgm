@@ -37,11 +37,15 @@ pub(super) struct State<I: Maybe> {
 }
 pub(super) trait Mutations {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str>;
+    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str>;
     fn written(&mut self, bit: u32, value: bool);
 }
 impl<I: Maybe> Mutations for State<I> {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str> {
         Self::fill(self, path, initialized)
+    }
+    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
+        self.assign(path.start, shallow_end(path), false, true)
     }
     fn written(&mut self, bit: u32, value: bool) {
         Self::written(self, bit, value);
@@ -82,9 +86,22 @@ impl<I: Maybe, V: FnMut(Transition, &mut State<I>) -> Result<(), &'static str>> 
             &mut self.visitor,
         )
     }
+    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
+        (self.visitor)(
+            Transition::RestoreConditional {
+                start: path.start,
+                end: shallow_end(path),
+            },
+            self.state,
+        )?;
+        self.state.conditional_shallow(path)
+    }
     fn written(&mut self, bit: u32, value: bool) {
         self.state.written(bit, value);
     }
+}
+fn shallow_end(path: &Path) -> u32 {
+    path.start.saturating_add(1).min(path.end)
 }
 impl<I: Maybe> State<I> {
     fn join(&self, target: &mut [Word<I>], reached: bool) -> bool {
@@ -106,13 +123,22 @@ impl<I: Maybe> State<I> {
         Ok(())
     }
     pub(super) fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str> {
-        if path.start == path.end {
+        self.assign(path.start, path.end, initialized, initialized)
+    }
+    fn assign(
+        &mut self,
+        start: u32,
+        end: u32,
+        definite: bool,
+        possible: bool,
+    ) -> Result<(), &'static str> {
+        if start == end {
             return Ok(());
         }
-        self.charge(((path.end - 1) / 64 - path.start / 64 + 1) as usize)?;
-        range(path, |index, mask| {
-            self.words[index].initialized.assign(mask, initialized);
-            if initialized {
+        self.charge(((end - 1) / 64 - start / 64 + 1) as usize)?;
+        range(start, end, |index, mask| {
+            self.words[index].initialized.assign(mask, possible);
+            if definite {
                 self.words[index].must |= mask;
             } else {
                 self.words[index].must &= !mask;
@@ -146,14 +172,14 @@ impl<I: Maybe> State<I> {
         }
         self.charge(((path.end - 1) / 64 - path.start / 64 + 1) as usize)?;
         let mut result = true;
-        range(path, |index, mask| {
+        range(path.start, path.end, |index, mask| {
             result &= self.words[index].must & mask == mask;
         });
         Ok(result)
     }
     pub(super) fn first_missing(&self, path: &Path) -> Option<u32> {
         let mut missing = None;
-        range(path, |index, mask| {
+        range(path.start, path.end, |index, mask| {
             let absent = !self.words[index].must & mask;
             if absent != 0 && missing.is_none() {
                 missing = u32::try_from(index)
@@ -178,11 +204,10 @@ impl<I: Maybe> State<I> {
         self.words[bit as usize / 64].may & (1 << (bit % 64)) != 0
     }
 }
-fn range(path: &Path, mut visit: impl FnMut(usize, u64)) {
-    let mut bit = path.start;
-    while bit < path.end {
+fn range(mut bit: u32, end: u32, mut visit: impl FnMut(usize, u64)) {
+    while bit < end {
         let offset = bit % 64;
-        let width = (path.end - bit).min(64 - offset);
+        let width = (end - bit).min(64 - offset);
         let mask = (u64::MAX >> (64 - width)) << offset;
         visit(bit as usize / 64, mask);
         bit += width;
@@ -601,7 +626,7 @@ fn transfer_block<I: Maybe>(
 pub(super) fn status(words: &[Word<u64>], path: &Path) -> Status {
     let mut must = true;
     let mut may = false;
-    range(path, |index, mask| {
+    range(path.start, path.end, |index, mask| {
         let initialized = words[index].initialized & mask;
         // Excluded inactive fields can remain initialized for read permission.
         // Cleanup is uniformly live only when both planes cover this interval.

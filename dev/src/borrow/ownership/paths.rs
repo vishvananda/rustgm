@@ -178,7 +178,9 @@ impl Paths {
                 } => {
                     crate::body::coroutines::transfer(types, body, projection, target)?;
                 }
-                Action::FutureHole { projection, target } => {
+                Action::FutureHole {
+                    projection, target, ..
+                } => {
                     crate::body::coroutines::hole(body, projection, target)?;
                 }
                 _ => {}
