@@ -2,7 +2,7 @@
   "schema": 1,
   "scope": "whole-graph-std",
   "target": "x86_64-unknown-linux-gnu",
-  "backend": "v0.13.4",
+  "backend": "v0.13.5",
   "unavailable": {
     "amx": [
       "llvm.x86.ldtilecfg",

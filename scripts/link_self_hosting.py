@@ -147,9 +147,9 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
 
     log = CommandLog(output, output, receipt['commands'], save)
 
-    def run(name, command):
-        if command[0] == cppgm:
-            if command[1:2] != ['-O0']:
+    def run(name, command, *, object_command=False):
+        if object_command:
+            if command[:2] != [cppgm, '-O0']:
                 raise ValueError('the object bridge changed its default optimization argument')
             command = [cppgm, f'-O{optimization}', *command[2:]]
         if source_graph:
@@ -175,7 +175,7 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
             else:
                 source = Path(item['artifacts']['lowir']['path'])
                 backend.emit_object(source, object_path, {'cppgm': cppgm},
-                                    run=lambda command: run(f'unit-{unit}-object', command))
+                                    run=lambda command: run(f'unit-{unit}-object', command, object_command=True))
             if objcopy is not None:
                 backend.bind_rust_personality(
                     object_path, objcopy=objcopy,
