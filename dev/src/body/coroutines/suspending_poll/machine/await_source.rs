@@ -37,6 +37,83 @@ pub(super) fn sites(
         .collect()
 }
 
+/// A borrowed stack address is not transferred to the frame if its storage
+/// has ended before every reachable suspension. This is deliberately stricter
+/// than checking for a live safe loan: the address might also have escaped as
+/// a raw pointer. The authored loan proof still checks all reference uses.
+pub(crate) fn stack_only_borrows(body: &Body, points: &[AwaitPoint]) -> Result<bool, &'static str> {
+    let roots = borrow_roots(body);
+    let mut marked = vec![false; body.locals.len()];
+    for value in &body.values {
+        match value.kind {
+            Rvalue::Borrow { place, .. } => match borrow_root(&roots, place) {
+                BorrowRoot::Local(id) => {
+                    *marked
+                        .get_mut(id.0 as usize)
+                        .ok_or("unknown borrowed stack local")? = true;
+                }
+                BorrowRoot::Existing => {}
+                BorrowRoot::Unsupported => return Ok(false),
+            },
+            Rvalue::Address(_) | Rvalue::Reborrow { .. } => return Ok(false),
+            _ => {}
+        }
+    }
+    if !marked.iter().any(|addressed| *addressed) {
+        return Ok(true);
+    }
+    let mut inventory = Inventory::new(body)?;
+    for (i, local) in body.locals.iter().enumerate() {
+        if let Some(parent) = local.storage_parent {
+            marked[i] |= marked[parent.0 as usize];
+        }
+    }
+    for point in points {
+        let site = inventory.next(point.block, point.result, point.statement)?;
+        if site.storage.is_some_and(|(_, top)| marked[top.0 as usize]) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[derive(Clone, Copy)]
+enum BorrowRoot {
+    Local(LocalId),
+    /// A static already has stable storage. A reference dereference does not
+    /// create a new address for its pointer slot. The authored proof keeps the
+    /// original loan, and any borrow of its local referent is checked separately.
+    Existing,
+    Unsupported,
+}
+
+fn borrow_roots(body: &Body) -> Vec<BorrowRoot> {
+    let mut roots = Vec::with_capacity(body.projections.len());
+    for projection in &body.projections {
+        let root = match projection.kind {
+            ProjectionKind::Field(_)
+            | ProjectionKind::ConstantIndex(_)
+            | ProjectionKind::Index { .. } => borrow_root(&roots, projection.base),
+            ProjectionKind::Dereference { .. } => BorrowRoot::Existing,
+            _ => BorrowRoot::Unsupported,
+        };
+        roots.push(root);
+    }
+    roots
+}
+
+fn borrow_root(roots: &[BorrowRoot], place: Place) -> BorrowRoot {
+    match place {
+        Place::Local(id) => BorrowRoot::Local(id),
+        Place::Static(_) => BorrowRoot::Existing,
+        Place::Projection(id) => roots
+            .get(id.0 as usize)
+            .copied()
+            .unwrap_or(BorrowRoot::Unsupported),
+        Place::Temporary(_) => BorrowRoot::Unsupported,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum BlockStorage {
     Unreached,
@@ -185,6 +262,7 @@ fn authored_projections(body: &Body) -> bool {
                 ProjectionKind::Field(_)
                     | ProjectionKind::ConstantIndex(_)
                     | ProjectionKind::Index { .. }
+                    | ProjectionKind::Dereference { .. }
                     | ProjectionKind::RawDereference { .. }
             ) && match projection.base {
                 Place::Local(id) => (id.0 as usize) < body.locals.len(),
@@ -899,6 +977,13 @@ pub(super) fn require_selections(
                     length: actual_length,
                 },
             ) => index == actual_index && length == actual_length,
+            (
+                ProjectionKind::Dereference { region, mutable },
+                ProjectionKind::Dereference {
+                    region: actual_region,
+                    mutable: actual_mutable,
+                },
+            ) => region == actual_region && mutable == actual_mutable,
             (
                 ProjectionKind::RawDereference { mutable },
                 ProjectionKind::RawDereference { mutable: actual },

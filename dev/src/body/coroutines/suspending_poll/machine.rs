@@ -1,5 +1,6 @@
 //! Split the authored CFG at each checked suspension and keep its original edges.
 mod await_source;
+pub(crate) use await_source::stack_only_borrows;
 mod partial_storage;
 use super::{
     AwaitPoint, BOOL, CONTEXT, Constructed, Emit, FRAME, GraphEvidence, Identity, Permit,
