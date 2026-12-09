@@ -849,12 +849,17 @@ impl Dependencies {
             match recipe {
                 AsyncCleanupRecipe::Empty => {}
                 AsyncCleanupRecipe::Synchronous(ty) => objects.push(*ty),
-                AsyncCleanupRecipe::Product { fields, method } => {
+                AsyncCleanupRecipe::Product {
+                    fields,
+                    method,
+                    release_box,
+                } => {
                     // Authored async constructors must be discovered at their
                     // actual generated call, which proves the opened receiver.
                     if let Some(AsyncCleanupMethod::Synchronous(instance)) = method {
                         calls.push(*instance);
                     }
+                    calls.extend(*release_box);
                     objects.push(*ty);
                     objects.extend(fields.iter().map(|&(_, field)| field));
                 }

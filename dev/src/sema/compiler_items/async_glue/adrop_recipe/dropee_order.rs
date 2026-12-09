@@ -16,6 +16,7 @@ enum Work {
     Root(TypeId),
     Field(Place, TypeId),
     EndField,
+    ReleaseBox(Instance),
 }
 
 impl Plan {
@@ -50,6 +51,10 @@ impl Plan {
                     path.pop().ok_or("unbalanced async cleanup field path")?;
                     continue;
                 }
+                Work::ReleaseBox(method) => {
+                    visit(facts, &path, Operation::Method(Method::Synchronous(method)))?;
+                    continue;
+                }
             };
             match by_type
                 .get(&ty)
@@ -57,11 +62,27 @@ impl Plan {
             {
                 Recipe::Empty => {}
                 Recipe::Synchronous(target) => visit(facts, &path, Operation::Glue(*target))?,
-                Recipe::Product { method, fields } => {
+                Recipe::Product {
+                    method,
+                    release_box,
+                    fields,
+                } => {
                     if let Some(method) = *method {
                         visit(facts, &path, Operation::Method(method))?;
                     }
-                    for &(projection, child) in fields.iter().rev() {
+                    let leading_content = usize::from(
+                        release_box.is_some()
+                            && fields
+                                .first()
+                                .is_some_and(|(place, _)| matches!(place, Place::BoxContent)),
+                    );
+                    for &(projection, child) in fields[leading_content..].iter().rev() {
+                        retain(facts, &mut work, Work::Field(projection, child))?;
+                    }
+                    if let Some(release) = *release_box {
+                        retain(facts, &mut work, Work::ReleaseBox(release))?;
+                    }
+                    if let &[(projection, child)] = &fields[..leading_content] {
                         retain(facts, &mut work, Work::Field(projection, child))?;
                     }
                 }

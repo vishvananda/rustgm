@@ -395,6 +395,7 @@ impl From<AsyncCleanupPlace> for ProjectionKind {
         match place {
             AsyncCleanupPlace::Field(field) => Self::Field(field),
             AsyncCleanupPlace::Element(index) => Self::ConstantIndex(index),
+            AsyncCleanupPlace::BoxContent => Self::BoxDereference,
         }
     }
 }

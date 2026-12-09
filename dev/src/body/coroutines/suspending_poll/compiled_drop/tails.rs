@@ -5,7 +5,7 @@ use crate::{
         model::Declarations,
     },
     support::{hash::HashMap, retained::Growth},
-    types::TypeId,
+    types::{TypeId, instance::Instance},
 };
 
 #[derive(Clone, Copy)]
@@ -17,8 +17,17 @@ pub(super) struct Field {
 
 #[derive(Clone, Copy)]
 pub(super) struct Continuation {
-    pub(super) field: usize,
+    pub(super) cleanup: Cleanup,
     pub(super) next: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Cleanup {
+    WholeField(usize),
+    ReleaseBox {
+        field: Option<usize>,
+        method: Instance,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +49,11 @@ struct Visit {
     following: Option<usize>,
 }
 
+enum Work {
+    Body(Visit),
+    ReleaseBox(Operation),
+}
+
 impl Topology {
     pub(super) fn build(
         plan: &AsyncCleanupPlan,
@@ -54,12 +68,19 @@ impl Topology {
             suffixes: Vec::new(),
             operations: Vec::new(),
         };
-        let mut work = vec![Visit {
+        let mut work = vec![Work::Body(Visit {
             ty: root,
             field: None,
             following: None,
-        }];
-        while let Some(node) = work.pop() {
+        })];
+        while let Some(item) = work.pop() {
+            let node = match item {
+                Work::Body(node) => node,
+                Work::ReleaseBox(step) => {
+                    topology.operation(facts, step.field, step.suffix)?;
+                    continue;
+                }
+            };
             let recipe = recipes
                 .get(&node.ty)
                 .ok_or("missing checked async cleanup recipe")?;
@@ -68,8 +89,16 @@ impl Topology {
                 AsyncCleanupRecipe::Synchronous(_) => {
                     topology.operation(facts, node.field, node.following)?;
                 }
-                AsyncCleanupRecipe::Product { method, fields } => {
-                    let within = topology.children(facts, &mut work, node, fields)?;
+                AsyncCleanupRecipe::Product {
+                    method,
+                    release_box,
+                    fields,
+                } => {
+                    let within = if let Some(release) = *release_box {
+                        topology.box_children(facts, &mut work, node, fields, release)?
+                    } else {
+                        topology.children(facts, &mut work, node, fields)?
+                    };
                     if method.is_some() {
                         // On failure inside a node's custom method, its own
                         // companion is complete, but none of its fields ran.
@@ -81,10 +110,50 @@ impl Topology {
         Ok(topology)
     }
 
+    fn box_children(
+        &mut self,
+        facts: &Declarations,
+        work: &mut Vec<Work>,
+        node: Visit,
+        fields: &[(AsyncCleanupPlace, TypeId)],
+        method: Instance,
+    ) -> Result<Option<usize>, &'static str> {
+        let content = usize::from(
+            fields
+                .first()
+                .is_some_and(|(place, _)| matches!(place, AsyncCleanupPlace::BoxContent)),
+        );
+        let (pointee, shell) = fields.split_at(content);
+        let after_release = self.children(facts, work, node, shell)?;
+        reserve(facts, &mut self.suffixes, 1)?;
+        let release = self.suffixes.len();
+        self.suffixes.push(Continuation {
+            cleanup: Cleanup::ReleaseBox {
+                field: node.field,
+                method,
+            },
+            next: after_release,
+        });
+        reserve(facts, work, 1)?;
+        work.push(Work::ReleaseBox(Operation {
+            field: node.field,
+            suffix: after_release,
+        }));
+        self.children(
+            facts,
+            work,
+            Visit {
+                following: Some(release),
+                ..node
+            },
+            pointee,
+        )
+    }
+
     fn children(
         &mut self,
         facts: &Declarations,
-        work: &mut Vec<Visit>,
+        work: &mut Vec<Work>,
         parent: Visit,
         fields: &[(AsyncCleanupPlace, TypeId)],
     ) -> Result<Option<usize>, &'static str> {
@@ -99,14 +168,14 @@ impl Topology {
                 selection,
                 ty,
             });
-            work.push(Visit {
+            work.push(Work::Body(Visit {
                 ty,
                 field: Some(field),
                 following,
-            });
+            }));
             let next = self.suffixes.len();
             self.suffixes.push(Continuation {
-                field,
+                cleanup: Cleanup::WholeField(field),
                 next: following,
             });
             following = Some(next);

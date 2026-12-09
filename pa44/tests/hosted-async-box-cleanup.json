@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-async-box-cleanup/main.rs",
+  "source_sha256": "eecd00d0b06a2a29562b0a5e31f4e63f12352e26c82148f823f28d371c4e4ee9",
+  "stdout": "Box released after resuming its owned destructor\n",
+  "cfg": []
+}

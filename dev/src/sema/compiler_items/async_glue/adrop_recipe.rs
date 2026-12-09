@@ -28,6 +28,7 @@ pub(crate) enum Method {
 pub(crate) enum Place {
     Field(Selection),
     Element(u64),
+    BoxContent,
 }
 
 #[derive(Clone, Copy)]
@@ -37,14 +38,20 @@ struct Child {
 }
 
 enum Children {
-    Fields(Box<[Child]>),
-    Array { element: TypeId, length: u64 },
+    Fields {
+        entries: Box<[Child]>,
+        owned_box: bool,
+    },
+    Array {
+        element: TypeId,
+        length: u64,
+    },
 }
 
 impl Children {
     fn types(&self) -> impl DoubleEndedIterator<Item = TypeId> + '_ {
         let (fields, array) = match self {
-            Self::Fields(fields) => (fields.as_ref(), None),
+            Self::Fields { entries, .. } => (entries.as_ref(), None),
             Self::Array { element, length } => (&[][..], (*length != 0).then_some(*element)),
         };
         // An array checks its element recipe once before selecting any sites.
@@ -53,7 +60,7 @@ impl Children {
 
     fn sites(&self) -> impl Iterator<Item = Child> + '_ {
         let (fields, array) = match self {
-            Self::Fields(fields) => (fields.as_ref(), None),
+            Self::Fields { entries, .. } => (entries.as_ref(), None),
             Self::Array { element, length } => (&[][..], Some((*element, *length))),
         };
         fields
@@ -69,7 +76,7 @@ impl Children {
 
     fn site_count(&self) -> Result<usize, &'static str> {
         match self {
-            Self::Fields(fields) => Ok(fields.len()),
+            Self::Fields { entries, .. } => Ok(entries.len()),
             Self::Array { length, .. } => {
                 usize::try_from(*length).map_err(|_| "async array length exceeds host size")
             }
@@ -82,6 +89,9 @@ pub(crate) enum Recipe {
     Synchronous(TypeId),
     Product {
         method: Option<Method>,
+        /// The actual Box storage destructor runs after the pointee but
+        /// before any cleanup of the allocator's owned storage.
+        release_box: Option<Instance>,
         fields: Box<[(Place, TypeId)]>,
     },
 }
@@ -238,12 +248,29 @@ fn seal(
             .map_err(Error::unlocated)?
             .map(Method::Synchronous)
     };
+    let (method, release_box) = if matches!(
+        children,
+        Children::Fields {
+            owned_box: true,
+            ..
+        }
+    ) {
+        let Some(Method::Synchronous(release)) = method else {
+            return Err(Error::unlocated(
+                "async Box cleanup lost its actual storage destructor",
+            ));
+        };
+        (None, Some(release))
+    } else {
+        (method, None)
+    };
     let sites = children.site_count().map_err(Error::unlocated)?;
     facts
         .charge_caller_inputs(sites, sites.saturating_mul(size_of::<(Place, TypeId)>()))
         .map_err(Error::unlocated)?;
     Ok(Recipe::Product {
         method,
+        release_box,
         fields: children
             .sites()
             .filter(|child| {
@@ -258,7 +285,8 @@ fn seal(
 }
 
 fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'static str> {
-    if facts.aggregates.box_content(&facts.types, ty)?.is_some() {
+    let content = facts.aggregates.box_content(&facts.types, ty)?;
+    if content.is_some() && classify(facts, ty)? != Cleanup::Asynchronous {
         return Ok(None);
     }
     let (fields, first) = match facts.types.kind(ty) {
@@ -292,18 +320,25 @@ fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'s
         .types
         .list(fields)
         .ok_or("async cleanup lost its owning product fields")?;
-    facts.charge_caller_inputs(fields.len(), fields.len() * size_of::<Child>())?;
-    Ok(Some(Children::Fields(
-        (0..)
-            .zip(fields)
-            .map(|(ordinal, &ty)| Child {
-                projection: Place::Field(first.map_or(Selection::Tuple(ordinal), |first| {
-                    Selection::Nominal(FieldId(first + ordinal))
-                })),
-                ty,
-            })
-            .collect(),
-    )))
+    let sites = fields.len().saturating_add(usize::from(content.is_some()));
+    facts.charge_caller_inputs(sites, sites.saturating_mul(size_of::<Child>()))?;
+    let entries = content
+        .into_iter()
+        .map(|ty| Child {
+            projection: Place::BoxContent,
+            ty,
+        })
+        .chain((0..).zip(fields).map(|(ordinal, &ty)| Child {
+            projection: Place::Field(first.map_or(Selection::Tuple(ordinal), |first| {
+                Selection::Nominal(FieldId(first + ordinal))
+            })),
+            ty,
+        }))
+        .collect();
+    Ok(Some(Children::Fields {
+        entries,
+        owned_box: content.is_some(),
+    }))
 }
 
 fn retain<T>(facts: &Declarations, values: &mut Vec<T>, value: T) -> Result<(), &'static str> {

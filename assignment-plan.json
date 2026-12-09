@@ -959,6 +959,8 @@
       "implementation_evidence": [
         "pa44/tests/units/async-ownership.json",
         "pa44/tests/hosted-array-async-drop.json",
+        "pa44/tests/hosted-async-box-cleanup-unwind.json",
+        "pa44/tests/hosted-async-box-cleanup.json",
         "pa44/tests/hosted-async-helper-cancel.json",
         "pa44/tests/hosted-async-helper-unwind-leaf.json",
         "pa44/tests/hosted-async-helper-unwind-root.json",

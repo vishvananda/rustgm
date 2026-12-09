@@ -8,7 +8,7 @@ use super::{
 use crate::{
     body::coroutines::invalid_poll,
     sema::{
-        compiler_items::{AsyncCleanupOperation, compiler_cleanup_plan},
+        compiler_items::{AsyncCleanupMethod, AsyncCleanupOperation, compiler_cleanup_plan},
         model::Declarations,
     },
     types::{Store, destruction::NeedsDrop},
@@ -371,16 +371,19 @@ impl Generation<'_> {
             let Some(at) = self.graph.suffixes[id] else {
                 continue;
             };
-            let projection = self.fields[suffix.field];
+            let (projection, method) = match suffix.cleanup {
+                tails::Cleanup::WholeField(field) => (self.fields[field], None),
+                tails::Cleanup::ReleaseBox { field, method } => (
+                    field.map_or(self.root, |field| self.fields[field]),
+                    Some(method),
+                ),
+            };
             let target = self.emit.body.projections[projection.0 as usize].ty;
             let borrow = loans.allocate(facts)?;
-            let step = sync_step(
-                facts,
-                Box::new([]),
-                AsyncCleanupOperation::Glue(target),
-                target,
-                borrow,
-            )?;
+            let operation = method.map_or(AsyncCleanupOperation::Glue(target), |method| {
+                AsyncCleanupOperation::Method(AsyncCleanupMethod::Synchronous(method))
+            });
+            let step = sync_step(facts, Box::new([]), operation, target, borrow)?;
             sync_call(&mut self.emit, &step, projection)?;
             let edge = Edge {
                 at,
