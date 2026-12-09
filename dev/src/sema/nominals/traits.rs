@@ -764,6 +764,9 @@ fn executable_waiting(facts: &Declarations, failure: selection::Failure) -> Wait
         },
         selection::Failure::Pending(dependency) => Waiting::Pending(dependency),
         failure @ (selection::Failure::Invalid(_) | selection::Failure::Conditional(_)) => {
+            if let selection::Failure::Invalid(message) = &failure {
+                eprintln!("PA44 trace executable selection: {message}");
+            } else { eprintln!("PA44 trace executable selection: conditional or pending"); }
             Waiting::Failed(crate::sema::census::fold_cause(
                 &failure,
                 "canonical trait selection work exhausted",
@@ -774,6 +777,7 @@ fn executable_waiting(facts: &Declarations, failure: selection::Failure) -> Wait
 }
 
 fn declaration_waiting(error: &str) -> Waiting {
+    eprintln!("PA44 trace declaration selection: {error}");
     #[cfg(test)]
     selection::copy_trace::record(|| format!("declaration selection: {error}"));
     Waiting::Failed(crate::sema::census::fold_cause(

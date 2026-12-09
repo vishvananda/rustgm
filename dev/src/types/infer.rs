@@ -111,7 +111,16 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         out.write_str(match self {
-            Self::InvalidIdentity => "invalid inference identity",
+            Self::InvalidIdentity => {
+                use std::sync::atomic::{AtomicUsize, Ordering};
+                static COUNT: AtomicUsize = AtomicUsize::new(0);
+                if COUNT.fetch_add(1, Ordering::Relaxed) < 3 {
+                    let stack = std::backtrace::Backtrace::force_capture().to_string();
+                    eprintln!("PA44 trace inference identity");
+                    for line in stack.lines().take(70) { eprintln!("{line}"); }
+                }
+                "invalid inference identity"
+            }
             Self::Overflow => "inference arena exceeds 32 bits",
             Self::Mismatch => "incompatible types",
             Self::Occurs => "type variable occurs in its own type",
