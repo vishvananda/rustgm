@@ -1,11 +1,11 @@
 //! Body-local deferred work waits for independently determined inputs before selection.
-mod closure_publication;
 mod contracts;
 pub(super) mod evidence;
 mod inputs;
 mod known;
 mod normalization;
 mod parents;
+mod parked_callable_queries;
 mod selection;
 use super::{Checker, Error, Kind, NodeId, TermId};
 use crate::support::hash::{HashMap, HashSet};
