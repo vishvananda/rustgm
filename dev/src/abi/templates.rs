@@ -258,12 +258,10 @@ impl<'a> Templates<'a> {
             );
             return Ok(());
         }
-        // A generic async family can seal its exact suspension coordinates
-        // while a trait result still depends on the chosen implementation.
-        // Native applications must independently normalize every such field.
+        // A checked future family can remain symbolic until its exact
+        // projected fields or compiler-owned dropee program are selected.
         if matches!(types.kind(ty), Some(Kind::Future { .. }))
-            && types.contains_parameters(ty) == Some(true)
-            && types.future_projected_storage(ty)?.is_some()
+            && types.symbolic_future_storage(ty)?
         {
             self.states.insert(
                 ty,

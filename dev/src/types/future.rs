@@ -461,6 +461,19 @@ impl Store {
         }
     }
 
+    /// A generic future can expose its checked family without giving a
+    /// concrete ABI to a recursive program whose fields depend on its dropee.
+    pub(crate) fn symbolic_future_storage(&self, future: TypeId) -> Result<bool, &'static str> {
+        if self.contains_parameters(future) != Some(true) {
+            return Ok(false);
+        }
+        let Some((_, _, shape)) = self.frame_shape(future) else {
+            return Ok(false);
+        };
+        Ok(matches!(shape.frame, Frame::CompilerCleanup)
+            || self.future_projected_storage(future)?.is_some())
+    }
+
     pub(crate) fn future_projected_storage(
         &self,
         future: TypeId,
