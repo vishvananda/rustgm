@@ -3,7 +3,7 @@ use crate::{
     resolve::{body_origin::BodyOrigin, model::DefId},
     sema::model::Declarations,
     support::bindings::LangItem,
-    types::{Kind, TypeId, arguments::Argument, instance::Instance},
+    types::{Kind, TypeId, arguments::Argument, callable::Convention, instance::Instance},
 };
 #[cfg(test)]
 #[path = "../../../tests/invariants/glue_registration.rs"]
@@ -24,6 +24,19 @@ pub(crate) fn check_const_drop_glue(
     facts: &Declarations,
     instance: Instance,
 ) -> Result<(), &'static str> {
+    check_const_async_glue(facts, instance)?;
+    if matches!(facts.types.kind(instance.ty()), Some(Kind::FunctionItem { item, .. })
+        if super::drop_glue_member(facts, DefId(item.0))?)
+    {
+        return Err("source drop glue requires its actual reached const caller");
+    }
+    Ok(())
+}
+
+pub(crate) fn check_const_async_glue(
+    facts: &Declarations,
+    instance: Instance,
+) -> Result<(), &'static str> {
     if let Some(Kind::FunctionItem { item, .. }) = facts.types.kind(instance.ty())
         && let Some(catalog) = facts.source_bindings.as_deref()
         && catalog
@@ -33,12 +46,51 @@ pub(crate) fn check_const_drop_glue(
         catalog.validated_language(LangItem::AsyncDropInPlace)?;
         return Err("compiler-owned async destruction constant execution is not implemented");
     }
-    if matches!(facts.types.kind(instance.ty()), Some(Kind::FunctionItem { item, .. })
-        if super::drop_glue_member(facts, DefId(item.0))?)
-    {
-        return Err("source drop glue constant cleanup execution is not implemented");
-    }
     Ok(())
+}
+
+impl DropGlueSelection {
+    pub(crate) fn sized_const_input(self, types: &crate::types::Store) -> Result<(), &'static str> {
+        if types.is_sized(self.element) != Some(true)
+            || types.needs_region_context(self.element) != Some(false)
+        {
+            return Err("constant explicit drop glue requires a closed sized pointee");
+        }
+        let (_, region) = self.const_input(types, self.signature, 1)?;
+        if region.bound_parts() != Some((0, 0)) {
+            return Err("constant drop glue changed its actual late-bound mutable reference");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn const_input(
+        self,
+        types: &crate::types::Store,
+        signature: TypeId,
+        binders: u32,
+    ) -> Result<(TypeId, crate::types::RegionId), &'static str> {
+        let Some(Kind::Function {
+            parameters,
+            result: TypeId::UNIT,
+            unsafe_: true,
+            convention: Convention::RUST,
+            bound_regions,
+        }) = types.kind(signature)
+        else {
+            return Err("constant drop glue lost its unsafe Rust Unit signature");
+        };
+        let Some([receiver]) = types.list(parameters) else {
+            return Err("constant drop glue lost its single receiver");
+        };
+        match types.kind(*receiver) {
+            Some(Kind::Reference {
+                mutable: true,
+                referent,
+                region,
+            }) if referent == self.element && bound_regions == binders => Ok((*receiver, region)),
+            _ => Err("constant drop glue changed its checked receiver"),
+        }
+    }
 }
 
 pub(crate) fn source_drop_glue(

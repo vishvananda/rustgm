@@ -282,6 +282,11 @@ them through the declared C observers. It does not cover the entire runtime
 component. Deferred and unclaimed fixtures are not waived. Everything the
 self-hosting corpus needs stays required through PA32–PA37 and PA45.
 
+The [explicit const cleanup fixture](tests/hosted-explicit-const-drop.json)
+checks original `ptr::drop_in_place` in a constant and at runtime. Sized
+enum, product, and array storage share the cleanup recipe, while the constant
+interpreter pays its own reached proof. Wider and imported cleanup remain open.
+
 ## Dependency boundary
 
 The `source-declarations` unit establishes local identity, signatures and

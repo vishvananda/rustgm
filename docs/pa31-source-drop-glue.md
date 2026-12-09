@@ -6,7 +6,7 @@ remains separate; no assignment is activated. It follows Rust 1.98.0 commit
 `88d9e12ae178fab0fb5cc050a94da85685d449ea`.
 
 The actual helper in
-[core/src/ptr/mod.rs822–829](https://github.com/rust-lang/rust/blob/88d9e12ae178fab0fb5cc050a94da85685d449ea/library/core/src/ptr/mod.rs#L822-L829)
+[core/src/ptr/mod.rs 793–818](https://github.com/rust-lang/rust/blob/88d9e12ae178fab0fb5cc050a94da85685d449ea/library/core/src/ptr/mod.rs#L793-L818)
 is const unsafe Rust, takes one `T: PointeeSized` and `&mut T`, returns unit, and
 requires `T: [const] Destruct`. Its empty body is a compiler placeholder. The
 ordinary `drop_in_place` source forms the reference through its existing unsafe
@@ -97,11 +97,15 @@ materialized instance. No fixture bytes or declared source outcomes changed.
 
 ## Required continuation
 
-CTFE still needs its own actual per-execution const proof and a bounded cleanup
-continuation. The consumer rejects reached actual helper execution before cold or
-warm placeholder-code use. Independently accepted const positives remain required
-and are not reclassified as language negatives. Full Drop/Pin/default override,
-full attributed wrapper and imported source-role closure also remain required.
+Constant execution now pays the actual sized helper's `Destruct` obligation at
+its reached direct call. It binds the original mutable reference to bounded
+typed recipes and invokes the checked destructor code in place. The original
+standard-library fixture covers an active enum payload, an inactive variant,
+product fields, and ascending array elements, through typed or byte-backed
+storage. The helper's placeholder never runs. Wide and owned-box cleanup,
+full Drop/Pin/default override, full attributed wrappers and imported explicit
+cleanup remain required. The independently accepted const positives outside the
+qualified profile are not reclassified as language negatives.
 
 The declaration stays PointeeSized. Exact independent slice/dyn sources now
 accept metadata, object and native execution (three/one drops); Rust performs

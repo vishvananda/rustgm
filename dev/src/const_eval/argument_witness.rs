@@ -179,6 +179,15 @@ fn check_operand(
                 .view(value)
                 .map_err(|_| "paid call aggregate value is malformed")?;
         }
+        Some(Kind::Pointer { pointee, .. })
+            if facts.types.is_sized(pointee) == Some(true)
+                && value.metadata().is_none()
+                && matches!(
+                    Reader::new(facts).view(value)?,
+                    crate::sema::values::View::Reference(_)
+                        | crate::sema::values::View::Address { .. }
+                        | crate::sema::values::View::BytePointer { .. }
+                ) => {}
         _ => return Err("paid call value differs from its declared closed argument profile"),
     }
     Ok(())

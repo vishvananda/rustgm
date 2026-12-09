@@ -121,7 +121,7 @@ impl Machine<'_, '_> {
             );
         }
         if crate::sema::compiler_items::drop_glue_member(facts, definition)? {
-            return Err("source drop glue constant cleanup execution is not implemented".into());
+            return Err("source drop glue requires its actual reached const caller".into());
         }
         if catalog.requires_const_payment(definition)? {
             return Err(

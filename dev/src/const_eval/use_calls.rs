@@ -60,6 +60,10 @@ fn inspect(
         super::function_calls::Form::Selected {
             selector: call.selector(),
         }
+    } else if let Some(drop) = crate::sema::compiler_items::source_drop_glue(facts, target)? {
+        charge(16)?;
+        super::explicit_drop::site(facts, body, frame, position, drop)?;
+        super::function_calls::Form::Direct
     } else {
         let (definition, _, _, result) = const_payments::profile(facts, target, charge)?;
         if super::argument_witness::is_invoke(body, position) {
@@ -165,9 +169,12 @@ impl State {
             .ok_or("source const callee is not materialized for its complete instance")?;
         let origin = inputs.get(frame.body, catalog)?;
         let selected = inputs.get(target_code, catalog)?;
+        let explicit_drop =
+            crate::sema::compiler_items::source_drop_glue(facts, reached.site.target)?;
         if origin.contract().universals != 0
             || !origin.contract().parameters.is_empty()
-            || selected.contract().universals != 0
+            || (selected.contract().universals != 0
+                && !(selected.contract().universals == 1 && explicit_drop.is_some()))
             || !selected.contract().parameters.is_empty()
         {
             return Err(

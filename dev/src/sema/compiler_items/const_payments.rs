@@ -143,7 +143,7 @@ pub(crate) fn profile(
         return Err("source const payment requires an actual conditional const declaration");
     }
     let Some(Kind::Function {
-        bound_regions: 0,
+        bound_regions,
         parameters,
         result,
         ..
@@ -167,9 +167,19 @@ pub(crate) fn profile(
             );
         }
     };
+    let explicit_drop = if bound_regions == 0 {
+        false
+    } else {
+        let Some(glue) = super::source_drop_glue(facts, instance)? else {
+            return Err("source const payment currently requires a closed callable signature");
+        };
+        glue.sized_const_input(&facts.types)?;
+        true
+    };
     if matches!(result, ResultProfile::Primitive(Primitive::Str))
-        || !closed_arguments(&facts.types, parameters, charge)?
-        || facts.types.needs_region_context(instance.ty()) != Some(false)
+        || (!explicit_drop
+            && (!closed_arguments(&facts.types, parameters, charge)?
+                || facts.types.needs_region_context(instance.ty()) != Some(false)))
     {
         return Err(
             "source const payment for this open, lifetime-bearing or argument shape is not implemented",
