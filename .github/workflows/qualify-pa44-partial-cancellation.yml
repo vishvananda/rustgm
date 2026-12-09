@@ -1,0 +1,46 @@
+name: Qualify PA44 partial field cancellation
+on:
+  push:
+    branches: [qualify/pa44-partial-cancellation]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch and pinned tools
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          export TMPDIR="$scratch"
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/storage.py run --no-prune -- make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run strict checks and directly affected proofs
+        run: |
+          make fastcheck FAST_ARGS='stateframe::awaiting::deferred_await_keeps_the_conversion_and_the_authored_ready_value stateframe::future_formation_proves_closed_bounds_and_retains_unpaid_lifetime_requirements'
+          python3 scripts/storage.py run --no-prune -- make test-upstream
+      - name: Check dormant, suspended, and completed cancellation
+        run: |
+          root=obj/qualification/pa44-partial-cancellation
+          mkdir -p "$root"
+          status=0
+          python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/dev-fast/rustgm" --manifest pa44/tests/hosted-cancel-partial-product.json --out "$root/partial" || status=1
+          find "$root" -name compile.stderr -exec tail -18 {} \;
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-cancellation-small-receipts
+          path: |
+            obj/qualification/pa44-partial-cancellation/**/*.json
+            obj/qualification/pa44-partial-cancellation/**/compile.stderr
+            obj/qualification/pa44-partial-cancellation/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
