@@ -51,7 +51,7 @@ fn has_async_owner(facts: &mut Declarations, target: TypeId) -> Result<bool, &'s
                 push(facts, &mut work, &[element])?;
             }
             Kind::Slice(element) | Kind::Pattern { base: element, .. } => {
-                push(facts, &mut work, &[element])?
+                push(facts, &mut work, &[element])?;
             }
             Kind::Adt(item, _) => {
                 let destruction = facts
