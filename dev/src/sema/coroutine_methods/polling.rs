@@ -29,6 +29,49 @@ pub(crate) struct Entry {
     pub result: TypeId,
 }
 impl FutureMethod {
+    /// Select the actual required poll entry of an already sealed child.
+    /// Generated cleanup has no source method expression to dispatch.
+    pub(crate) fn compiler_child(
+        facts: &mut Declarations,
+        child: TypeId,
+    ) -> Result<Self, &'static str> {
+        facts.checked_future_definition(child)?;
+        let declared = protocol::require(facts)?;
+        let (arguments, mut substitution) = {
+            let (types, payments) = facts.caller_input_store()?;
+            let pay = |work, bytes| payments.charge(work, bytes);
+            let formal = types
+                .intern_arguments_observed::<true>(&[Argument::Type(declared.self_type)], &pay)?;
+            let arguments =
+                types.intern_arguments_observed::<true>(&[Argument::Type(child)], &pay)?;
+            (
+                arguments,
+                Bound::captured_arguments_charged(types, formal, arguments, &pay)?,
+            )
+        };
+        let signature = expected_signature(facts, &declared, &mut substitution)?;
+        let (types, payments) = facts.caller_input_store()?;
+        let callable = types.intern_observed::<true>(
+            Kind::FunctionItem {
+                item: crate::types::ItemId(declared.method.0),
+                signature,
+                arguments,
+            },
+            &|work, bytes| payments.charge(work, bytes),
+        )?;
+        let instance = Instance::new(types, callable)?;
+        let method = Self {
+            instance,
+            key: EntryKey {
+                future: child,
+                operation: Operation::Poll,
+            },
+        };
+        method.validate(facts)?;
+        crate::sema::primitive_methods::retain_future(facts, method)?;
+        Ok(method)
+    }
+
     pub(crate) const fn instance(self) -> Instance {
         self.instance
     }

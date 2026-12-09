@@ -395,6 +395,27 @@ impl Store {
         application.compiler_cleanup
     }
 
+    pub(crate) fn compiler_cleanup_children(
+        &self,
+        future: TypeId,
+    ) -> Result<&[TypeId], &'static str> {
+        if self.compiler_cleanup_frame(future) != Some(true) {
+            return Err("compiler cleanup has no sealed child state");
+        }
+        let (identity, arguments, _) = self
+            .frame_shape(future)
+            .ok_or("compiler cleanup lost its exact frame")?;
+        let application = self.future_application(identity, arguments)?;
+        let prefix = self
+            .list(application.captures)
+            .ok_or("compiler cleanup lost its captured prefix")?
+            .len()
+            + 1;
+        self.list(application.storage)
+            .and_then(|fields| fields.get(prefix..))
+            .ok_or("compiler cleanup lost its exact child coordinates")
+    }
+
     /// Source-frame proof or a nonsuspending frame of intrinsically drop-free values.
     pub(crate) fn admits_stack_cleanup(&self, future: TypeId) -> bool {
         self.has_suspension_frame(future)

@@ -201,6 +201,7 @@ pub(crate) fn future_poll(
     }
     facts.require_compiler_future_frame(method.key().future)?;
     if facts.types.compiler_cleanup_frame(method.key().future) == Some(true) {
+        prepare_cleanup_children(facts, method.key().future)?;
         return Err("async cleanup frame requires its generated recursive poll".into());
     }
     let application = future_application(report, facts, checked, method.key().future)?;
@@ -238,6 +239,20 @@ pub(crate) fn future_poll(
             .map_err(String::from)
         },
     )
+}
+
+fn prepare_cleanup_children(facts: &mut Declarations, future: TypeId) -> Result<(), &'static str> {
+    let children = facts.types.compiler_cleanup_children(future)?;
+    facts.charge_caller_inputs(children.len(), children.len().saturating_mul(64))?;
+    // Repeated field paths share a selected ABI, never their runtime storage.
+    let children = children.to_vec();
+    let mut seen = HashSet::default();
+    for child in children {
+        if seen.insert(child) {
+            crate::sema::coroutine_methods::FutureMethod::compiler_child(facts, child)?;
+        }
+    }
+    Ok(())
 }
 
 /// Authenticate constructor readiness without materializing or running the deferred body.
