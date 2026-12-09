@@ -335,6 +335,47 @@ impl Machine<'_, '_> {
         self.charge(work)?;
         Ok(value)
     }
+    /// Read the existing data word as its proven concrete subobject. The
+    /// reborrow keeps the original object metadata and incoming authority.
+    pub(in crate::const_eval) fn checked_object_reference(
+        &mut self,
+        place: Resolved,
+        mutable: bool,
+    ) -> Result<Option<Constant>, Failure> {
+        let raw = place
+            .raw
+            .ok_or("constant object reference lacks its raw anchor")?;
+        if raw.ty != place.ty || raw.location != place.address.location() || place.union.is_some() {
+            return Err("constant object reference differs from its raw anchor".into());
+        }
+        self.path(place.address)?;
+        let (word, metadata) = self.evaluator.pointer_words(place.address)?;
+        let (WordTarget::Value(pointer), Some(Metadata::Object { concrete, target })) =
+            (word, metadata)
+        else {
+            return Err("constant object reference lacks its actual vtable and data word".into());
+        };
+        if self.erased_word_type(target)? != self.erased_word_type(place.ty)? {
+            return Err("constant raw object reference changed its checked vtable type".into());
+        }
+        let (address, steps) = self
+            .evaluator
+            .word_address(pointer, self.limits.steps.saturating_sub(self.work.steps))?;
+        self.charge(steps)?;
+        let (pointer, physical) = self.reconstruct_object_word(address, concrete)?;
+        if matches!(
+            self.validate_word_reference(pointer, physical, mutable)?,
+            Read::Pending
+        ) {
+            return Ok(None);
+        }
+        Ok(Some(if mutable {
+            place.address
+        } else {
+            self.evaluator.share_reference(place.address, place.ty)?
+        }))
+    }
+
     pub(in crate::const_eval::memory) fn validate_word_reference(
         &mut self,
         address: Constant,
