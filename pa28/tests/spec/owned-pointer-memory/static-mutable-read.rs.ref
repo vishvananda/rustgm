@@ -1,0 +1,13 @@
+global @rg.data.0 : obj<4x4> [storage=readonly] = {
+  u32 7
+}
+function @rg.15() -> void {
+  block ^b0:
+    %t0 = load u32 @rg.data.0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

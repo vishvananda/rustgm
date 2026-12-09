@@ -43,7 +43,9 @@ impl Machine<'_, '_> {
         {
             return Err("constant execution cannot read external static contents".into());
         }
-        if facts.mutable_static(id) {
+        if facts.mutable_static(id)
+            && self.context != super::static_reads::EvaluationContext::Static
+        {
             return Err("constant execution cannot read mutable static storage".into());
         }
         Ok(())
@@ -366,7 +368,7 @@ impl Machine<'_, '_> {
         if self.active_initializers.contains(&id) {
             return Ok(true);
         }
-        if self.check_static_read(id).is_ok() {
+        if !self.evaluator.facts().mutable_static(id) && self.check_static_read(id).is_ok() {
             return Ok(false);
         }
         if self
