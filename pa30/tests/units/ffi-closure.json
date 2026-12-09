@@ -27,7 +27,10 @@
     "tests/spec/aggregate-abi/enum.rs",
     "tests/spec/linkage/quoted-objects.rs",
     "tests/spec/linkage/unicode.rs",
-    "tests/spec/linkage/unsupported-byte.rs"
+    "tests/spec/linkage/unsupported-byte.rs",
+    "tests/spec/named-sysv/round-trip.rs",
+    "tests/spec/named-sysv/not-c.rs",
+    "tests/spec/named-sysv/not-c-unwind.rs"
   ],
   "cases": [
     {
@@ -547,6 +550,66 @@
       "native": {
         "kind": "codegen",
         "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+      }
+    },
+    {
+      "path": "tests/spec/named-sysv/round-trip.rs",
+      "source_sha256": "a1016b46ebd08517bd5971588670dde63fa072ff447adc611628e09ceb79863a",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.callable-convention",
+        "pa30.c-aggregate-abi",
+        "pa30.composite-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1.5 45 2.5 46 37 34\n13.5 80 24.5 100\n",
+        "providers": [
+          "tests/spec/named-sysv/round-trip.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/named-sysv/not-c.rs",
+      "source_sha256": "6df66865d6bb39526bfbb67fb0277fed734575993609836fd46cf9b2a9172173",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.callable-convention"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/named-sysv/not-c-unwind.rs",
+      "source_sha256": "32838aeb6f2bb2a125dc30defe215c558064776a31d4c783c6405fefbdbcfe30",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.callable-convention"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
       }
     }
   ]

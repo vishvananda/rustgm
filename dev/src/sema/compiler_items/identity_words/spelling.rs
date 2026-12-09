@@ -281,6 +281,8 @@ impl<'a> Spelling<'a> {
                     Abi::RustCall => "rust-call",
                     Abi::C => "C",
                     Abi::CUnwind => "C-unwind",
+                    Abi::Sysv64 => "sysv64",
+                    Abi::Sysv64Unwind => "sysv64-unwind",
                     Abi::Unadjusted => "unadjusted",
                     Abi::Custom => "custom",
                 });

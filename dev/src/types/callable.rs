@@ -16,10 +16,20 @@ pub enum Abi {
     CUnwind,
     /// Assembly-defined entry with a calling convention supplied by its author.
     Custom,
+    /// An explicitly named x86-64 SysV signature, distinct from a C type.
+    Sysv64,
+    /// The named x86-64 SysV signature with foreign unwinding.
+    Sysv64Unwind,
 }
 impl Abi {
     pub(crate) const fn uses_c_calling_convention(self) -> bool {
-        matches!(self, Self::C | Self::CUnwind)
+        matches!(
+            self,
+            Self::C | Self::CUnwind | Self::Sysv64 | Self::Sysv64Unwind
+        )
+    }
+    pub(crate) const fn permits_foreign_unwind(self) -> bool {
+        matches!(self, Self::CUnwind | Self::Sysv64Unwind)
     }
     pub(crate) const fn supports_c_variadic(self) -> bool {
         self.uses_c_calling_convention()

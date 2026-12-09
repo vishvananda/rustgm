@@ -196,6 +196,8 @@ impl<'a> Printer<'a> {
             Abi::RustCall => Some("rust-call"),
             Abi::C => Some("C"),
             Abi::CUnwind => Some("C-unwind"),
+            Abi::Sysv64 => Some("sysv64"),
+            Abi::Sysv64Unwind => Some("sysv64-unwind"),
             Abi::Unadjusted => Some("unadjusted"),
             Abi::Custom => Some("custom"),
         };

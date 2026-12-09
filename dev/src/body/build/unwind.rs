@@ -29,9 +29,9 @@ impl Builder<'_> {
                     return Err(self.error(node, "call lacks its checked unwind convention"));
                 };
                 Ok(match convention.abi {
-                    Abi::CUnwind => true,
+                    Abi::CUnwind | Abi::Sysv64Unwind => true,
                     Abi::Rust | Abi::RustCall => self.unwinds(),
-                    Abi::C | Abi::Unadjusted => false,
+                    Abi::C | Abi::Sysv64 | Abi::Unadjusted => false,
                     Abi::Custom => {
                         return Err(self.error(node, "the custom ABI cannot be called from Rust"));
                     }

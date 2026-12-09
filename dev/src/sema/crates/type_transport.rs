@@ -239,6 +239,11 @@ pub(super) fn export_roots(
             crate::types::callable::Abi::CUnwind => {
                 return Err(error("C-unwind export requires its versioned unwind ABI"));
             }
+            crate::types::callable::Abi::Sysv64 | crate::types::callable::Abi::Sysv64Unwind => {
+                return Err(error(
+                    "named SysV ABI export requires its exact versioned signature",
+                ));
+            }
             crate::types::callable::Abi::Unadjusted => {
                 return Err(error(
                     "unadjusted ABI export is outside the metadata profile",
