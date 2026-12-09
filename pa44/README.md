@@ -14,7 +14,9 @@ storage at the required address when the future is pinned. Check reborrows,
 receiver selection, `Unpin` requirements, and projection legality. Keep
 storage and cleanup obligations valid at each suspension, resumption, and
 exit. Include self-referential state, async closures, and async trait
-methods.
+methods. An async closure's body result is not its call's returned future.
+For a lending call, retain the receiver borrow until the returned future is
+finished or dropped. A consuming call owns its captured environment instead.
 
 ## Cancellation and destruction
 
@@ -22,7 +24,11 @@ Use the actual source `AsyncDrop` declarations and checked Pin receiver.
 Implement the compiler-generated operation for `async_drop_in_place`.
 Retain its suspension and cleanup behavior, including recursive cleanup
 of owned fields. Source placeholders and declaration metadata alone
-supply no generated state machine.
+supply no generated state machine. Polling the helper is what runs async
+cleanup. Dropping the helper does not poll it or run the rest of its async
+destruction. If an async destructor unwinds, run the ordinary synchronous
+cleanup for the remaining fields in declaration order. Do not repeat a
+completed field or re-enter the failed destructor through its sync counterpart.
 
 Destroy only the initialized values owned by the suspended or completed
 state. Preserve source cleanup order and the exclusion between Copy and
