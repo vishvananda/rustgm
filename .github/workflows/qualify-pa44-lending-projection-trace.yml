@@ -1,0 +1,76 @@
+name: Qualify PA44 lending dispatch with authored trait results
+on:
+  push:
+    branches: [qualify/pa44-lending-projection-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Trace the unselected projection on the qualification checkout
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          p = Path('dev/src/sema/projections/cursor.rs')
+          s = p.read_text()
+          a = '            .ok_or(super::MISSING_IMPLEMENTATION)?;'
+          b = """            .ok_or_else(|| {
+                          eprintln!("PA44_PROJECTION request={request:?}; {:?}", std::backtrace::Backtrace::force_capture());
+                          if let Some(app) = request.alias.associated() {
+                              eprintln!("PA44_PROJECTION_APP subject={:?} trait_={:?} family={:?}", facts.types.kind(app.subject), facts.types.trait_application(app.trait_application).map(|trait_| (trait_.item, trait_.arguments)), facts.types.arguments(app.arguments).map(|args| args.collect::<Vec<_>>()));
+                          }
+                          super::MISSING_IMPLEMENTATION
+                      })?;"""
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,b))
+          p = Path('dev/src/sema/traits/selection/search/asynchronous.rs')
+          s = p.read_text()
+          a = '        let matched = match callables::match_signature_as('
+          b = """        if let Ok(Some(Constructor::Closure(id, _))) = frame.inputs.context.head(&facts.types, frame.goal.subject()) {
+                      let callable = facts.types.closure_declaration(id);
+                      if callable.is_some_and(crate::types::closure::Declaration::deferred) {
+                          eprintln!("PA44_SEARCH closure={id:?} capture={callable:?} call={kind:?} nominal={:?}", facts.declared_lending_result(id));
+                      }
+                  }
+          """
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,b+a))
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-advanced-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-explicit-lending pa44/hosted-lending-async pa44/hosted-overlapping-lending; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -42 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
