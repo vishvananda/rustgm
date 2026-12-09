@@ -1,0 +1,48 @@
+name: Qualify PA44 suspension across async array elements
+on:
+  push:
+    branches: [qualify/pa44-array-oracle]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler scratch on disk
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Compare captured ownership independently with pinned Rust
+        run: |
+          ulimit -c 0
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          PYTHONPATH=scripts python3 scripts/storage.py run --prune-under obj/qualification/pa44-consuming-oracle -- python3 - <<'PY'
+          from pathlib import Path
+          from check_hosted_fixture import fixture, oracle
+          from crate_qualification import Check
+          manifest = Path('pa44/tests/hosted-consuming-lending.json').resolve()
+          name, plan, source = fixture(manifest)
+          oracle(Check(Path('obj/rust/release/rustgm'), Path('obj/qualification/pa44-consuming-oracle')), plan, source)
+          print('PASS independent pinned Rust consuming and lending source', flush=True)
+          PY
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Execute both original-std array witnesses
+        run: |
+          root=obj/qualification/pa44-array-native
+          status=0
+          for witness in hosted-suspending-array-drop hosted-array-async-drop; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$PWD/obj/rust/release/rustgm" --manifest "pa44/tests/$witness.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -35 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
