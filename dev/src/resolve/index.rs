@@ -297,6 +297,12 @@ impl Resolver<'_> {
                 Some(DefKind::GeneratorBlock),
                 self.facts.generator_block(c.module, node),
             ),
+            Kind::Closure {
+                asynchronous: true, ..
+            } => (
+                Some(DefKind::AsyncBlock),
+                self.facts.async_closure(c.module, node),
+            ),
             Kind::Closure { .. }
                 if self
                     .coroutine_candidates

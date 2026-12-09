@@ -65,6 +65,19 @@ impl Checker<'_> {
             return Err(self.error(node, "missing closure syntax"));
         };
         if asynchronous {
+            let owner = self
+                .report
+                .resolution
+                .async_closure(self.state.module, node)
+                .ok_or_else(|| {
+                    self.error(node, "async closure lost its own deferred body declaration")
+                })?;
+            if self.report.resolution.definitions[owner.0 as usize].node != Some(self.key(node)) {
+                return Err(self.error(
+                    node,
+                    "async closure changed its own deferred body declaration",
+                ));
+            }
             return Err(self.error(node, "async closure bodies are not implemented"));
         }
         if immovable || self.facts.marked_coroutine(self.key(node)) {
