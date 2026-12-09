@@ -324,6 +324,21 @@ impl Checker<'_> {
         Ok(())
     }
 
+    fn lending_interface_ready(&mut self, source: &Metadata) -> Result<bool, Error> {
+        use crate::types::infer::Error as Inference;
+        if source.deferred.is_none() || self.facts.source_bindings.is_none() {
+            return Ok(false);
+        }
+        for input in [source.signature, source.self_ty] {
+            match self.state.infer.resolved(&mut self.facts.types, input) {
+                Ok(_) => {}
+                Err(Inference::Unresolved | Inference::Normalization) => return Ok(false),
+                Err(error) => return Err(self.error(self.state.body.node, error)),
+            }
+        }
+        Ok(true)
+    }
+
     pub(super) fn collect_closure(
         &mut self,
         casts: Option<super::pointer_casts::QueuedCasts>,
@@ -385,6 +400,17 @@ impl Checker<'_> {
         // The child resumes these after its real incoming caller constraints.
         // Existing Exit work then performs the full original cast preparation.
         self.resume_closure_casts(casts)?;
+        if self.lending_interface_ready(metadata)? {
+            // Later uses can ask for a concrete GAT projection before the
+            // parent's final inference pass. Complete a determined authored
+            // child through the normal publication path now.
+            if parent.closure_children.pop() != Some(index) {
+                return Err(self.error(body, "authored closure is not its latest collected child"));
+            }
+            scheduler.stack.push((active, parent));
+            self.state.closures = Some(scheduler);
+            return Ok(());
+        }
         std::mem::swap(&mut entry.inputs.context, &mut self.state.infer);
         let mut identity = metadata
             .lifetimes
