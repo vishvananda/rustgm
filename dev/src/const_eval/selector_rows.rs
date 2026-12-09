@@ -222,8 +222,8 @@ impl Opening {
         }
         let Some(Kind::FunctionItem {
             item,
-            arguments,
             signature: public,
+            ..
         }) = facts.types.kind(actual.ty())
         else {
             return Err("reference selector requires its complete function item");
@@ -241,7 +241,6 @@ impl Opening {
         if !facts.is_const_function(definition)
             || facts.associated.owner(definition).is_some()
             || catalog.intrinsic_kind(definition)?.is_some()
-            || !completed_profile(facts, catalog, definition, public, arguments)?
             || facts.declaration_header(definition)?.is_none()
         {
             return Err("reference selector requires its checked source const declaration");

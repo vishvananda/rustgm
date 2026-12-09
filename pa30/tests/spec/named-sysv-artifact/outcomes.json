@@ -1,0 +1,11 @@
+{
+  "sha256": {
+    "provider.rs": "2ed773332660682f5126053d4f5d4d1c26a203fe993a416328727a4705d973a3",
+    "client.rs": "2acf32d710ecd8ffa1dd8eb7b1da052d852bd1a1077629191727fc06446ac271",
+    "observer.cc": "b4f555de2f5ee1696d7dc580f3f5fcc9c1d85f7244c36ca30e31a8e5ba0d1013"
+  },
+  "stdout": "3.25 123456789 37\n-97\n",
+  "wrong_rustc": "mismatched types",
+  "wrong_rustgm": "incompatible callable convention or safety",
+  "unversioned": "unsupported metadata calling convention"
+}

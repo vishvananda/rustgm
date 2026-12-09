@@ -978,3 +978,7 @@ formatted assertion continues through the installed hook and abort path.
 The [fresh nested-offset consumer](tests/spec/source-offset-of/transport/outcomes.json)
 checks two separately compiled generic layouts. Native and CTFE outcomes are
 compared with pinned Rust under the same original `offset_of!` source.
+
+The [two-borrow selector](tests/hosted-two-borrowed-selector.json) checks
+distinct late shared lifetimes over mixed static and stack inputs, then
+checks a different native callback with the same typed signature.

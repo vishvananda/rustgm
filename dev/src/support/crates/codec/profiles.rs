@@ -6,6 +6,8 @@ const PUBLIC_NAMES: u8 = 6;
 const AGGREGATES: u8 = 7;
 const VARIADICS: u8 = 8;
 const GENERIC_ORIGINALS: u8 = 9;
+// Old envelopes exclude named conventions even on the same physical C ABI.
+const NAMED_SYSV: u8 = 17;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Payload {
@@ -46,7 +48,18 @@ pub(super) struct Profile {
     pub(super) shared: bool,
     pub(super) aggregates: bool,
     calling: Calling,
+    named_abi: NamedAbi,
     originals: Originals,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NamedAbi {
+    Absent,
+    Sysv,
+}
+impl NamedAbi {
+    fn select(named: bool) -> Self {
+        if named { Self::Sysv } else { Self::Absent }
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Originals {
@@ -101,6 +114,7 @@ impl Profile {
             shared,
             aggregates: aggregate_types(interface),
             calling: Calling::for_interface(interface),
+            named_abi: NamedAbi::select(has_named_sysv(interface)),
             originals: if interface.generic_payload().is_some() {
                 Originals::Generic
             } else {
@@ -109,6 +123,9 @@ impl Profile {
         }
     }
     pub(super) fn write(self, out: &mut Writer) -> Result<(), &'static str> {
+        if self.named_abi == NamedAbi::Sysv {
+            out.u8(NAMED_SYSV)?;
+        }
         if self.generic() {
             out.u8(GENERIC_ORIGINALS)?;
         }
@@ -128,6 +145,10 @@ impl Profile {
         Ok(())
     }
     pub(super) fn read(input: &mut Reader<'_>, mut tag: u8) -> Result<Self, &'static str> {
+        let named_sysv = tag == NAMED_SYSV;
+        if named_sysv {
+            tag = input.u8()?;
+        }
         let generic = tag == GENERIC_ORIGINALS;
         if generic {
             tag = input.u8()?;
@@ -159,6 +180,7 @@ impl Profile {
             public_names,
             shared,
             aggregates,
+            named_abi: NamedAbi::select(named_sysv),
             originals: if generic {
                 Originals::Generic
             } else {
@@ -183,6 +205,9 @@ impl Profile {
     pub(super) fn variadic(self) -> bool {
         self.calling == Calling::VariadicC
     }
+    pub(super) fn named_sysv(self) -> bool {
+        self.named_abi == NamedAbi::Sysv && self.foreign()
+    }
     pub(super) fn validate(self, interface: &Interface) -> Result<(), &'static str> {
         if self.generic() != interface.generic_payload().is_some() {
             return Err("generic metadata envelope requires complete originals");
@@ -190,11 +215,21 @@ impl Profile {
         if self.calling != Calling::for_interface(interface) {
             return Err("variadic metadata profile requires a variadic function");
         }
+        if self.named_abi != NamedAbi::select(has_named_sysv(interface)) {
+            return Err("named SysV metadata profile requires a named SysV function");
+        }
         if self.aggregates != aggregate_types(interface) {
             return Err("aggregate metadata profile requires array or representation facts");
         }
         Ok(())
     }
+}
+
+fn has_named_sysv(interface: &Interface) -> bool {
+    interface
+        .functions()
+        .iter()
+        .any(|function| function.signature().abi().named_sysv())
 }
 
 fn aggregate_types(interface: &Interface) -> bool {

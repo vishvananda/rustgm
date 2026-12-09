@@ -854,7 +854,11 @@ impl Checker<'_> {
         if let Some(Constructor::Array(length)) = head
             && let Some((prefix, suffix)) = self.literal_subslice(index, length)?
         {
-            self.selected(node, Operation::IndexSubslice { prefix, suffix })?;
+            let window = self
+                .facts
+                .register_subslice_window(prefix, suffix)
+                .map_err(|error| self.error(node, error))?;
+            self.selected(node, Operation::IndexSubslice(window))?;
             let element = self.child(node, array, 0)?;
             return self
                 .state
@@ -949,7 +953,7 @@ impl Checker<'_> {
                             | Operation::Index { .. }
                             | Operation::IndexParameter { .. }
                             | Operation::IndexSlice
-                            | Operation::IndexSubslice { .. }
+                            | Operation::IndexSubslice(_)
                             | Operation::Dereference
                     )
                 )

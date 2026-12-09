@@ -253,3 +253,9 @@ unsized parameter ABI, owned allocation handoff and cross-crate transport remain
 required; PA26 owns the source permission and ownership rules.
 
 The [source Deref/Clone checkpoint](../docs/pa26-deref-clone.md) fixes proof ownership at shared call sites and retains all ordinary, source and native contracts in `tests/spec/deref-clone/manifest.json`. This remains a finite development checkpoint; the whole assignment is planned.
+
+The [ordinary named ABI artifact](tests/spec/named-sysv-artifact/outcomes.json)
+carries exact SysV and SysV-unwind signatures without granting const permission.
+An independently built observer checks a fresh client's aggregate in integer
+and SSE registers and recovers the original C++ exception through Rust. Wrong
+calling conventions and removal of the named ABI envelope are rejected.
