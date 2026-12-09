@@ -37,7 +37,7 @@ fn execute(
     location: Location,
     state: &mut [u8],
     mut observe: impl FnMut(usize, &[u8]),
-) {
+) -> Result<(), &'static str> {
     for (index, event) in plan
         .events
         .iter()
@@ -48,12 +48,16 @@ fn execute(
             Effect::Flags { range, initialized } => state[range.start as usize..range.end as usize]
                 .fill(if initialized { 2 } else { 1 }),
             Effect::Point | Effect::Cleanup(_) => observe(index, state),
+            Effect::FrameFlag { .. } => {
+                return Err("ordinary flag simulation encountered a coroutine frame transfer");
+            }
             Effect::Statement
             | Effect::Birth(_)
             | Effect::StorageEnd(_)
             | Effect::Deinitialize { .. } => {}
         }
     }
+    Ok(())
 }
 fn successors(terminator: Terminator) -> Vec<BlockId> {
     match terminator {
@@ -80,7 +84,7 @@ fn simulate(body: &Body, plan: &Plan) -> Result<HashMap<usize, Vec<u8>>, &'stati
             Location::At { block, before: 0 },
             &mut state,
             |_, _| {},
-        );
+        )?;
         for target in successors(body.blocks[block.0 as usize].terminator) {
             let mut output = state.clone();
             execute(
@@ -88,7 +92,7 @@ fn simulate(body: &Body, plan: &Plan) -> Result<HashMap<usize, Vec<u8>>, &'stati
                 Location::Edge { block, target },
                 &mut output,
                 |_, _| {},
-            );
+            )?;
             let old = &mut entries[target.0 as usize];
             if let Some(previous) = old {
                 for (next, &old) in output.iter_mut().zip(previous.iter()) {
@@ -115,12 +119,12 @@ fn simulate(body: &Body, plan: &Plan) -> Result<HashMap<usize, Vec<u8>>, &'stati
             |i, s| {
                 observed.insert(i, s.to_vec());
             },
-        );
+        )?;
         for target in successors(body.blocks[index].terminator) {
             let mut edge = state.clone();
             execute(plan, Location::Edge { block, target }, &mut edge, |i, s| {
                 observed.insert(i, s.to_vec());
-            });
+            })?;
         }
     }
     Ok(observed)
