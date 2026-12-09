@@ -1,0 +1,45 @@
+name: Count authentic pointer diagnostic identities in the std export census
+on:
+  push:
+    branches: [qualify/pa27-pointer-role-census]
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all build scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Build an analysis-only census compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Size the authenticated declaration roles over original std
+        run: |
+          dir=obj/qualification/pointer-role-census
+          mkdir -p "$dir"
+          python3 scripts/storage.py run --prune-under "$dir" -- python3 scripts/check_export_census.py --app obj/rust/dev-fast/rustgm --out "$dir/stdlib" --hosted std
+          sed -n '/^pointer-role-count/p' "$dir/stdlib/census.stderr" | sort > "$dir/roles.tsv"
+          cat "$dir/roles.tsv"
+          test "$(wc -l < "$dir/roles.tsv")" -eq 22
+          test "$(cut -f2 "$dir/roles.tsv" | sort -u | wc -l)" -eq 22
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-pointer-diagnostic-roles
+          path: |
+            obj/qualification/pointer-role-census/roles.tsv
+            obj/qualification/pointer-role-census/stdlib/census.stderr
+          if-no-files-found: ignore
+          retention-days: 7
