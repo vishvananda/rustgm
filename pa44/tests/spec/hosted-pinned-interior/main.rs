@@ -31,7 +31,7 @@ async fn retained(seed: u32, pending: bool) -> u32 {
     let step = Step(pending).await;
     assert!(std::ptr::eq(address, remember(loan)));
     *loan += step;
-    *loan
+    value
 }
 
 pub fn main() {

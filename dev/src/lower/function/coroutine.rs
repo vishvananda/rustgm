@@ -82,6 +82,18 @@ impl Lower<'_, '_, '_> {
     ) -> Result<(), &'static str> {
         let projection =
             crate::body::coroutines::transfer(self.context.types, self.body, id, target)?;
+        if let Ok(index) = self
+            .future_pins
+            .binary_search_by_key(&target.0, |pin| pin.local.0)
+            && self.future_pins[index].field == id
+        {
+            // This closed entry resumes the logical local in its existing
+            // pinned backing. Copying bytes would break its address identity.
+            return self
+                .place(Place::Local(target))?
+                .ok_or("pinned local restore lacks its physical backing")
+                .map(|_| ());
+        }
         let representation = self.context.representation(projection.ty)?;
         let input = match representation {
             Representation::Scalar(Type::Void) => Selected::Unit,

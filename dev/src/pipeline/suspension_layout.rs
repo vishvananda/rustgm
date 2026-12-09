@@ -115,13 +115,13 @@ fn suspending_fields(
     });
     facts.charge_caller_inputs(count, count.saturating_mul(size_of::<TypeId>()))?;
     let mut fields = Vec::with_capacity(count);
-    for place in awaits.iter().flat_map(Await::frame_values) {
+    for place in awaits
+        .iter()
+        .flat_map(|point| point.movable_frame_values(pinned))
+    {
         match place {
             Place::Projection(_) | Place::Static(_) => return Ok(None),
-            Place::Local(id)
-                if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_))
-                    || pinned.binary_search_by_key(&id.0, |local| local.0).is_ok() =>
-            {
+            Place::Local(id) if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_)) => {
                 return Ok(None);
             }
             Place::Local(_) | Place::Temporary(_) => {}

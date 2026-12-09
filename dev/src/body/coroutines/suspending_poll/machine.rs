@@ -42,6 +42,7 @@ struct Slot {
     projection: ProjectionId,
     holes: Box<[FrameVacancy]>,
     owned: bool,
+    pinned: bool,
 }
 
 const RESUME: u32 = 1;
@@ -63,6 +64,7 @@ fn require_block_capacity(sites: u32, blocks: u32, steps: u32) -> Result<(), &'s
 #[derive(Clone, Copy)]
 struct Graph<'a> {
     sites: &'a [SiteEvidence],
+    pinned: &'a [PinnedLocal],
     count: u32,
     blocks: u32,
     captures: u32,
@@ -76,6 +78,7 @@ impl<'a> Graph<'a> {
             .is_some_and(|site| site.suspension.cleanup.is_some());
         let graph = Self {
             sites,
+            pinned: &evidence.pinned,
             count: index(sites.len())?,
             blocks: evidence.blocks,
             captures: evidence.captures,
@@ -179,8 +182,8 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, entry.result)?;
     resumption::cleanup_free_protocol(facts, &body, output)?;
     let context = add_context(&facts.types, &mut body)?;
-    let stages = prepare_stages(facts, &mut body, captures, &suspensions, points)?;
     let pinned = permanent_slots(facts, &mut body, captures, points, pinned)?;
+    let stages = prepare_stages(facts, &mut body, captures, &suspensions, (points, &pinned))?;
     let source = await_source::Original::take(&mut body, captures)?;
     let evidence = GraphEvidence {
         sites: stages.iter().map(|stage| stage.evidence).collect(),
@@ -230,7 +233,7 @@ fn permanent_slots(
     let mut field = captures + 1;
     for point in points {
         field = field
-            .checked_add(1 + index(point.spill_count())?)
+            .checked_add(index(point.movable_frame_values(pinned).count())?)
             .ok_or("future pinned storage coordinate overflow")?;
     }
     pinned
@@ -373,7 +376,7 @@ fn prepare_stages(
     body: &mut Body,
     captures: u32,
     suspensions: &[Suspension],
-    points: &[AwaitPoint],
+    (points, pinned): (&[AwaitPoint], &[PinnedLocal]),
 ) -> Result<Vec<Stage>, &'static str> {
     let Some(first) = suspensions.first() else {
         return Ok(Vec::new());
@@ -407,7 +410,7 @@ fn prepare_stages(
             point,
             &live,
             (known, captures + 3),
-            &mut field,
+            (pinned, &mut field),
             child_cleanup.as_mut(),
         )?;
         let result = result_local(facts, body, suspension)?;
@@ -495,7 +498,7 @@ fn prepare_slots(
     point: &AwaitPoint,
     live: &[u32],
     (known, offset): (u32, u32),
-    field: &mut u32,
+    (pinned, field): (&[PinnedLocal], &mut u32),
     mut cleanup: Option<&mut crate::types::destruction::NeedsDrop>,
 ) -> Result<Vec<Slot>, &'static str> {
     point
@@ -508,11 +511,25 @@ fn prepare_slots(
                 return Err("suspending poll changed a saved local's actual lifetime");
             }
             let ty = body.locals[(local.0 + 2) as usize].ty;
+            let source = LocalId(local.0 + 2);
+            let stable = pinned
+                .binary_search_by_key(&source.0, |pinned| pinned.local.0)
+                .ok()
+                .map(|index| pinned[index].field);
+            let holes = partial_storage::holes(point, body, local, offset)?;
+            if stable.is_some() && !holes.is_empty() {
+                return Err("pinned local requires its complete initialized backing");
+            }
             Ok(Slot {
-                source: LocalId(local.0 + 2),
-                projection: frame_field(&facts.types, body, field, ty)?,
-                holes: partial_storage::holes(point, body, local, offset)?,
+                source,
+                projection: if let Some(stable) = stable {
+                    stable
+                } else {
+                    frame_field(&facts.types, body, field, ty)?
+                },
+                holes,
                 owned: owned_slot(facts, cleanup.as_deref_mut(), ty)?,
+                pinned: stable.is_some(),
             })
         })
         .collect()
@@ -589,10 +606,15 @@ fn dispatch(
     let graph = flow.graph;
     let [state, dormant, running, returned, first_pending] = prelude(emit)?;
     emit.statement(Action::Project(flow.context));
+    for pinned in graph.pinned {
+        emit.statement(Action::Project(pinned.field));
+    }
     for stage in stages {
         emit.statement(Action::Project(stage.evidence.child));
         for slot in &stage.saved {
-            emit.statement(Action::Project(slot.projection));
+            if !slot.pinned {
+                emit.statement(Action::Project(slot.projection));
+            }
         }
     }
     let mut pending = Vec::with_capacity(stages.len());
@@ -879,6 +901,12 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
     });
     for slot in &stage.saved {
         let local = slot.source;
+        if slot.pinned {
+            // The native address is already the saved field. This only proves
+            // the initial path can restore the complete local on resumption.
+            emit.statement(Action::CheckInitialized(Place::Local(local)));
+            continue;
+        }
         if !slot.holes.is_empty() {
             emit.statement(Action::FutureSave {
                 projection: slot.projection,
@@ -1257,6 +1285,9 @@ pub(in crate::body::coroutines) fn validate(
     }
     for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
+        if !graph.pinned.is_empty() {
+            validate_pinned_transfers(body, *site, graph.pinned)?;
+        }
     }
     validate_child_cleanup(body, graph.sites)?;
     validate_pinned_storage(types, body, &evidence.pinned)?;
@@ -1270,6 +1301,34 @@ pub(in crate::body::coroutines) fn validate(
         if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
     })?;
     super::super::invalid_poll::validate(types, body, graph.invalid().0, state, returned, guards)
+}
+
+fn validate_pinned_transfers(
+    body: &Body,
+    site: SiteEvidence,
+    pinned: &[PinnedLocal],
+) -> Result<(), &'static str> {
+    let begin = &body.blocks[site.entry.0 as usize];
+    let ready = &body.blocks[site.phase(READY).0 as usize];
+    let source = body.statements(begin).iter().skip_while(|stmt| {
+        !matches!(stmt.action, Action::Store { place: Place::Projection(child), .. } if child == site.child)
+    }).filter_map(|stmt| match stmt.action {
+        Action::CheckInitialized(Place::Local(target)) => Some(target),
+        _ => None,
+    });
+    let restored = body.statements(ready).iter().filter_map(|stmt| {
+        let Action::FutureTake { projection, target } = stmt.action else {
+            return None;
+        };
+        let index = pinned
+            .binary_search_by_key(&target.0, |pin| pin.local.0)
+            .ok()?;
+        (pinned[index].field == projection).then_some(target)
+    });
+    if !source.eq(restored) {
+        return Err("pinned local restore does not match its checked initialized backing");
+    }
+    Ok(())
 }
 
 fn validate_pinned_storage(

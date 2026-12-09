@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-pinned-interior/main.rs",
-  "source_sha256": "bcfa397a1c5a8304848249be21147c5942a6705c5231a4cc348693f815421590",
+  "source_sha256": "8179728b67c0345dcb1d5a31cbe48b303e32c61acbe319801a48a7795da1da6d",
   "stdout": "the frame referent stays at its pinned address\n"
 }

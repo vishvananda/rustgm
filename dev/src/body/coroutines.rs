@@ -117,6 +117,15 @@ impl AwaitPoint {
     pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
         std::iter::once(Place::Temporary(self.future)).chain(self.spill_values())
     }
+
+    pub(crate) fn movable_frame_values<'a>(
+        &'a self,
+        pinned: &'a [LocalId],
+    ) -> impl Iterator<Item = Place> + 'a {
+        self.frame_values().filter(move |place| {
+            !matches!(place, Place::Local(id) if pinned.binary_search_by_key(&id.0, |local| local.0).is_ok())
+        })
+    }
 }
 
 /// A reachable authored yield and the storage used after resumption.
