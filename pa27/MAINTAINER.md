@@ -438,3 +438,9 @@ The [cyclic reference-word case](tests/hosted-cyclic-transitive.json) checks
 actual reference-bearing views of the completed initializer. Publication
 waits for the nested target's validity. An [invalid Boolean target](tests/hosted-cyclic-transitive-invalid.json)
 is independently compiled but never executed by the pinned Rust oracle.
+
+The [nested dynamic cell](tests/hosted-dynamic-cell-product.json) retains
+the write boundary of the original `UnsafeCell`. Its physical extent
+comes from the checked backing and actual vtable, including alignment
+padding through both dynamically sized products. The hosted tests compare
+compile-time and runtime mutation with pinned Rust.

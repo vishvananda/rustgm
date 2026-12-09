@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dynamic-cell/nested.rs",
+  "source_sha256": "4af6afe401fa16969ce4d45d638c8329ad93a4a6182f8f27b5789d0cd998072b",
+  "stdout": "10 106 14 208 29\n"
+}

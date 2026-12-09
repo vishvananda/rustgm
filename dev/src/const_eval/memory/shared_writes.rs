@@ -1,7 +1,7 @@
 //! Check shared-derived writes against interior-mutable storage in each borrow view.
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
-    sema::values::{Metadata, StoredShape, TailStorage, WordTarget, WritePermission},
+    sema::values::{Metadata, StoredShape, WordTarget, WritePermission},
     types::{ItemId, Kind, Primitive, interior_mutability},
 };
 use std::ops::Range;
@@ -147,48 +147,39 @@ impl Machine<'_, '_> {
         let Metadata::Object { concrete, target } = metadata else {
             return Ok(None);
         };
-        let reader = Reader::new(self.evaluator.facts());
-        let types = &self.evaluator.facts().types;
-        let Some(Kind::Adt(cell, arguments)) = types.kind(logical) else {
-            return Ok(None);
-        };
-        let mut arguments = types
-            .arguments(arguments)
-            .ok_or("shared cell tail has no type arguments")?;
-        if arguments.next() != Some(crate::types::arguments::Argument::Type(target))
-            || arguments.next().is_some()
-            || !matches!(types.kind(target), Some(Kind::Dynamic { .. }))
-            || types.is_sized(concrete) != Some(true)
-        {
-            return Ok(None);
-        }
-        let actual = reader
+        let mut physical = Reader::new(self.evaluator.facts())
             .location(
                 original
                     .location()
                     .ok_or("shared cell tail has no original storage")?,
             )?
             .ty;
-        if !matches!(types.kind(actual), Some(Kind::Adt(item, _)) if item == cell)
-            || types.is_sized(actual) != Some(true)
+        let footprint = self.footprint(physical)?;
+        let bytes = self.pointed_extent(logical, original, true)?;
+        let align = self.pointed_extent(logical, original, false)?;
+        if bytes != footprint.size || align != u64::from(footprint.align) {
+            return Ok(None);
+        }
+        let mut logical = logical;
+        // The original UnsafeCell borrow authorizes its whole checked
+        // physical extent. Check every nominal tail transition against the
+        // concrete backing without reading the bytes we are about to write.
+        while let Some(index) = self.product_tail_index(logical, physical)? {
+            self.charge(1)?;
+            let (extent, work) = self.evaluator.value_tail_extent(logical)?;
+            self.charge(work)?;
+            let tail = extent
+                .tail()
+                .ok_or("shared object cell lost its checked tail")?;
+            physical = self.raw_dst_field_type(logical, physical, index, tail, metadata)?;
+            logical = tail;
+        }
+        if logical != target
+            || !Reader::new(self.evaluator.facts()).same_storage_type(physical, concrete)
         {
             return Ok(None);
         }
-        // The captured pointer need not have read its original cell yet. Prepare
-        // the concrete wrapper's substituted fields before looking up its tail.
-        let physical = self.footprint(actual)?;
-        let tail = self.footprint(concrete)?;
-        let reader = Reader::new(self.evaluator.facts());
-        let selected = reader.projection_layout(actual, 0)?;
-        if selected.ty != concrete
-            || selected.offset != 0
-            || physical.size != tail.size
-            || physical.align != tail.align
-            || !matches!(reader.tail_storage(logical, actual, 0, target, metadata)?, TailStorage::Field(stored) if stored == concrete)
-        {
-            return Ok(None);
-        }
-        Ok(offset.checked_add(tail.size))
+        Ok(offset.checked_add(footprint.size))
     }
 
     pub(super) fn length_product_end(

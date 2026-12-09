@@ -432,7 +432,7 @@
       "id": "ffi-closure",
       "owner": "pa30",
       "title": "Foreign representation and callable closure",
-      "implementation": "partial",
+      "implementation": "implemented",
       "publication": "unpublished",
       "depends_on": [
         "c-abi",
@@ -446,7 +446,14 @@
         "30.6"
       ],
       "implementation_evidence": [
-        "pa42/tests/spec/asm-native/backend-gaps.json"
+        "pa42/tests/spec/asm-native/backend-gaps.json",
+        "pa30/tests/units/ffi-closure.json",
+        "pa30/tests/hosted-original-cursor-clone.json",
+        "pa30/tests/spec/named-sysv-artifact/outcomes.json",
+        "pa30/tests/spec/source-named-sysv/outcomes.json",
+        "pa30/tests/spec/source-variadic-import/outcomes.json",
+        "pa30/tests/spec/source-weak-static-storage/outcomes.json",
+        "docs/pa30-ffi-closure.md"
       ],
       "exit": "Close all remaining declared PA30 representations and preserve explicit backend capability limits."
     },

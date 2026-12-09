@@ -257,7 +257,7 @@ impl Machine<'_, '_> {
         .map(|selected| selected.is_some())
     }
 
-    fn product_tail_index(
+    pub(super) fn product_tail_index(
         &mut self,
         logical: TypeId,
         physical: TypeId,
@@ -306,7 +306,7 @@ impl Machine<'_, '_> {
         }
         Ok(())
     }
-    /// Project through a raw, length-bearing product only when the logical
+    /// Project through a raw, metadata-bearing product only when the logical
     /// field and the original sized storage agree. Keep the physical raw
     /// anchor for the eventual read, write or reborrow.
     fn raw_dst_field(
@@ -315,9 +315,7 @@ impl Machine<'_, '_> {
         field: Selection,
         target: TypeId,
     ) -> Result<Option<Resolved>, Failure> {
-        let (Some(mut raw), Some(metadata @ Metadata::Length(_))) =
-            (place.raw, place.address.metadata())
-        else {
+        let (Some(mut raw), Some(metadata)) = (place.raw, place.address.metadata()) else {
             return Ok(None);
         };
         if self.evaluator.facts().types.is_sized(place.ty) != Some(false) {
@@ -381,7 +379,7 @@ impl Machine<'_, '_> {
         self.prepare_field_layout(inner)?;
         Ok((self.evaluator.projection(place.address, 0, inner)?, inner))
     }
-    fn raw_dst_field_type(
+    pub(super) fn raw_dst_field_type(
         &mut self,
         logical: TypeId,
         physical: TypeId,

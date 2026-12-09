@@ -671,8 +671,8 @@
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "partial",
-      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Original UnsafeCell trait-object views retain the concrete owner, its layout and the checked vtable identity, authorizing only the underlying cell storage in native and constant execution. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception. Source profile seventeen preserves the checked function identities used by both runtime lints across separately compiled providers and consumers Original transparent string cells now reborrow the initialized byte range through their checked physical field, and mutation preserves the rest of the genuine string storage.",
-      "remaining": "Other unsized backing layouts beyond checked slice products, transparent string cells, and direct dynamic cells remain.",
+      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Original UnsafeCell trait-object views retain the concrete owner, its layout and the checked vtable identity, authorizing only the underlying cell storage in native and constant execution. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception. Source profile seventeen preserves the checked function identities used by both runtime lints across separately compiled providers and consumers Original transparent string cells now reborrow the initialized byte range through their checked physical field, and mutation preserves the rest of the genuine string storage. The original UnsafeCell also permits writes through a nested dynamically aligned vtable-tail product. Checked physical extent and each nominal tail transition preserve that original cell boundary.",
+      "remaining": "Other unsized backing shapes beyond the selected scalar, slice, UTF-8 and vtable cell storage remain to be classified.",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -703,7 +703,8 @@
         "pa28/tests/counted-memory-contract.json"
       ],
       "evidence": [
-        "docs/pa27-pa28-remaining.md"
+        "docs/pa27-pa28-remaining.md",
+        "pa27/tests/hosted-dynamic-cell-product.json"
       ],
       "publication": "unpublished; deferred by the PA27 finite contract and carried by PA45",
       "units": [
@@ -1201,7 +1202,7 @@
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
       "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport and a native C callback receiving two opaque pointers in a record. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout. Private C imports returning never retain their exact direct and reified callable signatures in fresh source clients. Source profile seventeen retains distinct named SysV and SysV-unwind signatures, including named variadic function pointers and checked C and transparent record headers. Linux x86-64 sysv64 and sysv64-unwind keep distinct callable types and use the native SysV classes, with independent direct and indirect C calls, variadics and C++ unwind checks. The original VaList clones and independently consumes mixed register and spilled arguments after ending one cursor. Fresh ordinary metadata retains exact named SysV and SysV-unwind callable types behind its profile. The mixed-register C aggregate and C++ exception were observed through the separately compiled client.",
-      "remaining": "Wider foreign storage and representation families beyond the selected retained corpus remain.",
+      "remaining": "Generic cross-crate representation and value transport remain in their separately named unit. Target expansion is not part of the selected Linux x86-64 contract.",
       "source": [
         "dev/src/types/mod.rs",
         "dev/src/abi/classification/composites/shapes.rs",
@@ -1221,9 +1222,10 @@
       "evidence": [
         "docs/foreign-type-source-design.md",
         "docs/pa30-composite-abi.md",
-        "pa30/tests/spec/named-sysv-artifact/outcomes.json"
+        "pa30/tests/spec/named-sysv-artifact/outcomes.json",
+        "docs/pa30-ffi-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA30 finite contract and carried by PA45",
+      "publication": "The selected-target ffi-closure implementation is complete and awaits publication with its prerequisites. Generic transport remains unpublished and carried by PA45.",
       "units": [
         "ffi-closure",
         "generic-transport"
