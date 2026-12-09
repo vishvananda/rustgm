@@ -1,0 +1,47 @@
+name: Qualify PA44 suspension and cancellation witnesses
+on:
+  push:
+    branches: [qualify/pa44-first-native]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-first-native
+          mkdir -p "$root"
+          status=0
+          for witness in suspension-borrow pinned-interior cancel-guards; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "pa44/tests/hosted-$witness.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -18 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-first-native-small-receipts
+          path: |
+            obj/qualification/pa44-first-native/**/*.json
+            obj/qualification/pa44-first-native/**/compile.stderr
+            obj/qualification/pa44-first-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
