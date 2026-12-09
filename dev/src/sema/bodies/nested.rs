@@ -10,7 +10,10 @@ use super::{
 use crate::support::hash::HashMap;
 use crate::{
     sema::traits::selection::Source,
-    types::infer::{Solved, arguments::Argument, refinement::Refinement},
+    types::{
+        closure::ClosureId,
+        infer::{Solved, arguments::Argument, refinement::Refinement},
+    },
 };
 
 enum Direction {
@@ -108,12 +111,21 @@ impl Payload {
     }
 }
 
+/// A demanded child can return to the enclosing expression or finalization.
+pub(super) enum ResumeParent {
+    Work,
+    Finalization(Option<HashMap<usize, Source>>),
+}
+
 /// Parked states never own their scheduler, so source nesting cannot create a
 /// recursive ownership tree. The active state owns this one shared frontier.
 pub(super) struct Scheduler<P> {
     pub entries: Vec<Entry<P>>,
     pub stack: Vec<(Option<usize>, Box<State>)>,
     pub active: Option<usize>,
+    // A collected authored child's inference ports refer to its exact parked
+    // parent. A call in another nested body cannot supply its incoming types.
+    pub(super) lending_children: HashMap<ClosureId, (Option<usize>, usize)>,
     // A resumable already finished before the parent collects its capture
     // plan, so it does not enter the pending closure completion frontier.
     pub(super) resumable_children: HashMap<usize, Vec<usize>>,
@@ -136,6 +148,7 @@ impl<P> Default for Scheduler<P> {
             entries: Vec::new(),
             stack: Vec::new(),
             active: None,
+            lending_children: HashMap::default(),
             resumable_children: HashMap::default(),
             patterns: None,
         }
@@ -179,27 +192,41 @@ impl Checker<'_> {
         &mut self,
         evidence: Option<HashMap<usize, Source>>,
     ) -> Result<Option<Dependency>, Error> {
-        let Some(&index) = self.state.closure_children.get(self.state.closure_cursor) else {
-            return match evidence {
-                Some(evidence) => self.finish_inference(evidence),
-                None => self.finish(self.state.body.node),
-            };
-        };
-        self.state.closure_cursor += 1;
-        let kind = self
-            .state
-            .closures
-            .as_ref()
-            .and_then(|scheduler| scheduler.entries.get(index))
-            .ok_or_else(|| self.error(self.state.body.node, "missing nested completion entry"))?
-            .payload
-            .kind();
-        match kind {
-            Kind::Closure => self.finish_closure_child(index, evidence),
-            Kind::Inline => self.finish_inline_child(index, evidence),
-            Kind::Async | Kind::Generator => {
-                Err(self.error(self.state.body.node, "resumable block was already typed"))
+        while let Some(&index) = self.state.closure_children.get(self.state.closure_cursor) {
+            self.state.closure_cursor += 1;
+            let entry = self
+                .state
+                .closures
+                .as_ref()
+                .and_then(|scheduler| scheduler.entries.get(index))
+                .ok_or_else(|| {
+                    self.error(self.state.body.node, "missing nested completion entry")
+                })?;
+            match entry.payload.kind() {
+                Kind::Closure => {
+                    let closure = entry
+                        .payload
+                        .closure()
+                        .map_err(|e| self.error(entry.source, e))?;
+                    if entry.state.is_none()
+                        && self.facts.closures.identity(closure.identity()).is_some()
+                    {
+                        continue;
+                    }
+                    self.finish_closure_child(index, ResumeParent::Finalization(evidence))?;
+                    return Ok(None);
+                }
+                Kind::Inline => return self.finish_inline_child(index, evidence),
+                Kind::Async | Kind::Generator => {
+                    return Err(
+                        self.error(self.state.body.node, "resumable block was already typed")
+                    );
+                }
             }
+        }
+        match evidence {
+            Some(evidence) => self.finish_inference(evidence),
+            None => self.finish(self.state.body.node),
         }
     }
 

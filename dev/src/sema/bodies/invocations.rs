@@ -505,6 +505,18 @@ impl Checker<'_> {
             .closure_declaration(identity)
             .is_some_and(crate::types::closure::Declaration::deferred)
         {
+            if let Some(scheduler) = &self.state.closures
+                && let Some(&(parent, child)) = scheduler.lending_children.get(&identity)
+                && scheduler.active == parent
+            {
+                // Process this after the normal argument work, while the
+                // caller's newly constrained input types are still in scope.
+                self.state.work.push(Work::CompleteLendingChild {
+                    node,
+                    subject,
+                    child,
+                });
+            }
             let tuple = self.deferred_closure_tuple(node, signature)?;
             let signature = self.async_invocation(
                 node,

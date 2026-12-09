@@ -40,12 +40,12 @@ async fn through_trait(counter: &mut impl Counter, amount: u32) -> u32 {
     counter.bump(amount).await
 }
 
-#[cfg(not(any(trait_only, explicit_lending, shared_lending)))]
+#[cfg(not(any(trait_only, explicit_lending, shared_lending, inferred_lending)))]
 async fn invoke(callable: &mut impl AsyncFnMut(u32) -> u32, amount: u32) -> u32 {
     callable(amount).await
 }
 
-#[cfg(not(any(trait_only, explicit_lending, shared_lending)))]
+#[cfg(not(any(trait_only, explicit_lending, shared_lending, inferred_lending)))]
 pub fn main() {
     let mut tally = Tally(5);
     let mut context = Context::from_waker(Waker::noop());
@@ -104,4 +104,17 @@ pub fn main() {
         assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(expected));
     }
     println!("calling a shared async closure mutably reborrows its receiver");
+}
+
+#[cfg(inferred_lending)]
+pub fn main() {
+    let make = async |value| {
+        Step(true).await;
+        value
+    };
+    let mut future = std::pin::pin!(make(11_u32));
+    let mut context = Context::from_waker(Waker::noop());
+    assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
+    assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(11));
+    println!("the caller's argument determines the deferred async closure input");
 }

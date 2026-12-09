@@ -1,11 +1,9 @@
 //! Finalize nested bodies iteratively after caller constraints determine their inputs.
 use super::{Checker, Error, InputRefresh, Scheduler, Work};
-use crate::support::hash::HashMap;
 use crate::{
     sema::{
-        bodies::{Dependency, finalization::Finalization},
+        bodies::{finalization::Finalization, nested::ResumeParent},
         closures::Body,
-        traits::selection::Source,
     },
     types::{Kind, infer::Solved},
 };
@@ -14,8 +12,8 @@ impl Checker<'_> {
     pub(in crate::sema::bodies) fn finish_closure_child(
         &mut self,
         index: usize,
-        evidence: Option<HashMap<usize, Source>>,
-    ) -> Result<Option<Dependency>, Error> {
+        resume: ResumeParent,
+    ) -> Result<(), Error> {
         let body = self.state.body.node;
         let mut scheduler = self
             .state
@@ -47,7 +45,10 @@ impl Checker<'_> {
             .map_err(|e| self.error(entry.source, e))?;
         let source = entry.source;
         let signature = metadata.signature;
-        self.state.finalization = Some(Box::new(Finalization::Closures(evidence)));
+        if let ResumeParent::Finalization(evidence) = resume {
+            self.state.finalization = Some(Box::new(Finalization::Closures(evidence)));
+        }
+        scheduler.lending_children.remove(&metadata.identity);
         let parent = std::mem::replace(&mut self.state, *child);
         scheduler.stack.push((scheduler.active, Box::new(parent)));
         scheduler.active = Some(index);
@@ -58,7 +59,34 @@ impl Checker<'_> {
             .push(Work::BodyInputs(Box::new(InputRefresh::incoming(
                 source, pairs,
             ))));
-        Ok(None)
+        Ok(())
+    }
+
+    /// Process the actual child's collected body only when this parent's
+    /// checked arguments have determined its full input and output shape.
+    pub(in crate::sema::bodies) fn complete_lending_child_use(
+        &mut self,
+        node: super::NodeId,
+        subject: super::TermId,
+        child: usize,
+    ) -> Result<(), Error> {
+        use crate::types::infer::Error as Inference;
+        let Some(entry) = self
+            .state
+            .closures
+            .as_ref()
+            .and_then(|s| s.entries.get(child))
+        else {
+            return Err(self.error(node, "lending call lost its collected child"));
+        };
+        if entry.state.is_none() {
+            return Ok(());
+        }
+        match self.state.infer.resolved(&mut self.facts.types, subject) {
+            Ok(_) => self.finish_closure_child(child, ResumeParent::Work),
+            Err(Inference::Unresolved | Inference::Normalization) => Ok(()),
+            Err(error) => Err(self.error(node, error)),
+        }
     }
 
     pub(in crate::sema::bodies) fn export_closure_inputs(

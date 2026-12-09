@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-lending-async/main.rs",
+  "source_sha256": "2cfd305a94c0e5fa5147e6991ef885ff56e31650f87ca17993d722126fb8a5ab",
+  "stdout": "the caller's argument determines the deferred async closure input\n",
+  "cfg": [
+    "inferred_lending"
+  ]
+}

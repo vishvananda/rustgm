@@ -4,7 +4,7 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-lending-async/main.rs",
-  "source_sha256": "3ffdbeb6c50bbf7444589e0298c6f7fa5ef64e198181a22f903262c1a244d2cb",
+  "source_sha256": "2cfd305a94c0e5fa5147e6991ef885ff56e31650f87ca17993d722126fb8a5ab",
   "stdout": "the authored async trait method can suspend with its selected receiver\n",
   "cfg": [
     "trait_only"

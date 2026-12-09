@@ -411,6 +411,21 @@ impl Checker<'_> {
             self.state.closures = Some(scheduler);
             return Ok(());
         }
+        if metadata.deferred.is_some() {
+            let growth = crate::support::retained::Growth::map::<ClosureId, (Option<usize>, usize)>(
+                scheduler.lending_children.len(),
+                scheduler.lending_children.capacity(),
+                1,
+            );
+            self.pay_closure_qualification(body, growth.work.saturating_add(1), growth.bytes)?;
+            if scheduler
+                .lending_children
+                .insert(metadata.identity, (active, index))
+                .is_some()
+            {
+                return Err(self.error(body, "duplicate collected lending child"));
+            }
+        }
         std::mem::swap(&mut entry.inputs.context, &mut self.state.infer);
         let mut identity = metadata
             .lifetimes

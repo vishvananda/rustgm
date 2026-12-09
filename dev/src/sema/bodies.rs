@@ -316,6 +316,11 @@ enum Work {
         coerce_value: bool,
     },
     CallArguments(NodeId, Expectation),
+    CompleteLendingChild {
+        node: NodeId,
+        subject: TermId,
+        child: usize,
+    },
     PrepareCallArgument {
         call: NodeId,
         argument: NodeId,
@@ -1099,6 +1104,13 @@ impl Checker<'_> {
                     if let Some(dependency) = self.call_arguments(node, expected)? {
                         return Ok(Some(dependency));
                     }
+                }
+                Work::CompleteLendingChild {
+                    node,
+                    subject,
+                    child,
+                } => {
+                    self.complete_lending_child_use(node, subject, child)?;
                 }
                 work @ Work::RefineCallResult(call) => {
                     if let Some(dependency) = self.refine_call_result(call)? {
