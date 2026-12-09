@@ -108,8 +108,13 @@ impl Search<'_> {
                     .is_some_and(crate::types::closure::Declaration::deferred) =>
             {
                 // This operation cannot use the blanket Fn-to-Future proof.
-                // Its own nominal lending family will determine the result.
-                return Ok(Some(Action::Complete(Decision::Deferred)));
+                // Its own nominal family is not yet opened for this receiver.
+                let pending = if facts.declared_lending_result(identity).is_some() {
+                    Action::Complete(Decision::Deferred)
+                } else {
+                    self.pending_async_callable(frame)
+                };
+                return Ok(Some(pending));
             }
             Some(
                 Constructor::Function { .. }

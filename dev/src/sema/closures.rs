@@ -4,6 +4,7 @@ pub mod captures;
 pub(crate) mod condition_slots;
 mod execution_requirements;
 pub mod imports;
+mod lending_contract;
 pub(crate) mod matching;
 pub(crate) mod qualification;
 mod source_roots;
