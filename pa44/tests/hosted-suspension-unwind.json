@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "source": "spec/hosted-suspension-unwind/main.rs",
+  "source_sha256": "aac17d308c363bccee49c77d6388297dedc9a1ff91104750b46c795c64c88a00",
+  "stdout": "unwinding destroys the active child and remaining frame owners once\n"
+}

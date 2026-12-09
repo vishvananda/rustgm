@@ -20,6 +20,7 @@ const UNIT: ValueId = ValueId(2);
 pub(in crate::body::coroutines) struct Plan {
     rows: Box<[Row]>,
     parts: Box<[Projection]>,
+    unwinds: bool,
 }
 
 struct Row {
@@ -97,6 +98,8 @@ impl Plan {
             Box::new(Self {
                 rows: rows.into_boxed_slice(),
                 parts: partial.finish(),
+                unwinds: facts.panic_strategy
+                    == crate::support::runtime_checks::PanicStrategy::Unwind,
             })
         }))
     }
@@ -137,10 +140,15 @@ impl Plan {
             append(body, Row::test(index), branch(index, rows))?;
         }
         for row in &self.rows {
-            append(body, row.dispose(), Terminator::Jump(done(rows)))?;
+            let start = compact(body.statements.len())?;
+            append(body, row.dispose(), self.outcome(row, rows, start)?)?;
         }
         let end = compact(body.statements.len())?;
-        crate::body::build::finish_factory_block(body, end, UNIT)
+        crate::body::build::finish_factory_block(body, end, UNIT)?;
+        if self.unwinds {
+            append(body, [Action::StorageDead(LocalId(0))], Terminator::Resume)?;
+        }
+        Ok(())
     }
 
     pub(super) fn validate(
@@ -153,7 +161,7 @@ impl Plan {
         let fields = storage(types, physical)?;
         let rows = compact(self.rows.len())?;
         if rows == 0
-            || body.blocks.len() != (done(rows).0 + 1) as usize
+            || body.blocks.len() != (done(rows).0 + 1 + u32::from(self.unwinds)) as usize
             || body.projections.len() != fields.len() + self.parts.len() + 1
             || body.scalars.len() != rows as usize + 1
             || body.values.len() != 3 + (rows as usize * 2)
@@ -175,6 +183,25 @@ impl Plan {
         partial::validate(&self.parts, body, fields.len() + 1)?;
         self.require_dispatch(body, state, rows)?;
         require_return(body, done(rows))
+    }
+
+    fn outcome(&self, row: &Row, rows: u32, start: u32) -> Result<Terminator, &'static str> {
+        let normal = done(rows);
+        if !self.unwinds {
+            return Ok(Terminator::Jump(normal));
+        }
+        let first = row
+            .actions
+            .iter()
+            .position(|action| {
+                matches!(action, Action::FutureDrop(_) | Action::FutureDropIf { .. })
+            })
+            .ok_or("future unwind row has no occupied field")?;
+        Ok(Terminator::UnwindCleanup {
+            normal,
+            cleanup: BlockId(normal.0 + 1),
+            before: start + 1 + compact(first)?,
+        })
     }
 
     fn require_dispatch(&self, body: &Body, state: TypeId, rows: u32) -> Result<(), &'static str> {
@@ -202,12 +229,13 @@ impl Plan {
             )?;
         }
         for (index, row) in (0..).zip(&self.rows) {
+            let outcome = self.outcome(row, rows, before)?;
             require_block(
                 body,
                 BlockId(index + rows + 1),
                 &mut before,
                 row.dispose(),
-                Terminator::Jump(done(rows)),
+                outcome,
             )?;
         }
         require_block(
@@ -217,6 +245,15 @@ impl Plan {
             [Action::StorageDead(LocalId(0))],
             Terminator::Return(UNIT),
         )?;
+        if self.unwinds {
+            require_block(
+                body,
+                BlockId(done(rows).0 + 1),
+                &mut before,
+                [Action::StorageDead(LocalId(0))],
+                Terminator::Resume,
+            )?;
+        }
         if before as usize != body.statements.len() {
             return Err("future cancellation has unrelated statements");
         }

@@ -37,7 +37,7 @@ pub(super) fn seal(
                 fields.iter().chain(captures).chain(owners).copied(),
             )?
         };
-        if cleanup && (!pinned.is_empty() || !state_cleanup(facts, template, awaits)) {
+        if cleanup && (!pinned.is_empty() || !state_cleanup(template, awaits)) {
             return Ok(());
         }
         facts
@@ -47,34 +47,28 @@ pub(super) fn seal(
     facts.wake_opaque_applications(identity)
 }
 
-fn state_cleanup(facts: &Declarations, template: &Template, awaits: &[Await]) -> bool {
+fn state_cleanup(template: &Template, awaits: &[Await]) -> bool {
     use crate::body::coroutines::CancellationOwner;
-    // Unwind still needs a continuation. Conditional product fields retain
-    // an initialization bit in their actual suspension frame.
-    facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort
-        && awaits.iter().all(|point| {
-            point.cancellation.iter().all(|owner| match *owner {
-                CancellationOwner::Whole(Place::Local(_)) => true,
-                CancellationOwner::Conditional(Place::Local(local)) => {
-                    point.partial_local(local).is_some_and(|partial| {
-                        partial.holes.iter().all(|hole| {
-                            template
-                                .body
-                                .projections
-                                .get(hole.projection.0 as usize)
-                                .is_some_and(|p| {
-                                    p.base == Place::Local(local)
-                                        && matches!(
-                                            p.kind,
-                                            crate::body::ir::ProjectionKind::Field(_)
-                                        )
-                                })
-                        })
+    awaits.iter().all(|point| {
+        point.cancellation.iter().all(|owner| match *owner {
+            CancellationOwner::Whole(Place::Local(_)) => true,
+            CancellationOwner::Conditional(Place::Local(local)) => {
+                point.partial_local(local).is_some_and(|partial| {
+                    partial.holes.iter().all(|hole| {
+                        template
+                            .body
+                            .projections
+                            .get(hole.projection.0 as usize)
+                            .is_some_and(|p| {
+                                p.base == Place::Local(local)
+                                    && matches!(p.kind, crate::body::ir::ProjectionKind::Field(_))
+                            })
                     })
-                }
-                _ => false,
-            })
+                })
+            }
+            _ => false,
         })
+    })
 }
 
 fn needs_checked_capture_frame(

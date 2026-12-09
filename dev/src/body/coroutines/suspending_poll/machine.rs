@@ -52,6 +52,12 @@ const POLL: u32 = 2;
 const READY: u32 = 3;
 const PENDING: u32 = 4;
 const CONTINUE: u32 = 5;
+const AFTER_READY_DROP: u32 = 5;
+const UNWIND_PENDING: u32 = 6;
+const UNWIND_POLL: u32 = 7;
+const UNWIND_SCOPES: u32 = 8;
+const ABORT_CLEANUP: u32 = 9;
+const UNWIND_CONTINUE: u32 = 10;
 
 fn require_block_capacity(sites: u32, blocks: u32, steps: u32) -> Result<(), &'static str> {
     sites
@@ -84,7 +90,7 @@ impl<'a> Graph<'a> {
             count: index(sites.len())?,
             blocks: evidence.blocks,
             captures: evidence.captures,
-            steps: CONTINUE + u32::from(unwinds),
+            steps: if unwinds { UNWIND_CONTINUE } else { CONTINUE },
         };
         require_block_capacity(graph.count, graph.blocks, graph.steps)?;
         if graph.blocks == 0
@@ -141,8 +147,33 @@ impl<'a> Graph<'a> {
 
 impl SiteEvidence {
     fn phase(self, offset: u32) -> BlockId {
-        let after_call = u32::from(offset >= READY && self.suspension.cleanup.is_some());
-        BlockId(self.entry.0 + offset + after_call)
+        let offset = if self.suspension.cleanup.is_some() {
+            match offset {
+                READY => READY + 1,
+                PENDING => UNWIND_PENDING,
+                CONTINUE => UNWIND_CONTINUE,
+                _ => offset,
+            }
+        } else {
+            offset
+        };
+        self.lane(offset)
+    }
+
+    fn lane(self, offset: u32) -> BlockId {
+        BlockId(self.entry.0 + offset)
+    }
+
+    fn ready_result(self) -> BlockId {
+        if self.suspension.cleanup.is_some() {
+            self.lane(AFTER_READY_DROP)
+        } else {
+            self.phase(READY)
+        }
+    }
+
+    fn exceptional(self) -> Option<BlockId> {
+        self.suspension.cleanup.map(|_| self.lane(UNWIND_POLL))
     }
 
     fn inspect(self) -> BlockId {
@@ -154,10 +185,10 @@ impl SiteEvidence {
         BlockId(self.entry.0 + phase)
     }
 
-    fn unwind_to(self, cleanup: BlockId) -> Terminator {
+    fn unwind_poll(self) -> Terminator {
         Terminator::Unwind {
             normal: self.inspect(),
-            cleanup,
+            cleanup: self.lane(UNWIND_POLL),
         }
     }
 }
@@ -286,12 +317,12 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
         0,
         0,
         (14 + statements + sites * 48 + 4 * saved + 2 * body.locals.len() + 3 * blocks)
-            .saturating_add(holes),
+            .saturating_add(2 * holes + flags),
     ));
     growth.include(Growth::vector::<crate::body::ir::Block>(
         0,
         0,
-        sites * 7 + 3 + blocks,
+        sites * UNWIND_CONTINUE as usize + 3 + blocks,
     ));
     growth.include(Growth::vector::<ValueId>(
         body.arguments.len(),
@@ -391,7 +422,11 @@ fn prepare_stages(
     let mut field = captures + 1;
     let mut stages: Vec<Stage> = Vec::with_capacity(points.len());
     let count = index(points.len())?;
-    let steps = CONTINUE + u32::from(first.cleanup.is_some());
+    let steps = if first.cleanup.is_some() {
+        UNWIND_CONTINUE
+    } else {
+        CONTINUE
+    };
     let mut live = vec![0; body.locals.len()];
     let mut child_cleanup = child_cleanup(facts, body);
     for (ordinal, (mut suspension, point)) in (0..).zip(suspensions.iter().copied().zip(points)) {
@@ -879,14 +914,8 @@ fn generate_stage(
     emit.state(running);
     emit.block(Terminator::Jump(evidence.phase(POLL)))?;
     let polled = inner_poll(facts, emit, suspension, evidence.child, flow.context)?;
-    if let Some(cleanup) = suspension.cleanup {
-        source.relocate_edges(emit.body, original, |target| {
-            if target == cleanup {
-                return flow.graph.authored(target).map(Some);
-            }
-            Ok(None)
-        })?;
-        emit.block(evidence.unwind_to(flow.graph.authored(cleanup)?))?;
+    if suspension.cleanup.is_some() {
+        emit.block(evidence.unwind_poll())?;
     }
     if evidence.owned_result {
         // Pending owns no payload, and Ready relinquishes its payload on the ready edge.
@@ -913,7 +942,11 @@ fn generate_stage(
     emit.statement(Action::StorageDead(stage.result));
     emit.state(pending);
     let output = poll_result(emit, entry, None, None)?;
-    finish(emit, output)
+    finish(emit, output)?;
+    if let Some(cleanup) = suspension.cleanup {
+        cleanup_child(emit, source, stage, flow, cleanup)?;
+    }
+    Ok(())
 }
 
 fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
@@ -970,7 +1003,47 @@ fn ready_child(
     source: &await_source::Original,
     stage: &Stage,
 ) -> Result<(), &'static str> {
-    // The authored declaration is unique. Each ready edge initializes only its saved inputs.
+    let evidence = stage.evidence;
+    let suspension = evidence.suspension;
+    restore_saved(emit, stage);
+    if evidence.cleanup_child {
+        emit.statement(Action::FutureDrop(evidence.child));
+    }
+    if suspension.cleanup.is_some() {
+        let normal = evidence.ready_result();
+        let next = if evidence.cleanup_child {
+            Terminator::UnwindCleanup {
+                normal,
+                cleanup: evidence.lane(UNWIND_SCOPES),
+                before: index(emit.body.statements.len() - 1)?,
+            }
+        } else {
+            Terminator::Jump(normal)
+        };
+        emit.block(next)?;
+    }
+    ready_payload(
+        facts,
+        emit,
+        stage.result,
+        suspension.awaited,
+        suspension.ready,
+    )?;
+    let at = suspension.source_end + 1;
+    source.append(
+        emit,
+        suspension.source_block,
+        at..at + 1,
+        ReturnPhase::Unsplit,
+    )?;
+    if evidence.owned_result {
+        await_source::relocate_await_birth(emit.body, suspension.awaited)?;
+    }
+    emit.statement(Action::StorageDead(stage.result));
+    emit.block(Terminator::Jump(evidence.phase(CONTINUE)))
+}
+
+fn restore_saved(emit: &mut Emit<'_>, stage: &Stage) {
     for slot in &stage.saved {
         emit.statement(Action::FutureTake {
             projection: slot.projection,
@@ -985,30 +1058,38 @@ fn ready_child(
             });
         }
     }
+}
+
+fn cleanup_child(
+    emit: &mut Emit<'_>,
+    source: &await_source::Original,
+    stage: &Stage,
+    flow: &Flow<'_>,
+    cleanup: BlockId,
+) -> Result<(), &'static str> {
     let evidence = stage.evidence;
-    let suspension = evidence.suspension;
-    ready_payload(
-        facts,
-        emit,
-        stage.result,
-        suspension.awaited,
-        suspension.ready,
-    )?;
-    if evidence.cleanup_child {
+    restore_saved(emit, stage);
+    let normal = evidence.lane(UNWIND_SCOPES);
+    let next = if evidence.cleanup_child {
         emit.statement(Action::FutureDrop(evidence.child));
-    }
-    let at = suspension.source_end + 1;
-    source.append(
-        emit,
-        suspension.source_block,
-        at..at + 1,
-        ReturnPhase::Unsplit,
-    )?;
-    if evidence.owned_result {
-        await_source::relocate_await_birth(emit.body, suspension.awaited)?;
-    }
-    emit.statement(Action::StorageDead(stage.result));
-    emit.block(Terminator::Jump(evidence.phase(CONTINUE)))
+        Terminator::UnwindCleanup {
+            normal,
+            cleanup: evidence.lane(ABORT_CLEANUP),
+            before: index(emit.body.statements.len() - 1)?,
+        }
+    } else {
+        Terminator::Jump(normal)
+    };
+    emit.block(next)?;
+    source.relocate_edges(emit.body, evidence.suspension.source_block, |target| {
+        if target == cleanup {
+            flow.graph.authored(target).map(Some)
+        } else {
+            Ok(None)
+        }
+    })?;
+    emit.block(Terminator::Jump(flow.graph.authored(cleanup)?))?;
+    emit.block(Terminator::Panic)
 }
 
 fn finish(emit: &mut Emit<'_>, output: ValueId) -> Result<(), &'static str> {
@@ -1118,7 +1199,7 @@ fn require_await_result(
     at: u32,
     projection_offset: u32,
 ) -> Result<(), &'static str> {
-    let ready = &body.blocks[site.phase(READY).0 as usize];
+    let ready = &body.blocks[site.ready_result().0 as usize];
     let restored = body
         .statements(ready)
         .iter()
@@ -1146,7 +1227,7 @@ fn require_await_result(
             if actual.lifetime == source.lifetime
                 && actual.source == source.source
                 && actual.exits_before == source.exits_before
-                && actual.block == site.phase(READY)
+                && actual.block == site.ready_result()
                 && actual.before as usize == ready.start as usize + restored + 1 =>
         {
             Ok(())
@@ -1405,6 +1486,19 @@ fn validate_child_cleanup(body: &Body, sites: &[SiteEvidence]) -> Result<(), &'s
             return Err("future poll changed its actual completed child cleanup");
         }
         count += usize::from(site.cleanup_child);
+        if let Some(exceptional) = site.exceptional() {
+            let actual = body
+                .statements(&body.blocks[exceptional.0 as usize])
+                .iter()
+                .filter_map(|stmt| match stmt.action {
+                    Action::FutureDrop(field) => Some(field),
+                    _ => None,
+                });
+            if !actual.eq(site.cleanup_child.then_some(site.child)) {
+                return Err("future poll changed its actual exceptional child cleanup");
+            }
+            count += usize::from(site.cleanup_child);
+        }
     }
     if count
         != body
@@ -1480,13 +1574,47 @@ fn validate_site(
     {
         return Err("suspending poll changed an authored child or its dispatch");
     }
-    if let Some(cleanup) = site.cleanup
-        && poll.terminator != evidence.unwind_to(graph.authored(cleanup)?)
-    {
-        return Err("suspending poll changed the checked child unwind edge");
+    if let Some(cleanup) = site.cleanup {
+        validate_unwind(body, graph, evidence, cleanup, poll.terminator)?;
     }
-    if term(READY) != Terminator::Jump(evidence.phase(CONTINUE)) {
+    if body.blocks[evidence.ready_result().0 as usize].terminator
+        != Terminator::Jump(evidence.phase(CONTINUE))
+    {
         return Err("suspending poll changed an authored continuation edge");
+    }
+    Ok(())
+}
+
+fn validate_unwind(
+    body: &Body,
+    graph: Graph<'_>,
+    evidence: SiteEvidence,
+    cleanup: BlockId,
+    poll: Terminator,
+) -> Result<(), &'static str> {
+    let block = |id: BlockId| &body.blocks[id.0 as usize];
+    let scopes = evidence.lane(UNWIND_SCOPES);
+    let abort = evidence.lane(ABORT_CLEANUP);
+    let require_drop = |id, normal, cleanup| {
+        let actual = block(id);
+        actual.terminator
+            == if evidence.cleanup_child {
+                Terminator::UnwindCleanup {
+                    normal,
+                    cleanup,
+                    before: actual.end - 1,
+                }
+            } else {
+                Terminator::Jump(normal)
+            }
+    };
+    if poll != evidence.unwind_poll()
+        || !require_drop(evidence.lane(UNWIND_POLL), scopes, abort)
+        || !require_drop(evidence.phase(READY), evidence.ready_result(), scopes)
+        || block(scopes).terminator != Terminator::Jump(graph.authored(cleanup)?)
+        || block(abort).terminator != Terminator::Panic
+    {
+        return Err("suspending poll changed its actual exceptional cleanup lanes");
     }
     Ok(())
 }

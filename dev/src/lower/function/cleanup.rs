@@ -126,17 +126,16 @@ impl Lower<'_, '_, '_> {
                 Effect::Cleanup(index) => {
                     let cleanup = &plan.cleanups[index as usize];
                     if let Some(node) = cleanup.node {
+                        let protected = self.cleanup_unwinds(event.location, start_unwind);
+                        if protected && unwind.is_none() {
+                            let propagate = self.may_propagate_unwind();
+                            *unwind = Some(Unwind::new(&mut self.builder, propagate)?);
+                        }
                         let next = self.open_frame_cleanup_guard(event.location)?;
                         let ty = self.place_type(cleanup.candidate.place)?;
                         let address = self
                             .place(cleanup.candidate.place)?
                             .ok_or("destructor place lacks stable storage")?;
-                        let protected = matches!(event.location, Location::At { before, .. }
-                            if Some(before) == start_unwind);
-                        if protected && unwind.is_none() {
-                            let propagate = self.may_propagate_unwind();
-                            *unwind = Some(Unwind::new(&mut self.builder, propagate)?);
-                        }
                         let state =
                             &mut self.cleanup.as_mut().ok_or("missing cleanup state")?.state;
                         super::super::cleanup::cleanup(
@@ -178,6 +177,18 @@ impl Lower<'_, '_, '_> {
         }
         Ok(false)
     }
+    /// A proved future disposal owns a sequence of frame fields. A first panic
+    /// starts unwinding only after the remaining fields have been destroyed.
+    fn cleanup_unwinds(&self, location: Location, first: Option<u32>) -> bool {
+        let (Location::At { before, .. }, Some(first)) = (location, first) else {
+            return false;
+        };
+        before == first
+            || (before > first
+                && matches!(self.body.owner,
+            ir::Owner::FutureEntry { key, .. } if key.operation == crate::types::future::Operation::Drop))
+    }
+
     fn open_frame_cleanup_guard(
         &mut self,
         location: Location,

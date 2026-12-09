@@ -66,6 +66,7 @@ pub(in crate::body::coroutines::suspending_poll) struct Plan(Box<[Site]>);
 struct Site {
     initial: BlockId,
     ready: BlockId,
+    unwind: Option<BlockId>,
     slots: Box<[Saved]>,
 }
 
@@ -94,6 +95,7 @@ impl Plan {
                     (!slots.is_empty()).then_some(Site {
                         initial: stage.evidence.entry,
                         ready: stage.evidence.phase(READY),
+                        unwind: stage.evidence.exceptional(),
                         slots,
                     })
                 })
@@ -108,7 +110,10 @@ impl Plan {
                 .blocks
                 .get(site.initial.0 as usize)
                 .ok_or("missing partial-save block")?;
-            count += site.save(body.statements(initial))? + site.restore(body)?;
+            count += site.save(body.statements(initial))? + site.restore(body, site.ready)?;
+            if let Some(block) = site.unwind {
+                count += site.restore(body, block)?;
+            }
         }
         let actual = body
             .statements
@@ -168,10 +173,10 @@ impl Site {
         Ok(count)
     }
 
-    fn restore(&self, body: &Body) -> Result<usize, &'static str> {
+    fn restore(&self, body: &Body, block: BlockId) -> Result<usize, &'static str> {
         let ready = body
             .blocks
-            .get(self.ready.0 as usize)
+            .get(block.0 as usize)
             .ok_or("missing partial-restore block")?;
         let mut statements = body.statements(ready).iter();
         let mut count = 0;
