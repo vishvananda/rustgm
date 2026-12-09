@@ -301,35 +301,12 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                     write!(out, "select p{} anchor=", projection.0)?;
                     place(anchor, out)?;
                 }
-                Action::FutureDrop(projection) => {
-                    write!(out, "future-drop p{}", projection.0)?;
-                }
-                Action::FutureDropIf { projection, flag } => {
-                    write!(out, "future-drop p{} if=p{}", projection.0, flag.0)?;
-                }
-                Action::FutureFlag { projection, flag } => {
-                    write!(out, "future-save-flag p{} to=p{}", projection.0, flag.0)?;
-                }
-                Action::FutureTake { projection, target } => {
-                    write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
-                }
-                Action::FutureSave { projection, source } => {
-                    write!(out, "future-save p{} source=l{}", projection.0, source.0)?;
-                }
-                Action::FutureHole {
-                    projection,
-                    target,
-                    kind,
-                    flag,
-                } => {
-                    write!(out, "future-hole p{} target=l{}", projection.0, target.0)?;
-                    if kind == FrameVacancyKind::MaybeShallow {
-                        write!(out, " maybe-shallow")?;
-                    }
-                    if let Some(flag) = flag {
-                        write!(out, " flag=p{}", flag.projection().0)?;
-                    }
-                }
+                Action::FutureDrop(_)
+                | Action::FutureDropIf { .. }
+                | Action::FutureFlag { .. }
+                | Action::FutureTake { .. }
+                | Action::FutureSave { .. }
+                | Action::FutureHole { .. } => future_action(statement.action, out)?,
                 Action::Project(id) => write!(out, "project p{}", id.0)?,
                 Action::StorageLive(local) => write!(out, "live l{}", local.0)?,
                 Action::StorageDead(local) => write!(out, "dead l{}", local.0)?,
@@ -614,4 +591,40 @@ fn unsizing(
             value.0, source.0, target.0
         ),
     }
+}
+
+fn future_action(action: Action, out: &mut impl Write) -> io::Result<()> {
+    match action {
+        Action::FutureDrop(projection) => {
+            write!(out, "future-drop p{}", projection.0)?;
+        }
+        Action::FutureDropIf { projection, flag } => {
+            write!(out, "future-drop p{} if=p{}", projection.0, flag.0)?;
+        }
+        Action::FutureFlag { projection, flag } => {
+            write!(out, "future-save-flag p{} to=p{}", projection.0, flag.0)?;
+        }
+        Action::FutureTake { projection, target } => {
+            write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
+        }
+        Action::FutureSave { projection, source } => {
+            write!(out, "future-save p{} source=l{}", projection.0, source.0)?;
+        }
+        Action::FutureHole {
+            projection,
+            target,
+            kind,
+            flag,
+        } => {
+            write!(out, "future-hole p{} target=l{}", projection.0, target.0)?;
+            if kind == FrameVacancyKind::MaybeShallow {
+                write!(out, " maybe-shallow")?;
+            }
+            if let Some(flag) = flag {
+                write!(out, " flag=p{}", flag.projection().0)?;
+            }
+        }
+        _ => return Err(io::Error::other("expected generated future storage action")),
+    }
+    Ok(())
 }
