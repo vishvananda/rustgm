@@ -1,0 +1,50 @@
+name: Qualify original library hook and formatting frontiers
+on:
+  push:
+    branches: [qualify/pa26-original-hook-frontiers]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check derives, constants, and source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='derive_contracts const_functions'
+          make test-upstream
+      - name: Compare original iterator chunks, formatting and derives
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/pa26-hook-frontiers
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa26/tests/hosted-array-chunk-traversal.json pa26/tests/hosted-derived-format-const-panic.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,35p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-original-hook-frontiers-receipts
+          path: |
+            obj/qualification/pa26-hook-frontiers/**/compile.stderr
+            obj/qualification/pa26-hook-frontiers/**/receipt.json
+            obj/qualification/pa26-hook-frontiers/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
