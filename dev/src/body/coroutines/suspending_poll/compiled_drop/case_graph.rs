@@ -277,7 +277,7 @@ pub(super) fn generate_abort(
         &program.stages,
         layout.at(0),
         layout.invalid,
-        Some(program.capture_field),
+        program.capture_field,
         |i| layout.lanes[i as usize].poll,
     )?;
     let mut needs = crate::types::destruction::NeedsDrop::sparse_ordinary(

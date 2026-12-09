@@ -68,7 +68,7 @@ pub(in crate::body::coroutines::suspending_poll::compiled_drop) fn generate_unwi
         &program.stages,
         layout.at(0),
         layout.invalid,
-        Some(program.capture_field),
+        program.capture_field,
         |i| layout.lanes[i as usize].poll,
     )?;
     let stores = selected.operations(
@@ -85,7 +85,6 @@ pub(in crate::body::coroutines::suspending_poll::compiled_drop) fn generate_unwi
         &mut selected.emit,
         &suffixes,
         (&topology.suffixes, root, &fields),
-        true,
     )?;
     crate::body::coroutines::invalid_poll::append_with_ready(
         facts,

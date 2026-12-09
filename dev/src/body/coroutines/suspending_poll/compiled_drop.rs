@@ -1,7 +1,7 @@
 //! Poll the actual checked child cleanup in its permanent frame coordinate.
+mod case_graph;
 mod tails;
 mod unwind;
-mod variant_dispatch;
 use super::{
     BOOL, CONTEXT, Constructed, Emit, FRAME, Identity, LocalId, Owner, Place, ProjectionId,
     ValueId, checked_application, finish_poll, index, prelude, resumption,
@@ -75,7 +75,7 @@ struct Program {
     stages: Box<[Stage]>,
     tail: Box<[SyncStep]>,
     tail_capture: Option<Capture>,
-    selection: Option<variant_dispatch::Schedule>,
+    selection: Option<case_graph::Schedule>,
 }
 
 impl Program {
@@ -141,7 +141,7 @@ pub(in crate::body::coroutines) struct Evidence {
     pending: VariantId,
     program: Program,
     slots: Box<[u32]>,
-    selected: Option<Box<variant_dispatch::Evidence>>,
+    selected: Option<Box<case_graph::Evidence>>,
     unwind: Option<Box<unwind::Evidence>>,
 }
 
@@ -179,11 +179,11 @@ pub(crate) fn build(
     let abort = facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort;
     let (slots, selected, unwind) = if let Some(schedule) = &program.selection {
         let selected = if abort {
-            variant_dispatch::generate_abort(
+            case_graph::generate_abort(
                 facts, &mut body, entry, guards, context, &program, schedule,
             )?
         } else {
-            variant_dispatch::generate_unwind(
+            case_graph::generate_unwind(
                 facts,
                 &mut body,
                 entry,
@@ -277,7 +277,7 @@ fn prepare_program(
             if let Some(selection) = &mut selection {
                 selection.step(
                     facts,
-                    variant_dispatch::Step::Sync {
+                    case_graph::Step::Sync {
                         group: stages.len(),
                         index: before.len(),
                     },
@@ -292,7 +292,7 @@ fn prepare_program(
         let capture = active_capture(&facts.types, body, capture_field, &mut active)?;
         let (path, referent) = project_fields(facts, body, capture.root, path)?;
         if let Some(selection) = &mut selection {
-            selection.step(facts, variant_dispatch::Step::Child(stages.len()))?;
+            selection.step(facts, case_graph::Step::Child(stages.len()))?;
         }
         let stage = index(stages.len())?;
         let storage = children
@@ -327,9 +327,7 @@ fn prepare_program(
         stages: stages.into_boxed_slice(),
         tail: before.into_boxed_slice(),
         tail_capture: active,
-        selection: selection
-            .map(variant_dispatch::Builder::finish)
-            .transpose()?,
+        selection: selection.map(case_graph::Builder::finish).transpose()?,
     })
 }
 
@@ -338,7 +336,7 @@ fn cleanup_routes(
     body: &mut Body,
     capture: ProjectionId,
     recipes: &[(TypeId, AsyncCleanupRecipe)],
-) -> Result<(Option<ProjectionId>, Option<variant_dispatch::Builder>), &'static str> {
+) -> Result<(Option<ProjectionId>, Option<case_graph::Builder>), &'static str> {
     let variants = recipes
         .iter()
         .any(|(_, recipe)| matches!(recipe, AsyncCleanupRecipe::Variants { .. }));
@@ -346,9 +344,7 @@ fn cleanup_routes(
         || facts.panic_strategy != crate::support::runtime_checks::PanicStrategy::Abort)
         .then(|| parked_root(&facts.types, body, capture))
         .transpose()?;
-    let selection = parked
-        .filter(|_| variants)
-        .map(variant_dispatch::Builder::new);
+    let selection = parked.filter(|_| variants).map(case_graph::Builder::new);
     Ok((parked, selection))
 }
 
@@ -747,7 +743,7 @@ fn generate(
         stages,
         graph.init(0),
         graph.invalid(),
-        None,
+        program.capture_field,
         |i| graph.poll(i),
     )?;
     let mut slots = Vec::with_capacity(stages.len());
@@ -854,7 +850,7 @@ fn dispatch(
     stages: &[Stage],
     first: BlockId,
     invalid: BlockId,
-    shared_capture: Option<ProjectionId>,
+    capture: ProjectionId,
     poll: impl Fn(u32) -> BlockId,
 ) -> Result<(Dispatch, Vec<ValueId>), &'static str> {
     let [state, dormant, running, returned, first_pending] = prelude(emit)?;
@@ -862,9 +858,7 @@ fn dispatch(
     for stage in stages {
         emit.statement(Action::Project(stage.field));
     }
-    if let Some(capture) = shared_capture {
-        emit.statement(Action::Project(capture));
-    }
+    emit.statement(Action::Project(capture));
     let mut pending = vec![first_pending];
     let count = index(stages.len())?;
     for ordinal in 1..count {
@@ -969,7 +963,6 @@ fn construct_taken(emit: &mut Emit<'_>, stage: &Stage, owned: bool) -> Result<u3
 impl Capture {
     fn take(self, emit: &mut Emit<'_>) {
         emit.statement(Action::StorageLive(self.local));
-        emit.statement(Action::Project(self.field));
         emit.statement(Action::FutureTake {
             projection: self.field,
             target: self.local,
@@ -1206,9 +1199,8 @@ fn require_abort_child(
         .get(lane.init.0 as usize)
         .ok_or("compiler cleanup lost its actual capture transfer block")?;
     let before = init_block.start as usize + 1;
-    if !matches!(body.statements.get(before..before + 3),
-        Some([live, project, take]) if live.action == Action::StorageLive(capture.local)
-            && project.action == Action::Project(capture.field)
+    if !matches!(body.statements.get(before..before + 2),
+        Some([live, take]) if live.action == Action::StorageLive(capture.local)
             && take.action == (Action::FutureTake { projection: capture.field, target: capture.local }))
     {
         return Err("compiler cleanup changed its actual capture transfer before borrowing");
@@ -1260,18 +1252,7 @@ fn require_park_inventory(
     witness: &Evidence,
     has_tail: bool,
 ) -> Result<(), &'static str> {
-    let parked = body
-        .statements
-        .iter()
-        .filter_map(|statement| match statement.action {
-            Action::FutureSave { projection, source }
-                if projection == witness.program.capture_field =>
-            {
-                Some(source)
-            }
-            _ => None,
-        });
-    let expected = witness
+    let mut expected = witness
         .program
         .stages
         .iter()
@@ -1283,8 +1264,33 @@ fn require_park_inventory(
                 .filter(|_| has_tail)
                 .map(|capture| capture.local),
         );
-    if !parked.eq(expected) {
-        return Err("compiler cleanup changed its one exact capture return per operation");
+    let entry = body
+        .blocks
+        .first()
+        .ok_or("missing capture projection entry")?;
+    let mut projected = false;
+    let field = witness.program.capture_field;
+    for (at, statement) in body.statements.iter().enumerate() {
+        match statement.action {
+            // This is the frame slot address, not the contents of the slot.
+            // A block-local redefinition could shadow the entry address on
+            // another path in native lowering.
+            Action::Project(actual) if actual == field => {
+                if projected || !(entry.start as usize..entry.end as usize).contains(&at) {
+                    return Err("compiler cleanup capture address is not established in its entry");
+                }
+                projected = true;
+            }
+            Action::FutureSave { projection, source } if projection == field => {
+                if expected.next() != Some(source) {
+                    return Err("compiler cleanup changed an exact capture return");
+                }
+            }
+            _ => {}
+        }
+    }
+    if !projected || expected.next().is_some() {
+        return Err("compiler cleanup omitted its capture address or return");
     }
     Ok(())
 }

@@ -209,7 +209,6 @@ pub(super) fn generate(
         &mut generation.emit,
         &graph.suffixes,
         (&topology.suffixes, root, &fields),
-        false,
     )?;
     invalid_poll::append_with_ready(
         facts,
@@ -258,10 +257,6 @@ impl Generation<'_> {
         }
         self.emit
             .statement(Action::Project(self.program.capture_field));
-        self.emit.statement(Action::Project(self.root));
-        for &field in self.fields {
-            self.emit.statement(Action::Project(field));
-        }
         let mut pending = vec![first];
         for stage in 1..self.program.stages.len() {
             pending.push(self.emit.number(u128::from(index(stage)? + 3))?);
@@ -313,6 +308,7 @@ impl Generation<'_> {
             {
                 return Err("unwinding cleanup changed the executed synchronous field");
             }
+            project_parked(&mut self.emit, self.root, field)?;
             sync_call(&mut self.emit, step, field)?;
             let at = BlockId(first + index(i)?);
             let success = if i + 1 == steps.len() {
@@ -388,7 +384,6 @@ pub(super) fn finish_suffixes(
     emit: &mut Emit<'_>,
     graph: &SuffixLayout,
     (suffixes, root, fields): (&[tails::Continuation], ProjectionId, &[ProjectionId]),
-    selected: bool,
 ) -> Result<Box<[CheckedTail]>, &'static str> {
     let mut evidence = Vec::new();
     for (id, suffix) in suffixes.iter().enumerate() {
@@ -427,9 +422,7 @@ pub(super) fn finish_suffixes(
                 continue;
             }
         };
-        if selected {
-            project_parked(emit, root, projection)?;
-        }
+        project_parked(emit, root, projection)?;
         let target = emit.body.projections[projection.0 as usize].ty;
         let borrow = loans.allocate(facts)?;
         let operation = method.map_or(AsyncCleanupOperation::Glue(target), |method| {
