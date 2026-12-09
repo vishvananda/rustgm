@@ -24,7 +24,9 @@ pub(super) fn seal(
         let checked = needs_checked_capture_frame(facts, template, future, regions)?;
         facts.types.seal_capture_frame(identity, arena, checked)?;
     } else {
+        eprintln!("stack-frame-attempt {:?} n={}", template.body.source, awaits.len());
         let Some(fields) = suspending_fields(facts, template, future, awaits)? else {
+            eprintln!("stack-frame-no-fields {:?}", template.body.source);
             return Ok(());
         };
         if !template.destruction.is_empty() {
@@ -35,9 +37,11 @@ pub(super) fn seal(
                 regions,
                 fields.iter().chain(captures).chain(owners).copied(),
             )? {
+                eprintln!("stack-frame-cleanup {:?}", template.body.source);
                 return Ok(());
             }
         }
+        eprintln!("stack-frame-sealed {:?}", template.body.source);
         facts
             .types
             .seal_suspension_frame(future, arena, &fields, awaits.len())?;

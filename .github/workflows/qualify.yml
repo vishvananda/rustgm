@@ -1,0 +1,45 @@
+name: Diagnose the ordinary async stack address gate
+on:
+  push:
+    branches: [qualify/pa43-stack-borrow-cause]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all build scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Build a diagnostic-only compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Separate source storage admission from generated poll proof
+        run: |
+          d=obj/qualification/async-address-cause
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa43/tests/hosted-async-stack-borrows.json --out "$d/results" || status=$?
+          find "$d" -name compile.stderr -exec tail -50 {} +
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: stack-address-cause
+          path: |
+            obj/qualification/async-address-cause/**/*stderr
+            obj/qualification/async-address-cause/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7

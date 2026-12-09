@@ -42,6 +42,7 @@ pub(super) fn sites(
 /// than checking for a live safe loan: the address might also have escaped as
 /// a raw pointer. The authored loan proof still checks all reference uses.
 pub(crate) fn stack_only_borrows(body: &Body, points: &[AwaitPoint]) -> Result<bool, &'static str> {
+    eprintln!("stack-address-scan {:?}", body.source);
     let mut addressed = Vec::new();
     for value in &body.values {
         match value.kind {
@@ -50,6 +51,7 @@ pub(crate) fn stack_only_borrows(body: &Body, points: &[AwaitPoint]) -> Result<b
                 ..
             } => addressed.push(id),
             Rvalue::Borrow { .. } | Rvalue::Address(_) | Rvalue::Reborrow { .. } => {
+                eprintln!("stack-address-kind {:?} {:?}", body.source, value.kind);
                 return Ok(false);
             }
             _ => {}
@@ -73,9 +75,11 @@ pub(crate) fn stack_only_borrows(body: &Body, points: &[AwaitPoint]) -> Result<b
     for point in points {
         let site = inventory.next(point.block, point.result, point.statement)?;
         if site.storage.is_some_and(|(_, top)| marked[top.0 as usize]) {
+            eprintln!("stack-address-active {:?} {:?} {:?}", body.source, site.storage, marked);
             return Ok(false);
         }
     }
+    eprintln!("stack-address-admitted {:?}", body.source);
     Ok(true)
 }
 
