@@ -1,0 +1,70 @@
+name: Observe pinned recursive AsyncDrop unwind order
+on:
+  push:
+    branches: [qualify/pa44-helper-unwind-oracle]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compare pinned Rust panic traces in disk-backed scratch
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE/obj/qualification/helper-unwind-oracle"
+          mkdir -p "$root"
+          case "$(findmnt -T "$root" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$root"
+          rustup toolchain install 1.98.0 --profile minimal
+          cat > "$root/probe.rs" <<'RUST'
+          #![feature(async_drop)]
+          use std::{future::{AsyncDrop, Future, async_drop_in_place}, mem::ManuallyDrop,
+                    pin::Pin, sync::atomic::{AtomicU32, Ordering},
+                    task::{Context, Waker}};
+          static TRACE: AtomicU32 = AtomicU32::new(0);
+          fn record(tag: u32) {
+              let before = TRACE.load(Ordering::Relaxed);
+              TRACE.store(before * 10 + tag, Ordering::Relaxed);
+          }
+          struct Leaf(u32);
+          impl Drop for Leaf { fn drop(&mut self) { record(self.0 + 5); } }
+          impl AsyncDrop for Leaf {
+              async fn drop(self: Pin<&mut Self>) {
+                  record(self.0);
+                  if self.0 == 3 { panic!("leaf"); }
+              }
+          }
+          struct Root(Leaf, Leaf, Leaf);
+          impl Drop for Root { fn drop(&mut self) { record(9); } }
+          impl AsyncDrop for Root {
+              async fn drop(self: Pin<&mut Self>) {
+                  record(1);
+                  if cfg!(parent_panic) { panic!("root"); }
+              }
+          }
+          fn main() {
+              std::panic::set_hook(Box::new(|_| {}));
+              let observed = std::panic::catch_unwind(|| {
+                  let mut root = ManuallyDrop::new(Root(Leaf(2), Leaf(3), Leaf(4)));
+                  let mut future = std::pin::pin!(unsafe { async_drop_in_place(&mut *root) });
+                  let mut cx = Context::from_waker(Waker::noop());
+                  assert!(future.as_mut().poll(&mut cx).is_pending());
+              }).expect_err("authored async destructor must panic");
+              let error = observed.downcast_ref::<&str>().expect("actual panic payload");
+              println!("{error} {}", TRACE.load(Ordering::Relaxed));
+          }
+          RUST
+          python3 scripts/storage.py run --prune-under "$root" -- bash -euo pipefail -c '
+            for kind in leaf root; do
+              options=()
+              if [ "$kind" = root ]; then options+=(--cfg=parent_panic); fi
+              RUSTC_BOOTSTRAP=1 rustup run 1.98.0 rustc --edition=2024 -Copt-level=1 -Cpanic=unwind "${options[@]}" "$1/probe.rs" -o "$1/probe"
+              "$1/probe"
+            done | tee "$1/observed.txt"
+            printf "%s\n" "leaf 1239" "root 1789" > "$1/predicted.txt"
+            diff -u "$1/predicted.txt" "$1/observed.txt"
+          ' probe "$root"
