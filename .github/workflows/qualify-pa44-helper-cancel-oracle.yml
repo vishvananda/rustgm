@@ -1,0 +1,74 @@
+name: Observe pinned helper cancellation with a live child-owned guard
+on:
+  push:
+    branches: [qualify/pa44-helper-cancel-oracle]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the independent pinned Rust probe with disk-backed scratch
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE/obj/qualification/helper-cancel-oracle"
+          mkdir -p "$root"
+          case "$(findmnt -T "$root" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$root"
+          rustup toolchain install 1.98.0 --profile minimal
+          cat > "$root/probe.rs" <<'RUST'
+          #![feature(async_drop)]
+          use std::{future::{AsyncDrop, Future, async_drop_in_place}, mem::ManuallyDrop,
+                    pin::Pin, sync::atomic::{AtomicU32, Ordering},
+                    task::{Context, Poll, Waker}};
+          static TRACE: AtomicU32 = AtomicU32::new(0);
+          fn record(tag: u32) {
+              let before = TRACE.load(Ordering::Relaxed);
+              TRACE.store(before * 10 + tag, Ordering::Relaxed);
+          }
+          struct Step(bool);
+          impl Future for Step {
+              type Output = ();
+              fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {
+                  if self.0 { Poll::Ready(()) } else { self.0 = true; Poll::Pending }
+              }
+          }
+          struct Guard;
+          impl Drop for Guard { fn drop(&mut self) { record(7); } }
+          struct Dropee;
+          impl Drop for Dropee { fn drop(&mut self) { record(9); } }
+          impl AsyncDrop for Dropee {
+              async fn drop(self: Pin<&mut Self>) {
+                  let _guard = Guard;
+                  record(1);
+                  Step(false).await;
+                  record(2);
+              }
+          }
+          fn run(cx: &mut Context<'_>, finish: bool) {
+              let mut dropee = ManuallyDrop::new(Dropee);
+              let mut future = std::pin::pin!(unsafe { async_drop_in_place(&mut *dropee) });
+              assert_eq!(future.as_mut().poll(cx), Poll::Pending);
+              if finish {
+                  assert_eq!(future.as_mut().poll(cx), Poll::Ready(()));
+                  assert_eq!(future.as_mut().poll(cx), Poll::Ready(()));
+              }
+          }
+          fn main() {
+              let mut cx = Context::from_waker(Waker::noop());
+              run(&mut cx, false);
+              println!("cancel trace = {}", TRACE.swap(0, Ordering::Relaxed));
+              run(&mut cx, true);
+              println!("complete and repoll trace = {}", TRACE.load(Ordering::Relaxed));
+          }
+          RUST
+          python3 scripts/storage.py run --prune-under "$root" -- bash -euo pipefail -c '
+            RUSTC_BOOTSTRAP=1 rustup run 1.98.0 rustc --edition=2024 -Copt-level=1 -Cpanic=abort "$1/probe.rs" -o "$1/probe"
+            "$1/probe" | tee "$1/observed.txt"
+            printf "%s\n" "cancel trace = 1" "complete and repoll trace = 127" > "$1/predicted.txt"
+            diff -u "$1/predicted.txt" "$1/observed.txt"
+          ' probe "$root"
