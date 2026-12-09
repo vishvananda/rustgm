@@ -21,6 +21,8 @@ pub(crate) struct Entry {
     pub method: FutureMethod,
     pub public: TypeId,
     pub execution: TypeId,
+    pub frame: TypeId,
+    pub universals: u32,
     pub pin_field: crate::sema::members::FieldId,
     pub ready: crate::sema::members::VariantId,
     pub pending: crate::sema::members::VariantId,
@@ -37,7 +39,7 @@ impl FutureMethod {
     pub(crate) fn execution(
         self,
         facts: &mut Declarations,
-        inputs: &mut Bound,
+        frame: TypeId,
         first: u32,
     ) -> Result<Entry, &'static str> {
         let declared = self.validate(facts)?;
@@ -47,14 +49,16 @@ impl FutureMethod {
         else {
             return Err("poll entry lost its real required function item");
         };
+        if !matches!(
+            (facts.types.kind(self.key.future), facts.types.kind(frame)),
+            (Some(Kind::Future { identity, .. }), Some(Kind::Future { identity: actual, .. }))
+                if actual == identity
+        ) {
+            return Err("poll entry changed its actual execution frame family");
+        }
         let mut physical = {
             let (types, payments) = facts.caller_input_store()?;
             let pay = |work, bytes| payments.charge(work, bytes);
-            let Argument::Type(frame) =
-                inputs.apply_argument_charged(types, Argument::Type(self.key.future), &pay)?
-            else {
-                return Err("poll entry changed its actual application argument kind");
-            };
             let formal = types
                 .intern_arguments_observed::<true>(&[Argument::Type(declared.self_type)], &pay)?;
             let actual = types.intern_arguments_observed::<true>(&[Argument::Type(frame)], &pay)?;
@@ -66,6 +70,8 @@ impl FutureMethod {
             method: self,
             public,
             execution,
+            frame,
+            universals: first + 3,
             pin_field: declared.pin_field,
             ready: declared.ready,
             pending: declared.pending,

@@ -94,12 +94,14 @@ pub(crate) fn field(
     else {
         return Err("future field base is not its actual execution frame");
     };
-    // A Drop entry opens the selected caller lifetimes in its own signature.
-    // Its permit separately authenticates the resulting exact frame type.
+    // Each entry opens the selected family in its own signature. Its permit
+    // separately authenticates the resulting exact frame type.
+    let root = match key.operation {
+        crate::types::future::Operation::Drop => ProjectionId(0),
+        crate::types::future::Operation::Poll => ProjectionId(1),
+    };
     if identity != selected
-        || (frame != key.future
-            && (key.operation != crate::types::future::Operation::Drop
-                || projection.base != Place::Projection(ProjectionId(0))))
+        || (frame != key.future && projection.base != Place::Projection(root))
         || types.contains_parameters(frame) != Some(false)
         || types.contains_projections(frame) != Some(false)
     {

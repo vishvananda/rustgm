@@ -185,6 +185,7 @@ pub(crate) fn build(
         partial: PartialPlan::new(&stages),
         blocks: index(source.blocks.len())?,
         captures,
+        frame: entry.frame,
     };
     let flow = Flow {
         graph: Graph::checked(&evidence)?,
@@ -1158,6 +1159,7 @@ pub(in crate::body::coroutines) fn validate(
         || body.instance != permit.instance()
         || body.const_context
         || types.has_suspension_frame(permit.future) != (graph.count != 0)
+        || body.place_type(Place::Projection(FRAME)) != Some(evidence.frame)
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if
             Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
         || body.blocks.len() <= graph.invalid().0 as usize

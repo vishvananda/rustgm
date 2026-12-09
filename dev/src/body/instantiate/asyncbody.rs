@@ -16,6 +16,7 @@ pub struct FutureApplication {
     materialized: Materialized,
     formation: Option<Box<Obligations>>,
     input_regions: Box<Bound>,
+    execution_frame: TypeId,
 }
 impl FutureApplication {
     #[must_use]
@@ -43,13 +44,13 @@ impl FutureApplication {
         self,
         facts: &mut Declarations,
         prove: impl FnOnce(&mut Declarations, &Materialized) -> Result<(), String>,
-        transform: impl FnOnce(&mut Declarations, Materialized, Box<Bound>) -> Result<T, String>,
+        transform: impl FnOnce(&mut Declarations, Materialized, TypeId) -> Result<T, String>,
     ) -> Result<T, String> {
         if self.formation.is_some() {
             return Err("future poll requires its actual caller formation witnesses".into());
         }
         prove(facts, &self.materialized)?;
-        transform(facts, self.materialized, self.input_regions)
+        transform(facts, self.materialized, self.execution_frame)
     }
 }
 
@@ -96,6 +97,19 @@ pub(crate) fn future_application(
     let mut inputs = captured_inputs(facts, formal, arguments, future)?;
     let (mut fold, mut contract, input_regions) =
         contracts::async_body(facts, original, &mut inputs)?;
+    // The selected storage has the caller's actual lifetimes. The execution
+    // frame shares the authored locals' rigid slots. The prepared contract
+    // connects those slots to the actual captures before this frame can run.
+    let execution_frame = if original.universals == 0
+        && facts.types.has_scoped_regions(future, 0) == Some(false)
+    {
+        future
+    } else {
+        let crate::body::ir::Owner::AsyncBody { future: source, .. } = template.body.owner else {
+            return Err("async application lost its authored execution frame");
+        };
+        fold.apply(&mut facts.types, source)?
+    };
     let mut formation_fold = Bound::parameters_captured_charged(
         &facts.types,
         &inputs.bindings,
@@ -156,6 +170,7 @@ pub(crate) fn future_application(
         materialized,
         formation,
         input_regions: Box::new(input_regions),
+        execution_frame,
     })
 }
 

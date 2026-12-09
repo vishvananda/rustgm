@@ -54,6 +54,7 @@ pub(super) struct GraphEvidence {
     partial: machine::PartialPlan,
     blocks: u32,
     captures: u32,
+    frame: TypeId,
 }
 
 impl GraphEvidence {
@@ -98,7 +99,7 @@ fn checked_application(
     let lexical = facts.types.admits_stack_cleanup(future);
     let (body, contract) = application.into_async_parts(lexical)?;
     let (_, source) = facts.checked_future_origin(future)?;
-    let captures = super::framing::capture_types(&facts.types, future)?;
+    let captures = super::framing::capture_types(&facts.types, entry.frame)?;
     if captures.len() > body.locals.len()
         || captures
             .iter()
@@ -108,10 +109,8 @@ fn checked_application(
         || body.source != source
         || contract.key != body.key()
         || contract.source != body.source
-        || contract.universals != 0
         || !contract.parameters.is_empty()
-        || !contract.assumptions.is_empty()
-        || !contract.type_assumptions.is_empty()
+        || contract.universals.checked_add(3) != Some(entry.universals)
         || contract.output.is_some()
     {
         return Err("suspending poll changed its checked constructor or output contract");
@@ -139,7 +138,7 @@ fn finish_poll(
 ) -> Result<Constructed, &'static str> {
     contract.key = body.key();
     contract.signature = Some(entry.execution);
-    contract.universals = 3;
+    contract.universals = entry.universals;
     let future = entry.method.key().future;
     let permit = Permit {
         identity,

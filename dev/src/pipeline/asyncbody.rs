@@ -205,8 +205,8 @@ pub(crate) fn future_poll(
                 .consume_application(&environment, &materialized.body, &regions)
                 .map_err(String::from)
         },
-        |facts, materialized, mut inputs| {
-            let entry = method.execution(facts, &mut inputs, materialized.contract.universals)?;
+        |facts, materialized, frame| {
+            let entry = method.execution(facts, frame, materialized.contract.universals)?;
             let guards = crate::sema::compiler_items::FutureGuards::prepare(
                 report,
                 facts,

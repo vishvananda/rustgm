@@ -158,7 +158,7 @@ pub(super) fn frame(
         result,
         unsafe_: false,
         convention: Convention::RUST,
-        bound_regions: 3,
+        bound_regions,
     }) = types.kind(entry.execution)
     else {
         return Err("poll lost its actual three-slot execution signature");
@@ -186,7 +186,7 @@ pub(super) fn frame(
     else {
         return Err("poll frame lost its actual mutable Pin pointer");
     };
-    if referent != entry.method.key().future || result != entry.result {
+    if bound_regions != entry.universals || referent != entry.frame || result != entry.result {
         return Err("poll frame differs from its exact future/result application");
     }
     for (index, local) in (0..).zip(&mut body.locals) {
