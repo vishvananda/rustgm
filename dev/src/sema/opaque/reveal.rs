@@ -248,7 +248,7 @@ impl Declarations {
             .source_bindings
             .as_deref()
             .ok_or("compiler async cleanup lost its actual catalog")?;
-        let (sync, operation) = (catalog.async_drop_sync, catalog.async_drop_operation);
+        let (sync, operation) = (catalog.async_drop_sync(), catalog.async_drop_operation());
         let children = match classify_async_cleanup(self, target)? {
             AsyncCleanupKind::None => Vec::new(),
             AsyncCleanupKind::Synchronous if sync.is_some() => Vec::new(),

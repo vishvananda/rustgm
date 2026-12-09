@@ -95,7 +95,7 @@ pub(crate) fn template(
 }
 
 fn synchronous(facts: &Declarations) -> Option<AsyncDropSyncFallback> {
-    facts.source_bindings.as_deref()?.async_drop_sync
+    facts.source_bindings.as_deref()?.async_drop_sync()
 }
 
 fn initial(result: ValueId) -> impl Iterator<Item = Action> {

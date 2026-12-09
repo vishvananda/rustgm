@@ -319,15 +319,26 @@ impl Declarations {
         let synchronous =
             crate::sema::compiler_items::select_async_drop_sync(self, owner, function.signature)
                 .map_err(|message| report.body_error(function.node, message))?;
+        if self
+            .source_bindings
+            .as_deref()
+            .is_some_and(|catalog| catalog.async_destruction().is_none())
+        {
+            self.charge_caller_inputs(
+                1,
+                crate::sema::compiler_items::Catalog::async_registration_bytes(),
+            )
+            .map_err(|message| report.body_error(function.node, message))?;
+        }
         let catalog = self.source_bindings.as_deref_mut().ok_or_else(|| {
             report.body_error(
                 function.node,
                 "compiler async cleanup lost its actual catalog",
             )
         })?;
-        catalog.async_drop_operation = operation;
-        catalog.async_drop_sync = synchronous;
-        Ok(())
+        catalog
+            .compiler_async_drop_contract(operation, synchronous)
+            .map_err(|message| report.body_error(function.node, message))
     }
 
     fn prepare_source_future_shape(

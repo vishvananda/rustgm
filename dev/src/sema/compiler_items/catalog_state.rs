@@ -35,7 +35,7 @@ impl Catalog {
             }),
             sizing: self.sizing,
             destruction: self.destruction_registration,
-            async_destruction: self.async_destruction_registration,
+            async_destruction: self.async_destruction(),
         }
     }
 }

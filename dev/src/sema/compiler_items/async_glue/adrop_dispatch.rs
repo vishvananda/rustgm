@@ -44,7 +44,9 @@ pub(super) fn selected_method(
         .map_err(error)?;
     let member = operation.member;
     if facts.associated.trait_owner(member) != Some(operation.trait_item) {
-        return Err("selected async destructor changed its actual trait owner");
+        return Err(error(
+            "selected async destructor changed its actual trait owner",
+        ));
     }
     let definition = facts
         .generics

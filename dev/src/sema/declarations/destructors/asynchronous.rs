@@ -24,6 +24,12 @@ impl Checker<'_> {
             .map_err(Error::unlocated)?
             .flatten();
         if let Some(role) = role {
+            self.facts
+                .charge_caller_inputs(
+                    1,
+                    crate::sema::compiler_items::Catalog::async_registration_bytes(),
+                )
+                .map_err(Error::unlocated)?;
             for index in 0..self.facts.associated.owners().len() {
                 let Some(owner) = self
                     .facts
