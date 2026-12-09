@@ -1,0 +1,522 @@
+typed-crate 1
+type 0 never
+type 1 tuple []
+type 2 primitive bool
+type 3 primitive char
+type 4 primitive str
+type 5 primitive i8
+type 6 primitive i16
+type 7 primitive i32
+type 8 primitive i64
+type 9 primitive i128
+type 10 primitive isize
+type 11 primitive u8
+type 12 primitive u16
+type 13 primitive u32
+type 14 primitive u64
+type 15 primitive u128
+type 16 primitive usize
+type 17 primitive f32
+type 18 primitive f64
+type 19 primitive f16
+type 20 primitive f128
+type 21 parameter def=43 index=0
+type 22 aggregate def=43 arguments=[type:21]
+type 23 aggregate def=58
+type 24 parameter def=2 index=0
+type 25 parameter def=4 index=0
+type 26 parameter def=6 index=0
+type 27 parameter def=8 index=0
+type 28 parameter def=12 index=0
+type 29 parameter def=15 index=0
+type 30 parameter def=24 index=0
+type 31 parameter def=26 index=0
+type 32 parameter def=29 index=0
+type 33 parameter def=31 index=0
+type 34 parameter def=35 index=0
+type 35 parameter def=38 index=0
+type 36 parameter def=41 index=0
+type 37 parameter def=47 index=0
+type 38 parameter def=30 index=0
+type 39 parameter def=34 index=0
+type 40 parameter def=37 index=0
+type 41 reference mutable=false region=bound:0:0 referent=28
+type 42 function binders=1 parameters=[41] result=28 unsafe=false
+type 43 function-item def=13 signature=42
+type 44 projection def=32 self=33 trait=30 arguments=[type:38] family arguments=[]
+type 45 function binders=0 parameters=[33,38] result=44 unsafe=false abi=RustCall variadic=false
+type 46 function-item def=33 signature=45
+type 47 reference mutable=true region=bound:0:0 referent=34
+type 48 projection def=32 self=34 trait=30 arguments=[type:39] family arguments=[]
+type 49 function binders=1 parameters=[47,39] result=48 unsafe=false abi=RustCall variadic=false
+type 50 function-item def=36 signature=49
+type 51 reference mutable=false region=bound:0:0 referent=35
+type 52 projection def=32 self=35 trait=30 arguments=[type:40] family arguments=[]
+type 53 function binders=1 parameters=[51,40] result=52 unsafe=false abi=RustCall variadic=false
+type 54 function-item def=39 signature=53
+type 55 reference mutable=true region=bound:0:0 referent=36
+type 56 function binders=1 parameters=[55] result=1 unsafe=false
+type 57 function-item def=42 signature=56
+type 58 reference mutable=false region=bound:0:0 referent=37
+type 59 projection def=48 self=37 trait=46 arguments=[] family arguments=[]
+type 60 reference mutable=false region=bound:0:0 referent=59
+type 61 function binders=1 parameters=[58] result=60 unsafe=false
+type 62 function-item def=49 signature=61
+type 63 parameter def=27 index=0
+type 64 reference mutable=true region=bound:0:0 referent=63
+type 65 function binders=1 parameters=[64] result=1 unsafe=true
+type 66 function-item def=27 signature=65
+type 67 parameter def=9 index=0
+type 68 reference mutable=false region=bound:0:0 referent=67
+type 69 parameter def=10 index=0
+type 70 reference mutable=true region=bound:0:0 referent=69
+type 71 parameter def=20 index=0
+type 72 reference mutable=false region=bound:0:0 referent=71
+type 73 parameter def=22 index=0
+type 74 reference mutable=false region=bound:0:0 referent=73
+type 75 parameter def=50 index=0
+type 76 reference mutable=false region=bound:0:0 referent=75
+type 77 aggregate def=43 arguments=[type:76]
+type 78 parameter def=53 index=0
+type 79 reference mutable=true region=bound:0:0 referent=78
+type 80 aggregate def=43 arguments=[type:79]
+type 81 parameter def=56 index=0
+type 82 reference mutable=false region=bound:0:0 referent=81
+type 83 aggregate def=43 arguments=[type:82]
+type 84 parameter def=57 index=0
+type 85 reference mutable=true region=bound:0:0 referent=84
+type 86 aggregate def=43 arguments=[type:85]
+type 87 reference mutable=false region=bound:0:0 referent=11
+type 88 function binders=1 parameters=[87] result=11 unsafe=false
+type 89 function-item def=18 signature=88
+type 90 function binders=0 parameters=[87] result=11 unsafe=false
+type 91 reference mutable=false region=region:1 referent=11
+type 92 function binders=0 parameters=[91] result=11 unsafe=false
+type 93 parameter def=44 index=0
+type 94 aggregate def=43 arguments=[type:93]
+type 95 parameter def=16 index=0
+type 96 function binders=0 parameters=[95] result=95 unsafe=false
+type 97 function-item def=16 signature=96
+type 98 reference mutable=false region=bound:0:1 referent=72
+type 99 function binders=2 parameters=[98] result=72 unsafe=false
+type 100 reference mutable=false region=bound:1:0 referent=71
+type 101 reference mutable=false region=bound:0:0 referent=100
+type 102 function binders=1 parameters=[101] result=100 unsafe=false
+type 103 function-item def=21 signature=99
+type 104 function binders=0 parameters=[93] result=94 unsafe=true
+type 105 function-item def=45 signature=104
+type 106 reference mutable=false region=bound:0:1 referent=77
+type 107 reference mutable=false region=bound:0:1 referent=75
+type 108 function binders=2 parameters=[106] result=107 unsafe=false
+type 109 reference mutable=false region=bound:1:0 referent=75
+type 110 aggregate def=43 arguments=[type:109]
+type 111 reference mutable=false region=bound:0:0 referent=110
+type 112 function binders=1 parameters=[111] result=76 unsafe=false
+type 113 function-item def=52 signature=108
+type 114 reference mutable=false region=bound:0:1 referent=80
+type 115 reference mutable=false region=bound:0:1 referent=78
+type 116 function binders=2 parameters=[114] result=115 unsafe=false
+type 117 reference mutable=true region=bound:1:0 referent=78
+type 118 aggregate def=43 arguments=[type:117]
+type 119 reference mutable=false region=bound:0:0 referent=118
+type 120 reference mutable=false region=bound:0:0 referent=78
+type 121 function binders=1 parameters=[119] result=120 unsafe=false
+type 122 function-item def=55 signature=116
+type 123 reference mutable=false region=bound:0:1 referent=23
+type 124 aggregate def=43 arguments=[type:123]
+type 125 reference mutable=false region=bound:0:0 referent=124
+type 126 function binders=2 parameters=[125] result=11 unsafe=false
+type 127 function-item def=61 signature=126
+type 128 function binders=0 parameters=[] result=1 unsafe=false
+type 129 function-item def=62 signature=128
+type 130 function binders=0 parameters=[11] result=23 unsafe=false
+type 131 function-item def=59 signature=130
+type 132 reference mutable=false region=region:1 referent=75
+type 133 reference mutable=false region=static referent=75
+type 134 reference mutable=true region=region:1 referent=78
+type 135 reference mutable=true region=static referent=78
+type 136 reference mutable=false region=region:2 referent=23
+type 137 aggregate def=43 arguments=[type:136]
+type 138 reference mutable=false region=static referent=23
+type 139 aggregate def=43 arguments=[type:138]
+type 140 reference mutable=false region=region:3 referent=81
+type 141 aggregate def=43 arguments=[type:140]
+type 142 reference mutable=true region=region:3 referent=84
+type 143 aggregate def=43 arguments=[type:142]
+type 144 reference mutable=false region=region:4 referent=75
+type 145 aggregate def=43 arguments=[type:144]
+type 146 reference mutable=true region=region:4 referent=78
+type 147 aggregate def=43 arguments=[type:146]
+type 148 projection def=48 self=124 trait=46 arguments=[] family arguments=[]
+type 149 projection def=48 self=137 trait=46 arguments=[] family arguments=[]
+type 150 reference mutable=false region=region:5 referent=75
+type 151 aggregate def=43 arguments=[type:150]
+type 152 reference mutable=true region=region:5 referent=78
+type 153 aggregate def=43 arguments=[type:152]
+type 154 reference mutable=false region=region:7 referent=23
+type 155 reference mutable=false region=region:1 referent=67
+type 156 reference mutable=false region=static referent=67
+type 157 reference mutable=true region=region:1 referent=69
+type 158 reference mutable=true region=static referent=69
+type 159 reference mutable=false region=region:1 referent=71
+type 160 reference mutable=false region=static referent=71
+type 161 function binders=0 parameters=[98] result=72 unsafe=false
+type 162 reference mutable=false region=region:1 referent=72
+type 163 function binders=0 parameters=[162] result=72 unsafe=false
+type 164 reference mutable=false region=region:1 referent=73
+type 165 reference mutable=false region=static referent=73
+type 166 reference mutable=false region=region:2 referent=71
+type 167 aggregate def=43 arguments=[type:132]
+type 168 aggregate def=43 arguments=[type:133]
+type 169 projection def=48 self=77 trait=46 arguments=[] family arguments=[]
+type 170 reference mutable=false region=bound:0:1 referent=169
+type 171 function binders=0 parameters=[106] result=170 unsafe=false
+type 172 reference mutable=false region=region:1 referent=77
+type 173 function binders=0 parameters=[172] result=132 unsafe=false
+type 174 function binders=0 parameters=[106] result=107 unsafe=false
+type 175 aggregate def=43 arguments=[type:134]
+type 176 aggregate def=43 arguments=[type:135]
+type 177 projection def=48 self=80 trait=46 arguments=[] family arguments=[]
+type 178 reference mutable=false region=bound:0:1 referent=177
+type 179 function binders=0 parameters=[114] result=178 unsafe=false
+type 180 reference mutable=false region=region:1 referent=80
+type 181 reference mutable=false region=region:1 referent=78
+type 182 function binders=0 parameters=[180] result=181 unsafe=false
+type 183 function binders=0 parameters=[114] result=115 unsafe=false
+type 184 reference mutable=false region=region:1 referent=81
+type 185 reference mutable=false region=static referent=81
+type 186 aggregate def=43 arguments=[type:184]
+type 187 aggregate def=43 arguments=[type:185]
+type 188 reference mutable=true region=region:1 referent=84
+type 189 reference mutable=true region=static referent=84
+type 190 aggregate def=43 arguments=[type:188]
+type 191 aggregate def=43 arguments=[type:189]
+type 192 reference mutable=false region=region:2 referent=75
+type 193 reference mutable=false region=region:2 referent=78
+type 194 reference mutable=true region=region:3 referent=78
+def 2 type=24 name="Self" source=0:0
+def 4 type=25 name="Self" source=0:4
+def 6 type=26 name="Self" source=0:8
+def 8 type=27 name="Self" source=0:12
+def 9 type=68 name="Self" source=0:20
+def 10 type=70 name="Self" source=0:27
+def 12 type=28 name="Self" source=0:36
+def 13 type=43 name="clone" source=0:34
+def 15 type=29 name="Self" source=0:40
+def 16 type=97 name="identity" source=0:49
+def 17 type=11 name="Self" source=0:60
+def 18 type=89 name="clone" source=0:59
+def 19 type=11 name="Self" source=0:63
+def 20 type=72 name="Self" source=0:78
+def 21 type=103 name="clone" source=0:77
+def 22 type=74 name="Self" source=0:85
+def 24 type=30 name="Self" source=0:86
+def 26 type=31 name="Self" source=0:90
+def 27 type=66 name="drop_glue" source=0:104
+def 29 type=32 name="Self" source=0:106
+def 31 type=33 name="Self" source=0:123
+def 32 type=44 name="Output" source=0:111
+def 33 type=46 name="call_once" source=0:122
+def 35 type=34 name="Self" source=0:144
+def 36 type=50 name="call_mut" source=0:143
+def 38 type=35 name="Self" source=0:165
+def 39 type=54 name="call" source=0:164
+def 41 type=36 name="Self" source=0:171
+def 42 type=57 name="drop" source=0:170
+def 43 type=22 name="Pin" source=0:176
+def 44 type=94 name="Self" source=0:197
+def 45 type=105 name="new_unchecked" source=0:195
+def 47 type=37 name="Self" source=0:212
+def 48 type=59 name="Target" source=0:202
+def 49 type=62 name="deref" source=0:211
+def 50 type=77 name="Self" source=0:234
+def 51 type=75 name="Target" source=0:224
+def 52 type=113 name="deref" source=0:233
+def 53 type=80 name="Self" source=0:257
+def 54 type=78 name="Target" source=0:245
+def 55 type=122 name="deref" source=0:256
+def 56 type=83 name="Self" source=0:267
+def 57 type=86 name="Self" source=0:277
+def 58 type=23 name="Value" source=0:280
+def 59 type=131 name="Value" source=0:280
+def 60 type=23 name="Self" source=0:296
+def 61 type=127 name="read" source=0:295
+def 62 type=129 name="main" source=0:298
+def 63 type=2 name="bool"
+def 64 type=3 name="char"
+def 65 type=4 name="str"
+def 66 type=5 name="i8"
+def 67 type=6 name="i16"
+def 68 type=7 name="i32"
+def 69 type=8 name="i64"
+def 70 type=9 name="i128"
+def 71 type=10 name="isize"
+def 72 type=11 name="u8"
+def 73 type=12 name="u16"
+def 74 type=13 name="u32"
+def 75 type=14 name="u64"
+def 76 type=15 name="u128"
+def 77 type=16 name="usize"
+def 78 type=17 name="f32"
+def 79 type=18 name="f64"
+def 80 type=19 name="f16"
+def 81 type=20 name="f128"
+def 82 type=67 name="T" source=0:16
+def 83 type=69 name="T" source=0:23
+def 84 type=95 name="T" source=0:42
+def 85 type=71 name="T" source=0:66
+def 86 type=73 name="T" source=0:81
+def 87 type=63 name="T" source=0:94
+def 88 type=38 name="Args" source=0:110
+def 89 type=39 name="Args" source=0:127
+def 90 type=40 name="Args" source=0:148
+def 91 type=21 name="P" source=0:173
+def 92 type=93 name="P" source=0:178
+def 93 type=75 name="T" source=0:216
+def 94 type=78 name="T" source=0:237
+def 95 type=81 name="T" source=0:260
+def 96 type=84 name="T" source=0:270
+def 98 type=95 name="x" source=0:43
+def 99 type=87 name="self" source=0:52
+def 100 type=98 name="self" source=0:70
+def 108 type=93 name="pointer" source=0:183
+def 110 type=106 name="self" source=0:225
+def 111 type=114 name="self" source=0:246
+def 112 type=125 name="self" source=0:282
+function def=13 source=0:34 signature=42 body=-
+function def=33 source=0:122 signature=45 body=-
+function def=36 source=0:143 signature=49 body=-
+function def=39 source=0:164 signature=53 body=-
+function def=42 source=0:170 signature=56 body=-
+function def=49 source=0:211 signature=61 body=-
+function def=27 source=0:104 signature=65 body=0:103
+function def=18 source=0:59 signature=88 body=0:58
+function def=16 source=0:49 signature=96 body=0:48
+function def=21 source=0:77 signature=99 body=0:76
+function def=45 source=0:195 signature=104 body=0:194
+function def=52 source=0:233 signature=108 body=0:232
+function def=55 source=0:256 signature=116 body=0:255
+function def=61 source=0:295 signature=126 body=0:294
+function def=62 source=0:298 signature=128 body=0:297
+receiver parameter=0:32 binding=0:30 def=97 type=41 mutable=false
+receiver parameter=0:54 binding=0:52 def=99 type=87 mutable=false
+receiver parameter=0:72 binding=0:70 def=100 type=98 mutable=false
+receiver parameter=0:115 binding=0:114 def=101 type=33 mutable=false
+receiver parameter=0:136 binding=0:134 def=103 type=47 mutable=false
+receiver parameter=0:157 binding=0:155 def=105 type=51 mutable=false
+receiver parameter=0:169 binding=0:167 def=107 type=55 mutable=false
+receiver parameter=0:206 binding=0:204 def=109 type=58 mutable=false
+receiver parameter=0:227 binding=0:225 def=110 type=106 mutable=false
+receiver parameter=0:248 binding=0:246 def=111 type=114 mutable=false
+receiver parameter=0:289 binding=0:282 def=112 type=125 mutable=false
+region-var region:1 body=0:232 source=0:231 origin=inference pending
+region-var region:2 body=0:232 source=0:225 origin=universal-alias pending
+region-var region:3 body=0:232 source=0:225 origin=universal-alias pending
+region-var region:1 body=0:255 source=0:254 origin=expression-borrow pending
+region-var region:2 body=0:255 source=0:254 origin=inference pending
+region-var region:3 body=0:255 source=0:246 origin=universal-alias pending
+region-var region:4 body=0:255 source=0:246 origin=universal-alias pending
+region-var region:1 body=0:294 source=0:282 origin=universal-alias pending
+region-var region:2 body=0:294 source=0:282 origin=universal-alias pending
+region-equal body=0:232 left=region:2 right=bound:0:0
+region-equal body=0:232 left=region:3 right=bound:0:1
+region-equal body=0:255 left=region:3 right=bound:0:0
+region-equal body=0:255 left=region:4 right=bound:0:1
+region-equal body=0:294 left=region:1 right=bound:0:0
+region-equal body=0:294 left=region:2 right=bound:0:1
+region-coercion body=0:232 source=0:231 actual=76 expected=107 kind=reborrow pending
+region-coercion body=0:232 source=0:231 actual=132 expected=107 kind=same-shape pending
+region-coercion body=0:255 source=0:254 actual=181 expected=115 kind=reborrow pending
+region-coercion body=0:255 source=0:254 actual=193 expected=115 kind=same-shape pending
+node 0:0 type=24 span=494:533
+node 0:4 type=25 span=908:958
+node 0:8 type=26 span=1585:1629
+node 0:12 type=27 span=1658:1699
+node 0:16 type=67 span=1705:1720 binding=82
+node 0:18 type=67 span=1742:1743
+node 0:19 type=68 span=1741:1743
+node 0:20 type=68 span=1700:1746
+node 0:23 type=69 span=1752:1767 binding=83
+node 0:25 type=69 span=1793:1794
+node 0:26 type=70 span=1788:1794
+node 0:27 type=70 span=1747:1797
+node 0:32 type=41 span=1871:1876
+node 0:33 type=28 span=1881:1885
+node 0:34 type=43 span=1862:1886
+node 0:36 type=28 span=1816:1888
+node 0:40 type=29 span=1906:1930
+node 0:42 type=95 span=1947:1948 binding=84
+node 0:43 type=95 span=1950:1951 binding=98
+node 0:44 type=95 span=1953:1954
+node 0:45 type=95 span=1950:1954
+node 0:46 type=95 span=1959:1960
+node 0:47 type=95 span=1963:1964
+node 0:48 type=95 span=1961:1966
+node 0:49 type=97 span=1931:1966
+node 0:51 type=11 span=1983:1985
+node 0:52 type=87 span=1996:2000 binding=99
+node 0:54 type=87 span=1995:2000
+node 0:55 type=11 span=2003:2007
+node 0:56 type=87 span=2009:2013
+node 0:57 type=11 span=2008:2013
+operation 0:57 deref
+node 0:58 type=11 span=2007:2014
+node 0:59 type=89 span=1986:2014
+node 0:60 type=11 span=1968:2015
+node 0:62 type=11 span=2029:2031
+node 0:63 type=11 span=2015:2033
+node 0:66 type=71 span=2040:2054 binding=85
+node 0:68 type=71 span=2067:2068
+node 0:69 type=72 span=2066:2068
+node 0:70 type=98 span=2079:2083 binding=100
+node 0:72 type=98 span=2078:2083
+node 0:73 type=72 span=2086:2090
+node 0:74 type=98 span=2092:2096
+node 0:75 type=72 span=2091:2096
+operation 0:75 deref
+node 0:76 type=72 span=2090:2097
+node 0:77 type=103 span=2069:2097
+node 0:78 type=72 span=2035:2098
+node 0:81 type=73 span=2104:2118 binding=86
+node 0:83 type=73 span=2130:2131
+node 0:84 type=74 span=2129:2131
+node 0:85 type=74 span=2099:2133
+node 0:86 type=30 span=2151:2181
+node 0:90 type=31 span=2260:2299
+node 0:94 type=63 span=2349:2363 binding=87
+node 0:95 type=64 span=2365:2366
+node 0:96 type=63 span=2372:2373
+node 0:97 type=64 span=2367:2373
+node 0:98 type=64 span=2365:2373
+node 0:99 type=63 span=2380:2381
+node 0:103 type=1 span=2397:2399
+node 0:104 type=66 span=2319:2399
+node 0:106 type=32 span=2448:2465
+node 0:110 type=38 span=2506:2516 binding=88
+node 0:111 type=44 span=2542:2554
+node 0:115 type=33 span=2586:2590
+node 0:117 type=38 span=2596:2600
+node 0:119 type=33 span=2603:2607
+node 0:121 type=44 span=2603:2615
+node 0:122 type=46 span=2554:2616
+node 0:123 type=33 span=2483:2617
+node 0:127 type=39 span=2656:2666 binding=89
+node 0:129 type=39 span=2675:2679
+node 0:136 type=47 span=2712:2721
+node 0:138 type=39 span=2727:2731
+node 0:140 type=34 span=2734:2738
+node 0:142 type=48 span=2734:2746
+node 0:143 type=50 span=2681:2747
+node 0:144 type=34 span=2634:2748
+node 0:148 type=40 span=2780:2790 binding=90
+node 0:150 type=40 span=2805:2809
+node 0:157 type=51 span=2838:2843
+node 0:159 type=40 span=2849:2853
+node 0:161 type=35 span=2856:2860
+node 0:163 type=52 span=2856:2868
+node 0:164 type=54 span=2811:2869
+node 0:165 type=35 span=2761:2870
+node 0:169 type=55 span=2915:2924
+node 0:170 type=57 span=2907:2926
+node 0:171 type=36 span=2886:2927
+node 0:173 type=21 span=2991:2992 binding=91
+node 0:174 type=21 span=3002:3003
+node 0:176 type=22 span=2976:3004
+node 0:178 type=93 span=3010:3011 binding=92
+node 0:180 type=93 span=3017:3018
+node 0:182 type=94 span=3013:3019
+node 0:183 type=93 span=3077:3084 binding=108
+node 0:184 type=93 span=3085:3086
+node 0:185 type=93 span=3077:3086
+node 0:187 type=93 span=3093:3094
+node 0:189 type=94 span=3089:3095
+node 0:191 type=93 span=3100:3107
+node 0:192 type=93 span=3100:3107
+operation 0:192 field-init field=0
+node 0:193 type=94 span=3096:3108
+operation 0:193 construct variant=0
+node 0:194 type=94 span=3095:3109
+node 0:195 type=105 span=3043:3109
+node 0:197 type=94 span=3005:3110
+node 0:202 type=59 span=3178:3203
+node 0:206 type=58 span=3212:3217
+node 0:207 type=37 span=3221:3225
+node 0:209 type=59 span=3221:3233
+node 0:210 type=60 span=3220:3233
+node 0:211 type=62 span=3203:3234
+node 0:212 type=37 span=3127:3235
+node 0:216 type=75 span=3241:3255 binding=93
+node 0:219 type=75 span=3271:3272
+node 0:220 type=76 span=3270:3272
+node 0:222 type=77 span=3266:3273
+node 0:223 type=75 span=3286:3287
+node 0:224 type=75 span=3274:3288
+node 0:225 type=106 span=3298:3302 binding=110
+node 0:227 type=106 span=3297:3302
+node 0:228 type=75 span=3306:3307
+node 0:229 type=107 span=3305:3307
+node 0:230 type=106 span=3308:3312
+node 0:231 type=76 span=3308:3320
+operation 0:231 field Nominal(FieldId(0))
+autoderef 0:231 count=1
+adjustment 0:231 reborrow target=107
+reference-adjustment 0:231 dereferences=1 unsize=false two-phase=false borrow=132
+node 0:232 type=107 span=3307:3321
+node 0:233 type=113 span=3288:3321
+node 0:234 type=77 span=3236:3322
+node 0:237 type=78 span=3328:3342 binding=94
+node 0:240 type=78 span=3362:3363
+node 0:241 type=79 span=3357:3363
+node 0:243 type=80 span=3353:3364
+node 0:244 type=78 span=3377:3378
+node 0:245 type=78 span=3365:3379
+node 0:246 type=114 span=3389:3393 binding=111
+node 0:248 type=114 span=3388:3393
+node 0:249 type=78 span=3397:3398
+node 0:250 type=115 span=3396:3398
+node 0:251 type=114 span=3401:3405
+node 0:252 type=79 span=3401:3413
+operation 0:252 field Nominal(FieldId(0))
+autoderef 0:252 count=1
+node 0:253 type=78 span=3400:3413
+operation 0:253 deref
+node 0:254 type=181 span=3399:3413
+operation 0:254 borrow
+adjustment 0:254 reborrow target=115
+reference-adjustment 0:254 dereferences=1 unsize=false two-phase=false borrow=193
+node 0:255 type=115 span=3398:3414
+node 0:256 type=122 span=3379:3414
+node 0:257 type=80 span=3323:3415
+node 0:260 type=81 span=3421:3435 binding=95
+node 0:263 type=81 span=3460:3461
+node 0:264 type=82 span=3459:3461
+node 0:266 type=83 span=3455:3462
+node 0:267 type=83 span=3416:3464
+node 0:270 type=84 span=3470:3484 binding=96
+node 0:273 type=84 span=3513:3514
+node 0:274 type=85 span=3508:3514
+node 0:276 type=86 span=3504:3515
+node 0:277 type=86 span=3465:3517
+node 0:278 type=11 span=3535:3537
+node 0:280 type=23 span=3518:3539
+node 0:281 type=23 span=3544:3549
+node 0:282 type=125 span=3562:3566 binding=112
+node 0:284 type=23 span=3573:3577
+node 0:285 type=123 span=3572:3577
+node 0:287 type=124 span=3568:3578
+node 0:288 type=125 span=3567:3578
+node 0:289 type=125 span=3562:3578
+node 0:290 type=11 span=3581:3583
+node 0:291 type=125 span=3584:3588
+node 0:292 type=123 span=3584:3596
+operation 0:292 field Nominal(FieldId(0))
+autoderef 0:292 count=1
+node 0:293 type=11 span=3584:3598
+operation 0:293 field Nominal(FieldId(1))
+autoderef 0:293 count=1
+node 0:294 type=11 span=3583:3599
+node 0:295 type=127 span=3550:3599
+node 0:296 type=23 span=3539:3600
+node 0:297 type=1 span=3610:3612
+node 0:298 type=129 span=3601:3612
+eof types=195 definitions=89 nodes=173 functions=15 initializers=0 destructors=0 receivers=11

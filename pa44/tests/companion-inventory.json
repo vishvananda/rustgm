@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "stage": "pa44",
+  "suites": [
+    {
+      "id": "async-destructors",
+      "files": {
+        "tests/spec/async-destructors/actual-generic.rs": "088c454991ff6bdb29811d3f98974ba8b27942451096a3ab3b815c7e45e466ec",
+        "tests/spec/async-destructors/actual-invalid-body.rs": "17b31f44b6277c96843d0d0e3c2d09269d3c6eaf70dd4ccc8520fe90388e5111",
+        "tests/spec/async-destructors/actual-method.rs": "6fab5d13fcb7476aacb2bd57974891c14f77b1ff4e1b048d78d5f4ef5dd14778",
+        "tests/spec/async-destructors/actual-missing-sync.rs": "71174f95884de2ffa37eea2e455217544f5b349d8191c21a7eb74e4300cc8c21",
+        "tests/spec/async-destructors/actual-unsafe.rs": "ccf493712d2a0d4c00c5c759acc0d74980c92c47020694171e75d7ffb4a0eb8d",
+        "tests/spec/async-destructors/actual-wrong-output.rs": "27bdada27de314b9652d06e8482845bf8ac4788c96409e6982707d1638e0c543",
+        "tests/spec/async-destructors/actual-wrong-receiver.rs": "5bc50a7f9feda635a165f3386bb71d3265e525aecb03bf3bbe765b3ddcde5e69",
+        "tests/spec/async-destructors/explicit-call.rs": "efdf4da30313ddd8a62f16847e569d11d757418c3c3f5e292eff143369fe5ea8",
+        "tests/spec/async-destructors/oracle/actual-generic.rs": "b4d71ec995aa7b86b994f8f082fe7dce2885601b6641fa232033b7f987803545",
+        "tests/spec/async-destructors/oracle/actual-invalid-body.rs": "2b17ecd21c9ead7e9b5c02d8c53f814068ff315349a013f02ad1361e6920197b",
+        "tests/spec/async-destructors/oracle/actual-method.rs": "f218657787fe9dadbf64ec10a5cb38e7e691e392f0cde4e1366a16bda2c178ff",
+        "tests/spec/async-destructors/oracle/actual-missing-sync.rs": "65833bccde7476ef938cc7d2af8f34f1c5feae5d714578884db40762e3ac9500",
+        "tests/spec/async-destructors/oracle/actual-unsafe.rs": "0ea0b83e1e25d4065b9a0456ec4b5c377f0f277e8e0409360c1909ee952705c1",
+        "tests/spec/async-destructors/oracle/actual-wrong-output.rs": "f389cd86f64af3ec01b0e1811749b636a670a6c75dc831726cfbc9acfdbb9b5a",
+        "tests/spec/async-destructors/oracle/actual-wrong-receiver.rs": "559c3425440355a3e9e0cd635e199a5c9cd409d60c54f02977fbe043e9e3c972",
+        "tests/spec/async-destructors/oracle/explicit-call.rs": "89bed3f4e72dab6a45e4e9695f0a1f3f17e149a3107e74b2b46d60eee0e243fd",
+        "tests/spec/async-destructors/oracle/reify-call.rs": "543e160e8cbd2e37396846ce5eb98160e6ee631fb892d6705b070efa8f00108b",
+        "tests/spec/async-destructors/reify-call.rs": "896fe5c3f50e80355d4f615cc0e85a64af0cde2fbcd2f60d8ab12fb91c644821",
+        "tests/spec/async-destructors/unused-renamed.rs": "a6e9c52580693ae05ca596127526d979e637d0d882557dab9aedf9d1c07abf29",
+        "tests/spec/async-destructors/unused-static.rs": "3846df865c2a8bb1cdbe5b5a65dd8130891653d5c2554a56bb5b8c7e21698e1c"
+      }
+    },
+    {
+      "id": "async-drop-helper",
+      "files": {
+        "tests/spec/async-drop-helper/actual.rs": "fefd7fb054b82ecce8451a64f86d44347e7b5fc005d468b779c8bf72a80c9d4d",
+        "tests/spec/async-drop-helper/alternate-output.rs": "253227287336b14aa3cd0f26c6e3a7d81506e32fbea6dcd68db3d9687578fb25",
+        "tests/spec/async-drop-helper/invalid-body.rs": "10d49ac605fb44d9ea31cc2c099300a43b713c7b0953d7334c4ee92633cb1cb3",
+        "tests/spec/async-drop-helper/oracle/actual.rs": "1ff7a960a70d87a4522f1901137cbb7293744fe2fb689117005e57502181ea1a",
+        "tests/spec/async-drop-helper/oracle/alternate-output.rs": "22d7f6c41e1c1f64906478a3bdc9716d700a273af2d2c4139379ebbe273e0d55",
+        "tests/spec/async-drop-helper/oracle/invalid-body.rs": "e472aaa45d89a556ffb9d57e2bfc8cfd4cde55f4b653531b7673992f182d1d65",
+        "tests/spec/async-drop-helper/oracle/reified.rs": "8de11ba4109e8596d08e953b2c4ceb57126b69bc6dd0a160d5aa01e21130ed2f",
+        "tests/spec/async-drop-helper/oracle/safe-unused.rs": "23fe11223605f3abb637034debec6b0e5f57802d17b700f82b7ed472b82feaac",
+        "tests/spec/async-drop-helper/oracle/unsafe-call.rs": "bd0a79a2ae5adb1274024a9619c2df80af7a4980690d71484e1d157cf275d620",
+        "tests/spec/async-drop-helper/oracle/wrong-output.rs": "e1beda5c82f12954af15639660fd89cd9f04f0dcdcc862de13740f1c799ea05f",
+        "tests/spec/async-drop-helper/ordinary-unused.rs": "424cc997c598e34530215b8495c051484845b1ae8d416d37aef73990a28c8786",
+        "tests/spec/async-drop-helper/reified.rs": "93f803889e85db5ce3cf257f055b06fc164ae8b98a90d9fb90e913dc795924fd",
+        "tests/spec/async-drop-helper/safe-unused.rs": "562a22e78abb7bb1eaebaeeb792b8c6bb59c0fe8cf05e9da212f8901f3bcea19",
+        "tests/spec/async-drop-helper/unmarked-ordinary.rs": "981ce664f85072131e8ca1f71b2d7d684b1afc0798dea9786549baa2fd69b6d6",
+        "tests/spec/async-drop-helper/unsafe-call.rs": "29c1f8f4734e64adc89fbe0d54873c9a04455912f4c2aaea8e347d313b9616dc",
+        "tests/spec/async-drop-helper/wrong-output.rs": "04eae316827a19fe8e2aa5751110fe44b161d2ac2704f4e182d66c35665cdebb"
+      }
+    },
+    {
+      "id": "body-operations",
+      "files": {
+        "tests/spec/body-operations/consumer.rs": "4a584a9147560a212b7ebe3e356fa5a1f34e872b244d2ba23593631a32203ce7",
+        "tests/spec/body-operations/lifetime-consumer.rs": "d2035252fa6ba030686c19437fd6607f6911c876fb907da7dcb738681f3b3867",
+        "tests/spec/body-operations/ordinary-client.rs": "b235171e5b20189fdb569d72366abb18354b01ed1c62923f2a7afd7abb033c2e",
+        "tests/spec/body-operations/provider-last.rs": "0eb476a5f02203c39dc2e45e930a51115d9afc4d0ad12d6b5ee04e120b4493d6",
+        "tests/spec/body-operations/provider.rs": "e2631fc986dfcb8f6a06e8323f0027ab1cab80e03bae426cd43fadab39fae91e",
+        "tests/spec/body-operations/reference-consumer.rs": "62f1374bda3912851cee53c2bbe8c2f9587fe2699e6b070c846222c1eabac84b",
+        "tests/spec/body-operations/reference-lifetime-consumer.rs": "84dab5cdb51e7bd5477a2b3d9e33d955b4d638fc9f01ca79b7733f338afdf72d",
+        "tests/spec/body-operations/reference-ordinary-client.rs": "74ba86a01957739eda29f516190010c9383bf8d7de8bfeabb2a2588e9fca805c",
+        "tests/spec/body-operations/reference-provider.rs": "2aa12cfd4d2368b0589e7bd79a7991f94a68298cb07d1166d690510205bd3b80",
+        "tests/spec/body-operations/reference-unsafe-consumer.rs": "c28206789b1ad38e0b7e4f21fdc3129dd8129c7809eb2924724c332a86d362ec",
+        "tests/spec/body-operations/reference-wrong-output-consumer.rs": "4c455d58c4b73b734123ae5e7d4093a269ce775611acac6615d2ca6d78664a1b",
+        "tests/spec/body-operations/scaling-128.rs": "1df3edfa0b0133f82ab883ad90d910835b831d429b2aeb2455a351183a8ad7ed",
+        "tests/spec/body-operations/scaling-32.rs": "1943f60c4b9b98c688fdf201795c8fe4093adaaf0767a9f94a5ab6062e30297e",
+        "tests/spec/body-operations/scaling-8.rs": "db04c750bdeb0b2c074ef8d75a1bc98f6cc02c6a784ddc72e4bd28b470083549",
+        "tests/spec/body-operations/unsafe-consumer.rs": "46a1caef30611185310d8c5d6da9d3fcb43166f23e3e23ea21667fb91755d634",
+        "tests/spec/body-operations/wrong-output-consumer.rs": "d3a1071056bd1bc5e22b79e8c23898ad66cfaf6ae80c782b4b59e9d1ac0af389"
+      }
+    },
+    {
+      "id": "compiler-operation-cli",
+      "files": {
+        "tests/spec/compiler-operation-cli/original/async_drop.rs": "7a2ea6e4131f0df0c6bc6be75428b99de7b4e1b2de61b04fa1e3f562fdd0c83c"
+      }
+    },
+    {
+      "id": "deferred-compiler-op",
+      "files": {
+        "tests/spec/deferred-compiler-op/consumer.rs": "4a584a9147560a212b7ebe3e356fa5a1f34e872b244d2ba23593631a32203ce7",
+        "tests/spec/deferred-compiler-op/invalid-body.rs": "7ba6103e23ccf9460cc6f3de5c8a0e65ead88c216d78e5c7592a715aeeae70db",
+        "tests/spec/deferred-compiler-op/provider.rs": "d238d34a1422bab7fa73168704c900b751a1d21e3967d5c1d3cdbf65f6e9b825",
+        "tests/spec/deferred-compiler-op/unmarked.rs": "7b734df3d3164325cfb2fb3f3a8027bc0351edbd617faca66ac822be0983a581",
+        "tests/spec/deferred-compiler-op/unsafe-consumer.rs": "46a1caef30611185310d8c5d6da9d3fcb43166f23e3e23ea21667fb91755d634",
+        "tests/spec/deferred-compiler-op/wrong-output-consumer.rs": "d3a1071056bd1bc5e22b79e8c23898ad66cfaf6ae80c782b4b59e9d1ac0af389",
+        "tests/spec/deferred-compiler-op/wrong-output.rs": "851ee01f520f99f1968b03bd8598a6c4169585335a49542c1d080402a2ab9205",
+        "tests/spec/deferred-compiler-op/wrong-unsafe.rs": "8520451e7e2ed5c609efee8d67acb7cd0bfe7a2f67d0dfd460b9c469123146de"
+      }
+    },
+    {
+      "id": "future-runtime-v1",
+      "files": {
+        "tests/spec/future-runtime-v1/captured-send.rs": "c8bb3dc961746b9565112093c56f360621fa67f31a82bbef363ac153c8bbbb0e",
+        "tests/spec/future-runtime-v1/clone.rs": "119ca1524cb07de80424d9c863a870b2236831132314e0822cb31f945d61a075",
+        "tests/spec/future-runtime-v1/completed-loan.rs": "9e6a9d4fe0def8c766c772bc32a245440276be1fa3bc28815dc3c8ce0a6ea127",
+        "tests/spec/future-runtime-v1/construction-companion.rs": "8eb5ba1126e550d9615b5ae39ed958ae5d1bacdcebca91d9da7c0722862326ce",
+        "tests/spec/future-runtime-v1/construction-source.rs": "8fe9d4fbb0ec6e8aa28749c6ba100f8eca6a8ba75650cf5aafbf725439f4ed14",
+        "tests/spec/future-runtime-v1/construction-wrong-companion.rs": "12b04f17e8ecb67ac8f8bc1d08106d6a6ab8222569affc293ee46571d2739ef9",
+        "tests/spec/future-runtime-v1/construction-wrong-source.rs": "d27a6135b6308d9db9985f742b72bfe681000ff7081780409bb73c7ed393601d",
+        "tests/spec/future-runtime-v1/copy.rs": "04a7305eb111b97199a0aaec7f3f937cc07243fc152a76244951da24651cde11",
+        "tests/spec/future-runtime-v1/dropbyte.rs": "a4c36fb1beb190ba2d5abfa2df83ba63dc7f46863aff997e23080c8dbfb69e03",
+        "tests/spec/future-runtime-v1/dropmove.rs": "15894f556e26c27e69a721fc4e322bd99dbf1eaff16c8763730d600c6e3859c5",
+        "tests/spec/future-runtime-v1/dropowned.rs": "363edc0e096b5ec2cc22fa58eb33f3100198cab04168ffb44da50be066ad2bec",
+        "tests/spec/future-runtime-v1/escaping-loan.rs": "887d0f229c6f5a0e0f7527c521aa0f6e22b68b2f1628d79390152c0e08264ffa",
+        "tests/spec/future-runtime-v1/formation-companion.rs": "49ed2ad0ed76dd8a5f3be52a886b3dce5e4594d1048c8247175892dc0caedf8d",
+        "tests/spec/future-runtime-v1/formation-source.rs": "f739ffc3b1483f5ee6d58f119f61c3a8708e0a3cf542561c92891cc0439555f5",
+        "tests/spec/future-runtime-v1/invalid-unused-body.rs": "46342c0d80753d6759be186c12cd89cdc3a419f1e5c0d95ea579341b0166a6b9",
+        "tests/spec/future-runtime-v1/moved-input.rs": "df614f35d52b887dfb0d9f55cce0646a4006cdaac702184310137413ab975a95",
+        "tests/spec/future-runtime-v1/native.rs": "08002f7d4b0405f8b07a4dc307ed555ca3a238e325b2c7f911a4a67e6cbf2b6d",
+        "tests/spec/future-runtime-v1/poll-consumer-companion.rs": "b2ae0d489ecf567b8fc5df6fe6c9de78276fe88c02fffd5fd10163adab89705b",
+        "tests/spec/future-runtime-v1/poll-consumer-source.rs": "07107b1228445502d82c1a65c686a4cb18f6f6299726ef94116eb1ff05f0365c",
+        "tests/spec/future-runtime-v1/pollbyte-borrow.rs": "51af8fda4cccd030df0ff3a128357ca97bedba0fc4438ffdeaa8d2d2730cef45",
+        "tests/spec/future-runtime-v1/pollbyte-owned.rs": "257770a8fc4f1b789fab94576f0960d2c72edda1b5cda730cc6629d948deea5f",
+        "tests/spec/future-runtime-v1/pollbyte-source.rs": "f1a0bf5dbb39baf57aee1e3a74b72d8004585cc736a3d4aa1c66b15bc06bbd58",
+        "tests/spec/future-runtime-v1/pollready-companion.rs": "24c8d69a4c173ab05ac401d6aa7c371d35d3d5c40c6d1d6230ac830c3a8856bc",
+        "tests/spec/future-runtime-v1/pollready-source.rs": "ea1b156f31ff38720bab3bd94b8bea2ea926451e3f9926f2879e89bfc13f41d7",
+        "tests/spec/future-runtime-v1/pollrepeat-companion.rs": "0c77f46e61d5fd136c6d85538f12a61dbe8a10db4a54421543b549c47ec292f2",
+        "tests/spec/future-runtime-v1/pollrepeat-source.rs": "255fb151ad6f5677a391e595ee42d74507e7ff7958b42ed4d16f95b5065ee8cf",
+        "tests/spec/future-runtime-v1/returned-nonsend.rs": "af6d3523ede62095454d4527db15c4d1846fd615df6ebffcadd895bb98df8d73",
+        "tests/spec/future-runtime-v1/scalar-send-sync.rs": "4645a2cc24511c1895ae4598dd0daed376888759fe5e79b8c36e98f7dd90c40e",
+        "tests/spec/future-runtime-v1/selection-companion.rs": "8e7014f52846a9d19c4b58a4f04a0bf84b347411646eacc85b8297bd7917a8b7",
+        "tests/spec/future-runtime-v1/selection-source.rs": "827681feb2aa4f59ace6445ac89a41abcb22b169a247174217f1e43423a190f3",
+        "tests/spec/future-runtime-v1/shape-companion.rs": "cc81b5d1a3460c371004821b13a29b5fc426ec475838b35cd0e991742b91895d",
+        "tests/spec/future-runtime-v1/source-shape.rs": "af06fe7a2ea1094b1cc01d543acf6ad0900396665e981bf05a2099589f0e17c9",
+        "tests/spec/future-runtime-v1/unpin.rs": "893bd495551ee2109b6fe8b120babad70cd57ccfb70d978e6f8564442c2b0ee3",
+        "tests/spec/future-runtime-v1/unpolled-loan.rs": "54765a81340597c41b0b8cb360d6dbc757cc2db9c97e9be8c92eb13140d7fab5",
+        "tests/spec/future-runtime-v1/unsized-source.rs": "083cc212ba9a89e6e159e5e796ad7591d6a86e15f8733b44c974969cf60ef51e",
+        "tests/spec/future-runtime-v1/wrong-output.rs": "859bae557a51791bbe96cdbdbe3407a78081148ccc570cedeaf83f5f12e4b187"
+      }
+    },
+    {
+      "id": "hosted-original-std",
+      "files": {
+        "tests/spec/hosted-async-helper-cancel/main.rs": "317c5fff1d08946824b9a6476c68fc94b58357f856d75406500563125e958789",
+        "tests/spec/hosted-async-helper-unwind/main.rs": "ddf290571d05f773c40589f696c7aef373f551bb2e1f890ce6538d3c6f022649",
+        "tests/spec/hosted-cancel-guards/main.rs": "d33bdefa6366bb27911a4c4793a90fcd2c5e44bafa9c15c8b7ad2e933c897dd0",
+        "tests/spec/hosted-cancel-moved-fields/main.rs": "791bd335dd31d383fb3083e2c8c79bec9598b5b7ca4c6e079ce3c625693de284",
+        "tests/spec/hosted-cancel-partial-product/main.rs": "b141b25e27a1de122099cae2676298fdaa5fd90b1a67d7ca3f85f9eb94b272d5",
+        "tests/spec/hosted-lending-async/main.rs": "2cfd305a94c0e5fa5147e6991ef885ff56e31650f87ca17993d722126fb8a5ab",
+        "tests/spec/hosted-overlapping-lending/main.rs": "3811fb7b59aeeccd48a56b223a2b5dd75b7a84853fe0f325dc52e96625d79f62",
+        "tests/spec/hosted-owning-async-closure/main.rs": "aeb2104a5bb4ca21ad91a94e0f8f98d1541268da38ca552260097adc10b28cd4",
+        "tests/spec/hosted-pinned-guard/main.rs": "92028604243f492b24ea68efe3796e26ff58773d77d2896ec9b0a7a16deef1a4",
+        "tests/spec/hosted-pinned-interior/main.rs": "8179728b67c0345dcb1d5a31cbe48b303e32c61acbe319801a48a7795da1da6d",
+        "tests/spec/hosted-recursive-async-drop/main.rs": "cd48a7a913b47347b3bb2a7b07c4ca79aee4f724b308847f8ee07d5f9f81c344",
+        "tests/spec/hosted-suspension-borrow/main.rs": "5b5879cc9cb709034bfeae08f5fa0b95e379f7dca63c76a85d6bbabaa0b7c6f9",
+        "tests/spec/hosted-suspension-unwind/main.rs": "aac17d308c363bccee49c77d6388297dedc9a1ff91104750b46c795c64c88a00",
+        "tests/spec/hosted-sync-async-drop/main.rs": "4846656a138066e46807d09eabfe64c6fe32c19ebbd0555065883f9472c200ef",
+        "tests/spec/hosted-trivial-async-drop/main.rs": "d0ce2d320e8a610960433388242ee6e7dd628ecb06a4e217dd6e1fddefdadc64"
+      }
+    },
+    {
+      "id": "mixed-declarations",
+      "files": {
+        "tests/spec/mixed-declarations/const-parameters-client.rs": "a54f5e867479cc1169e9ef356f0e233284a498b745db98f5b9a4fb4fa2459de3",
+        "tests/spec/mixed-declarations/const-parameters-reference-client.rs": "c2b82f41df53fe87c78af256ebc6d0d7e82c7ba5ed5c0118fc98eed08fd53615",
+        "tests/spec/mixed-declarations/const-parameters-reference.rs": "bde785870d201388a0359c4699e7329bef7f5205e6a6f8beda519beb03640fd4",
+        "tests/spec/mixed-declarations/const-parameters-reject.rs": "f955a0f096aa8963ff174ade3b17c90eb2cdb2e1bbf48fc9c811ee109a99399f",
+        "tests/spec/mixed-declarations/const-parameters.rs": "6a3cc3894312f9b1b39776038d2e79a133360a14ac8c1bcf5c4fc159ba6121d8",
+        "tests/spec/mixed-declarations/enum-match-client.rs": "445bed942f6d14c6b245e4466b82884341e2fb8f6bb083ea7edcaf62e06e8f79",
+        "tests/spec/mixed-declarations/enum-match-reference-client.rs": "34e19723c9807cd38b060991ff48f046b224c11c75472c9c6c9131db34bc4c68",
+        "tests/spec/mixed-declarations/enum-match-reference.rs": "6ae492200cef8e9e396b87c2c26f911b6966112b6a5c385f7792ebc81a7c0fd8",
+        "tests/spec/mixed-declarations/enum-match-reject.rs": "ad8d1a49ad29080a0e0b96dbe39992cb301b7816fa9cc86b6245e8f46244b7fe",
+        "tests/spec/mixed-declarations/enum-match.rs": "4b1acb7b8b7b390e3c2dbabd94176fb651028abfce3f024ad860ee9f18d9a501",
+        "tests/spec/mixed-declarations/named-constants-client.rs": "10d63d9ab83a3ca540d7a86c454ea02bd53961eb331f78d8cf6a75c5f48f25c6",
+        "tests/spec/mixed-declarations/named-constants-reference-client.rs": "f5dda7c737fffd0a8ae89903beb061c3b3eb33e84b5973c65fb7aa1d2ca176a4",
+        "tests/spec/mixed-declarations/named-constants-reference.rs": "74c200018c33ec5f3319a5296ab191040562fe22479f0e8cacf02cd4c615d144",
+        "tests/spec/mixed-declarations/named-constants-reject.rs": "ea9a7b691eac6071ad47fd551362a7e52e76c16749e479b464ff63b8ff696244",
+        "tests/spec/mixed-declarations/named-constants.rs": "14033a42b4c145530091f54f153927e837c419170fb8f4a0df47ad6505aa7846",
+        "tests/spec/mixed-declarations/reference-consumer.rs": "cbdf5cd6860581c0f4f52350ab9caf13eea96ac9c6f4151d9d445fcbe29c69bb",
+        "tests/spec/mixed-declarations/reference-lifetime.rs": "468f602a16c360d55715141290d1167e4d656ab7876fbba1c007ccd9aa9e606c",
+        "tests/spec/mixed-declarations/reference-unsafe.rs": "e10eb5503c5c2f02b7d1ab8d72bf1ab2f3f74d90fd6f1688628fca1304bd2e38",
+        "tests/spec/mixed-declarations/reference-wrong-output.rs": "f16676b925aacffc8b87c73136160b4548ebf20abc352948897a67041c352b55",
+        "tests/spec/mixed-declarations/scaling-128.rs": "971cc187b7cfd03a11e0ee7b9893686caa967ca8d2b41a88bc815320e393a1b1",
+        "tests/spec/mixed-declarations/scaling-32.rs": "86da7a6d2a8d20c94ea9172a2c1e8c2cd388a96f1ed87eab294335ab882b0836",
+        "tests/spec/mixed-declarations/scaling-8.rs": "dc042c37e792d7c033b87555d156c61926559b6c4c5e7242ba326499cb48ec7a",
+        "tests/spec/mixed-declarations/struct-constructors-client.rs": "df420befb493cbd9afde1421287e6dfcd1d836864ab17825f8007859837d0b8f",
+        "tests/spec/mixed-declarations/struct-constructors-reference-client.rs": "2145e12cfafd32bf1571423d01089c97b7069c0fc4d863c618f74abaccb18b46",
+        "tests/spec/mixed-declarations/struct-constructors-reference.rs": "2c5153ede59e59a77b228dc64d7846f600d8202b55f9cbef488238f9dfea556c",
+        "tests/spec/mixed-declarations/struct-constructors-reject.rs": "50ed2c872dee115c583ca6fcd5d77892e42202d1f79514c3966bfbfaee5c649a",
+        "tests/spec/mixed-declarations/struct-constructors.rs": "d788e26610c029554124af6ecca2850ecb7de502b6ef2f47df7fcbc5b0c3e364"
+      }
+    },
+    {
+      "id": "pin-async-signatures",
+      "files": {
+        "tests/spec/pin-async-signatures/actual-receiver.rs": "80ca1c5cea7a7effaae6b971867f8bc7c9228af64d012eedce12e2761fe14346",
+        "tests/spec/pin-async-signatures/missing-legacy.rs": "8e1865e68447d0cb50313f91887ee8913b08e333c8ea18919c97b7f83ec193fc",
+        "tests/spec/pin-async-signatures/wrong-self.rs": "9b90420b9c8b7008a7e4aa83e9c4edc935c14c6ee8b513f6266e182f8d87921c"
+      }
+    },
+    {
+      "id": "pinned-method-calls",
+      "files": {
+        "tests/spec/pinned-method-calls/core-poll.rs": "bf0438a2db25f1525305bc38aea298fbb4520c3832670b01f41e2c670fa3fd18",
+        "tests/spec/pinned-method-calls/core-resume.rs": "c43c818ef37fed7400a5098b69c19749e9855d286732dd5c87dda4b2bd14bc73",
+        "tests/spec/pinned-method-calls/free-concrete.rs": "914137a8f574e167946183324f51defac396fec4154b2a67873554d270896bbf",
+        "tests/spec/pinned-method-calls/free-generic.rs": "ac626057d8d51536da64803fe76e99097060b6a00699fe28971f7ed463cafc2b",
+        "tests/spec/pinned-method-calls/missing.rs": "6d107a9dd3c70f834a561426ebb69251845485967c469bb958867d6e98f58a78",
+        "tests/spec/pinned-method-calls/mut-receiver.rs": "5268d7b290daca26ff69749120f0c2e99f5ac8de4a95e7429073bfb0ea375226",
+        "tests/spec/pinned-method-calls/path-call.rs": "b30ea4e7627ca1abb8b824ba3ed9f7446e0cbfacd87643798842d9925cddf2de",
+        "tests/spec/pinned-method-calls/pin-ref.rs": "86f603c00a49639ab6e36bd5074d5e43f047afdc3ebd9ae956d9e4d5210b5076",
+        "tests/spec/pinned-method-calls/shared-pin-named.rs": "aae6c446aacd637e6c6a94076d56aba3a3c06ad8c55399ce8bdf91b9a8ceaeb4",
+        "tests/spec/pinned-method-calls/sized-poll.rs": "5dd3c14554fc88ec9a5bdf3cc8af960db5c74b67a9ec6173d14ba66ec1111eca",
+        "tests/spec/pinned-method-calls/two-owners.rs": "f711f73f50761a394aefc8d617c0747f32df9185386d09e8d2612e0e5e280036",
+        "tests/spec/pinned-method-calls/unpinned.rs": "49c976d6ca9539167f4b922b88cea5f6be4944c81a0bc73a6e506d96d07bb0ac"
+      }
+    },
+    {
+      "id": "source-borrowed-transport",
+      "files": {
+        "tests/spec/source-borrowed-transport/client.rs": "e0344ed9d61eac2b3169d48ea2b44fa5d5651879103fc4ab1dddaaa5b2ccf626",
+        "tests/spec/source-borrowed-transport/provider.rs": "8349e19bc65ebbb6703b85d2b32d445ac5fdffd30932059a7c239de7bbcd7248"
+      }
+    }
+  ]
+}

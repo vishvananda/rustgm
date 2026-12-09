@@ -1,6 +1,9 @@
 # PA44 fixture ownership
 
-Planned: no graded fixtures or generated reference outputs yet.
+The maintainer draft's text suite covers the actual receiver contract and a
+linked C observer verifies the native Pin method calls. Original-std hosted
+fixtures cover suspension and destruction. The separate v16 provider and
+consumer exercise transported resumption and cancellation.
 
 Required families: cancel at each state; drop order; self references; async closures/traits.
 
@@ -20,4 +23,4 @@ free functions, a `Pin<&Self>` receiver) and three controls (a `&self` method
 through `Pin`'s `Deref`, the path call, a `&mut self` method) accept. A missing
 method and an unpinned receiver reject (E0599). A same-named by-value method on
 `Pin` makes the call ambiguous (E0034). A maintainer integration test checks
-them through the CLI and lowers each positive. There is no graded manifest.
+them through the CLI and lowers each positive.

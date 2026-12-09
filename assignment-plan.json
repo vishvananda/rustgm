@@ -945,7 +945,8 @@
       "id": "async-ownership",
       "owner": "pa44",
       "title": "Async ownership and pinning",
-      "implementation": "missing",
+      "implementation": "partial",
+      "manifest": "pa44/tests/units/async-ownership.json",
       "publication": "unpublished",
       "depends_on": [
         "async",

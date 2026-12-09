@@ -1,6 +1,6 @@
 # RustGM Programming Assignment 44 — Async ownership
 
-The graded suite for this assignment is pending.
+The receiver suite is available in the maintainer draft. PA44 is not yet published.
 
 Extend [PA43](../pa43/README.md)'s suspension state machines with borrowed
 storage, pinning, cancellation, and async destruction. Reuse the ownership

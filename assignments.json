@@ -903,7 +903,10 @@
       "path": "pa44",
       "title": "Async ownership",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented-draft",
+      "additional_modes": [
+        "--emit-types"
+      ],
       "scope": "Borrowing across suspension, pinning, cancellation and advanced async forms",
       "test_families": [
         "cancel at each state",
