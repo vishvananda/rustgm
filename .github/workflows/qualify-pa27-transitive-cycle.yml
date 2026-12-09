@@ -1,0 +1,61 @@
+name: Qualify nested reference duties before publishing cyclic static aggregates
+on:
+  push:
+    branches: [qualify/pa27-transitive-cycle]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check raw byte references, reconstruction and source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects byte_access::byte_access_matches_independently_declared_objects'
+          make test-upstream
+      - name: Observe positive cyclic aggregate, typed cycle and transitive view
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/pa27-transitive-cycle
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa27/tests/hosted-cyclic-transitive.json pa27/tests/hosted-cyclic-aggregate.json pa27/tests/hosted-raw-static-cycles.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,30p' {} +
+            exit "$status"
+          fi
+      - name: Reject an invalid target reached through a symbolic reference word
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa27-transitive-cycle
+          test -x obj/rust/dev-fast/rustgm
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa27/tests/hosted-cyclic-transitive-invalid.json --out "$d/negative" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/negative" -name compile.stderr -exec sed -n '1,30p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-transitive-cycle-receipts
+          path: |
+            obj/qualification/pa27-transitive-cycle/**/compile.stderr
+            obj/qualification/pa27-transitive-cycle/**/receipt.json
+            obj/qualification/pa27-transitive-cycle/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
