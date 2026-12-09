@@ -128,6 +128,25 @@ pub(super) fn rigid_initializer(
     )?;
     Ok((bound, contract))
 }
+/// A lending future has a closure's conditional output interface even
+/// though its execution original is authenticated as an AsyncBody.
+fn authored_lending(facts: &Declarations, original: &Contract) -> bool {
+    let crate::body::ir::BodyKey::AsyncBody(identity) = original.key else {
+        return false;
+    };
+    facts
+        .opaques
+        .declarations
+        .get(&identity)
+        .and_then(|declaration| facts.function_indices.get(&declaration.owner))
+        .and_then(|&index| facts.functions.get(index))
+        .and_then(|function| facts.lending_constructor(function))
+        .is_some_and(|closure| {
+            original.source.source() == Some(closure.semantic_source())
+                && closure.execution.map(|execution| execution.signature) == original.signature
+        })
+}
+
 fn prepare<const CAPTURES: bool>(
     facts: &mut Declarations,
     (original, nested): (&Contract, &[NestedRequirements]),
@@ -147,10 +166,12 @@ fn prepare<const CAPTURES: bool>(
         contract.obligations.extend_from_slice(requirements);
     }
     let closure = matches!(original.key, crate::body::ir::BodyKey::Closure(_));
+    let lending_output = CAPTURES && original.output.is_some() && authored_lending(facts, original);
     let checked_creator =
         matches!(premises, super::Premises::Declared) && inputs.connections.is_some();
     if !retain_output
         && (closure
+            || lending_output
             || requested.is_some()
                 && matches!(original.key, crate::body::ir::BodyKey::Anonymous(_)))
     {
