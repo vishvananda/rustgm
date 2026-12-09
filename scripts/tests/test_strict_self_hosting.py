@@ -166,7 +166,7 @@ class StrictSelfHosting(unittest.TestCase):
         def linker(command, **_options):
             self.assertEqual(Path(command[1]).read_bytes(), ELF_OBJECT)
             Path(command[-1]).write_bytes(b'linked compiler')
-            return {'argv': command, 'status': 0, 'signal': None, 'timed_out': False}
+            return {'argv': list(map(str, command)), 'status': 0, 'signal': None, 'timed_out': False}
 
         out = self.links[0].parent
         with (patch.object(link_stage.backend, 'load_tools', return_value={'cppgm': self.stage0}),
