@@ -61,27 +61,27 @@ fn authored_async_closure_retains_its_body_output_before_lending_execution()
     let analysis = crate::pipeline::analyze_source(&report)?;
     let bodies = analysis.facts.closures.all();
     assert_eq!(bodies.len(), 2);
-    let (deferred, ordinary): (Vec<_>, Vec<_>) = bodies.iter().partition(|body| {
+    let mut deferred = bodies.iter().filter(|body| {
         analysis
             .facts
             .types
             .closure_declaration(body.identity)
             .is_some_and(Declaration::deferred)
     });
-    let [deferred] = deferred.as_slice() else {
-        return Err("exactly one authored deferred body".into());
-    };
-    assert_eq!(ordinary.len(), 1);
-    assert!(matches!(analysis.facts.types.kind(deferred.signature),
+    let body = deferred
+        .next()
+        .ok_or("exactly one authored deferred body")?;
+    assert!(deferred.next().is_none());
+    assert!(matches!(analysis.facts.types.kind(body.signature),
         Some(Type::Function { result, .. }) if result == TypeId::primitive(Primitive::U32)));
     assert_eq!(
-        deferred.deferred,
+        body.deferred,
         report
             .resolution
-            .async_closure(ModuleId(0), deferred.source.node)
+            .async_closure(ModuleId(0), body.source.node)
     );
-    let receiver = deferred.execution.ok_or("actual lending receiver")?;
-    assert_eq!(receiver.universals, deferred.universals + 1);
+    let receiver = body.execution.ok_or("actual lending receiver")?;
+    assert_eq!(receiver.universals, body.universals + 1);
     assert_eq!(receiver.receiver, crate::types::closure::CallKind::Shared);
     Ok(())
 }
