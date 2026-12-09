@@ -30,7 +30,8 @@
     "tests/spec/linkage/unsupported-byte.rs",
     "tests/spec/named-sysv/round-trip.rs",
     "tests/spec/named-sysv/not-c.rs",
-    "tests/spec/named-sysv/not-c-unwind.rs"
+    "tests/spec/named-sysv/not-c-unwind.rs",
+    "tests/spec/statics/interior-storage.rs"
   ],
   "cases": [
     {
@@ -610,6 +611,28 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/statics/interior-storage.rs",
+      "source_sha256": "d83a2f90bbf3fd218298f8230e76d76dc7de906d1f0b1f42287c21ca562cd380",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.foreign-statics",
+        "pa28.atomic-storage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
       }
     }
   ]
