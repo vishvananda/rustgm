@@ -142,8 +142,16 @@ impl Lower<'_, '_, '_> {
             .place(Place::Local(source))?
             .ok_or("future partial save lost its actual source backing")?;
         let destination = self.place(Place::Projection(id))?;
-        // Copy the representation through disjoint saved storage. No typed
-        // read or use is performed for any of its moved-out fields or padding.
-        self.write(destination, Selected::Object(address), projection.ty)
+        let value = match self.context.representation(projection.ty)? {
+            Representation::Scalar(ty) => {
+                Selected::Runtime(self.builder.load(ty, address.operand)?)
+            }
+            // Copy the representation through disjoint saved storage. No typed
+            // read or use is performed for any moved-out fields or padding.
+            Representation::Object(_) | Representation::ScalarObject(_) => {
+                Selected::Object(address)
+            }
+        };
+        self.write(destination, value, projection.ty)
     }
 }

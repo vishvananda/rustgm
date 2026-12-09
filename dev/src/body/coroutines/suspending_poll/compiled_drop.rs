@@ -10,6 +10,7 @@ use crate::{
             Action, BinaryOperands, BlockId, Body, BorrowKind, Local, LocalKind, Projection,
             ProjectionKind, Rvalue, Terminator, VariantId,
         },
+        regions::{self, Contract},
         scopes, storage,
     },
     lex::token::Punctuation,
@@ -21,7 +22,7 @@ use crate::{
         },
         coroutine_methods::{Entry, FutureMethod},
         members::Selection,
-        model::Declarations,
+        model::{BodyRegion, BodyRegionOrigin, Declarations},
     },
     support::hash::HashMap,
     types::{
@@ -129,7 +130,8 @@ pub(crate) fn build(
     if facts.panic_strategy != crate::support::runtime_checks::PanicStrategy::Abort {
         return Err("generated recursive cleanup requires its actual unwind continuation");
     }
-    let (original, contract, origin, captures) = checked_application(facts, application, entry)?;
+    let (original, mut contract, origin, captures) =
+        checked_application(facts, application, entry)?;
     if original.result != TypeId::UNIT || captures != 1 {
         return Err("compiler cleanup requires its actual unit and exclusive capture");
     }
@@ -151,7 +153,7 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, body.result)?;
     resumption::cleanup_free_protocol(facts, &body, TypeId::UNIT)?;
     let context = super::machine::add_context(&facts.types, &mut body)?;
-    let program = prepare_program(facts, &mut body, entry)?;
+    let program = prepare_program(facts, &mut body, entry, &mut contract)?;
     let graph = Graph::new(program.stages.len())?;
     let slots = generate(facts, &mut body, entry, guards, context, graph, &program)?;
     finish_poll(
@@ -178,12 +180,13 @@ fn prepare_program(
     facts: &mut Declarations,
     body: &mut Body,
     entry: &Entry,
+    contract: &mut Contract,
 ) -> Result<Program, &'static str> {
     let (region, target) = facts
         .compiler_drop_application(entry.frame)?
         .ok_or("compiler cleanup lost its exact execution dropee")?;
     let capture_field = frame_capture(&facts.types, body, entry.frame)?;
-    let poll_regions = poll_regions(&facts.types, body)?;
+    let context_input = context_lifetime(&facts.types, body)?;
     let plan = compiler_cleanup_plan(facts, target)
         .map_err(|_| "compiler cleanup lost its sealed execution program")?;
     let children = facts.types.compiler_cleanup_children(entry.frame)?;
@@ -209,7 +212,8 @@ fn prepare_program(
         let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
-            before.push(sync_step(facts, path, op, referent, region)?);
+            let borrow = short_call_loan(facts, contract)?;
+            before.push(sync_step(facts, path, op, referent, borrow)?);
             return Ok(());
         };
         let stage = index(stages.len())?;
@@ -220,10 +224,11 @@ fn prepare_program(
         let child = if let Some(&existing) = calls.get(&item) {
             existing
         } else {
-            let actual = call_pair(facts, item, region, poll_regions)?;
+            let actual = child_members(facts, item, region)?;
             calls.insert(item, actual);
             actual
         };
+        let child = open_poll_call(facts, contract, child, context_input)?;
         if child.opened.future != storage {
             return Err("compiler cleanup changed its actual selected child");
         }
@@ -412,19 +417,11 @@ fn result_local(body: &mut Body, ty: TypeId) -> Result<LocalId, &'static str> {
     Ok(id)
 }
 
-fn poll_regions(types: &Store, body: &Body) -> Result<[RegionId; 3], &'static str> {
+fn context_lifetime(types: &Store, body: &Body) -> Result<RegionId, &'static str> {
     let Some(Kind::Reference {
         mutable: true,
-        region: receiver,
-        ..
-    }) = types.kind(body.projections[0].ty)
-    else {
-        return Err("compiler cleanup lost its actual pin receiver");
-    };
-    let Some(Kind::Reference {
-        mutable: true,
-        region: context,
         referent,
+        ..
     }) = types.kind(body.locals[CONTEXT.0 as usize].ty)
     else {
         return Err("compiler cleanup lost its actual Context reference");
@@ -438,30 +435,78 @@ fn poll_regions(types: &Store, body: &Body) -> Result<[RegionId; 3], &'static st
     let (Some(Argument::Lifetime(cx)), None) = (args.next(), args.next()) else {
         return Err("compiler cleanup lost its actual Context lifetime");
     };
-    Ok([receiver, context, cx])
+    Ok(cx)
 }
 
-fn call_pair(
+fn short_call_loan(
+    facts: &mut Declarations,
+    contract: &mut Contract,
+) -> Result<RegionId, &'static str> {
+    let source = contract
+        .source
+        .source()
+        .ok_or("compiler cleanup lacks its source region owner")?;
+    facts.charge_caller_inputs(
+        1,
+        size_of::<BodyRegion>() + size_of::<regions::Obligation>(),
+    )?;
+    let id = facts.body_regions.allocate(BodyRegion {
+        body: source,
+        source,
+        origin: BodyRegionOrigin::ExpressionBorrow,
+    })?;
+    contract.obligations.push(regions::Obligation {
+        source: contract.source.into(),
+        kind: regions::Kind::Variable {
+            id,
+            needs_provenance: true,
+        },
+    });
+    Ok(id)
+}
+
+#[derive(Clone, Copy)]
+struct ChildMembers {
+    constructor: Call,
+    opened: OpenedAsyncCleanupChild,
+    poll: Instance,
+}
+
+fn child_members(
     facts: &mut Declarations,
     item: Instance,
     region: RegionId,
-    poll_regions: [RegionId; 3],
-) -> Result<Child, &'static str> {
+) -> Result<ChildMembers, &'static str> {
     let opened = open_async_cleanup_child(facts, item, region)?;
     facts.aggregates.prepare(&mut facts.types, opened.pin)?;
-    let method = FutureMethod::compiler_child(facts, opened.future)?;
-    let poll = method.instance();
+    let poll = FutureMethod::compiler_child(facts, opened.future)?.instance();
+    Ok(ChildMembers {
+        constructor: call(&facts.types, item, opened.signature)?,
+        opened,
+        poll,
+    })
+}
+
+fn open_poll_call(
+    facts: &mut Declarations,
+    contract: &mut Contract,
+    child: ChildMembers,
+    context: RegionId,
+) -> Result<Child, &'static str> {
+    let poll = child.poll;
+    let receiver = short_call_loan(facts, contract)?;
+    let context_loan = short_call_loan(facts, contract)?;
     let (types, payments) = facts.caller_input_store()?;
     let pay = |work, bytes| payments.charge(work, bytes);
     let Some(Kind::FunctionItem { signature, .. }) = types.kind(poll.ty()) else {
         return Err("generated child lost its actual Future poll member");
     };
     pay(3, 3 * size_of::<RegionId>())?;
-    let signature =
-        Bound::new(poll_regions.to_vec()).signature_charged(types, signature, 0, &pay)?;
+    let signature = Bound::new(vec![receiver, context_loan, context])
+        .signature_charged(types, signature, 0, &pay)?;
     Ok(Child {
-        constructor: call(types, item, opened.signature)?,
-        opened,
+        constructor: child.constructor,
+        opened: child.opened,
         poll: call(types, poll, signature)?,
     })
 }
