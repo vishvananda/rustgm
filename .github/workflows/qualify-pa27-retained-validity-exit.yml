@@ -1,0 +1,51 @@
+name: Qualify all retained PA27 validity cases
+on:
+  push:
+    branches: [qualify/pa27-retained-validity-exit]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Prepare the focused compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make test-harness
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm --target-dir obj/rust
+      - name: Verify declared outcomes before generating course oracles
+        run: |
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa27/units/raw-validity -- python3 scripts/check_syntax.py pa27 --unit raw-validity --app obj/rust/dev-fast/rustgm --jobs 2
+          python3 scripts/storage.py run -- python3 scripts/course.py pa27 --unit raw-validity --app obj/rust/dev-fast/rustgm --jobs 2 --bless
+          python3 scripts/check_layout.py --unit raw-validity
+          git diff --stat -- pa27/tests
+          d=obj/qualification/pa27-retained-validity-exit
+          mkdir -p "$d"
+          git ls-files -m -o --exclude-standard -z -- pa27/tests pa27/units/raw-validity > "$d/generated.paths"
+          tar --null --files-from "$d/generated.paths" -czf "$d/exact-generated-oracles.tar.gz"
+      - name: Check native objects and executable expectations
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/native/pa27/units/raw-validity -- python3 scripts/check_native.py pa27 --unit raw-validity --app obj/rust/dev-fast/rustgm --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-retained-validity-exit
+          path: |
+            obj/qualification/pa27-retained-validity-exit/exact-generated-oracles.tar.gz
+            obj/native/pa27/units/raw-validity/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
