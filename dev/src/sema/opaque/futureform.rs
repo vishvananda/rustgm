@@ -73,6 +73,11 @@ impl Declarations {
         }
         let mut proof = state.map_or_else(|| Obligations::new(1), State::finish);
         proof.outlives.extend(inputs.regions);
+        if crate::sema::discharge::try_quantified(self, &proof, universals)? {
+            // An ordinary selected concrete trait can allocate a nonempty
+            // private proof. It owes nothing after that proof closes here.
+            return Ok(Obligations::new(1));
+        }
         Ok(proof)
     }
 
