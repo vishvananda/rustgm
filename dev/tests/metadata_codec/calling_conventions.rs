@@ -48,3 +48,44 @@ fn fixed_foreign_signatures_roundtrip_and_old_profiles_keep_their_wire_contract(
     );
     Ok(())
 }
+
+#[test]
+fn named_sysv_header_retains_unwind_and_variadic_flags_under_its_envelope()
+-> Result<(), Box<dyn std::error::Error>> {
+    let owner = CrateIdentity::new("foreign", "wire")?;
+    let cases = [
+        (Abi::Sysv64, false, 2),
+        (Abi::Sysv64Unwind, false, 3),
+        (Abi::Sysv64, true, 2),
+        (Abi::Sysv64Unwind, true, 3),
+    ];
+    for (abi, variadic, tag) in cases {
+        let function = Function::new(
+            ExternalDef::new(owner.clone(), vec!["f".into()], ExternalKind::Function)?,
+            Signature::new(vec![Scalar::U32], Scalar::U32, true)?.with_convention(abi, variadic)?,
+            Symbol::Exact("foreign_f".into()),
+        )?;
+        let interface = Interface::new(owner.clone(), vec![], vec![function])?;
+        let mut bytes = crates::encode(&interface)?;
+        assert_eq!(bytes[12], 17);
+        assert_eq!(crates::decode(&bytes)?, interface);
+        let convention =
+            15 + usize::from(variadic) + 8 + "foreign".len() + "wire".len() + 4 + 4 + 4 + 3 + 1;
+        assert_eq!(
+            &bytes[convention..convention + 2],
+            &[tag, u8::from(variadic)]
+        );
+        let mut explicit_c = bytes.clone();
+        explicit_c[convention] = 1;
+        assert_eq!(
+            crates::decode(&explicit_c).err(),
+            Some("named SysV metadata profile requires a named SysV function"),
+        );
+        bytes.remove(12);
+        assert_eq!(
+            crates::decode(&bytes).err(),
+            Some("unsupported metadata calling convention"),
+        );
+    }
+    Ok(())
+}

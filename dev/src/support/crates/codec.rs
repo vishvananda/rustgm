@@ -113,10 +113,14 @@ fn encode_function(
     out.u32(0)?; // Owner ordinal zero is this crate, never a local DefId.
     out.bytes(&[1, 1, 1])?; // Value namespace, Function kind, Export linkage.
     out.u8(u8::from(function.signature().unsafe_()))?;
-    out.bytes(&[
-        u8::from(function.signature().abi() == Abi::C),
-        u8::from(function.signature().variadic()),
-    ])?; // Calling convention grants no const-body permission.
+    let abi = match function.signature().abi() {
+        Abi::Rust => 0,
+        Abi::C => 1,
+        Abi::Sysv64 => 2,
+        Abi::Sysv64Unwind => 3,
+    };
+    out.bytes(&[abi, u8::from(function.signature().variadic())])?;
+    // Calling convention grants no const-body permission.
     out.path(function.definition().path())?;
     match function.symbol() {
         Symbol::Rust => out.u8(0)?,
@@ -383,6 +387,10 @@ fn decode_function(
         [0, 0] => (Abi::Rust, false),
         [1, 0] if profile.foreign() => (Abi::C, false),
         [1, 1] if profile.foreign() && profile.variadic() => (Abi::C, true),
+        [2, 0] if profile.named_sysv() => (Abi::Sysv64, false),
+        [2, 1] if profile.named_sysv() && profile.variadic() => (Abi::Sysv64, true),
+        [3, 0] if profile.named_sysv() => (Abi::Sysv64Unwind, false),
+        [3, 1] if profile.named_sysv() && profile.variadic() => (Abi::Sysv64Unwind, true),
         _ => return Err("unsupported metadata calling convention"),
     };
     let path = input.path()?;
