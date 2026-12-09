@@ -1,0 +1,54 @@
+name: Qualify PA26 string comparisons and literal slice ranges
+on:
+  push:
+    branches: [qualify/pa26-bootstrap-string-range]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check exact selecting and opposing comparison cases
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='language_operators::referents::reference_comparison_outcomes language_operators::collections::sequence_equality_matches_declared_element_contracts language_operators::lexicographic::sequence_ordering_matches_declared_contracts'
+          make test-upstream
+      - name: Validate the retained PA26 contract and generate only the new oracles
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa26/units/hook-closure -- python3 scripts/check_syntax.py pa26 --unit hook-closure --app "$app" --jobs 2
+          python3 scripts/storage.py run -- python3 scripts/course.py pa26 --unit hook-closure --app "$app" --jobs 2 --bless \
+            --case tests/spec/reference-comparison/contract-unsized-pointee.rs \
+            --case tests/spec/reference-comparison/string-runtime.rs \
+            --case tests/spec/sequence-equality/rest-metadata.rs
+          python3 scripts/check_layout.py --unit hook-closure
+          python3 scripts/storage.py run -- python3 scripts/course.py pa26 --unit hook-closure --app "$app" --jobs 2
+          d=obj/qualification/pa26-bootstrap-string-range
+          mkdir -p "$d"
+          git ls-files -m -o --exclude-standard -z -- pa26/tests pa26/units/hook-closure > "$d/generated.paths"
+          tar --null --files-from "$d/generated.paths" -czf "$d/exact-generated-oracles.tar.gz"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/native/pa26/units/hook-closure -- python3 scripts/check_native.py pa26 --unit hook-closure --app "$app" --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-bootstrap-string-range-receipts
+          path: |
+            obj/qualification/pa26-bootstrap-string-range/exact-generated-oracles.tar.gz
+            obj/native/pa26/units/hook-closure/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
