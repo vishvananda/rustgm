@@ -1,0 +1,42 @@
+name: Integrate the next student export through PA41
+on:
+  push:
+    branches: [qualify/pa41-student-publication-gate]
+permissions:
+  contents: read
+jobs:
+  integrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep build and integration scratch on the workspace disk
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          filesystem=$(findmnt -T "$scratch" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Verify the next export cutoff leaves both unfinished assignments planned
+        run: |
+          test "$(sed -n 's/^  STUDENT_EXPORT_THROUGH: //p' .github/workflows/export-assignments.yml)" = pa41
+          test "$(jq -r '.stages[] | select(.number==41) | .status' assignments.json)" = implemented
+          test "$(jq -r '[.stages[] | select(.number==42 or .number==43) | .status] | join(",")' assignments.json)" = planned,planned
+      - name: Run the full integration gate on the exact publishable tree
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make integration-check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa41-integration-receipts
+          path: |
+            obj/qualification/integration/**/receipt.json
+            obj/qualification/integration/**/summary.json
+          if-no-files-found: ignore
+          retention-days: 7
