@@ -47,15 +47,27 @@ impl DeclCensus {
             stage.charge(1)?;
             let id =
                 DefId(u32::try_from(index).map_err(|_| "source declaration identity overflow")?);
-            let result = stage
-                .exported_kind(report, facts, id, mode, &primitives)
-                .and_then(|kind| match kind {
-                    Some(s::DefinitionKind::Struct | s::DefinitionKind::Enum) => {
-                        stage.charge(1)?;
-                        stage.nominal_shape(report, facts, id).map(drop)
-                    }
-                    _ => Ok(()),
-                });
+            let exported = stage.exported_kind(report, facts, id, mode, &primitives);
+            if let Some(function) = facts
+                .function_indices
+                .get(&id)
+                .and_then(|&index| facts.functions.get(index))
+            {
+                named_callable(
+                    facts,
+                    report,
+                    definition,
+                    function.signature,
+                    matches!(exported, Ok(Some(_))),
+                );
+            }
+            let result = exported.and_then(|kind| match kind {
+                Some(s::DefinitionKind::Struct | s::DefinitionKind::Enum) => {
+                    stage.charge(1)?;
+                    stage.nominal_shape(report, facts, id).map(drop)
+                }
+                _ => Ok(()),
+            });
             census.checked += 1;
             if let Err(message) = result {
                 // The same work ledger remains sticky after a failed admission.
@@ -123,5 +135,40 @@ fn failure(
         kind: definition.kind.name(),
         path: names.join("::"),
         diagnostic,
+    }
+}
+
+fn named_callable(
+    facts: &Declarations,
+    report: &Report,
+    definition: &Definition,
+    signature: crate::types::TypeId,
+    admitted: bool,
+) {
+    use crate::types::{Kind, callable::Abi};
+    let Some(Kind::Function {
+        convention,
+        parameters,
+        result,
+        ..
+    }) = facts.types.kind(signature)
+    else {
+        return;
+    };
+    let label = report.package.names.get(definition.name);
+    let observe = |site: &str, abi: Abi, variadic: bool| {
+        if matches!(abi, Abi::Sysv64 | Abi::Sysv64Unwind) {
+            eprintln!(
+                "named-abi-census\t{label}\t{site}\t{}\t{variadic}\t{admitted}",
+                abi.source_name()
+            );
+        }
+    };
+    observe("direct", convention.abi, convention.variadic);
+    let arguments = facts.types.list(parameters).into_iter().flatten().copied();
+    for ty in arguments.chain([result]) {
+        if let Some(Kind::Function { convention, .. }) = facts.types.kind(ty) {
+            observe("pointer", convention.abi, convention.variadic);
+        }
     }
 }

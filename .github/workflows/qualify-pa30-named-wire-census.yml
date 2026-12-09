@@ -1,0 +1,62 @@
+name: Size direct and reified SysV identities in authored export
+on:
+  push:
+    branches: [qualify/pa30-named-wire-census]
+permissions:
+  contents: read
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all compiler scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Build the analysis-only compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+      - name: Count the original selected graph and the named course controls
+        run: |
+          d=obj/qualification/pa30-named
+          mkdir -p "$d"
+          python3 scripts/storage.py run --prune-under "$d" -- env PYTHONPATH="$PWD/scripts" python3 - <<'PY'
+          from pathlib import Path
+          from check_export_census import hosted
+          from collections import Counter
+          app = Path('obj/rust/dev-fast/rustgm').resolve()
+          out = Path('obj/qualification/pa30-named')
+          hosted(app, out / 'stock', 'std')
+          named = Path('pa30/tests/spec/named-sysv/round-trip.rs').resolve()
+          hosted(app, out / 'named', 'std', ('--source-guest', f'pa30_named@2024={named}'))
+          for mode in ('stock', 'named'):
+              records = [line.split('\t')[1:] for line in (out/mode/'census.stderr').read_text().splitlines()
+                         if line.startswith('named-abi-census\t')]
+              (out/f'{mode}.tsv').write_text(''.join('\t'.join(line) + '\n' for line in records))
+              counts = Counter((role, abi, variadic) for _, role, abi, variadic, _ in records)
+              print(mode, sorted(counts.items()), flush=True)
+              if mode == 'named':
+                  assert all(any(row[:4] == list(item) for row in records) for item in (
+                      ('host_mix', 'direct', 'sysv64', 'false'),
+                      ('host_variadic', 'direct', 'sysv64', 'true'),
+                      ('rust_unwind_abi', 'direct', 'sysv64-unwind', 'false'),
+                      ('call_mix', 'pointer', 'sysv64', 'false'),
+                      ('call_variadic', 'pointer', 'sysv64', 'true'),
+                  ))
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa30-named-abi-census
+          path: obj/qualification/pa30-named/*.tsv
+          if-no-files-found: ignore
+          retention-days: 7
