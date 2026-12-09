@@ -1,0 +1,36 @@
+name: Qualify authored lending result opening
+on:
+  push:
+    branches: [qualify/pa44-lending-contract]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch and pinned tools
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          export TMPDIR="$scratch"
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/storage.py run --no-prune -- make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run strict checks and directly affected proofs
+        run: |
+          make fastcheck FAST_ARGS='stateframe::awaiting::deferred_await_keeps_the_conversion_and_the_authored_ready_value stateframe::future_formation_proves_closed_bounds_and_retains_unpaid_lifetime_requirements --lib-case sema::compiler_items::async_glue::demand::tests::actual_async_destructor_selects_the_closed_generic_authored_future --lib-case sema::compiler_items::async_glue::demand::tests::helper_target_requires_actual_report_closed_arguments_and_registration --lib-case resolve::index::unnamed_values::tests::deferred_async_closure_owner_is_not_an_async_block_or_plain_closure --lib-case resolve::index::unnamed_values::tests::authored_async_closure_retains_its_body_output_before_lending_execution'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-cancellation-small-receipts
+          path: |
+            obj/qualification/fast/**/*.json
+            obj/qualification/fast/**/summary.txt
+          if-no-files-found: ignore
+          retention-days: 7
