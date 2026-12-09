@@ -1,0 +1,31 @@
+name: Verify the PA44 student archive inputs and test placement
+on:
+  push:
+    branches: [qualify/pa44-student-layout]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify artifact inputs on disk without compiling again
+        run: |
+          set -euo pipefail
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$scratch"
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- make audit-test-placement
+          tree="$GITHUB_WORKSPACE/obj/qualification/student-pa44"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py \
+            --revision "$(git rev-parse HEAD)" --through pa44 "$tree"
+          test "$(jq '.cases.pa44' "$tree/export.json")" = 12
+          diff -q pa44/reference.json "$tree/pa44/reference.json"
+          diff -q pa44/tests/hosted-suspending-array-drop.json "$tree/pa44/tests/hosted-suspending-array-drop.json"
+          diff -q pa44/tests/spec/hosted-consuming-lending/main.rs "$tree/pa44/tests/spec/hosted-consuming-lending/main.rs"
+          rg 'test-hosted|test-source-transport' "$tree/pa44/Makefile"
