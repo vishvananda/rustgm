@@ -1,0 +1,64 @@
+name: PA44 final independent qualification and scoped PA43 provenance
+on:
+  push:
+    branches: [qualify/pa44-final-independent]
+permissions:
+  contents: read
+jobs:
+  independent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Independently qualify the actual PA43 unwind observer
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa43 -- \
+            python3 scripts/check_native.py pa43 --case tests/spec/async-unwind/unwinding.rs \
+            --jobs 2 --app obj/rust/release/rustgm
+      - name: Generate the exact PA43 case through the assignment and adopt it through the unit
+        run: |
+          fixture=tests/spec/async-unwind/unwinding.rs
+          root=obj/qualification/pa43-scoped-text
+          python3 scripts/storage.py run --prune-under "$root" -- \
+            python3 scripts/course.py pa43 --case "$fixture" --bless \
+              --app obj/rust/release/rustgm --evidence-root "$root"
+          python3 scripts/storage.py run --prune-under "$root" -- \
+            python3 scripts/course.py pa43 --unit async --case "$fixture" --bless \
+              --app obj/rust/release/rustgm --evidence-root "$root"
+          git diff --exit-code -- "pa43/$fixture.ref.stderr" "pa43/$fixture.ref.exit_status"
+          git diff -- "pa43/$fixture.ref"
+          python3 scripts/check_layout.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pa43-reviewed-scoped-unwind-reference
+          path: |
+            pa43/tests/spec/async-unwind/unwinding.rs.ref
+            pa43/reference-batches/*.json
+            pa43/units/async/reference-batches/*.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Compare all PA44 hosted cases and prove fresh separate source transport
+        run: make test-hosted-pa44 test-transport-pa44
+      - name: Run all independent Rust and native suites
+        run: make test-rustc test-native
+      - name: Run the earlier hosted PA43 contract
+        run: make test-hosted-pa43
+      - name: Qualify the linked Pin receiver course observer
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa44 -- \
+            python3 scripts/check_native.py pa44 --app obj/rust/release/rustgm --jobs 2
