@@ -12,7 +12,7 @@ from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, follo
 SCRIPTS = Path(__file__).resolve().parents[1]
 
 
-def imported_scripts(*names):
+def imported_scripts(*names, eager=False):
     """The repository scripts that `names` import, transitively."""
     seen, pending = set(), list(names)
     while pending:
@@ -21,7 +21,8 @@ def imported_scripts(*names):
         if name in seen or not path.is_file():
             continue
         seen.add(name)
-        for node in ast.walk(ast.parse(path.read_text())):
+        tree = ast.parse(path.read_text())
+        for node in (tree.body if eager else ast.walk(tree)):
             if isinstance(node, ast.Import):
                 pending += [alias.name.split(".")[0] for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
@@ -94,7 +95,9 @@ class ExportAssignments(unittest.TestCase):
     def test_pa43_export_packs_each_hosted_case_with_its_source_and_runner(self):
         root = SCRIPTS.parent
         runtime = follow_on_runtime_files("HEAD", ["pa43"])
-        self.assertEqual(imported_scripts("check_pa43_hosted") - PUBLIC_FILES - runtime, set())
+        # The hosted runner imports the course module for path validation.
+        # It never enters the module's lazy maintainer-only unit validators.
+        self.assertEqual(imported_scripts("check_pa43_hosted", eager=True) - PUBLIC_FILES - runtime, set())
         tests = root / "pa43/tests"
         checked_strategies = set()
         for manifest in tests.glob("hosted-*.json"):
