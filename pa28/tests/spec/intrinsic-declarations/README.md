@@ -17,21 +17,22 @@ MIT/Apache-2.0 attribution. The raw source inventory has308 attributed functions
 the compiler additionally knows seven names absent from that raw inventory.
 Neither count represents configured/active functions or implemented operations.
 
-`contract.json` freezes668 required Rust outcomes:298 positives and370 negatives.
-It includes four independent signature opponents for each of86 non-nominal
-profiles, eight nominal-identity opponents, and actual execution/reification
-cases. `cases.tsv` and `named-headers.tsv` select659 currently matched header
-cases. Every required input remains in the contract, including six positive
-named-role prerequisites and two positive unsupported operations. These eight
-requirements are not language rejections or passing empty assignment suites.
+`contract.json` freezes 668 independent Rust outcomes. It contains 298
+positive and 370 negative cases, including four signature opponents for
+each of 86 non-nominal profiles, eight nominal-identity opponents, and
+actual execution and reification cases. The selected tables contain 642
+structural headers, 23 named-role headers and three execution/reification
+cases.
 
-Independent Rust rejects reification of an intrinsic function item. The original
-positive prediction was corrected against pinned compiler coercion.rs; the failed
-observation remains retained. Direct and const calls to a genuine ctpop with an
-authored fallback body remain Rust-positive. Until a real kernel is implemented,
-RustGM must reject reached execution rather than execute that body.
+Pinned Rust rejects reification of the intrinsic function item. The
+same authored fallback remains in both positive direct cases. The checked
+intrinsic counts three bits both at compile time and in native code,
+rather than returning the fallback's seven.
+Use `scripts/check_retained_bit_execution.py` for the independent
+runtime and constant comparison.
 
-The six header prerequisites are Pointee/DynMetadata for type_id_vtable, the four
-VaList declarations, and owned Box for write_box_via_move. Actual source roles,
-layouts/ABI, reached operations and versioned transport remain required under
-PA26/28/29/30/31/33/41 as applicable. A familiar nominal spelling is insufficient.
+The named cases include the original nominal shapes for DynMetadata,
+four VaList declarations and the owned Box operation. The declaration
+checks do not claim execution of declarations that this test does not
+call. Actual source roles, layouts, ABI and transported effects stay
+separate checks.

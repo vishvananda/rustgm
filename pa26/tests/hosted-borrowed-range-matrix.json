@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-range-matrix/main.rs",
+  "source_sha256": "2f4e9b98ede2bedfe242c69ca9f03b61f9e05e60b31ee2643359062bd4e2a51e",
+  "stdout": "source range, coercion and owned iterators match\n"
+}

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-bit-counts-matrix/main.rs",
+  "source_sha256": "1e2432ab7e1bd6b70b9cf2271c7203086475d39892de771280836aced830192f",
+  "stdout": "selected bit counts and permutations match\n"
+}

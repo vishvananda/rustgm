@@ -172,6 +172,32 @@ pub(super) fn checked_call_arguments_with_signature(
         return Err("source intrinsic call lacks its actual const caller/target");
     }
     if !matches_signature(signature, selected_signature) {
+        // Qualification-only failure context. This diagnostic probe is never promoted.
+        let inputs = |ty| {
+            let Some(Kind::Function { parameters, .. }) = facts.types.kind(ty) else {
+                return Vec::new();
+            };
+            facts
+                .types
+                .list(parameters)
+                .unwrap_or_default()
+                .iter()
+                .map(|&ty| facts.types.kind(ty))
+                .collect::<Vec<_>>()
+        };
+        eprintln!(
+            "retained clone: source={:?} intrinsic={:?} target={:?} actual={:?} {:?} public={:?} {:?}",
+            body.source,
+            facts
+                .source_bindings
+                .as_deref()
+                .map(|catalog| catalog.intrinsic_kind(contract.0)),
+            facts.types.kind(target.ty()),
+            facts.types.kind(signature),
+            inputs(signature),
+            facts.types.kind(selected_signature),
+            inputs(selected_signature),
+        );
         return Err("source intrinsic call signature differs from its checked const contract");
     }
     if value.ty != contract.1 {
