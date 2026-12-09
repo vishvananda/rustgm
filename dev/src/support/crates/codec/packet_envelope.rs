@@ -35,6 +35,7 @@ const BODY_OPERATIONS_VERSION: u16 = 14;
 const BOOTSTRAP_BODIES_VERSION: u16 = 15;
 /// Checked generated body owners, their constructor and deferred body signatures.
 const GENERATED_BODIES_VERSION: u16 = 16;
+const CHECKED_CALLS_VERSION: u16 = 17;
 const DEFINING_RUST2024: u8 = 0;
 
 pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
@@ -60,6 +61,7 @@ pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
         | Profile::Source2024ModuleBodies
         | Profile::Source2024ModuleBodyOperations
         | Profile::Source2024ModuleGeneratedBodies
+        | Profile::Source2024ModuleCheckedCalls
         | Profile::Bootstrap2024ModuleBodies => TAG,
         Profile::Source2024ModuleCompilerOperations => OPERATIONS_TAG,
         Profile::Source2024Provided
@@ -92,6 +94,7 @@ pub(super) fn encode(interface: &Interface) -> Result<Vec<u8>, &'static str> {
         Profile::Source2024ModuleBodies => BODIES_VERSION,
         Profile::Source2024ModuleBodyOperations => BODY_OPERATIONS_VERSION,
         Profile::Source2024ModuleGeneratedBodies => GENERATED_BODIES_VERSION,
+        Profile::Source2024ModuleCheckedCalls => CHECKED_CALLS_VERSION,
         Profile::Bootstrap2024ModuleBodies => BOOTSTRAP_BODIES_VERSION,
         Profile::Source2024ModuleCompilerOperations => OPERATIONS_VERSION,
         Profile::Source2024ModuleAvailability => AVAILABILITY_VERSION,
@@ -250,6 +253,7 @@ fn availability_version(version: u16) -> bool {
             | BODIES_VERSION
             | BODY_OPERATIONS_VERSION
             | GENERATED_BODIES_VERSION
+            | CHECKED_CALLS_VERSION
             | BOOTSTRAP_BODIES_VERSION
     )
 }
@@ -270,6 +274,7 @@ fn publish_availability(
         BODIES_VERSION => Payload::from_source_module_bodies,
         BODY_OPERATIONS_VERSION => Payload::from_source_module_body_operations,
         GENERATED_BODIES_VERSION => Payload::from_source_module_generated_bodies,
+        CHECKED_CALLS_VERSION => Payload::from_source_module_checked_calls,
         BOOTSTRAP_BODIES_VERSION => Payload::from_bootstrap_module_bodies,
         OPERATIONS_VERSION => Payload::from_source_compiler_operations,
         DEFINITIONS_VERSION => Payload::from_source_module_definitions,
@@ -306,11 +311,17 @@ fn availability_packet(
             base,
             Profile::Source2024ModuleBodyOperations,
         ),
-        GENERATED_BODIES_VERSION => ordinary_columns::decode_module_body_operations(
-            input,
-            base,
-            Profile::Source2024ModuleGeneratedBodies,
-        ),
+        GENERATED_BODIES_VERSION | CHECKED_CALLS_VERSION => {
+            ordinary_columns::decode_module_body_operations(
+                input,
+                base,
+                if version == GENERATED_BODIES_VERSION {
+                    Profile::Source2024ModuleGeneratedBodies
+                } else {
+                    Profile::Source2024ModuleCheckedCalls
+                },
+            )
+        }
         BOOTSTRAP_BODIES_VERSION => ordinary_columns::decode_module_body_operations(
             input,
             base,
@@ -361,6 +372,7 @@ fn defining_version(
                     | BODIES_VERSION
                     | BODY_OPERATIONS_VERSION
                     | GENERATED_BODIES_VERSION
+                    | CHECKED_CALLS_VERSION
                     | BOOTSTRAP_BODIES_VERSION
             ))
         || input.u8()? != DEFINING_RUST2024

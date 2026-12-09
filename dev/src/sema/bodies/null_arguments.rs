@@ -55,7 +55,7 @@ impl Contract {
 
 impl Checker<'_> {
     pub(super) fn validate_null_arguments(&mut self) -> Result<(), Error> {
-        let bootstrap = self.report.resolution.source_bindings.is_none();
+        let bootstrap = self.facts.source_bindings.is_none();
         if self.report.package.lint_cap().suppresses_lints()
             || (bootstrap
                 && !Contract::BOOTSTRAP

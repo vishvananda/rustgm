@@ -213,8 +213,16 @@ impl Checker<'_> {
     pub(super) fn pointer_diagnostic<T>(
         &self,
         definition: DefId,
-        recognize: impl FnMut(&str) -> Option<T>,
+        mut recognize: impl FnMut(&str) -> Option<T>,
     ) -> Option<T> {
+        if let Some(role) = self
+            .facts
+            .source_bindings
+            .as_deref()
+            .and_then(|catalog| catalog.imported_pointer_diagnostic(definition))
+        {
+            return recognize(role.spelling());
+        }
         let bindings = self.report.resolution.source_bindings.as_deref()?;
         let owner = self
             .report

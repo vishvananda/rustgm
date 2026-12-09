@@ -248,8 +248,14 @@ impl Source {
             super::instances::SourcePublication::ModuleBodyOperations => {
                 Stage::begin_module_body_operations(report, facts, identity)?
             }
-            super::instances::SourcePublication::ModuleGeneratedBodies => {
-                Stage::begin_generated_bodies(report, facts, identity)?
+            super::instances::SourcePublication::ModuleGeneratedBodies
+            | super::instances::SourcePublication::ModuleCheckedCalls => {
+                Stage::begin_generated_bodies(
+                    report,
+                    facts,
+                    identity,
+                    profile == super::instances::SourcePublication::ModuleCheckedCalls,
+                )?
             }
             super::instances::SourcePublication::ModuleBodies => {
                 Stage::begin_module_bodies(report, facts, identity)?
@@ -331,6 +337,7 @@ impl Source {
             | super::instances::SourcePublication::ModuleBodies
             | super::instances::SourcePublication::ModuleBodyOperations
             | super::instances::SourcePublication::ModuleGeneratedBodies
+            | super::instances::SourcePublication::ModuleCheckedCalls
             | super::instances::SourcePublication::BootstrapModuleBodies => {
                 let bootstrap =
                     profile == super::instances::SourcePublication::BootstrapModuleBodies;
@@ -339,6 +346,7 @@ impl Source {
                         profile,
                         super::instances::SourcePublication::ModuleBodyOperations
                             | super::instances::SourcePublication::ModuleGeneratedBodies
+                            | super::instances::SourcePublication::ModuleCheckedCalls
                     )
                 {
                     crate::sema::crates::authored_export::prepare_inherent_constants(
@@ -1141,6 +1149,7 @@ impl Source {
             | SourcePublication::ModuleBodies
             | SourcePublication::ModuleBodyOperations
             | SourcePublication::ModuleGeneratedBodies
+            | SourcePublication::ModuleCheckedCalls
             | SourcePublication::BootstrapModuleBodies
             | SourcePublication::CompilerOperations => self.complete_module_policy_payload(
                 modules.ok_or_else(|| {
@@ -1177,20 +1186,11 @@ impl Source {
                     | super::instances::SourcePublication::ModuleBodies
                     | super::instances::SourcePublication::ModuleBodyOperations
                     | super::instances::SourcePublication::ModuleGeneratedBodies
+                    | super::instances::SourcePublication::ModuleCheckedCalls
                     | super::instances::SourcePublication::BootstrapModuleBodies
                     | super::instances::SourcePublication::CompilerOperations
             ) {
-                let available = if matches!(
-                    profile,
-                    super::instances::SourcePublication::ModuleConversions
-                        | super::instances::SourcePublication::ModuleNominals
-                        | super::instances::SourcePublication::ModuleBranches
-                        | super::instances::SourcePublication::ModuleBodies
-                        | super::instances::SourcePublication::ModuleBodyOperations
-                        | super::instances::SourcePublication::ModuleGeneratedBodies
-                        | super::instances::SourcePublication::BootstrapModuleBodies
-                        | super::instances::SourcePublication::CompilerOperations
-                ) {
+                let available = if module_uses_conversion_contracts(profile) {
                     self.stage
                         .conversion_availability_rows(report, facts, modules)
                 } else {
@@ -1234,19 +1234,7 @@ impl Source {
         let modules = modules
             .into_rows(&mut self.stage)
             .map_err(crate::resolve::package::Error::unlocated)?;
-        if self.numbering.is_some()
-            && !matches!(
-                profile,
-                super::instances::SourcePublication::ModuleConversions
-                    | super::instances::SourcePublication::ModuleNominals
-                    | super::instances::SourcePublication::ModuleBranches
-                    | super::instances::SourcePublication::ModuleBodies
-                    | super::instances::SourcePublication::ModuleBodyOperations
-                    | super::instances::SourcePublication::ModuleGeneratedBodies
-                    | super::instances::SourcePublication::BootstrapModuleBodies
-                    | super::instances::SourcePublication::CompilerOperations
-            )
-        {
+        if self.numbering.is_some() && !module_uses_conversion_contracts(profile) {
             return Err(crate::resolve::package::Error::unlocated(
                 "Provided numbering has no module-contract publisher",
             ));
@@ -1276,6 +1264,7 @@ impl Source {
                 Publication::ModuleGeneratedBodies => {
                     g::Payload::from_source_module_generated_bodies
                 }
+                Publication::ModuleCheckedCalls => g::Payload::from_source_module_checked_calls,
                 Publication::CompilerOperations => g::Payload::from_source_compiler_operations,
                 Publication::ModuleBodies => g::Payload::from_source_module_bodies,
                 Publication::ModuleBranches => g::Payload::from_source_module_branches,
@@ -1354,15 +1343,34 @@ impl Source {
 
 /// Collection prepays its own work and releases scratch before sealing.
 /// Validate the completed body packet with an independent work allowance.
+fn module_uses_conversion_contracts(profile: super::instances::SourcePublication) -> bool {
+    use super::instances::SourcePublication as Publication;
+    matches!(
+        profile,
+        Publication::ModuleConversions
+            | Publication::ModuleNominals
+            | Publication::ModuleBranches
+            | Publication::ModuleBodies
+            | Publication::ModuleBodyOperations
+            | Publication::ModuleGeneratedBodies
+            | Publication::ModuleCheckedCalls
+            | Publication::BootstrapModuleBodies
+            | Publication::CompilerOperations
+    )
+}
+
 fn module_seal_work(
     profile: super::instances::SourcePublication,
     collection_steps: usize,
 ) -> g::Work {
     use super::instances::SourcePublication::{
-        BootstrapModuleBodies, ModuleBodyOperations, ModuleGeneratedBodies,
+        BootstrapModuleBodies, ModuleBodyOperations, ModuleCheckedCalls, ModuleGeneratedBodies,
     };
     let steps = match profile {
-        ModuleBodyOperations | ModuleGeneratedBodies | BootstrapModuleBodies => 0,
+        ModuleBodyOperations
+        | ModuleGeneratedBodies
+        | ModuleCheckedCalls
+        | BootstrapModuleBodies => 0,
         _ => collection_steps,
     };
     g::Work {

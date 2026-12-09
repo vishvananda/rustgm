@@ -187,6 +187,7 @@ enum BodyTransport {
     PreciseLiveDropNodes,
     BootstrapNodes,
     GeneratedNodes,
+    CheckedCallNodes,
 }
 impl Stage {
     pub(crate) const fn nominal_transport(&self) -> bool {
@@ -208,13 +209,20 @@ impl Stage {
                 | BodyTransport::PreciseLiveDropNodes
                 | BodyTransport::BootstrapNodes
                 | BodyTransport::GeneratedNodes
+                | BodyTransport::CheckedCallNodes
         )
     }
     pub(crate) fn declaration_policies(&self) -> bool {
         self.body_nodes() && self.compiler_operations()
     }
     pub(crate) fn generated_bodies(&self) -> bool {
-        self.body_transport == BodyTransport::GeneratedNodes
+        matches!(
+            self.body_transport,
+            BodyTransport::GeneratedNodes | BodyTransport::CheckedCallNodes
+        )
+    }
+    pub(crate) fn checked_calls(&self) -> bool {
+        self.body_transport == BodyTransport::CheckedCallNodes
     }
     fn bootstrap_bindings(&self) -> bool {
         self.body_transport == BodyTransport::BootstrapNodes
@@ -511,13 +519,18 @@ impl Stage {
         report: &Report,
         facts: &mut Declarations,
         identity: &CrateIdentity,
+        checked_calls: bool,
     ) -> Result<Self, &'static str> {
         Self::begin_with(
             report,
             facts,
             identity,
             ExportMode::CompilerOperations,
-            BodyTransport::GeneratedNodes,
+            if checked_calls {
+                BodyTransport::CheckedCallNodes
+            } else {
+                BodyTransport::GeneratedNodes
+            },
         )
     }
     fn begin_mode(
@@ -590,6 +603,7 @@ impl Stage {
                 BodyTransport::Nodes
                     | BodyTransport::BootstrapNodes
                     | BodyTransport::GeneratedNodes
+                    | BodyTransport::CheckedCallNodes
             ),
             body_transport == BodyTransport::BootstrapNodes,
         )?;

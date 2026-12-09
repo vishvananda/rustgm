@@ -652,8 +652,8 @@
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "partial",
-      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception",
-      "remaining": "Cell tails outside fixed-layout slice-backed products and import of runtime pointer diagnostic identities remain",
+      "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception. Source profile seventeen preserves the checked function identities used by both runtime lints across separately compiled providers and consumers",
+      "remaining": "Cell tails outside fixed-layout slice-backed products remain",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -676,6 +676,7 @@
         "pa27/tests/hosted-frozen-reborrow.json",
         "pa27/tests/runtime-null-arguments.json",
         "pa27/tests/runtime-reference-casting.json",
+        "pa27/tests/spec/runtime-pointer-diagnostic-transport/outcomes.json",
         "pa28/tests/hosted-interior-transfers.json",
         "pa27/tests/raw-store-contract.json",
         "pa28/tests/counted-memory-contract.json"

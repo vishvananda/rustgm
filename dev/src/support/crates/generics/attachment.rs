@@ -162,8 +162,7 @@ impl Payload {
         base: usize,
         work: &mut Work,
     ) -> Result<Self, &'static str> {
-        let overhead = size_of::<Self>().saturating_sub(size_of::<source::ValidatedRows>());
-        source::ValidatedRows::stage_module_body_operations(
+        Self::from_extended_module_bodies(
             owner,
             rows,
             attributes,
@@ -172,6 +171,46 @@ impl Payload {
                 availability,
                 source::Profile::Source2024ModuleGeneratedBodies,
             ),
+            base,
+            work,
+        )
+    }
+    /// Seal checked pointer diagnostic declarations.
+    pub(crate) fn from_source_module_checked_calls(
+        owner: &CrateIdentity,
+        rows: source::SourceRows,
+        attributes: source::HeaderAttributeColumns,
+        modules: source::ModuleContractRows,
+        availability: source::AvailabilityRows,
+        base: usize,
+        work: &mut Work,
+    ) -> Result<Self, &'static str> {
+        Self::from_extended_module_bodies(
+            owner,
+            rows,
+            attributes,
+            modules,
+            (availability, source::Profile::Source2024ModuleCheckedCalls),
+            base,
+            work,
+        )
+    }
+    fn from_extended_module_bodies(
+        owner: &CrateIdentity,
+        rows: source::SourceRows,
+        attributes: source::HeaderAttributeColumns,
+        modules: source::ModuleContractRows,
+        (availability, profile): (source::AvailabilityRows, source::Profile),
+        base: usize,
+        work: &mut Work,
+    ) -> Result<Self, &'static str> {
+        let overhead = size_of::<Self>().saturating_sub(size_of::<source::ValidatedRows>());
+        source::ValidatedRows::stage_module_body_operations(
+            owner,
+            rows,
+            attributes,
+            modules,
+            (availability, profile),
             base.saturating_add(overhead),
             work,
         )

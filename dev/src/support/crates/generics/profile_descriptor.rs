@@ -90,6 +90,8 @@ pub enum Profile {
     Bootstrap2024ModuleBodies,
     /// Authored async constructors and their separately typed originals.
     Source2024ModuleGeneratedBodies,
+    /// Generated bodies and checked pointer diagnostic declarations.
+    Source2024ModuleCheckedCalls,
 }
 impl Profile {
     #[must_use]
@@ -98,7 +100,14 @@ impl Profile {
     }
     #[must_use]
     pub(crate) const fn generated_bodies(self) -> bool {
-        matches!(self, Self::Source2024ModuleGeneratedBodies)
+        matches!(
+            self,
+            Self::Source2024ModuleGeneratedBodies | Self::Source2024ModuleCheckedCalls
+        )
+    }
+    #[must_use]
+    pub(crate) const fn checked_calls(self) -> bool {
+        matches!(self, Self::Source2024ModuleCheckedCalls)
     }
     #[must_use]
     pub const fn feature_predicates(self) -> bool {
@@ -263,6 +272,16 @@ impl ValidatedRows {
         work: &mut Work,
     ) -> Result<Self, &'static str> {
         let (availability, profile) = available;
+        if !profile.checked_calls() {
+            for row in rows.diagnostics() {
+                work.charge(1)?;
+                if row.role.pointer_arity().is_some() {
+                    return Err(
+                        "pointer diagnostic identities require checked calls version seventeen",
+                    );
+                }
+            }
+        }
         compatibility_profile::require_profile(&availability, profile, work)?;
         let features = profile.feature_predicates();
         let start = work.steps;
@@ -604,6 +623,7 @@ impl ValidatedRows {
             | Profile::Source2024ModuleBodies
             | Profile::Source2024ModuleBodyOperations
             | Profile::Source2024ModuleGeneratedBodies
+            | Profile::Source2024ModuleCheckedCalls
             | Profile::Bootstrap2024ModuleBodies => {
                 return Err(
                     "module contracts require their complete namespace/domain/attribute columns",

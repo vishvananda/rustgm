@@ -21,6 +21,7 @@ impl Profile {
             Self::Source2024ModuleBodyOperations
                 | Self::Bootstrap2024ModuleBodies
                 | Self::Source2024ModuleGeneratedBodies
+                | Self::Source2024ModuleCheckedCalls
         )
     }
 
@@ -31,6 +32,7 @@ impl Profile {
             Self::Source2024ModuleCompilerOperations
                 | Self::Source2024ModuleBodyOperations
                 | Self::Source2024ModuleGeneratedBodies
+                | Self::Source2024ModuleCheckedCalls
         )
     }
     /// Extended wire columns are shared even when source operations are forbidden.

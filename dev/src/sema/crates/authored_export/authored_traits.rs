@@ -350,6 +350,7 @@ impl Stage {
                     s::DiagnosticRole::UnwindSafe | s::DiagnosticRole::RefUnwindSafe => {
                         "source unwind safety diagnostic identities require version 14"
                     }
+                    _ => "pointer diagnostic identities require checked calls version seventeen",
                 });
             }
             let address = self.address(declaration.definition)?;
@@ -359,6 +360,48 @@ impl Stage {
                 declaration: address,
             });
         }
+        if self.checked_calls() {
+            self.pointer_diagnostic_roles(report, reservations)?;
+        }
+        Ok(())
+    }
+
+    fn pointer_diagnostic_roles(
+        &mut self,
+        report: &Report,
+        reservations: &Reservations,
+    ) -> Result<(), &'static str> {
+        let mut rows = Vec::new();
+        for (ordinal, definition) in report.resolution.definitions.iter().enumerate() {
+            self.charge(1)?;
+            let Some(owner) = definition.node else {
+                continue;
+            };
+            for name in reservations.extra_diagnostic_names(owner) {
+                self.charge(1)?;
+                let Some(role) = s::DiagnosticRole::from_spelling(report.package.names.get(name))
+                    .filter(|role| role.pointer_arity().is_some())
+                else {
+                    continue;
+                };
+                if definition.kind != DefKind::Function {
+                    return Err("source pointer diagnostic identity requires its actual function");
+                }
+                let declaration = super::DefId(
+                    u32::try_from(ordinal)
+                        .map_err(|_| "pointer diagnostic definition identity overflow")?,
+                );
+                let address = self.address(declaration)?;
+                self.reserve(4 * size_of::<s::DiagnosticBinding>())?;
+                rows.push(s::DiagnosticBinding {
+                    role,
+                    declaration: address,
+                });
+            }
+        }
+        self.charge(rows.len().saturating_mul(5))?;
+        rows.sort_unstable_by_key(|row| row.declaration.declaration.0);
+        self.cold()?.diagnostics.extend(rows);
         Ok(())
     }
 

@@ -502,6 +502,11 @@ pub(super) fn language_roles_read(
         if tag == SPELLED_DIAGNOSTIC {
             let role = s::DiagnosticRole::from_spelling(read.reader.text(MAX_DIAGNOSTIC_SPELLING)?)
                 .ok_or("unknown source diagnostic identity spelling")?;
+            if role.pointer_arity().is_some() && !read.profile.checked_calls() {
+                return Err(
+                    "pointer diagnostic identities require checked calls version seventeen",
+                );
+            }
             read.reserve(size_of::<s::DiagnosticBinding>())?;
             diagnostics.push(s::DiagnosticBinding {
                 role,

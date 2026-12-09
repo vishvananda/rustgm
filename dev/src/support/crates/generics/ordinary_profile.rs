@@ -1743,10 +1743,22 @@ fn diagnostic_bindings(
         return Err("source diagnostic identity requires a language role table");
     }
     let mut seen = [false; super::super::DiagnosticRole::ALL.len()];
+    let mut last_pointer = None;
     for row in diagnostics {
         work.charge(1)?;
         if row.declaration.artifact != super::super::ArtifactRef(0) {
             return Err("source diagnostic identity belongs to a foreign provider");
+        }
+        if row.role.pointer_arity().is_some() {
+            let ordinal = row.declaration.declaration.0;
+            if last_pointer
+                .replace(ordinal)
+                .is_some_and(|last| last >= ordinal)
+            {
+                return Err("pointer diagnostic declarations must be unique and ordered");
+            }
+        } else if last_pointer.is_some() {
+            return Err("ordinary diagnostic identity follows a pointer diagnostic declaration");
         }
         let slot = &mut seen[row.role as usize];
         if *slot {
@@ -1818,9 +1830,84 @@ fn diagnostic_bindings(
                     work,
                 )?;
             }
+            role => validate_pointer_diagnostic(rows, role, kind, header)?,
         }
     }
     diagnostic_role_requirements(seen, declarations)
+}
+
+fn validate_pointer_diagnostic(
+    rows: &SourceRows,
+    role: super::super::DiagnosticRole,
+    kind: Option<super::super::DefinitionKind>,
+    header: Option<super::super::HeaderRef>,
+) -> Result<(), &'static str> {
+    let arity = role
+        .pointer_arity()
+        .ok_or("unexpected pointer diagnostic role")?;
+    let Some(super::super::HeaderRef::Function(index)) = header else {
+        return Err("pointer diagnostic identity requires its checked function header");
+    };
+    let function = rows
+        .functions
+        .get(index as usize)
+        .ok_or("pointer diagnostic identity has no checked function header")?;
+    let signature = function.callable;
+    let parameters = signature.parameters.slice(&rows.roots)?;
+    if kind != Some(super::super::DefinitionKind::Function)
+        || signature.convention != Convention::Rust
+        || signature.variadic
+        || parameters.len() != arity as usize
+        || signature.unsafe_ != role.pointer_is_unsafe()
+        || !pointer_diagnostic_roots(rows, role, parameters, signature.result)
+    {
+        return Err("pointer diagnostic identity differs from its required callable shape");
+    }
+    Ok(())
+}
+
+fn pointer_diagnostic_roots(
+    rows: &SourceRows,
+    role: super::super::DiagnosticRole,
+    parameters: &[super::super::TypeRef],
+    result: super::super::TypeRef,
+) -> bool {
+    use super::super::{DiagnosticRole as D, Type};
+    let parameter = |index: usize| {
+        parameters
+            .get(index)
+            .and_then(|ty| rows.types.get(ty.0 as usize))
+    };
+    let pointer = |index| matches!(parameter(index), Some(Type::RawPointer { .. }));
+    let output = rows.types.get(result.0 as usize);
+    let raw_output = matches!(output, Some(Type::RawPointer { .. }));
+    match role {
+        D::PtrNull | D::PtrNullMut => raw_output,
+        D::ConstPtrCast | D::PtrCast | D::PtrCastConst | D::PtrCastMut | D::UnsafeCellRawGet => {
+            pointer(0) && raw_output
+        }
+        D::PtrFromRef => matches!(parameter(0), Some(Type::Reference { .. })) && raw_output,
+        D::PtrCopy | D::PtrCopyNonoverlapping | D::PtrSwap | D::PtrSwapNonoverlapping => {
+            pointer(0) && pointer(1)
+        }
+        D::SliceFromRawParts | D::SliceFromRawPartsMut => {
+            pointer(0)
+                && matches!(output, Some(Type::Reference { referent, .. })
+                    if matches!(rows.types.get(referent.0 as usize), Some(Type::Slice(_))))
+        }
+        D::PtrRead
+        | D::PtrReadUnaligned
+        | D::PtrReplace
+        | D::PtrWrite
+        | D::PtrWriteBytes
+        | D::PtrWriteUnaligned
+        | D::PtrWriteVolatile => pointer(0),
+        D::Transmute => {
+            matches!(parameter(0), Some(Type::Parameter(_)))
+                && matches!(output, Some(Type::Parameter(_)))
+        }
+        _ => false,
+    }
 }
 
 fn validate_diagnostic_marker(

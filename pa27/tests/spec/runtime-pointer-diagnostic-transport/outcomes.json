@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "provider": "provider.rs",
+  "client": "client.rs",
+  "sha256": {
+    "provider.rs": "0d34c94424de64a8d474815a6bb9c56acc8ce22768714b4b25f7cbdf2a4dd21a",
+    "client.rs": "0e107e44f59fb990a8ff9201eb43c3964f2044a917dcd6ef6ecfa6b44a62df66"
+  },
+  "profiles": {
+    "roles": {
+      "name": "module-checked-calls-v17",
+      "version": 17
+    },
+    "legacy": {
+      "name": "module-generated-bodies-v16",
+      "version": 16
+    }
+  },
+  "cases": [
+    {
+      "cfg": [
+        "null_case"
+      ],
+      "exit_status": 1,
+      "rustc_code": "invalid_null_arguments",
+      "diagnostic": "invalid null pointer in arguments"
+    },
+    {
+      "cfg": [
+        "cast_case"
+      ],
+      "exit_status": 1,
+      "rustc_code": "invalid_reference_casting",
+      "diagnostic": "assigning to shared-reference storage"
+    },
+    {
+      "cfg": [
+        "null_case",
+        "warning_case"
+      ],
+      "exit_status": 0,
+      "rustc_code": "invalid_null_arguments",
+      "diagnostic": "invalid_null_arguments"
+    },
+    {
+      "cfg": [
+        "lookalike_case"
+      ],
+      "exit_status": 0
+    },
+    {
+      "cfg": [
+        "valid_case"
+      ],
+      "exit_status": 0
+    }
+  ],
+  "legacy_case": {
+    "cfg": [
+      "null_case"
+    ],
+    "exit_status": 0
+  }
+}

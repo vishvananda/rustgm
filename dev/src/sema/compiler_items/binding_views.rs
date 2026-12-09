@@ -303,6 +303,31 @@ impl Catalog {
                 .is_some_and(|name| names.contains(&name)))
     }
 
+    pub(in crate::sema) fn imported_pointer_diagnostic(
+        &self,
+        definition: DefId,
+    ) -> Option<s::DiagnosticRole> {
+        let Bindings::Imported(imported) = &self.bindings else {
+            return None;
+        };
+        let descriptor = imported.descriptor(&self.provider).ok()?;
+        if !descriptor.profile().checked_calls() {
+            return None;
+        }
+        let declaration = imported.origins.declaration(definition).ok()?;
+        let (owner, ordinal, _) = imported.origins.declaration_coordinate(declaration).ok()?;
+        if owner != &self.provider {
+            return None;
+        }
+        let source = descriptor.rows();
+        let rows = source.diagnostics();
+        let pointers = &rows[rows.partition_point(|row| row.role.pointer_arity().is_none())..];
+        let index = pointers
+            .binary_search_by_key(&ordinal.0, |row| row.declaration.declaration.0)
+            .ok()?;
+        Some(pointers[index].role)
+    }
+
     pub(super) fn imported_diagnostic(
         &self,
         wanted: s::DiagnosticRole,
@@ -575,6 +600,10 @@ fn diagnostic_roles(
             s::DiagnosticRole::Result => (
                 DefKind::Enum,
                 "imported Result diagnostic item requires its actual enum declaration",
+            ),
+            _ => (
+                DefKind::Function,
+                "imported pointer diagnostic identity requires its actual function declaration",
             ),
         };
         origins

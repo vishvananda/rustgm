@@ -399,9 +399,31 @@ pub enum DiagnosticRole {
     Result,
     UnwindSafe,
     RefUnwindSafe,
+    ConstPtrCast,
+    PtrCast,
+    PtrCastConst,
+    PtrCastMut,
+    PtrCopy,
+    PtrCopyNonoverlapping,
+    PtrFromRef,
+    PtrNull,
+    PtrNullMut,
+    PtrRead,
+    PtrReadUnaligned,
+    PtrReplace,
+    PtrSwap,
+    PtrSwapNonoverlapping,
+    PtrWrite,
+    PtrWriteBytes,
+    PtrWriteUnaligned,
+    PtrWriteVolatile,
+    SliceFromRawParts,
+    SliceFromRawPartsMut,
+    Transmute,
+    UnsafeCellRawGet,
 }
 impl DiagnosticRole {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 29] = [
         Self::NonNull,
         Self::Send,
         Self::Eq,
@@ -409,6 +431,28 @@ impl DiagnosticRole {
         Self::Result,
         Self::UnwindSafe,
         Self::RefUnwindSafe,
+        Self::ConstPtrCast,
+        Self::PtrCast,
+        Self::PtrCastConst,
+        Self::PtrCastMut,
+        Self::PtrCopy,
+        Self::PtrCopyNonoverlapping,
+        Self::PtrFromRef,
+        Self::PtrNull,
+        Self::PtrNullMut,
+        Self::PtrRead,
+        Self::PtrReadUnaligned,
+        Self::PtrReplace,
+        Self::PtrSwap,
+        Self::PtrSwapNonoverlapping,
+        Self::PtrWrite,
+        Self::PtrWriteBytes,
+        Self::PtrWriteUnaligned,
+        Self::PtrWriteVolatile,
+        Self::SliceFromRawParts,
+        Self::SliceFromRawPartsMut,
+        Self::Transmute,
+        Self::UnsafeCellRawGet,
     ];
     pub(crate) const fn auto_marker(self) -> Option<LangItem> {
         match self {
@@ -428,7 +472,77 @@ impl DiagnosticRole {
             Self::Result => "Result",
             Self::UnwindSafe => "unwind_safe_trait",
             Self::RefUnwindSafe => "ref_unwind_safe_trait",
+            Self::ConstPtrCast => "const_ptr_cast",
+            Self::PtrCast => "ptr_cast",
+            Self::PtrCastConst => "ptr_cast_const",
+            Self::PtrCastMut => "ptr_cast_mut",
+            Self::PtrCopy => "ptr_copy",
+            Self::PtrCopyNonoverlapping => "ptr_copy_nonoverlapping",
+            Self::PtrFromRef => "ptr_from_ref",
+            Self::PtrNull => "ptr_null",
+            Self::PtrNullMut => "ptr_null_mut",
+            Self::PtrRead => "ptr_read",
+            Self::PtrReadUnaligned => "ptr_read_unaligned",
+            Self::PtrReplace => "ptr_replace",
+            Self::PtrSwap => "ptr_swap",
+            Self::PtrSwapNonoverlapping => "ptr_swap_nonoverlapping",
+            Self::PtrWrite => "ptr_write",
+            Self::PtrWriteBytes => "ptr_write_bytes",
+            Self::PtrWriteUnaligned => "ptr_write_unaligned",
+            Self::PtrWriteVolatile => "ptr_write_volatile",
+            Self::SliceFromRawParts => "slice_from_raw_parts",
+            Self::SliceFromRawPartsMut => "slice_from_raw_parts_mut",
+            Self::Transmute => "transmute",
+            Self::UnsafeCellRawGet => "unsafe_cell_raw_get",
         }
+    }
+    /// The selected runtime pointer diagnostics describe functions, and do
+    /// not grant a language role, intrinsic, callable effect or memory access.
+    #[must_use]
+    pub const fn pointer_arity(self) -> Option<u32> {
+        match self {
+            Self::PtrNull | Self::PtrNullMut => Some(0),
+            Self::ConstPtrCast
+            | Self::PtrCast
+            | Self::PtrCastConst
+            | Self::PtrCastMut
+            | Self::PtrFromRef
+            | Self::PtrRead
+            | Self::PtrReadUnaligned
+            | Self::Transmute
+            | Self::UnsafeCellRawGet => Some(1),
+            Self::PtrReplace
+            | Self::PtrSwap
+            | Self::PtrWrite
+            | Self::PtrWriteUnaligned
+            | Self::PtrWriteVolatile
+            | Self::SliceFromRawParts
+            | Self::SliceFromRawPartsMut => Some(2),
+            Self::PtrCopy
+            | Self::PtrCopyNonoverlapping
+            | Self::PtrSwapNonoverlapping
+            | Self::PtrWriteBytes => Some(3),
+            _ => None,
+        }
+    }
+    pub(crate) const fn pointer_is_unsafe(self) -> bool {
+        matches!(
+            self,
+            Self::PtrCopy
+                | Self::PtrCopyNonoverlapping
+                | Self::PtrRead
+                | Self::PtrReadUnaligned
+                | Self::PtrReplace
+                | Self::PtrSwap
+                | Self::PtrSwapNonoverlapping
+                | Self::PtrWrite
+                | Self::PtrWriteBytes
+                | Self::PtrWriteUnaligned
+                | Self::PtrWriteVolatile
+                | Self::SliceFromRawParts
+                | Self::SliceFromRawPartsMut
+                | Self::Transmute
+        )
     }
     #[must_use]
     pub fn from_spelling(spelling: &str) -> Option<Self> {

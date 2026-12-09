@@ -84,6 +84,14 @@ known allocation requirements, and the real `UnsafeCell::raw_get` exception.
 They also check lint policy and accepted inputs. Use the same script with
 `--manifest pa27/tests/runtime-reference-casting.json`.
 
+The [separately compiled pointer controls](tests/spec/runtime-pointer-diagnostic-transport/outcomes.json)
+exercise the same diagnostics after importing the provider, including a renamed
+import, an unrelated lookalike, and a malformed diagnostic binding. The
+version-seventeen source profile retains checked diagnostic identities without
+granting unsafe operation or intrinsic authority. Earlier profiles do not
+carry these identities. Run `scripts/check_pa27_pointer_transport.py` with the
+prebuilt compiler and pinned Rust to compare these compile-only outcomes.
+
 The [hosted slice cell fixture](tests/hosted-interior-slices.json) writes
 through raw slices obtained from the actual shared UnsafeCell in original
 std. Both runtime and constant execution update the selected bytes and

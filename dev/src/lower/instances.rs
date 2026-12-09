@@ -318,6 +318,8 @@ pub enum SourcePublication {
     ModuleBodyOperations,
     /// Version sixteen retains a generated async function's distinct authored signature and body.
     ModuleGeneratedBodies,
+    /// Version seventeen adds checked pointer diagnostics and named callable conventions.
+    ModuleCheckedCalls,
     /// The shared typed declaration and body columns under bootstrap bindings.
     BootstrapModuleBodies,
     /// Version twelve: version-ten rows plus explicit Branch/Panic CFG exits.
@@ -358,6 +360,7 @@ pub fn build_source_library_profile(
         SourcePublication::CompilerOperations
             | SourcePublication::ModuleBodyOperations
             | SourcePublication::ModuleGeneratedBodies
+            | SourcePublication::ModuleCheckedCalls
             | SourcePublication::BootstrapModuleBodies
     ) {
         Construction::CompilerOperations

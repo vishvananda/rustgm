@@ -42,7 +42,7 @@ impl Checker<'_> {
         }
         let mut origins = Origins::default();
         self.validate_reference_cast_places(&mut origins)?;
-        if self.report.resolution.source_bindings.is_none() {
+        if self.facts.source_bindings.is_none() {
             return Ok(());
         }
         for index in 0..self.state.calls.len() {
