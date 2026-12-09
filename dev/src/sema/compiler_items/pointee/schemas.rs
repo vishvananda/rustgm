@@ -187,6 +187,19 @@ pub(super) fn projection_contract(
     }
     Ok((application, schema))
 }
+pub(super) fn standalone_dyn_metadata(
+    report: &Report,
+    facts: &Declarations,
+    catalog: &Catalog,
+    declaration: Declaration,
+) -> Result<(), Error> {
+    crate::sema::header_attributes::charge_source_contract_query(facts, 3)?;
+    catalog
+        .require_provider_report(report)
+        .map_err(Error::unlocated)?;
+    dyn_metadata(report, facts, catalog, declaration)
+}
+
 fn dyn_metadata(
     report: &Report,
     facts: &Declarations,
