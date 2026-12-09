@@ -9,7 +9,7 @@ use crate::{
         compiler_items::const_payments::{self, Payment},
         model::Declarations,
     },
-    types::instance::Instance,
+    types::{TypeId, instance::Instance},
 };
 use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,6 +20,7 @@ struct Site {
     position: u32,
     target: Instance,
     form: super::function_calls::Form,
+    opened_callback: Option<TypeId>,
 }
 pub(crate) struct Reached {
     site: Site,
@@ -51,12 +52,14 @@ fn inspect(
     let body = catalog
         .code(frame.body)
         .ok_or("source const caller code disappeared")?;
+    let mut opened_callback = None;
     let form = if let Some(call) =
         super::selector_sites::validate_source(facts, catalog, inputs, body, frame, phase)?
     {
         if call.callback() != target {
             return Err("selected const payment changed its evaluated callback instance");
         }
+        opened_callback = call.opened_callback();
         super::function_calls::Form::Selected {
             selector: call.selector(),
         }
@@ -97,6 +100,7 @@ fn inspect(
         position,
         target,
         form,
+        opened_callback,
     })
 }
 impl State {
@@ -171,10 +175,11 @@ impl State {
         let selected = inputs.get(target_code, catalog)?;
         let explicit_drop =
             crate::sema::compiler_items::source_drop_glue(facts, reached.site.target)?;
-        if origin.contract().universals != 0
+        let borrowed = reached.site.opened_callback.is_some();
+        if (!borrowed && origin.contract().universals != 0)
             || !origin.contract().parameters.is_empty()
             || (selected.contract().universals != 0
-                && !(selected.contract().universals == 1 && explicit_drop.is_some()))
+                && !(selected.contract().universals == 1 && (borrowed || explicit_drop.is_some())))
             || !selected.contract().parameters.is_empty()
         {
             return Err(
