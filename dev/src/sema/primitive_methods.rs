@@ -13,6 +13,7 @@ use crate::{
     },
 };
 mod domains;
+mod equatable;
 mod ordering;
 mod referential;
 mod sequences;
@@ -39,6 +40,7 @@ pub(crate) enum Operation {
     Arithmetic(Hook),
     Comparison(crate::support::comparisons::Comparison),
     Ordering(crate::support::comparisons::Comparison),
+    DerivedEquality(crate::support::comparisons::Comparison),
     References(crate::support::comparisons::Comparison),
     Sequences(crate::support::comparisons::Comparison),
 }
@@ -59,6 +61,7 @@ pub(crate) enum Sequence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Operands {
     Scalars(Scalars),
+    Derived(crate::types::ItemId),
     References {
         left_mutable: bool,
         right_mutable: bool,
@@ -113,6 +116,8 @@ impl Descriptor {
     pub(crate) fn sequence_default(self, member: crate::support::comparisons::Method) -> bool {
         matches!(self.operation, Operation::Sequences(_))
             && (member == crate::support::comparisons::Method::Ne || member.relation())
+            || matches!(self.operation, Operation::DerivedEquality(_))
+                && member == crate::support::comparisons::Method::Ne
     }
     pub(crate) fn nominal(self) -> bool {
         matches!(self.operation, Operation::Ordering(_))
@@ -123,6 +128,7 @@ impl Descriptor {
             Operation::Arithmetic(_) => Form::ValueBinary,
             Operation::Comparison(_)
             | Operation::Ordering(_)
+            | Operation::DerivedEquality(_)
             | Operation::References(_)
             | Operation::Sequences(_) => Form::Comparison,
         }
@@ -130,7 +136,7 @@ impl Descriptor {
     pub(crate) fn scalars(self) -> Result<Scalars, &'static str> {
         match self.operands {
             Operands::Scalars(scalars) => Ok(scalars),
-            Operands::References { .. } | Operands::Sequences { .. } => {
+            Operands::References { .. } | Operands::Sequences { .. } | Operands::Derived(_) => {
                 Err("reference operands are not scalar operation types")
             }
         }
@@ -140,6 +146,7 @@ impl Descriptor {
             Operation::Arithmetic(hook) => operator(hook),
             Operation::Comparison(_)
             | Operation::Ordering(_)
+            | Operation::DerivedEquality(_)
             | Operation::References(_)
             | Operation::Sequences(_) => Ok(Punctuation::EqualEqual),
         }
@@ -197,6 +204,7 @@ impl Descriptor {
             }
             Operation::Comparison(kind)
             | Operation::Ordering(kind)
+            | Operation::DerivedEquality(kind)
             | Operation::References(kind)
             | Operation::Sequences(kind)
                 if facts.associated.comparison(owner) == Some(kind) =>
@@ -461,6 +469,7 @@ pub(crate) enum Compound {
     None,
     References([TypeId; 2]),
     Sequences([TypeId; 2]),
+    Derived(TypeId),
 }
 pub(crate) struct Validated {
     pub definition: DefId,
@@ -536,6 +545,16 @@ impl Selected {
                 bound_regions,
             )?;
             Compound::Sequences([subject, right])
+        } else if let Operation::DerivedEquality(kind) = self.descriptor.operation {
+            equatable::validate(
+                facts,
+                self.descriptor,
+                kind,
+                [subject, right],
+                [receiver, physical_right],
+                bound_regions,
+            )?;
+            Compound::Derived(subject)
         } else {
             domains::validate_scalars(
                 facts,

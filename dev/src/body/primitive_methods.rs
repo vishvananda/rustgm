@@ -1,4 +1,5 @@
 //! Validated primitive selections materialize ordinary typed and independently proved CFGs.
+mod fieldwise;
 mod forwarded;
 mod ordering;
 mod sequences;
@@ -44,13 +45,14 @@ pub(crate) fn build(
             .instantiate(&mut facts.types, source.result)
             .map_err(error)?;
     }
-    let (mut contract, parameters) = if matches!(source.compound, Compound::None) {
-        let (contract, right) =
-            contract(facts, &source, selected.descriptor().form()).map_err(error)?;
-        (contract, [source.receiver, right])
-    } else {
-        forwarded::contract(facts, selected, &source).map_err(error)?
-    };
+    let (mut contract, parameters) =
+        if matches!(source.compound, Compound::None | Compound::Derived(_)) {
+            let (contract, right) =
+                contract(facts, &source, selected.descriptor().form()).map_err(error)?;
+            (contract, [source.receiver, right])
+        } else {
+            forwarded::contract(facts, selected, &source).map_err(error)?
+        };
     let mut body = Body::new(
         Owner::Function {
             definition: source.definition,
@@ -77,7 +79,10 @@ pub(crate) fn build(
         });
         statement(&mut body, Action::StorageLive(LocalId(ordinal)));
     }
-    let result = if matches!(source.compound, Compound::Sequences(_)) {
+    let result = if let Compound::Derived(subject) = source.compound {
+        fieldwise::operation(&mut body, facts, &source, parameters, subject).map_err(error)?;
+        None
+    } else if matches!(source.compound, Compound::Sequences(_)) {
         sequences::operation(&mut body, facts, &source, parameters).map_err(error)?;
         None
     } else if !matches!(source.compound, Compound::None) {
@@ -304,6 +309,12 @@ pub(crate) fn validate(
         return Err("primitive factory parameters differ from lifetime contract");
     }
     validate_locals(body, &source, &parameters)?;
+    if matches!(source.compound, Compound::Derived(_)) {
+        fieldwise::validate_contract(facts, &source, input, &parameters)?;
+        return Ok(Permit {
+            instance: selected.instance(),
+        });
+    }
     if !matches!(source.compound, Compound::None) {
         forwarded::validate(facts, selected, &source, input, &parameters)?;
         return Ok(Permit {

@@ -458,7 +458,8 @@ pub(in crate::sema) fn may_have_subject(
     }
     if facts.associated.comparison(DefId(item.0)).is_some()
         && matches!(subject, super::heads::Subject::Rigid(super::heads::Head::Nominal(owner))
-            if facts.associated.comparison_ordering() == Some(owner))
+            if facts.associated.comparison_ordering() == Some(owner)
+                || facts.equality_derives.get(&owner).is_some_and(|properties| properties.partial_eq))
     {
         // Only an exclusion filter; canonical schema and complete RHS proof
         // remain owned by ordinary comparison selection.

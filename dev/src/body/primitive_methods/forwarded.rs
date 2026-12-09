@@ -17,7 +17,8 @@ pub(super) fn contract(
         crate::sema::primitive_methods::Compound::Sequences(_) => {
             selected.sequence_inputs(facts)?
         }
-        crate::sema::primitive_methods::Compound::None => None,
+        crate::sema::primitive_methods::Compound::None
+        | crate::sema::primitive_methods::Compound::Derived(_) => None,
     }
     .ok_or("missing compound comparison inputs")?;
     let parameters = [
