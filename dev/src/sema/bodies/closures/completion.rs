@@ -129,6 +129,21 @@ impl Checker<'_> {
         Ok(())
     }
 
+    pub(in crate::sema::bodies) fn checking_async_closure(&self) -> bool {
+        self.state.closures.as_deref().is_some_and(|scheduler| {
+            let Some(entry) = scheduler
+                .active
+                .and_then(|active| scheduler.entries.get(active))
+            else {
+                return false;
+            };
+            entry.source == self.state.body.node
+                && entry.payload.closure().is_ok_and(|metadata| {
+                    metadata.root.file == self.state.body.file && metadata.deferred.is_some()
+                })
+        })
+    }
+
     pub(in crate::sema::bodies) fn publish_closure_body(
         &mut self,
         solved: &Solved,
@@ -165,6 +180,9 @@ impl Checker<'_> {
         let Some(Kind::Function { result, .. }) = self.facts.types.kind(signature) else {
             return Err(self.error(source, "missing completed closure signature"));
         };
+        if metadata.deferred.is_some() {
+            return Err(self.error(source, "async closure requires a generated lending future"));
+        }
         self.state.result = internal_result;
         let execution = self.publish_capture_environment(solved, signature)?;
         let body = Body {

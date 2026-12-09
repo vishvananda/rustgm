@@ -24,6 +24,7 @@ use super::nested::{InputRefresh, Payload};
 pub(super) struct Metadata {
     root: crate::resolve::unit::NodeKey,
     identity: ClosureId,
+    deferred: Option<crate::resolve::model::DefId>,
     constant: Option<NodeId>,
     parameters: List,
     signature: TermId,
@@ -48,11 +49,15 @@ impl Metadata {
         self.identity
     }
 }
+struct ClosureInput {
+    parameters: List,
+    result: Option<NodeId>,
+    root: NodeId,
+    deferred: Option<crate::resolve::model::DefId>,
+}
+
 impl Checker<'_> {
-    fn ordinary_closure_input(
-        &self,
-        node: NodeId,
-    ) -> Result<(List, Option<NodeId>, NodeId), Error> {
+    fn closure_input(&self, node: NodeId, constant: Option<NodeId>) -> Result<ClosureInput, Error> {
         let Kind::Closure {
             parameters,
             result,
@@ -64,7 +69,13 @@ impl Checker<'_> {
         else {
             return Err(self.error(node, "missing closure syntax"));
         };
-        if asynchronous {
+        let deferred = if asynchronous {
+            if constant.is_some() {
+                return Err(self.error(
+                    node,
+                    "async closure cannot be checked as a constant closure",
+                ));
+            }
             let owner = self
                 .report
                 .resolution
@@ -78,15 +89,22 @@ impl Checker<'_> {
                     "async closure changed its own deferred body declaration",
                 ));
             }
-            return Err(self.error(node, "async closure bodies are not implemented"));
-        }
+            Some(owner)
+        } else {
+            None
+        };
         if immovable || self.facts.marked_coroutine(self.key(node)) {
             return Err(self.error(
                 node,
                 "coroutine closures require generated coroutine lowering",
             ));
         }
-        Ok((parameters, result, body))
+        Ok(ClosureInput {
+            parameters,
+            result,
+            root: body,
+            deferred,
+        })
     }
 
     pub(super) fn enter_closure(
@@ -99,7 +117,12 @@ impl Checker<'_> {
             return self.enter_coroutine(node, expected);
         }
         self.require_source_closure_bindings(node)?;
-        let (parameters, result, body) = self.ordinary_closure_input(node)?;
+        let ClosureInput {
+            parameters,
+            result,
+            root: body,
+            deferred,
+        } = self.closure_input(node, constant)?;
         let (nodes, terms) = self.closure_signature_inputs(node, parameters)?;
         let count =
             u32::try_from(nodes.len()).map_err(|_| self.error(node, "too many closure inputs"))?;
@@ -165,6 +188,7 @@ impl Checker<'_> {
             payload: Payload::Closure(Metadata {
                 root: self.key(body),
                 identity,
+                deferred,
                 constant,
                 parameters,
                 signature,

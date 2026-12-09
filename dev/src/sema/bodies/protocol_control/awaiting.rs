@@ -72,7 +72,7 @@ impl Checker<'_> {
     }
 
     fn require_async_body(&self, node: NodeId) -> Result<(), Error> {
-        if self.checking_async_block() {
+        if self.checking_async_block() || self.checking_async_closure() {
             return Ok(());
         }
         let function = self
