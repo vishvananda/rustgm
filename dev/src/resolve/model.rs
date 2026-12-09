@@ -211,7 +211,7 @@ pub enum ScopeDeclaration {
     None,
     NominalSelf(DefId),
     AsyncBlock(DefId),
-    AsyncClosure { deferred: DefId, by_move: DefId },
+    AsyncClosure(DefId),
     GeneratorBlock(DefId),
 }
 impl Scope {

@@ -20,9 +20,29 @@ impl Resolution {
     /// declaration from both a plain closure and an authored async block.
     pub(crate) fn async_closure(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
         match self.block_declaration(module, node)? {
-            ScopeDeclaration::AsyncClosure { deferred, .. } => Some(deferred),
+            ScopeDeclaration::AsyncClosure(deferred) => Some(deferred),
             _ => None,
         }
+    }
+
+    /// The resolver reserves these two declarations together, in this order.
+    /// Neither introduces a lexical binding or a second source occurrence.
+    pub(crate) fn async_closure_owners(&self, scope: super::ScopeId) -> Option<(DefId, DefId)> {
+        let ScopeDeclaration::AsyncClosure(deferred) =
+            self.scopes.get(scope.0 as usize)?.declaration
+        else {
+            return None;
+        };
+        let by_move = DefId(deferred.0.checked_add(1)?);
+        let original = self.definitions.get(deferred.0 as usize)?;
+        let consuming = self.definitions.get(by_move.0 as usize)?;
+        (original.scope == scope
+            && consuming.scope == scope
+            && original.kind == DefKind::AsyncBlock
+            && consuming.kind == original.kind
+            && original.node.is_some()
+            && consuming.node == original.node)
+            .then_some((deferred, by_move))
     }
 
     pub(crate) fn generator_block(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
@@ -99,14 +119,9 @@ impl Resolver<'_> {
                 ) =>
             {
                 self.facts.contains_async_closures = true;
-                let by_move = DefId(
-                    id.0.checked_add(1)
-                        .ok_or_else(|| self.error(context, node, "too many definitions"))?,
-                );
-                ScopeDeclaration::AsyncClosure {
-                    deferred: id,
-                    by_move,
-                }
+                id.0.checked_add(1)
+                    .ok_or_else(|| self.error(context, node, "too many definitions"))?;
+                ScopeDeclaration::AsyncClosure(id)
             }
             DefKind::AsyncBlock => ScopeDeclaration::AsyncBlock(id),
             DefKind::GeneratorBlock => ScopeDeclaration::GeneratorBlock(id),
@@ -125,7 +140,7 @@ impl Resolver<'_> {
             access: super::Access::Within(context.module),
             members: None,
         };
-        if matches!(declaration, ScopeDeclaration::AsyncClosure { .. }) {
+        if matches!(declaration, ScopeDeclaration::AsyncClosure(_)) {
             self.facts.definitions.push(Definition { ..definition });
         }
         self.facts.definitions.push(definition);

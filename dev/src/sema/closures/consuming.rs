@@ -1,20 +1,15 @@
 //! A consuming async call moves Self into a distinct deferred body and Future.
-use super::{Bodies, Body, ClosureId, Execution};
+use super::{AdditionalBodies, Bodies, Body, ClosureId, Execution};
 use crate::{
-    resolve::{expansion::Report, model::ScopeDeclaration, package::Error},
+    resolve::{expansion::Report, package::Error},
     sema::model::{Declarations, Function},
-    support::{hash::HashMap, retained::Growth},
+    support::retained::Growth,
     types::{Kind, TypeId, closure::CallKind},
 };
 
-#[derive(Default)]
-pub(super) struct Variants {
-    bodies: HashMap<ClosureId, Body>,
-}
-
 impl Bodies {
     pub(crate) fn consuming_execution(&self, identity: ClosureId) -> Option<&Body> {
-        self.consuming.as_deref()?.bodies.get(&identity)
+        self.additional.as_deref()?.consuming.get(&identity)
     }
 
     pub(super) fn async_execution(&self, identity: ClosureId, by_move: bool) -> Option<&Body> {
@@ -43,9 +38,9 @@ impl Declarations {
         &self,
         function: Function,
     ) -> Option<(Function, Function)> {
-        let variants = self.closures.consuming.as_deref()?;
+        let variants = self.closures.additional.as_deref()?;
         let primary = self.closures.get(function.node)?;
-        let consuming = variants.bodies.get(&primary.identity)?;
+        let consuming = variants.consuming.get(&primary.identity)?;
         let lookup = |body: &Body| {
             let owner = body.deferred?;
             let actual = *self.functions.get(*self.function_indices.get(&owner)?)?;
@@ -71,13 +66,10 @@ impl Declarations {
         }
         let error = |message| Self::error(report, primary.source, message);
         let definition = &report.resolution.definitions[deferred.0 as usize];
-        let ScopeDeclaration::AsyncClosure {
-            deferred: original,
-            by_move,
-        } = report.resolution.scopes[definition.scope.0 as usize].declaration
-        else {
-            return Err(error("consuming async call lost its reserved source owner"));
-        };
+        let (original, by_move) = report
+            .resolution
+            .async_closure_owners(definition.scope)
+            .ok_or_else(|| error("consuming async call lost its reserved source owner"))?;
         if original != deferred || definition.node != Some(primary.source) {
             return Err(error(
                 "consuming async call has a different authored closure",
@@ -91,13 +83,14 @@ impl Declarations {
             execution: Some(execution),
             ..primary
         };
-        let existing = self.closures.consuming.as_deref();
-        let (len, capacity) = existing.map_or((0, 0), |v| (v.bodies.len(), v.bodies.capacity()));
+        let existing = self.closures.additional.as_deref();
+        let (len, capacity) =
+            existing.map_or((0, 0), |v| (v.consuming.len(), v.consuming.capacity()));
         let growth = Growth::map::<ClosureId, Body>(len, capacity, 1);
         self.charge_caller_inputs(
             growth.work,
             growth.bytes.saturating_add(if existing.is_none() {
-                size_of::<Variants>()
+                size_of::<AdditionalBodies>()
             } else {
                 0
             }),
@@ -106,9 +99,9 @@ impl Declarations {
         let function = self.declare_lending_result(report, body)?;
         if self
             .closures
-            .consuming
+            .additional
             .get_or_insert_with(Default::default)
-            .bodies
+            .consuming
             .insert(primary.identity, body)
             .is_some()
         {

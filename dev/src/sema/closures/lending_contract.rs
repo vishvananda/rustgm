@@ -46,9 +46,12 @@ impl Declarations {
             .ok_or_else(|| error("authored async closure lost its actual deferred declaration"))?;
         if identity != closure.identity
             || actual.node != Some(closure.source)
-            || !matches!(report.resolution.scopes[actual.scope.0 as usize].declaration,
-                crate::resolve::model::ScopeDeclaration::AsyncClosure { deferred, by_move }
-                if (owner == deferred || owner == by_move && execution.receiver == CallKind::Once))
+            || !report
+                .resolution
+                .async_closure_owners(actual.scope)
+                .is_some_and(|(deferred, by_move)| {
+                    owner == deferred || owner == by_move && execution.receiver == CallKind::Once
+                })
             || self.opaques.owners.contains_key(&owner)
         {
             return Err(error(

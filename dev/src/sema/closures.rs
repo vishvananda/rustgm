@@ -92,8 +92,9 @@ pub struct Environment {
     pub binding_mutability: HashMap<DefId, bool>,
 }
 #[derive(Default)]
-struct ImportedClosures {
-    entries: HashMap<ClosureId, ImportedClosure>,
+struct AdditionalBodies {
+    imported: HashMap<ClosureId, ImportedClosure>,
+    consuming: HashMap<ClosureId, Body>,
 }
 
 struct ImportedClosure {
@@ -112,8 +113,7 @@ pub struct Bodies {
     imports: Option<imports::Imports>,
     conditions: Option<execution_requirements::Catalog>,
     pub(crate) environments: HashMap<ClosureId, Environment>,
-    imported: Option<Box<ImportedClosures>>,
-    consuming: Option<Box<consuming::Variants>>,
+    additional: Option<Box<AdditionalBodies>>,
 }
 impl Bodies {
     pub(crate) fn publication_growth(&self) -> crate::support::retained::Growth {
@@ -156,9 +156,9 @@ impl Bodies {
         {
             return self.values.get(index as usize);
         }
-        self.imported
+        self.additional
             .as_deref()?
-            .entries
+            .imported
             .get(&identity)
             .map(|entry| &entry.body)
     }
@@ -176,9 +176,9 @@ impl Bodies {
                 .get(index as usize)
                 .map(|body| body.semantic_source().into());
         }
-        self.imported
+        self.additional
             .as_deref()?
-            .entries
+            .imported
             .get(&identity)
             .map(|entry| entry.origin)
     }
@@ -193,9 +193,9 @@ impl Bodies {
                 .get(index as usize)
                 .is_some_and(|body| body.constant.is_some());
         }
-        self.imported
+        self.additional
             .as_deref()
-            .and_then(|imported| imported.entries.get(&identity))
+            .and_then(|imported| imported.imported.get(&identity))
             .is_some_and(|entry| entry.constant)
     }
     pub(crate) fn check_const_source(
@@ -217,9 +217,9 @@ impl Bodies {
         Ok(self.is_const(identity))
     }
     pub(crate) fn public_binders(&self, identity: ClosureId) -> Option<u32> {
-        self.imported
+        self.additional
             .as_deref()?
-            .entries
+            .imported
             .get(&identity)
             .map(|entry| entry.public_binders)
     }
@@ -233,8 +233,8 @@ impl Bodies {
         if self.identity(body.identity).is_some() {
             return Err("imported closure body published twice");
         }
-        let table = self.imported.get_or_insert_with(Default::default);
-        table.entries.insert(
+        let table = self.additional.get_or_insert_with(Default::default);
+        table.imported.insert(
             body.identity,
             ImportedClosure {
                 body,
@@ -255,7 +255,7 @@ impl Bodies {
             || self
                 .imported
                 .as_deref()
-                .is_some_and(|table| table.entries.contains_key(&body.identity))
+                .is_some_and(|table| table.imported.contains_key(&body.identity))
         {
             return Err("closure body published twice");
         }
