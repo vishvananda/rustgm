@@ -448,8 +448,8 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
   block ^b1:
     %t6 = cmp eq u8 %t1, 3
     %t7 = convert trunc i1 i64 %t6
-    branch %t7, ^b7, ^b14
-  block ^b14:
+    branch %t7, ^b7, ^b18
+  block ^b18:
     unreachable
   block ^b7:
     store u8 1, %t0
@@ -462,13 +462,13 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     jump ^b3
   block ^b3:
     %t10 = load u8 $s2
-    eh_cleanup ^b15
+    eh_cleanup ^b19
     %t11 = addr $s4
     call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.53(%t11, %t10)
     eh_end
     jump ^b5
   block ^b5:
-    eh_cleanup ^b16
+    eh_cleanup ^b20
     %t12 = addr $s5
     %t13 = addr $s4
     call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.60(%t12, %t13)
@@ -480,12 +480,16 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     jump ^b8
   block ^b8:
     store ptr %t3, $s6
-    eh_cleanup ^b17
+    eh_cleanup ^b21
     %t15 = addr $s7
     %t16 = load ptr $s6
     call void @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.63(%t15, %t16, %t2)
     eh_end
     jump ^b9
+  block ^b13:
+    jump ^b14
+  block ^b14:
+    jump ^b4
   block ^b4:
     %t17 = load ptr $s8
     call void @_Unwind_Resume(%t17)
@@ -496,21 +500,23 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     copyobj 2x1 %t18, %t19
     %t20 = load u8 $s3
     %t21 = cmp eq u8 %t20, 0
-    branch %t21, ^b10, ^b11
-  block ^b11:
+    branch %t21, ^b10, ^b12
+  block ^b12:
     store u8 3, %t0
     store u8 1, $s9
     %t22 = addr $s9
     copyobj 2x1 %t22, %p0
     return void
   block ^b10:
+    jump ^b11
+  block ^b11:
     %t23 = addr $s3
     %t24 = index u8 %t23, 1
     %t25 = load u8 %t24
-    jump ^b12
-  block ^b12:
-    jump ^b13
-  block ^b13:
+    jump ^b16
+  block ^b16:
+    jump ^b17
+  block ^b17:
     store u8 0, $s10
     %t26 = addr $s10
     %t27 = index u8 %t26, 1
@@ -520,20 +526,22 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     copyobj 2x1 %t28, %p0
     return void
   block ^b15:
+    unreachable
+  block ^b19:
     %t29 = exception ptr
     eh_end
     store ptr %t29, $s8
     jump ^b4
-  block ^b16:
+  block ^b20:
     %t30 = exception ptr
     eh_end
     store ptr %t30, $s8
     jump ^b4
-  block ^b17:
+  block ^b21:
     %t31 = exception ptr
     eh_end
     store ptr %t31, $s8
-    jump ^b4
+    jump ^b13
 }
 declare function @rg_record_suspend_event(%p0 : u8) -> void
 function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i8(%p0 : ptr) -> ptr {
