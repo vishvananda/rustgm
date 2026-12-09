@@ -20,8 +20,10 @@ pub(super) fn seal(
     (awaits, owners, pinned): (&[Await], &[TypeId], &[LocalId]),
 ) -> Result<(), &'static str> {
     if awaits.is_empty() {
-        let checked = needs_checked_capture_frame(facts, template, future, regions)?;
-        facts.types.seal_capture_frame(identity, arena, checked)?;
+        let (checked, cleanup) = capture_frame(facts, template, future, regions)?;
+        facts
+            .types
+            .seal_capture_frame(identity, arena, checked, cleanup)?;
     } else {
         let Some(fields) = suspending_fields(facts, template, future, awaits, pinned)? else {
             return Ok(());
@@ -71,12 +73,12 @@ fn state_cleanup(template: &Template, awaits: &[Await]) -> bool {
     })
 }
 
-fn needs_checked_capture_frame(
+fn capture_frame(
     facts: &Declarations,
     template: &Template,
     future: TypeId,
     regions: &regions::Body,
-) -> Result<bool, &'static str> {
+) -> Result<(bool, bool), &'static str> {
     let types = &facts.types;
     let Some(Kind::Future {
         identity,
@@ -90,9 +92,12 @@ fn needs_checked_capture_frame(
         .list(application.captures)
         .ok_or("capture frame lost its authored captures")?;
     if !types.requires_checked_capture_layout(captures) && template.destruction.is_empty() {
-        return Ok(false);
+        return Ok((false, false));
     }
-    types_cleanup_free(facts, template, regions, captures.iter().copied())
+    // A completed non-suspending body has no started state to cancel. Its
+    // initial owned captures still need the same authenticated Drop entry.
+    let cleanup = !types_cleanup_free(facts, template, regions, captures.iter().copied())?;
+    Ok((true, cleanup))
 }
 
 fn suspending_fields(

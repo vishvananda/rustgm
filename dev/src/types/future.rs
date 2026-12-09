@@ -345,7 +345,13 @@ impl Store {
         captures.iter().any(|&ty| {
             matches!(
                 self.kind(ty),
-                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. } | Kind::Reference { .. })
+                Some(
+                    Kind::Adt(..)
+                        | Kind::Tuple(_)
+                        | Kind::Array { .. }
+                        | Kind::Reference { .. }
+                        | Kind::Closure { .. }
+                )
             )
         }) && captures.iter().all(|&ty| {
             // A formal borrow is a checked physical input, including one
@@ -626,8 +632,12 @@ impl Store {
         identity: OpaqueId,
         arena: &super::arena::Identity,
         checked: bool,
+        cleanup: bool,
     ) -> Result<(), &'static str> {
-        self.seal_frame(identity, arena, Frame::Captures { checked }, false)
+        if cleanup && !checked {
+            return Err("owned capture cleanup requires its actual proved body");
+        }
+        self.seal_frame(identity, arena, Frame::Captures { checked }, cleanup)
     }
 
     pub(crate) fn seal_suspension_frame(
