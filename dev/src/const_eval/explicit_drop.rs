@@ -17,7 +17,7 @@ pub(super) fn site(
     position: u32,
     selected: DropGlueSelection,
 ) -> Result<(), &'static str> {
-    selected.sized_const_input(&facts.types)?;
+    selected.check_const_input(&facts.types)?;
     let mut opened = None;
     let operands = super::reached_layout::checked_call_arguments_with_signature(
         facts,
@@ -44,10 +44,14 @@ pub(super) fn site(
     let receiver = Machine::value(frame, *argument)
         .map_err(|_| "constant drop glue has no reached receiver value")?;
     if receiver.location().is_none()
-        || receiver.metadata().is_some()
+        || !crate::sema::compiler_items::const_pointee_metadata(
+            &facts.types,
+            selected.element,
+            receiver.metadata(),
+        )
         || receiver.write_permission() != Some(WritePermission::Writable)
     {
-        return Err("constant drop glue requires the original mutable thin storage");
+        return Err("constant drop glue requires the original mutable storage and its metadata");
     }
     Ok(())
 }

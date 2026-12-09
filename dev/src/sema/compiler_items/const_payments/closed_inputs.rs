@@ -48,7 +48,7 @@ pub(super) fn closed_arguments(
                     && store.contains_parameters(parameter) == Some(false)
                     && store.contains_projections(parameter) == Some(false) => {}
             Some(Kind::Pointer { pointee, .. })
-                if store.is_sized(pointee) == Some(true)
+                if super::super::glue_calls::supports_const_pointee(store, pointee)
                     && store.needs_region_context(pointee) == Some(false)
                     && store.contains_parameters(pointee) == Some(false)
                     && store.contains_projections(pointee) == Some(false) => {}

@@ -61,7 +61,7 @@ impl Plan {
         selected: DropGlueSelection,
         byte_limit: usize,
     ) -> Result<Self, &'static str> {
-        selected.sized_const_input(&facts.types)?;
+        selected.check_const_input(&facts.types)?;
         let mut methods = Vec::new();
         for implementation in facts.destructors.implementations() {
             facts.charge_caller_inputs(4, 0)?;
@@ -88,10 +88,13 @@ impl Plan {
             facts.charge_caller_inputs(1, 0)?;
             if !matches!(
                 recipe.kind,
-                glue::Shape::Fields(_) | glue::Shape::Variants(_) | glue::Shape::Array { .. }
+                glue::Shape::Fields(_)
+                    | glue::Shape::Variants(_)
+                    | glue::Shape::Array { .. }
+                    | glue::Shape::Slice { .. }
             ) {
                 return Err(
-                    "explicit constant cleanup requires a sized product, enum or array recipe",
+                    "explicit constant cleanup requires a sized product, enum, array or slice recipe",
                 );
             }
             methods.push(method(facts, *recipe)?);

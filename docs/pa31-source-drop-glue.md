@@ -97,23 +97,20 @@ materialized instance. No fixture bytes or declared source outcomes changed.
 
 ## Required continuation
 
-Constant execution now pays the actual sized helper's `Destruct` obligation at
-its reached direct call. It binds the original mutable reference to bounded
-typed recipes and invokes the checked destructor code in place. The original
-standard-library fixture covers an active enum payload, an inactive variant,
-product fields, and ascending array elements, through typed or byte-backed
-storage. The helper's placeholder never runs. Wide and owned-box cleanup,
-full Drop/Pin/default override, full attributed wrappers and imported explicit
-cleanup remain required. The independently accepted const positives outside the
-qualified profile are not reclassified as language negatives.
+Constant execution pays the helper's actual `Destruct` obligation at the
+reached direct call. It binds the original mutable reference to bounded typed
+recipes, then invokes checked destructor code in place. The original-library
+fixtures cover active and inactive enum variants, product fields, and array
+or raw-slice elements in order. Slice metadata retains the actual logical
+length, including a middle range and an empty one-past range, with checked
+access to the original allocation. The helper's placeholder never runs.
 
-The declaration stays PointeeSized. Exact independent slice/dyn sources now
-accept metadata, object and native execution (three/one drops); Rust performs
-ordinary unsizing internally and C passes only a sized thin-pointer input.
-Metadata-aware shared cleanup remains a separate required implementation: the
-current internal cleanup ABI is one data pointer, while wide references carry
-length or a vtable. Existing emitted vtables already carry their proved drop
-entry; missing metadata or proof cannot be replaced by a null assumption.
+The declaration stays PointeeSized. Vtable-backed object cleanup, owned-box
+cleanup, full Drop/Pin/default override, full attributed wrappers and imported
+explicit cleanup remain required. The already emitted vtables carry proved
+drop entries, but the reached constant operation must still authenticate and
+use the selected object metadata. Independently accepted const forms outside
+the qualified profile are not reclassified as language negatives.
 
 Actual owned-box behavior is another distinct compiler contract. The pinned
 [Box declaration](https://github.com/rust-lang/rust/blob/88d9e12ae178fab0fb5cc050a94da85685d449ea/library/alloc/src/boxed.rs#L227-L237)
