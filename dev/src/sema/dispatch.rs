@@ -372,6 +372,8 @@ impl Dispatcher {
                         facts,
                         crate::types::instance::Instance::new(&facts.types, ty)?,
                         future,
+                        predicate,
+                        &mut self.context,
                     )?;
                     self.extend_evidence(proof)?;
                     self.selected.insert(ty, ty);

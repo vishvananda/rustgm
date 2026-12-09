@@ -6,7 +6,9 @@ use crate::{
         Kind, TypeId,
         arguments::Argument,
         future::{EntryKey, Operation},
+        infer::{Context, Instantiation},
         instance::Instance,
+        parameters::predicates::Predicate,
         substitute::Bound,
     },
 };
@@ -235,11 +237,34 @@ pub(in crate::sema) fn retain(
     facts: &mut Declarations,
     instance: Instance,
     future: TypeId,
+    caller: Predicate,
+    context: &mut Context,
 ) -> Result<(), &'static str> {
+    if future != caller.ty {
+        // Trait search may open an authored Future's application in fresh
+        // regions. Keep its proved complete inputs related to the actual
+        // callable Self, whose coordinates the retained poll must use.
+        facts.checked_future_definition(caller.ty)?;
+        let mut fold = Instantiation::new(context, &facts.types, &[])
+            .map_err(|_| "future poll could not open its checked caller input")?;
+        let requested = context
+            .instantiate_predicate(&mut facts.types, caller, &mut fold)
+            .map_err(|_| "future poll could not instantiate its checked caller input")?;
+        context
+            .equate_trait_predicate(
+                &mut facts.types,
+                &requested,
+                Predicate {
+                    ty: future,
+                    ..caller
+                },
+            )
+            .map_err(|_| "future poll caller differs from its selected full Future proof")?;
+    }
     let selected = FutureMethod {
         instance,
         key: EntryKey {
-            future,
+            future: caller.ty,
             operation: Operation::Poll,
         },
     };
