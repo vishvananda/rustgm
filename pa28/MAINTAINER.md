@@ -78,6 +78,12 @@ target permission, source language-role prerequisites and authenticated metadata
 Complete all retained positive gaps and operation families; recognition alone
 does not implement this assignment or build an upstream library.
 
+The [concurrent retry controls](tests/hosted-atomic-retries.json) force a competing
+store after the first callback observes the old value. The original standard
+library's Boolean, signed, unsigned and pointer methods must call the operation
+again with the replacement value. The signed callback declines on the retry
+while the other cases check the value left in atomic storage.
+
 The [LLVM linkage packet](tests/spec/llvm-linkage/README.md) separates actual
 foreign-item feature/macro authority, exact LLVM identity and typed operation
 lowering. The initial unary families cover population count, bit reversal and
