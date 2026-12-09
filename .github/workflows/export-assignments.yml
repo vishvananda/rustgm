@@ -88,6 +88,9 @@ jobs:
             fi
             echo "${stage^^} passed"
           done
+          if [[ -d "$tree/pa43/tests" ]]; then
+            make -C "$tree/pa43" test-hosted RUSTGM_TEST_APP="$reference"
+          fi
 
       # PA37 needs the maintainer compiler sources, which are outside the student export.
       - name: Qualify PA37 with the packaged compiler as stage zero

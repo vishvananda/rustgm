@@ -138,6 +138,22 @@ def host_tool_files(commit, stage):
     return {f"{stage}/README.md", *tracked}
 
 
+def hosted_fixture_files(commit, stage):
+    tests = f"{stage}/tests"
+    files = git("ls-tree", "-rz", "--name-only", commit, "--", tests).decode().split("\0")
+    plans = [name for name in files
+             if Path(name).parent.as_posix() == tests and Path(name).name.startswith("hosted-")
+             and name.endswith(".json")]
+    if not plans:
+        raise ValueError(f"{stage.upper()} has no hosted fixtures to export")
+    paths = {"scripts/check_hosted_fixture.py", "scripts/crate_qualification.py"}
+    for plan in plans:
+        source = git_json(commit, plan)["source"]
+        check_relative_path(source, stage)
+        paths.update((plan, f"{tests}/{source}"))
+    return paths
+
+
 def follow_on_runtime_files(commit, stages):
     """Export the authored workload inputs referenced by the hosted graders."""
     public = set()
@@ -159,6 +175,27 @@ def follow_on_runtime_files(commit, stages):
         for name in manifest["sources"]:
             check_relative_path(name, "pa41")
             public.add(f"pa41/tests/{name}")
+    for stage in ("pa42", "pa43"):
+        if stage in stages:
+            public.update(hosted_fixture_files(commit, stage))
+    if "pa42" in stages:
+        tests = "pa42/tests"
+        plan = f"{tests}/target-intrinsic-census.json"
+        source = git_json(commit, plan)["source"]
+        check_relative_path(source, "pa42")
+        public.update(("scripts/check_export_census.py", plan, f"{tests}/{source}",
+                       f"{tests}/target-capabilities.json"))
+        for unit in ("simd-abi", "target-features", "assembly", "target-closure"):
+            public.add(f"{tests}/units/{unit}.json")
+    if "pa43" in stages:
+        public.add("scripts/check_pa43_hosted.py")
+        tests = "pa43/tests"
+        transport = f"{tests}/spec/source-generated-transport"
+        manifest = f"{transport}/outcomes.json"
+        public.update((manifest, f"{tests}/units/async.json"))
+        for name in git_json(commit, manifest)["sha256"]:
+            check_relative_path(name, "pa43")
+            public.add(f"{transport}/{name}")
     return public
 
 
@@ -319,6 +356,29 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-native:\n"
                         f'\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/{folder} -- '
                         f'$(PYTHON) "$(ROOT)/scripts/{runner}.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
+                    )
+                if stage == "pa42":
+                    makefile += (
+                        "\ntest: test-targets\n"
+                        ".PHONY: test-targets\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
+                        "test-targets: all\n"
+                        "endif\n"
+                        "test-targets:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa42-targets -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_export_census.py" --target-intrinsics --hosted std '
+                        '--check-target-profile --app "$(abspath $(RUSTGM_TEST_APP))" '
+                        '--out "$(ROOT)/obj/pa42-targets/$$(date +%s%N)"\n'
+                    )
+                if stage == "pa43":
+                    makefile += (
+                        "\n.PHONY: test-hosted\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
+                        "test-hosted: all\n"
+                        "endif\n"
+                        "test-hosted:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa43-hosted-async -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_pa43_hosted.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":

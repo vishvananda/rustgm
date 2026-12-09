@@ -1,5 +1,6 @@
 """The student export selects consecutive assignments directly without renumbering."""
 import ast
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -11,7 +12,7 @@ from export_assignments import (HOSTED_FILES, PUBLIC_FILES, STUDENT_FILES, follo
 SCRIPTS = Path(__file__).resolve().parents[1]
 
 
-def imported_scripts(*names):
+def imported_scripts(*names, eager=False):
     """The repository scripts that `names` import, transitively."""
     seen, pending = set(), list(names)
     while pending:
@@ -20,7 +21,8 @@ def imported_scripts(*names):
         if name in seen or not path.is_file():
             continue
         seen.add(name)
-        for node in ast.walk(ast.parse(path.read_text())):
+        tree = ast.parse(path.read_text())
+        for node in (tree.body if eager else ast.walk(tree)):
             if isinstance(node, ast.Import):
                 pending += [alias.name.split(".")[0] for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
@@ -89,6 +91,40 @@ class ExportAssignments(unittest.TestCase):
             self.assertIn(f"pa41/tests/spec/edition-tokens/hosted/{source}", editions)
         for path in unwind | editions:
             self.assertTrue((SCRIPTS.parent / path).is_file(), path)
+
+    def test_pa43_export_packs_each_hosted_case_with_its_source_and_runner(self):
+        root = SCRIPTS.parent
+        runtime = follow_on_runtime_files("HEAD", ["pa43"])
+        # The hosted runner imports the course module for path validation.
+        # It never enters the module's lazy maintainer-only unit validators.
+        self.assertEqual(imported_scripts("check_pa43_hosted", eager=True) - PUBLIC_FILES - runtime, set())
+        tests = root / "pa43/tests"
+        checked_strategies = set()
+        for manifest in tests.glob("hosted-*.json"):
+            row = json.loads(manifest.read_text())
+            checked_strategies.add(row["panic_strategy"])
+            self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+            self.assertIn((tests / row["source"]).relative_to(root).as_posix(), runtime)
+        self.assertEqual(checked_strategies, {"abort", "unwind"})
+        self.assertIn("pa43/tests/units/async.json", runtime)
+        transport = tests / "spec/source-generated-transport"
+        manifest = transport / "outcomes.json"
+        self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+        for name in json.loads(manifest.read_text())["sha256"]:
+            self.assertIn((transport / name).relative_to(root).as_posix(), runtime)
+
+    def test_pa42_export_packs_the_pinned_census_and_hosted_controls(self):
+        root = SCRIPTS.parent
+        runtime = follow_on_runtime_files("HEAD", ["pa42"])
+        self.assertEqual(imported_scripts("check_hosted_fixture", eager=True) - PUBLIC_FILES - runtime, set())
+        tests = root / "pa42/tests"
+        for manifest in [tests / "target-intrinsic-census.json", *tests.glob("hosted-*.json")]:
+            source = json.loads(manifest.read_text())["source"]
+            self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+            self.assertIn((tests / source).relative_to(root).as_posix(), runtime)
+        for name in ("scripts/check_export_census.py", "pa42/tests/target-capabilities.json",
+                     "pa42/tests/units/target-closure.json"):
+            self.assertIn(name, runtime)
 
 
 if __name__ == "__main__":
