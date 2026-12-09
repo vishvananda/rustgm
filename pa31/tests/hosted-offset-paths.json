@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/source-offset-of/hosted/paths.rs",
+  "source_sha256": "d12cb6c2c507282a7b632e0d2c55aae6fe9c5b5774a6d0adeeca49b426d62f7e",
+  "stdout": "8 4 1 0 12 8 4\n",
+  "rustc_bootstrap": true
+}

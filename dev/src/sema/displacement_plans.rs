@@ -1,4 +1,4 @@
-//! Single-field offsets retain actual source members and an ordinary source callable.
+//! Storage paths retain exact source selections and ordinary offset callables.
 use crate::{
     resolve::{
         expansion::Report,
@@ -9,7 +9,7 @@ use crate::{
     sema::{
         bodies::SourceCallUse,
         iteration::Call,
-        members::{FieldId, Name, VariantId},
+        members::{FieldId, Name, Selection, VariantId},
         model::Declarations,
     },
     syntax::{
@@ -19,45 +19,88 @@ use crate::{
     types::{ItemId, Kind as Type, TypeId},
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Plan {
     pub node: NodeKey,
     pub source_use: SourceCallUse,
-    pub container: TypeId,
-    pub field: FieldId,
-    pub call: Call,
+    pub steps: std::sync::Arc<[Step]>,
     pub module: crate::resolve::package::ModuleId,
 }
 
-/// Fixed scratch rejects wider paths before allocating or traversing their tail.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub container: TypeId,
+    pub selected: Selection,
+    pub field_ty: TypeId,
+    pub call: Call,
+}
+
+impl Step {
+    pub(crate) fn coordinates(self, facts: &Declarations) -> Option<[u32; 2]> {
+        match self.selected {
+            Selection::Nominal(field) => {
+                let member = facts.members.identity(field)?;
+                Some([member.variant, member.field])
+            }
+            Selection::Tuple(index) => Some([0, index]),
+        }
+    }
+}
+
+pub(crate) type Component = (NodeId, Span);
+
+/// The syntax visitor reads the outside first. Pay each temporary row before
+/// allocation and read the finished path from its actual source root.
 pub(crate) fn components(
     report: &Report,
     facts: &Declarations,
     key: NodeKey,
     fields: NodeId,
-) -> Result<[(NodeId, Span); 2], Error> {
-    let mut parts = [(fields, Span { start: 0, end: 0 }); 2];
-    let mut count = 0;
+) -> Result<impl Iterator<Item = Component> + use<>, Error> {
+    let mut parts = Vec::new();
     let ast = &report.package.unit(key.file).configured.ast;
     crate::syntax::offset_fields::visit(ast, fields, |node, span| {
-        super::header_attributes::charge_source_contract_query(facts, 1).map_err(|_| {
-            crate::syntax::token_tree::error(span.start, "offset field work budget exceeded")
-        })?;
-        let slot = parts.get_mut(count).ok_or_else(|| {
-            crate::syntax::token_tree::error(span.start, "nested offset fields are not implemented")
-        })?;
-        *slot = (node, span);
-        count += 1;
+        let growth =
+            crate::support::retained::Growth::vector::<Component>(parts.len(), parts.capacity(), 1);
+        super::header_attributes::charge_source_retention(facts, growth.work + 1, growth.bytes)
+            .map_err(|_| {
+                crate::syntax::token_tree::error(span.start, "offset field work budget exceeded")
+            })?;
+        parts.push((node, span));
         Ok(())
     })
     .map_err(|error| Error::at(key.file, error.offset, error.message))?;
-    if count == 1 {
-        parts[1] = parts[0];
-    }
-    Ok(parts)
+    Ok(parts.into_iter().rev())
 }
 
-pub(crate) fn variant(
+pub(crate) fn nominal_member(
+    report: &Report,
+    facts: &Declarations,
+    key: NodeKey,
+    owner: ItemId,
+    part: Component,
+    rest: &mut impl Iterator<Item = Component>,
+    module: crate::resolve::package::ModuleId,
+) -> Result<(VariantId, Span), Error> {
+    let error = |message| Declarations::error(report, key, message);
+    let definition = report
+        .resolution
+        .definitions
+        .get(owner.0 as usize)
+        .ok_or_else(|| error("offset owner lost its checked source definition"))?;
+    if definition.kind == DefKind::Enum {
+        let (_, field) = rest
+            .next()
+            .ok_or_else(|| error("enum offset requires a variant and field"))?;
+        return Ok((variant(report, facts, key, owner, part, module)?, field));
+    }
+    let [variant] = facts.members.variants(owner) else {
+        return Err(error("offset container has no unique storage variant"));
+    };
+    Ok((*variant, part.1))
+}
+
+fn variant(
     report: &Report,
     facts: &Declarations,
     key: NodeKey,
@@ -143,20 +186,21 @@ pub(crate) fn variant(
 }
 
 /// Reauthenticate actual source and selection before the CFG emits an intrinsic call.
-pub(crate) fn checked(
+pub(crate) fn checked<'a>(
     report: &Report,
-    facts: &Declarations,
+    facts: &'a Declarations,
     owner: NodeKey,
     node: NodeKey,
     id: super::bodies::OffsetPlanId,
-) -> Result<Plan, Error> {
+) -> Result<&'a Plan, Error> {
     let error = |message| Declarations::error(report, node, message);
     super::header_attributes::charge_source_contract_query(facts, 8)?;
     let plan = id.current(facts, owner, node).map_err(error)?;
     validate(report, facts, plan)?;
     Ok(plan)
 }
-pub(crate) fn validate(report: &Report, facts: &Declarations, plan: Plan) -> Result<(), Error> {
+
+pub(crate) fn validate(report: &Report, facts: &Declarations, plan: &Plan) -> Result<(), Error> {
     let node = plan.node;
     let error = |message| Declarations::error(report, node, message);
     crate::resolve::require_offset(report, node)?;
@@ -167,81 +211,115 @@ pub(crate) fn validate(report: &Report, facts: &Declarations, plan: Plan) -> Res
     else {
         return Err(error("offset source operation changed"));
     };
-    if facts
+    let mut receiver = facts
         .node(NodeKey {
             node: container,
             ..node
         })
-        .and_then(|fact| fact.ty)
-        != Some(plan.container)
-    {
-        return Err(error(
-            "offset container differs from its actual typed source",
-        ));
+        .and_then(|fact| fact.ty);
+    check_owner(report, facts, plan)?;
+    let mut path = components(report, facts, node, fields)?;
+    for step in plan.steps.iter().copied() {
+        let component = path
+            .next()
+            .ok_or_else(|| error("offset plan exceeds its actual source path"))?;
+        if receiver != Some(step.container) {
+            return Err(error(
+                "offset container differs from its actual typed source",
+            ));
+        }
+        match (step.selected, facts.types.kind(step.container)) {
+            (Selection::Nominal(field), Some(Type::Adt(item, _))) => {
+                let (variant, span) =
+                    nominal_member(report, facts, node, item, component, &mut path, plan.module)?;
+                check_coordinates(facts, item, field, variant).map_err(error)?;
+                check_field(report, facts, plan, field, variant, span)?;
+            }
+            (Selection::Tuple(index), Some(Type::Tuple(fields))) => {
+                let spelling = report
+                    .package
+                    .unit(node.file)
+                    .spelling(component.1)
+                    .map_err(|e| error(e.message))?;
+                super::header_attributes::charge_source_contract_query(
+                    facts,
+                    spelling.len().saturating_add(1),
+                )?;
+                if !exact_index(spelling, index)
+                    || facts
+                        .types
+                        .list(fields)
+                        .and_then(|fields| fields.get(index as usize))
+                        != Some(&step.field_ty)
+                {
+                    return Err(error(
+                        "offset tuple field differs from its typed source index",
+                    ));
+                }
+            }
+            _ => {
+                return Err(error(
+                    "offset container must be a nominal or tuple type without autoderef",
+                ));
+            }
+        }
+        let catalog = facts
+            .source_bindings
+            .as_deref()
+            .ok_or_else(|| error("offset source catalog disappeared"))?;
+        catalog
+            .require_offset_callable(report, facts, step.call.callable, step.container)
+            .map_err(error)?;
+        if !matches!(facts.types.kind(step.call.callable), Some(Type::FunctionItem { signature, .. }) if signature == step.call.signature)
+        {
+            return Err(error("offset callable signature changed"));
+        }
+        receiver = Some(step.field_ty);
     }
-    let Some(Type::Adt(item, _)) = facts.types.kind(plan.container) else {
-        return Err(error(
-            "offset container must be a nominal type without autoderef",
-        ));
-    };
+    if plan.steps.is_empty() || path.next().is_some() {
+        return Err(error("offset plan does not consume its actual source path"));
+    }
+    Ok(())
+}
+
+fn check_coordinates(
+    facts: &Declarations,
+    item: ItemId,
+    field: FieldId,
+    selected_variant: VariantId,
+) -> Result<(), &'static str> {
     let identity = facts
         .members
-        .identity(plan.field)
-        .ok_or_else(|| error("offset field identity disappeared"))?;
-    if identity.owner.0 != item.0 {
-        return Err(error("offset field belongs to another nominal owner"));
-    }
-    let parts = components(report, facts, node, fields)?;
-    let module = plan.module;
-    check_owner(report, facts, plan)?;
-    let selected_variant = if report.resolution.definitions[item.0 as usize].kind == DefKind::Enum {
-        if parts[0].0 == parts[1].0 {
-            return Err(error("enum offset requires a variant and field"));
-        }
-        variant(report, facts, node, item, parts[1], module)?
-    } else {
-        if parts[0].0 != parts[1].0 {
-            return Err(error("nested offset fields are not implemented"));
-        }
-        let [variant] = facts.members.variants(item) else {
-            return Err(error("offset container has no unique storage variant"));
-        };
-        *variant
-    };
-    if facts.members.variant(plan.field) != Some(selected_variant) {
-        return Err(error("offset field changed its actual variant"));
+        .identity(field)
+        .ok_or("offset field identity disappeared")?;
+    if identity.owner.0 != item.0 || facts.members.variant(field) != Some(selected_variant) {
+        return Err("offset field belongs to another nominal owner or variant");
     }
     let variant = facts
         .members
         .variants
         .get(selected_variant.0 as usize)
-        .ok_or_else(|| error("offset storage variant disappeared"))?;
+        .ok_or("offset storage variant disappeared")?;
     if facts
         .members
         .variants(variant.owner)
         .get(identity.variant as usize)
         != Some(&selected_variant)
-        || variant.start.checked_add(identity.field) != Some(plan.field.0)
-        || plan.field.0 >= variant.end
+        || variant.start.checked_add(identity.field) != Some(field.0)
+        || field.0 >= variant.end
     {
-        return Err(error(
-            "offset member coordinates differ from their actual typed lists",
-        ));
-    }
-    check_field(report, facts, plan, selected_variant, parts[0].1)?;
-    facts
-        .source_bindings
-        .as_deref()
-        .ok_or_else(|| error("offset source catalog disappeared"))?
-        .require_offset_callable(report, facts, plan.call.callable, plan.container)
-        .map_err(error)?;
-    if !matches!(facts.types.kind(plan.call.callable), Some(Type::FunctionItem {signature,..}) if signature == plan.call.signature)
-    {
-        return Err(error("offset callable signature changed"));
+        return Err("offset member coordinates differ from their actual typed lists");
     }
     Ok(())
 }
-fn check_owner(report: &Report, facts: &Declarations, plan: Plan) -> Result<(), Error> {
+
+fn exact_index(spelling: &str, index: u32) -> bool {
+    spelling.parse::<u32>() == Ok(index)
+        && (spelling.len() == 1 || !spelling.starts_with('0'))
+        && spelling.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn check_owner(report: &Report, facts: &Declarations, plan: &Plan) -> Result<(), Error> {
     let error = |message| Declarations::error(report, plan.node, message);
     let owner = plan.source_use.owner(facts).map_err(error)?;
     let scope = report
@@ -259,7 +337,8 @@ fn check_owner(report: &Report, facts: &Declarations, plan: Plan) -> Result<(), 
 fn check_field(
     report: &Report,
     facts: &Declarations,
-    plan: Plan,
+    plan: &Plan,
+    selected_field: FieldId,
     selected_variant: VariantId,
     span: Span,
 ) -> Result<(), Error> {
@@ -268,7 +347,7 @@ fn check_field(
     let field = facts
         .members
         .fields
-        .get(plan.field.0 as usize)
+        .get(selected_field.0 as usize)
         .ok_or_else(|| error("offset field disappeared"))?;
     let spelling = report
         .package
@@ -298,18 +377,14 @@ fn check_field(
                 facts.members.names.get(name) == normalized
             }
         }
-        Name::Index(index) => {
-            spelling.parse::<u32>() == Ok(index)
-                && (spelling.len() == 1 || !spelling.starts_with('0'))
-                && spelling.bytes().all(|byte| byte.is_ascii_digit())
-        }
+        Name::Index(index) => exact_index(spelling, index),
     };
     let context = report.package.item_context(node.file, span.start)?;
     let adjusted = report
         .adjust_item(
             facts
                 .members
-                .identity(plan.field)
+                .identity(selected_field)
                 .ok_or_else(|| error("offset field identity disappeared"))?
                 .owner,
             context,
@@ -333,7 +408,7 @@ fn check_field(
         || facts
             .members
             .field_in(selected_variant, field.name, field_context)
-            != Some(plan.field)
+            != Some(selected_field)
     {
         return Err(error(
             "offset field differs from its contextual source selection or privacy",

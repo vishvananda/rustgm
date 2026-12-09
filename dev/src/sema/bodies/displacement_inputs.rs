@@ -1,15 +1,20 @@
-//! Offset inference selects one real member without value reads or autodereferencing.
-use super::{Checker, Constructor, DefKind, Error, NodeId, TermId};
+//! Offset inference follows checked storage members, never value accesses or autoderef.
+use super::{Checker, Constructor, Error, NodeId, TermId};
 use crate::{
-    sema::{displacement_plans, members::FieldId},
+    sema::{
+        displacement_plans,
+        members::{Name, Selection},
+    },
     types::infer::arguments::Argument,
 };
 
-#[derive(Clone, Copy)]
 pub(super) struct OpenPlan {
     pub node: NodeId,
+    pub steps: Vec<OpenStep>,
+}
+pub(super) struct OpenStep {
     pub container: TermId,
-    pub field: FieldId,
+    pub selected: Selection,
     pub field_ty: TermId,
     pub call: super::protocol_control::OpenCall,
 }
@@ -33,21 +38,7 @@ impl Checker<'_> {
         {
             return Ok(Some(super::Requirement::Nominal(owner)));
         }
-        let target = self
-            .facts
-            .source_bindings
-            .as_deref()
-            .map(|catalog| catalog.role(crate::support::bindings::LangItem::OffsetOf))
-            .transpose()
-            .map_err(|e| self.error(node, e))?
-            .flatten()
-            .ok_or_else(|| {
-                self.error(
-                    node,
-                    "offset requires its actual source intrinsic declaration",
-                )
-            })?
-            .definition;
+        let target = self.offset_definition(node)?;
         if self
             .facts
             .declaration_header(target)
@@ -65,54 +56,113 @@ impl Checker<'_> {
         fields: NodeId,
     ) -> Result<TermId, Error> {
         crate::resolve::require_offset(self.report, self.key(node))?;
-        let receiver = self.offset_container(node, container)?;
-        let Some(Constructor::Adt(owner, _) | Constructor::AdtArgs(owner, _)) =
-            self.head(node, receiver)?
-        else {
-            return Err(self.error(node, "offset container must be nominal without autoderef"));
-        };
-        let parts =
-            displacement_plans::components(self.report, self.facts, self.key(node), fields)?;
-        let variant = if self.report.resolution.definitions[owner.0 as usize].kind == DefKind::Enum
-        {
-            if parts[0].0 == parts[1].0 {
-                return Err(self.error(node, "enum offset requires a variant and field"));
-            }
-            displacement_plans::variant(
-                self.report,
+        let mut receiver = self.offset_container(node, container)?;
+        let key = self.key(node);
+        let mut path = displacement_plans::components(self.report, self.facts, key, fields)?;
+        let target = self.offset_definition(node)?;
+        let mut steps = Vec::new();
+        while let Some(part) = path.next() {
+            let (selected, field_ty) = self.offset_step(node, receiver, part, &mut path)?;
+            let call = self.offset_call(node, receiver, target)?;
+            let growth = crate::support::retained::Growth::vector::<OpenStep>(
+                steps.len(),
+                steps.capacity(),
+                1,
+            );
+            crate::sema::header_attributes::charge_source_retention(
                 self.facts,
-                self.key(node),
-                owner,
-                parts[1],
-                self.state.module,
-            )?
-        } else {
-            if parts[0].0 != parts[1].0 {
-                return Err(self.error(node, "nested offset fields are not implemented"));
+                growth.work.saturating_add(1),
+                growth.bytes,
+            )?;
+            steps.push(OpenStep {
+                container: receiver,
+                selected,
+                field_ty,
+                call,
+            });
+            receiver = field_ty;
+        }
+        let first = steps
+            .first()
+            .ok_or_else(|| self.error(node, "offset requires an actual field"))?;
+        let signature = first.call.signature;
+        let result = self.child(node, signature, 2)?;
+        self.retain_offset(OpenPlan { node, steps })?;
+        self.state.calls.push((node, signature));
+        Ok(result)
+    }
+
+    fn offset_step(
+        &mut self,
+        node: NodeId,
+        receiver: TermId,
+        part: displacement_plans::Component,
+        path: &mut impl Iterator<Item = displacement_plans::Component>,
+    ) -> Result<(Selection, TermId), Error> {
+        match self.head(node, receiver)? {
+            Some(Constructor::Adt(owner, _) | Constructor::AdtArgs(owner, _)) => {
+                let (variant, span) = displacement_plans::nominal_member(
+                    self.report,
+                    self.facts,
+                    self.key(node),
+                    owner,
+                    part,
+                    path,
+                    self.state.module,
+                )?;
+                let name = self.offset_member(node, span)?;
+                let field = self.select_field(node, variant, name, span, "unknown offset field")?;
+                let ty = self.instance_field(node, receiver, field)?;
+                Ok((Selection::Nominal(field), ty))
             }
-            let [variant] = self.facts.members.variants(owner) else {
-                return Err(self.error(node, "offset container has no unique storage variant"));
-            };
-            *variant
-        };
-        let name = self.offset_member(node, parts[0].1)?;
-        let field = self.select_field(node, variant, name, parts[0].1, "unknown offset field")?;
-        let field_ty = self.instance_field(node, receiver, field)?;
-        let target = self
-            .facts
+            Some(Constructor::Tuple) => {
+                let Name::Index(index) = self.offset_member(node, part.1)? else {
+                    return Err(self.error(node, "offset tuple field requires a numeric index"));
+                };
+                let count = self
+                    .state
+                    .infer
+                    .arity(&self.facts.types, receiver)
+                    .map_err(|e| self.error(node, e))?
+                    .ok_or_else(|| self.error(node, "offset tuple lost its checked arity"))?;
+                if index as usize >= count {
+                    return Err(self.error(node, "offset tuple field index is out of range"));
+                }
+                Ok((
+                    Selection::Tuple(index),
+                    self.child(node, receiver, index as usize)?,
+                ))
+            }
+            _ => Err(self.error(
+                node,
+                "offset container must be a nominal or tuple type without autoderef",
+            )),
+        }
+    }
+
+    fn offset_definition(&self, node: NodeId) -> Result<crate::resolve::model::DefId, Error> {
+        self.facts
             .source_bindings
             .as_deref()
             .map(|catalog| catalog.role(crate::support::bindings::LangItem::OffsetOf))
             .transpose()
             .map_err(|e| self.error(node, e))?
             .flatten()
+            .map(|role| role.definition)
             .ok_or_else(|| {
                 self.error(
                     node,
                     "offset requires its actual source intrinsic declaration",
                 )
-            })?
-            .definition;
+            })
+    }
+
+    fn offset_call(
+        &mut self,
+        node: NodeId,
+        receiver: TermId,
+        target: crate::resolve::model::DefId,
+    ) -> Result<super::protocol_control::OpenCall, Error> {
         let callable = self.implicit_source_function(node, target)?;
         let arguments = self
             .state
@@ -124,20 +174,10 @@ impl Checker<'_> {
         };
         self.shape_equation(node, *subject, receiver)?;
         let signature = self.child(node, callable, 0)?;
-        let signature = self.call_signature(node, signature)?;
-        let result = self.child(node, signature, 2)?;
-        self.retain_offset(OpenPlan {
-            node,
-            container: receiver,
-            field,
-            field_ty,
-            call: super::protocol_control::OpenCall {
-                callable,
-                signature,
-            },
-        })?;
-        self.state.calls.push((node, signature));
-        Ok(result)
+        Ok(super::protocol_control::OpenCall {
+            callable,
+            signature: self.call_signature(node, signature)?,
+        })
     }
     fn offset_container(&mut self, node: NodeId, container: NodeId) -> Result<TermId, Error> {
         if self

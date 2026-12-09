@@ -92,6 +92,7 @@ impl CallContexts {
                 bytes.checked_add(self.offsets.as_deref().map_or(0, |rows| {
                     size_of::<displacement_rows::Rows>()
                         + rows.rows.capacity() * size_of::<crate::sema::displacement_plans::Plan>()
+                        + rows.step_bytes
                 }))
             })
             .and_then(|bytes| {

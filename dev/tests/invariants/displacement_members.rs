@@ -90,11 +90,11 @@ fn original_offset_field_privacy_and_no_autoderef_are_checked() -> Result {
         ),
         (
             "#[unsafe(no_mangle)]pub extern \"C\" fn reference_offset()->usize{offset_of!(&Fields,second)}",
-            "offset container must be nominal without autoderef",
+            "offset container must be a nominal or tuple type without autoderef",
         ),
         (
             "#[unsafe(no_mangle)]pub extern \"C\" fn nested_offset()->usize{offset_of!(Fields,first.0)}",
-            "nested offset fields are not implemented",
+            "offset container must be a nominal or tuple type without autoderef",
         ),
     ] {
         let source = field_input(extra)?;
@@ -168,10 +168,13 @@ fn offset_plan_handles_do_not_transfer_source_owner_or_member_authority() -> Res
         .rows;
     assert!(rows.len() >= 4);
     let first = original_container(&facts, rows)?;
-    let different = *rows
+    let different = rows
         .iter()
-        .find(|plan| plan.field != first.field && plan.source_use != first.source_use)
-        .ok_or("opposing actual offset owner missing")?;
+        .find(|plan| {
+            plan.steps[0].selected != first.steps[0].selected && plan.source_use != first.source_use
+        })
+        .ok_or("opposing actual offset owner missing")?
+        .clone();
     let Some(crate::sema::model::Operation::OffsetOf { plan: id }) =
         facts.node(first.node).and_then(|node| node.operation)
     else {
@@ -200,12 +203,13 @@ fn offset_plan_handles_do_not_transfer_source_owner_or_member_authority() -> Res
         .and_then(|contexts| contexts.offsets.as_deref_mut())
         .ok_or("offset source rows missing")?
         .rows;
-    rows[id.index() as usize].field = different.field;
+    std::sync::Arc::make_mut(&mut rows[id.index() as usize].steps)[0].selected =
+        different.steps[0].selected;
     assert!(
         crate::sema::displacement_plans::checked(&report, &facts, owner, first.node, id).is_err()
     );
-    reject_changed_coordinates(&report, &mut facts, first, id)?;
-    reject_changed_annotation(&report, &mut facts, first, id)?;
+    reject_changed_coordinates(&report, &mut facts, &first, id)?;
+    reject_changed_annotation(&report, &mut facts, &first, id)?;
     Ok(())
 }
 fn original_container(
@@ -215,7 +219,8 @@ fn original_container(
     let (plan, parameter) = rows
         .iter()
         .find_map(|plan| {
-            let crate::types::Kind::Adt(owner, arguments) = facts.types.kind(plan.container)?
+            let crate::types::Kind::Adt(owner, arguments) =
+                facts.types.kind(plan.steps.first()?.container)?
             else {
                 return None;
             };
@@ -227,7 +232,7 @@ fn original_container(
                     return None;
                 };
                 let parameter = facts.types.parameter(id)?;
-                (parameter.owner != owner).then_some((*plan, parameter))
+                (parameter.owner != owner).then_some((plan, parameter))
             })
         })
         .ok_or("original open offset container missing")?;
@@ -239,12 +244,12 @@ fn original_container(
         .and_then(|body| body.declaration)
         .ok_or("original offset inline declaration missing")?;
     assert_eq!(parameter.owner.0, declaration.0);
-    Ok(plan)
+    Ok(plan.clone())
 }
 fn reject_changed_annotation(
     report: &crate::resolve::expansion::Report,
     facts: &mut crate::sema::model::Declarations,
-    plan: super::Plan,
+    plan: &super::Plan,
     id: super::OffsetPlanId,
 ) -> Result {
     let crate::syntax::ast::Kind::OffsetOf { container, .. } = report
@@ -277,13 +282,13 @@ fn reject_changed_annotation(
     facts
         .node_mut(key)
         .ok_or("actual offset annotation missing")?
-        .ty = Some(plan.container);
+        .ty = Some(plan.steps[0].container);
     Ok(())
 }
 fn reject_changed_coordinates(
     report: &crate::resolve::expansion::Report,
     facts: &mut crate::sema::model::Declarations,
-    plan: super::Plan,
+    plan: &super::Plan,
     id: super::OffsetPlanId,
 ) -> Result {
     facts
@@ -292,11 +297,14 @@ fn reject_changed_coordinates(
         .and_then(|catalog| catalog.call_contexts.as_deref_mut())
         .and_then(|contexts| contexts.offsets.as_deref_mut())
         .ok_or("offset source rows missing")?
-        .rows[id.index() as usize] = plan;
+        .rows[id.index() as usize] = plan.clone();
     let owner = plan.source_use.owner(facts)?;
+    let crate::sema::members::Selection::Nominal(field) = plan.steps[0].selected else {
+        return Err("the original offset member was not nominal".into());
+    };
     let variant = facts
         .members
-        .variant(plan.field)
+        .variant(field)
         .ok_or("actual offset variant missing")?;
     let original = facts.members.variants[variant.0 as usize];
     facts.members.variants[variant.0 as usize].ordinal = u32::MAX;

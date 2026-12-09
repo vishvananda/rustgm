@@ -3,8 +3,13 @@
 The [actual member-selection checkpoint](pa31-offset-members-checkpoint.md)
 now executes the unchanged original macro and generic enum provider, matching
 native `1 4 8 0 0 8 16`. The historical observations below explain its producer
-requirements. Nested paths, DST/static alignment and source transport remain
-open; the finite checkpoint does not complete either owning assignment.
+requirements. The [hosted path fixture](../pa31/tests/hosted-offset-paths.json)
+additionally executes the unchanged std macro through nested generic member
+paths, tuples, an enum payload, a packed struct and a C union. Each component
+keeps its actual storage selection and const intrinsic call. Pinned Rust and
+RustGM both produce `8 4 1 0 12 8 4`. DST/static alignment and fresh-client
+qualification of transported nested paths remain open. Neither owning
+assignment is complete.
 
 Combined CLI836e21 passes the prior formatting construction guard and exposes
 the next original-core failure: `expected semicolon or end of block` at

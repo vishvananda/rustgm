@@ -873,8 +873,8 @@
       "id": "28.6",
       "contract": "Actual source transmute/layout/needs_drop and related calls",
       "implementation": "partial",
-      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple.",
-      "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and imported operation-policy transport remain; actual safe const-only offset_of with deferred generic enum/niche field operands is required by LIB-050",
+      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple. Original offset_of executes typed nested nominal and tuple paths, generic owners, packed and union fields and selected enum payloads using actual const-only calls.",
+      "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and imported operation-policy transport remain; LIB-050 still requires statically aligned unsized selections and fresh-client qualification of transported nested paths",
       "source": [
         "dev/src/sema/compiler_items/intrinsic_contracts.rs",
         "dev/src/const_eval/transmute_calls.rs"
@@ -882,6 +882,7 @@
       "tests": [
         "pa28/tests/spec",
         "pa28/tests/hosted-volatile-ranges.json",
+        "pa31/tests/hosted-offset-paths.json",
         "dev/tests/invariants/selector_guards.rs"
       ],
       "evidence": [
