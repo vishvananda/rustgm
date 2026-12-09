@@ -62,6 +62,24 @@ static WINDOW_RIGHT: Windows = Windows {
     data: [67, 71, 73, 79],
 };
 
+struct Word {
+    signed: &'static i32,
+    high: &'static u8,
+    value: u32,
+}
+
+static WORD_LEFT: Word = Word {
+    signed: unsafe { &*(&raw const WORD_LEFT.value).cast::<i32>() },
+    high: unsafe { &*(&raw const WORD_RIGHT.value).cast::<u8>().add(2) },
+    value: 0x8001_0203,
+};
+
+static WORD_RIGHT: Word = Word {
+    signed: unsafe { &*(&raw const WORD_RIGHT.value).cast::<i32>() },
+    high: unsafe { &*(&raw const WORD_LEFT.value).cast::<u8>().add(2) },
+    value: 0x1234_5678,
+};
+
 fn main() {
     assert!(std::ptr::eq(&SELF, SELF.next));
     assert!(std::ptr::eq(&LEFT, LEFT.next.next));
@@ -83,4 +101,16 @@ fn main() {
         "{} {} {} {}",
         WINDOW_LEFT.own[0], WINDOW_RIGHT.own[1], WINDOW_LEFT.peer[1], WINDOW_RIGHT.peer[0]
     );
+    assert_eq!(
+        std::ptr::from_ref(WORD_LEFT.signed).cast::<u32>(),
+        &raw const WORD_LEFT.value
+    );
+    assert_eq!(
+        std::ptr::from_ref(WORD_RIGHT.signed).cast::<u32>(),
+        &raw const WORD_RIGHT.value
+    );
+    assert_eq!(*WORD_LEFT.signed as u32, WORD_LEFT.value);
+    assert_eq!(*WORD_RIGHT.signed as u32, WORD_RIGHT.value);
+    assert_eq!((*WORD_LEFT.high, *WORD_RIGHT.high), (0x34, 1));
+    println!("{} {}", WORD_LEFT.high, WORD_RIGHT.high);
 }

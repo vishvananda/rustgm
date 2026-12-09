@@ -30,6 +30,47 @@ struct Search {
     field: u64,
 }
 impl Machine<'_, '_> {
+    /// A static's owning initializer guarantees all bytes of a plain numeric
+    /// scalar. Do not walk into padding, unions, enums or pointer-bearing data.
+    /// No bytes are read while the initializer is active.
+    pub(in crate::const_eval) fn cyclic_numeric_bytes(
+        &mut self,
+        mut storage: TypeId,
+        mut offset: u64,
+        target: TypeId,
+    ) -> Result<bool, Failure> {
+        if !self.all_numeric_bits_valid(target) {
+            return Ok(false);
+        }
+        let width = self.footprint(target)?.size;
+        loop {
+            self.charge(1)?;
+            if self.all_numeric_bits_valid(storage) {
+                let size = self.footprint(storage)?.size;
+                return Ok(offset.checked_add(width).is_some_and(|end| end <= size));
+            }
+            if !self.statically_initialized_product(storage) {
+                return Ok(false);
+            }
+            let fields = self.subobject_children(storage, offset, false)?;
+            let [index] = fields.as_slice() else {
+                return Ok(false);
+            };
+            let field = Reader::new(self.evaluator.facts()).projection_layout(storage, *index)?;
+            offset = offset
+                .checked_sub(field.offset)
+                .ok_or("cyclic numeric reference precedes its checked field")?;
+            storage = field.ty;
+        }
+    }
+
+    fn all_numeric_bits_valid(&self, ty: TypeId) -> bool {
+        use crate::types::{Kind, Primitive};
+        matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Primitive(value))
+            if value.integer().is_some()
+                || matches!(value, Primitive::F16 | Primitive::F32 | Primitive::F64 | Primitive::F128))
+    }
+
     pub(super) fn reconstruct_word(
         &mut self,
         address: WordAddress,
