@@ -1,0 +1,124 @@
+name: Exact integration and independent PA42 and PA43 release qualification
+on:
+  push:
+    branches: [qualify/pa42-pa43-final-release]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Set up the pinned tools
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit test-harness test-upstream
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make test-backend
+      - name: Run one exact integration gate before promotion
+        run: make integration-check
+      - name: Run the full debug test inventory
+        if: ${{ !cancelled() }}
+        run: make test-debug
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-pa42-pa43-integration-qualification
+          path: |
+            obj/qualification/integration/**/receipt.json
+            obj/qualification/integration/**/*summary*
+          if-no-files-found: ignore
+          retention-days: 7
+  original-execution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Configure the pinned independent rustc and CPPGM
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_rust_src.py
+      - name: Build the exact release compiler and run independent active suites
+        run: make test-rustc RUSTGM_TEST_APP="$PWD/obj/rust/release/rustgm"
+      - name: Run PA40–PA43 independent syntax and both new native suites
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/release/rustgm"
+          test -x "$app"
+          status=0
+          for stage in pa40 pa41 pa42 pa43; do
+            python3 scripts/storage.py run --prune-under "obj/rustc-syntax/$stage" -- python3 scripts/check_syntax.py "$stage" --app "$app" --jobs 2 || status=1
+          done
+          for stage in pa42 pa43; do
+            python3 scripts/storage.py run --prune-under "obj/native/$stage" -- python3 scripts/check_native.py "$stage" --app "$app" --jobs 2 || status=1
+          done
+          exit "$status"
+      - name: Qualify actual target contracts, generated state and fresh source consumers
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/release/rustgm"
+          seed=$(rustup which rustc)
+          test -x "$app"
+          d=obj/qualification/assignment-release
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_export_census.py --target-intrinsics --check-target-profile --hosted std --app "$app" --out "$d/targets" || status=1
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_export_census.py --generated --app "$app" --out "$d/generated" || status=1
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_pa43_source_transport.py --app "$app" --rustc "$seed" --out "$d/source-resumables" || status=1
+          for case in source-integer-assembly source-fixed-registers source-memory-assembly source-wide-registers source-byte-registers source-imported-assembly source-unwinding-assembly source-protected-assembly source-clobber-registers; do
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_source_artifact_clients.py --case "$case" --app "$app" --rustc "$seed" --out "$d/$case" || status=1
+          done
+          for case in control operand-control abi-control register-control label-control unwind-control backend-gaps naked-control module-control vector-alias-control vector-alias-errors custom-stack-control custom-abi-errors fp16-control tied-control clobber-class-control clobber-class-native wide-scalar-control wide-scalar-errors wide-scalar-float-native; do
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_pa42_asm_control.py --case "$case" --app "$app" --rustc "$seed" --out "$d/asm-$case" || status=1
+          done
+          exit "$status"
+      - name: Qualify original standard library execution over both assignments
+        if: ${{ !cancelled() }}
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          d=obj/qualification/assignment-release
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --assignment pa42 --allow-missing-avx512 --app "$app" --out "$d/hosted-pa42" || status=1
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --assignment pa43 --app "$app" --out "$d/hosted-pa43" || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-pa42-pa43-release-qualification
+          path: |
+            obj/qualification/assignment-release/**/*.tsv
+            obj/qualification/assignment-release/**/compile.stderr
+            obj/qualification/assignment-release/**/receipt.json
+            obj/qualification/assignment-release/**/runs.json
+            obj/native/pa42/**/evidence.json
+            obj/native/pa43/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
