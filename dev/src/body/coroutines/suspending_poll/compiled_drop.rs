@@ -1,4 +1,6 @@
 //! Poll the actual checked child cleanup in its permanent frame coordinate.
+mod tails;
+mod unwind;
 use super::{
     BOOL, CONTEXT, Constructed, Emit, FRAME, Identity, LocalId, Owner, Place, ProjectionId,
     ValueId, checked_application, finish_poll, index, prelude, resumption,
@@ -119,6 +121,7 @@ pub(in crate::body::coroutines) struct Evidence {
     pending: VariantId,
     program: Program,
     slots: Box<[u32]>,
+    unwind: Option<Box<unwind::Evidence>>,
 }
 
 pub(crate) fn build(
@@ -127,9 +130,6 @@ pub(crate) fn build(
     entry: &Entry,
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
-    if facts.panic_strategy != crate::support::runtime_checks::PanicStrategy::Abort {
-        return Err("generated recursive cleanup requires its actual unwind continuation");
-    }
     let (original, mut contract, origin, captures) =
         checked_application(facts, application, entry)?;
     if original.result != TypeId::UNIT || captures != 1 {
@@ -154,8 +154,25 @@ pub(crate) fn build(
     resumption::cleanup_free_protocol(facts, &body, TypeId::UNIT)?;
     let context = super::machine::add_context(&facts.types, &mut body)?;
     let program = prepare_program(facts, &mut body, entry, &mut contract)?;
-    let graph = Graph::new(program.stages.len())?;
-    let slots = generate(facts, &mut body, entry, guards, context, graph, &program)?;
+    let (slots, unwind) =
+        if facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort {
+            let graph = Graph::new(program.stages.len())?;
+            (
+                generate(facts, &mut body, entry, guards, context, graph, &program)?,
+                None,
+            )
+        } else {
+            let unwind = unwind::generate(
+                facts,
+                &mut body,
+                entry,
+                guards,
+                context,
+                &program,
+                &mut contract,
+            )?;
+            (Box::new([]) as Box<[u32]>, Some(Box::new(unwind)))
+        };
     finish_poll(
         facts,
         body,
@@ -170,6 +187,7 @@ pub(crate) fn build(
                 pending: entry.pending,
                 program,
                 slots,
+                unwind,
             }),
             guards,
         },
@@ -558,11 +576,7 @@ fn generate(
             .map(|implementation| implementation.item),
     );
     for ((offset, stage), &pending) in (0..).zip(stages).zip(&pending) {
-        let ty = stage.child.opened.opaque;
-        let start = needs.steps;
-        needs.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
-        let owned = needs.demand(&facts.types, &facts.aggregates, ty)?;
-        facts.charge_caller_inputs(needs.steps.saturating_sub(start), 0)?;
+        let owned = async_region_inventory(facts, &mut needs, stage)?;
         let at = initialize(&mut emit, stage, codes.running, owned)?;
         slots.push(at);
         emit.block(Terminator::Jump(graph.poll(offset)))?;
@@ -618,6 +632,19 @@ fn generate(
     Ok(slots.into_boxed_slice())
 }
 
+fn async_region_inventory(
+    facts: &Declarations,
+    needs: &mut crate::types::destruction::NeedsDrop,
+    stage: &Stage,
+) -> Result<bool, &'static str> {
+    let ty = stage.child.opened.opaque;
+    let first = needs.steps;
+    needs.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
+    let owned = needs.demand(&facts.types, &facts.aggregates, ty)?;
+    facts.charge_caller_inputs(needs.steps.saturating_sub(first), 0)?;
+    Ok(owned)
+}
+
 fn dispatch(
     emit: &mut Emit<'_>,
     graph: Graph,
@@ -667,6 +694,22 @@ fn initialize(
     let capture = stage.capture;
     capture.take(emit);
     execute_sync(emit, capture.root, &stage.before)?;
+    construct_taken(emit, stage, owned)
+}
+
+fn child_constructor(
+    emit: &mut Emit<'_>,
+    stage: &Stage,
+    running: ValueId,
+    owned: bool,
+) -> Result<u32, &'static str> {
+    emit.state(running);
+    stage.capture.take(emit);
+    construct_taken(emit, stage, owned)
+}
+
+fn construct_taken(emit: &mut Emit<'_>, stage: &Stage, owned: bool) -> Result<u32, &'static str> {
+    let capture = stage.capture;
     let endpoint = project_path(emit, capture.root, &stage.path);
     let child = stage.child.opened;
     let callee = emit.value(
@@ -822,6 +865,9 @@ impl Evidence {
         else {
             return false;
         };
+        if let Some(unwind) = &self.unwind {
+            return unwind.initializes(body, field, i, block, before);
+        }
         let Ok(graph) = Graph::new(self.program.stages.len()) else {
             return false;
         };
@@ -843,17 +889,22 @@ pub(in crate::body::coroutines) fn validate(
     witness: &Evidence,
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
-    let graph = Graph::new(witness.program.stages.len())?;
     if types.compiler_cleanup_frame(permit.future()) != Some(true)
         || body.source != permit.source()
         || body.instance != permit.instance()
         || body.const_context
         || body.place_type(Place::Projection(FRAME)) != Some(witness.frame)
-        || witness.slots.len() != witness.program.stages.len()
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution }
             if Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
     {
         return Err("compiler cleanup changed its actual future, origin or ABI");
+    }
+    if let Some(unwind) = &witness.unwind {
+        return unwind.validate(types, body, witness, guards);
+    }
+    let graph = Graph::new(witness.program.stages.len())?;
+    if witness.slots.len() != witness.program.stages.len() {
+        return Err("compiler cleanup lost a checked child initializer");
     }
     let state = checked_state(body, 5, |value| {
         matches!(value, Rvalue::Read(Place::Projection(super::STATE)))
@@ -871,7 +922,7 @@ pub(in crate::body::coroutines) fn validate(
         require_sync_calls(body, graph.done(), &[], None)?;
     }
     require_state_write(body, graph.done(), 2)?;
-    require_park_inventory(body, witness)?;
+    require_park_inventory(body, witness, true)?;
     let returned = checked_state(body, 8, |value| code(body, value) == Some(2))?;
     super::super::invalid_poll::validate_with_ready(
         types,
@@ -961,7 +1012,11 @@ fn require_stage(
     require_return(body, graph.pending(i), witness.pending)
 }
 
-fn require_park_inventory(body: &Body, witness: &Evidence) -> Result<(), &'static str> {
+fn require_park_inventory(
+    body: &Body,
+    witness: &Evidence,
+    has_tail: bool,
+) -> Result<(), &'static str> {
     let parked = body
         .statements
         .iter()
@@ -983,6 +1038,7 @@ fn require_park_inventory(body: &Body, witness: &Evidence) -> Result<(), &'stati
                 .program
                 .tail
                 .as_ref()
+                .filter(|_| has_tail)
                 .map(|(capture, _)| capture.local),
         );
     if !parked.eq(expected) {

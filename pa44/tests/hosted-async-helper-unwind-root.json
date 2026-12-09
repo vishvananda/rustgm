@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "source": "spec/hosted-async-helper-unwind/main.rs",
+  "source_sha256": "ddf290571d05f773c40589f696c7aef373f551bb2e1f890ce6538d3c6f022649",
+  "stdout": "root 1789\n",
+  "cfg": [
+    "parent_panic"
+  ]
+}
