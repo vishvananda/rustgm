@@ -156,14 +156,15 @@ impl Machine<'_, '_> {
         let location = Reader::new(self.evaluator.facts()).location(sequence.root)?;
         if let Origin::Static(owner) = location.origin {
             self.check_static_read(owner)?;
-            if self.active_initializers.contains(&owner) {
+            if self.cycle_static_pending(owner) {
                 if mutable || self.evaluator.facts().mutable_static(owner) {
                     return Err("cyclic byte references require immutable static storage".into());
                 }
                 if sequence.length != 0 {
                     if !self.cyclic_content_target(sequence.element)? {
                         return Err(
-                            "cyclic byte sequence requires scalar or reference-free aggregate elements".into()
+                            "cyclic byte sequence requires supported scalar or aggregate elements"
+                                .into(),
                         );
                     }
                     self.defer_cycle_contents(
