@@ -5,6 +5,7 @@ mod anonymous;
 mod builtins;
 mod clause_terms;
 mod creator;
+mod formed_inputs;
 mod incremental;
 mod proof;
 use super::ir::{BodyOrigin, NodeKey, ProofSite};
@@ -15,6 +16,7 @@ use crate::{
 };
 use anonymous::header as anonymous_header;
 pub use builtins::BuiltinRequirements;
+pub(in crate::body) use formed_inputs::retain_input_formation;
 pub use incremental::Collector;
 pub use proof::Proof;
 

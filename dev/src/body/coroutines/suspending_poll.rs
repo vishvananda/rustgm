@@ -112,7 +112,7 @@ fn checked_application(
     entry.method.validate(facts)?;
     let future = entry.method.key().future;
     let lexical = facts.types.admits_stack_cleanup(future);
-    let (body, contract) = application.into_async_parts(lexical)?;
+    let (body, mut contract) = application.into_async_parts(lexical)?;
     let (_, source) = facts.checked_future_origin(future)?;
     let captures = super::framing::capture_types(&facts.types, entry.frame)?;
     if captures.len() > body.locals.len()
@@ -130,7 +130,19 @@ fn checked_application(
     {
         return Err("suspending poll changed its checked constructor or output contract");
     }
-    Ok((body, contract, source, index(captures.len())?))
+    let count = index(captures.len())?;
+    // Pin<Frame> is the poll ABI, not the authored input signature. The
+    // initialized capture prefix still has the formation premises of those
+    // already checked parameters, in this exact execution region namespace.
+    crate::body::regions::retain_input_formation(
+        facts,
+        body.locals
+            .iter()
+            .take(count as usize)
+            .map(|local| local.ty),
+        &mut contract,
+    )?;
+    Ok((body, contract, source, count))
 }
 
 fn entry_owner(body: &mut Body, entry: &Entry) {

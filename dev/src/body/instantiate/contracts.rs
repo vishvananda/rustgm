@@ -5,7 +5,7 @@ mod tests;
 use super::{Bound, Declarations, Inputs};
 use crate::{
     body::regions::{Contract, Kind, NestedRequirements},
-    types::{Kind as Type, RegionId, arguments::Argument, instance::Instance, outlives::Queries},
+    types::{Kind as Type, RegionId, arguments::Argument, instance::Instance},
 };
 
 #[derive(Clone, Copy)]
@@ -317,41 +317,7 @@ fn argument_assumptions(
             .nominal_requirements
             .prepare(&mut facts.types, ty)?;
     }
-    let mut queries = Queries::new(
-        &facts.types,
-        &facts.lifetimes.nominal_requirements,
-        &facts.lifetimes.callables,
-    );
-    let mut projections = Vec::new();
-    for ty in roots {
-        let requirements = queries.symbolic_requirements(ty)?;
-        if !requirements.scalars.parameters.is_empty() {
-            return Err("instance contract retains generic argument requirements");
-        }
-        contract
-            .assumptions
-            .extend_from_slice(requirements.scalars.regions);
-        projections.extend_from_slice(requirements.projections);
-    }
-    let mut folds = crate::support::hash::HashMap::default();
-    for (projection, shorter) in projections {
-        let ty = if projection.depth == 0 {
-            projection.ty
-        } else {
-            folds
-                .entry(projection.depth)
-                .or_insert_with(|| Bound::lower(projection.depth))
-                .apply(&mut facts.types, projection.ty)?
-        };
-        contract.type_assumptions.push(
-            crate::types::parameters::predicates::Predicate {
-                ty,
-                bound: crate::types::parameters::predicates::Bound::Outlives(shorter),
-            }
-            .into(),
-        );
-    }
-    Ok(())
+    crate::body::regions::retain_input_formation(facts, roots, contract)
 }
 
 /// Import all source identities through one folder before specializing body facts.
