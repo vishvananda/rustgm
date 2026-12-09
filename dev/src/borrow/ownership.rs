@@ -278,6 +278,9 @@ impl BodyFacts {
                 state.fill(path, true)?;
                 state.written(path.start, true);
             }
+            Action::FutureSave { source, .. } => {
+                state.fill(&self.paths.entries[source.0 as usize], false)?;
+            }
             Action::FutureHole {
                 projection, kind, ..
             } => {
@@ -344,8 +347,7 @@ impl BodyFacts {
                     }
                 }
             }
-            Action::FutureSave { .. }
-            | Action::FutureDrop(_)
+            Action::FutureDrop(_)
             | Action::CheckInitialized(_)
             | Action::Mention(_)
             | Action::GuardStart(_)

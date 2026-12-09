@@ -226,9 +226,7 @@ pub(super) fn require_body(
             && scope.kind == crate::body::scopes::Kind::Body && scope.source == site)
         || !matches!(storage.exits.as_slice(), [exit] if exit.location == location
             && exit.end == End::Scopes(Range { inner: Id(0), outer: None }))
-        || !matches!(owned.created.as_slice(), [value] if value.value == result
-            && value.lifetime == Lifetime::Scope(Id(0)) && value.block == BlockId(0)
-            && value.before == before && value.exits_before == 0)
+        || !capture_births(&owned.created, result, before, site)
         || !matches!(owned.returned.as_slice(), [value] if value.value == result
             && value.location == location && value.exits_before == 0)
     {
@@ -243,6 +241,35 @@ pub(super) fn require_body(
         before,
         types.future_state_type(frame)?,
     )
+}
+
+fn capture_births(
+    births: &[crate::body::ir::Temporary],
+    result: ValueId,
+    before: u32,
+    site: crate::body::ir::BodySite,
+) -> bool {
+    let Some((returned, captures)) = births.split_last() else {
+        return false;
+    };
+    // The actual destruction classification checks which capture types
+    // need a birth. This authenticates each recorded move and its position.
+    let mut previous = 0;
+    for birth in captures {
+        let slot = birth.value.0;
+        if slot <= previous || slot >= result.0 || birth.before != slot * 2 + 1 {
+            return false;
+        }
+        previous = slot;
+    }
+    returned.value == result
+        && returned.before == before
+        && births.iter().all(|birth| {
+            birth.lifetime == Lifetime::Scope(Id(0))
+                && birth.block == BlockId(0)
+                && birth.source == site
+                && birth.exits_before == 0
+        })
 }
 
 fn require_values(
@@ -300,12 +327,13 @@ fn require_values(
 }
 
 fn owned_return(facts: &Declarations, body: &mut Body) -> Result<(), &'static str> {
+    let births = body.locals.len().saturating_add(1);
     facts.charge_caller_inputs(
-        4,
+        births.saturating_add(3),
         size_of::<crate::body::drops::values::Facts>()
-            + 4 * (size_of::<crate::body::ir::Temporary>()
-                + size_of::<crate::body::drops::values::Release>())
-            + crate::support::retained::new_map::<ValueId, usize>(1),
+            + births.saturating_mul(2 * size_of::<crate::body::ir::Temporary>())
+            + 4 * size_of::<crate::body::drops::values::Release>()
+            + crate::support::retained::new_map::<ValueId, usize>(births),
     )?;
     let mut needed = crate::types::destruction::NeedsDrop::new(
         facts.destructors.implementations().iter().map(|d| d.item),
