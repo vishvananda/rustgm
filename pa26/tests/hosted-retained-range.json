@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/sequence-equality/rest-metadata.rs",
+  "source_sha256": "a594631c921b58bb82e94940b8852f2af23e6c7c4434e966eabed6e5553daf37",
+  "stdout": ""
+}

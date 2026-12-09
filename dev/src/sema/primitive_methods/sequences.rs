@@ -6,7 +6,7 @@ use super::{
 use crate::{
     support::comparisons::Comparison,
     types::{
-        Kind, TypeId,
+        Kind, Primitive, TypeId,
         infer::{Constructor, TermId, arguments::Argument},
     },
 };
@@ -24,6 +24,10 @@ fn head(
             (Sequence::Array, term, head)
         }
         Constructor::Slice => (Sequence::Slice, term, head),
+        Constructor::Primitive(Primitive::Str) => {
+            let byte = context.known(&facts.types, TypeId::primitive(Primitive::U8))?;
+            return Ok(Some((Sequence::Str, byte, None)));
+        }
         Constructor::Reference { mutable, .. } => {
             let sequence = context.child(&facts.types, term, 0)?;
             if context.head(&facts.types, sequence)? != Some(Constructor::Slice) {
@@ -48,6 +52,9 @@ fn head(
     )))
 }
 fn compatible(kind: Comparison, left: Sequence, right: Sequence) -> bool {
+    if left == Sequence::Str || right == Sequence::Str {
+        return left == right;
+    }
     match kind {
         Comparison::Eq => left == right && matches!(left, Sequence::Array | Sequence::Slice),
         Comparison::PartialEq => matches!(
@@ -144,10 +151,13 @@ pub(super) fn element(
                 ..
             }),
         ) => referent,
-        (Sequence::Array | Sequence::Slice, _) => ty,
+        (Sequence::Array | Sequence::Slice | Sequence::Str, _) => ty,
         _ => return Err("sequence reference shape differs from descriptor"),
     };
     match (shape, facts.types.kind(ty)) {
+        (Sequence::Str, Some(Kind::Primitive(Primitive::Str))) => {
+            Ok(TypeId::primitive(Primitive::U8))
+        }
         (Sequence::Array, Some(Kind::Array { element, .. } | Kind::ArrayTerm { element, .. }))
         | (
             Sequence::Slice | Sequence::SharedSlice | Sequence::MutableSlice,

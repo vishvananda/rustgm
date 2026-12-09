@@ -66,6 +66,11 @@ fn indexed(
     let (element, kind) = match facts.types.kind(ty) {
         Some(Kind::Array { element, length }) => (element, ProjectionKind::Index { index, length }),
         Some(Kind::Slice(element)) => (element, ProjectionKind::SliceIndex { index }),
+        // This is an internal shared byte view, not Rust's `str` Index API.
+        Some(Kind::Primitive(Primitive::Str)) => (
+            TypeId::primitive(Primitive::U8),
+            ProjectionKind::SliceIndex { index },
+        ),
         _ => return Err("sequence loop requires a concrete array or slice"),
     };
     let id = ProjectionId(

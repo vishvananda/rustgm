@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/reference-comparison/contract-unsized-pointee.rs",
+  "source_sha256": "ec3e231403669bc50016ba67b92d0ff7cfc7d0850f008046e30228ddbc3679e5",
+  "stdout": ""
+}

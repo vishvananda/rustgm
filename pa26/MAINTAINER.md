@@ -37,7 +37,10 @@ The draft [hook-closure cases](tests/units/hook-closure.json) cover primitive
 floating bounds and inherent-member precedence over a same-named trait
 constant. They observe `f32` and `f64` values at run time and the exact `f16`
 and `f128` storage payloads under the corresponding feature gates. The draft
-does not extend the released `operator-kernel` suite.
+does not extend the released `operator-kernel` suite. It also checks the
+unsized string comparison bounds, native UTF-8 byte ordering and the retained
+fixed slice window. Dynamic ranges continue to use the original source
+indexing implementations.
 
 PA26 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
@@ -79,6 +82,12 @@ and str ordering, source reference operators, inclusive range indexing and
 type inference for an unsuffixed assignment. An ordinary inherent method
 with the same name takes precedence over the method on the dereferenced
 slice.
+
+The retained [derived equality](tests/hosted-retained-derive.json),
+[unsized reference bound](tests/hosted-retained-unsized.json) and
+[range metadata](tests/hosted-retained-range.json) sources also run without
+changes against original std. This lane verifies the defining library
+implementations and does not replace the separate source-free checks.
 
 The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
 String through the original Formatter and Write implementations. It checks

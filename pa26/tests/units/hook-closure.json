@@ -9,7 +9,10 @@
     "tests/spec/primitive-constants/float-trait-priority.rs",
     "tests/spec/primitive-constants/float-bounds.rs",
     "tests/spec/primitive-constants/float-wide-bounds.rs",
-    "tests/spec/primitive-constants/float-wide-ungated.rs"
+    "tests/spec/primitive-constants/float-wide-ungated.rs",
+    "tests/spec/reference-comparison/contract-unsized-pointee.rs",
+    "tests/spec/reference-comparison/string-runtime.rs",
+    "tests/spec/sequence-equality/rest-metadata.rs"
   ],
   "cases": [
     {
@@ -113,6 +116,72 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/reference-comparison/contract-unsized-pointee.rs",
+      "source_sha256": "ec3e231403669bc50016ba67b92d0ff7cfc7d0850f008046e30228ddbc3679e5",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.reference-comparison"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/reference-comparison/string-runtime.rs",
+      "source_sha256": "28c7f4da571aea1080eb01a0abd65fa939d972b3dfb13cc7df494b848480a015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.reference-comparison"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/sequence-equality/rest-metadata.rs",
+      "source_sha256": "a594631c921b58bb82e94940b8852f2af23e6c7c4434e966eabed6e5553daf37",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.sequence-equality"
+      ],
+      "work_units": [
+        "hook-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
       }
     }
   ]

@@ -850,7 +850,19 @@ impl Checker<'_> {
                 self.mutable_language_place(node),
             );
         }
-        let operation = match self.head(node, array)? {
+        let head = self.head(node, array)?;
+        if let Some(Constructor::Array(length)) = head
+            && let Some((prefix, suffix)) = self.literal_subslice(index, length)?
+        {
+            self.selected(node, Operation::IndexSubslice { prefix, suffix })?;
+            let element = self.child(node, array, 0)?;
+            return self
+                .state
+                .infer
+                .construct(Constructor::Slice, &[element])
+                .map_err(|error| self.error(node, error));
+        }
+        let operation = match head {
             Some(Constructor::Array(length)) => Some(Operation::Index { length }),
             Some(Constructor::ArrayTerm(_) | Constructor::ArrayInfer(_)) => {
                 self.state.pending_indexes.insert(node, array);
@@ -937,6 +949,7 @@ impl Checker<'_> {
                             | Operation::Index { .. }
                             | Operation::IndexParameter { .. }
                             | Operation::IndexSlice
+                            | Operation::IndexSubslice { .. }
                             | Operation::Dereference
                     )
                 )

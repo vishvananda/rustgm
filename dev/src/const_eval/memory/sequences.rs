@@ -104,7 +104,10 @@ impl Machine<'_, '_> {
     ) -> Result<u64, Failure> {
         let length = match self.evaluator.facts().types.kind(address.ty) {
             Some(crate::types::Kind::Array { length, .. }) => length,
-            Some(crate::types::Kind::Slice(_)) => address
+            Some(
+                crate::types::Kind::Slice(_)
+                | crate::types::Kind::Primitive(crate::types::Primitive::Str),
+            ) => address
                 .address
                 .length()
                 .ok_or("constant slice place lacks length metadata")?,

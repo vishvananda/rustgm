@@ -330,6 +330,9 @@ impl Builder<'_> {
                         length,
                     }
                 }
+                Some(Operation::IndexSubslice { prefix, suffix }) => {
+                    ProjectionKind::Subslice { prefix, suffix }
+                }
                 Some(Operation::IndexSlice) => {
                     let Kind::Index { index, .. } = self.kind(node) else {
                         return Err(self.error(node, "invalid slice index selection"));

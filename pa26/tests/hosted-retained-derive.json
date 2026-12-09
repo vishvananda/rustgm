@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/comparison/derive-boundary.rs",
+  "source_sha256": "2c55aa5f67f04e88592b066fd1d8ab451b0d4dbfdf473118f9ae8cd7d24df60c",
+  "stdout": ""
+}
