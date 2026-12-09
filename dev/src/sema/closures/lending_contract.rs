@@ -291,6 +291,29 @@ impl Declarations {
         Ok((owner, item, signature))
     }
 
+    /// Verify the generated body's actual source Future contract without
+    /// interpreting the family's own binder in the context of a caller.
+    pub(in crate::sema) fn authenticate_lending_result(
+        &self,
+        closure: ClosureId,
+        application: TypeId,
+    ) -> Result<(), &'static str> {
+        let owner = self
+            .closures
+            .identity(closure)
+            .and_then(|body| body.deferred)
+            .ok_or("lending projection lost its authored declaration")?;
+        let family = self
+            .authored_async_family(owner)?
+            .ok_or("lending projection lost its authored Future contract")?;
+        if !matches!(self.types.kind(application), Some(Kind::Opaque(id, _)) if id == family.identity)
+            || self.declared_lending_result(closure) != Some(application)
+        {
+            return Err("lending projection changed the actual Future contract");
+        }
+        Ok(())
+    }
+
     /// This is the uninstantiated closure's own nominal result, not the result
     /// of calling it with a particular receiver borrow.
     pub(crate) fn declared_lending_result(&self, closure: ClosureId) -> Option<TypeId> {

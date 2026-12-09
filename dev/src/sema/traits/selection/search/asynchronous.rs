@@ -63,6 +63,12 @@ impl Inputs {
         if index < implied.len() {
             return implied.get(index).copied();
         }
+        if self.authored_output.is_some() {
+            // The source family's checked declaration supplies the Future
+            // bound under its own call binder. An unopened lending future is
+            // not a concrete child goal in the caller's outer universe.
+            return None;
+        }
         if index == implied.len() {
             return Some(
                 Predicate {
@@ -249,13 +255,15 @@ impl Search<'_> {
             .inputs
             .take()
             .ok_or("missing completed async inputs")?;
-        let future = inputs
-            .cursor
-            .children
-            .last()
-            .ok_or("async callable has no Future proof")?;
-        if self.query.nodes[*future].goal != inputs.future {
-            return Err("async callable child differs from its actual returned Future".into());
+        if inputs.authored_output.is_none() {
+            let future = inputs
+                .cursor
+                .children
+                .last()
+                .ok_or("async callable has no Future proof")?;
+            if self.query.nodes[*future].goal != inputs.future {
+                return Err("async callable child differs from its actual returned Future".into());
+            }
         }
         let growth = self.query.node_growth();
         facts.charge_caller_inputs(
