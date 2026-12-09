@@ -1,3 +1,5 @@
+#![cfg_attr(explicit_lending, feature(async_fn_traits))]
+
 use std::{
     future::Future,
     pin::Pin,
@@ -38,10 +40,12 @@ async fn through_trait(counter: &mut impl Counter, amount: u32) -> u32 {
     counter.bump(amount).await
 }
 
+#[cfg(not(any(trait_only, explicit_lending)))]
 async fn invoke(callable: &mut impl AsyncFnMut(u32) -> u32, amount: u32) -> u32 {
     callable(amount).await
 }
 
+#[cfg(not(any(trait_only, explicit_lending)))]
 pub fn main() {
     let mut tally = Tally(5);
     let mut context = Context::from_waker(Waker::noop());
@@ -55,4 +59,33 @@ pub fn main() {
     }
     assert_eq!(tally.0, 12);
     println!("a lending async closure calls the selected async trait method twice");
+}
+
+#[cfg(trait_only)]
+pub fn main() {
+    let mut tally = Tally(5);
+    let mut context = Context::from_waker(Waker::noop());
+    for (increment, expected) in [(3, 8), (4, 12)] {
+        let mut future = std::pin::pin!(through_trait(&mut tally, increment));
+        assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
+        assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(expected));
+    }
+    assert_eq!(tally.0, 12);
+    println!("the authored async trait method can suspend with its selected receiver");
+}
+
+#[cfg(explicit_lending)]
+pub fn main() {
+    let mut tally = Tally(5);
+    let mut context = Context::from_waker(Waker::noop());
+    {
+        let mut call = async |increment| through_trait(&mut tally, increment).await;
+        for (increment, expected) in [(3, 8), (4, 12)] {
+            let mut future = std::pin::pin!(AsyncFnMut::async_call_mut(&mut call, (increment,)));
+            assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
+            assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(expected));
+        }
+    }
+    assert_eq!(tally.0, 12);
+    println!("the actual lending async call member borrows its closure's capture");
 }
