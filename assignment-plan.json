@@ -570,7 +570,7 @@
       "id": "source-runtime",
       "owner": "pa31",
       "title": "Compiler runtime and source callable integration",
-      "implementation": "partial",
+      "implementation": "implemented",
       "publication": "unpublished",
       "depends_on": [
         "source-declarations",
@@ -594,7 +594,13 @@
         "pa26/tests/hosted-formatted-panic.json",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
         "pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty.rs",
-        "pa31/tests/spec/const-eval-select-ctfe/mapped-without-static-proof.rs"
+        "pa31/tests/spec/const-eval-select-ctfe/mapped-without-static-proof.rs",
+        "pa31/tests/units/source-runtime.json",
+        "pa31/tests/hosted-two-borrowed-selector.json",
+        "pa26/tests/hosted-retained-derive-const-clone.json",
+        "pa26/tests/hosted-const-panic-fault.json",
+        "pa31/tests/spec/source-offset-of/transport/outcomes.json",
+        "docs/pa31-source-runtime-closure.md"
       ],
       "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
     },
