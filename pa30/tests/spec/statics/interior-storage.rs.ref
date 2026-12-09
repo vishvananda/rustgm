@@ -1,0 +1,13 @@
+declare global @foreign_atomic : obj<4x4>
+declare global @foreign_ordinary : obj<4x4> [storage=readonly]
+function @rg.55() -> void {
+  block ^b0:
+    %t0 = addr @foreign_atomic
+    %t1 = addr @foreign_ordinary
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.55()
+    return i64 0
+}

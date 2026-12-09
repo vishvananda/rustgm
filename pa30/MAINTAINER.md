@@ -111,6 +111,12 @@ c_variadic feature admission, variadic definition/init/read/copy/end/cleanup,
 source unsafe/const proof and metadata must be implemented before claiming the
 full standard VaList runtime.
 
+The [original cursor clone fixture](tests/hosted-original-cursor-clone.json)
+uses the unmodified standard `VaList`. The two cursors read independent copies
+across mixed integer and floating-point register and stack arguments. Ending
+one cursor leaves the original usable. The retained foreign static test checks
+exact Rust-ABI storage declarations for ordinary and atomic globals.
+
 The local implementation now supports
 `rustc_pass_indirectly_in_non_rustic_abis` on the local repr(C) struct in
 ffi/va_list.rs416 (LIB-111). This is a semantic argument ABI contract, not an
