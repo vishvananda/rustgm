@@ -8,10 +8,15 @@ use crate::{
     },
 };
 pub(super) struct Places {
-    fields: Vec<Place>,
+    prefixes: Prefixes,
     mentions: crate::support::hash::HashSet<PathId>,
     pub(super) validated: crate::support::hash::HashSet<(PathId, PathId, u32)>,
 }
+enum Prefixes {
+    Eager(Vec<Place>),
+    Deferred { receiver: LocalId, subject: TypeId },
+}
+
 pub(super) enum Access {
     Ordinary,
     Uncaptured,
@@ -78,7 +83,7 @@ impl<'a> Builder<'a> {
         let Some(signature) = signature else {
             if !environment.mentions.is_empty() {
                 self.capture_places = Some(Box::new(Places {
-                    fields: Vec::new(),
+                    prefixes: Prefixes::Eager(Vec::new()),
                     mentions,
                     validated: crate::support::hash::HashSet::default(),
                 }));
@@ -99,7 +104,6 @@ impl<'a> Builder<'a> {
             // prefix. Derive logical capture places after those live events.
             self.initialize_parameters(parameters)?;
         }
-        let base = self.capture_receiver_place(source.body.node, receiver, execution.self_ty)?;
         let Some(Type::Closure {
             identity: selected,
             environment: stored,
@@ -130,18 +134,32 @@ impl<'a> Builder<'a> {
                 "closure environment field coverage differs from capture plan",
             ));
         }
-        let mut places = Vec::with_capacity(fields.len());
-        for (index, (&ty, capture)) in fields.iter().zip(environment.plan.captures()).enumerate() {
-            places.push(self.capture_prefix(
-                source.body.node,
-                environment,
-                *capture,
-                (index, ty),
-                base,
-            )?);
-        }
+        let prefixes = if source.deferred.is_some() {
+            // The stored receiver survives suspension. Its transient derived
+            // addresses do not: project each capture at its actual use.
+            Prefixes::Deferred {
+                receiver,
+                subject: execution.self_ty,
+            }
+        } else {
+            let base =
+                self.capture_receiver_place(source.body.node, receiver, execution.self_ty)?;
+            let mut places = Vec::with_capacity(fields.len());
+            for (index, (&ty, capture)) in
+                fields.iter().zip(environment.plan.captures()).enumerate()
+            {
+                places.push(self.capture_prefix(
+                    source.body.node,
+                    environment,
+                    *capture,
+                    (index, ty),
+                    base,
+                )?);
+            }
+            Prefixes::Eager(places)
+        };
         self.capture_places = Some(Box::new(Places {
-            fields: places,
+            prefixes,
             mentions,
             validated: crate::support::hash::HashSet::default(),
         }));
@@ -169,7 +187,7 @@ impl<'a> Builder<'a> {
             fields.push(Place::Local(local));
         }
         self.capture_places = Some(Box::new(Places {
-            fields,
+            prefixes: Prefixes::Eager(fields),
             mentions: environment.mentions.iter().copied().collect(),
             validated: crate::support::hash::HashSet::default(),
         }));
@@ -298,6 +316,34 @@ impl<'a> Builder<'a> {
     ) -> Result<Access, Error> {
         self.capture_path_place_for(node, environment, path, Formation::Runtime)
     }
+    fn capture_use_prefix(
+        &mut self,
+        node: NodeId,
+        environment: &Environment,
+        capture: Capture,
+        index: usize,
+    ) -> Result<Place, Error> {
+        let prefixes = self
+            .capture_places
+            .as_deref()
+            .map(|places| &places.prefixes)
+            .ok_or_else(|| self.error(node, "missing physical capture prefixes"))?;
+        match prefixes {
+            Prefixes::Eager(fields) => fields
+                .get(index)
+                .copied()
+                .ok_or_else(|| self.error(node, "missing physical capture prefix")),
+            &Prefixes::Deferred { receiver, subject } => {
+                let ty = *environment
+                    .field_types
+                    .get(index)
+                    .ok_or_else(|| self.error(node, "missing deferred capture field"))?;
+                let base = self.capture_receiver_place(node, receiver, subject)?;
+                self.capture_prefix(node, environment, capture, (index, ty), base)
+            }
+        }
+    }
+
     fn capture_path_place_for(
         &mut self,
         node: NodeId,
@@ -321,12 +367,7 @@ impl<'a> Builder<'a> {
             .captures()
             .get(index as usize)
             .ok_or_else(|| self.error(node, "invalid covering capture field"))?;
-        let mut place = self
-            .capture_places
-            .as_deref()
-            .and_then(|places| places.fields.get(index as usize))
-            .copied()
-            .ok_or_else(|| self.error(node, "missing physical capture prefix"))?;
+        let mut place = self.capture_use_prefix(node, environment, *capture, index as usize)?;
         let mut suffix = Vec::new();
         let mut current = path;
         while current != capture.path {
