@@ -1,4 +1,4 @@
-#![cfg_attr(explicit_lending, feature(async_fn_traits))]
+#![cfg_attr(any(explicit_lending, shared_lending), feature(async_fn_traits))]
 
 use std::{
     future::Future,
@@ -40,12 +40,12 @@ async fn through_trait(counter: &mut impl Counter, amount: u32) -> u32 {
     counter.bump(amount).await
 }
 
-#[cfg(not(any(trait_only, explicit_lending)))]
+#[cfg(not(any(trait_only, explicit_lending, shared_lending)))]
 async fn invoke(callable: &mut impl AsyncFnMut(u32) -> u32, amount: u32) -> u32 {
     callable(amount).await
 }
 
-#[cfg(not(any(trait_only, explicit_lending)))]
+#[cfg(not(any(trait_only, explicit_lending, shared_lending)))]
 pub fn main() {
     let mut tally = Tally(5);
     let mut context = Context::from_waker(Waker::noop());
@@ -88,4 +88,20 @@ pub fn main() {
     }
     assert_eq!(tally.0, 12);
     println!("the actual lending async call member borrows its closure's capture");
+}
+
+#[cfg(shared_lending)]
+pub fn main() {
+    let tally = Tally(5);
+    let mut context = Context::from_waker(Waker::noop());
+    let mut call = async |increment: u32| {
+        Step(true).await;
+        tally.0 + increment
+    };
+    for (increment, expected) in [(3, 8), (4, 9)] {
+        let mut future = std::pin::pin!(AsyncFnMut::async_call_mut(&mut call, (increment,)));
+        assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
+        assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(expected));
+    }
+    println!("calling a shared async closure mutably reborrows its receiver");
 }

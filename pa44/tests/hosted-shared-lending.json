@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-lending-async/main.rs",
+  "source_sha256": "3ffdbeb6c50bbf7444589e0298c6f7fa5ef64e198181a22f903262c1a244d2cb",
+  "stdout": "calling a shared async closure mutably reborrows its receiver\n",
+  "cfg": [
+    "shared_lending"
+  ],
+  "rustc_bootstrap": true
+}

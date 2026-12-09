@@ -1,8 +1,8 @@
 //! Async callable wrappers unpack the actual tuple and invoke the actual receiver.
 use super::{
     ir::{
-        Action, Body, BodyKey, Local, LocalId, LocalKind, Owner, Place, Projection, ProjectionId,
-        ProjectionKind, Rvalue, Statement, Terminator, Value, ValueId, ValueList,
+        Action, Body, BodyKey, BorrowKind, Local, LocalId, LocalKind, Owner, Place, Projection,
+        ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value, ValueId, ValueList,
     },
     regions::Contract,
 };
@@ -14,7 +14,10 @@ use crate::{
         model::Declarations,
     },
     support::call_traits::CallTrait,
-    types::{Kind, RegionId, TypeId, callable::Convention, instance::Instance, substitute::Bound},
+    types::{
+        Kind, RegionId, TypeId, callable::Convention, closure::CallKind, instance::Instance,
+        substitute::Bound,
+    },
 };
 
 #[cfg(test)]
@@ -35,12 +38,33 @@ struct Interface {
     parameters: [TypeId; 2],
     result: TypeId,
     invocation: Invocation,
+    shared_reborrow: Option<SharedReborrow>,
 }
 
 #[derive(Clone, Copy)]
 struct Invocation {
     signature: TypeId,
     constructor: Option<(DefId, TypeId)>,
+}
+
+#[derive(Clone, Copy)]
+struct SharedReborrow {
+    subject: TypeId,
+    reference: TypeId,
+    region: RegionId,
+}
+
+impl SharedReborrow {
+    fn projection(self) -> Projection {
+        Projection {
+            base: Place::Local(LocalId(0)),
+            kind: ProjectionKind::Dereference {
+                region: self.region,
+                mutable: true,
+            },
+            ty: self.subject,
+        }
+    }
 }
 
 fn interface(facts: &mut Declarations, source: &Validated) -> Result<Interface, &'static str> {
@@ -57,7 +81,9 @@ fn interface(facts: &mut Declarations, source: &Validated) -> Result<Interface, 
         future
     };
     let receiver = receiver(facts, source.kind, subject, call_region)?;
-    let invocation = invocation(facts, authored, subject, receiver, tuple, result)?;
+    let shared_reborrow = shared_reborrow(facts, source.kind, subject, call_region, authored)?;
+    let input_receiver = shared_reborrow.map_or(receiver, |reborrow| reborrow.reference);
+    let invocation = invocation(facts, authored, subject, input_receiver, tuple, result)?;
     let (types, payments) = facts.caller_input_store()?;
     let pay = |work, bytes| payments.charge(work, bytes);
     let parameters = types.intern_list_observed::<true>(&[receiver, tuple], &pay)?;
@@ -90,6 +116,7 @@ fn interface(facts: &mut Declarations, source: &Validated) -> Result<Interface, 
         parameters: [receiver, tuple],
         result,
         invocation,
+        shared_reborrow,
     })
 }
 
@@ -152,6 +179,31 @@ fn receiver(
         },
         &|work, bytes| payments.charge(work, bytes),
     )
+}
+
+fn shared_reborrow(
+    facts: &mut Declarations,
+    kind: CallTrait,
+    subject: TypeId,
+    region: Option<RegionId>,
+    authored: bool,
+) -> Result<Option<SharedReborrow>, &'static str> {
+    if !authored || kind != CallTrait::FnMut {
+        return Ok(None);
+    }
+    let Some(Kind::Closure { identity, .. }) = facts.types.kind(subject) else {
+        return Err("authored async reborrow lost its closure type");
+    };
+    if facts.types.closure_kind(identity) != Some(CallKind::Shared) {
+        return Ok(None);
+    }
+    let region = region.ok_or("shared async reborrow requires the actual call lifetime")?;
+    let reference = receiver(facts, CallTrait::Fn, subject, Some(region))?;
+    Ok(Some(SharedReborrow {
+        subject,
+        reference,
+        region,
+    }))
 }
 
 fn invocation(
@@ -233,13 +285,7 @@ pub(crate) fn build(
         .types
         .list(fields)
         .ok_or_else(|| error("async wrapper has invalid tuple fields"))?;
-    reserve(
-        facts,
-        &mut body,
-        fields.len(),
-        interface.invocation.constructor.is_some(),
-    )
-    .map_err(error)?;
+    reserve(facts, &mut body, fields.len(), &interface).map_err(error)?;
     body.storage = Some(super::storage::Facts::new(super::scopes::Facts::synthetic(
         source.source.node,
     )));
@@ -270,11 +316,26 @@ fn operation(
     interface: &Interface,
     kind: CallTrait,
 ) -> Result<ValueId, &'static str> {
-    evaluate(
-        body,
-        interface.parameters[0],
-        Rvalue::Read(Place::Local(LocalId(0))),
-    )?;
+    let prefix = if let Some(reborrow) = interface.shared_reborrow {
+        body.projections.push(reborrow.projection());
+        statement(body, Action::Project(ProjectionId(0)));
+        evaluate(
+            body,
+            reborrow.reference,
+            Rvalue::Borrow {
+                place: Place::Projection(ProjectionId(0)),
+                kind: BorrowKind::Immediate,
+            },
+        )?;
+        1
+    } else {
+        evaluate(
+            body,
+            interface.parameters[0],
+            Rvalue::Read(Place::Local(LocalId(0))),
+        )?;
+        0
+    };
     body.arguments.push(ValueId(0));
     for (index, &ty) in fields.iter().enumerate() {
         let ordinal = u32::try_from(index).map_err(|_| "async tuple ordinal overflow")?;
@@ -283,12 +344,9 @@ fn operation(
             kind: ProjectionKind::Field(Selection::Tuple(ordinal)),
             ty,
         });
-        statement(body, Action::Project(ProjectionId(ordinal)));
-        let value = evaluate(
-            body,
-            ty,
-            Rvalue::Read(Place::Projection(ProjectionId(ordinal))),
-        )?;
+        let projection = ProjectionId(ordinal + prefix);
+        statement(body, Action::Project(projection));
+        let value = evaluate(body, ty, Rvalue::Read(Place::Projection(projection)))?;
         body.arguments.push(value);
     }
     let count =
@@ -319,18 +377,20 @@ fn reserve(
     facts: &Declarations,
     body: &mut Body,
     fields: usize,
-    authored: bool,
+    interface: &Interface,
 ) -> Result<(), &'static str> {
     if fields > 100_000 {
         return Err("async wrapper tuple exceeds its work budget");
     }
-    let extra = usize::from(authored);
+    let extra = usize::from(interface.invocation.constructor.is_some());
+    let prefix = usize::from(interface.shared_reborrow.is_some());
+    let projections = fields + prefix;
     let values = fields.saturating_add(2 + extra);
-    let statements = fields.saturating_mul(2).saturating_add(5 + extra);
+    let statements = fields.saturating_mul(2).saturating_add(5 + extra + prefix);
     let bytes = size_of::<Body>()
         + size_of::<Contract>()
         + 2 * size_of::<Local>()
-        + fields * size_of::<Projection>()
+        + projections * size_of::<Projection>()
         + values * size_of::<Value>()
         + statements * size_of::<Statement>()
         + (fields + 1) * size_of::<ValueId>()
@@ -339,7 +399,7 @@ fn reserve(
         + size_of::<super::storage::Exit>();
     facts.charge_caller_inputs(statements, bytes)?;
     body.locals.reserve_exact(2);
-    body.projections.reserve_exact(fields);
+    body.projections.reserve_exact(projections);
     body.values.reserve_exact(values);
     body.statements.reserve_exact(statements);
     body.arguments.reserve_exact(fields + 1);
@@ -413,11 +473,12 @@ fn validate_graph(
         .ok_or("invalid async wrapper field list")?;
     let count = fields.len();
     let extra = usize::from(expected.invocation.constructor.is_some());
+    let prefix = usize::from(expected.shared_reborrow.is_some());
     if body.locals.len() != 2
-        || body.projections.len() != count
+        || body.projections.len() != count + prefix
         || body.values.len() != count + 2 + extra
         || body.arguments.len() != count + 1
-        || body.statements.len() != 2 * count + 5 + extra
+        || body.statements.len() != 2 * count + 5 + extra + prefix
         || body.blocks.len() != 1
         || !body.scalars.is_empty()
         || !body.temporaries.is_empty()
@@ -435,7 +496,7 @@ fn validate_graph(
         return Err("async wrapper changed its exact tuple invocation graph");
     }
     validate_parameters(body, expected)?;
-    validate_fields(body, fields)?;
+    validate_fields(body, fields, prefix)?;
     validate_result(body, expected, kind, count)?;
     if body
         .statements
@@ -444,7 +505,7 @@ fn validate_graph(
     {
         return Err("async wrapper changed its actual operation source");
     }
-    validate_storage(body, 4 + 2 * count + extra)
+    validate_storage(body, 4 + 2 * count + extra + prefix)
 }
 
 fn validate_parameters(body: &Body, expected: &Interface) -> Result<(), &'static str> {
@@ -461,26 +522,45 @@ fn validate_parameters(body: &Body, expected: &Interface) -> Result<(), &'static
             return Err("async wrapper changed its parameter storage");
         }
     }
-    if !matches!(body.values[0], Value { ty, kind: Rvalue::Read(Place::Local(LocalId(0))) } if ty == expected.parameters[0])
+    let (read, at) = if let Some(reborrow) = expected.shared_reborrow {
+        let projection = body.projections[0];
+        let required = reborrow.projection();
+        (
+            projection.base == required.base
+                && projection.ty == required.ty
+                && matches!(projection.kind, ProjectionKind::Dereference { region, mutable: true } if region == reborrow.region)
+                && body.statements[2].action == Action::Project(ProjectionId(0))
+                && matches!(body.values[0], Value {ty, kind: Rvalue::Borrow {place: Place::Projection(ProjectionId(0)), kind: BorrowKind::Immediate}} if ty == reborrow.reference),
+            3,
+        )
+    } else {
+        (
+            matches!(body.values[0], Value { ty, kind: Rvalue::Read(Place::Local(LocalId(0))) } if ty == expected.parameters[0]),
+            2,
+        )
+    };
+    if !read
         || !matches!(body.statements[0].action, Action::StorageLive(LocalId(0)))
         || !matches!(body.statements[1].action, Action::StorageLive(LocalId(1)))
-        || !matches!(body.statements[2].action, Action::Evaluate(ValueId(0)))
+        || body.statements[at].action != Action::Evaluate(ValueId(0))
     {
         return Err("async wrapper must evaluate its real receiver exactly once");
     }
     Ok(())
 }
 
-fn validate_fields(body: &Body, fields: &[TypeId]) -> Result<(), &'static str> {
+fn validate_fields(body: &Body, fields: &[TypeId], prefix: usize) -> Result<(), &'static str> {
     for (index, &ty) in fields.iter().enumerate() {
         let ordinal = u32::try_from(index).map_err(|_| "async field ordinal overflow")?;
-        let projection = body.projections[index];
+        let slot = index + prefix;
+        let path = ProjectionId(u32::try_from(slot).map_err(|_| "async field ordinal overflow")?);
+        let projection = body.projections[slot];
         if projection.base != Place::Local(LocalId(1))
             || projection.ty != ty
             || !matches!(projection.kind, ProjectionKind::Field(Selection::Tuple(field)) if field == ordinal)
-            || !matches!(body.values[index + 1], Value { ty: actual, kind: Rvalue::Read(Place::Projection(field)) } if actual == ty && field == ProjectionId(ordinal))
-            || !matches!(body.statements[3 + 2 * index].action, Action::Project(field) if field == ProjectionId(ordinal))
-            || !matches!(body.statements[4 + 2 * index].action, Action::Evaluate(value) if value == ValueId(ordinal + 1))
+            || !matches!(body.values[index + 1], Value { ty: actual, kind: Rvalue::Read(Place::Projection(field)) } if actual == ty && field == path)
+            || !matches!(body.statements[3 + 2 * index + prefix].action, Action::Project(field) if field == path)
+            || !matches!(body.statements[4 + 2 * index + prefix].action, Action::Evaluate(value) if value == ValueId(ordinal + 1))
         {
             return Err("async wrapper changed a projected argument or its evaluation order");
         }
@@ -501,7 +581,7 @@ fn validate_result(
 ) -> Result<(), &'static str> {
     let extra = usize::from(expected.invocation.constructor.is_some());
     let result = u32::try_from(count + 1 + extra).map_err(|_| "async result ordinal overflow")?;
-    let after = 3 + 2 * count + extra;
+    let after = 3 + 2 * count + extra + usize::from(expected.shared_reborrow.is_some());
     if !selected_result(body, expected, kind, result, after)?
         || !matches!(body.statements[after].action, Action::Evaluate(value) if value == ValueId(result))
         || !matches!(
