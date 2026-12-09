@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cancel-moved-fields/main.rs",
+  "source_sha256": "2625ffbce3217583f88b92accb01e50c1ac26dade40130d02529b2da6e7791ee",
+  "stdout": "cancellation keeps the active field flags and source drop order\n"
+}
