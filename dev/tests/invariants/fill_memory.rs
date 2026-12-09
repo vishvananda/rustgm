@@ -69,7 +69,7 @@ fn fill_empty_access_preserves_expiry_and_each_alias_permission() -> Result<(), 
         Some("constant pointer refers to expired storage")
     );
     let span = machine
-        .transfer_span(pointer, ty, 0, 0, 0)
+        .transfer_span(pointer, ty, 0, 0, 0, None)
         .map_err(Failure::message)?;
     assert!(machine.read(span.place()).is_err());
     assert!(machine.check_raw_write(span.place()).is_err());

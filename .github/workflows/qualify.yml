@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Keep scratch on disk
         run: |
           directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
@@ -26,7 +26,7 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
-          make fastcheck FAST_ARGS='foreign_linkage::linkage_outcomes_match_the_independent_language_checks linkage_symbols::exact_names_retain_their_linker_spelling --lib-case lowir::writer::names::tests::quoted_linker_names_do_not_rename_ordinary_symbols --pa pa30'
+          make fastcheck FAST_ARGS='foreign_linkage::linkage_outcomes_match_the_independent_language_checks linkage_symbols::exact_names_retain_their_linker_spelling --lib-case lowir::writer::names::tests::quoted_linker_names_do_not_rename_ordinary_symbols --lib-case const_eval::counted::fill::tests::fill_empty_access_preserves_expiry_and_each_alias_permission --lib-case const_eval::counted::tests::counted_zero_access_does_not_weaken_ordinary_expired_reads_or_writes --lib-case const_eval::counted::tests::counted_small_snapshot_does_not_expand_a_large_compressed_source --lib-case const_eval::counted::tests::counted_span_work_keeps_count_independent_of_ancestry_and_layout_width --lib-case const_eval::counted::tests::overlapping_span_work_reuses_the_same_bounded_storage_proofs --pa pa30'
           make test-upstream
       - name: Qualify the draft and generate only the new exact oracles
         run: |
@@ -35,7 +35,7 @@ jobs:
           manifest=pa30/tests/units/ffi-closure.json
           work=obj/qualification/object-spellings
           mkdir -p "$work"
-          git show "HEAD^:$manifest" > "$work/before.json"
+          git show "8cca8dd52a3a0d06a287fec844ec90476bb16ee7:$manifest" > "$work/before.json"
           jq -r --slurpfile before "$work/before.json"             '(.cases | map(.path)) - ($before[0].cases | map(.path)) | .[]'             "$manifest" > "$work/new-cases.txt"
           mapfile -t paths < "$work/new-cases.txt"
           test "${#paths[@]}" = 4
