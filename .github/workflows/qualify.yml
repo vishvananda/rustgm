@@ -25,7 +25,7 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
           make setup-audit
-          make fastcheck FAST_ARGS='frontend::future_source::actual_future_roles_preserve_unused_alternatives_and_projection_consumers'
+          make fastcheck FAST_ARGS='future_source::actual_future_roles_preserve_unused_alternatives_and_projection_consumers'
           make test-upstream
       - name: Execute pending and immediately ready paths over original std
         run: |
