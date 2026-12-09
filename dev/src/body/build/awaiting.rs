@@ -207,10 +207,13 @@ impl Builder<'_> {
     }
 
     fn resumable_operands(&self) -> bool {
-        matches!(
-            self.body.owner,
-            Owner::AsyncBody { .. } | Owner::GeneratorBody { .. }
-        )
+        self.authored_async_execution() || matches!(self.body.owner, Owner::GeneratorBody { .. })
+    }
+
+    fn authored_async_execution(&self) -> bool {
+        matches!(self.body.owner, Owner::AsyncBody { .. })
+            || matches!(self.body.owner, Owner::Closure { identity, .. }
+                if self.facts.closures.identity(identity).is_some_and(|body| body.deferred.is_some()))
     }
 
     fn reaches_suspension(&mut self, node: NodeId) -> bool {
@@ -410,7 +413,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn awaiting(&mut self, node: NodeId, operand: NodeId) -> Result<ValueId, Error> {
-        if !matches!(self.body.owner, Owner::AsyncBody { .. }) {
+        if !self.authored_async_execution() {
             return Err(self.error(node, "await requires an authored async body"));
         }
         let Some(Operation::Await { plan }) = self.fact(node)?.operation else {

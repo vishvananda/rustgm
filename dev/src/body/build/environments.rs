@@ -58,6 +58,13 @@ impl<'a> Builder<'a> {
             .identity(identity)
             .ok_or_else(|| self.error(self.source.node, "missing captured closure body"))?;
         let Some(environment) = facts.closures.environment(identity) else {
+            if let Some(execution) = source
+                .execution
+                .filter(|exec| source.deferred.is_some() && signature == Some(exec.signature))
+            {
+                self.capture_receiver(source.body.node, execution)?;
+                return Ok(());
+            }
             return if signature.is_none() {
                 Ok(())
             } else {

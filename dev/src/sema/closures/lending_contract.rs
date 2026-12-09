@@ -1,10 +1,13 @@
 //! An authored closure's body Output and the call's future are different types.
 use super::{Body, ClosureId};
 use crate::{
-    resolve::{expansion::Report, package::Error},
-    sema::{compiler_items, model::Declarations},
+    resolve::{expansion::Report, model::DefId, package::Error},
+    sema::{
+        compiler_items,
+        model::{Declarations, Function},
+    },
     types::{
-        GenericArgs, Kind, RegionId, Store, TypeId,
+        GenericArgs, ItemId, Kind, RegionId, Store, TypeId,
         arguments::Argument,
         callable::late_result,
         closure::CallKind,
@@ -14,19 +17,16 @@ use crate::{
 };
 
 impl Declarations {
-    /// Publish only the source Future and Output contract. Storage, lifetime
-    /// opening for one call, and executable deferred-body proof come later.
+    /// Register the source Future and its reserved closure constructor.
+    /// This authenticates typing, not a checked frame or executable body.
     pub(in crate::sema) fn declare_lending_result(
         &mut self,
         report: &Report,
         closure: Body,
-    ) -> Result<(), Error> {
-        let Some(owner) = closure.deferred else {
-            return Ok(());
+    ) -> Result<Option<Function>, Error> {
+        let Some(owner) = closure.deferred.filter(|_| self.source_bindings.is_some()) else {
+            return Ok(None);
         };
-        if self.source_bindings.is_none() {
-            return Ok(());
-        }
         let error = |message| Self::error(report, closure.source, message);
         let execution = closure
             .execution
@@ -61,8 +61,87 @@ impl Declarations {
         let captures = self
             .lending_captures(arguments, execution.universals)
             .map_err(error)?;
-        self.bind_authored_future(report, closure.source, owner, captures, output, roles)?;
-        Ok(())
+        let application =
+            self.bind_authored_future(report, closure.source, owner, captures, output, roles)?;
+        self.register_lending_constructor(closure, owner, application, arguments)
+            .map(Some)
+            .map_err(error)
+    }
+
+    fn register_lending_constructor(
+        &mut self,
+        closure: Body,
+        owner: DefId,
+        future: TypeId,
+        arguments: GenericArgs,
+    ) -> Result<Function, &'static str> {
+        let execution = closure
+            .execution
+            .ok_or("missing actual lending execution")?;
+        let Some(Kind::Function {
+            bound_regions,
+            parameters,
+            unsafe_,
+            convention,
+            ..
+        }) = self.types.kind(execution.signature)
+        else {
+            return Err("missing actual lending execution signature");
+        };
+        let (types, payments) = self.caller_input_store()?;
+        let pay = |work, bytes| payments.charge(work, bytes);
+        let signature = types.intern_observed::<true>(
+            Kind::Function {
+                parameters,
+                result: future,
+                bound_regions,
+                unsafe_,
+                convention,
+            },
+            &pay,
+        )?;
+        let constructor = types.intern_observed::<true>(
+            Kind::FunctionItem {
+                item: ItemId(owner.0),
+                signature,
+                arguments,
+            },
+            &pay,
+        )?;
+        let scheme = super::super::lifetimes::FunctionRegions {
+            total: execution.universals,
+            ..super::super::lifetimes::FunctionRegions::empty()
+        };
+        let function = Function {
+            definition: owner,
+            node: closure.source,
+            signature,
+            parameters: closure.parameters,
+            body: Some(closure.source),
+        };
+        if self.definitions[owner.0 as usize]
+            .replace(constructor)
+            .is_some()
+            || self.lifetimes.functions.insert(owner, scheme).is_some()
+            || self
+                .function_indices
+                .insert(owner, self.functions.len())
+                .is_some()
+        {
+            return Err("lending constructor reused its reserved source declaration");
+        }
+        self.functions.push(function);
+        Ok(function)
+    }
+
+    /// Authenticate the compiler-owned constructor through the actual closure row.
+    pub(crate) fn lending_constructor(&self, function: &Function) -> Option<&Body> {
+        let closure = self.closures.get(function.node)?;
+        (closure.deferred == Some(function.definition)
+            && function.body == Some(closure.source)
+            && function.parameters.start == closure.parameters.start
+            && function.parameters.end == closure.parameters.end)
+            .then_some(closure)
     }
 
     fn lending_captures(
@@ -117,9 +196,9 @@ impl Declarations {
             .ok_or("lending result lost its actual source Future")?;
         let (types, payments) = self.caller_input_store()?;
         let pay = |work, bytes| payments.charge(work, bytes);
-        let (bindings, inputs) =
+        let LendingInputs { bindings, ports } =
             lending_inputs(types, execution, arguments, environment, tuple, &pay)?;
-        let mut regions = late_result::input_regions(types, &inputs, execution.universals, &pay)?
+        let mut regions = late_result::input_regions(types, &ports, execution.universals, &pay)?
             .ok_or("lending result changed the checked capture or argument shape")?;
         match (execution.receiver, receiver) {
             (CallKind::Once, None) => {}
@@ -163,7 +242,7 @@ fn lending_inputs(
     environment: TypeId,
     tuple: TypeId,
     pay: &impl Fn(usize, usize) -> Result<(), &'static str>,
-) -> Result<(ExplicitInputs, [(TypeId, TypeId); 2]), &'static str> {
+) -> Result<LendingInputs, &'static str> {
     let Some(Kind::Closure {
         arguments: formal,
         environment: captured,
@@ -189,7 +268,15 @@ fn lending_inputs(
     let actual = types.intern_list_observed::<true>(&authored, pay)?;
     let actual = types.intern_observed::<true>(Kind::Tuple(actual), pay)?;
     let authored = fold.apply_charged(types, actual, pay)?;
-    Ok((bindings, [(captured, environment), (authored, tuple)]))
+    Ok(LendingInputs {
+        bindings,
+        ports: [(captured, environment), (authored, tuple)],
+    })
+}
+
+struct LendingInputs {
+    bindings: ExplicitInputs,
+    ports: [(TypeId, TypeId); 2],
 }
 
 type ExplicitInputs = Vec<(ParameterId, Argument)>;

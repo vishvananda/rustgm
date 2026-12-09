@@ -145,6 +145,16 @@ pub(crate) fn collect_except(
         }
     }
     for closure in facts.closures.all() {
+        let constructor = closure.deferred.is_some_and(|owner| {
+            facts
+                .function_indices
+                .get(&owner)
+                .and_then(|&i| facts.functions.get(i))
+                .is_some_and(|function| facts.lending_constructor(function).is_some())
+        });
+        if constructor {
+            continue;
+        }
         if index
             .insert(closure.semantic_source(), bodies.len())
             .is_some()
@@ -307,6 +317,17 @@ fn function_contract(
     creators: &mut creator::Creators,
 ) -> Result<Contract, &'static str> {
     let owner = function.definition;
+    if let Some(closure) = facts.lending_constructor(function) {
+        let mut contract = closure_contract(facts, closure, creators)?;
+        let future = facts
+            .authored_async_body(function)?
+            .ok_or("lending original lacks its actual Future")?;
+        contract.key = super::ir::BodyKey::AsyncBody(future.identity);
+        if contract.signature != Some(future.signature) {
+            return Err("lending original changed its checked execution signature");
+        }
+        return Ok(contract);
+    }
     let scheme = facts.lifetimes.functions.get(&owner);
     let mut contract = parameter_contract(facts, owner, source, Some(function.signature))?;
     if let Some(body) = facts.authored_async_body(function)? {

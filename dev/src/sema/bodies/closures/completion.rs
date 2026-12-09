@@ -210,11 +210,15 @@ impl Checker<'_> {
         self.pay_closure_qualification(source, growth.work.saturating_add(1), growth.bytes)?;
         body.check_const_source(self.report)
             .map_err(|e| self.error(source, e))?;
-        self.facts.declare_lending_result(self.report, body)?;
+        let constructor = self.facts.declare_lending_result(self.report, body)?;
         self.facts
             .closures
             .insert(body)
-            .map_err(|e| self.error(source, e))
+            .map_err(|e| self.error(source, e))?;
+        if let Some(constructor) = constructor {
+            self.publish_function_shape(constructor)?;
+        }
+        Ok(())
     }
 
     pub(in crate::sema::bodies) fn pay_closure_qualification(

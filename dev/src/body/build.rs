@@ -246,6 +246,9 @@ fn function_body(
     {
         return signature_stub(report, facts, scratch, function, query);
     }
+    if let Some(closure) = facts.lending_constructor(function) {
+        return closures::deferred(report, facts, scratch, function, closure, query);
+    }
     crate::sema::compiler_items::require_async_glue_body(report, facts, function)?;
     let asynchronous = facts
         .async_body_output(report, function)?

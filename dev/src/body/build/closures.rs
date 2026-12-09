@@ -82,6 +82,38 @@ pub(super) fn body(
         .map_err(|e| report.body_error(closure.source, e))?;
     Ok(body)
 }
+pub(super) fn deferred(
+    report: &Report,
+    facts: &Declarations,
+    scratch: &mut Scratch,
+    function: &crate::sema::model::Function,
+    closure: &crate::sema::closures::Body,
+    query: Option<&mut NeedsDrop>,
+) -> Result<Body, Error> {
+    let error = |message| report.body_error(closure.source, message);
+    let future = facts
+        .authored_async_body(function)
+        .map_err(error)?
+        .ok_or_else(|| error("lending body lacks its actual Future family"))?;
+    let mut built = body(report, facts, scratch, closure, query)?;
+    let constructor = future.identity;
+    if !matches!(built.owner, Owner::Closure { identity, execution: Some(signature), .. }
+        if identity == closure.identity && signature == future.signature)
+        || built.result != future.output
+    {
+        return Err(error(
+            "lending body changed its checked receiver or authored Output",
+        ));
+    }
+    built.owner = Owner::AsyncBody {
+        identity: constructor,
+        future: future.future,
+        signature: future.signature,
+    };
+    crate::body::coroutines::original(facts, &built).map_err(error)?;
+    Ok(built)
+}
+
 impl Builder<'_> {
     pub(super) fn closure_value(&mut self, node: NodeId, ty: TypeId) -> Result<ValueId, Error> {
         self.environment_value(node, ty)

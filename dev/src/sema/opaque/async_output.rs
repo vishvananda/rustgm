@@ -187,6 +187,17 @@ impl Declarations {
             {
                 true
             }
+            Syntax::Closure {
+                asynchronous: true, ..
+            } if definition.kind == DefKind::AsyncBlock
+                && report.resolution.scopes[definition.scope.0 as usize].declaration
+                    == crate::resolve::model::ScopeDeclaration::AsyncClosure(
+                        function.definition,
+                    )
+                && self.lending_constructor(function).is_some() =>
+            {
+                true
+            }
             _ => return Err(error("function output lost its source declaration")),
         };
         if !asynchronous {
