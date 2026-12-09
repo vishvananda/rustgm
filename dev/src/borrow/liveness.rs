@@ -294,7 +294,8 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 self.local(target, live, false)?;
                 self.use_place(Place::Projection(projection), live)?;
             }
-            Action::FutureSave { projection, source } => {
+            Action::FutureSave { projection, source }
+            | Action::FutureAnchor { projection, source } => {
                 self.local(source, live, true)?;
                 self.use_place(Place::Projection(projection), live)?;
             }

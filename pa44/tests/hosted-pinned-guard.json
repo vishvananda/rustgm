@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pinned-guard/main.rs",
+  "source_sha256": "92028604243f492b24ea68efe3796e26ff58773d77d2896ec9b0a7a16deef1a4",
+  "stdout": "the same pinned owner is destroyed in place on completion and cancellation\n"
+}

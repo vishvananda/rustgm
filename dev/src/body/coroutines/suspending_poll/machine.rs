@@ -205,7 +205,7 @@ pub(crate) fn build(
     if facts.types.has_suspension_frame(entry.method.key().future) != (count != 0) {
         return Err("generated poll requires storage for its actual suspension count");
     }
-    require_block_capacity(count, index(body.blocks.len())?, CONTINUE + 1)?;
+    require_block_capacity(count, index(body.blocks.len())?, UNWIND_CONTINUE)?;
     prepay(facts, &body, points)?;
     let output = body.result;
     let suspensions = await_source::sites(&body, points, captures, entry.ready)?;
@@ -243,7 +243,7 @@ pub(crate) fn build(
         origin,
         Identity::SuspendingPoll {
             instance: entry.method.instance(),
-            evidence,
+            evidence: Box::new(evidence),
             guards,
         },
     )
@@ -297,6 +297,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     let statements = body.statements.len();
     let blocks = body.blocks.len();
     let (holes, mut growth) = partial_storage::growth(points);
+    growth.include(Growth::vector::<GraphEvidence>(0, 0, 1));
     let flags = points.iter().map(AwaitPoint::flag_count).sum::<usize>();
     growth.include(Growth::vector::<Local>(
         body.locals.len(),
@@ -958,9 +959,11 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
     for slot in &stage.saved {
         let local = slot.source;
         if slot.pinned {
-            // The native address is already the saved field. This only proves
-            // the initial path can restore the complete local on resumption.
-            emit.statement(Action::CheckInitialized(Place::Local(local)));
+            // End stack ownership without accessing the aliased frame bytes.
+            emit.statement(Action::FutureAnchor {
+                projection: slot.projection,
+                source: local,
+            });
             continue;
         }
         if !slot.holes.is_empty() {
@@ -1396,11 +1399,21 @@ pub(in crate::body::coroutines) fn validate(
     {
         return Err("suspending poll lost its checked frame, dispatcher or actual entry");
     }
+    let mut anchors = 0;
     for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
         if !graph.pinned.is_empty() {
-            validate_pinned_transfers(body, *site, graph.pinned)?;
+            anchors += validate_pinned_transfers(body, *site, graph.pinned)?;
         }
+    }
+    if anchors
+        != body
+            .statements
+            .iter()
+            .filter(|stmt| matches!(stmt.action, Action::FutureAnchor { .. }))
+            .count()
+    {
+        return Err("suspending poll added an unauthenticated pinned release");
     }
     validate_child_cleanup(body, graph.sites)?;
     validate_pinned_storage(types, body, &evidence.pinned)?;
@@ -1420,28 +1433,30 @@ fn validate_pinned_transfers(
     body: &Body,
     site: SiteEvidence,
     pinned: &[PinnedLocal],
-) -> Result<(), &'static str> {
+) -> Result<usize, &'static str> {
     let begin = &body.blocks[site.entry.0 as usize];
-    let ready = &body.blocks[site.phase(READY).0 as usize];
-    let source = body.statements(begin).iter().skip_while(|stmt| {
+    let released = body.statements(begin).iter().skip_while(|stmt| {
         !matches!(stmt.action, Action::Store { place: Place::Projection(child), .. } if child == site.child)
     }).filter_map(|stmt| match stmt.action {
-        Action::CheckInitialized(Place::Local(target)) => Some(target),
+        Action::FutureAnchor { projection, source } => Some((projection, source)),
         _ => None,
     });
-    let restored = body.statements(ready).iter().filter_map(|stmt| {
-        let Action::FutureTake { projection, target } = stmt.action else {
-            return None;
-        };
-        let index = pinned
-            .binary_search_by_key(&target.0, |pin| pin.local.0)
-            .ok()?;
-        (pinned[index].field == projection).then_some(target)
-    });
-    if !source.eq(restored) {
-        return Err("pinned local restore does not match its checked initialized backing");
+    for id in std::iter::once(site.phase(READY)).chain(site.exceptional()) {
+        let block = &body.blocks[id.0 as usize];
+        let restored = body.statements(block).iter().filter_map(|stmt| {
+            let Action::FutureTake { projection, target } = stmt.action else {
+                return None;
+            };
+            let index = pinned
+                .binary_search_by_key(&target.0, |pin| pin.local.0)
+                .ok()?;
+            (pinned[index].field == projection).then_some((projection, target))
+        });
+        if !released.clone().eq(restored) {
+            return Err("pinned local restore does not match its checked initialized backing");
+        }
     }
-    Ok(())
+    Ok(released.count())
 }
 
 fn validate_pinned_storage(

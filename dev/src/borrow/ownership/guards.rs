@@ -153,7 +153,7 @@ impl<'a> Proof<'a> {
                 self.mark_view(target, live, false)?;
                 self.read(Place::Projection(projection), live)?;
             }
-            Action::FutureSave { source, .. } => {
+            Action::FutureSave { source, .. } | Action::FutureAnchor { source, .. } => {
                 self.read(Place::Local(source), live)?;
             }
             Action::FutureFlag { flag, .. } => self.read(Place::Projection(flag), live)?,

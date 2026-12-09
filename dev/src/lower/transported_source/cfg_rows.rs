@@ -596,6 +596,7 @@ fn action(stage: &mut Stage, action: ir::Action) -> Result<s::Action, &'static s
     let guards = stage.body_nodes();
     Ok(match action {
         ir::Action::FutureTake { .. }
+        | ir::Action::FutureAnchor { .. }
         | ir::Action::FutureSave { .. }
         | ir::Action::FutureFlag { .. }
         | ir::Action::FutureHole { .. }

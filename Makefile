@@ -107,16 +107,7 @@ test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(REF_TEST_APP)" --bless || status=1; done; exit $$status
-ref-.PHONY: test-hosted-pa44 test-transport-pa44
-test-hosted-pa44: all
-	$(PYTHON) scripts/storage.py run --prune-under obj/pa44-hosted -- \
-		$(PYTHON) scripts/check_hosted_fixture.py --assignment pa44 --app "$(RUSTGM_TEST_APP)" \
-		--out "obj/pa44-hosted/$$(date +%s%N)"
-test-transport-pa44: all
-	$(PYTHON) scripts/storage.py run --prune-under obj/pa44-transport -- \
-		$(PYTHON) scripts/check_pa44_source_transport.py --app "$(RUSTGM_TEST_APP)" \
-		--rustc "$$(rustup which rustc)" --out "obj/pa44-transport/$$(date +%s%N)"
-test-pa%: all
+ref-test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(REF_TEST_APP)" --bless
 .PHONY: fmt-check
 fmt-check:

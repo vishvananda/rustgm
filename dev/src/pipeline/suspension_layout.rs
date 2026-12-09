@@ -37,7 +37,7 @@ pub(super) fn seal(
                 fields.iter().chain(captures).chain(owners).copied(),
             )?
         };
-        if cleanup && (!pinned.is_empty() || !state_cleanup(template, awaits)) {
+        if cleanup && !state_cleanup(template, awaits) {
             return Ok(());
         }
         facts

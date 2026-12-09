@@ -112,6 +112,22 @@ impl Lower<'_, '_, '_> {
         self.write(destination, input, projection.ty)
     }
 
+    pub(super) fn future_anchor(
+        &self,
+        id: ProjectionId,
+        local: LocalId,
+    ) -> Result<(), &'static str> {
+        crate::body::coroutines::transfer(self.context.types, self.body, id, local)?;
+        let index = self
+            .future_pins
+            .binary_search_by_key(&local.0, |pin| pin.local.0)
+            .map_err(|_| "future anchor has no actual pinned storage")?;
+        if self.future_pins[index].field != id {
+            return Err("future anchor changed its actual permanent frame field");
+        }
+        Ok(())
+    }
+
     pub(super) fn future_save(
         &mut self,
         id: ProjectionId,

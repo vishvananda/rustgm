@@ -385,7 +385,10 @@ impl Flow<'_> {
                     self.access(state, projection.base, Mode::Shared, Depth::Shallow, None)?;
                 }
             }
-            Action::CheckInitialized(_)
+            // A validated future factory keeps the same address and does not
+            // inspect, move or rewrite the borrowed bytes as ownership changes.
+            Action::FutureAnchor { .. }
+            | Action::CheckInitialized(_)
             | Action::Mention(_)
             | Action::BindView { .. }
             | Action::GuardStart(_)

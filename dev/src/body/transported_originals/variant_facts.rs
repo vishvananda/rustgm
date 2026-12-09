@@ -600,6 +600,7 @@ impl<'a> Prover<'a> {
                     self.kill(view.0);
                 }
                 Action::FutureTake { .. }
+                | Action::FutureAnchor { .. }
                 | Action::FutureSave { .. }
                 | Action::FutureFlag { .. }
                 | Action::FutureHole { .. }

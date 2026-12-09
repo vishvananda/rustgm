@@ -539,6 +539,7 @@ impl<'a, 'b> Machine<'a, 'b> {
     ) -> Result<Option<(usize, Vec<Constant>, ValueId)>, Failure> {
         match action {
             Action::FutureTake { .. }
+            | Action::FutureAnchor { .. }
             | Action::FutureSave { .. }
             | Action::FutureFlag { .. }
             | Action::FutureHole { .. }

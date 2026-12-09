@@ -306,6 +306,7 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                 | Action::FutureFlag { .. }
                 | Action::FutureTake { .. }
                 | Action::FutureSave { .. }
+                | Action::FutureAnchor { .. }
                 | Action::FutureHole { .. } => future_action(statement.action, out)?,
                 Action::Project(id) => write!(out, "project p{}", id.0)?,
                 Action::StorageLive(local) => write!(out, "live l{}", local.0)?,
@@ -606,6 +607,9 @@ fn future_action(action: Action, out: &mut impl Write) -> io::Result<()> {
         }
         Action::FutureTake { projection, target } => {
             write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
+        }
+        Action::FutureAnchor { projection, source } => {
+            write!(out, "future-anchor p{} owner=l{}", projection.0, source.0)?;
         }
         Action::FutureSave { projection, source } => {
             write!(out, "future-save p{} source=l{}", projection.0, source.0)?;

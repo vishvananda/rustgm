@@ -34,6 +34,7 @@ impl Plan {
         physical: TypeId,
         points: &[AwaitPoint],
         original: &Body,
+        pinned: &[LocalId],
     ) -> Result<Option<Box<Self>>, &'static str> {
         if !facts.types.has_state_cleanup(physical) {
             return Ok(None);
@@ -73,16 +74,22 @@ impl Plan {
             });
         }
         let mut by_place = HashMap::default();
+        let pinned_start = compact(
+            fields
+                .len()
+                .checked_sub(pinned.len())
+                .ok_or("future cancellation lost its actual permanent slots")?,
+        )?;
         for (index, point) in (3..).zip(points) {
             let row = suspension(
                 &mut needs,
                 &owned,
                 &mut by_place,
-                first,
+                (first, pinned_start, pinned),
                 point,
                 &mut partial,
             )?;
-            first += compact(point.spill_count() + point.flag_count())? + 1;
+            first += compact(point.movable_spill_values(pinned).count() + point.flag_count())? + 1;
             if !row.is_empty() {
                 rows.push(Row {
                     state: index,
@@ -90,7 +97,7 @@ impl Plan {
                 });
             }
         }
-        if first as usize != fields.len() {
+        if first != pinned_start {
             return Err("future cancellation did not consume its actual suspension storage");
         }
         facts.charge_caller_inputs(needs.steps, 0)?;
@@ -433,15 +440,18 @@ fn suspension(
     needs: &mut NeedsDrop,
     owned: &impl Fn(&mut NeedsDrop, u32) -> Result<bool, &'static str>,
     by_place: &mut HashMap<Place, u32>,
-    child: u32,
+    (child, pinned_start, pinned): (u32, u32, &[LocalId]),
     point: &AwaitPoint,
     partial: &mut partial::Builder<'_>,
 ) -> Result<Box<[Action]>, &'static str> {
-    partial.occupancy(point, child + compact(point.spill_count())? + 1)?;
+    partial.occupancy(
+        point,
+        child + compact(point.movable_spill_values(pinned).count())? + 1,
+    )?;
     by_place.clear();
     by_place.extend(
         (child + 1..)
-            .zip(point.spill_values())
+            .zip(point.movable_spill_values(pinned))
             .map(|(i, place)| (place, i)),
     );
     let mut actions = Vec::new();
@@ -449,9 +459,16 @@ fn suspension(
         actions.extend(whole(child));
     }
     for owner in &point.cancellation {
-        let coordinate = *by_place
-            .get(&owner.place())
-            .ok_or("future cancellation lost a checked owner")?;
+        let coordinate = match owner.place() {
+            Place::Local(local) => pinned
+                .binary_search_by_key(&local.0, |root| root.0)
+                .ok()
+                .map(|index| compact(index).map(|offset| pinned_start + offset))
+                .transpose()?,
+            _ => None,
+        }
+        .or_else(|| by_place.get(&owner.place()).copied())
+        .ok_or("future cancellation lost a checked owner")?;
         if owned(needs, coordinate)? {
             match *owner {
                 CancellationOwner::Whole(_) => actions.extend(whole(coordinate)),

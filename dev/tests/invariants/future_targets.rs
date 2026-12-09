@@ -82,7 +82,7 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
     let argument = TypeId::primitive(Primitive::U8);
     let arguments = facts.types.intern_arguments(&[Argument::Type(argument)])?;
     let target = facts.types.intern(Kind::Adt(item, arguments))?;
-    let method = super::super::member::selected(&report, &mut facts, target)?
+    let method = super::super::authored_destructor::selected(&report, &mut facts, target)?
         .ok_or("checked source async destructor")?;
     let Some(Kind::FunctionItem {
         item: ItemId(member),
@@ -101,6 +101,6 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
         [Argument::Type(argument)]
     );
     assert!(facts.authored_async_family(DefId(member))?.is_some());
-    assert!(super::super::member::selected(&report, &mut facts, argument)?.is_none());
+    assert!(super::super::authored_destructor::selected(&report, &mut facts, argument)?.is_none());
     Ok(())
 }

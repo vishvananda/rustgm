@@ -23,7 +23,7 @@ pub(super) use cancellation::Plan as Cancellation;
 pub(crate) fn build(
     facts: &mut Declarations,
     future: TypeId,
-    (points, original): (&[super::AwaitPoint], &Body),
+    (points, original, pinned): (&[super::AwaitPoint], &Body, &[LocalId]),
 ) -> Result<Constructed, &'static str> {
     let (_, source) = facts.checked_future_origin(future)?;
     facts.charge_caller_inputs(
@@ -61,7 +61,7 @@ pub(crate) fn build(
     body.storage = Some(storage);
     let state_type = facts.types.future_state_type(physical)?;
     frame(&mut body, reference, physical, region, state_type);
-    let cleanup = cancellation::Plan::for_frame(facts, physical, points, original)?;
+    let cleanup = cancellation::Plan::for_frame(facts, physical, points, original, pinned)?;
     if let Some(plan) = &cleanup {
         plan.generate(facts, &mut body, physical, state_type)?;
     } else {

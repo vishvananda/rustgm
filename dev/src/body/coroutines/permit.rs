@@ -26,7 +26,7 @@ pub(super) enum Identity {
     },
     SuspendingPoll {
         instance: Instance,
-        evidence: super::suspending_poll::GraphEvidence,
+        evidence: Box<super::suspending_poll::GraphEvidence>,
         guards: FutureGuards,
     },
     Drop {

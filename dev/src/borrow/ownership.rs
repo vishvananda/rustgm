@@ -281,7 +281,7 @@ impl BodyFacts {
                 state.fill(path, true)?;
                 state.written(path.start, true);
             }
-            Action::FutureSave { source, .. } => {
+            Action::FutureSave { source, .. } | Action::FutureAnchor { source, .. } => {
                 state.fill(&self.paths.entries[source.0 as usize], false)?;
             }
             Action::FutureFlag { projection, flag } => {
@@ -389,6 +389,16 @@ impl BodyFacts {
                     return Err("future transfer target was already initialized".into());
                 }
             }
+            Action::FutureAnchor { projection, source } => {
+                crate::body::coroutines::transfer(types, body, projection, source)?;
+                let root = &self.paths.entries[source.0 as usize];
+                if !state.initialized(root)? {
+                    return Err(
+                        "pinned frame transfer requires its fully initialized original local"
+                            .into(),
+                    );
+                }
+            }
             Action::FutureSave { projection, source } => {
                 crate::body::coroutines::transfer(types, body, projection, source)?;
                 let target = self.paths.place(Place::Projection(projection))?;
@@ -458,6 +468,7 @@ impl BodyFacts {
         match action {
             Action::FutureTake { .. }
             | Action::FutureSave { .. }
+            | Action::FutureAnchor { .. }
             | Action::FutureFlag { .. }
             | Action::FutureHole { .. }
             | Action::FutureDrop(_)

@@ -276,6 +276,10 @@ fn inspect_action(
         | Action::FutureSave {
             projection,
             source: target,
+        }
+        | Action::FutureAnchor {
+            projection,
+            source: target,
         } => {
             inspect_place(index, state, Place::Projection(projection))?;
             inspect_place(index, state, Place::Local(target))?;

@@ -395,6 +395,11 @@ pub enum Action {
         projection: ProjectionId,
         source: LocalId,
     },
+    /// Release logical local ownership into its existing pinned backing.
+    FutureAnchor {
+        projection: ProjectionId,
+        source: LocalId,
+    },
     /// Save a checked initialization bit, not the field's possibly vacant bytes.
     FutureFlag {
         projection: ProjectionId,

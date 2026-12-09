@@ -108,6 +108,7 @@ impl Machine<'_> {
                     Action::Project(_)
                     | Action::Select { .. }
                     | Action::FutureTake { .. }
+                    | Action::FutureAnchor { .. }
                     | Action::FutureSave { .. }
                     | Action::FutureFlag { .. }
                     | Action::FutureHole { .. }
