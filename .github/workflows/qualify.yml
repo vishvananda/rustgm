@@ -1,0 +1,52 @@
+name: Qualify bounded cyclic static slice references
+on:
+  push:
+    branches: [qualify/pa27-cyclic-static-slices]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check independent raw and ordinary reference bounds controls
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='memory::raw_slice_indexing::raw_slice_sources_match_independently_declared_outcomes memory::reference_reconstruction::shared_reconstruction_matches_declared_objects'
+          make test-upstream
+      - name: Match self and peer slice identities over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/cyclic-slice
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa27/tests/hosted-raw-static-cycles.json --out "$d/results" || status=$?
+          if [[ $status -ne 0 ]]; then
+            find "$d" -name compile.stderr -exec sed -n '1,45p' {} +
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-cyclic-slice-receipts
+          path: |
+            obj/qualification/fast/**/receipt.json
+            obj/qualification/fast/**/compile-*.stderr
+            obj/qualification/cyclic-slice/**/compile.stderr
+            obj/qualification/cyclic-slice/**/receipt.json
+            obj/qualification/cyclic-slice/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
