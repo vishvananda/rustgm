@@ -175,6 +175,19 @@ impl Reader<'_> {
 }
 
 impl Evaluator<'_> {
+    pub(crate) fn checked_const_format_redirect(
+        &self,
+        instance: Instance,
+        origin: crate::resolve::body_origin::BodyOrigin,
+    ) -> Result<Option<(crate::resolve::model::DefId, Instance)>, Failure> {
+        Ok(crate::sema::compiler_items::const_format_redirect(
+            self.queries.report,
+            self.facts(),
+            instance,
+            origin,
+        )?)
+    }
+
     pub(crate) fn checked_source_const_panic(
         &self,
         instance: Instance,

@@ -80,6 +80,9 @@ impl Machine<'_, '_> {
             }
         }
         if matches!(form, Form::Direct) {
+            if let Some(outcome) = self.source_format_panic(body, frame, target)? {
+                return Ok(outcome);
+            }
             self.source_panic_call(body, frame, target)?;
             match self.source_intrinsic_call(body, frame, target)? {
                 super::executed_calls::Answer::Ready(value) => return Ok(Outcome::Constant(value)),

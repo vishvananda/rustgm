@@ -69,8 +69,8 @@ pub(in crate::sema) use roles::{
 };
 pub(in crate::sema) use runtime_panics::complete as complete_runtime_panic_roles;
 pub(in crate::sema) use runtime_panics::runtime_body as runtime_panic_body;
-pub(crate) use runtime_panics::runtime_format_entry;
 pub(in crate::sema) use runtime_panics::runtime_panic_declaration;
+pub(crate) use runtime_panics::{const_format_redirect, runtime_format_entry};
 mod bodyless_intrinsics;
 #[path = "compiler_items/location_intrinsic.rs"]
 mod caller_location;

@@ -172,6 +172,74 @@ fn conforming(
     )
 }
 
+/// Const evaluation enters the pinned core replacement body with the same
+/// evaluated Arguments as the checked runtime call.
+pub(crate) fn const_format_redirect(
+    report: &Report,
+    facts: &Declarations,
+    target: crate::types::instance::Instance,
+    origin: crate::resolve::body_origin::BodyOrigin,
+) -> Result<Option<(DefId, crate::types::instance::Instance)>, &'static str> {
+    use crate::types::instance::Instance;
+    let Some(catalog) = facts.source_bindings.as_deref() else {
+        return Ok(None);
+    };
+    let Some(Kind::FunctionItem {
+        item,
+        signature,
+        arguments: GenericArgs::EMPTY,
+    }) = facts.types.kind(target.ty())
+    else {
+        return Ok(None);
+    };
+    let definition = DefId(item.0);
+    if !catalog
+        .role(LangItem::PanicFmt)?
+        .is_some_and(|role| role.definition == definition)
+    {
+        return Ok(None);
+    }
+    if origin.source().is_none() {
+        return Err("const formatting panic requires its actual reached caller");
+    }
+    catalog.require_provider_report(report)?;
+    let runtime = catalog
+        .validated_role(LangItem::PanicFmt)?
+        .ok_or("const formatting panic lost its actual runtime role")?;
+    let constant = catalog
+        .validated_role(LangItem::ConstPanicFmt)?
+        .ok_or("const formatting panic lacks the original replacement body")?;
+    let runtime_header = facts
+        .declaration_header(definition)?
+        .ok_or("const formatting panic lost its checked runtime header")?;
+    let const_header = facts
+        .declaration_header(constant.definition)?
+        .ok_or("const formatting panic lacks the checked replacement header")?;
+    if runtime.origin != runtime_header.declaration
+        || constant.origin != const_header.declaration
+        || runtime.definition != definition
+        || constant.definition == definition
+        || runtime_header.body.is_none()
+        || const_header.body.is_none()
+        || runtime_header.signature != signature
+        || const_header.signature != signature
+    {
+        return Err("const formatting panic changed its actual body or Arguments signature");
+    }
+    catalog.check_const_call(constant.definition)?;
+    let callable = facts
+        .definitions
+        .get(constant.definition.0 as usize)
+        .copied()
+        .flatten()
+        .ok_or("const formatting panic lost the actual replacement callable")?;
+    if !matches!(facts.types.kind(callable), Some(Kind::FunctionItem { item, signature: selected, arguments: GenericArgs::EMPTY }) if item.0 == constant.definition.0 && selected == signature)
+    {
+        return Err("const formatting panic changed the checked replacement callable");
+    }
+    Ok(Some((definition, Instance::new(&facts.types, callable)?)))
+}
+
 pub(crate) fn runtime_format_entry(
     facts: &Declarations,
     definition: DefId,
