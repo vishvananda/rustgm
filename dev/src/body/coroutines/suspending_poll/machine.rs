@@ -92,11 +92,13 @@ impl<'a> Graph<'a> {
                     || suspension.source_block.0 >= graph.blocks
                     || site.entry != graph.cut(suspension.source_block, ordinal)
                     || site.source_start > suspension.source_end
+                    || site.spill_end <= site.child.0
             })
             || !sites.windows(2).all(|pair| {
                 let left = pair[0].suspension;
                 let right = pair[1].suspension;
                 (left.source_block.0, left.source_end) < (right.source_block.0, right.source_end)
+                    && pair[0].spill_end <= pair[1].child.0
             })
         {
             return Err("suspending poll changed its authored intervals");
@@ -431,6 +433,7 @@ fn prepare_stages(
                 source_start: source_start.max(captures),
                 entry: BlockId(count + 2 + suspension.source_block.0 + steps * ordinal),
                 child,
+                spill_end: index(body.projections.len())?,
                 cleanup_child,
                 owned_result,
             },

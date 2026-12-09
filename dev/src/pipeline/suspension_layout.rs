@@ -37,7 +37,7 @@ pub(super) fn seal(
                 fields.iter().chain(captures).chain(owners).copied(),
             )?
         };
-        if cleanup && (!pinned.is_empty() || !whole_state_cleanup(facts, template, awaits)) {
+        if cleanup && (!pinned.is_empty() || !whole_state_cleanup(facts, awaits)) {
             return Ok(());
         }
         facts
@@ -47,21 +47,11 @@ pub(super) fn seal(
     facts.wake_opaque_applications(identity)
 }
 
-fn whole_state_cleanup(facts: &Declarations, template: &Template, awaits: &[Await]) -> bool {
+fn whole_state_cleanup(facts: &Declarations, awaits: &[Await]) -> bool {
     use crate::body::coroutines::CancellationOwner;
     // Unwind and conditional cleanup require a state-specific continuation and
     // saved initialization flags, respectively. They do not use this whole-owner path.
     facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort
-        && template
-            .body
-            .locals
-            .iter()
-            .zip(&template.destruction.locals)
-            .take_while(|(local, _)| matches!(local.kind, LocalKind::Parameter(_)))
-            .filter(|&(_, &needs_cleanup)| needs_cleanup)
-            .take(2)
-            .count()
-            <= 1
         && awaits
             .iter()
             .flat_map(|point| &point.cancellation)

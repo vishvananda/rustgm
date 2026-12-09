@@ -32,7 +32,7 @@ impl Future for Step {
     }
 }
 
-async fn two_sites(_input: Guard) {
+async fn two_sites(_left: Guard, _right: Guard) {
     let _first = Guard(2);
     Step(true).await;
     let _second = Guard(3);
@@ -44,17 +44,17 @@ pub fn main() {
     for count in [0, 1, 2, 3] {
         TRACE.store(0, Ordering::Relaxed);
         {
-            let mut future = std::pin::pin!(two_sites(Guard(1)));
+            let mut future = std::pin::pin!(two_sites(Guard(1), Guard(4)));
             for poll in 0..count {
                 let expected = if poll < 2 { Poll::Pending } else { Poll::Ready(()) };
                 assert_eq!(future.as_mut().poll(&mut context), expected);
             }
-            assert_eq!(TRACE.load(Ordering::Relaxed), if count == 3 { 321 } else { 0 });
+            assert_eq!(TRACE.load(Ordering::Relaxed), if count == 3 { 3241 } else { 0 });
         }
         let expected = match count {
-            0 => 1,
-            1 => 21,
-            _ => 321,
+            0 => 14,
+            1 => 241,
+            _ => 3241,
         };
         assert_eq!(TRACE.load(Ordering::Relaxed), expected);
     }

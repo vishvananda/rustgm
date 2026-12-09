@@ -59,9 +59,6 @@ impl Plan {
                 remaining => Some(remaining.map(|_| field)),
             })
             .collect::<Result<Box<[_]>, _>>()?;
-        if dormant.len() > 1 {
-            return Err("future cancellation requires checked multi-capture cleanup order");
-        }
         if !dormant.is_empty() {
             rows.push(Row {
                 state: 0,

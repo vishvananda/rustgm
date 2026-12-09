@@ -58,9 +58,9 @@ impl Permit {
             }),
         }
     }
-    /// A validated poll starts storage for each new child at its initial
-    /// conversion edge. There is no prior value to replace on that edge.
-    pub(crate) fn initializes_child(
+    /// A validated poll initializes the child and its fresh saved-local slots.
+    /// The pending entry never repeats these writes onto occupied storage.
+    pub(crate) fn initializes_slot(
         &self,
         body: &Body,
         place: crate::body::ir::Place,
@@ -69,7 +69,7 @@ impl Permit {
         matches!(&self.identity, Identity::SuspendingPoll { evidence, .. }
             if matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
                 && body.source == self.source
-                && evidence.initializes_child(body, place, location))
+                && evidence.initializes_slot(body, place, location))
     }
     /// The validated immutable family lends only its actual compiler state read.
     pub(crate) fn state_read(

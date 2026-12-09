@@ -46,6 +46,7 @@ pub(super) struct SiteEvidence {
     source_start: u32,
     entry: BlockId,
     child: ProjectionId,
+    spill_end: u32,
     cleanup_child: bool,
     owned_result: bool,
 }
@@ -60,34 +61,44 @@ pub(super) struct GraphEvidence {
 }
 
 impl GraphEvidence {
-    pub(super) fn initializes_child(
+    pub(super) fn initializes_slot(
         &self,
         body: &Body,
         place: Place,
         location: crate::body::storage::Location,
     ) -> bool {
-        let (Place::Projection(child), crate::body::storage::Location::At { block, before }) =
+        let (Place::Projection(field), crate::body::storage::Location::At { block, before }) =
             (place, location)
         else {
             return false;
         };
-        // Frame projections are allocated in suspension order. The initial
-        // path writes the child, and the pending path jumps directly to poll.
-        let Ok(index) = self
-            .sites
-            .binary_search_by_key(&child.0, |site| site.child.0)
+        // Each initial path writes its own disjoint range of vacant fields.
+        // A resumed path skips these writes and polls the existing child.
+        let end = self.sites.partition_point(|site| site.child.0 <= field.0);
+        let Some(site) = end.checked_sub(1).and_then(|index| self.sites.get(index)) else {
+            return false;
+        };
+        if block != site.entry || field.0 >= site.spill_end {
+            return false;
+        }
+        let Some(Action::Store {
+            place: target,
+            value,
+        }) = body.statements.get(before as usize).map(|stmt| stmt.action)
         else {
             return false;
         };
-        let site = self.sites[index];
-        block == site.entry
-            && body.statements.get(before as usize).is_some_and(|stmt| {
-                stmt.action
-                    == Action::Store {
-                        place,
-                        value: site.suspension.converted,
-                    }
-            })
+        target == place
+            && if field == site.child {
+                value == site.suspension.converted
+            } else {
+                before.checked_sub(1).is_some_and(|previous| {
+                    body.statements[previous as usize].action == Action::Evaluate(value)
+                        && body.values.get(value.0 as usize).is_some_and(|value| {
+                            matches!(value.kind, Rvalue::Read(Place::Local(_)))
+                        })
+                })
+            }
     }
 }
 

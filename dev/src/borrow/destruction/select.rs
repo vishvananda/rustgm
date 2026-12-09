@@ -196,11 +196,11 @@ impl Builder<'_, '_> {
             node: None,
             live_type: None,
         };
-        let initial_child = candidate.cause == Cause::Replacement
+        let initial_slot = candidate.cause == Cause::Replacement
             && self.future.is_some_and(|permit| {
-                permit.initializes_child(body, candidate.place, candidate.location)
+                permit.initializes_slot(body, candidate.place, candidate.location)
             });
-        if !initial_child
+        if !initial_slot
             && let Some(recipe) = self.catalog.demand(ty)?
             && self.status(tracked, point)? != Status::Never
         {
