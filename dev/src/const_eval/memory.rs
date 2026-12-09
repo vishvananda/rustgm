@@ -22,6 +22,7 @@ use crate::{
 pub(super) use image_paths::ImagePath;
 pub(in crate::const_eval) use ranges::Terminal;
 pub(super) use ranges::{Range, StoragePath};
+pub(super) use reinterpretation::BytePlace;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Liveness {
     Required,
@@ -68,6 +69,7 @@ pub(super) struct Resolved {
 #[derive(Default)]
 pub(super) struct Memory {
     bytes: bytes::Storage,
+    pub(super) cyclic: Option<Box<super::cyclic_storage::Pending>>,
     cells: Vec<Cell>,
     roots: HashMap<LocationId, usize>,
     expired: HashSet<LocationId>,
@@ -82,6 +84,11 @@ impl Memory {
         self.cells
             .len()
             .saturating_add(self.bytes.retained_slots())
+            .saturating_add(
+                self.cyclic
+                    .as_deref()
+                    .map_or(0, super::cyclic_storage::Pending::retained_slots),
+            )
             .saturating_add(self.ordinary_static_types.len().saturating_mul(4))
     }
     pub(super) fn expire(&mut self, locations: &[LocationId]) {

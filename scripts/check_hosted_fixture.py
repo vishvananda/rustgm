@@ -31,6 +31,9 @@ def fixture(manifest):
     abort = plan.get("expected_abort", False)
     if type(abort) is not bool or (abort and (panic != "abort" or "compile_error" in plan)):
         raise ValueError(f"invalid expected_abort in {manifest}")
+    cfg = plan.get("cfg", [])
+    if not isinstance(cfg, list) or any(not isinstance(flag, str) or not flag.isidentifier() for flag in cfg):
+        raise ValueError(f"invalid cfg names in {manifest}")
     path = plan["source"]
     check_relative_path(path, name)
     source = (tests / path).resolve(strict=True)
@@ -42,7 +45,9 @@ def fixture(manifest):
 def oracle(check, plan, source):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
-    cfg = ["--cfg=rustc_oracle"] if plan.get("rustc_oracle_cfg") else []
+    cfg = [f"--cfg={flag}" for flag in plan.get("cfg", [])]
+    if plan.get("rustc_oracle_cfg"):
+        cfg.append("--cfg=rustc_oracle")
     rejection = plan.get("compile_error")
     status = rejection["rustc_status"] if rejection else 0
     check.run("rustc", ["rustc", *cfg, f"--edition={plan['edition']}", f"--target={plan['target']}",
@@ -80,7 +85,7 @@ def qualify(app, manifest, out):
     if missing:
         raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
     check = Check(app, out)
-    guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": []}]
+    guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": plan.get("cfg", [])}]
     if "compile_error" in plan:
         oracle(check, plan, source)
         check_rejection(name, plan, source, check, guests)
@@ -156,7 +161,7 @@ def batch_sources(cases, folder):
         root = generated / relative
         root.write_bytes(original.read_bytes() + b"\npub fn run_fixture() { main(); }\n")
         inputs[relative] = root
-        guests.append({"name": crate, "edition": plan["edition"], "path": relative, "cfg": []})
+        guests.append({"name": crate, "edition": plan["edition"], "path": relative, "cfg": plan.get("cfg", [])})
         selectors[name] = str(index)
         arms.append(f'        Some("{index}") => {crate}::run_fixture(),\n')
     main = generated / "main.rs"

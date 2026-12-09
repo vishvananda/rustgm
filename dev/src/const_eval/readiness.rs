@@ -89,12 +89,12 @@ impl Machine<'_, '_> {
             };
             let (value, target, requirement) = match selected {
                 Inline::Closed(source) => (
-                    reader.inline(source),
+                    self.resolved_inline(source),
                     self.bodies.expressions.get(&source).copied(),
                     Requirement::InlineBody { source, result },
                 ),
                 Inline::Instance(instance) => (
-                    reader.inline_instance(instance, result),
+                    self.resolved_anonymous(instance, result),
                     self.bodies
                         .anonymous
                         .as_deref()

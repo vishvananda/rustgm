@@ -2,6 +2,7 @@
 pub(crate) mod code;
 mod counted;
 pub(crate) mod ctglue;
+mod cyclic_storage;
 mod executed_calls;
 mod extended_storage;
 mod invoked_defaults;
@@ -308,6 +309,7 @@ impl<'a, 'b> Machine<'a, 'b> {
         let result = self.run();
         if result.is_err() {
             self.memory.abandon_byte_reads();
+            self.memory.cyclic = None;
         }
         result.map_err(|(index, failure)| self.error(index, failure))
     }

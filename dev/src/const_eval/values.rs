@@ -4,7 +4,7 @@ use crate::{
     body::ir::{Rvalue, ValueList},
     sema::{
         model::Scalar,
-        values::{Metadata, Overflow, Reader},
+        values::{Metadata, Overflow},
     },
     types::{Kind, instance::Instance},
 };
@@ -113,7 +113,7 @@ impl Machine<'_, '_> {
                 ConstantStep::Pending => return Ok(None),
             },
             Rvalue::InlineConstant(source) => {
-                if let Some(value) = Reader::new(self.evaluator.facts()).inline(source) {
+                if let Some(value) = self.resolved_inline(source) {
                     value
                 } else if let Some(&index) = self.bodies.expressions.get(&source) {
                     return Ok(Some((index, Vec::new(), id)));
@@ -145,7 +145,7 @@ impl Machine<'_, '_> {
                     self.waiting = Some(super::Requirement::SourceAssociatedBody(source));
                     return Ok(None);
                 }
-                if let Some(value) = Reader::new(self.evaluator.facts()).associated(selected) {
+                if let Some(value) = self.resolved_associated(selected) {
                     value
                 } else {
                     return Ok(Some((
@@ -156,7 +156,7 @@ impl Machine<'_, '_> {
                 }
             }
             Rvalue::AssociatedConstant(instance) => {
-                if let Some(value) = Reader::new(self.evaluator.facts()).associated(instance) {
+                if let Some(value) = self.resolved_associated(instance) {
                     value
                 } else if let Some(&index) = self
                     .bodies
@@ -387,7 +387,7 @@ impl Machine<'_, '_> {
         ty: crate::types::TypeId,
     ) -> Result<ConstantStep, Failure> {
         let facts = self.evaluator.facts();
-        if let Some(value) = Reader::new(facts).definition(definition) {
+        if let Some(value) = self.resolved_definition(definition) {
             return Ok(ConstantStep::Value(value));
         }
         if let Some(&index) = self.bodies.definitions.get(&definition) {
@@ -406,7 +406,7 @@ impl Machine<'_, '_> {
                 definition,
                 arguments: crate::types::GenericArgs::EMPTY,
             };
-            if let Some(value) = Reader::new(facts).associated(instance) {
+            if let Some(value) = self.resolved_associated(instance) {
                 return Ok(ConstantStep::Value(value));
             }
             if let Some(&index) = self

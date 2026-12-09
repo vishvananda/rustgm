@@ -2,6 +2,7 @@
 mod access;
 mod codec;
 mod continuations;
+mod cyclic;
 mod enumerations;
 mod fill;
 mod images;
