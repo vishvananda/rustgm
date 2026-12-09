@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. A selected callback can retain private generic-region arguments without changing its closed value boundary. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved. The original ptr::drop_in_place pays the selected sized helper's Destruct obligation and executes the active enum payload, product fields and array elements in place, including on checked byte-backed storage. The original slice drop-in-place path additionally retains logical length and destroys exactly the selected range in the backing allocation.",
-      "remaining": "Vtable-backed object, Box-owned and imported explicit cleanup, open conditional callback payments, and broader default and const contexts remain",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. A selected callback can retain private generic-region arguments without changing its closed value boundary. The original selector now freshly pays a closed generic const Clone callback through one checked late-bound shared argument, retaining both static and caller-local storage. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved. The original ptr::drop_in_place pays the selected sized helper's Destruct obligation and executes the active enum payload, product fields and array elements in place, including on checked byte-backed storage. The original slice drop-in-place path additionally retains logical length and destroys exactly the selected range in the backing allocation.",
+      "remaining": "Vtable-backed object, Box-owned and imported explicit cleanup, broader lifetime-bearing and imported conditional callback payments, and broader default and const contexts remain",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
@@ -222,7 +222,8 @@
         "dev/tests/constant_destruction.rs",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
         "pa31/tests/hosted-explicit-const-drop.json",
-        "pa31/tests/hosted-explicit-slice-drop.json"
+        "pa31/tests/hosted-explicit-slice-drop.json",
+        "pa31/tests/hosted-const-select-borrowed.json"
       ],
       "evidence": [
         "docs/pa31-const-select-ctfe-progress.md",

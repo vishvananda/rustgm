@@ -17,7 +17,22 @@ contract remain unchanged. Two additive, pre-probe source contexts in
 `contract-additional.json` cover distinct complete instances of one callback and
 an existing conditional enclosing owner with two ordinary selected callbacks.
 
-## Implemented source path
+## Reached borrowed conditional callbacks
+
+The [original-library fixture](../pa31/tests/hosted-const-select-borrowed.json)
+calls the actual selector with a generic const Clone callback and one
+late-bound shared input. It tests both a literal-backed reference and a
+reference to a live caller-local value, then executes a different runtime
+callback. Both native runs print `31 47 13`.
+
+The caller's completed reference opening now belongs to the same reached
+statement as its one-use effect payment. The selected instance, actual whole
+opened signature and both Code owners must still agree on resume. A warmed
+callback does not supply permission. This does not admit direct or indirect
+borrowed calls through this selector proof, open result lifetimes, multiple
+binders, or arbitrary imported callback shapes.
+
+## Original implementation checkpoint
 
 - `Inputs::prepare` completes every actual selector relocation after body proof
   and before Code publication, accumulating retention instead of returning after
