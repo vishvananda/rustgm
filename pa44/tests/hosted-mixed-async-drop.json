@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-recursive-async-drop/main.rs",
+  "source_sha256": "f08847249c04529c26e219842cb3a324ff66913b2a488affd8650f464aa0b4be",
+  "stdout": "async cleanup resumes before recursively dropping fields\n",
+  "cfg": [
+    "mixed_cleanup"
+  ]
+}

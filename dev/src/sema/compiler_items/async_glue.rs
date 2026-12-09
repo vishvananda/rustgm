@@ -18,8 +18,8 @@ pub(crate) use adrop_recipe::{
     Method as CleanupMethod, OpenedChild as OpenedCleanupChild, Operation as CleanupOperation,
     Plan as CleanupPlan, Recipe as CleanupRecipe, open_child as open_cleanup_child,
 };
-pub(crate) use adrop_sync::SyncFallback;
 pub(in crate::sema) use adrop_sync::select as synchronize;
+pub(crate) use adrop_sync::{SyncFallback, for_field as sync_cleanup_field};
 pub(in crate::sema) use adropclass::{Cleanup, classify};
 pub(crate) use demand::target as source_async_drop_glue;
 pub(crate) use recipes::{Recipe, recipe};

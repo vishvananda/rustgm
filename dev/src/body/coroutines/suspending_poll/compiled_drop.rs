@@ -7,16 +7,17 @@ use crate::{
     body::{
         instantiate::Materialized,
         ir::{
-            Action, BlockId, Body, BorrowKind, Local, LocalKind, Projection, ProjectionKind,
-            Rvalue, Terminator, VariantId,
+            Action, BinaryOperands, BlockId, Body, BorrowKind, Local, LocalKind, Projection,
+            ProjectionKind, Rvalue, Terminator, VariantId,
         },
         scopes, storage,
     },
+    lex::token::Punctuation,
     resolve::model::DefId,
     sema::{
         compiler_items::{
             AsyncCleanupMethod, AsyncCleanupOperation, FutureGuards, OpenedAsyncCleanupChild,
-            compiler_cleanup_plan, open_async_cleanup_child,
+            compiler_cleanup_plan, open_async_cleanup_child, sync_cleanup_field,
         },
         coroutine_methods::{Entry, FutureMethod},
         members::Selection,
@@ -47,6 +48,18 @@ struct Stage {
     field: ProjectionId,
     result: LocalId,
     path: Box<[ProjectionId]>,
+    before: Box<[SyncStep]>,
+}
+
+struct SyncStep {
+    call: Call,
+    reference: TypeId,
+    path: Box<[ProjectionId]>,
+}
+
+struct Program {
+    stages: Box<[Stage]>,
+    tail: Box<[SyncStep]>,
 }
 
 #[derive(Clone, Copy)]
@@ -94,7 +107,7 @@ pub(in crate::body::coroutines) struct Evidence {
     frame: TypeId,
     ready: VariantId,
     pending: VariantId,
-    stages: Box<[Stage]>,
+    program: Program,
     slots: Box<[u32]>,
 }
 
@@ -129,9 +142,9 @@ pub(crate) fn build(
     facts.aggregates.prepare(&mut facts.types, body.result)?;
     resumption::cleanup_free_protocol(facts, &body, TypeId::UNIT)?;
     let context = super::machine::add_context(&facts.types, &mut body)?;
-    let stages = stages(facts, &mut body, entry)?;
-    let graph = Graph::new(stages.len())?;
-    let slots = generate(facts, &mut body, entry, guards, context, graph, &stages)?;
+    let program = prepare_program(facts, &mut body, entry)?;
+    let graph = Graph::new(program.stages.len())?;
+    let slots = generate(facts, &mut body, entry, guards, context, graph, &program)?;
     finish_poll(
         facts,
         body,
@@ -144,7 +157,7 @@ pub(crate) fn build(
                 frame: entry.frame,
                 ready: entry.ready,
                 pending: entry.pending,
-                stages,
+                program,
                 slots,
             }),
             guards,
@@ -152,11 +165,11 @@ pub(crate) fn build(
     )
 }
 
-fn stages(
+fn prepare_program(
     facts: &mut Declarations,
     body: &mut Body,
     entry: &Entry,
-) -> Result<Box<[Stage]>, &'static str> {
+) -> Result<Program, &'static str> {
     let (region, target) = facts
         .compiler_drop_application(entry.frame)?
         .ok_or("compiler cleanup lost its exact execution dropee")?;
@@ -175,9 +188,13 @@ fn stages(
     let children = children.to_vec();
     let mut calls = HashMap::default();
     let mut stages = Vec::with_capacity(children.len());
+    let mut before = Vec::new();
     plan.for_each_operation(facts, |facts, path, op| {
+        let (path, referent) = project_fields(facts, body, place, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
-            return Err("compiler cleanup requires its synchronous operation continuation");
+            facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
+            before.push(sync_step(facts, path, op, referent, region)?);
+            return Ok(());
         };
         let stage = index(stages.len())?;
         let storage = children
@@ -194,7 +211,6 @@ fn stages(
         if child.opened.future != storage {
             return Err("compiler cleanup changed its actual selected child");
         }
-        let (path, referent) = project_fields(facts, body, place, path)?;
         if !matches!(
             facts.types.kind(child.opened.reference),
             Some(Kind::Reference { mutable: true, referent: actual, .. }) if actual == referent
@@ -213,13 +229,67 @@ fn stages(
             field,
             result,
             path,
+            before: std::mem::take(&mut before).into_boxed_slice(),
         });
         Ok(())
     })?;
     if stages.len() != children.len() {
         return Err("compiler cleanup omitted a sealed child coordinate");
     }
-    Ok(stages.into_boxed_slice())
+    Ok(Program {
+        stages: stages.into_boxed_slice(),
+        tail: before.into_boxed_slice(),
+    })
+}
+
+fn sync_step(
+    facts: &mut Declarations,
+    path: Box<[ProjectionId]>,
+    operation: AsyncCleanupOperation,
+    referent: TypeId,
+    region: RegionId,
+) -> Result<SyncStep, &'static str> {
+    let call = match operation {
+        AsyncCleanupOperation::Glue(target) if target == referent => {
+            let selected = sync_cleanup_field(facts, target, region)?;
+            Call {
+                item: Instance::new(&facts.types, selected.callable)?,
+                definition: selected.member,
+                signature: selected.signature,
+            }
+        }
+        AsyncCleanupOperation::Method(AsyncCleanupMethod::Synchronous(item)) => {
+            let (types, payments) = facts.caller_input_store()?;
+            let Some(Kind::FunctionItem { signature, .. }) = types.kind(item.ty()) else {
+                return Err("compiler cleanup lost its selected synchronous method");
+            };
+            let pay = |work, bytes| payments.charge(work, bytes);
+            pay(1, size_of::<RegionId>())?;
+            let opened = Bound::new(vec![region]).signature_charged(types, signature, 0, &pay)?;
+            call(types, item, opened)?
+        }
+        _ => return Err("compiler cleanup selected another synchronous field operation"),
+    };
+    let Some(Kind::Function {
+        parameters,
+        result: TypeId::UNIT,
+        ..
+    }) = facts.types.kind(call.signature)
+    else {
+        return Err("compiler cleanup lost its actual synchronous call");
+    };
+    let Some(&[reference]) = facts.types.list(parameters) else {
+        return Err("compiler cleanup lost its actual synchronous receiver");
+    };
+    if !matches!(facts.types.kind(reference), Some(Kind::Reference { mutable: true, referent: actual, region: lifetime }) if actual == referent && lifetime == region)
+    {
+        return Err("compiler cleanup changed the synchronous field borrow");
+    }
+    Ok(SyncStep {
+        call,
+        reference,
+        path,
+    })
 }
 
 fn frame_capture(
@@ -395,7 +465,7 @@ fn generate(
     guards: FutureGuards,
     context: ProjectionId,
     graph: Graph,
-    stages: &[Stage],
+    program: &Program,
 ) -> Result<Box<[u32]>, &'static str> {
     facts.prepare_opaque_storage()?;
     let mut emit = Emit {
@@ -403,10 +473,11 @@ fn generate(
         start: 0,
         owned_result: false,
     };
+    let stages = &program.stages;
+    let root = ProjectionId(context.0 + 2);
     let (codes, pending) = dispatch(&mut emit, graph, context, stages)?;
     let mut slots = Vec::with_capacity(stages.len());
     for ((offset, stage), &pending) in (0..).zip(stages).zip(&pending) {
-        let root = ProjectionId(context.0 + 2);
         let at = initialize(facts, &mut emit, stage, root, codes.running)?;
         slots.push(at);
         emit.block(Terminator::Jump(graph.poll(offset)))?;
@@ -444,6 +515,7 @@ fn generate(
         emit.state(pending);
         finish_state(&mut emit, entry.result, entry.pending, false)?;
     }
+    execute_sync(&mut emit, root, &program.tail)?;
     emit.state(codes.returned);
     finish_state(&mut emit, entry.result, entry.ready, true)?;
     super::super::invalid_poll::append_with_ready(
@@ -504,12 +576,8 @@ fn initialize(
     running: ValueId,
 ) -> Result<u32, &'static str> {
     emit.state(running);
-    emit.statement(Action::Project(ProjectionId(root.0 - 1)));
-    emit.statement(Action::Project(root));
-    for &part in &stage.path {
-        emit.statement(Action::Project(part));
-    }
-    let endpoint = stage.path.last().copied().unwrap_or(root);
+    execute_sync(emit, root, &stage.before)?;
+    let endpoint = project_path(emit, root, &stage.path);
     let child = stage.child.opened;
     let callee = emit.value(
         stage.child.constructor.item.ty(),
@@ -550,6 +618,43 @@ fn initialize(
     Ok(at)
 }
 
+fn project_path(emit: &mut Emit<'_>, root: ProjectionId, path: &[ProjectionId]) -> ProjectionId {
+    emit.statement(Action::Project(ProjectionId(root.0 - 1)));
+    emit.statement(Action::Project(root));
+    for &part in path {
+        emit.statement(Action::Project(part));
+    }
+    path.last().copied().unwrap_or(root)
+}
+
+fn execute_sync(
+    emit: &mut Emit<'_>,
+    root: ProjectionId,
+    steps: &[SyncStep],
+) -> Result<(), &'static str> {
+    for step in steps {
+        let endpoint = project_path(emit, root, &step.path);
+        let callee = emit.value(step.call.item.ty(), Rvalue::Function(step.call.definition))?;
+        let borrowed = emit.value(
+            step.reference,
+            Rvalue::Borrow {
+                place: Place::Projection(endpoint),
+                kind: BorrowKind::Immediate,
+            },
+        )?;
+        let arguments = emit.arguments(&[borrowed])?;
+        emit.value(
+            TypeId::UNIT,
+            Rvalue::Call {
+                signature: step.call.signature,
+                callee,
+                arguments,
+            },
+        )?;
+    }
+    Ok(())
+}
+
 fn finish_state(
     emit: &mut Emit<'_>,
     ty: TypeId,
@@ -584,12 +689,13 @@ impl Evidence {
             return false;
         };
         let Ok(i) = self
+            .program
             .stages
             .binary_search_by_key(&field.0, |stage| stage.field.0)
         else {
             return false;
         };
-        let Ok(graph) = Graph::new(self.stages.len()) else {
+        let Ok(graph) = Graph::new(self.program.stages.len()) else {
             return false;
         };
         let Ok(i_u32) = index(i) else {
@@ -610,30 +716,30 @@ pub(in crate::body::coroutines) fn validate(
     witness: &Evidence,
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
-    let graph = Graph::new(witness.stages.len())?;
+    let graph = Graph::new(witness.program.stages.len())?;
     if types.compiler_cleanup_frame(permit.future()) != Some(true)
         || body.source != permit.source()
         || body.instance != permit.instance()
         || body.const_context
         || body.place_type(Place::Projection(FRAME)) != Some(witness.frame)
-        || witness.slots.len() != witness.stages.len()
+        || witness.slots.len() != witness.program.stages.len()
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution }
             if Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
     {
         return Err("compiler cleanup changed its actual future, origin or ABI");
     }
-    require_branch(body, BlockId(0), graph.init(0), BlockId(1))?;
-    for ((i, stage), &store) in (0..).zip(&witness.stages).zip(&witness.slots) {
-        require_stage(types, body, witness, graph, (i, stage, store))?;
-    }
-    require_return(body, graph.done(), witness.ready)?;
     let state = checked_state(body, 5, |value| {
         matches!(value, Rvalue::Read(Place::Projection(super::STATE)))
     })?;
-    let returned = checked_state(body, 8, |value| {
-        matches!(value, Rvalue::Scalar(id)
-            if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
-    })?;
+    let first = require_branch(body, BlockId(0), graph.init(0), BlockId(1))?;
+    require_state_test(body, first, state, 0)?;
+    for ((i, stage), &store) in (0..).zip(&witness.program.stages).zip(&witness.slots) {
+        require_stage(types, body, witness, graph, state, (i, stage, store))?;
+    }
+    require_return(body, graph.done(), witness.ready)?;
+    require_sync_calls(body, graph.done(), &witness.program.tail, None)?;
+    require_state_write(body, graph.done(), 2)?;
+    let returned = checked_state(body, 8, |value| code(body, value) == Some(2))?;
     super::super::invalid_poll::validate_with_ready(
         types,
         body,
@@ -650,13 +756,22 @@ fn require_stage(
     body: &Body,
     witness: &Evidence,
     graph: Graph,
+    state: ValueId,
     (i, stage, store): (u32, &Stage, u32),
 ) -> Result<(), &'static str> {
-    require_branch(
+    let resume = require_branch(
         body,
         BlockId(i + 1),
         graph.poll(i),
         graph.after_resume_test(i),
+    )?;
+    require_state_test(body, resume, state, u128::from(i + 3))?;
+    require_state_write(body, graph.init(i), 1)?;
+    require_sync_calls(
+        body,
+        graph.init(i),
+        &stage.before,
+        Some(stage.child.constructor),
     )?;
     let init = body
         .blocks
@@ -691,7 +806,99 @@ fn require_stage(
     {
         return Err("compiler cleanup changed its selected child poll");
     }
+    require_state_write(body, graph.pending(i), u128::from(i + 3))?;
     require_return(body, graph.pending(i), witness.pending)
+}
+
+fn require_sync_calls(
+    body: &Body,
+    block: BlockId,
+    steps: &[SyncStep],
+    constructor: Option<Call>,
+) -> Result<(), &'static str> {
+    let block = body
+        .blocks
+        .get(block.0 as usize)
+        .ok_or("compiler cleanup lost its ordered call block")?;
+    let mut actual = body.statements(block).iter().filter_map(|statement| {
+        let Action::Evaluate(id) = statement.action else {
+            return None;
+        };
+        body.values
+            .get(id.0 as usize)
+            .is_some_and(|value| matches!(value.kind, Rvalue::Call { .. }))
+            .then_some(id)
+    });
+    for call in steps.iter().map(|step| step.call).chain(constructor) {
+        if !actual
+            .next()
+            .is_some_and(|value| requires_call(body, value, call))
+        {
+            return Err("compiler cleanup changed its checked method and field order");
+        }
+    }
+    if actual.next().is_some() {
+        return Err("compiler cleanup added an unordered destruction call");
+    }
+    Ok(())
+}
+
+fn require_state_test(
+    body: &Body,
+    id: ValueId,
+    state: ValueId,
+    expected: u128,
+) -> Result<(), &'static str> {
+    let matched = body.values.get(id.0 as usize).is_some_and(|value| {
+        value.ty == BOOL
+            && matches!(value.kind, Rvalue::Binary {
+            operands: BinaryOperands::Neither,
+            operator: Punctuation::EqualEqual,
+            left,
+            right,
+        } if left == state && body.values.get(right.0 as usize)
+            .is_some_and(|tag| code(body, tag.kind) == Some(expected)))
+    });
+    if !matched {
+        return Err("compiler cleanup changed the tested suspension state");
+    }
+    Ok(())
+}
+
+fn require_state_write(body: &Body, block: BlockId, expected: u128) -> Result<(), &'static str> {
+    let block = body
+        .blocks
+        .get(block.0 as usize)
+        .ok_or("compiler cleanup lost its state transition")?;
+    let mut writes = body
+        .statements(block)
+        .iter()
+        .filter_map(|statement| match statement.action {
+            Action::Store {
+                place: Place::Projection(super::STATE),
+                value,
+            } => Some(value),
+            _ => None,
+        });
+    if !writes.next().is_some_and(|value| {
+        body.values
+            .get(value.0 as usize)
+            .is_some_and(|tag| code(body, tag.kind) == Some(expected))
+    }) || writes.next().is_some()
+    {
+        return Err("compiler cleanup changed its exact persisted suspension state");
+    }
+    Ok(())
+}
+
+fn code(body: &Body, value: Rvalue) -> Option<u128> {
+    let Rvalue::Scalar(id) = value else {
+        return None;
+    };
+    let crate::sema::model::Scalar::Integer(value) = body.scalars.get(id.0 as usize)? else {
+        return None;
+    };
+    Some(*value)
 }
 
 fn require_branch(

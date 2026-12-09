@@ -45,8 +45,24 @@ impl AsyncDrop for Child {
     }
 }
 
+#[cfg(mixed_cleanup)]
+struct SyncChild;
+#[cfg(mixed_cleanup)]
+impl Drop for SyncChild {
+    fn drop(&mut self) {
+        record(5);
+    }
+}
+
+#[cfg(mixed_cleanup)]
+const EXPECTED: u32 = 12354;
+#[cfg(not(mixed_cleanup))]
+const EXPECTED: u32 = 1234;
+
 struct Parent {
     _first: Child,
+    #[cfg(mixed_cleanup)]
+    _middle: SyncChild,
     _second: Child,
 }
 
@@ -67,6 +83,8 @@ impl AsyncDrop for Parent {
 pub fn main() {
     let mut value = ManuallyDrop::new(Parent {
         _first: Child(3),
+        #[cfg(mixed_cleanup)]
+        _middle: SyncChild,
         _second: Child(4),
     });
     let mut context = Context::from_waker(Waker::noop());
@@ -77,8 +95,8 @@ pub fn main() {
         assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Pending);
         assert_eq!(TRACE.load(Ordering::Relaxed), 1);
         assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Ready(()));
-        assert_eq!(TRACE.load(Ordering::Relaxed), 1234);
+        assert_eq!(TRACE.load(Ordering::Relaxed), EXPECTED);
     }
-    assert_eq!(TRACE.load(Ordering::Relaxed), 1234);
+    assert_eq!(TRACE.load(Ordering::Relaxed), EXPECTED);
     println!("async cleanup resumes before recursively dropping fields");
 }

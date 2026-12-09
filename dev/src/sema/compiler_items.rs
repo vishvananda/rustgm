@@ -26,7 +26,6 @@ pub(in crate::sema) use operator_contract::exported as exported_operator_role;
 pub(in crate::sema) mod async_cleanup;
 mod async_glue;
 mod async_registration;
-pub(crate) use async_glue::SyncFallback as AsyncDropSyncFallback;
 pub(in crate::sema) use async_glue::synchronize as select_async_drop_sync;
 pub(in crate::sema) use async_glue::{
     Cleanup as AsyncCleanupKind, classify as classify_async_cleanup,
@@ -39,6 +38,7 @@ pub(crate) use async_glue::{
     recipe as async_operation_recipe, require_runtime_body as require_async_glue_body,
     source_async_drop_glue,
 };
+pub(crate) use async_glue::{SyncFallback as AsyncDropSyncFallback, sync_cleanup_field};
 mod cdrop;
 pub(crate) mod const_payments;
 mod copying;
