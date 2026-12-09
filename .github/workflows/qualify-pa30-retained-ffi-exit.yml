@@ -1,0 +1,65 @@
+name: Qualify retained FFI cases and the original copied variadic cursor
+on:
+  push:
+    branches: [qualify/pa30-retained-ffi-exit]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check native ABI demand and source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='variadic_calls'
+          make test-upstream
+      - name: Verify the FFI inventory and generate only the missing fixture oracle
+        run: |
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30/units/ffi-closure -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app obj/rust/dev-fast/rustgm --jobs 2
+          python3 scripts/storage.py run -- python3 scripts/course.py pa30 --unit ffi-closure --app obj/rust/dev-fast/rustgm --jobs 2 --bless --case tests/spec/statics/interior-storage.rs
+          python3 scripts/check_layout.py --unit ffi-closure
+          python3 scripts/storage.py run -- python3 scripts/course.py pa30 --unit ffi-closure --app obj/rust/dev-fast/rustgm --jobs 2
+          d=obj/qualification/original-cursor-clone
+          mkdir -p "$d"
+          git ls-files -m -o --exclude-standard -z -- pa30/tests pa30/units/ffi-closure > "$d/generated.paths"
+          tar --null --files-from "$d/generated.paths" -czf "$d/exact-generated-oracles.tar.gz"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --prune-under obj/native/pa30/units/ffi-closure -- python3 scripts/check_native.py pa30 --unit ffi-closure --app obj/rust/dev-fast/rustgm --jobs 2
+      - name: Compare original VaList clone, read and cleanup
+        run: |
+          d=obj/qualification/original-cursor-clone
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          for manifest in hosted-original-cursor-clone; do
+            status=0
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest "pa30/tests/$manifest.json" --out "$d/$manifest" || status=$?
+            if test "$status" -ne 0; then
+              find "$d/$manifest" -name compile.stderr -exec sed -n '1,24p' {} +
+              exit "$status"
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa30-original-cursor-clone-receipts
+          path: |
+            obj/qualification/original-cursor-clone/exact-generated-oracles.tar.gz
+            obj/native/pa30/units/ffi-closure/evidence.json
+            obj/qualification/original-cursor-clone/**/compile.stderr
+            obj/qualification/original-cursor-clone/**/receipt.json
+            obj/qualification/original-cursor-clone/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
