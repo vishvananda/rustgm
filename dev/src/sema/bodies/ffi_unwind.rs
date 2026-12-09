@@ -23,7 +23,7 @@ impl Checker<'_> {
         let Some(Constructor::Function { convention, .. }) = self.head(node, signature)? else {
             return Ok(());
         };
-        if convention.abi != Abi::CUnwind || !self.propagates_foreign_unwind() {
+        if !convention.abi.permits_foreign_unwind() || !self.propagates_foreign_unwind() {
             return Ok(());
         }
         let message = match self.direct_function(node, callee)? {
@@ -71,7 +71,7 @@ impl Checker<'_> {
                 || matches!(
                     self.facts.types.kind(function.signature),
                     Some(Kind::Function { convention, .. })
-                        if matches!(convention.abi, Abi::C | Abi::Unadjusted)
+                        if matches!(convention.abi, Abi::C | Abi::Sysv64 | Abi::Unadjusted)
                 )
         })
     }

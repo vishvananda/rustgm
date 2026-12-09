@@ -280,6 +280,9 @@ impl Stage {
                 crate::types::callable::Abi::CUnwind => {
                     return Err("C-unwind source metadata requires its versioned unwind ABI");
                 }
+                crate::types::callable::Abi::Sysv64 | crate::types::callable::Abi::Sysv64Unwind => {
+                    return Err("named SysV ABI export requires its exact versioned signature");
+                }
                 crate::types::callable::Abi::Unadjusted if self.declaration_policies() => {
                     g::Convention::Unadjusted
                 }
