@@ -1,0 +1,59 @@
+name: Replay a partially moved future from a separate crate
+on:
+  push:
+    branches: [qualify/pa43-partial-state-source-transport]
+permissions:
+  contents: read
+jobs:
+  source-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve all tool scratch to the worker disk
+        run: |
+          dir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$dir"
+          filesystem=$(findmnt -T "$dir" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Check the updated suspending provider with a fresh v16 client and the pinned Rust oracle
+        run: |
+          set -euo pipefail
+          make all
+          make test-upstream
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          dir=obj/qualification/partial-future-transport
+          mkdir -p "$dir"
+          rustc=$(rustup which rustc)
+          python3 scripts/storage.py run --prune-under "$dir" -- env PYTHONPATH=scripts python3 - "$rustc" "$dir" <<'PYCODE'
+          import json
+          from pathlib import Path
+          import sys
+
+          from check_pa43_source_transport import Check, FIXTURE, native, oracle, sha
+
+          rustc, out = (Path(value).resolve() for value in sys.argv[1:])
+          record = json.loads((FIXTURE/'outcomes.json').read_text())
+          transport = record['suspending']
+          provider, consumer, observer = (FIXTURE / transport[key] for key in ('provider', 'consumer', 'observer'))
+          for path in [provider, consumer, observer]:
+              assert sha(path) == record['sha256'][path.name]
+          assert 'resume_partial' in consumer.read_text() and 'resume_partial' in observer.read_text()
+          expected = transport['stdout'].encode()
+          app = Path('obj/rust/release/rustgm').resolve()
+          oracle(Check(app, out/'rustc'), rustc, provider, consumer, expected, ('--cfg', 'rustc_oracle'))
+          native(Check(app, out/'v16'), provider, consumer, observer, expected)
+          print('Pinned Rust and the fresh RustGM v16 client preserved the moved-field frame state')
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: partial-frame-source-receipts
+          path: obj/qualification/partial-future-transport/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
