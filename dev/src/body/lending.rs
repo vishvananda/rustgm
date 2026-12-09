@@ -33,6 +33,29 @@ impl Permit {
     }
 }
 
+/// Add destruction inputs only after the invocation and storage graph have
+/// authenticated. In particular, a pending returned future owns a result
+/// until its normal return transfer, even when the wrapper owns no locals.
+pub(crate) fn record_factory_values(
+    facts: &Declarations,
+    body: &mut Body,
+    permit: &Permit,
+    query: &mut crate::types::destruction::NeedsDrop,
+) -> Result<(), &'static str> {
+    if body.instance != Some(permit.instance()) || body.owned.is_some() {
+        return Err("async wrapper destruction belongs to another verified factory");
+    }
+    let births = body.values.len();
+    facts.charge_caller_inputs(
+        body.statements.len(),
+        size_of::<super::drops::values::Facts>()
+            + births.saturating_mul(2 * size_of::<super::ir::Temporary>())
+            + 4 * size_of::<super::drops::values::Release>()
+            + crate::support::retained::new_map::<ValueId, usize>(births),
+    )?;
+    super::build::factory_owned_values(facts, body, query)
+}
+
 struct Interface {
     input: Contract,
     parameters: [TypeId; 2],

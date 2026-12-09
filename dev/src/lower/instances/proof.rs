@@ -162,6 +162,10 @@ fn factory_requirements(
         let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
         drops::values::refine_generated_children(facts, body, &mut query)?;
         query
+    } else if let crate::body::factories::Permit::Lending(lending) = permit {
+        let mut query = crate::types::destruction::NeedsDrop::sparse_ordinary(custom);
+        crate::body::lending::record_factory_values(facts, body, lending, &mut query)?;
+        query
     } else {
         crate::types::destruction::NeedsDrop::new(custom)
     };
