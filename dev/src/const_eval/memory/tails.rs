@@ -1,11 +1,11 @@
 //! Checked unsized field selection forwards metadata without reading its contents.
-use super::{Constant, Failure, Machine, Reader, Resolved, TypeId};
+use super::{Constant, Failure, Machine, RawAccess, Reader, Resolved, TypeId};
 use crate::{
     sema::{
         members::Selection,
         values::{Metadata, ProjectionStorage, StoredShape, TailStorage},
     },
-    types::Kind,
+    types::{Kind, Primitive},
 };
 
 #[cfg(test)]
@@ -116,6 +116,63 @@ impl Machine<'_, '_> {
             .projection(place.address, u64::from(index), stored)?;
         metadata.map_or(Ok(value), |metadata| value.with_metadata(metadata))
     }
+    /// A transparent string cell has the same checked byte range as its only
+    /// field. Validate the actual UTF-8 field without sizing the nominal DST.
+    pub(in crate::const_eval) fn str_cell_reference(
+        &mut self,
+        place: Resolved,
+        mutable: bool,
+    ) -> Result<Option<Constant>, Failure> {
+        let metadata = place
+            .address
+            .metadata()
+            .ok_or("constant string cell lacks length")?;
+        let raw = place
+            .raw
+            .ok_or("constant string cell lacks its raw anchor")?;
+        if raw.ty != place.ty || raw.location != place.address.location() || place.union.is_some() {
+            return Err("constant string cell differs from its checked raw anchor".into());
+        }
+        self.path(place.address)?.fields_only()?;
+        let (base, physical) = self.raw_dst_backing(place)?;
+        let str_ty = TypeId::primitive(Primitive::Str);
+        let stored = self.raw_dst_field_type(place.ty, physical, 0, str_ty, metadata)?;
+        let reader = Reader::new(self.evaluator.facts());
+        if reader.projection_layout(physical, 0)?.offset != 0
+            || !matches!(reader.storage_shape(physical)?, StoredShape::Product { fields: [only], union: false, .. } if *only == stored)
+        {
+            return Err("constant string cell is not its original transparent storage".into());
+        }
+        let field = self
+            .evaluator
+            .projection(base, 0, stored)?
+            .with_metadata(metadata)?;
+        if self
+            .checked_sequence_reference(
+                Resolved {
+                    address: field,
+                    raw: Some(RawAccess {
+                        location: field.location(),
+                        ty: str_ty,
+                        ..raw
+                    }),
+                    ty: str_ty,
+                    union: None,
+                },
+                mutable,
+                None,
+            )?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        Ok(Some(if mutable {
+            place.address
+        } else {
+            self.evaluator.share_reference(place.address, place.ty)?
+        }))
+    }
+
     fn field_ordinal(&self, field: Selection) -> Result<u32, Failure> {
         Ok(match field {
             Selection::Tuple(index) => index,

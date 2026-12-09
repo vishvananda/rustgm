@@ -320,6 +320,11 @@ impl Reader<'_> {
                 Some(Kind::Array { element, length }),
                 Metadata::Length(n),
             ) => selected == element && n <= length,
+            (
+                Some(Kind::Primitive(crate::types::Primitive::Str)),
+                Some(Kind::Array { element, length }),
+                Metadata::Length(n),
+            ) => element == TypeId::primitive(crate::types::Primitive::U8) && n <= length,
             (Some(Kind::Adt(left, _)), Some(Kind::Adt(right, _)), _) => left == right,
             (Some(Kind::Tuple(left)), Some(Kind::Tuple(right)), _) => {
                 types.list(left).ok_or("missing logical tail fields")?.len()
