@@ -484,7 +484,7 @@ fn recursive_derive_obligations_and_operator_boundary_are_explicit()
         std::fs::write(path.with_extension("rustc-stderr"), &rustc.stderr)?;
         assert_eq!(
             rustc.status.code(),
-            Some(if accepted { 0 } else { 1 }),
+            Some(i32::from(!accepted)),
             "{name}: {}",
             String::from_utf8_lossy(&rustc.stderr)
         );
