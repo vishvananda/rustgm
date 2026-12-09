@@ -1,0 +1,99 @@
+name: Qualify the borrowed generic PA44 async call
+on:
+  push:
+    branches: [qualify/pa44-selected-receiver-native]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Expose the exact unproved lifetime and its source obligation
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          def insert(path, anchor, source):
+              p=Path(path)
+              s=p.read_text()
+              assert s.count(anchor) == 1, path
+              p.write_text(s.replace(anchor, anchor + source))
+          insert('dev/src/body/regions.rs', '#[derive(Clone, Copy)]\npub enum Kind', '')
+          p=Path('dev/src/body/regions.rs')
+          p.write_text(p.read_text().replace('#[derive(Clone, Copy)]\npub enum Kind', '#[derive(Clone, Copy, Debug)]\npub enum Kind',1))
+          insert('dev/src/borrow/regions/check.rs',
+            '            // A requirement of retained trait evidence names that evidence.',
+            """
+                      if input.source.source().is_some_and(|source| source.file.0 == 13) {
+                          eprintln!("PA44 UNSAT {:?} owner={:?} source={:?} signature={:?} universals={:?} assumptions={:?} index={index} first_proof={first_proof} found={:?} evidence={evidence:?}",
+                              failure, input.key, input.source, input.signature, input.universals, input.assumptions,
+                              found.map(|row| (row.source, row.kind)));
+                          for proof in &input.proofs {
+                              eprintln!("PA44 DEBT at={:?} eq={:?} out={:?} type={:?}", proof.source,
+                                  proof.proof.equalities, proof.proof.outlives, proof.proof.types);
+                          }
+                          eprintln!("PA44 FACTS {:?}", input.obligations.iter().map(|row| (row.source, row.kind)).collect::<Vec<_>>());
+                      }
+          """)
+          p=Path('dev/src/types/relations.rs')
+          s=p.read_text()
+          a='            solution: self.graph.solve()?,'
+          assert s.count(a)==1
+          s=s.replace(a,
+             """            solution: self.graph.solve().map_err(|failure| {
+                              if let Error::Unsatisfied { longer, shorter, .. } = failure {
+                                  let aliases = |target| self.variables.iter()
+                                      .filter_map(|(lifetime, &region)| (region == target).then_some(lifetime))
+                                      .collect::<Vec<_>>();
+                                  eprintln!("PA44 GRAPH {failure:?} longer={:?} shorter={:?} universals={:?}",
+                                      aliases(longer), aliases(shorter), self.arguments);
+                              }
+                              failure
+                          })?,""")
+          p.write_text(s)
+          insert('dev/src/sema/coroutine_methods/polling.rs', '    if future != caller.ty {',
+             """
+                  let arguments = |ty| match facts.types.kind(ty) {
+                      Some(Kind::Future { arguments, .. }) => facts.types.arguments(arguments)
+                          .map(|values| values.collect::<Vec<_>>()),
+                      _ => None,
+                  };
+                  eprintln!("PA44 POLL call={:?} selected={:?}", arguments(caller.ty), arguments(future));
+          """)
+          PYTRACE
+      - name: Build the candidate once
+        id: candidate
+        env:
+          CARGO_PROFILE_DEV_FAST_OPT_LEVEL: '1'
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml \
+            --profile dev-fast --target-dir obj/rust --locked --bin rustgm
+      - name: Generic lending with the actual AsyncFnMut premise
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: |
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          root=obj/qualification/pa44-advanced-native/pa44/hosted-lending-async
+          status=0
+          python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "pa44/tests/hosted-lending-async.json" --out "$root" || status=1
+          find "$root" -name compile.stderr -exec tail -48 {} \;
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
