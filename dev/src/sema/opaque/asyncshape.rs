@@ -305,7 +305,11 @@ impl Declarations {
         let function = *crate::sema::compiler_items::async_operation_recipe(report, self, owner)?
             .ok_or_else(|| Error::unlocated("generated async drop lost its actual source recipe"))?
             .function;
-        self.prepare_source_future_shape(report, &function, || false)
+        self.prepare_source_future_shape(report, &function, || false)?;
+        self.opaques.async_drop_sync =
+            crate::sema::compiler_items::select_async_drop_sync(self, owner, function.signature)
+                .map_err(|message| report.body_error(function.node, message))?;
+        Ok(())
     }
 
     fn prepare_source_future_shape(

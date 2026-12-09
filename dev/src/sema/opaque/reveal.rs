@@ -201,9 +201,8 @@ impl Declarations {
         }
         Ok((pending, roots, deferred))
     }
-    /// The no-destruction entry is available only for a closed dropee whose
-    /// actual fields and registered destructor set require no cleanup. Never
-    /// publish this representation for a target needing generated operations.
+    /// The synchronous entry borrows its actual closed dropee. Never reveal
+    /// this simple frame for a target needing recursive async operations.
     pub(crate) fn require_compiler_future_frame(
         &mut self,
         future: TypeId,
@@ -228,7 +227,10 @@ impl Declarations {
         {
             return Ok(());
         }
-        use crate::types::{arguments::Argument, destruction::NeedsDrop};
+        use crate::{
+            sema::compiler_items::{AsyncCleanupKind, classify_async_cleanup},
+            types::arguments::Argument,
+        };
         let mut inputs = self
             .types
             .arguments(arguments)
@@ -238,30 +240,13 @@ impl Declarations {
         else {
             return Err("compiler async drop requires its borrow and exact dropee type");
         };
-        if let Some(Kind::Adt(item, _)) = self.types.kind(target)
-            && self.destructors.async_item(item).is_some()
-        {
-            return Err(
+        match classify_async_cleanup(self, target)? {
+            AsyncCleanupKind::None => Ok(()),
+            AsyncCleanupKind::Synchronous if self.opaques.async_drop_sync.is_some() => Ok(()),
+            _ => Err(
                 "async_drop_in_place requires generated destruction for its selected owned target",
-            );
+            ),
         }
-        self.aggregates.prepare(&mut self.types, target)?;
-        let methods = self.destructors.implementations();
-        self.charge_caller_inputs(
-            methods.len(),
-            methods
-                .len()
-                .saturating_mul(4 * size_of::<crate::types::ItemId>()),
-        )?;
-        let mut needs = NeedsDrop::sparse_ordinary(methods.iter().map(|method| method.item));
-        let required = needs.demand(&self.types, &self.aggregates, target)?;
-        self.charge_caller_inputs(needs.steps, 0)?;
-        if required {
-            return Err(
-                "async_drop_in_place requires generated destruction for its selected owned target",
-            );
-        }
-        Ok(())
     }
 
     /// The symbolic field identities come from the checked family. Executable

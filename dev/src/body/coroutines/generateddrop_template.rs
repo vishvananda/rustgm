@@ -1,14 +1,18 @@
-//! The compiler helper's initial no-destruction recipe never uses its written CFG.
+//! Compiler async cleanup uses the actual native fallback, never its written CFG.
 use crate::{
     body::{
         ir::{
             Action, Body, Local, LocalId, LocalKind, Owner, Rvalue, Statement, Terminator, Value,
-            ValueId,
+            ValueId, ValueList,
         },
         scopes, storage,
         templates::Template,
     },
-    sema::{compiler_items::AsyncDropRecipe, model::Declarations, opaque::AuthoredBody},
+    sema::{
+        compiler_items::{AsyncDropRecipe, AsyncDropSyncFallback},
+        model::Declarations,
+        opaque::AuthoredBody,
+    },
     types::{Kind, TypeId, destruction::NeedsDrop, parameters::environment::Environment},
 };
 use std::sync::Arc;
@@ -41,8 +45,9 @@ pub(crate) fn template(
         8,
         size_of::<Body>()
             + size_of::<Local>()
-            + size_of::<Value>()
-            + 3 * size_of::<Statement>()
+            + 3 * size_of::<Value>()
+            + 5 * size_of::<Statement>()
+            + size_of::<ValueId>()
             + size_of::<storage::Exit>()
             + size_of::<storage::Scope>(),
     )?;
@@ -56,13 +61,21 @@ pub(crate) fn template(
         source,
     });
     body.storage = Some(storage::Facts::entry(source));
-    body.values.push(Value {
-        ty: TypeId::UNIT,
-        kind: Rvalue::Unit,
-    });
+    let sync = facts.opaques.async_drop_sync;
+    let result = if let Some(selected) = sync {
+        body.values.extend(sync_values(selected, *parameter));
+        body.arguments.push(ValueId(0));
+        ValueId(2)
+    } else {
+        body.values.push(Value {
+            ty: TypeId::UNIT,
+            kind: Rvalue::Unit,
+        });
+        ValueId(0)
+    };
     body.statements
-        .extend(initial().map(|action| Statement { source, action }));
-    crate::body::build::finish_factory(&mut body, ValueId(0))?;
+        .extend(initial(result).map(|action| Statement { source, action }));
+    crate::body::build::finish_factory(&mut body, result)?;
     validate(facts, &body, &family)?;
 
     let mut needs = NeedsDrop::in_environment(
@@ -81,11 +94,79 @@ pub(crate) fn template(
     })
 }
 
-const fn initial() -> [Action; 2] {
+fn initial(result: ValueId) -> impl Iterator<Item = Action> {
+    std::iter::once(Action::StorageLive(LocalId(0)))
+        .chain((0..=result.0).map(|index| Action::Evaluate(ValueId(index))))
+}
+
+fn sync_values(selected: AsyncDropSyncFallback, parameter: TypeId) -> [Value; 3] {
     [
-        Action::StorageLive(LocalId(0)),
-        Action::Evaluate(ValueId(0)),
+        Value {
+            ty: parameter,
+            kind: Rvalue::Read(crate::body::ir::Place::Local(LocalId(0))),
+        },
+        Value {
+            ty: selected.callable,
+            kind: Rvalue::Function(selected.member),
+        },
+        Value {
+            ty: TypeId::UNIT,
+            kind: Rvalue::Call {
+                signature: selected.signature,
+                callee: ValueId(1),
+                arguments: ValueList { start: 0, end: 1 },
+            },
+        },
     ]
+}
+
+fn checked_operation(
+    sync: Option<AsyncDropSyncFallback>,
+    body: &Body,
+    parameter: TypeId,
+) -> Result<ValueId, &'static str> {
+    match (sync, body.values.as_slice(), body.arguments.as_slice()) {
+        (
+            None,
+            [
+                Value {
+                    ty: TypeId::UNIT,
+                    kind: Rvalue::Unit,
+                },
+            ],
+            [],
+        ) => Ok(ValueId(0)),
+        (
+            Some(selected),
+            [
+                Value {
+                    ty: input,
+                    kind: Rvalue::Read(crate::body::ir::Place::Local(LocalId(0))),
+                },
+                Value {
+                    ty: callable,
+                    kind: Rvalue::Function(definition),
+                },
+                Value {
+                    ty: TypeId::UNIT,
+                    kind:
+                        Rvalue::Call {
+                            signature,
+                            callee: ValueId(1),
+                            arguments: ValueList { start: 0, end: 1 },
+                        },
+                },
+            ],
+            [ValueId(0)],
+        ) if *input == parameter
+            && *callable == selected.callable
+            && *definition == selected.member
+            && *signature == selected.signature =>
+        {
+            Ok(ValueId(2))
+        }
+        _ => Err("compiler async drop changed its selected cleanup operation or actual operand"),
+    }
 }
 
 pub(super) fn validate(
@@ -103,27 +184,18 @@ pub(super) fn validate(
     else {
         return Err("compiler async drop changed its capture arity");
     };
-    let expected = initial()
-        .into_iter()
-        .chain([Action::StorageDead(LocalId(0))]);
+    let result = checked_operation(facts.opaques.async_drop_sync, body, *parameter)?;
+    let expected = initial(result).chain([Action::StorageDead(LocalId(0))]);
     if !matches!(body.locals.as_slice(), [local] if local.ty == *parameter && local.kind == LocalKind::Parameter(0))
-        || !matches!(
-            body.values.as_slice(),
-            [Value {
-                ty: TypeId::UNIT,
-                kind: Rvalue::Unit
-            }]
-        )
-        || !body.arguments.is_empty()
         || !body.projections.is_empty()
-        || !matches!(body.blocks.as_slice(), [block] if block.start == 0 && block.end == 3 && block.terminator == Terminator::Return(ValueId(0)))
+        || !matches!(body.blocks.as_slice(), [block] if block.start == 0 && block.end == result.0 + 3 && block.terminator == Terminator::Return(result))
         || !body
             .statements
             .iter()
             .map(|statement| statement.action)
             .eq(expected)
     {
-        return Err("compiler async drop changed its generated no-destruction body");
+        return Err("compiler async drop changed its exact generated frame operations");
     }
     Ok(())
 }

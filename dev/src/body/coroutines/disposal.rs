@@ -235,7 +235,7 @@ fn boolean() -> TypeId {
 }
 fn completion(types: &Store, future: TypeId) -> (Punctuation, ValueId) {
     // Every started state of this sealed frame is cleanup-free, including after unwind.
-    if types.has_suspension_frame(future) {
+    if types.has_suspension_frame(future) || types.has_checked_capture_frame(future) {
         (Punctuation::Greater, ValueId(1))
     } else {
         (Punctuation::EqualEqual, ValueId(3))
