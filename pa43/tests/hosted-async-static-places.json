@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-static-places/main.rs",
+  "source_sha256": "1dd1948b622149c72b0aa583980cfefed8d3f9471ccba90bce6e3ba4e5c3b049",
+  "stdout": "async polls read the selected static fields before and after suspension\n"
+}

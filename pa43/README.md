@@ -58,6 +58,10 @@ can move a non-`Copy` sibling independently.
 The [operand order fixture](tests/hosted-async-arguments.json) changes memory
 between polls and checks the values captured before and after an await in
 call arguments, tuples, arrays, struct literals, and range bounds.
+The [static place fixture](tests/hosted-async-static-places.json) reads
+different fields of the same static array before and after an await. It
+checks both pending and immediately ready polls without copying the static
+array into the frame.
 The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
 that stack-only locals and temporaries run their destructors before either await
 and on completion. It checks the trace at each pending poll and at `Ready`.
