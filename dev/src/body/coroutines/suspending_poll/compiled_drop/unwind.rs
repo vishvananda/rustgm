@@ -2,8 +2,9 @@
 use super::{
     Action, BlockId, Body, BorrowKind, Call, Dispatch, Emit, Entry, FutureGuards, Kind, Place,
     Program, ProjectionId, ProjectionKind, Rvalue, ShortLoans, Stage, SyncStep, Terminator, TypeId,
-    async_region_inventory, child_constructor, index, prelude, project, require_branch,
-    require_return, require_state_test, require_state_write, requires_call, sync_step, tails,
+    async_region_inventory, child_constructor, index, parked_root, prelude, project,
+    require_branch, require_return, require_state_test, require_state_write, requires_call,
+    sync_step, tails,
 };
 use crate::{
     body::coroutines::invalid_poll,
@@ -15,21 +16,19 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-struct StageBlocks {
-    init: BlockId,
-    construct: BlockId,
-    poll: BlockId,
-    inspect: BlockId,
-    pending: BlockId,
+pub(super) struct StageBlocks {
+    pub(super) init: BlockId,
+    pub(super) construct: BlockId,
+    pub(super) poll: BlockId,
+    pub(super) inspect: BlockId,
+    pub(super) pending: BlockId,
 }
 
 struct Layout {
     stages: Box<[StageBlocks]>,
     tail: BlockId,
     done: BlockId,
-    suffixes: Box<[Option<BlockId>]>,
-    resume: BlockId,
-    abort: BlockId,
+    suffixes: SuffixLayout,
     invalid: BlockId,
 }
 
@@ -39,15 +38,32 @@ pub(super) struct Evidence {
     /// Actual exceptional edge for each checked source operation, in order.
     operations: Box<[Edge]>,
     /// Compact synchronized suffixes preserve the first exception.
-    tails: Box<[Edge]>,
+    tails: Box<[CheckedTail]>,
 }
 
 #[derive(Clone, Copy)]
-struct Edge {
-    at: BlockId,
-    success: BlockId,
-    failure: BlockId,
-    call: Call,
+pub(super) struct Edge {
+    pub(super) at: BlockId,
+    pub(super) success: BlockId,
+    pub(super) failure: BlockId,
+    pub(super) call: Call,
+}
+
+pub(super) struct SuffixLayout {
+    blocks: Box<[Option<BlockId>]>,
+    resume: BlockId,
+    abort: BlockId,
+}
+
+pub(super) enum CheckedTail {
+    Call(Edge),
+    Test {
+        at: BlockId,
+        place: ProjectionId,
+        variant: crate::sema::members::VariantId,
+        yes: BlockId,
+        no: BlockId,
+    },
 }
 
 impl Layout {
@@ -72,44 +88,19 @@ impl Layout {
             index(program.tail.as_ref().map_or(0, |(_, steps)| steps.len()))?,
         )?;
         let done = advance(&mut next, 1)?;
-        let mut active = vec![false; topology.suffixes.len()];
-        for op in &topology.operations {
-            let mut suffix = op.suffix;
-            while let Some(id) = suffix {
-                if std::mem::replace(&mut active[id], true) {
-                    break;
-                }
-                suffix = topology.suffixes[id].next;
-            }
-        }
-        let suffixes = active
-            .into_iter()
-            .map(|active| {
-                if active {
-                    advance(&mut next, 1).map(Some)
-                } else {
-                    Ok(None)
-                }
-            })
-            .collect::<Result<Box<[_]>, _>>()?;
-        let resume = advance(&mut next, 1)?;
-        let abort = advance(&mut next, 1)?;
+        let suffixes = SuffixLayout::new(topology, &mut next)?;
         let invalid = advance(&mut next, 3)?;
         Ok(Self {
             stages: stages.into_boxed_slice(),
             tail,
             done,
             suffixes,
-            resume,
-            abort,
             invalid,
         })
     }
 
     fn cleanup(&self, target: Option<usize>) -> BlockId {
-        target
-            .and_then(|id| self.suffixes[id])
-            .unwrap_or(self.resume)
+        self.suffixes.target(target)
     }
 
     fn init(&self, stage: usize) -> BlockId {
@@ -117,7 +108,53 @@ impl Layout {
     }
 }
 
-fn advance(next: &mut u32, count: u32) -> Result<BlockId, &'static str> {
+impl SuffixLayout {
+    pub(super) fn new(topology: &tails::Topology, next: &mut u32) -> Result<Self, &'static str> {
+        let blocks = topology
+            .active_suffixes()
+            .into_iter()
+            .map(|active| {
+                if active {
+                    advance(next, 1).map(Some)
+                } else {
+                    Ok(None)
+                }
+            })
+            .collect::<Result<Box<[_]>, _>>()?;
+        let resume = advance(next, 1)?;
+        let abort = advance(next, 1)?;
+        Ok(Self {
+            blocks,
+            resume,
+            abort,
+        })
+    }
+
+    pub(super) fn target(&self, continuation: Option<usize>) -> BlockId {
+        continuation
+            .and_then(|id| self.blocks[id])
+            .unwrap_or(self.resume)
+    }
+
+    pub(super) fn require_terminals(&self, body: &Body) -> Result<(), &'static str> {
+        if body
+            .blocks
+            .get(self.resume.0 as usize)
+            .map(|row| row.terminator)
+            != Some(Terminator::Resume)
+            || body
+                .blocks
+                .get(self.abort.0 as usize)
+                .map(|row| row.terminator)
+                != Some(Terminator::Panic)
+        {
+            return Err("async unwind changed its terminal outcomes");
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn advance(next: &mut u32, count: u32) -> Result<BlockId, &'static str> {
     let id = BlockId(*next);
     *next = next
         .checked_add(count)
@@ -169,7 +206,14 @@ pub(super) fn generate(
     };
     let (codes, pending) = generation.dispatch(context)?;
     let starts = generation.normal(facts, entry, context, codes, &pending)?;
-    let tails = generation.cleanup(facts, loans, &topology.suffixes)?;
+    let tails = finish_suffixes(
+        facts,
+        loans,
+        &mut generation.emit,
+        &graph.suffixes,
+        (&topology.suffixes, root, &fields),
+        false,
+    )?;
     invalid_poll::append_with_ready(
         facts,
         generation.emit.body,
@@ -187,29 +231,13 @@ pub(super) fn generate(
     })
 }
 
-fn shared_fields(
+pub(super) fn shared_fields(
     facts: &Declarations,
     body: &mut Body,
     field: ProjectionId,
     fields: &[tails::Field],
 ) -> Result<(ProjectionId, Vec<ProjectionId>), &'static str> {
-    let Some(Kind::Reference {
-        mutable: true,
-        referent,
-        region,
-    }) = facts.types.kind(body.projections[field.0 as usize].ty)
-    else {
-        return Err("unwinding cleanup lost its parked unique reference");
-    };
-    let root = project(
-        body,
-        Place::Projection(field),
-        ProjectionKind::Dereference {
-            mutable: true,
-            region,
-        },
-        referent,
-    )?;
+    let root = parked_root(&facts.types, body, field)?;
     let mut ids = Vec::with_capacity(fields.len());
     for &field in fields {
         let base = field.parent.map_or(root, |i| ids[i]);
@@ -359,48 +387,107 @@ impl Generation<'_> {
         super::finish_state(&mut self.emit, entry.result, entry.ready, true)?;
         Ok(starts.into_boxed_slice())
     }
-
-    fn cleanup(
-        &mut self,
-        facts: &mut Declarations,
-        loans: &mut ShortLoans<'_>,
-        suffixes: &[tails::Continuation],
-    ) -> Result<Box<[Edge]>, &'static str> {
-        let mut edges = Vec::new();
-        for (id, suffix) in suffixes.iter().enumerate() {
-            let Some(at) = self.graph.suffixes[id] else {
-                continue;
-            };
-            let (projection, method) = match suffix.cleanup {
-                tails::Cleanup::WholeField(field) => (self.fields[field], None),
-                tails::Cleanup::ReleaseBox { field, method } => (
-                    field.map_or(self.root, |field| self.fields[field]),
-                    Some(method),
-                ),
-            };
-            let target = self.emit.body.projections[projection.0 as usize].ty;
-            let borrow = loans.allocate(facts)?;
-            let operation = method.map_or(AsyncCleanupOperation::Glue(target), |method| {
-                AsyncCleanupOperation::Method(AsyncCleanupMethod::Synchronous(method))
-            });
-            let step = sync_step(facts, Box::new([]), operation, target, borrow)?;
-            sync_call(&mut self.emit, &step, projection)?;
-            let edge = Edge {
-                at,
-                success: self.graph.cleanup(suffix.next),
-                failure: self.graph.abort,
-                call: step.call,
-            };
-            self.emit.block(edge.terminator())?;
-            edges.push(edge);
-        }
-        self.emit.block(Terminator::Resume)?;
-        self.emit.block(Terminator::Panic)?;
-        Ok(edges.into_boxed_slice())
-    }
 }
 
-fn poll_stage(
+pub(super) fn finish_suffixes(
+    facts: &mut Declarations,
+    loans: &mut ShortLoans<'_>,
+    emit: &mut Emit<'_>,
+    graph: &SuffixLayout,
+    (suffixes, root, fields): (&[tails::Continuation], ProjectionId, &[ProjectionId]),
+    selected: bool,
+) -> Result<Box<[CheckedTail]>, &'static str> {
+    let mut evidence = Vec::new();
+    for (id, suffix) in suffixes.iter().enumerate() {
+        let Some(at) = graph.blocks[id] else {
+            continue;
+        };
+        let (projection, method) = match suffix.cleanup {
+            tails::Cleanup::WholeField(field) => (fields[field], None),
+            tails::Cleanup::ReleaseBox { field, method } => {
+                (field.map_or(root, |field| fields[field]), Some(method))
+            }
+            tails::Cleanup::SelectVariant {
+                field,
+                variant,
+                chosen,
+            } => {
+                let place = field.map_or(root, |field| fields[field]);
+                project_parked(emit, root, place)?;
+                let condition = emit.value(
+                    super::BOOL,
+                    Rvalue::IsVariant {
+                        place: Place::Projection(place),
+                        variant,
+                    },
+                )?;
+                let yes = graph.target(chosen);
+                let no = graph.target(suffix.next);
+                emit.block(Terminator::Branch { condition, yes, no })?;
+                evidence.push(CheckedTail::Test {
+                    at,
+                    place,
+                    variant,
+                    yes,
+                    no,
+                });
+                continue;
+            }
+        };
+        if selected {
+            project_parked(emit, root, projection)?;
+        }
+        let target = emit.body.projections[projection.0 as usize].ty;
+        let borrow = loans.allocate(facts)?;
+        let operation = method.map_or(AsyncCleanupOperation::Glue(target), |method| {
+            AsyncCleanupOperation::Method(AsyncCleanupMethod::Synchronous(method))
+        });
+        let step = sync_step(facts, Box::new([]), operation, target, borrow)?;
+        sync_call(emit, &step, projection)?;
+        let edge = Edge {
+            at,
+            success: graph.target(suffix.next),
+            failure: graph.abort,
+            call: step.call,
+        };
+        emit.block(edge.terminator())?;
+        evidence.push(CheckedTail::Call(edge));
+    }
+    emit.block(Terminator::Resume)?;
+    emit.block(Terminator::Panic)?;
+    Ok(evidence.into_boxed_slice())
+}
+
+pub(super) fn project_parked(
+    emit: &mut Emit<'_>,
+    root: ProjectionId,
+    projection: ProjectionId,
+) -> Result<(), &'static str> {
+    let mut path = Vec::new();
+    let mut current = projection;
+    while current != root {
+        let Some(Place::Projection(parent)) = emit
+            .body
+            .projections
+            .get(current.0 as usize)
+            .map(|part| part.base)
+        else {
+            return Err("exceptional cleanup lost its anchored field path");
+        };
+        if parent.0 >= current.0 {
+            return Err("exceptional cleanup has a cyclic field path");
+        }
+        path.push(current);
+        current = parent;
+    }
+    emit.statement(Action::Project(root));
+    for part in path.into_iter().rev() {
+        emit.statement(Action::Project(part));
+    }
+    Ok(())
+}
+
+pub(super) fn poll_stage(
     facts: &mut Declarations,
     emit: &mut Emit<'_>,
     entry: &Entry,
@@ -457,7 +544,7 @@ fn poll_stage(
     Ok(edge)
 }
 
-fn sync_call(
+pub(super) fn sync_call(
     emit: &mut Emit<'_>,
     step: &SyncStep,
     field: ProjectionId,
@@ -483,14 +570,14 @@ fn sync_call(
 }
 
 impl Edge {
-    fn terminator(self) -> Terminator {
+    pub(super) fn terminator(self) -> Terminator {
         Terminator::Unwind {
             normal: self.success,
             cleanup: self.failure,
         }
     }
 
-    fn require(self, body: &Body) -> Result<(), &'static str> {
+    pub(super) fn require(self, body: &Body) -> Result<(), &'static str> {
         let block = body
             .blocks
             .get(self.at.0 as usize)
@@ -502,6 +589,31 @@ impl Edge {
             return Err("generated async unwind changed the selected call or cleanup edge");
         }
         Ok(())
+    }
+}
+
+impl CheckedTail {
+    pub(super) fn require(&self, body: &Body) -> Result<(), &'static str> {
+        match *self {
+            Self::Call(edge) => edge.require(body),
+            Self::Test {
+                at,
+                place,
+                variant,
+                yes,
+                no,
+            } => {
+                let condition = require_branch(body, at, yes, no)?;
+                if matches!(body.values.get(condition.0 as usize).map(|row| row.kind),
+                    Some(Rvalue::IsVariant { place: Place::Projection(actual), variant: selected })
+                        if actual == place && selected == variant)
+                {
+                    Ok(())
+                } else {
+                    Err("exceptional cleanup changed its checked discriminant")
+                }
+            }
+        }
     }
 }
 
@@ -531,18 +643,9 @@ impl Evidence {
         guards: FutureGuards,
     ) -> Result<(), &'static str> {
         let graph = &self.graph;
+        graph.suffixes.require_terminals(body)?;
         if self.starts.len() != witness.program.stages.len()
             || graph.stages.len() != self.starts.len()
-            || body
-                .blocks
-                .get(graph.resume.0 as usize)
-                .map(|b| b.terminator)
-                != Some(Terminator::Resume)
-            || body
-                .blocks
-                .get(graph.abort.0 as usize)
-                .map(|b| b.terminator)
-                != Some(Terminator::Panic)
         {
             return Err("async unwind changed its selected initializers or terminal outcomes");
         }
@@ -560,12 +663,23 @@ impl Evidence {
             let resume = require_branch(body, BlockId(index(i)? + 1), lane.poll, next)?;
             let pending = u128::from(index(i)? + 3);
             require_state_test(body, resume, state, pending)?;
-            self.require_stage(types, body, witness, i, stage, *lane)?;
+            require_child(
+                types,
+                body,
+                witness,
+                stage,
+                *lane,
+                graph.init(i + 1),
+                self.starts[i],
+            )?;
             require_state_write(body, lane.pending, pending)?;
             require_return(body, lane.pending, witness.pending)?;
         }
-        for &edge in self.operations.iter().chain(&self.tails) {
+        for &edge in &self.operations {
             edge.require(body)?;
+        }
+        for tail in &self.tails {
+            tail.require(body)?;
         }
         require_state_write(body, graph.done, 2)?;
         require_return(body, graph.done, witness.ready)?;
@@ -581,36 +695,35 @@ impl Evidence {
             Some(witness.ready),
         )
     }
+}
 
-    fn require_stage(
-        &self,
-        types: &Store,
-        body: &Body,
-        witness: &super::Evidence,
-        i: usize,
-        stage: &Stage,
-        lane: StageBlocks,
-    ) -> Result<(), &'static str> {
-        super::require_capture(types, body, witness, stage.capture)?;
-        require_state_write(body, lane.construct, 1)?;
-        require_state_write(body, lane.poll, 1)?;
-        let condition = require_branch(body, lane.inspect, self.graph.init(i + 1), lane.pending)?;
-        if !matches!(body.values.get(condition.0 as usize).map(|value| value.kind),
+pub(super) fn require_child(
+    types: &Store,
+    body: &Body,
+    witness: &super::Evidence,
+    stage: &Stage,
+    lane: StageBlocks,
+    after: BlockId,
+    start: u32,
+) -> Result<(), &'static str> {
+    super::require_capture(types, body, witness, stage.capture)?;
+    require_state_write(body, lane.construct, 1)?;
+    require_state_write(body, lane.poll, 1)?;
+    let condition = require_branch(body, lane.inspect, after, lane.pending)?;
+    if !matches!(body.values.get(condition.0 as usize).map(|value| value.kind),
             Some(Rvalue::IsVariant {place: Place::Local(actual), variant})
                 if actual == stage.result && variant == witness.ready)
-        {
-            return Err("generated cleanup changed its actual ready test");
-        }
-        let start = self.starts[i];
-        let block = &body.blocks[lane.construct.0 as usize];
-        if block.terminator != Terminator::Jump(lane.poll)
-            || block.end.checked_sub(3) != Some(start)
-            || !matches!(body.statements.get(start as usize).map(|s| s.action),
+    {
+        return Err("generated cleanup changed its actual ready test");
+    }
+    let block = &body.blocks[lane.construct.0 as usize];
+    if block.terminator != Terminator::Jump(lane.poll)
+        || block.end.checked_sub(3) != Some(start)
+        || !matches!(body.statements.get(start as usize).map(|s| s.action),
                 Some(Action::Store {place: Place::Projection(id), value})
                     if id == stage.field && requires_call(body, value, stage.child.constructor))
-        {
-            return Err("generated cleanup changed its actual child constructor");
-        }
-        Ok(())
+    {
+        return Err("generated cleanup changed its actual child constructor");
     }
+    Ok(())
 }

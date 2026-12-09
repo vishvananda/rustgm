@@ -1,10 +1,10 @@
-//! Concrete products retain declaration-order child paths and selected destructors.
+//! Concrete dropees retain declaration-order child paths and selected destructors.
 pub(super) mod dropee_order;
 use super::{Cleanup, classify};
 use crate::{
     resolve::package::Error,
     sema::{
-        members::{FieldId, Selection},
+        members::{FieldId, Selection, VariantId},
         model::Declarations,
     },
     support::{hash::HashMap, retained::Growth},
@@ -14,7 +14,7 @@ use crate::{
         instance::Instance,
     },
 };
-pub(crate) use dropee_order::{OpenedChild, Operation, open_child};
+pub(crate) use dropee_order::{Choice, OpenedChild, Operation, open_child};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Method {
@@ -37,6 +37,11 @@ struct Child {
     ty: TypeId,
 }
 
+struct VariantChildren {
+    variant: VariantId,
+    fields: Box<[Child]>,
+}
+
 enum Children {
     Fields {
         entries: Box<[Child]>,
@@ -46,22 +51,31 @@ enum Children {
         element: TypeId,
         length: u64,
     },
+    Variants(Box<[VariantChildren]>),
 }
 
 impl Children {
     fn types(&self) -> impl DoubleEndedIterator<Item = TypeId> + '_ {
-        let (fields, array) = match self {
-            Self::Fields { entries, .. } => (entries.as_ref(), None),
-            Self::Array { element, length } => (&[][..], (*length != 0).then_some(*element)),
+        let (fields, variants, array) = match self {
+            Self::Fields { entries, .. } => (entries.as_ref(), &[][..], None),
+            Self::Array { element, length } => {
+                (&[][..], &[][..], (*length != 0).then_some(*element))
+            }
+            Self::Variants(variants) => (&[][..], variants.as_ref(), None),
         };
         // An array checks its element recipe once before selecting any sites.
-        fields.iter().map(|field| field.ty).chain(array)
+        fields
+            .iter()
+            .chain(variants.iter().flat_map(|variant| variant.fields.iter()))
+            .map(|field| field.ty)
+            .chain(array)
     }
 
     fn sites(&self) -> impl Iterator<Item = Child> + '_ {
         let (fields, array) = match self {
             Self::Fields { entries, .. } => (entries.as_ref(), None),
             Self::Array { element, length } => (&[][..], Some((*element, *length))),
+            Self::Variants(_) => (&[][..], None),
         };
         fields
             .iter()
@@ -80,6 +94,16 @@ impl Children {
             Self::Array { length, .. } => {
                 usize::try_from(*length).map_err(|_| "async array length exceeds host size")
             }
+            Self::Variants(variants) => Ok(variants
+                .iter()
+                .fold(0usize, |total, row| total.saturating_add(row.fields.len()))),
+        }
+    }
+
+    fn type_count(&self) -> Result<usize, &'static str> {
+        match self {
+            Self::Array { length, .. } => Ok(usize::from(*length != 0)),
+            _ => self.site_count(),
         }
     }
 }
@@ -94,6 +118,15 @@ pub(crate) enum Recipe {
         release_box: Option<Instance>,
         fields: Box<[(Place, TypeId)]>,
     },
+    Variants {
+        method: Option<Method>,
+        cases: Box<[VariantFields]>,
+    },
+}
+
+pub(crate) struct VariantFields {
+    pub(crate) variant: VariantId,
+    pub(crate) fields: Box<[(Place, TypeId)]>,
 }
 
 pub(crate) struct Plan {
@@ -159,12 +192,14 @@ impl Plan {
                             .charge_caller_inputs(growth.work + 1, growth.bytes)
                             .map_err(Error::unlocated)?;
                         states.insert(ty, State::Active);
+                        let children_count = children
+                            .as_ref()
+                            .map_or(Ok(0), Children::type_count)
+                            .map_err(Error::unlocated)?;
                         let growth = Growth::vector::<Work>(
                             work.len(),
                             work.capacity(),
-                            children
-                                .as_ref()
-                                .map_or(1, |row| row.types().size_hint().0 + 1),
+                            children_count.saturating_add(1),
                         );
                         facts
                             .charge_caller_inputs(growth.work, growth.bytes)
@@ -179,7 +214,8 @@ impl Plan {
                 },
                 Work::Seal(ty, children) => {
                     let recipe = seal(facts, &states, ty, children.as_ref(), &mut select)?;
-                    let asynchronous = matches!(recipe, Recipe::Product { .. });
+                    let asynchronous =
+                        matches!(recipe, Recipe::Product { .. } | Recipe::Variants { .. });
                     let needed = !matches!(recipe, Recipe::Empty);
                     states.insert(
                         ty,
@@ -268,20 +304,44 @@ fn seal(
     facts
         .charge_caller_inputs(sites, sites.saturating_mul(size_of::<(Place, TypeId)>()))
         .map_err(Error::unlocated)?;
+    if let Children::Variants(variants) = children {
+        facts
+            .charge_caller_inputs(
+                variants.len(),
+                variants.len().saturating_mul(size_of::<VariantFields>()),
+            )
+            .map_err(Error::unlocated)?;
+        return Ok(Recipe::Variants {
+            method,
+            cases: variants
+                .iter()
+                .map(|variant| VariantFields {
+                    variant: variant.variant,
+                    fields: needed_fields(states, variant.fields.iter().copied()),
+                })
+                .collect(),
+        });
+    }
     Ok(Recipe::Product {
         method,
         release_box,
-        fields: children
-            .sites()
-            .filter(|child| {
-                matches!(
-                    states.get(&child.ty),
-                    Some(State::Completed { needed: true, .. })
-                )
-            })
-            .map(|child| (child.projection, child.ty))
-            .collect(),
+        fields: needed_fields(states, children.sites()),
     })
+}
+
+fn needed_fields(
+    states: &HashMap<TypeId, State>,
+    sites: impl Iterator<Item = Child>,
+) -> Box<[(Place, TypeId)]> {
+    sites
+        .filter(|child| {
+            matches!(
+                states.get(&child.ty),
+                Some(State::Completed { needed: true, .. })
+            )
+        })
+        .map(|child| (child.projection, child.ty))
+        .collect()
 }
 
 fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'static str> {
@@ -299,6 +359,9 @@ fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'s
         {
             facts.aggregates.prepare(&mut facts.types, ty)?;
             let shape = facts.aggregates.shape(&facts.types, ty)?;
+            if shape.definition.kind == Aggregate::Enum {
+                return variant_children(facts, item, shape);
+            }
             if shape.definition.kind != Aggregate::Struct {
                 return Ok(None);
             }
@@ -316,13 +379,59 @@ fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'s
         }
         _ => return Ok(None),
     };
+    let entries = field_children(facts, fields, first, content)?;
+    Ok(Some(Children::Fields {
+        entries,
+        owned_box: content.is_some(),
+    }))
+}
+
+fn variant_children(
+    facts: &Declarations,
+    item: crate::types::ItemId,
+    shape: crate::types::aggregate::Shape<'_>,
+) -> Result<Option<Children>, &'static str> {
+    let declared = facts.members.variants(item);
+    let layout = shape.variants();
+    if declared.len() != layout.len() {
+        return Err("async cleanup enum changed its actual variant inventory");
+    }
+    facts.charge_caller_inputs(
+        declared.len(),
+        declared.len().saturating_mul(size_of::<VariantChildren>()),
+    )?;
+    let variants = declared
+        .iter()
+        .copied()
+        .zip(layout)
+        .map(|(variant, shape)| {
+            let fields = facts
+                .members
+                .variants
+                .get(variant.0 as usize)
+                .ok_or("async cleanup enum lost its actual variant fields")?;
+            Ok(VariantChildren {
+                variant,
+                fields: field_children(facts, shape.fields, Some(fields.start), None)?,
+            })
+        })
+        .collect::<Result<Box<[_]>, &'static str>>()?;
+    Ok(Some(Children::Variants(variants)))
+}
+
+fn field_children(
+    facts: &Declarations,
+    fields: crate::types::ListId,
+    first: Option<u32>,
+    content: Option<TypeId>,
+) -> Result<Box<[Child]>, &'static str> {
     let fields = facts
         .types
         .list(fields)
         .ok_or("async cleanup lost its owning product fields")?;
     let sites = fields.len().saturating_add(usize::from(content.is_some()));
     facts.charge_caller_inputs(sites, sites.saturating_mul(size_of::<Child>()))?;
-    let entries = content
+    Ok(content
         .into_iter()
         .map(|ty| Child {
             projection: Place::BoxContent,
@@ -334,11 +443,7 @@ fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'s
             })),
             ty,
         }))
-        .collect();
-    Ok(Some(Children::Fields {
-        entries,
-        owned_box: content.is_some(),
-    }))
+        .collect())
 }
 
 fn retain<T>(facts: &Declarations, values: &mut Vec<T>, value: T) -> Result<(), &'static str> {

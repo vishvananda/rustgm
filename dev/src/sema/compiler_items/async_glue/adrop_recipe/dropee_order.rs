@@ -1,7 +1,7 @@
 //! The typed depth-first execution order distinguishes repeated field paths.
-use super::{Method, Place, Plan, Recipe, retain};
+use super::{Method, Place, Plan, Recipe, VariantFields, retain};
 use crate::{
-    sema::model::Declarations,
+    sema::{members::VariantId, model::Declarations},
     support::hash::HashMap,
     types::{Kind, RegionId, TypeId, instance::Instance, substitute::Bound},
 };
@@ -10,13 +10,23 @@ use crate::{
 pub(crate) enum Operation {
     Glue(TypeId),
     Method(Method),
+    Choice(Choice),
 }
 
-enum Work {
+#[derive(Clone, Copy)]
+pub(crate) enum Choice {
+    Begin,
+    Case(VariantId),
+    End,
+}
+
+enum Work<'a> {
     Root(TypeId),
     Field(Place, TypeId),
     EndField,
     ReleaseBox(Instance),
+    Case(&'a VariantFields),
+    EndChoice,
 }
 
 impl Plan {
@@ -55,6 +65,15 @@ impl Plan {
                     visit(facts, &path, Operation::Method(Method::Synchronous(method)))?;
                     continue;
                 }
+                Work::Case(case) => {
+                    visit(facts, &path, Operation::Choice(Choice::Case(case.variant)))?;
+                    push_fields(facts, &mut work, &case.fields)?;
+                    continue;
+                }
+                Work::EndChoice => {
+                    visit(facts, &path, Operation::Choice(Choice::End))?;
+                    continue;
+                }
             };
             match by_type
                 .get(&ty)
@@ -76,14 +95,22 @@ impl Plan {
                                 .first()
                                 .is_some_and(|(place, _)| matches!(place, Place::BoxContent)),
                     );
-                    for &(projection, child) in fields[leading_content..].iter().rev() {
-                        retain(facts, &mut work, Work::Field(projection, child))?;
-                    }
+                    push_fields(facts, &mut work, &fields[leading_content..])?;
                     if let Some(release) = *release_box {
                         retain(facts, &mut work, Work::ReleaseBox(release))?;
                     }
                     if let &[(projection, child)] = &fields[..leading_content] {
                         retain(facts, &mut work, Work::Field(projection, child))?;
+                    }
+                }
+                Recipe::Variants { method, cases } => {
+                    if let Some(method) = *method {
+                        visit(facts, &path, Operation::Method(method))?;
+                    }
+                    visit(facts, &path, Operation::Choice(Choice::Begin))?;
+                    retain(facts, &mut work, Work::EndChoice)?;
+                    for case in cases.iter().rev() {
+                        retain(facts, &mut work, Work::Case(case))?;
                     }
                 }
             }
@@ -102,6 +129,7 @@ impl Plan {
         let mut opened = HashMap::default();
         self.for_each_operation(facts, |facts, _, op| {
             match op {
+                Operation::Choice(_) => {}
                 Operation::Glue(ty) => {
                     if facts.types.contains_parameters(ty) != Some(false) {
                         return Err("async cleanup retained open synchronous glue");
@@ -131,6 +159,17 @@ impl Plan {
         })?;
         Ok(storage)
     }
+}
+
+fn push_fields(
+    facts: &Declarations,
+    work: &mut Vec<Work<'_>>,
+    fields: &[(Place, TypeId)],
+) -> Result<(), &'static str> {
+    for &(projection, child) in fields.iter().rev() {
+        retain(facts, work, Work::Field(projection, child))?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy)]

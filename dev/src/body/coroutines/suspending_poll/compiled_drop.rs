@@ -1,4 +1,5 @@
 //! Poll the actual checked child cleanup in its permanent frame coordinate.
+mod selection;
 mod tails;
 mod unwind;
 use super::{
@@ -19,8 +20,8 @@ use crate::{
     resolve::model::DefId,
     sema::{
         compiler_items::{
-            AsyncCleanupMethod, AsyncCleanupOperation, AsyncCleanupPlace, FutureGuards,
-            OpenedAsyncCleanupChild, compiler_cleanup_plan, open_async_cleanup_child,
+            AsyncCleanupMethod, AsyncCleanupOperation, AsyncCleanupPlace, AsyncCleanupRecipe,
+            FutureGuards, OpenedAsyncCleanupChild, compiler_cleanup_plan, open_async_cleanup_child,
             sync_cleanup_field,
         },
         coroutine_methods::{Entry, FutureMethod},
@@ -72,6 +73,21 @@ struct Program {
     capture_field: ProjectionId,
     stages: Box<[Stage]>,
     tail: Option<(Capture, Box<[SyncStep]>)>,
+    selection: Option<selection::Schedule>,
+}
+
+impl Program {
+    fn sync_group(&self, index: usize) -> Result<(Capture, &[SyncStep]), &'static str> {
+        if let Some(stage) = self.stages.get(index) {
+            return Ok((stage.capture, &stage.before));
+        }
+        if index == self.stages.len()
+            && let Some((capture, steps)) = &self.tail
+        {
+            return Ok((*capture, steps));
+        }
+        Err("compiler cleanup lost its checked synchronous group")
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -121,6 +137,7 @@ pub(in crate::body::coroutines) struct Evidence {
     pending: VariantId,
     program: Program,
     slots: Box<[u32]>,
+    selected: Option<Box<selection::Evidence>>,
     unwind: Option<Box<unwind::Evidence>>,
 }
 
@@ -155,19 +172,35 @@ pub(crate) fn build(
     let context = super::machine::add_context(&facts.types, &mut body)?;
     let mut loans = ShortLoans::new(facts, &mut contract)?;
     let program = prepare_program(facts, &mut body, entry, &mut loans)?;
-    let (slots, unwind) =
-        if facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort {
-            let graph = Graph::new(program.stages.len())?;
-            (
-                generate(facts, &mut body, entry, guards, context, graph, &program)?,
-                None,
-            )
+    let abort = facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort;
+    let (slots, selected, unwind) = if let Some(schedule) = &program.selection {
+        let selected = if abort {
+            selection::generate_abort(facts, &mut body, entry, guards, context, &program, schedule)?
         } else {
-            let unwind = unwind::generate(
-                facts, &mut body, entry, guards, context, &program, &mut loans,
-            )?;
-            (Box::new([]) as Box<[u32]>, Some(Box::new(unwind)))
+            selection::generate_unwind(
+                facts,
+                &mut body,
+                entry,
+                guards,
+                context,
+                (&program, schedule),
+                &mut loans,
+            )?
         };
+        (Box::new([]) as Box<[u32]>, Some(Box::new(selected)), None)
+    } else if abort {
+        let graph = Graph::new(program.stages.len())?;
+        (
+            generate(facts, &mut body, entry, guards, context, graph, &program)?,
+            None,
+            None,
+        )
+    } else {
+        let unwind = unwind::generate(
+            facts, &mut body, entry, guards, context, &program, &mut loans,
+        )?;
+        (Box::new([]) as Box<[u32]>, None, Some(Box::new(unwind)))
+    };
     finish_poll(
         facts,
         body,
@@ -182,6 +215,7 @@ pub(crate) fn build(
                 pending: entry.pending,
                 program,
                 slots,
+                selected,
                 unwind,
             }),
             guards,
@@ -210,11 +244,23 @@ fn prepare_program(
             .saturating_mul(size_of::<Stage>() + size_of::<u32>() + 1024),
     )?;
     let children = children.to_vec();
+    let mut selection = plan
+        .parts()
+        .1
+        .iter()
+        .any(|(_, recipe)| matches!(recipe, AsyncCleanupRecipe::Variants { .. }))
+        .then(selection::Builder::default);
     let mut calls = HashMap::default();
     let mut stages = Vec::with_capacity(children.len());
     let mut before = Vec::new();
     let mut active = None;
     plan.for_each_operation(facts, |facts, path, op| {
+        if let AsyncCleanupOperation::Choice(choice) = op {
+            return selection
+                .as_mut()
+                .ok_or("variant cleanup lacks its selected schedule")?
+                .choice(facts, body, capture_field, path, choice);
+        }
         let capture = if let Some(capture) = active {
             capture
         } else {
@@ -224,11 +270,23 @@ fn prepare_program(
         };
         let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
+            if let Some(selection) = &mut selection {
+                selection.step(
+                    facts,
+                    selection::Step::Sync {
+                        group: stages.len(),
+                        index: before.len(),
+                    },
+                )?;
+            }
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
             let borrow = loans.allocate(facts)?;
             before.push(sync_step(facts, path, op, referent, borrow)?);
             return Ok(());
         };
+        if let Some(selection) = &mut selection {
+            selection.step(facts, selection::Step::Child(stages.len()))?;
+        }
         let stage = index(stages.len())?;
         let storage = children
             .get(stage as usize)
@@ -276,6 +334,7 @@ fn prepare_program(
         capture_field,
         stages: stages.into_boxed_slice(),
         tail: active.map(|capture| (capture, before.into_boxed_slice())),
+        selection: selection.map(selection::Builder::finish).transpose()?,
     })
 }
 
@@ -377,6 +436,30 @@ fn capture_binding(
         referent,
     )?;
     Ok(Capture { field, local, root })
+}
+
+fn parked_root(
+    types: &Store,
+    body: &mut Body,
+    field: ProjectionId,
+) -> Result<ProjectionId, &'static str> {
+    let Some(Kind::Reference {
+        mutable: true,
+        referent,
+        region,
+    }) = types.kind(body.projections[field.0 as usize].ty)
+    else {
+        return Err("compiler cleanup lost its parked unique reference");
+    };
+    project(
+        body,
+        Place::Projection(field),
+        ProjectionKind::Dereference {
+            mutable: true,
+            region,
+        },
+        referent,
+    )
 }
 
 fn project(
@@ -594,7 +677,15 @@ fn generate(
         owned_result: false,
     };
     let stages = &program.stages;
-    let (codes, pending) = dispatch(&mut emit, graph, context, stages)?;
+    let (codes, pending) = dispatch(
+        &mut emit,
+        context,
+        stages,
+        graph.init(0),
+        graph.invalid(),
+        None,
+        |i| graph.poll(i),
+    )?;
     let mut slots = Vec::with_capacity(stages.len());
     let mut needs = crate::types::destruction::NeedsDrop::sparse_ordinary(
         facts
@@ -608,37 +699,14 @@ fn generate(
         let at = initialize(&mut emit, stage, codes.running, owned)?;
         slots.push(at);
         emit.block(Terminator::Jump(graph.poll(offset)))?;
-        let callee = emit.value(
-            stage.child.poll.item.ty(),
-            Rvalue::Function(stage.child.poll.definition),
-        )?;
-        let polled = super::poll_call(
+        abort_poll(
             facts,
             &mut emit,
-            callee,
-            stage.child.poll.signature,
-            stage.field,
+            entry,
+            stage,
             context,
+            (graph.init(offset + 1), graph.pending(offset)),
         )?;
-        let place = Place::Local(stage.result);
-        emit.statement(Action::StorageLive(stage.result));
-        emit.statement(Action::Store {
-            place,
-            value: polled,
-        });
-        let ready = emit.value(
-            BOOL,
-            Rvalue::IsVariant {
-                place,
-                variant: entry.ready,
-            },
-        )?;
-        emit.statement(Action::StorageDead(stage.result));
-        emit.block(Terminator::Branch {
-            condition: ready,
-            yes: graph.init(offset + 1),
-            no: graph.pending(offset),
-        })?;
         emit.state(pending);
         finish_state(&mut emit, entry.result, entry.pending, false)?;
     }
@@ -660,6 +728,47 @@ fn generate(
     Ok(slots.into_boxed_slice())
 }
 
+fn abort_poll(
+    facts: &mut Declarations,
+    emit: &mut Emit<'_>,
+    entry: &Entry,
+    stage: &Stage,
+    context: ProjectionId,
+    (yes, no): (BlockId, BlockId),
+) -> Result<(), &'static str> {
+    let callee = emit.value(
+        stage.child.poll.item.ty(),
+        Rvalue::Function(stage.child.poll.definition),
+    )?;
+    let polled = super::poll_call(
+        facts,
+        emit,
+        callee,
+        stage.child.poll.signature,
+        stage.field,
+        context,
+    )?;
+    let place = Place::Local(stage.result);
+    emit.statement(Action::StorageLive(stage.result));
+    emit.statement(Action::Store {
+        place,
+        value: polled,
+    });
+    let ready = emit.value(
+        BOOL,
+        Rvalue::IsVariant {
+            place,
+            variant: entry.ready,
+        },
+    )?;
+    emit.statement(Action::StorageDead(stage.result));
+    emit.block(Terminator::Branch {
+        condition: ready,
+        yes,
+        no,
+    })
+}
+
 fn async_region_inventory(
     facts: &Declarations,
     needs: &mut crate::types::destruction::NeedsDrop,
@@ -675,31 +784,42 @@ fn async_region_inventory(
 
 fn dispatch(
     emit: &mut Emit<'_>,
-    graph: Graph,
     context: ProjectionId,
     stages: &[Stage],
+    first: BlockId,
+    invalid: BlockId,
+    shared_capture: Option<ProjectionId>,
+    poll: impl Fn(u32) -> BlockId,
 ) -> Result<(Dispatch, Vec<ValueId>), &'static str> {
     let [state, dormant, running, returned, first_pending] = prelude(emit)?;
     emit.statement(Action::Project(context));
     for stage in stages {
         emit.statement(Action::Project(stage.field));
     }
+    if let Some(capture) = shared_capture {
+        emit.statement(Action::Project(capture));
+    }
     let mut pending = vec![first_pending];
-    for ordinal in 1..graph.0 {
+    let count = index(stages.len())?;
+    for ordinal in 1..count {
         pending.push(emit.number(u128::from(ordinal + 3))?);
     }
     let condition = emit.is(state, dormant)?;
     emit.block(Terminator::Branch {
         condition,
-        yes: graph.init(0),
+        yes: first,
         no: BlockId(1),
     })?;
     for (index, &code) in (0..).zip(&pending) {
         let condition = emit.is(state, code)?;
         emit.block(Terminator::Branch {
             condition,
-            yes: graph.poll(index),
-            no: graph.after_resume_test(index),
+            yes: poll(index),
+            no: if index + 1 < count {
+                BlockId(index + 2)
+            } else {
+                invalid
+            },
         })?;
     }
     Ok((
@@ -896,6 +1016,9 @@ impl Evidence {
         if let Some(unwind) = &self.unwind {
             return unwind.initializes(body, field, i, block, before);
         }
+        if let Some(selected) = &self.selected {
+            return selected.initializes(body, field, i, block, before);
+        }
         let Ok(graph) = Graph::new(self.program.stages.len()) else {
             return false;
         };
@@ -929,6 +1052,9 @@ pub(in crate::body::coroutines) fn validate(
     }
     if let Some(unwind) = &witness.unwind {
         return unwind.validate(types, body, witness, guards);
+    }
+    if let Some(selected) = &witness.selected {
+        return selected.validate(types, body, witness, guards);
     }
     let graph = Graph::new(witness.program.stages.len())?;
     if witness.slots.len() != witness.program.stages.len() {
@@ -978,12 +1104,43 @@ fn require_stage(
         graph.after_resume_test(i),
     )?;
     require_state_test(body, resume, discriminant, u128::from(i + 3))?;
-    require_state_write(body, graph.init(i), 1)?;
+    require_abort_child(
+        types,
+        body,
+        witness,
+        PollLane {
+            init: graph.init(i),
+            poll: graph.poll(i),
+            pending: graph.pending(i),
+            after: graph.init(i + 1),
+        },
+        (i, stage, store),
+        &stage.before,
+    )
+}
+
+#[derive(Clone, Copy)]
+struct PollLane {
+    init: BlockId,
+    poll: BlockId,
+    pending: BlockId,
+    after: BlockId,
+}
+
+fn require_abort_child(
+    types: &Store,
+    body: &Body,
+    witness: &Evidence,
+    lane: PollLane,
+    (i, stage, store): (u32, &Stage, u32),
+    prefix: &[SyncStep],
+) -> Result<(), &'static str> {
+    require_state_write(body, lane.init, 1)?;
     let capture = stage.capture;
     require_capture(types, body, witness, capture)?;
     let init_block = body
         .blocks
-        .get(graph.init(i).0 as usize)
+        .get(lane.init.0 as usize)
         .ok_or("compiler cleanup lost its actual capture transfer block")?;
     let before = init_block.start as usize + 1;
     if !matches!(body.statements.get(before..before + 3),
@@ -993,17 +1150,12 @@ fn require_stage(
     {
         return Err("compiler cleanup changed its actual capture transfer before borrowing");
     }
-    require_sync_calls(
-        body,
-        graph.init(i),
-        &stage.before,
-        Some(stage.child.constructor),
-    )?;
+    require_sync_calls(body, lane.init, prefix, Some(stage.child.constructor))?;
     let init = body
         .blocks
-        .get(graph.init(i).0 as usize)
+        .get(lane.init.0 as usize)
         .ok_or("compiler cleanup lost initialization")?;
-    if init.terminator != Terminator::Jump(graph.poll(i))
+    if init.terminator != Terminator::Jump(lane.poll)
         || init.end.checked_sub(3) != Some(store)
         || !matches!(body.statements.get((store + 1) as usize..(store + 3) as usize),
             Some([save, dead]) if save.action == (Action::FutureSave {
@@ -1024,8 +1176,8 @@ fn require_stage(
     {
         return Err("compiler cleanup changed its permanent child field");
     }
-    let condition = require_branch(body, graph.poll(i), graph.init(i + 1), graph.pending(i))?;
-    let block = &body.blocks[graph.poll(i).0 as usize];
+    let condition = require_branch(body, lane.poll, lane.after, lane.pending)?;
+    let block = &body.blocks[lane.poll.0 as usize];
     if !matches!(body.values.get(condition.0 as usize).map(|value| value.kind),
         Some(Rvalue::IsVariant { place: Place::Local(local), variant })
             if local == stage.result && variant == witness.ready)
@@ -1036,8 +1188,8 @@ fn require_stage(
     {
         return Err("compiler cleanup changed its selected child poll");
     }
-    require_state_write(body, graph.pending(i), u128::from(i + 3))?;
-    require_return(body, graph.pending(i), witness.pending)
+    require_state_write(body, lane.pending, u128::from(i + 3))?;
+    require_return(body, lane.pending, witness.pending)
 }
 
 fn require_park_inventory(

@@ -15,9 +15,9 @@ use crate::{
 #[cfg(test)]
 use adrop_dispatch::selected as source_async_drop_member;
 pub(crate) use adrop_recipe::{
-    Method as CleanupMethod, OpenedChild as OpenedCleanupChild, Operation as CleanupOperation,
-    Place as CleanupPlace, Plan as CleanupPlan, Recipe as CleanupRecipe,
-    open_child as open_cleanup_child,
+    Choice as CleanupChoice, Method as CleanupMethod, OpenedChild as OpenedCleanupChild,
+    Operation as CleanupOperation, Place as CleanupPlace, Plan as CleanupPlan,
+    Recipe as CleanupRecipe, open_child as open_cleanup_child,
 };
 pub(in crate::sema) use adrop_sync::select as synchronize;
 pub(crate) use adrop_sync::{SyncFallback, for_field as sync_cleanup_field};

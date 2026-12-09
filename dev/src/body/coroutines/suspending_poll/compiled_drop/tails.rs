@@ -2,6 +2,7 @@
 use crate::{
     sema::{
         compiler_items::{AsyncCleanupPlace, AsyncCleanupPlan, AsyncCleanupRecipe},
+        members::VariantId,
         model::Declarations,
     },
     support::{hash::HashMap, retained::Growth},
@@ -27,6 +28,11 @@ pub(super) enum Cleanup {
     ReleaseBox {
         field: Option<usize>,
         method: Instance,
+    },
+    SelectVariant {
+        field: Option<usize>,
+        variant: VariantId,
+        chosen: Option<usize>,
     },
 }
 
@@ -105,9 +111,51 @@ impl Topology {
                         topology.operation(facts, node.field, within)?;
                     }
                 }
+                AsyncCleanupRecipe::Variants { method, cases } => {
+                    let mut otherwise = None;
+                    for case in cases.iter().rev() {
+                        let chosen = topology.children(facts, &mut work, node, &case.fields)?;
+                        if method.is_some() {
+                            let test = topology.suffixes.len();
+                            reserve(facts, &mut topology.suffixes, 1)?;
+                            topology.suffixes.push(Continuation {
+                                cleanup: Cleanup::SelectVariant {
+                                    field: node.field,
+                                    variant: case.variant,
+                                    chosen,
+                                },
+                                next: otherwise,
+                            });
+                            otherwise = Some(test);
+                        }
+                    }
+                    if method.is_some() {
+                        topology.operation(facts, node.field, otherwise.or(node.following))?;
+                    }
+                }
             }
         }
         Ok(topology)
+    }
+
+    /// Both edges of an exceptional variant test can reach a continuation.
+    pub(super) fn active_suffixes(&self) -> Vec<bool> {
+        let mut active = vec![false; self.suffixes.len()];
+        let mut work = Vec::new();
+        for op in &self.operations {
+            work.extend(op.suffix);
+            while let Some(id) = work.pop() {
+                if std::mem::replace(&mut active[id], true) {
+                    continue;
+                }
+                let suffix = self.suffixes[id];
+                work.extend(suffix.next);
+                if let Cleanup::SelectVariant { chosen, .. } = suffix.cleanup {
+                    work.extend(chosen);
+                }
+            }
+        }
+        active
     }
 
     fn box_children(

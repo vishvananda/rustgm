@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "rustc_bootstrap": true,
+  "source": "spec/hosted-async-enum-cleanup/main.rs",
+  "source_sha256": "e0526541c820aca34610002ebbd3227f548a715e1da6562b0212e759f6fe4ce7",
+  "stdout": "active child 2689\n",
+  "cfg": [
+    "enum_leaf_unwind"
+  ]
+}

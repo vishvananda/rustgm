@@ -863,6 +863,15 @@ impl Dependencies {
                     objects.push(*ty);
                     objects.extend(fields.iter().map(|&(_, field)| field));
                 }
+                AsyncCleanupRecipe::Variants { method, cases } => {
+                    if let Some(AsyncCleanupMethod::Synchronous(instance)) = method {
+                        calls.push(*instance);
+                    }
+                    objects.push(*ty);
+                    for case in cases {
+                        objects.extend(case.fields.iter().map(|&(_, field)| field));
+                    }
+                }
             }
         }
         Ok(())
