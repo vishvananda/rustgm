@@ -1,9 +1,9 @@
 //! Body-local deferred work waits for independently determined inputs before selection.
+mod closure_publication;
 mod contracts;
 pub(super) mod evidence;
 mod inputs;
 mod known;
-mod lending;
 mod normalization;
 mod parents;
 mod selection;

@@ -78,7 +78,7 @@ impl Checker<'_> {
             .payload
             .closure()
             .ok()
-            .map(|body| body.identity());
+            .map(super::super::closures::Metadata::identity);
         let mut generator = None;
         let async_owner = match &mut scheduler.entries[index].payload {
             super::Payload::Async(block) => Some(block.owner),

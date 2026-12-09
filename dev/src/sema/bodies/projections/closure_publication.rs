@@ -42,10 +42,10 @@ impl Checker<'_> {
             Ok(_) | Err(Inference::Unresolved | Inference::Normalization) => return Ok(None),
             Err(error) => return Err(self.error(query.node, error)),
         };
-        if !scheduler
+        if scheduler
             .lending_children
             .get(&identity)
-            .is_some_and(|(parent, _)| *parent == scheduler.active)
+            .is_none_or(|(parent, _)| *parent != scheduler.active)
         {
             return Ok(None);
         }
