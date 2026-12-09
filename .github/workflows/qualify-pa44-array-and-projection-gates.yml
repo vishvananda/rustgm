@@ -1,0 +1,37 @@
+name: Qualify array cleanup and checked projection universes
+on:
+  push:
+    branches: [qualify/pa44-array-and-projection-gates]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch and pinned tools
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          export TMPDIR="$scratch"
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/storage.py run --no-prune -- make setup-audit
+      - name: Verify the two changed static gates without another compiler build
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/assignment_metadata.py
+          python3 scripts/storage.py run --no-prune -- make audit-rust
+          python3 scripts/storage.py run --no-prune -- make test-upstream test-harness audit-test-placement
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-cancellation-small-receipts
+          path: |
+            obj/qualification/fast/**/*.json
+            obj/qualification/fast/**/summary.txt
+          if-no-files-found: ignore
+          retention-days: 7
