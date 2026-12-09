@@ -1,0 +1,84 @@
+name: Qualify async enum and Box cleanup over original std
+on:
+  push:
+    branches: [qualify/pa44-owned-cleanup]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Build the candidate once
+        id: compiler
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-owned-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-recursive-async-drop pa44/hosted-async-helper-unwind-leaf pa44/hosted-async-box-cleanup-unwind pa44/hosted-async-enum-cleanup pa44/hosted-async-enum-cleanup-leaf-unwind pa44/hosted-async-enum-cleanup-root-unwind; do
+            echo "::group::$witness"
+            if ! python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness"; then
+              status=1
+              if command -v gdb >/dev/null && [[ -f "$root/$witness/runs.json" ]]; then
+                exe=$(jq -r '.[] | select(.name == "rustgm-run" and .status == -11) | .command[0]' "$root/$witness/runs.json")
+                if [[ -n "$exe" && -x "$exe" ]]; then
+                  python3 scripts/storage.py run --no-prune -- gdb -nx --batch -ex run -ex 'bt 12' -ex 'x/12i $pc-16' -ex 'info registers' --args "$exe" > "$root/$witness/trap.txt" 2>&1 || true
+                  head -65 "$root/$witness/trap.txt"
+                fi
+              fi
+            fi
+            find "$root/$witness" -name compile.stderr -exec tail -18 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - name: Independently qualify the actual unwind observer
+        if: ${{ !cancelled() && steps.compiler.conclusion == 'success' }}
+        id: pa43_native
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa43 -- \
+            python3 scripts/check_native.py pa43 --case tests/spec/async-unwind/unwinding.rs \
+            --jobs 2 --app obj/rust/release/rustgm
+      - name: Generate the predeclared successful unwind case's exact reference
+        if: ${{ !cancelled() && steps.pa43_native.conclusion == 'success' }}
+        id: pa43_ref
+        run: |
+          python3 scripts/storage.py run --prune-under obj/qualification/pa43-scoped-text -- \
+            python3 scripts/course.py pa43 --case tests/spec/async-unwind/unwinding.rs \
+            --bless --app obj/rust/release/rustgm --evidence-root obj/qualification/pa43-scoped-text
+          git diff --exit-code -- pa43/tests/spec/async-unwind/unwinding.rs.ref.stderr pa43/tests/spec/async-unwind/unwinding.rs.ref.exit_status
+          git diff -- pa43/tests/spec/async-unwind/unwinding.rs.ref
+          python3 scripts/check_layout.py
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.pa43_ref.conclusion == 'success' }}
+        with:
+          name: pa43-reviewed-scoped-unwind-reference
+          path: |
+            pa43/tests/spec/async-unwind/unwinding.rs.ref
+            pa43/reference-batches/*.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-owned-native-small-receipts
+          path: |
+            obj/qualification/pa44-owned-native/**/*.json
+            obj/qualification/pa44-owned-native/**/compile.stderr
+            obj/qualification/pa44-owned-native/**/rustc.stderr
+            obj/qualification/pa44-owned-native/**/trap.txt
+          if-no-files-found: ignore
+          retention-days: 7
