@@ -1,0 +1,110 @@
+name: Qualify exact named SysV ABI types and native calls
+on:
+  push:
+    branches: [qualify/pa30-named-sysv-conventions]
+permissions:
+  contents: read
+jobs:
+  named-sysv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          dir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$dir"
+          filesystem=$(findmnt -T "$dir" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Validate existing convention control, released PA30 and upstream inputs
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='foreign_conventions::conventions_preserve_independent_abi_and_safety --pa pa30'
+          make test-upstream
+      - name: Qualify the new selected ABI with the native C observer and wrong-ABI opponents
+        run: |
+          set -euo pipefail
+          app="$PWD/obj/rust/dev-fast/rustgm"
+          work=obj/qualification/named-sysv
+          mkdir -p "$work"
+          paths=(tests/spec/named-sysv/{round-trip,not-c,not-c-unwind}.rs)
+          exact=()
+          for path in "${paths[@]}"; do exact+=(--case "$path"); done
+          python3 scripts/assignment_metadata.py --unit ffi-closure
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          for mismatch in not-c not-c-unwind; do
+            status=0
+            python3 scripts/storage.py run --no-prune -- "$app" --emit-lowir "pa30/tests/spec/named-sysv/$mismatch.rs" > "$work/$mismatch.stdout" 2> "$work/$mismatch.stderr" || status=$?
+            test "$status" = 1
+            test ! -s "$work/$mismatch.stdout"
+            grep -E 'incompatible callable convention or safety|incompatible types' "$work/$mismatch.stderr"
+          done
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
+          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
+          python3 scripts/check_layout.py --unit ffi-closure
+          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}"
+          for path in "${paths[@]}"; do
+            for suffix in .ref .ref.exit_status .ref.stderr; do
+              source="pa30/$path$suffix"
+              install -D "$source" "$work/oracles/$source"
+            done
+          done
+          for receipt in $(git ls-files --others --exclude-standard pa30/units/ffi-closure/reference-batches/); do
+            install -D "$receipt" "$work/oracles/$receipt"
+          done
+      - name: Check named foreign-unwind callbacks and the named non-unwinding boundary
+        run: |
+          set -euo pipefail
+          python3 scripts/storage.py run --prune-under obj/qualification/named-sysv -- env PYTHONPATH=scripts python3 - <<'PYCODE'
+          import hashlib
+          from pathlib import Path
+
+          from check_pa40_unwind import compile_case, load_tools, observe
+          from course import ROOT, load_cases
+
+          app = str((ROOT/'obj/rust/dev-fast/rustgm').resolve(strict=True))
+          tools = load_tools(('cppgm',))
+          _, cases = load_cases(ROOT, 'pa40')
+          observer = ROOT/'pa40/tests/spec/native-unwind/observe.cc'
+          tested = set()
+          for case in cases:
+              if 'unwind_execution' not in case:
+                  continue
+              strategy = case['panic_strategy']
+              original = ROOT/'pa40'/case['path']
+              rewritten = original.read_bytes().replace(b'"C-unwind"', b'"sysv64-unwind"')
+              rewritten = rewritten.replace(b'pub extern "C" fn rg_boundary', b'pub extern "sysv64" fn rg_boundary')
+              assert rewritten.count(b'"sysv64-unwind"') >= 4 and b'"sysv64" fn rg_boundary' in rewritten
+              fixture = original.with_name(f'named-sysv-probe-{strategy}.rs')
+              folder = ROOT/'obj/qualification/named-sysv'/strategy
+              folder.mkdir(parents=True)
+              try:
+                  fixture.write_bytes(rewritten)
+                  selected = dict(case, path=fixture.relative_to(ROOT/'pa40').as_posix(),
+                                  source_sha256=hashlib.sha256(rewritten).hexdigest())
+                  compile_case(selected, observer, folder, app, tools)
+                  observe(selected, folder)
+              finally:
+                  fixture.unlink(missing_ok=True)
+              tested.add(strategy)
+          assert tested == {'abort', 'unwind'}
+          print('Named SysV unwind and abort traces matched the existing Rust/C++ observer')
+          PYCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: named-sysv-qualified-oracles
+          path: |
+            obj/qualification/named-sysv/oracles/
+            obj/qualification/named-sysv/**/results.json
+            obj/qualification/named-sysv/*.stderr
+            obj/native/pa30/**/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
