@@ -106,7 +106,7 @@ pub(crate) fn future_application(
         future
     } else {
         let crate::body::ir::Owner::AsyncBody { future: source, .. } = template.body.owner else {
-            return Err("async application lost its authored execution frame");
+            return Err("async application lost its authored execution frame".into());
         };
         fold.apply(&mut facts.types, source)?
     };

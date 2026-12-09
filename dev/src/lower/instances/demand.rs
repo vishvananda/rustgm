@@ -799,7 +799,15 @@ impl Traversal<'_> {
                     else {
                         return Err(error("future constructor lost its actual public item"));
                     };
-                    if public != signature {
+                    if public != signature
+                        && !crate::types::callable::late_result::signature_opening(
+                            &facts.types,
+                            public,
+                            signature,
+                            &|work, bytes| facts.charge_caller_inputs(work, bytes),
+                        )
+                        .map_err(error)?
+                    {
                         return Err(error(
                             "future constructor requires its actual opened input transport",
                         ));

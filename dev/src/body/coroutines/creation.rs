@@ -333,7 +333,7 @@ fn inputs(
         result,
         unsafe_,
         convention,
-        bound_regions: 0,
+        bound_regions,
     }) = facts.types.kind(signature)
     else {
         return Err("future constructor binder transport is not implemented");
@@ -344,7 +344,11 @@ fn inputs(
         return Err("future constructor changed its defining safety or convention");
     }
     if item.0 != definition.0
-        || arguments != captures
+        || (bound_regions == 0 && arguments != captures)
+        || (bound_regions != 0
+            && !crate::sema::coroutine_methods::constructor_signature(
+                facts, instance, formal, signature,
+            )?)
         || facts.types.contains_parameters(instance.ty()) != Some(false)
         || facts.types.contains_projections(instance.ty()) != Some(false)
         || facts.types.storage_head(result)? != future

@@ -7,7 +7,7 @@ pub(in crate::sema) use protocol::checked_pin;
 mod schema;
 pub(in crate::sema) use awaiting::{check_plan as check_await_plan, select as await_protocol};
 pub(crate) use awaiting::{check_suspension, checked_ready};
-pub(crate) use creation::constructor_definition;
+pub(crate) use creation::{constructor_definition, constructor_signature};
 pub(crate) use polling::{Entry, FutureMethod};
 pub(in crate::sema) use polling::{concrete_self, retain};
 #[cfg(test)]
