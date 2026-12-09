@@ -1,0 +1,58 @@
+name: Qualify independently opened source selector borrows and compact record descriptors
+on:
+  push:
+    branches: [qualify/pa31-multiple-const-lifetimes]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Verify the exact matched and opposing selector descriptors
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt
+          make setup-audit test-upstream
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make fastcheck FAST_ARGS='const_functions --lib-case const_eval::use_inputs::selectors::tests::reference_descriptors_preserve_full_selector_callback_and_correlated_signature'
+      - name: Confirm record equality still matches its released bytes without widening hot facts
+        if: ${{ !cancelled() }}
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          test -x "$app"
+          python3 scripts/storage.py run -- python3 scripts/course.py pa26 --unit hook-closure --case tests/spec/comparison/derive-boundary.rs --case tests/spec/comparison/derived-record-native.rs --app "$app"
+      - name: Compare an actual conditional source callback over one and two borrowed inputs
+        if: ${{ !cancelled() }}
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          test -x "$app"
+          d=obj/qualification/pa31-multi-borrowed
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app "$app" --batch pa31/tests/hosted-two-borrowed-selector.json pa31/tests/hosted-const-select-borrowed.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,32p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-multi-borrowed-receipts
+          path: |
+            obj/qualification/pa31-multi-borrowed/**/compile.stderr
+            obj/qualification/pa31-multi-borrowed/**/receipt.json
+            obj/qualification/pa31-multi-borrowed/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
