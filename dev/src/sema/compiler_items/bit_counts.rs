@@ -130,6 +130,22 @@ impl Selection {
             Convention::RUST,
         )
     }
+    /// Normalize the actual u32 distance against the selected integer width.
+    pub(crate) fn rotate(&self, bits: u128, distance: u32) -> Option<u128> {
+        let width = u32::from(self.width);
+        let mask = u128::MAX >> (128 - width);
+        let bits = bits & mask;
+        let distance = match self.effect() {
+            Effect::RotateLeft => distance % width,
+            Effect::RotateRight => (width - distance % width) % width,
+            _ => return None,
+        };
+        if distance == 0 {
+            return Some(bits);
+        }
+        Some(((bits << distance) | (bits >> (width - distance))) & mask)
+    }
+
     /// Evaluate one selected integer input at its declared width. Rotations
     /// have a separate distance. A `_nonzero` declaration forbids zero.
     pub(crate) fn evaluate(&self, bits: u128) -> Option<u128> {

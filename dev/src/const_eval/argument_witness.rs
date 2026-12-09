@@ -25,21 +25,104 @@ pub(super) fn checked_call(
     target: Instance,
     contract: (crate::resolve::model::DefId, ResultProfile),
     charge: &mut impl FnMut(usize) -> Result<(), &'static str>,
-) -> Result<(), &'static str> {
+) -> Result<Option<TypeId>, &'static str> {
     charge(16)?;
-    let arguments = super::reached_layout::checked_call_arguments(
+    let mut opening = None;
+    let arguments = super::reached_layout::checked_call_arguments_with_signature(
         facts,
         body,
         frame,
         position,
         target,
         (contract.0, contract.1.ty()),
+        |actual, public| {
+            if crate::sema::compiler_items::opened_item_signature(facts, actual, public) {
+                return true;
+            }
+            if shared_opening(&facts.types, actual, public) {
+                opening = Some(actual);
+            }
+            opening.is_some()
+        },
     )?;
     let arguments = body
         .arguments
         .get(arguments.start as usize..arguments.end as usize)
         .ok_or("paid call has invalid arguments")?;
-    check_operands(facts, body, frame, target, arguments, charge)
+    let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(target.ty()) else {
+        return Err("paid call target is not an item");
+    };
+    let signature = opening.unwrap_or(signature);
+    check_operands(
+        facts,
+        body,
+        frame,
+        (signature, opening.is_some()),
+        arguments,
+        charge,
+    )?;
+    Ok(opening)
+}
+
+fn shared_opening(types: &crate::types::Store, actual: TypeId, public: TypeId) -> bool {
+    use crate::types::{RegionId, callable::Convention};
+    let (
+        Some(Kind::Function {
+            bound_regions,
+            parameters: formal,
+            result: result_a,
+            unsafe_: false,
+            convention: Convention::RUST,
+        }),
+        Some(Kind::Function {
+            bound_regions: 0,
+            parameters: borrowed,
+            result: result_b,
+            unsafe_: false,
+            convention: Convention::RUST,
+        }),
+    ) = (types.kind(public), types.kind(actual))
+    else {
+        return false;
+    };
+    if result_a != result_b
+        || !crate::sema::compiler_items::const_payments::borrowed_callback(types, public)
+    {
+        return false;
+    }
+    let (Some(formal), Some(borrowed)) = (types.list(formal), types.list(borrowed)) else {
+        return false;
+    };
+    if formal.len() != borrowed.len() {
+        return false;
+    }
+    let mut opened = vec![None; bound_regions as usize];
+    formal.iter().zip(borrowed).all(|(&expected, &actual)| {
+        let (
+            Some(Kind::Reference {
+                mutable: false,
+                region: slot,
+                referent: a,
+            }),
+            Some(Kind::Reference {
+                mutable: false,
+                region,
+                referent: b,
+            }),
+        ) = (types.kind(expected), types.kind(actual))
+        else {
+            return false;
+        };
+        let Some((0, slot)) = slot.bound_parts() else {
+            return false;
+        };
+        if a != b || region == RegionId::ERASED || region.bound_parts().is_some() {
+            return false;
+        }
+        opened
+            .get_mut(usize::from(slot))
+            .is_some_and(|seen| *seen.get_or_insert(region) == region)
+    })
 }
 
 pub(super) fn checked_invoke(
@@ -117,20 +200,24 @@ pub(super) fn checked_invoke(
     if subject != target.ty() || Machine::value(frame, *receiver).is_err() {
         return Err("paid invoke receiver differs from its checked function item");
     }
-    check_operands(facts, body, frame, target, operands, charge)
+    check_operands(
+        facts,
+        body,
+        frame,
+        (item_signature, false),
+        operands,
+        charge,
+    )
 }
 
 fn check_operands(
     facts: &Declarations,
     body: &Code,
     frame: &Frame,
-    target: Instance,
+    (signature, opened): (TypeId, bool),
     arguments: &[ValueId],
     charge: &mut impl FnMut(usize) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(target.ty()) else {
-        return Err("paid call target is not an item");
-    };
     let Some(Kind::Function { parameters, .. }) = facts.types.kind(signature) else {
         return Err("paid call has no signature");
     };
@@ -143,7 +230,7 @@ fn check_operands(
     }
     for (&parameter, &value) in parameters.iter().zip(arguments) {
         charge(4)?;
-        check_operand(facts, body, frame, parameter, value)?;
+        check_operand(facts, body, frame, parameter, value, opened)?;
     }
     Ok(())
 }
@@ -154,6 +241,7 @@ fn check_operand(
     frame: &Frame,
     parameter: TypeId,
     value: ValueId,
+    opened: bool,
 ) -> Result<(), &'static str> {
     if body
         .values
@@ -179,6 +267,22 @@ fn check_operand(
                 .view(value)
                 .map_err(|_| "paid call aggregate value is malformed")?;
         }
+        Some(Kind::Reference {
+            mutable: false,
+            referent,
+            ..
+        }) if opened
+            && crate::sema::compiler_items::const_pointee_metadata(
+                &facts.types,
+                referent,
+                value.metadata(),
+            )
+            && matches!(
+                Reader::new(facts).view(value)?,
+                crate::sema::values::View::Reference(_)
+                    | crate::sema::values::View::BytePointer { .. }
+                    | crate::sema::values::View::Address { .. }
+            ) => {}
         Some(Kind::Pointer { pointee, .. })
             if crate::sema::compiler_items::const_pointee_metadata(
                 &facts.types,

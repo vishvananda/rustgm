@@ -39,23 +39,37 @@ impl Machine<'_, '_> {
             .as_deref()
             .ok_or("source bit count catalog disappeared")?
             .check_const_call(selected.definition())?;
-        let Some(&[input]) = body
+        let Some([input, tail @ ..]) = body
             .arguments
             .get(arguments.start as usize..arguments.end as usize)
+            .filter(|args| args.len() == selected.arity())
         else {
-            return Err("source bit count requires its one evaluated argument".into());
+            return Err("source bit operation changed its evaluated arity".into());
         };
         if body
             .values
             .get(input.0 as usize)
             .is_none_or(|value| value.ty != selected.input())
         {
-            return Err("source bit count changed its actual argument type".into());
+            return Err("source bit operation changed its actual integer type".into());
         }
-        let bits = super::values::integer(Self::value(frame, input)?)?;
-        let result = selected
-            .evaluate(bits)
-            .ok_or(Failure::Fault("a nonzero bit count was executed on zero"))?;
+        let bits = super::values::integer(Self::value(frame, *input)?)?;
+        let result = if let [distance] = tail {
+            if body.values.get(distance.0 as usize).is_none_or(|value| {
+                value.ty != crate::types::TypeId::primitive(crate::types::Primitive::U32)
+            }) {
+                return Err("source rotation changed its actual shift type".into());
+            }
+            let distance = u32::try_from(super::values::integer(Self::value(frame, *distance)?)?)
+                .map_err(|_| "source rotation shift exceeds u32")?;
+            selected
+                .rotate(bits, distance)
+                .ok_or("source rotation lost its actual direction")?
+        } else {
+            selected
+                .evaluate(bits)
+                .ok_or(Failure::Fault("a nonzero bit count was executed on zero"))?
+        };
         self.work.calls += 1;
         Ok(Some(Answer::Ready(Constant::scalar(Scalar::Integer(
             result,

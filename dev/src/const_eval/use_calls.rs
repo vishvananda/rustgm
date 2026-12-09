@@ -20,7 +20,7 @@ struct Site {
     position: u32,
     target: Instance,
     form: super::function_calls::Form,
-    opened_callback: Option<TypeId>,
+    opened_inputs: Option<TypeId>,
 }
 pub(crate) struct Reached {
     site: Site,
@@ -52,14 +52,14 @@ fn inspect(
     let body = catalog
         .code(frame.body)
         .ok_or("source const caller code disappeared")?;
-    let mut opened_callback = None;
+    let mut opened_inputs = None;
     let form = if let Some(call) =
         super::selector_sites::validate_source(facts, catalog, inputs, body, frame, phase)?
     {
         if call.callback() != target {
             return Err("selected const payment changed its evaluated callback instance");
         }
-        opened_callback = call.opened_callback();
+        opened_inputs = call.opened_callback();
         super::function_calls::Form::Selected {
             selector: call.selector(),
         }
@@ -81,7 +81,7 @@ fn inspect(
             )?;
             super::function_calls::Form::Invoke
         } else {
-            super::argument_witness::checked_call(
+            opened_inputs = super::argument_witness::checked_call(
                 facts,
                 body,
                 frame,
@@ -100,7 +100,7 @@ fn inspect(
         position,
         target,
         form,
-        opened_callback,
+        opened_inputs,
     })
 }
 impl State {
@@ -175,7 +175,7 @@ impl State {
         let selected = inputs.get(target_code, catalog)?;
         let explicit_drop =
             crate::sema::compiler_items::source_drop_glue(facts, reached.site.target)?;
-        let borrowed = reached.site.opened_callback.is_some();
+        let borrowed = reached.site.opened_inputs.is_some();
         let universals = selected.contract().universals;
         let checked_late =
             borrowed && selected_binder_count(facts, reached.site.target) == Some(universals);
