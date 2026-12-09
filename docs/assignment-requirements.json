@@ -421,7 +421,7 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual. Original try_fold stops on ControlFlow::Break and a later call continues with the next item.",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual. Original try_fold stops on ControlFlow::Break and a later call continues with the next item. Ordinary consumers can supply const From implementations for different Result error types. An implementation in its own staged API crate still checks compatibility with the trait const-stability annotation.",
       "remaining": "Heterogeneous inference and broader adapter and const contexts",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
@@ -429,6 +429,8 @@
       ],
       "tests": [
         "pa26/tests/hosted-residual-collection.json",
+        "pa26/tests/hosted-heterogeneous-residual.json",
+        "pa26/tests/hosted-heterogeneous-residual-staged.json",
         "dev/tests/invariants/residual_protocol.rs",
         "pa31/tests/spec/source-try-blocks/contract.json",
         "pa31/tests/spec/source-try-protocol-transport/outcomes.json",

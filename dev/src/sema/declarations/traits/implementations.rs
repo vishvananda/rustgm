@@ -110,7 +110,10 @@ impl Checker<'_> {
         let (path, definition) = self.resolved_impl_trait_path(path)?;
         self.validate_implementation_domain(owner, definition)?;
         self.validate_source_impl_policy(owner.source, definition)?;
+        // In a whole-graph session the trait may be staged while the
+        // author of this implementation is an ordinary library consumer.
         if matches!(owner.kind, OwnerKind::Impl { constant: true, .. })
+            && self.report.package.staged_crate(owner.source.file)
             && let Some(inventory) = self
                 .report
                 .package
