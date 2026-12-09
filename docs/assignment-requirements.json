@@ -671,6 +671,7 @@
         "pa27/tests/hosted-interior-slices.json",
         "pa27/tests/hosted-interior-dst.json",
         "pa27/tests/hosted-dynamic-cell.json",
+        "pa27/tests/hosted-str-cell-tail.json",
         "pa27/tests/hosted-interior-dst-frozen-prefix.json",
         "pa27/tests/hosted-interior-dst-prefixed-cell.json",
         "pa27/tests/hosted-interior-dst-prefixed-cell-address.json",
