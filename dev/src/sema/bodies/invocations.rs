@@ -584,6 +584,9 @@ impl Checker<'_> {
         else {
             return Err(self.error(node, "async invocation lost its actual call record"));
         };
+        // Keep the actual opened receiver, including its method lifetime.
+        // The borrow's own type remains separate for its place/loan proof.
+        pending.receiver = expected_receiver;
         pending.async_call = Some(call);
         self.flattened_invocation(node, fields, result)
     }
