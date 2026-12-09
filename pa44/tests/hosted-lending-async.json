@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-lending-async/main.rs",
+  "source_sha256": "7563b0a8b229925d01503e5bcdd137e408cba69aee0c27db558ccaa449dcd32d",
+  "stdout": "a lending async closure calls the selected async trait method twice\n"
+}
