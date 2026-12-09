@@ -1,0 +1,71 @@
+name: Trace PA44 authored async trait frame storage
+on:
+  push:
+    branches: [qualify/pa44-trait-storage-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Instrument failed opaque reveals
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          path = Path('dev/src/types/opaque.rs')
+          source = path.read_text()
+          text = """.ok_or_else(|| {
+              static MISSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+              if MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 32 {
+                  let Some(Kind::Opaque(id, args)) = self.kind(ty) else { unreachable!() };
+                  let arguments = self.arguments(args).map(|arguments| arguments.collect::<Vec<_>>());
+                  let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+                  eprintln!("OPAQUE_FRAME_MISS {ty:?} {id:?} {arguments:?} decl={:?} stack={:?}", self.opaque_declaration(id), backtrace.lines().take(17).collect::<Vec<_>>());
+              }
+              "opaque storage requires a checked defining type"
+          })"""
+          source = source.replace('.ok_or("opaque storage requires a checked defining type")', text)
+          path.write_text(source)
+          path = Path('dev/src/pipeline/asyncbody.rs')
+          source = path.read_text()
+          marker = 'suspension_layout::seal('
+          source = source.replace(marker, ('eprintln!("FRAME_SEAL family={identity:?} owner={owner:?} source={:?} children={:?}", template.body.source, awaits.iter().map(|point| template.body.values[point.future.0 as usize].ty).collect::<Vec<_>>());\n            ' + marker))
+          path.write_text(source)
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-advanced-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-async-trait; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -130 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
