@@ -43,11 +43,12 @@ impl Parts {
             convention,
         })
     }
-    pub(super) fn anonymous_source(self, declaration_policies: bool) -> bool {
+    pub(super) fn anonymous_source(self, declaration_policies: bool, checked_calls: bool) -> bool {
         use crate::types::callable::Abi;
         let convention = (self.convention.abi, self.convention.variadic);
         convention == (Abi::Rust, false)
             || declaration_policies && matches!(convention, (Abi::CUnwind, false) | (Abi::C, _))
+            || checked_calls && matches!(convention.0, Abi::Sysv64 | Abi::Sysv64Unwind)
     }
 }
 
@@ -280,8 +281,14 @@ impl Stage {
                 crate::types::callable::Abi::CUnwind => {
                     return Err("C-unwind source metadata requires its versioned unwind ABI");
                 }
+                crate::types::callable::Abi::Sysv64 if self.checked_calls() => {
+                    g::Convention::Sysv64
+                }
+                crate::types::callable::Abi::Sysv64Unwind if self.checked_calls() => {
+                    g::Convention::Sysv64Unwind
+                }
                 crate::types::callable::Abi::Sysv64 | crate::types::callable::Abi::Sysv64Unwind => {
-                    return Err("named SysV ABI export requires its exact versioned signature");
+                    return Err("named SysV ABI requires checked calls version seventeen");
                 }
                 crate::types::callable::Abi::Unadjusted if self.declaration_policies() => {
                     g::Convention::Unadjusted

@@ -90,7 +90,7 @@ pub enum Profile {
     Bootstrap2024ModuleBodies,
     /// Authored async constructors and their separately typed originals.
     Source2024ModuleGeneratedBodies,
-    /// Generated bodies and checked pointer diagnostic declarations.
+    /// Generated bodies, checked pointer diagnostics, and exact named `SysV` signatures.
     Source2024ModuleCheckedCalls,
 }
 impl Profile {

@@ -19,7 +19,8 @@ ASSEMBLY_CASES = (
     "source-wide-registers", "source-byte-registers", "source-imported-assembly",
     "source-unwinding-assembly", "source-protected-assembly", "source-clobber-registers",
 )
-FOREIGN_CASES = ("source-variadic-import", "source-weak-static-storage", "source-diverging-import")
+FOREIGN_CASES = ("source-variadic-import", "source-weak-static-storage", "source-diverging-import",
+                 "source-named-sysv")
 
 
 def assemble_provider(check, fixture, contract, *, input_name="provider.rs"):
@@ -217,7 +218,8 @@ def main():
                 "--source-core", identity]
     artifact, provider, consumer = (check.folder / name for name in
                                     ("base.rgcrate", "provider.lowir", "client.lowir"))
-    check.run("provider", [*exporter, "--source-profile", "module-body-operations-v14",
+    profile = contract.get("profile", "module-body-operations-v14")
+    check.run("provider", [*exporter, "--source-profile", profile,
                            "--metadata-output", artifact, "-o", provider, source], timeout=30)
     importer = [*common, "--crate-name", "client", "--crate-disambiguator", f"{disambiguator}_client",
                 "--source-client", identity]
@@ -253,7 +255,8 @@ def main():
     if refusal := contract.get("older_profile"):
         old = check.folder / "old.rgcrate"
         older_options = ["--cfg", contract["older_profile_cfg"]] if "older_profile_cfg" in contract else []
-        check.run("older-profile", [*exporter, "--source-profile", "module-bodies-v13",
+        older = contract.get("older_encoder", "module-bodies-v13")
+        check.run("older-profile", [*exporter, "--source-profile", older,
                                   *older_options, "--metadata-output", old, source],
                   1, [refusal], timeout=30)
         if old.exists():

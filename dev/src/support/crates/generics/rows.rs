@@ -62,6 +62,29 @@ pub enum Convention {
     C,
     Unadjusted,
     CUnwind,
+    Sysv64,
+    Sysv64Unwind,
+}
+impl Convention {
+    pub(crate) const fn source_tag(self) -> u8 {
+        match self {
+            Self::Rust => 0,
+            Self::RustCall => 1,
+            Self::C => 2,
+            Self::Unadjusted => 3,
+            Self::CUnwind => 4,
+            Self::Sysv64 => 5,
+            Self::Sysv64Unwind => 6,
+        }
+    }
+
+    pub(crate) const fn named_sysv(self) -> bool {
+        matches!(self, Self::Sysv64 | Self::Sysv64Unwind)
+    }
+
+    pub(crate) const fn variadic_source(self) -> bool {
+        matches!(self, Self::C) || self.named_sysv()
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Signature {

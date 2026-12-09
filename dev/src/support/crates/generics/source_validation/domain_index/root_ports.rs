@@ -591,6 +591,9 @@ impl DomainIndex<'_, '_> {
         if context.frame != Some(signature.binder) {
             return Err("source signature root lost its actual binder context");
         }
+        if signature.convention.named_sysv() && !self.types.checked_calls() {
+            return Err("named SysV ABI requires checked calls version seventeen");
+        }
         let rows = self.headers.rows();
         super::super::reject_foreign_value(rows, signature.result)?;
         self.types

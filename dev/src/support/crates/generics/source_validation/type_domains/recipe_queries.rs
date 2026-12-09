@@ -29,7 +29,7 @@ impl Types {
     ) -> Result<(), &'static str> {
         let (actual, parameter) = super::node_rows::const_argument_domain(
             headers,
-            self.declaration_policies,
+            self.profile.declaration_policies(),
             term,
             work,
         )?;
@@ -180,7 +180,7 @@ impl Types {
             headers,
             binders,
             region,
-            self.declaration_policies,
+            self.profile.declaration_policies(),
             work,
         )?;
         Self::check(headers, context, summary, work)

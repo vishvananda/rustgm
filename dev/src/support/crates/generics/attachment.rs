@@ -175,7 +175,7 @@ impl Payload {
             work,
         )
     }
-    /// Seal checked pointer diagnostic declarations.
+    /// Seal checked pointer diagnostics and exact named `SysV` declarations.
     pub(crate) fn from_source_module_checked_calls(
         owner: &CrateIdentity,
         rows: source::SourceRows,

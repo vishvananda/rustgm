@@ -39,7 +39,7 @@ pub(super) struct Types {
     summaries: Vec<Summary>,
     type_count: usize,
     function_count: usize,
-    declaration_policies: bool,
+    profile: s::Profile,
     pub bytes: usize,
     pub peak: usize,
     pub visits: usize,
@@ -55,6 +55,10 @@ struct Builder<'a, 'rows> {
     pending: Vec<(usize, bool)>,
 }
 impl Types {
+    pub(super) const fn checked_calls(&self) -> bool {
+        self.profile.checked_calls()
+    }
+
     pub(super) fn new(
         headers: &HeaderIndex<'_>,
         binders: &BinderIndex<'_>,
@@ -94,7 +98,7 @@ impl Types {
                 summaries: vec![Summary::default(); count],
                 type_count: rows.types.len(),
                 function_count: rows.function_applications.len(),
-                declaration_policies: profile.declaration_policies(),
+                profile,
                 bytes,
                 peak,
                 visits: 0,
@@ -163,7 +167,7 @@ impl Types {
         if !self.summary(root, work)?.has_item {
             return Ok(());
         }
-        let edges = row_edges::Edges::new(rows, self.declaration_policies);
+        let edges = row_edges::Edges::new(rows, self.profile.declaration_policies());
         let mut pending = Vec::new();
         self.push_signature_node(&mut pending, root.0 as usize, work)?;
         while let Some(node) = pending.pop() {

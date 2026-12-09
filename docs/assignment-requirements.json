@@ -1168,7 +1168,7 @@
       "id": "30.6",
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
-      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport and a native C callback receiving two opaque pointers in a record. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout. Private C imports returning never retain their exact direct and reified callable signatures in fresh source clients. Linux x86-64 sysv64 and sysv64-unwind keep distinct callable types and use the native SysV classes, with independent direct and indirect C calls, variadics and C++ unwind checks.",
+      "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport and a native C callback receiving two opaque pointers in a record. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout. Private C imports returning never retain their exact direct and reified callable signatures in fresh source clients. Source profile seventeen retains distinct named SysV and SysV-unwind signatures, including named variadic function pointers and checked C and transparent record headers. Linux x86-64 sysv64 and sysv64-unwind keep distinct callable types and use the native SysV classes, with independent direct and indirect C calls, variadics and C++ unwind checks.",
       "remaining": "Wider foreign storage, enum and representation cases, remaining target contracts, and strict transport for named SysV callable types.",
       "source": [
         "dev/src/types/mod.rs",
@@ -1180,6 +1180,7 @@
         "pa30/tests/units/ffi-closure.json",
         "pa30/tests/spec/aggregate-abi/transparent-observe.rs",
         "pa30/tests/spec/source-diverging-import/outcomes.json",
+        "pa30/tests/spec/source-named-sysv/outcomes.json",
         "pa30/tests/spec/opaque-foreign/round-trip.rs",
         "pa31/tests/spec/foreign-types",
         "pa30/tests/spec/named-sysv/round-trip.rs"

@@ -41,7 +41,7 @@ impl Types {
         index: usize,
         work: &mut Work,
     ) -> Result<(), &'static str> {
-        let edges = Edges::new(headers.rows(), self.declaration_policies);
+        let edges = Edges::new(headers.rows(), self.profile.declaration_policies());
         let mut visited = HashSet::default();
         let mut proven = HashSet::default();
         let mut pending = vec![index];
