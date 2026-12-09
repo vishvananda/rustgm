@@ -14,6 +14,7 @@ use crate::{
         instance::Instance,
     },
 };
+pub(crate) use dropee_order::{OpenedChild, Operation, open_child};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Method {

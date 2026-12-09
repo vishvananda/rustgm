@@ -97,7 +97,7 @@ impl Plan {
                     let ty = if let Some(&child) = opened.get(&method) {
                         child
                     } else {
-                        let child = open_child(facts, method, region)?;
+                        let child = open_child(facts, method, region)?.future;
                         facts.charge_caller_inputs(1, 64)?;
                         opened.insert(method, child);
                         child
@@ -111,11 +111,20 @@ impl Plan {
     }
 }
 
-fn open_child(
+#[derive(Clone, Copy)]
+pub(crate) struct OpenedChild {
+    pub signature: TypeId,
+    pub reference: TypeId,
+    pub pin: TypeId,
+    pub opaque: TypeId,
+    pub future: TypeId,
+}
+
+pub(crate) fn open_child(
     facts: &mut Declarations,
     method: Instance,
     region: RegionId,
-) -> Result<TypeId, &'static str> {
+) -> Result<OpenedChild, &'static str> {
     let Some(Kind::FunctionItem { signature, .. }) = facts.types.kind(method.ty()) else {
         return Err("generated cleanup requires its actual selected child");
     };
@@ -129,17 +138,48 @@ fn open_child(
     let pay = |work, bytes| payments.charge(work, bytes);
     pay(1, size_of::<RegionId>())?;
     let signature = Bound::new(vec![region]).signature_charged(types, signature, 0, &pay)?;
-    let Some(Kind::Function { result, .. }) = types.kind(signature) else {
+    let Some(Kind::Function {
+        parameters,
+        result: opaque,
+        ..
+    }) = types.kind(signature)
+    else {
         return Err("generated child lost its actual opened signature");
     };
-    let Some(Kind::Opaque(identity, arguments)) = types.kind(result) else {
+    let Some(&[pin]) = types.list(parameters) else {
+        return Err("generated child lost its actual Pin input");
+    };
+    let Some(Kind::Adt(_, arguments)) = types.kind(pin) else {
+        return Err("generated child requires its actual nominal Pin");
+    };
+    let mut arguments = types
+        .arguments(arguments)
+        .ok_or("generated child lost its actual Pin argument")?;
+    let (Some(crate::types::arguments::Argument::Type(reference)), None) =
+        (arguments.next(), arguments.next())
+    else {
+        return Err("generated child changed its actual Pin arity");
+    };
+    if !matches!(types.kind(reference), Some(Kind::Reference { mutable: true, region: actual, .. })
+        if actual == region)
+    {
+        return Err("generated child lost its actual opened unique borrow");
+    }
+    let Some(Kind::Opaque(identity, arguments)) = types.kind(opaque) else {
         return Err("generated child lost its actual opened opaque result");
     };
-    types.intern_observed::<true>(
+    let future = types.intern_observed::<true>(
         Kind::Future {
             identity,
             arguments,
         },
         &pay,
-    )
+    )?;
+    Ok(OpenedChild {
+        signature,
+        reference,
+        pin,
+        opaque,
+        future,
+    })
 }

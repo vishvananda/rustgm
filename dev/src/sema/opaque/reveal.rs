@@ -6,7 +6,7 @@ use crate::{
         compiler_items::{AsyncCleanupKind, classify_async_cleanup},
         model::Declarations,
     },
-    types::{Kind, TypeId, arguments::Argument},
+    types::{Kind, RegionId, TypeId, arguments::Argument},
 };
 
 /// Pending hidden types by application, the roots in order, and the first
@@ -204,36 +204,29 @@ impl Declarations {
         }
         Ok((pending, roots, deferred))
     }
-    /// The synchronous entry borrows its actual closed dropee. Never reveal
-    /// this simple frame for a target needing recursive async operations.
-    pub(crate) fn require_compiler_future_frame(
-        &mut self,
+    /// The generated helper is selected by its actual owner and exact closed
+    /// capture application, never by an ordinary async function's shape.
+    pub(crate) fn compiler_drop_application(
+        &self,
         future: TypeId,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Option<(RegionId, TypeId)>, &'static str> {
         let Some(Kind::Future {
             identity,
             arguments,
         }) = self.types.kind(future)
         else {
-            return Ok(());
+            return Ok(None);
         };
-        let Some(owner) = self
+        let owner = self
             .opaques
             .declarations
             .get(&identity)
-            .map(|declaration| declaration.owner)
-        else {
-            return Err("future storage lost its actual opaque owner");
-        };
+            .ok_or("future storage lost its actual opaque owner")?
+            .owner;
         if !self.compiler_async_drop_owner(owner)
             || self.types.contains_parameters(future) != Some(false)
         {
-            return Ok(());
-        }
-        if self.types.pending_future_frame(future).is_some()
-            || self.types.compiler_cleanup_frame(future).is_some()
-        {
-            return Ok(());
+            return Ok(None);
         }
         let mut inputs = self
             .types
@@ -244,6 +237,21 @@ impl Declarations {
         else {
             return Err("compiler async drop requires its borrow and exact dropee type");
         };
+        Ok(Some((region, target)))
+    }
+
+    pub(crate) fn require_compiler_future_frame(
+        &mut self,
+        future: TypeId,
+    ) -> Result<(), &'static str> {
+        let Some((region, target)) = self.compiler_drop_application(future)? else {
+            return Ok(());
+        };
+        if self.types.pending_future_frame(future).is_some()
+            || self.types.compiler_cleanup_frame(future).is_some()
+        {
+            return Ok(());
+        }
         let catalog = self
             .source_bindings
             .as_deref()
