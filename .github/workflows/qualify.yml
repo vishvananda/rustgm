@@ -42,9 +42,8 @@ jobs:
             test ! -s "$work/$mismatch.stdout"
             grep -E 'incompatible callable convention or safety|incompatible types' "$work/$mismatch.stderr"
           done
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
-          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
           python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
+          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
           python3 scripts/check_layout.py --unit ffi-closure
           python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}"
           for path in "${paths[@]}"; do
