@@ -8,6 +8,7 @@ use crate::{
     sema::{
         compiler_items::OffsetSelection,
         model::{Declarations, Scalar},
+        values::Reader,
     },
     types::{Primitive, TypeId, instance::Instance},
 };
@@ -23,6 +24,13 @@ impl Call {
     }
     pub(crate) fn element(&self) -> TypeId {
         self.selection.element
+    }
+    pub(crate) fn field(&self) -> Result<u32, &'static str> {
+        if self.variant == 0 {
+            Ok(self.field)
+        } else {
+            Err("source offset into an unsized product requires its only variant")
+        }
     }
 }
 
@@ -123,25 +131,43 @@ impl Machine<'_, '_> {
         self.evaluator
             .check_source_offset_report(call.definition())?;
         let facts = self.evaluator.facts();
-        let Some(layout) = facts.layouts.get(call.element()) else {
+        let Some(offset) = offset(facts, &call)? else {
             self.waiting = Some(super::Requirement::FunctionBody(target));
             return Ok(Some(Answer::Pending));
         };
-        let variant = facts
-            .layouts
-            .variants(layout)
-            .get(call.variant as usize)
-            .ok_or("source offset_of variant ordinal is out of bounds")?;
-        let offset = *facts
-            .layouts
-            .offsets(variant)
-            .get(call.field as usize)
-            .ok_or("source offset_of field ordinal is out of bounds")?;
         self.work.calls += 1;
         Ok(Some(Answer::Ready(Constant::scalar(Scalar::Integer(
             u128::from(offset),
         )))))
     }
+}
+
+fn offset(facts: &Declarations, call: &Call) -> Result<Option<u64>, &'static str> {
+    let element = call.element();
+    if facts.types.is_sized(element) == Some(false) {
+        let index = call.field()?;
+        let Some(field) = Reader::new(facts).prepared_unsized_field(element, index) else {
+            return Ok(None);
+        };
+        let (_, Some(offset)) = field? else {
+            return Err("source offset field requires a statically known displacement");
+        };
+        return Ok(Some(offset));
+    }
+    let Some(layout) = facts.layouts.get(element) else {
+        return Ok(None);
+    };
+    let variant = facts
+        .layouts
+        .variants(layout)
+        .get(call.variant as usize)
+        .ok_or("source offset_of variant ordinal is out of bounds")?;
+    let offset = *facts
+        .layouts
+        .offsets(variant)
+        .get(call.field as usize)
+        .ok_or("source offset_of field ordinal is out of bounds")?;
+    Ok(Some(offset))
 }
 
 #[cfg(test)]
