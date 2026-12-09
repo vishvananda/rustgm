@@ -3,7 +3,8 @@ use crate::{
     body::ir::{
         Body, LocalId, LocalKind, Owner, Place, Projection, ProjectionId, ProjectionKind, Rvalue,
     },
-    types::{Kind, Primitive, Store, TypeId},
+    sema::model::Declarations,
+    types::{Kind, ListId, Primitive, Store, TypeId, arguments::Argument, substitute::Bound},
 };
 
 pub(super) const fn relocate_place(place: Place, projections: u32) -> Place {
@@ -35,6 +36,11 @@ pub(super) fn native_scalar(types: &Store, ty: TypeId) -> bool {
 }
 
 pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], &'static str> {
+    let captures = capture_list(types, future)?;
+    types.list(captures).ok_or("future lost its checked inputs")
+}
+
+pub(super) fn capture_list(types: &Store, future: TypeId) -> Result<ListId, &'static str> {
     let Some(Kind::Future {
         identity,
         arguments,
@@ -67,7 +73,32 @@ pub(super) fn capture_types(types: &Store, future: TypeId) -> Result<&[TypeId], 
     {
         return Err("straight-line future frame requires cleanup-free scalar captures");
     }
-    Ok(captures)
+    Ok(application.captures)
+}
+
+/// Imported caller lifetimes are independently rigid in the generated body.
+/// `first` reserves the body's own prefix (the receiver lifetime for Drop).
+pub(super) fn open_execution_frame(
+    facts: &mut Declarations,
+    selected: TypeId,
+    first: u32,
+) -> Result<(TypeId, u32), &'static str> {
+    if facts.types.has_scoped_regions(selected, 0) == Some(false) {
+        return Ok((selected, first));
+    }
+    let (types, payments) = facts.caller_input_store()?;
+    let pay = |work, bytes| payments.charge(work, bytes);
+    let mut opened = Bound::universals_charged(first, &pay)?;
+    let Argument::Type(frame) =
+        opened.apply_argument_charged(types, Argument::Type(selected), &pay)?
+    else {
+        return Err("generated future changed its actual execution frame type");
+    };
+    let universals = u32::try_from(opened.universal_count())
+        .ok()
+        .and_then(|count| first.checked_add(count))
+        .ok_or("too many future execution lifetimes")?;
+    Ok((frame, universals))
 }
 
 pub(crate) fn field(

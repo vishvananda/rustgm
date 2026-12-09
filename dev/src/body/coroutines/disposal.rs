@@ -13,10 +13,8 @@ use crate::{
     sema::model::{Declarations, Scalar},
     types::{
         Kind, Primitive, RegionId, Store, TypeId,
-        arguments::Argument,
         callable::Convention,
         future::{EntryKey, Operation},
-        substitute::Bound,
     },
 };
 
@@ -36,7 +34,7 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
             + size_of::<storage::Scope>()
             + 2 * size_of::<storage::Exit>(),
     )?;
-    let (physical, universals) = execution_frame(facts, future)?;
+    let (physical, universals) = super::framing::open_execution_frame(facts, future, 1)?;
     let region = RegionId::bound(0, 0)?;
     let (signature, reference) = signature(facts, physical, region, universals)?;
     let key = EntryKey {
@@ -74,26 +72,6 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         contract,
         permit,
     })
-}
-
-fn execution_frame(
-    facts: &mut Declarations,
-    selected: TypeId,
-) -> Result<(TypeId, u32), &'static str> {
-    if facts.types.has_scoped_regions(selected, 0) == Some(false) {
-        return Ok((selected, 1));
-    }
-    let (types, payments) = facts.caller_input_store()?;
-    let pay = |work, bytes| payments.charge(work, bytes);
-    let mut opened = Bound::universals_charged(1, &pay)?;
-    let Argument::Type(frame) =
-        opened.apply_argument_charged(types, Argument::Type(selected), &pay)?
-    else {
-        return Err("future Drop changed its actual execution frame type");
-    };
-    let slots = u32::try_from(opened.universal_count())
-        .map_err(|_| "too many future Drop execution lifetimes")?;
-    Ok((frame, slots + 1))
 }
 
 fn signature(

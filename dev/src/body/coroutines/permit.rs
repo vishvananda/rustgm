@@ -14,7 +14,10 @@ pub(crate) struct Permit {
     pub(super) arena: Arena,
 }
 pub(super) enum Identity {
-    Constructor(Instance),
+    Constructor {
+        instance: Instance,
+        frame: TypeId,
+    },
     Poll {
         instance: Instance,
         pin_field: crate::sema::members::FieldId,
@@ -33,7 +36,7 @@ pub(super) enum Identity {
 impl Permit {
     pub(crate) const fn instance(&self) -> Option<Instance> {
         match self.identity {
-            Identity::Constructor(instance)
+            Identity::Constructor { instance, .. }
             | Identity::Poll { instance, .. }
             | Identity::SuspendingPoll { instance, .. } => Some(instance),
             Identity::Drop { .. } => None,
@@ -41,7 +44,7 @@ impl Permit {
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
         match self.identity {
-            Identity::Constructor(_) => None,
+            Identity::Constructor { .. } => None,
             Identity::Poll { .. } | Identity::SuspendingPoll { .. } => {
                 Some(crate::types::future::EntryKey {
                     future: self.future,
@@ -76,7 +79,7 @@ impl Permit {
     ) -> Result<bool, &'static str> {
         use crate::body::ir::{Place, ProjectionId, ProjectionKind};
         let coordinate = match self.identity {
-            Identity::Constructor(_) => return Ok(false),
+            Identity::Constructor { .. } => return Ok(false),
             Identity::Poll { .. } | Identity::SuspendingPoll { .. } => 2,
             Identity::Drop { .. } => 1,
         };
@@ -170,10 +173,13 @@ impl Permit {
         else {
             return Err("future constructor permit lost its real public function item");
         };
+        let Identity::Constructor { frame, .. } = self.identity else {
+            return Err("future constructor permit lost its actual execution frame");
+        };
         if signature != self.public
             || body.instance != Some(instance)
             || body.source != self.source
-            || body.result != self.future
+            || body.result != frame
             || body.const_context
             || !matches!(body.owner, Owner::Function {definition, signature, execution:Some(execution)}
                 if definition.0 == item.0 && signature == self.public && execution == self.execution)

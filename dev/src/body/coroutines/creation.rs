@@ -27,25 +27,31 @@ pub(crate) fn constructor(
     future: TypeId,
 ) -> Result<Constructed, &'static str> {
     let (definition, public, source) = inputs(facts, instance, future)?;
+    let (physical, universals) = super::framing::open_execution_frame(facts, future, 0)?;
     let Some(Kind::Function {
-        parameters,
         unsafe_,
         convention,
-        bound_regions,
         ..
     }) = facts.types.kind(public)
     else {
         return Err("future construction lost its actual public signature");
     };
-    let captures = capture_arity(super::framing::capture_types(&facts.types, future)?.len())?;
+    let parameters = super::framing::capture_list(&facts.types, physical)?;
+    let captures = capture_arity(
+        facts
+            .types
+            .list(parameters)
+            .ok_or("future lost its checked inputs")?
+            .len(),
+    )?;
     let (types, payments) = facts.caller_input_store()?;
     let execution = types.intern_observed::<true>(
         Kind::Function {
             parameters,
-            result: future,
+            result: physical,
             unsafe_,
             convention,
-            bound_regions,
+            bound_regions: universals,
         },
         &|work, bytes| payments.charge(work, bytes),
     )?;
@@ -73,19 +79,19 @@ pub(crate) fn constructor(
             execution: Some(execution),
         },
         source,
-        future,
+        physical,
     );
     body.instance = Some(instance);
-    let contract = super::entry_contract(&body, execution, 0);
+    let contract = super::entry_contract(&body, execution, universals);
     body.storage = Some(crate::body::storage::Facts::entry(body.root_site()));
     body.scalars.push(Scalar::Integer(0));
     body.values.push(Value {
-        ty: facts.types.future_state_type(future)?,
+        ty: facts.types.future_state_type(physical)?,
         kind: Rvalue::Scalar(ScalarId(0)),
     });
     body.arguments.push(ValueId(0));
     statement(&mut body, Action::Evaluate(ValueId(0)));
-    for (index, &ty) in super::framing::capture_types(&facts.types, future)?
+    for (index, &ty) in super::framing::capture_types(&facts.types, physical)?
         .iter()
         .enumerate()
     {
@@ -94,7 +100,7 @@ pub(crate) fn constructor(
     }
     let result = ValueId(captures + 1);
     body.values.push(Value {
-        ty: future,
+        ty: physical,
         kind: Rvalue::Aggregate {
             variant: None,
             fields: ValueList {
@@ -107,7 +113,10 @@ pub(crate) fn constructor(
     crate::body::build::finish_factory(&mut body, result)?;
     owned_return(facts, &mut body)?;
     let permit = Permit {
-        identity: super::permit::Identity::Constructor(instance),
+        identity: super::permit::Identity::Constructor {
+            instance,
+            frame: physical,
+        },
         future,
         public,
         execution,
@@ -162,7 +171,10 @@ pub(super) fn require_body(
     body: &Body,
     permit: &Permit,
 ) -> Result<(), &'static str> {
-    let captures = super::framing::capture_types(types, permit.future)?;
+    let super::permit::Identity::Constructor { frame, .. } = permit.identity else {
+        return Err("future construction lost its actual execution frame");
+    };
+    let captures = super::framing::capture_types(types, frame)?;
     let count = capture_arity(captures.len())?;
     let result = ValueId(count + 1);
     let before = count * 2 + 2;
@@ -180,7 +192,7 @@ pub(super) fn require_body(
         .owned
         .as_deref()
         .ok_or("future construction lost its actual owned return")?;
-    if !matches!(types.kind(permit.execution), Some(Kind::Function { parameters, result, bound_regions: 0, .. }) if result == permit.future && types.list(parameters) == Some(captures))
+    if !matches!(types.kind(permit.execution), Some(Kind::Function { parameters, result, .. }) if result == frame && types.list(parameters) == Some(captures))
         || body.assembly.is_some()
         || body.locals.len() != captures.len()
         || !body.projections.is_empty()
@@ -219,7 +231,7 @@ pub(super) fn require_body(
         captures,
         result,
         before,
-        types.future_state_type(permit.future)?,
+        types.future_state_type(frame)?,
     )
 }
 
@@ -363,7 +375,7 @@ pub(super) fn validate(
         || contract.key != body.key()
         || contract.source != body.source
         || contract.signature != Some(permit.execution)
-        || contract.universals != 0
+        || !matches!(facts.types.kind(permit.execution), Some(Kind::Function { bound_regions, .. }) if bound_regions == contract.universals)
         || !contract.parameters.is_empty()
     {
         return Err("future constructor differs from its actual dormant construction contract");
