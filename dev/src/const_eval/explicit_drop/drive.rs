@@ -7,7 +7,7 @@ use crate::{
         code::Code,
         memory::{BytePlace, Read, Resolved, Terminal},
     },
-    sema::values::{Origin, Reader, View, WritePermission},
+    sema::values::{Origin, Reader, View, WordTarget, WritePermission},
     types::{Kind, TypeId, instance::Instance},
 };
 use std::rc::Rc;
@@ -17,7 +17,7 @@ enum Phase {
     Method,
     Shape,
     Fields(glue::Range),
-    Array(u64),
+    Elements(u64),
 }
 
 #[derive(Clone, Copy)]
@@ -114,7 +114,7 @@ impl Cursor {
                     }
                 }
                 Phase::Fields(range) => self.field(machine, place, range)?,
-                Phase::Array(index) => self.element(machine, place, recipe.kind, index)?,
+                Phase::Elements(index) => self.element(machine, place, recipe.kind, index)?,
             }
         }
         Ok(Step::Done)
@@ -145,8 +145,8 @@ impl Cursor {
                     .fields;
                 Phase::Fields(fields)
             }
-            Shape::Array { .. } => Phase::Array(0),
-            _ => return Err("explicit cleanup changed its sized storage shape".into()),
+            Shape::Array { .. } | Shape::Slice { .. } => Phase::Elements(0),
+            _ => return Err("explicit cleanup changed its selected storage shape".into()),
         };
         self.phase(phase)?;
         Ok(true)
@@ -193,8 +193,16 @@ impl Cursor {
         shape: Shape,
         index: u64,
     ) -> Result<(), Failure> {
-        let Shape::Array { element, length } = shape else {
-            return Err("explicit cleanup index lost its selected array".into());
+        let (element, length) = match shape {
+            Shape::Array { element, length } => (element, length),
+            Shape::Slice { element } => (
+                element,
+                place
+                    .address
+                    .length()
+                    .ok_or("explicit cleanup slice lost its length")?,
+            ),
+            _ => return Err("explicit cleanup index lost its selected sequence".into()),
         };
         if index == length {
             self.stack.pop();
@@ -204,32 +212,20 @@ impl Cursor {
             .plan
             .recipes
             .get(element)
-            .ok_or("explicit cleanup lost its array element recipe")?;
-        if !matches!(machine.evaluator.facts().types.kind(place.ty), Some(Kind::Array { element: ty, length: n }) if n == length && ty == child.ty)
+            .ok_or("explicit cleanup lost its sequence element recipe")?;
+        let kind = machine.evaluator.facts().types.kind(place.ty);
+        if !matches!((shape, kind), (Shape::Array { .. }, Some(Kind::Array { element: ty, length: n })) if n == length && ty == child.ty)
+            && !matches!((shape, kind), (Shape::Slice { .. }, Some(Kind::Slice(ty))) if ty == child.ty)
         {
-            return Err(
-                "explicit cleanup array element disagrees with its actual storage type".into(),
-            );
+            return Err("explicit cleanup element disagrees with its actual storage type".into());
         }
-        let address = if machine.byte_projecting(place)? {
-            machine.footprint(place.ty)?;
-            let projected =
-                Reader::new(machine.evaluator.facts()).projection_layout(place.ty, index)?;
-            if projected.ty != child.ty {
-                return Err("explicit cleanup byte projection changed its selected element".into());
-            }
-            machine.byte_address(place, projected.offset, child.ty)?
-        } else {
-            machine
-                .evaluator
-                .projection(place.address, index, child.ty)?
-        };
-        self.phase(Phase::Array(
+        let selected = machine.indexed_element(place, index, child.ty)?;
+        self.phase(Phase::Elements(
             index
                 .checked_add(1)
                 .ok_or("explicit cleanup index overflow")?,
         ))?;
-        self.push(machine, address, element)
+        self.push(machine, selected.address, element)
     }
 }
 
@@ -287,10 +283,13 @@ impl Machine<'_, '_> {
         let location = address
             .location()
             .ok_or("explicit cleanup has no original storage")?;
-        if address.metadata().is_some()
-            || address.write_permission() != Some(WritePermission::Writable)
+        if !crate::sema::compiler_items::const_pointee_metadata(
+            &self.evaluator.facts().types,
+            plan.selected.element,
+            address.metadata(),
+        ) || address.write_permission() != Some(WritePermission::Writable)
         {
-            return Err("explicit cleanup requires mutable thin storage".into());
+            return Err("explicit cleanup requires mutable storage and its exact metadata".into());
         }
         self.check_explicit_drop_backing(plan.selected.element, location, address)?;
         let mut cursor = Cursor {
@@ -313,11 +312,19 @@ impl Machine<'_, '_> {
     ) -> Result<(), Failure> {
         let path = self.path(address)?;
         let reader = Reader::new(self.evaluator.facts());
-        if reader.location(location)?.ty != element
-            || !matches!(reader.location(path.root)?.origin, Origin::Allocation)
+        if !matches!(reader.location(path.root)?.origin, Origin::Allocation)
             || !self.memory.has_backed_value(path.root)
         {
             return Err("explicit cleanup requires its original live allocation".into());
+        }
+        if matches!(
+            self.evaluator.facts().types.kind(element),
+            Some(Kind::Slice(_))
+        ) {
+            return self.check_explicit_slice_span(address, path.root, element);
+        }
+        if reader.location(location)?.ty != element {
+            return Err("explicit cleanup changed its actual sized storage type".into());
         }
         match path.terminal {
             None => Ok(()),
@@ -338,6 +345,36 @@ impl Machine<'_, '_> {
             }
             _ => Err("explicit cleanup requires its exact sized address".into()),
         }
+    }
+
+    fn check_explicit_slice_span(
+        &mut self,
+        address: Constant,
+        root: crate::sema::values::LocationId,
+        ty: TypeId,
+    ) -> Result<(), Failure> {
+        let (WordTarget::Value(data), _) = self.evaluator.pointer_words(address)? else {
+            return Err("explicit cleanup slice lost its original data pointer".into());
+        };
+        let (data, work) = self
+            .evaluator
+            .word_address(data, self.limits.steps.saturating_sub(self.work.steps))?;
+        self.charge(work)?;
+        let span = self.reference_extent(address, ty)?;
+        let root_ty = Reader::new(self.evaluator.facts()).location(root)?.ty;
+        let backing = self.footprint(root_ty)?;
+        let offset = data.offset();
+        if data.root() != root
+            || backing.align < span.align
+            || !offset.is_multiple_of(u64::from(span.align))
+        {
+            return Err("explicit cleanup slice changed its original alignment or backing".into());
+        }
+        let end = offset
+            .checked_add(span.size)
+            .filter(|&end| end <= backing.size)
+            .ok_or("explicit cleanup slice exceeds its original allocation")?;
+        self.check_raw_write_authority(address, root, &(offset..end))
     }
 
     pub(in crate::const_eval) fn retain_explicit_slots(

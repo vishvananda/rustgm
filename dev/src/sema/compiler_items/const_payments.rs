@@ -173,7 +173,7 @@ pub(crate) fn profile(
         let Some(glue) = super::source_drop_glue(facts, instance)? else {
             return Err("source const payment currently requires a closed callable signature");
         };
-        glue.sized_const_input(&facts.types)?;
+        glue.check_const_input(&facts.types)?;
         true
     };
     if matches!(result, ResultProfile::Primitive(Primitive::Str))

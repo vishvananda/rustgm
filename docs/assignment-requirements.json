@@ -221,7 +221,8 @@
         "dev/tests/invariants/selector_guards.rs",
         "dev/tests/constant_destruction.rs",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
-        "pa31/tests/hosted-explicit-const-drop.json"
+        "pa31/tests/hosted-explicit-const-drop.json",
+        "pa31/tests/hosted-explicit-slice-drop.json"
       ],
       "evidence": [
         "docs/pa31-const-select-ctfe-progress.md",

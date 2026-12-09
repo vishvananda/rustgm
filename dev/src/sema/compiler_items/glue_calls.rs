@@ -50,11 +50,11 @@ pub(crate) fn check_const_async_glue(
 }
 
 impl DropGlueSelection {
-    pub(crate) fn sized_const_input(self, types: &crate::types::Store) -> Result<(), &'static str> {
-        if types.is_sized(self.element) != Some(true)
+    pub(crate) fn check_const_input(self, types: &crate::types::Store) -> Result<(), &'static str> {
+        if !supports_const_pointee(types, self.element)
             || types.needs_region_context(self.element) != Some(false)
         {
-            return Err("constant explicit drop glue requires a closed sized pointee");
+            return Err("constant explicit drop glue requires a closed sized pointee or slice");
         }
         let (_, region) = self.const_input(types, self.signature, 1)?;
         if region.bound_parts() != Some((0, 0)) {
@@ -90,6 +90,25 @@ impl DropGlueSelection {
             }) if referent == self.element && bound_regions == binders => Ok((*receiver, region)),
             _ => Err("constant drop glue changed its checked receiver"),
         }
+    }
+}
+
+pub(crate) fn supports_const_pointee(types: &crate::types::Store, ty: TypeId) -> bool {
+    types.is_sized(ty) == Some(true)
+        || matches!(types.kind(ty), Some(Kind::Slice(element)) if types.is_sized(element) == Some(true))
+}
+
+pub(crate) fn const_pointee_metadata(
+    types: &crate::types::Store,
+    ty: TypeId,
+    metadata: Option<crate::sema::values::Metadata>,
+) -> bool {
+    match metadata {
+        None => types.is_sized(ty) == Some(true),
+        Some(crate::sema::values::Metadata::Length(_)) => matches!(
+            types.kind(ty), Some(Kind::Slice(element)) if types.is_sized(element) == Some(true)
+        ),
+        Some(crate::sema::values::Metadata::Object { .. }) => false,
     }
 }
 

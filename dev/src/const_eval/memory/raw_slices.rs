@@ -8,7 +8,7 @@ use crate::{sema::values::WordTarget, types::Kind};
 #[path = "../../../tests/invariants/raw_slices.rs"]
 mod tests;
 impl Machine<'_, '_> {
-    pub(super) fn indexed_element(
+    pub(in crate::const_eval) fn indexed_element(
         &mut self,
         place: Resolved,
         index: u64,
