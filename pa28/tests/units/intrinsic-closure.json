@@ -38,7 +38,11 @@
     "tests/spec/volatile/composite/transfers.rs",
     "tests/spec/volatile/composite/wide-pointer-read.rs",
     "tests/spec/volatile/zero-size/zero-sized-read.rs",
-    "tests/spec/volatile/zero-size/zero-sized.rs"
+    "tests/spec/volatile/zero-size/zero-sized.rs",
+    "tests/spec/owned-pointer-memory/static-mutable-read.rs",
+    "tests/spec/owned-pointer-memory/static-mutable-snapshot.rs",
+    "tests/spec/owned-pointer-memory/const-mutable-static-through-call.rs",
+    "tests/spec/owned-pointer-memory/nested-const-mutable-static.rs"
   ],
   "cases": [
     {
@@ -764,6 +768,89 @@
           "tests/spec/volatile/zero-size/observe.c"
         ]
       }
+    },
+    {
+      "path": "tests/spec/owned-pointer-memory/static-mutable-read.rs",
+      "source_sha256": "efeb55fa8efaf36f2d8d1aa29ebd2a279afec01308e3040da67fe4705920e502",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa28.owned-memory"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+      }
+    },
+    {
+      "path": "tests/spec/owned-pointer-memory/static-mutable-snapshot.rs",
+      "source_sha256": "a8e54e7d17fdae0eb43adbc8e45be19e60027699a453b0459b6e46067cfa5ec9",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.owned-memory"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/owned-pointer-memory/const-mutable-static-through-call.rs",
+      "source_sha256": "9dfb7eacfeccec4c0dd34b7bb032c7408d0b6fd31d62b897dfb36d6950b97906",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.owned-memory"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "constant execution cannot read mutable static storage"
+      ]
+    },
+    {
+      "path": "tests/spec/owned-pointer-memory/nested-const-mutable-static.rs",
+      "source_sha256": "83b82d35f36bcd17013188f134ea414c53c3ccb41f6f306d0b7cd8972ca3b935",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa28.owned-memory"
+      ],
+      "work_units": [
+        "intrinsic-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "diagnostic_contains": [
+        "constant execution cannot read mutable static storage"
+      ]
     }
   ]
 }

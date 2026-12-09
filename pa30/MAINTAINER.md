@@ -31,6 +31,11 @@ when it coincides with a generated arithmetic helper or initializer storage.
 The generated name stays distinct even when the source reserves its first
 fallback spelling.
 
+The [quoted object control](tests/spec/linkage/quoted-objects.rs) calls an
+exported function with a hyphen through an alias and reads a UTF-8 static.
+Direct and indirect callers agree with pinned Rust. The object retains the
+exact spellings and does not export the writer's internal token.
+
 Three additional draft cases cover packed C records. Fields at naturally
 aligned offsets retain their register classes. Unaligned fields put the record
 in the SysV MEMORY class for arguments and results, including small records.

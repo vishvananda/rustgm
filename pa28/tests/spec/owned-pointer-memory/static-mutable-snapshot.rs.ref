@@ -1,0 +1,57 @@
+global @rg.data.0 : obj<4x4> = {
+  u32 17
+}
+global @rg.data.1 : obj<4x4> [storage=readonly] = {
+  u32 17
+}
+function @rg.17() -> void {
+  block ^b0:
+    %t0 = addr @rg.data.0
+    call void @rg.intrinsic.write.t70(%t0, 41)
+    %t1 = load u32 @rg.data.1
+    %t2 = cmp eq u32 %t1, 17
+    %t3 = convert trunc i1 i64 %t2
+    %t4 = call u8 @rg.16(%t3)
+    %t5 = call u32 @rg.14()
+    %t6 = cmp eq u32 %t5, 41
+    %t7 = convert trunc i1 i64 %t6
+    %t8 = call u8 @rg.16(%t7)
+    return void
+}
+function @rg.intrinsic.write.t70(%p0 : ptr, %p1 : u32) -> void {
+  block ^b0:
+    store u32 %p1, %p0
+    return void
+}
+function @rg.16(%p0 : i1) -> u8 {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = copy u8 %t0
+    %t2 = cmp eq u8 %t1, 0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    %t3 = binary udiv u8 1, %t1
+    return u8 %t3
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14() -> u32 {
+  block ^b0:
+    %t0 = addr @rg.data.0
+    %t1 = call u32 @rg.intrinsic.read.t67(%t0)
+    return u32 %t1
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.intrinsic.read.t67(%p0 : ptr) -> u32 {
+  block ^b0:
+    %t0 = load u32 %p0
+    return u32 %t0
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.17()
+    return i64 0
+}

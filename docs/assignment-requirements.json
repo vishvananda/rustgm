@@ -724,7 +724,7 @@
       "id": "28.1",
       "contract": "Typed intrinsic safety/const/runtime descriptor and native memory transfers",
       "implementation": "implemented_component",
-      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks. Original typed read and write also reuse raw access and ownership checks in CTFE. Empty copies check pointer alignment without requiring allocation provenance or doing memory work. Packed fills retain physical bounds and authority; null-argument linting uses the authentic bootstrap operation identity",
+      "implemented": "Qualified canonical Sized read/write/unaligned/copy/copy_nonoverlap/write_bytes/pointer-add, owned moves and ordinary checks. The original source copy, copy_nonoverlapping, write_bytes and offset calls share the constant storage checks. Original typed read and write also reuse raw access and ownership checks in CTFE. Empty copies check pointer alignment without requiring allocation provenance or doing memory work. Packed fills retain physical bounds and authority; null-argument linting uses the authentic bootstrap operation identity. A static initializer can observe the initial contents of mutable storage while a constant initializer still refuses the read",
       "remaining": "Remaining source intrinsic and byte/provenance profiles",
       "source": [
         "dev/src/support/intrinsics.rs",
@@ -1056,7 +1056,7 @@
       "id": "30.2",
       "contract": "Exact linkage and foreign/global storage",
       "implementation": "implemented_component",
-      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots",
+      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots. Exact UTF-8 and quoted object spellings remain separate from internal LowIR tokens, including aliased references, data and calls",
       "remaining": "Broader value/layout/export forms not silently admitted",
       "source": [
         "dev/src/sema/declarations/foreign/linkage_attributes.rs",

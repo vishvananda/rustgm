@@ -23,7 +23,11 @@
     "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
     "tests/spec/aggregate-abi/layout-effects.rs",
     "tests/spec/opaque-foreign/round-trip.rs",
-    "tests/spec/opaque-foreign/distinct.rs"
+    "tests/spec/opaque-foreign/distinct.rs",
+    "tests/spec/aggregate-abi/enum.rs",
+    "tests/spec/linkage/quoted-objects.rs",
+    "tests/spec/linkage/unicode.rs",
+    "tests/spec/linkage/unsupported-byte.rs"
   ],
   "cases": [
     {
@@ -145,10 +149,20 @@
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
-      "features": ["pa30.c-aggregate-abi"],
-      "work_units": ["ffi-closure"],
-      "rustc": {"kind": "program", "status": 0},
-      "native": {"kind": "execute", "outcome": "pass"}
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/aggregate-abi/composites/packed-inner.rs",
@@ -156,10 +170,20 @@
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
-      "features": ["pa30.c-aggregate-abi"],
-      "work_units": ["ffi-closure"],
-      "rustc": {"kind": "program", "status": 0},
-      "native": {"kind": "execute", "outcome": "pass"}
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/aggregate-abi/packed-observe.rs",
@@ -167,14 +191,23 @@
       "exit_status": 0,
       "input": "file",
       "cap_lints": "allow",
-      "features": ["pa30.c-aggregate-abi"],
-      "work_units": ["ffi-closure"],
-      "rustc": {"kind": "program", "status": 0},
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
       "native": {
         "kind": "execute",
         "outcome": "pass",
         "stdout": "14 3 25 4 4294967306 201 37 301 401 51\n114 13 125 14 8589934602 1201 137 1301 1401 151\n",
-        "providers": ["tests/spec/aggregate-abi/packed-observe.c"]
+        "providers": [
+          "tests/spec/aggregate-abi/packed-observe.c"
+        ]
       }
     },
     {
@@ -428,6 +461,92 @@
       "rustc": {
         "kind": "program",
         "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/aggregate-abi/enum.rs",
+      "source_sha256": "57f6e53d3425d19e66ffa3a0cc1f5136893176d7308c9badc13c89749c8597e6",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.c-aggregate-abi"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+      }
+    },
+    {
+      "path": "tests/spec/linkage/quoted-objects.rs",
+      "source_sha256": "89f925b965e452bc4673d9086e56f5bab07006526d52d809459e0c82fc2fc0aa",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa30.linkage",
+        "pa30.static"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/linkage/unicode.rs",
+      "source_sha256": "fb1b38dac1fdd3de1c43958f4cb7f0b601540564c3224b5a23266232d2803813",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+      }
+    },
+    {
+      "path": "tests/spec/linkage/unsupported-byte.rs",
+      "source_sha256": "fb5e2d0384e4f3b58d66436fc3f9a3eaf1978e79421e66ccbc14fbf00eb1fd2e",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
       }
     }
   ]

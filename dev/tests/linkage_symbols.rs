@@ -69,7 +69,7 @@ fn exact_selection_never_invokes_rust_naming() -> Result<(), Box<dyn std::error:
 }
 
 #[test]
-fn exact_backend_limits_preserve_the_original_metadata() -> Result<(), Box<dyn std::error::Error>> {
+fn exact_names_retain_their_linker_spelling() -> Result<(), Box<dyn std::error::Error>> {
     let mut names = SymbolNames::default();
     let calls = Cell::new(0);
     for spelling in ["r#name", "'name", "é", "e\u{301}", "a b", "a-b"] {
@@ -83,10 +83,7 @@ fn exact_backend_limits_preserve_the_original_metadata() -> Result<(), Box<dyn s
                 Err("Rust naming must not run")
             },
         );
-        assert_eq!(
-            result,
-            Err("exact symbol spelling is outside the pinned LowIR vocabulary")
-        );
+        assert_eq!(result?, spelling);
         assert_eq!(names.get(id), Some(spelling));
     }
     assert_eq!(calls.get(), 0);

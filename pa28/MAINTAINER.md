@@ -33,7 +33,10 @@ zero-byte counted copies and packed byte fills. Empty copies check
 alignment without reading or writing storage. The null-argument lint uses
 the resolved pointer operation and respects source lint levels. Packed
 fills preserve the surrounding bytes and still check bounds and authority.
-Reading mutable static storage in a constant remains separate.
+The [static snapshot case](tests/spec/owned-pointer-memory/static-mutable-snapshot.rs)
+observes a mutable static's initial value through a const function while
+initializing another static. A constant initializer still cannot read
+mutable static storage, even when declared inside a static initializer.
 
 PA28 is closed at this contract. [tests/manifest.json](tests/manifest.json) is
 exactly the union of the released manifests above and runs against their
