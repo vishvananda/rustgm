@@ -1,0 +1,82 @@
+name: Generate whole PA42 and PA43 draft references and verify the student package
+on:
+  push:
+    branches: [qualify/pa42-pa43-student-preview]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Validate both full draft contracts and their fixture ownership
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/assignment_metadata.py
+          python3 scripts/storage.py run --no-prune -- env PYTHONPATH="$GITHUB_WORKSPACE/scripts" python3 -m unittest discover -s scripts/tests -p test_companion_inventory.py -v
+          make test-upstream
+      - name: Build the shared development compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm --target-dir obj/rust
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Generate the whole assignment receipts without changing existing course oracles
+        run: |
+          root=obj/qualification/pa42-pa43-public-preview
+          mkdir -p "$root"
+          for stage in pa42 pa43; do
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/course.py "$stage" --app obj/rust/dev-fast/rustgm --jobs 2 --evidence-root "$root/course" --bless
+          done
+          git diff --exit-code -- pa42/tests pa43/tests
+          test -z "$(git ls-files --others --exclude-standard -- pa42/tests pa43/tests)"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/check_layout.py
+          git add -- pa42/reference.json pa43/reference.json
+          git -c user.name='Qualification' -c user.email='qualification@localhost' commit -m 'Attach receipts for the committed draft assignment suites'
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py --through pa43 "$root/student"
+          python3 - "$root/student" <<'PY'
+          import json,sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          census=json.loads((p/'export.json').read_text())
+          assert not census['handouts_only']
+          assert (census['cases']['pa42'],census['cases']['pa43'])==(76,22),census
+          assert '--assignment pa42' in (p/'pa42/Makefile').read_text()
+          assert 'check_pa43_hosted.py' in (p/'pa43/Makefile').read_text()
+          print('PA42 76 verified text cases; PA43 22 verified text cases')
+          PY
+      - name: Verify two independently borrowed source selector arguments
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa42-pa43-public-preview/two-borrows
+          test -x obj/rust/dev-fast/rustgm
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa31/tests/hosted-two-borrowed-selector.json --out "$d" || status=$?
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,32p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-pa43-whole-preview-receipts
+          path: |
+            pa42/reference.json
+            pa43/reference.json
+            obj/qualification/pa42-pa43-public-preview/student/export.json
+            obj/qualification/pa42-pa43-public-preview/course/**/results.json
+            obj/qualification/pa42-pa43-public-preview/two-borrows/**/compile.stderr
+            obj/qualification/pa42-pa43-public-preview/two-borrows/**/runs.json
+            obj/qualification/pa42-pa43-public-preview/two-borrows/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
