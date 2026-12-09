@@ -1,0 +1,44 @@
+name: Qualify original standard atomic callback retries
+on:
+  push:
+    branches: [qualify/pa28-concurrent-retries]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Build the candidate compiler and verify source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm
+          make test-upstream
+      - name: Compare existing and extended atomic retries over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/atomic-retries
+          mkdir -p "$d"
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa28/tests/hosted-atomics.json pa28/tests/hosted-atomic-retries.json --out "$d/results"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa28-concurrent-retry-receipts
+          path: |
+            obj/qualification/atomic-retries/**/compile.stderr
+            obj/qualification/atomic-retries/**/receipt.json
+            obj/qualification/atomic-retries/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
