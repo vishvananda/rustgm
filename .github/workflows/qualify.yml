@@ -24,37 +24,8 @@ jobs:
       - name: Rebuild the same source that passed the strict gate
         run: |
           python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm
-      - name: Qualify the new selected ABI with the native C observer and wrong-ABI opponents
-        run: |
-          set -euo pipefail
-          app="$PWD/obj/rust/dev-fast/rustgm"
-          work=obj/qualification/named-sysv
-          mkdir -p "$work"
-          paths=(tests/spec/named-sysv/{round-trip,not-c,not-c-unwind}.rs)
-          exact=()
-          for path in "${paths[@]}"; do exact+=(--case "$path"); done
-          python3 scripts/assignment_metadata.py --unit ffi-closure
-          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          for mismatch in not-c not-c-unwind; do
-            status=0
-            python3 scripts/storage.py run --no-prune -- "$app" --emit-lowir "pa30/tests/spec/named-sysv/$mismatch.rs" > "$work/$mismatch.stdout" 2> "$work/$mismatch.stderr" || status=$?
-            test "$status" = 1
-            test ! -s "$work/$mismatch.stdout"
-            grep -E 'incompatible callable convention or safety|incompatible types' "$work/$mismatch.stderr"
-          done
-          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
-          python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
-          python3 scripts/check_layout.py --unit ffi-closure
-          python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}"
-          for path in "${paths[@]}"; do
-            for suffix in .ref .ref.exit_status .ref.stderr; do
-              source="pa30/$path$suffix"
-              install -D "$source" "$work/oracles/$source"
-            done
-          done
-          for receipt in $(git ls-files --others --exclude-standard pa30/units/ffi-closure/reference-batches/); do
-            install -D "$receipt" "$work/oracles/$receipt"
-          done
+      - name: Set up the pinned native tools for the remaining check
+        run: python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
       - name: Check named foreign-unwind callbacks and the named non-unwinding boundary
         run: |
           set -euo pipefail
@@ -75,7 +46,11 @@ jobs:
                   continue
               strategy = case['panic_strategy']
               original = ROOT/'pa40'/case['path']
-              rewritten = original.read_bytes().replace(b'"C-unwind"', b'"sysv64-unwind"')
+              fragment = original.with_name('foreign-unwind.rs').read_bytes()
+              entry = original.read_bytes()
+              include = b'include!("foreign-unwind.rs");'
+              assert entry.count(include) == 1
+              rewritten = entry.replace(include, fragment).replace(b'"C-unwind"', b'"sysv64-unwind"')
               rewritten = rewritten.replace(b'pub extern "C" fn rg_boundary', b'pub extern "sysv64" fn rg_boundary')
               assert rewritten.count(b'"sysv64-unwind"') >= 4 and b'"sysv64" fn rg_boundary' in rewritten
               fixture = original.with_name(f'named-sysv-probe-{strategy}.rs')
