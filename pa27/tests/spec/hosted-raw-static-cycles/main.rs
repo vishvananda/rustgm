@@ -36,6 +36,32 @@ static FIELD_RIGHT: Fields = Fields {
     rows: [(31, 37), (41, 43)],
 };
 
+struct Windows {
+    own: &'static [u32],
+    peer: &'static [u32],
+    data: [u32; 4],
+}
+
+static WINDOW_LEFT: Windows = Windows {
+    own: unsafe {
+        &*std::ptr::slice_from_raw_parts((&raw const WINDOW_LEFT.data).cast::<u32>().add(1), 2)
+    },
+    peer: unsafe {
+        &*std::ptr::slice_from_raw_parts((&raw const WINDOW_RIGHT.data).cast::<u32>(), 3)
+    },
+    data: [47, 53, 59, 61],
+};
+
+static WINDOW_RIGHT: Windows = Windows {
+    own: unsafe {
+        &*std::ptr::slice_from_raw_parts((&raw const WINDOW_RIGHT.data).cast::<u32>().add(2), 2)
+    },
+    peer: unsafe {
+        &*std::ptr::slice_from_raw_parts((&raw const WINDOW_LEFT.data).cast::<u32>().add(1), 1)
+    },
+    data: [67, 71, 73, 79],
+};
+
 fn main() {
     assert!(std::ptr::eq(&SELF, SELF.next));
     assert!(std::ptr::eq(&LEFT, LEFT.next.next));
@@ -48,5 +74,13 @@ fn main() {
     println!(
         "{} {} {} {}",
         FIELD_LEFT.local, FIELD_LEFT.remote, FIELD_RIGHT.local, FIELD_RIGHT.remote
+    );
+    assert!(std::ptr::eq(WINDOW_LEFT.own, &WINDOW_LEFT.data[1..3]));
+    assert!(std::ptr::eq(WINDOW_RIGHT.own, &WINDOW_RIGHT.data[2..]));
+    assert!(std::ptr::eq(WINDOW_LEFT.peer, &WINDOW_RIGHT.data[..3]));
+    assert!(std::ptr::eq(WINDOW_RIGHT.peer, &WINDOW_LEFT.data[1..2]));
+    println!(
+        "{} {} {} {}",
+        WINDOW_LEFT.own[0], WINDOW_RIGHT.own[1], WINDOW_LEFT.peer[1], WINDOW_RIGHT.peer[0]
     );
 }

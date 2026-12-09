@@ -88,7 +88,7 @@ impl Machine<'_, '_> {
         self.charge(work)?;
         let selected = self.reconstruct_sequence_word(address, place.ty, length, true)?;
         Ok(
-            match self.validate_sequence_word_reference(selected, place.ty, mutable)? {
+            match self.validate_sequence_reference(selected, place.ty, mutable, true)? {
                 Read::Pending => None,
                 Read::Value(value) => Some(value),
             },
@@ -99,6 +99,16 @@ impl Machine<'_, '_> {
         address: Constant,
         ty: TypeId,
         mutable: bool,
+    ) -> Result<Read<Constant>, Failure> {
+        self.validate_sequence_reference(address, ty, mutable, false)
+    }
+
+    fn validate_sequence_reference(
+        &mut self,
+        address: Constant,
+        ty: TypeId,
+        mutable: bool,
+        address_edge: bool,
     ) -> Result<Read<Constant>, Failure> {
         let path = self.path(address)?;
         // Array unsizing may retain the original zero-offset place. Its actual
@@ -112,16 +122,15 @@ impl Machine<'_, '_> {
             return Err("symbolic slice metadata differs from its retained range".into());
         }
         let location = Reader::new(self.evaluator.facts()).location(path.root)?;
-        if let Origin::Static(id) = location.origin {
+        let cyclic = if let Origin::Static(id) = location.origin {
             self.check_static_read(id)?;
-            if self.active_initializers.contains(&id) {
-                return Err(
-                    "constant slice references to cyclic static storage are not implemented".into(),
-                );
-            }
-        }
+            self.active_initializers.contains(&id)
+        } else {
+            false
+        };
         let root = self.footprint(location.ty)?;
-        let (stored, offset) = self.storage_offset(location.ty, &path.fields)?;
+        let (stored, offset, _) =
+            self.storage_coordinates_for::<false>(location.ty, &path.fields, cyclic)?;
         let expected = Reader::new(self.evaluator.facts()).sequence_element(ty)?;
         let StoredShape::Array {
             element,
@@ -131,8 +140,22 @@ impl Machine<'_, '_> {
         else {
             return Err("symbolic slice validity requires original array storage".into());
         };
-        if (!Reader::new(self.evaluator.facts()).same_storage_type(element, expected)
-            && !Reader::new(self.evaluator.facts()).byte_reinterpretation(element, expected))
+        let reader = Reader::new(self.evaluator.facts());
+        let exact = reader.same_storage_type(element, expected);
+        if cyclic
+            && !(address_edge
+                && !mutable
+                && exact
+                && matches!(
+                    self.evaluator.facts().types.kind(ty),
+                    Some(crate::types::Kind::Slice(_))
+                ))
+        {
+            return Err(
+                "cyclic static slice references require an exact typed product range".into(),
+            );
+        }
+        if (!exact && !reader.byte_reinterpretation(element, expected))
             || range
                 .from
                 .checked_add(range.length)
@@ -160,16 +183,21 @@ impl Machine<'_, '_> {
         if root.align < leaf.align || !start.is_multiple_of(u64::from(leaf.align)) {
             return Err("constant symbolic slice reference is unaligned".into());
         }
-        let value = self.read_storage(
-            path.root,
-            &path.fields,
-            Some(range),
-            ty,
-            ReadPurpose::ReferenceValidation,
-        )?;
-        let Some(_) = value else {
+        // A cyclic address edge does not inspect the initializer being built.
+        // Its unconditional array is checked by the static's owning initializer.
+        if !cyclic
+            && self
+                .read_storage(
+                    path.root,
+                    &path.fields,
+                    Some(range),
+                    ty,
+                    ReadPurpose::ReferenceValidation,
+                )?
+                .is_none()
+        {
             return Ok(Read::Pending);
-        };
+        }
         Ok(Read::Value(if mutable {
             address
         } else {
