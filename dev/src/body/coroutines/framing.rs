@@ -84,6 +84,7 @@ pub(super) fn open_execution_frame(
     first: u32,
 ) -> Result<(TypeId, u32), &'static str> {
     if facts.types.has_scoped_regions(selected, 0) == Some(false) {
+        facts.prepare_future_frame_fields(selected)?;
         return Ok((selected, first));
     }
     let (types, payments) = facts.caller_input_store()?;

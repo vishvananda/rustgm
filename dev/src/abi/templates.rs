@@ -258,6 +258,22 @@ impl<'a> Templates<'a> {
             );
             return Ok(());
         }
+        // A generic async family can seal its exact suspension coordinates
+        // while a trait result still depends on the chosen implementation.
+        // Native applications must independently normalize every such field.
+        if matches!(types.kind(ty), Some(Kind::Future { .. }))
+            && types.contains_parameters(ty) == Some(true)
+            && types.future_projected_storage(ty)?.is_some()
+        {
+            self.states.insert(
+                ty,
+                State::Complete(Properties {
+                    readiness: Readiness::Symbolic,
+                    transparent: true,
+                }),
+            );
+            return Ok(());
+        }
         if let Some(mode) = &mut self.deferral
             && let Some(Kind::Opaque(id, _)) = types.kind(ty)
             && types.storage_head(ty).is_err()
