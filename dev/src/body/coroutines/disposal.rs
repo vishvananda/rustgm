@@ -13,8 +13,10 @@ use crate::{
     sema::model::{Declarations, Scalar},
     types::{
         Kind, Primitive, RegionId, Store, TypeId,
+        arguments::Argument,
         callable::Convention,
         future::{EntryKey, Operation},
+        substitute::Bound,
     },
 };
 
@@ -34,7 +36,9 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
             + size_of::<storage::Scope>()
             + 2 * size_of::<storage::Exit>(),
     )?;
-    let (signature, reference, region) = signature(facts, future)?;
+    let (physical, universals) = execution_frame(facts, future)?;
+    let region = RegionId::bound(0, 0)?;
+    let (signature, reference) = signature(facts, physical, region, universals)?;
     let key = EntryKey {
         future,
         operation: Operation::Drop,
@@ -51,13 +55,13 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
     let mut storage = storage::Facts::entry(body.root_site());
     storage.exits = Vec::with_capacity(2);
     body.storage = Some(storage);
-    let state_type = facts.types.future_state_type(future)?;
-    frame(&mut body, reference, future, region, state_type);
+    let state_type = facts.types.future_state_type(physical)?;
+    frame(&mut body, reference, physical, region, state_type);
     values(&mut body, completion(&facts.types, future), state_type);
     flow(&mut body)?;
-    let contract = super::entry_contract(&body, signature, 1);
+    let contract = super::entry_contract(&body, signature, universals);
     let permit = Permit {
-        identity: Identity::Drop,
+        identity: Identity::Drop { frame: physical },
         future,
         public: signature,
         execution: signature,
@@ -71,11 +75,33 @@ pub(crate) fn build(facts: &mut Declarations, future: TypeId) -> Result<Construc
         permit,
     })
 }
+
+fn execution_frame(
+    facts: &mut Declarations,
+    selected: TypeId,
+) -> Result<(TypeId, u32), &'static str> {
+    if facts.types.has_scoped_regions(selected, 0) == Some(false) {
+        return Ok((selected, 1));
+    }
+    let (types, payments) = facts.caller_input_store()?;
+    let pay = |work, bytes| payments.charge(work, bytes);
+    let mut opened = Bound::universals_charged(1, &pay)?;
+    let Argument::Type(frame) =
+        opened.apply_argument_charged(types, Argument::Type(selected), &pay)?
+    else {
+        return Err("future Drop changed its actual execution frame type");
+    };
+    let slots = u32::try_from(opened.universal_count())
+        .map_err(|_| "too many future Drop execution lifetimes")?;
+    Ok((frame, slots + 1))
+}
+
 fn signature(
     facts: &mut Declarations,
     future: TypeId,
-) -> Result<(TypeId, TypeId, RegionId), &'static str> {
-    let region = RegionId::bound(0, 0)?;
+    region: RegionId,
+    universals: u32,
+) -> Result<(TypeId, TypeId), &'static str> {
     let (types, payments) = facts.caller_input_store()?;
     let pay = |work, bytes| payments.charge(work, bytes);
     let reference = types.intern_observed::<true>(
@@ -93,11 +119,11 @@ fn signature(
             result: TypeId::UNIT,
             unsafe_: false,
             convention: Convention::RUST,
-            bound_regions: 1,
+            bound_regions: universals,
         },
         &pay,
     )?;
-    Ok((signature, reference, region))
+    Ok((signature, reference))
 }
 fn frame(body: &mut Body, reference: TypeId, future: TypeId, region: RegionId, state: TypeId) {
     let source = body.root_site();
@@ -239,13 +265,16 @@ fn statement(body: &mut Body, action: Action) {
 }
 
 pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<(), &'static str> {
-    super::framing::capture_types(types, permit.future)?;
+    let Identity::Drop { frame: physical } = permit.identity else {
+        return Err("future Drop lost its actual execution frame");
+    };
+    super::framing::capture_types(types, physical)?;
     let Some(Kind::Function {
         parameters,
         result: TypeId::UNIT,
         unsafe_: false,
         convention: Convention::RUST,
-        bound_regions: 1,
+        bound_regions,
     }) = types.kind(permit.public)
     else {
         return Err("future Drop lost its genuine signature");
@@ -254,9 +283,10 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     let [local] = body.locals.as_slice() else {
         return Err("future Drop requires its actual one frame parameter");
     };
-    if permit.public != permit.execution
+    if bound_regions == 0
+        || permit.public != permit.execution
         || types.list(parameters) != Some([local.ty].as_slice())
-        || !matches!(types.kind(local.ty), Some(Kind::Reference { region: actual, mutable: true, referent }) if actual==region && referent==permit.future)
+        || !matches!(types.kind(local.ty), Some(Kind::Reference { region: actual, mutable: true, referent }) if actual==region && referent==physical)
         || local.kind != LocalKind::Parameter(0)
         || local.definition.is_some()
         || local.mutable
@@ -276,9 +306,9 @@ pub(super) fn validate(types: &Store, body: &Body, permit: &Permit) -> Result<()
     let [frame, state] = body.projections.as_slice() else {
         return Err("future Drop lost its frame/state coordinates");
     };
-    let state_type = types.future_state_type(permit.future)?;
+    let state_type = types.future_state_type(physical)?;
     if frame.base != Place::Local(LocalId(0))
-        || frame.ty != permit.future
+        || frame.ty != physical
         || !matches!(frame.kind, ProjectionKind::Dereference { region: actual, mutable: true } if actual==region)
         || state.base != Place::Projection(ProjectionId(0))
         || state.ty != state_type

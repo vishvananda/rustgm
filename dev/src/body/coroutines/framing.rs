@@ -81,16 +81,27 @@ pub(crate) fn field(
     let ProjectionKind::FutureField(index) = projection.kind else {
         return Err("future field query requires its typed coordinate");
     };
-    let Some(Kind::Future {
-        identity,
-        arguments,
-    }) = types.kind(key.future)
-    else {
+    let Some(Kind::Future { identity, .. }) = types.kind(key.future) else {
         return Err("future field owner lost its genuine complete application");
     };
-    if body.place_type(projection.base) != Some(key.future)
-        || types.contains_parameters(key.future) != Some(false)
-        || types.contains_projections(key.future) != Some(false)
+    let frame = body
+        .place_type(projection.base)
+        .ok_or("future field lost its actual execution frame")?;
+    let Some(Kind::Future {
+        identity: selected,
+        arguments,
+    }) = types.kind(frame)
+    else {
+        return Err("future field base is not its actual execution frame");
+    };
+    // A Drop entry opens the selected caller lifetimes in its own signature.
+    // Its permit separately authenticates the resulting exact frame type.
+    if identity != selected
+        || (frame != key.future
+            && (key.operation != crate::types::future::Operation::Drop
+                || projection.base != Place::Projection(ProjectionId(0))))
+        || types.contains_parameters(frame) != Some(false)
+        || types.contains_projections(frame) != Some(false)
     {
         return Err("future field changed its complete closed frame identity");
     }

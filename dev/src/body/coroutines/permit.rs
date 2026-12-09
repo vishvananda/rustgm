@@ -26,7 +26,9 @@ pub(super) enum Identity {
         evidence: super::suspending_poll::GraphEvidence,
         guards: FutureGuards,
     },
-    Drop,
+    Drop {
+        frame: TypeId,
+    },
 }
 impl Permit {
     pub(crate) const fn instance(&self) -> Option<Instance> {
@@ -34,7 +36,7 @@ impl Permit {
             Identity::Constructor(instance)
             | Identity::Poll { instance, .. }
             | Identity::SuspendingPoll { instance, .. } => Some(instance),
-            Identity::Drop => None,
+            Identity::Drop { .. } => None,
         }
     }
     pub(crate) const fn entry(&self) -> Option<crate::types::future::EntryKey> {
@@ -46,7 +48,7 @@ impl Permit {
                     operation: crate::types::future::Operation::Poll,
                 })
             }
-            Identity::Drop => Some(crate::types::future::EntryKey {
+            Identity::Drop { .. } => Some(crate::types::future::EntryKey {
                 future: self.future,
                 operation: crate::types::future::Operation::Drop,
             }),
@@ -76,7 +78,7 @@ impl Permit {
         let coordinate = match self.identity {
             Identity::Constructor(_) => return Ok(false),
             Identity::Poll { .. } | Identity::SuspendingPoll { .. } => 2,
-            Identity::Drop => 1,
+            Identity::Drop { .. } => 1,
         };
         if place != Place::Projection(ProjectionId(coordinate)) {
             return Ok(false);
