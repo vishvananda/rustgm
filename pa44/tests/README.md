@@ -1,6 +1,6 @@
 # PA44 fixture ownership
 
-The maintainer draft's text suite covers the actual receiver contract and a
+The course text suite covers the actual receiver contract and a
 linked C observer verifies the native Pin method calls. Original-std hosted
 fixtures cover suspension and destruction. The separate v16 provider and
 consumer exercise transported resumption and cancellation.

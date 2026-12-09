@@ -103,7 +103,9 @@ edition and attribute rules and runs a mixed-edition graph over original std.
 PA42 and PA43 grade target assembly and generated async execution. PA42
 combines 76 course cases with native and original std checks. PA43 combines
 22 course cases with original std and separate-crate generated-body checks.
-PA44 and PA45 remain planned.
+PA44 grades borrowed and pinned suspension state, cancellation, lending
+and consuming async closures, and async destruction. It covers both native
+original-std execution and separate source transport. PA45 remains planned.
 Planned and empty whole-assignment suites fail.
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)

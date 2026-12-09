@@ -13,7 +13,7 @@ handoff, with the November lane history, is
   deferred.
 - **Self-hosting (PA37).** RustGM builds itself from original core, alloc, std
   and its registry dependencies as one strict whole-graph session per stage.
-  Stage 1 passes PA1–PA24, and stage 2 is byte-identical to stage 1.
+  Stage 1 passes PA1–PA24, and the two self-hosted stages match byte for byte at `-O3`.
 - **Host tools (PA38).** RustGM compiles and runs build scripts, and it builds
   procedural-macro hosts over the original `proc_macro`. Each host is one
   whole-graph session over the std graph, cached by identity.
@@ -40,11 +40,14 @@ handoff, with the November lane history, is
   boundaries. [PA43](pa43/README.md) includes 22 course cases and grades
   generated async, iterator and coroutine execution. The five earlier
   prerequisite units shipped with them in PA26, PA27, PA28, PA30 and PA31.
-  The configured [student export](https://github.com/vishvananda/rustgm-assignments)
-  now goes through PA43.
-- **PA44 and PA45 remain planned.** [PA44](pa44/README.md) owns borrowed and
-  pinned suspension state, cancellation and source `AsyncDrop`. PA45 owns
-  complete self-hosting and the remaining frontend acceptance work under the
+- **PA44 is implemented.** [PA44](pa44/README.md) covers borrowed and pinned
+  suspension state, cancellation, async closures and source `AsyncDrop`.
+  The [release contract](docs/pa44-async-ownership-release.md) names the native
+  controls and separate source transport. The configured
+  [student export](https://github.com/vishvananda/rustgm-assignments)
+  targets PA44.
+- **PA45 remains planned.** It owns complete self-hosting and the remaining
+  frontend acceptance work under the
   [full self-hosting plan](docs/full-self-hosting-plan.md).
 - **Backend.** CPPGM v0.13.5 is pinned in `backend.lock.json`. It supports
   wide SysV vector arguments and results, inline assembly that unwinds,

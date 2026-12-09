@@ -903,7 +903,7 @@
       "path": "pa44",
       "title": "Async ownership",
       "mode": "--emit-lowir",
-      "status": "implemented-draft",
+      "status": "implemented",
       "additional_modes": [
         "--emit-types"
       ],
@@ -913,6 +913,11 @@
         "drop order",
         "self references",
         "async closures/traits"
+      ],
+      "release_evidence": [
+        "pa44/README.md",
+        "pa44/reference.json",
+        "docs/pa44-async-ownership-release.md"
       ]
     },
     {

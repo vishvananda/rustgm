@@ -945,16 +945,17 @@
       "id": "async-ownership",
       "owner": "pa44",
       "title": "Async ownership and pinning",
-      "implementation": "partial",
+      "implementation": "implemented",
       "manifest": "pa44/tests/units/async-ownership.json",
-      "publication": "unpublished",
+      "publication": "released",
       "depends_on": [
         "async",
         "raw-validity"
       ],
       "scope": "Suspension loans, cancellation, Pin and advanced async forms.",
       "requirements": [],
-      "exit": "Qualify ownership/destruction across suspension and cancellation."
+      "exit": "Qualify ownership/destruction across suspension and cancellation.",
+      "release_evidence": "docs/pa44-async-ownership-release.md"
     },
     {
       "id": "frontend-acceptance",

@@ -1,6 +1,7 @@
 # RustGM Programming Assignment 44 — Async ownership
 
-The receiver suite is available in the maintainer draft. PA44 is not yet published.
+The course suite checks pointer receivers. The hosted and separate-crate
+suites check actual polling, retained storage and destruction.
 
 Extend [PA43](../pa43/README.md)'s suspension state machines with borrowed
 storage, pinning, cancellation, and async destruction. Reuse the ownership

@@ -58,7 +58,7 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA25-PA31, PA34, PA35: closed at their finite contracts; PA32, PA33, PA36-PA43: implemented; PA44-PA45: planned'
+	@echo 'PA25-PA31, PA34, PA35: closed at their finite contracts; PA32, PA33, PA36-PA44: implemented; PA45: planned'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 test-pa34-driver: all
