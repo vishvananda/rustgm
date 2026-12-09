@@ -1,0 +1,35 @@
+name: Qualify transient reference-cell duties
+on:
+  push:
+    branches: [qualify/pa27-reference-cell-duties]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check transient retyped reference cells and frozen writes
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='reference_cells::reference_cells_match_independent_objects reference_reconstruction::shared_reconstruction_matches_declared_objects byte_access::byte_access_matches_independently_declared_objects'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-reference-cell-duties
+          path: obj/qualification/fast
+          if-no-files-found: ignore
+          retention-days: 7
