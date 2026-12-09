@@ -238,6 +238,10 @@ fn signature(
                 .types
                 .closure_declaration(id)
                 .ok_or(infer::Error::InvalidIdentity)?;
+            if declaration.deferred() {
+                // The body Output is not the return type of an ordinary callable.
+                return Err(infer::Error::Mismatch);
+            }
             let permission = match declaration.kind() {
                 None => Permission::Pending(id, required),
                 Some(actual) if actual.implements(required) => Permission::Complete,

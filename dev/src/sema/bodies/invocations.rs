@@ -90,6 +90,25 @@ impl Checker<'_> {
                     None => return Err(self.error(node, "closure call permission is unresolved")),
                 };
                 let signature = self.child(node, subject, 0)?;
+                if self
+                    .facts
+                    .types
+                    .closure_declaration(identity)
+                    .is_some_and(crate::types::closure::Declaration::deferred)
+                {
+                    let tuple = self.deferred_closure_tuple(node, signature)?;
+                    let signature = self.async_invocation(
+                        node,
+                        callee,
+                        subject,
+                        dereferences,
+                        (kind, tuple, arguments),
+                    )?;
+                    return Ok(Progress::Ready {
+                        signature,
+                        callee: subject,
+                    });
+                }
                 self.finish_invocation_target(node, callee, subject, dereferences, Some(kind))?;
                 return Ok(Progress::Ready {
                     signature: self.call_signature(node, signature)?,
@@ -486,6 +505,24 @@ impl Checker<'_> {
                 },
                 &fields,
             )
+            .map_err(|e| self.error(node, e))
+    }
+
+    fn deferred_closure_tuple(&mut self, node: NodeId, signature: TermId) -> Result<TermId, Error> {
+        let signature = self.call_signature(node, signature)?;
+        let Some(Constructor::Function { parameters, .. }) = self.head(node, signature)? else {
+            return Err(self.error(
+                node,
+                "authored async closure lost its checked argument signature",
+            ));
+        };
+        let mut inputs = Vec::with_capacity(parameters as usize);
+        for index in 0..parameters as usize {
+            inputs.push(self.child(node, signature, index)?);
+        }
+        self.state
+            .infer
+            .construct(Constructor::Tuple, &inputs)
             .map_err(|e| self.error(node, e))
     }
 

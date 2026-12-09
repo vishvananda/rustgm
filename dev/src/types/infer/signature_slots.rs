@@ -88,7 +88,9 @@ impl Context {
         let Some(Constructor::Closure(origin, _)) = self.head(store, closure)? else {
             return Err(Error::InvalidIdentity);
         };
-        if store.closure_declaration(origin) != Some(Declaration::Pending)
+        if !store
+            .closure_declaration(origin)
+            .is_some_and(Declaration::pending)
             || self.child(store, closure, 0)? != signature
             || self.root(signature)? != signature
         {

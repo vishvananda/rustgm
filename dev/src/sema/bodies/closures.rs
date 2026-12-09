@@ -157,7 +157,7 @@ impl Checker<'_> {
             identity,
             self_ty: closure,
             bindings,
-        } = self.closure_identity(node, signature)?;
+        } = self.closure_identity(node, signature, deferred.is_some())?;
         self.closure_slot_ownership(node, closure, signature, &terms, bound_regions)?;
         self.save(node, closure);
         self.state.work.push(Work::Exit(node, None));

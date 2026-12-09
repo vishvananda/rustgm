@@ -93,7 +93,18 @@ impl Checker<'_> {
         node: NodeId,
         source: TermId,
     ) -> Result<(), Error> {
-        if matches!(self.head(node, source)?, Some(Constructor::Closure(..))) {
+        if let Some(Constructor::Closure(identity, _)) = self.head(node, source)? {
+            if self
+                .facts
+                .types
+                .closure_declaration(identity)
+                .is_some_and(crate::types::closure::Declaration::deferred)
+            {
+                return Err(self.error(
+                    node,
+                    "an authored async closure is not an ordinary function pointer",
+                ));
+            }
             let environment = self.child(node, source, 1)?;
             let empty = self.known(node, crate::types::TypeId::UNIT)?;
             self.equate(node, environment, empty)?;

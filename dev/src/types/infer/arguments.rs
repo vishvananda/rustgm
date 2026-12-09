@@ -461,8 +461,9 @@ impl Context {
                 }
             }
             Constructor::Closure(identity, args) => {
-                if store.closure_declaration(identity)
-                    == Some(crate::types::closure::Declaration::Pending)
+                if store
+                    .closure_declaration(identity)
+                    .is_some_and(crate::types::closure::Declaration::pending)
                 {
                     return Err(Error::Unresolved);
                 }

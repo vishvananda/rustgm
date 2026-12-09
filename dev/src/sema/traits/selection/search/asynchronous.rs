@@ -101,6 +101,16 @@ impl Search<'_> {
             .head(&facts.types, frame.goal.subject())
             .map_err(inference)?
         {
+            Some(Constructor::Closure(identity, _))
+                if facts
+                    .types
+                    .closure_declaration(identity)
+                    .is_some_and(crate::types::closure::Declaration::deferred) =>
+            {
+                // This operation cannot use the blanket Fn-to-Future proof.
+                // Its own nominal lending family will determine the result.
+                return Ok(Some(Action::Complete(Decision::Deferred)));
+            }
             Some(
                 Constructor::Function { .. }
                 | Constructor::FunctionItem(..)

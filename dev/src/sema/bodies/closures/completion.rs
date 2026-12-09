@@ -160,8 +160,13 @@ impl Checker<'_> {
             .closure()
             .map_err(|e| self.error(entry.source, e))?;
         let source = entry.source;
-        if metadata.deferred.is_some() {
-            return Err(self.error(source, "async closure requires a generated lending future"));
+        if self
+            .facts
+            .types
+            .closure_declaration(metadata.identity)
+            .is_none_or(|declaration| declaration.deferred() != metadata.deferred.is_some())
+        {
+            return Err(self.error(source, "closure changed its actual deferred source kind"));
         }
         let identity = metadata.identity;
         let constant = metadata.constant;

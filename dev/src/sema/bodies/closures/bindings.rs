@@ -19,12 +19,14 @@ impl Checker<'_> {
         &mut self,
         node: NodeId,
         signature: TermId,
+        deferred: bool,
     ) -> Result<Constructed, Error> {
-        let identity = self
-            .facts
-            .types
-            .reserve_closure()
-            .map_err(|e| self.error(node, e))?;
+        let identity = if deferred {
+            self.facts.types.reserve_deferred_closure()
+        } else {
+            self.facts.types.reserve_closure()
+        }
+        .map_err(|e| self.error(node, e))?;
         let bindings = self.closure_bindings(node)?;
         let environment = if bindings.is_empty() {
             self.known(node, crate::types::TypeId::UNIT)?
