@@ -7,6 +7,7 @@ uint8_t resume_byte(uint8_t saved, uint32_t *left, uint32_t *right);
 uint32_t resume_word(uint32_t saved, uint32_t *left, uint32_t *right);
 uint8_t block_byte(uint8_t saved, uint8_t *copy, uint32_t *value);
 uint32_t block_word(uint32_t saved, uint32_t *copy, uint32_t *value);
+uint32_t resume_partial(uint32_t *first, uint32_t *second);
 
 int main(void) {
     if (resume(37) != 37 || resume(UINT32_C(0x80000007)) != UINT32_C(0x80000007)) {
@@ -35,6 +36,11 @@ int main(void) {
     value = 0;
     if (block_word(UINT32_C(0x800000e1), &word, &value) != UINT32_C(0x800000e1)
             || word != UINT32_C(0x800000e1) || value != UINT32_C(0x80000041)) {
+        return 1;
+    }
+    uint32_t first = 37;
+    uint32_t second = UINT32_C(0x80000047);
+    if (resume_partial(&first, &second) != 71 || first != 37 || second != UINT32_C(0x80000047)) {
         return 1;
     }
     puts("separate client resumed imported functions and async blocks with their saved locals");

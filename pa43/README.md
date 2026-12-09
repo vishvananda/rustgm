@@ -161,6 +161,8 @@ with the pinned Rust oracle. The v14 export check reaches the authored
 future ownership boundary and verifies that the compiler emits no packet.
 The v16 client reads the separately emitted packet and polls `u32` and `u8`
 instances. A C observer checks the exact returned values at both widths.
+The fresh client also polls a provider future that moves one field before
+suspending and returns the remaining field after resumption.
 The same fixture checks a separate consumer polling through one or two
 suspensions. The two-suspension cases keep `u8` and `u32` locals and an earlier
 await result live until the final poll. The artifact validator checks the

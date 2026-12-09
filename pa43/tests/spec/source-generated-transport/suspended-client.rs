@@ -108,6 +108,27 @@ macro_rules! generic_block {
 generic_block!(block_byte, u8, 0x8000_0023);
 generic_block!(block_word, u32, 0x8000_0041);
 
+#[unsafe(no_mangle)]
+pub extern "C" fn resume_partial(first: &mut u32, second: &mut u32) -> u32 {
+    let marker = ();
+    let mut context = context(&marker);
+    let mut future = base::partial_pair(*first, *second);
+    match Future::poll(pinned(&mut future), &mut context) {
+        Poll::Pending => {}
+        Poll::Ready(_) => return 0,
+    }
+    *first = 0;
+    *second = 0;
+    match Future::poll(pinned(&mut future), &mut context) {
+        Poll::Ready((saved, rest, child)) => {
+            *first = saved;
+            *second = rest;
+            child
+        }
+        Poll::Pending => 1,
+    }
+}
+
 #[cfg(rustc_oracle)]
 fn main() {
     assert_eq!(resume(37), 37);
@@ -126,5 +147,8 @@ fn main() {
     let (mut word, mut value) = (0, 0);
     assert_eq!(block_word(0x8000_00e1, &mut word, &mut value), 0x8000_00e1);
     assert_eq!((word, value), (0x8000_00e1, 0x8000_0041));
+    let (mut first, mut second) = (37, 0x8000_0047);
+    assert_eq!(resume_partial(&mut first, &mut second), 71);
+    assert_eq!((first, second), (37, 0x8000_0047));
     println!("separate client resumed imported functions and async blocks with their saved locals");
 }

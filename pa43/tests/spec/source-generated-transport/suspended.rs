@@ -84,3 +84,24 @@ pub fn generic_block<T: Copy, const N: u32>(saved: T) -> impl Future<Output = (T
         (saved, kept, result)
     }
 }
+
+struct Part(u32);
+
+struct Pair {
+    first: Part,
+    second: Part,
+}
+
+fn take(Part(value): Part) -> u32 {
+    value
+}
+
+pub async fn partial_pair(first: u32, second: u32) -> (u32, u32, u32) {
+    let pair = Pair {
+        first: Part(first),
+        second: Part(second),
+    };
+    let saved = take(pair.first);
+    let child = Start(71).await;
+    (saved, take(pair.second), child)
+}
