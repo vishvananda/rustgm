@@ -1,0 +1,37 @@
+name: Private preflight of the paired release package
+on:
+  push:
+    branches: [qualify/paired-contract-preflight]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use repository disk for the private student snapshot
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Validate prospective manifests and actual reference bytes
+        run: python3 scripts/check_layout.py
+      - name: Package the prospective release privately without publishing
+        run: |
+          d=obj/qualification/paired-contract-preflight
+          mkdir -p "$d"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py --through pa43 "$d/student"
+          python3 - "$d/student/export.json" <<'PY'
+          import json,sys
+          p=json.load(open(sys.argv[1], encoding="utf-8"))
+          expected={"pa26":945,"pa27":392,"pa28":633,"pa30":171,"pa31":58,"pa42":76,"pa43":22}
+          actual={key:p["cases"][key] for key in expected}
+          assert actual==expected, (actual,expected)
+          assert sum(p["cases"].values())==12567, p["cases"]
+          print("Private package verifies", actual, "and 12,567 cases across the catalog.")
+          PY
