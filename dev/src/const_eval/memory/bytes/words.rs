@@ -287,11 +287,49 @@ impl Machine<'_, '_> {
             }
         }
         let selected = self.reconstruct_word(address, element)?;
+        let reader = Reader::new(self.evaluator.facts());
         if !reference {
-            return selected.unsize(length);
+            let storage = reader.location(
+                selected
+                    .location()
+                    .ok_or("sequence element lost its storage")?,
+            )?;
+            if !matches!(
+                storage.origin,
+                crate::sema::values::Origin::ByteOffset { .. }
+            ) {
+                return selected.unsize(length);
+            }
+        } else if let Ok((parent, from)) = selected.projection_parent(reader)
+            && let Some(location) = parent.location()
+            && matches!(
+                self.evaluator
+                    .facts()
+                    .types
+                    .kind(reader.location(location)?.ty),
+                Some(crate::types::Kind::Array { .. })
+            )
+        {
+            return self.evaluator.subsequence(parent, from, length, pointee);
         }
-        let (parent, from) = selected.projection_parent(Reader::new(self.evaluator.facts()))?;
-        self.evaluator.subsequence(parent, from, length, pointee)
+        self.retain_byte_sequence(address, pointee, length)
+    }
+
+    pub(in crate::const_eval::memory) fn retain_byte_sequence(
+        &mut self,
+        address: crate::sema::values::WordAddress,
+        ty: TypeId,
+        length: u64,
+    ) -> Result<Constant, Failure> {
+        self.reserve_cells(4)?;
+        let (value, work) = self.evaluator.byte_sequence_word(
+            address,
+            ty,
+            length,
+            self.limits.steps.saturating_sub(self.work.steps),
+        )?;
+        self.charge(work)?;
+        Ok(value)
     }
     pub(in crate::const_eval::memory) fn validate_word_reference(
         &mut self,

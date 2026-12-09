@@ -321,6 +321,12 @@ impl Machine<'_, '_> {
         purpose: super::static_reads::ReadPurpose,
     ) -> Result<Option<Constant>, Failure> {
         if let Some(selected) = self.byte_place(place)? {
+            if let Some(sequence) = self.selected_byte_sequence(place.address, place.ty)? {
+                return match self.read_byte_sequence(sequence, purpose)? {
+                    Read::Value(value) => Ok(Some(value)),
+                    Read::Pending => Ok(None),
+                };
+            }
             self.check_byte_access(place, selected, false)?;
             return self.read_byte_access(selected.root, selected.offset, selected.ty, purpose);
         }

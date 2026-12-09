@@ -66,6 +66,15 @@ impl Machine<'_, '_> {
             _ => return Err("constant range lacks checked sequence bounds".into()),
         };
         self.charge(1)?;
+        if let Some(sequence) = self.selected_byte_sequence(address.address, address.ty)? {
+            return self.project_byte_sequence(
+                address.address,
+                sequence,
+                from,
+                length,
+                projection.ty,
+            );
+        }
         self.evaluator
             .subsequence(address.address, from, length, projection.ty)
     }
@@ -87,6 +96,15 @@ impl Machine<'_, '_> {
             return Ok(length);
         }
         let path = self.path(place.address)?;
+        if let Some(Terminal::Bytes { ty, .. }) = path.terminal
+            && ty == place.ty
+            && matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Slice(_)))
+        {
+            return place
+                .address
+                .length()
+                .ok_or("byte slice lacks length metadata".into());
+        }
         // Metadata does not read bytes or demand a static initializer. Local storage
         // must nevertheless have an initialized container at the selected path.
         self.check_length_storage(path.root, &path.fields)?;

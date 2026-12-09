@@ -11,6 +11,7 @@ mod nonnull_values;
 mod numeric_words;
 mod products;
 mod relocations;
+mod sequence_ranges;
 mod slice_words;
 mod sources;
 mod subobjects;

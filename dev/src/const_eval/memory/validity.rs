@@ -70,7 +70,7 @@ impl Machine<'_, '_> {
         }
         Ok(())
     }
-    fn reference_extent(
+    pub(in crate::const_eval) fn reference_extent(
         &mut self,
         value: Constant,
         referent: TypeId,

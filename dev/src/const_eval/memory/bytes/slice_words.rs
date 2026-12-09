@@ -110,6 +110,9 @@ impl Machine<'_, '_> {
         mutable: bool,
         address_edge: bool,
     ) -> Result<Read<Constant>, Failure> {
+        if let Some(sequence) = self.selected_byte_sequence(address, ty)? {
+            return self.check_byte_sequence_reference(address, ty, sequence, mutable);
+        }
         let path = self.path(address)?;
         // Array unsizing may retain the original zero-offset place. Its actual
         // metadata selects a prefix; the backing, element, bounds and validity

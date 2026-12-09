@@ -1,6 +1,7 @@
 //! Raw slice indexing selects a sized subobject before ordinary access checks.
 use super::{
-    Constant, Failure, Liveness, Machine, Origin, RawAccess, Reader, Resolved, StoragePath, TypeId,
+    Constant, Failure, Liveness, Machine, Origin, RawAccess, Reader, Resolved, StoragePath,
+    Terminal, TypeId,
 };
 use crate::{sema::values::WordTarget, types::Kind};
 #[cfg(test)]
@@ -17,9 +18,16 @@ impl Machine<'_, '_> {
             return self.raw_slice_element(place, index, result);
         }
         if self.byte_projecting(place)? {
-            let Some(Kind::Array { element, length }) = self.evaluator.facts().types.kind(place.ty)
-            else {
-                return Err("constant byte index requires checked array bounds".into());
+            let (element, length) = match self.evaluator.facts().types.kind(place.ty) {
+                Some(Kind::Array { element, length }) => (element, length),
+                Some(Kind::Slice(element)) => (
+                    element,
+                    place
+                        .address
+                        .length()
+                        .ok_or("constant byte slice index lacks bounds")?,
+                ),
+                _ => return Err("constant byte index requires checked sequence bounds".into()),
             };
             if index >= length {
                 return Err(Failure::Fault("constant index is out of bounds"));
@@ -112,6 +120,11 @@ impl Machine<'_, '_> {
         let selected = (|| {
             if !direct {
                 self.check_projected_slice_anchor(access, &path, liveness)?;
+            }
+            if matches!(path.terminal, Some(Terminal::Bytes { ty, .. }) if direct && ty == place.ty)
+                && path.fields.is_empty()
+            {
+                return self.byte_address(place, index * stride, result);
             }
             self.check_slice_storage(&path, place.address, element)?;
             if path.fields.is_empty()

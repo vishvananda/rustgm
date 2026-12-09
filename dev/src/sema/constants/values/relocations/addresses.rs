@@ -172,19 +172,44 @@ impl Evaluator<'_> {
             return Err("constant byte projection requires a completed sized target".into());
         }
         pointer.metadata = None;
-        let (address, mut work) = self.word_address(Constant(Value::Reference(pointer)), limit)?;
+        let (address, used) = self.word_address(Constant(Value::Reference(pointer)), limit)?;
+        let (value, work) = self.byte_view(address, offset, ty, limit.saturating_sub(used))?;
+        Ok((value, work.saturating_add(used)))
+    }
+    /// Retain a sequence view's physical data offset and independent logical extent.
+    pub(crate) fn byte_sequence_word(
+        &mut self,
+        address: WordAddress,
+        ty: TypeId,
+        length: u64,
+        limit: usize,
+    ) -> Result<(Constant, usize), Failure> {
+        use crate::types::{Kind, Primitive};
+        if !matches!(
+            self.facts().types.kind(ty),
+            Some(Kind::Slice(_) | Kind::Primitive(Primitive::Str))
+        ) {
+            return Err("byte sequence requires a checked slice or str type".into());
+        }
+        let (value, work) = self.byte_view(address, 0, ty, limit)?;
+        Ok((value.unsize(length)?, work))
+    }
+    fn byte_view(
+        &mut self,
+        address: WordAddress,
+        displacement: u64,
+        ty: TypeId,
+        limit: usize,
+    ) -> Result<(Constant, usize), Failure> {
         let root = Reader::new(self.facts()).location(address.root)?.ty;
-        let (layout, added) = self.storage_layout(root, limit.saturating_sub(work))?;
-        work = work
-            .checked_add(added)
-            .filter(|n| *n <= limit)
-            .ok_or("constant byte address work budget exceeded")?;
+        let (layout, work) = self.storage_layout(root, limit)?;
         let offset = address
             .offset
-            .checked_add(offset)
+            .checked_add(displacement)
             .filter(|&n| n <= layout.size && i64::try_from(n).is_ok())
             .ok_or("constant byte address is outside allocation bounds")?;
-        pointer.place = address.root.0;
+        let mut pointer = super::super::references::Pointer::new(address.root.0);
+        pointer.write = address.write;
         let value = self
             .queries
             .typing

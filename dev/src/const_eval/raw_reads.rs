@@ -176,20 +176,45 @@ impl Machine<'_, '_> {
         if place.raw.is_none() {
             return Err("constant raw shared reference lacks its access anchor".into());
         }
-        if place.address.metadata().is_none()
-            && let View::Address { bits } =
-                Reader::new(self.evaluator.facts()).view(place.address)?
-            && self.evaluator.facts().types.is_sized(place.ty) == Some(true)
+        if let View::Address { bits } = Reader::new(self.evaluator.facts()).view(place.address)?
+            && let Some(layout) = self.numeric_reborrow_extent(place)?
+            && layout.size == 0
         {
-            let layout = self.footprint(place.ty)?;
-            if layout.size == 0 {
-                // No data bytes are accessible, so no allocation is needed.
-                // Keep the original bits without creating symbolic provenance.
-                Self::check_numeric_reference_bits(bits, layout.align)?;
-                return Ok(Some(place.address));
-            }
+            // No data bytes are accessible, so no allocation is needed.
+            // Keep the original address and length without creating provenance.
+            Self::check_numeric_reference_bits(bits, layout.align)?;
+            return Ok(Some(place.address));
         }
         self.checked_reference(place, mutable)
+    }
+    fn numeric_reborrow_extent(
+        &mut self,
+        place: Resolved,
+    ) -> Result<Option<crate::sema::values::StorageLayout>, Failure> {
+        use crate::{
+            sema::values::Metadata,
+            types::{Kind, Primitive},
+        };
+        let types = &self.evaluator.facts().types;
+        match place.address.metadata() {
+            None if types.is_sized(place.ty) == Some(true) => self.footprint(place.ty).map(Some),
+            Some(Metadata::Length(length))
+                if matches!(
+                    types.kind(place.ty),
+                    Some(Kind::Slice(_) | Kind::Primitive(Primitive::Str))
+                ) =>
+            {
+                let element = Reader::new(self.evaluator.facts()).sequence_element(place.ty)?;
+                // The zero-length case never promises an element value.
+                // For numeric, nonempty ZST storage this profile has a
+                // direct inhabitant for unit, not for an arbitrary ZST.
+                if length != 0 && element != TypeId::primitive(Primitive::Unit) {
+                    return Ok(None);
+                }
+                self.reference_extent(place.address, place.ty).map(Some)
+            }
+            _ => Ok(None),
+        }
     }
     pub(super) fn union_reference(
         &mut self,
