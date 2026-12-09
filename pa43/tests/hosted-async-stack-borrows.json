@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-stack-borrows/main.rs",
+  "source_sha256": "178944696743bc6da612370007da474595733638235ded20228280e5e28ac9aa",
+  "stdout": "stack borrows end on their side of the suspension\n"
+}

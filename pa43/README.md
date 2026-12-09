@@ -72,6 +72,9 @@ await. Both paths can write the field after resumption.
 A nested product can be absent on one branch and partly initialized on
 another. Resuming preserves the initialized sibling and allows the source
 to replace the nested product on both paths.
+The [stack borrow fixture](tests/hosted-async-stack-borrows.json) checks
+shared and mutable borrows of locals whose storage ends before suspension
+or begins after resumption. It does not store borrowed addresses in the frame.
 The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
 that stack-only locals and temporaries run their destructors before either await
 and on completion. It checks the trace at each pending poll and at `Ready`.
