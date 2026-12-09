@@ -1,0 +1,90 @@
+name: Qualify PA28 standalone nominal operand and original ctpop execution
+on:
+  push:
+    branches: [qualify/pa28-standalone-dynmetadata]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Prepare the development compiler and focused source contract checks
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt
+          make setup-audit
+          make fastcheck FAST_ARGS='prototype_contracts'
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Retain each primary outcome and distinguish ctpop from the fallback
+        run: |
+          d=obj/qualification/pa28-intrinsic-retained
+          mkdir -p "$d"
+          cat > "$d/verify.py" <<'PY'
+          from pathlib import Path
+          import hashlib, json, sys
+          import backend
+          from crate_qualification import Check
+          root = Path.cwd()
+          out = root / 'obj/qualification/pa28-intrinsic-retained'
+          app = root / 'obj/rust/dev-fast/rustgm'
+          table = json.loads((root / 'pa28/tests/spec/intrinsic-declarations/contract.json').read_text())
+          rows = {case['name']: case for case in table['cases']}
+          names = ['type_id_vtable', 'execution-runtime']
+          actual = ['--cap-lints=allow', '--source-core', 'probe@intrinsic_headers', '--crate-name', 'probe', '--crate-disambiguator', 'intrinsic_headers']
+          environment = {'RUSTC_BOOTSTRAP': '1'}
+          failures = []
+          for name in names:
+              case = rows[name]
+              src = root / case['path']
+              assert hashlib.sha256(src.read_bytes()).hexdigest() == case['sha256']
+              assert case['expected_candidate'] == case['expected_rustc'] == 0
+              check = Check(app, out/name)
+              try:
+                  check.run('seed', ['rustc','--edition=2024','--crate-type=lib','--emit=obj' if name=='execution-runtime' else '--emit=metadata',src,'-o',check.folder/'seed.o'], environment=environment)
+                  if name == 'execution-runtime':
+                      ir = check.folder/'candidate.lowir'
+                      check.run('candidate',[app,'--emit-lowir','--crate-type=lib','--source-profile','module-body-operations-v17',*actual,src,'-o',ir])
+                      c = check.folder/'observer.c'
+                      c.write_text('#include <stdint.h>\n#include <stdio.h>\nextern uint32_t answer(void);\nint main(void){printf("%u\\n", (unsigned)answer());}\n')
+                      observer = check.folder/'observer.o'
+                      check.run('cc',['cc','-c',c,'-o',observer])
+                      seed = check.folder/'seed-exe'
+                      check.run('seed-link',['cc',observer,check.folder/'seed.o','-o',seed])
+                      program = check.folder/'candidate-exe'
+                      backend.build_many([ir],program,native_objects=[observer])
+                      for tag,path in [('seed-run',seed),('candidate-run',program)]:
+                          if check.run(tag,[path]).stdout != b'3\n':
+                              raise ValueError('ctpop(7) must execute as 3, not the authored fallback value 7')
+                  else:
+                      result = check.run('candidate',[app,'--emit-constants',*actual,src])
+                      if name == 'execution-const' and b'integer bits=00000000000000000000000000000003' not in result.stdout:
+                          raise ValueError('const inventory does not contain the real ctpop result 3')
+                  print('PASS',name)
+              except (OSError, ValueError) as error:
+                  print('FAIL',name,error)
+                  failures.append(name)
+          sys.exit(bool(failures))
+          PY
+          python3 scripts/storage.py run --prune-under "$d" -- env PYTHONPATH="$GITHUB_WORKSPACE/scripts" python3 "$d/verify.py"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa28-retained-intrinsic-declarations
+          path: |
+            obj/qualification/pa28-intrinsic-retained/**/runs.json
+            obj/qualification/pa28-intrinsic-retained/**/*.stdout
+            obj/qualification/pa28-intrinsic-retained/**/*.stderr
+          if-no-files-found: ignore
+          retention-days: 7
