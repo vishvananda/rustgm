@@ -1,0 +1,75 @@
+name: Verify the library-first PA37 contract on CPPGM 0.13.5
+on:
+  push:
+    branches: [qualify/pre-pa44-backend-self-host]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Check grading and export contracts
+        run: python3 scripts/storage.py run -- make test-harness test-upstream
+      - name: Test the exported library example at O3
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          python3 scripts/storage.py run -- python3 scripts/atomic_capabilities.py backend obj/parallel/pa28/cppgm-0135
+          python3 scripts/storage.py run --no-prune -- python3 scripts/export_assignments.py --through pa37 --revision HEAD obj/student-pa37-preview
+          python3 scripts/storage.py run -- make -C obj/student-pa37-preview setup-backend backend-example
+  inception:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Install the pinned CPPGM backend
+        run: python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Build the stage-0 seed
+        run: make all
+      - name: Recheck the target capability census on the new pin
+        run: |
+          python3 scripts/storage.py run -- python3 scripts/check_export_census.py \
+            --app obj/rust/release/rustgm --out obj/qualification/cppgm-0135-targets \
+            --hosted std --target-intrinsics --check-target-profile
+      - name: Require independently identical O3 objects and executables
+        run: |
+          python3 scripts/storage.py run --no-prune -- make -C pa37 test
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          summary = json.loads(Path("obj/pa37/summary.json").read_text())
+          assert summary["passed"] and summary["optimization"] == 3
+          assert set(summary["comparison"]["outputs"]) == {"object"}
+          for stage in ("stage1", "stage2"):
+              receipt = json.loads(Path(f"obj/pa37/{stage}/native/receipt.json").read_text())
+              assert receipt["tools"]["object_optimization"] == 3
+              assert "-O3" in receipt["commands"][0]["argv"]
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cppgm-o3-inception-receipts
+          path: |
+            obj/pa37/summary.json
+            obj/pa37/stage*/native/*.stderr
+            obj/pa37/stage*/native/receipt.json
+            obj/pa37/stage*/target/compile.stderr
+          if-no-files-found: ignore
+          retention-days: 7
