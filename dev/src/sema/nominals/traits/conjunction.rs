@@ -72,6 +72,9 @@ impl State {
             None,
         )
         .map_err(|error| {
+            if let selection::Failure::Invalid(message) = &error {
+                eprintln!("PA44 trace conjunction: {message}");
+            } else { eprintln!("PA44 trace conjunction: conditional or pending"); }
             crate::sema::census::fold_cause(
                 &error,
                 "canonical trait selection work exhausted",

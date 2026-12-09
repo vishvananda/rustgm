@@ -501,6 +501,7 @@ impl Query {
             })
         };
         selected.map_err(|error| {
+            eprintln!("PA44 trace normal form selection: {error}");
             #[cfg(test)]
             selection::copy_trace::record(|| format!("normal-form selection: {error}"));
             normalization_cause(
