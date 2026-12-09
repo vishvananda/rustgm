@@ -867,12 +867,15 @@
       "path": "pa42",
       "title": "Target-specific closure",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented-draft",
       "scope": "Target attributes and assembly contracts against explicit backend capabilities",
       "test_families": [
         "asm constraints",
         "target features",
         "unsupported capability rejection"
+      ],
+      "additional_modes": [
+        "--emit-types"
       ]
     },
     {
@@ -880,13 +883,19 @@
       "path": "pa43",
       "title": "Async lowering",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented-draft",
       "scope": "Async functions/blocks, suspension liveness and future state machines",
       "test_families": [
         "poll transitions",
         "stored locals",
         "readiness",
         "suspension state"
+      ],
+      "additional_modes": [
+        "--emit-types",
+        "--emit-crate-ast",
+        "--emit-expanded-crate",
+        "--emit-names"
       ]
     },
     {

@@ -1,6 +1,8 @@
 """Resolve course-owned suite identities and their explicitly claimed source files."""
 from dataclasses import dataclass
+import hashlib
 import json
+import re
 from pathlib import Path
 import re
 
@@ -89,6 +91,63 @@ def discovery(root, stage, manifest, unit):
                 raise ValueError(f"invalid unit discovery source: {source}")
             found.add(source.relative_to(folder).as_posix())
     return found
+
+
+COMPANION_INVENTORY = "tests/companion-inventory.json"
+
+
+def companion_sources(root, stage, manifest, unit):
+    """Account for independently checked inputs of a whole assignment.
+
+    A fixture belongs either to the text lane or to one named companion lane.
+    Whole-assignment discovery still checks every Rust source under tests.
+    """
+    name = manifest.get("companion_inventory")
+    if name is None:
+        return set()
+    if unit is not None or finite_contracts.lookup(root, stage) is not None:
+        raise ValueError(f"{stage}: companion discovery is a whole-assignment contract")
+    if name != COMPANION_INVENTORY:
+        raise ValueError(f"{stage}: noncanonical companion inventory")
+    folder = root / stage
+    tests = (folder / "tests").resolve()
+    path = folder / name
+    if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(tests):
+        raise ValueError(f"{stage}: missing or escaping companion inventory")
+    hashes = companion_entries(json.loads(path.read_text()), stage)
+    for source, expected in hashes.items():
+        fixture = folder / source
+        if (not fixture.is_file() or fixture.is_symlink()
+                or not fixture.resolve().is_relative_to(tests) or fixture.resolve() != fixture.absolute()
+                or hashlib.sha256(fixture.read_bytes()).hexdigest() != expected):
+            raise ValueError(f"{stage}: invalid or changed companion source: {source}")
+    return set(hashes)
+
+
+def companion_entries(contract, stage):
+    """Return canonical relative paths and SHA-256 values for export and grading."""
+    if not isinstance(contract, dict):
+        raise ValueError(f"{stage}: invalid companion inventory")
+    suites = contract.get("suites")
+    if (set(contract) != {"schema", "stage", "suites"} or type(contract["schema"]) is not int
+            or contract["schema"] != 1 or contract["stage"] != stage
+            or not isinstance(suites, list) or not suites):
+        raise ValueError(f"{stage}: invalid companion inventory")
+    from course import check_relative_path
+    files, lanes = {}, set()
+    for suite in suites:
+        if (not isinstance(suite, dict) or set(suite) != {"id", "files"}
+                or not isinstance(suite["id"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", suite["id"])
+                or suite["id"] in lanes or not isinstance(suite["files"], dict) or not suite["files"]):
+            raise ValueError(f"{stage}: invalid companion lane")
+        lanes.add(suite["id"])
+        for source, expected in suite["files"].items():
+            check_relative_path(source, stage)
+            if (source in files or not source.startswith("tests/") or not source.endswith(".rs")
+                    or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)):
+                raise ValueError(f"{stage}: invalid or changed companion source: {source}")
+            files[source] = expected
+    return files
 
 
 def check_publishers(root):

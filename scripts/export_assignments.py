@@ -12,6 +12,7 @@ import tempfile
 
 from case_inputs import support_files
 from course import ROOT, SIDECARS, check_relative_path, load_cases
+from course_suites import COMPANION_INVENTORY, companion_entries
 import hosted_configuration
 import upstream
 
@@ -89,6 +90,17 @@ def fixture_files(stage, manifest):
             paths.add(f"{stage}/{name}")
         paths.update(f"{stage}/{primary}{suffix}" for suffix in SIDECARS)
     return paths
+
+
+def companion_files(commit, stage, manifest):
+    inventory = manifest.get("companion_inventory")
+    if inventory is None:
+        return set()
+    if inventory != COMPANION_INVENTORY:
+        raise ValueError(f"{stage}: noncanonical companion inventory")
+    inventory = f"{stage}/{inventory}"
+    claims = companion_entries(git_json(commit, inventory), stage)
+    return {inventory, *(f"{stage}/{name}" for name in claims)}
 
 
 def consumer_files(commit, stage):
@@ -299,7 +311,9 @@ def export(revision, through, destination, *, include_pending=False):
         stage = entry["path"]
         kind = entry.get("suite_kind", "text")
         if kind == "text":
-            public.update(fixture_files(stage, git_json(commit, f"{stage}/tests/manifest.json")))
+            manifest = git_json(commit, f"{stage}/tests/manifest.json")
+            public.update(fixture_files(stage, manifest))
+            public.update(companion_files(commit, stage, manifest))
             dfiles = driver_files(commit, stage)
             if dfiles:
                 public.update(dfiles)
@@ -359,16 +373,21 @@ def export(revision, through, destination, *, include_pending=False):
                     )
                 if stage == "pa42":
                     makefile += (
-                        "\ntest: test-targets\n"
-                        ".PHONY: test-targets\n"
+                        "\ntest: test-targets test-hosted\n"
+                        ".PHONY: test-targets test-hosted\n"
                         "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
-                        "test-targets: all\n"
+                        "test-targets test-hosted: all\n"
                         "endif\n"
                         "test-targets:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa42-targets -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_export_census.py" --target-intrinsics --hosted std '
                         '--check-target-profile --app "$(abspath $(RUSTGM_TEST_APP))" '
                         '--out "$(ROOT)/obj/pa42-targets/$$(date +%s%N)"\n'
+                        "test-hosted:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa42-hosted -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa42 '
+                        '--allow-missing-avx512 --app "$(abspath $(RUSTGM_TEST_APP))" '
+                        '--out "$(ROOT)/obj/pa42-hosted/$$(date +%s%N)"\n'
                     )
                 if stage == "pa43":
                     makefile += (

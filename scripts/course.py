@@ -15,7 +15,7 @@ import time
 import reference_batches
 from case_inputs import source_bytes, support_files, validate as validate_inputs
 from crate_graph import candidate_graph, validate_source_profile
-from course_suites import check_publishers, discovery, run_released, shared_outputs, suite_paths
+from course_suites import check_publishers, discovery, run_released, shared_outputs, suite_paths, companion_sources
 import finite_contracts
 from resource_runner import quiet_crash_reports  # noqa: F401 (graders call it through course)
 from storage import COURSE_OUTPUT_SUFFIXES, cleanup_roots
@@ -177,8 +177,12 @@ def load_cases(root, stage, *, unit=None):
         library_arguments(case, case.get("mode", manifest["mode"]))
     discovered = discovery(root, stage, manifest, unit)
     declared_rs = {p for p in set(paths) | auxiliary if p.endswith(".rs")}
-    if discovered != declared_rs:
-        raise ValueError(f"{stage}: undiscovered or missing fixtures: {sorted(discovered ^ declared_rs)}")
+    companions = companion_sources(root, stage, manifest, unit)
+    if declared_rs & companions:
+        raise ValueError(f"{stage}: companion files also declared by text cases: {sorted(declared_rs & companions)}")
+    declared = declared_rs | companions
+    if discovered != declared:
+        raise ValueError(f"{stage}: undiscovered or missing fixtures: {sorted(discovered ^ declared)}")
     if unit is not None:
         from assignment_metadata import validate_unit_cases
         validate_unit_cases(root, stage, unit, manifest, cases)

@@ -1,0 +1,1920 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "additional_modes": [
+    "--emit-types"
+  ],
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "companion_inventory": "tests/companion-inventory.json",
+  "cases": [
+    {
+      "path": "tests/spec/source-simd/field-access.rs",
+      "source_sha256": "4f8bda41e58b10cf598d960f95579e2d98afe170671c2190c052d6c34907232c",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/generic.rs",
+      "source_sha256": "9c20aa23e008639c26b77e60161536fecee69b38001dcf56699f1c55a3d70132",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/empty.rs",
+      "source_sha256": "1b2041c545e702118644950970fde5cf2e15b0b6d70cea26c2bc09adfe881d14",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/multiple.rs",
+      "source_sha256": "d7c8941f25095dcd851b3b52290eb4ee1d9f2b29498fb663ac07bf5080be8dcc",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/nonarray.rs",
+      "source_sha256": "e4b94a68a0b93ef52c59051c74737aec70d0f11466fe2f613fd46a4400addbb9",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/bool.rs",
+      "source_sha256": "07aa3a82325a48a87104683673474a88f73f2b4e7da74163e8553c825106d51f",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/zero.rs",
+      "source_sha256": "03cc46008cf8c659f24f5dfcb7f94b2fce0dcd7ec8024e0505a355350e351fe4",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/missing-repr-gate.rs",
+      "source_sha256": "a72e54ded833ef0c37a7f61435e846b107bac3fcf406e9d5a50145252fccf778",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/foreign-missing-ffi.rs",
+      "source_sha256": "36e122304b52d1487ca0765c4f360ef05e4620501889e9719221221f5881dee1",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/foreign-ffi.rs",
+      "source_sha256": "c90bd6a3c307d1fec61a00c9e5609c4f2bdaafd46a00c117b838b4cc7869f921",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/definition-no-ffi.rs",
+      "source_sha256": "57ed54325b1098139b683abc7b41678d8368d1c3168b2413fbb08b0a94906c44",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/nested-foreign-no-ffi.rs",
+      "source_sha256": "793644ffb233349cbf2e1abfa4e25ca3815dbc4bc08c6ce65354390af7a7fd13",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/native-family-corrected.rs",
+      "source_sha256": "64e02b164f226c50be17e973e7c975017f8778f678336ed2805e43d66a76850b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "source_provider": true,
+      "library": {
+        "crate_name": "simd_fixture",
+        "disambiguator": "pa42"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/cfg-disabled.rs",
+      "source_sha256": "a5c0824c2952032282cf8bc163e8058226b212c516f2f3d7799577f2d86d5bce",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/cfg-attribute-disabled.rs",
+      "source_sha256": "cbbcafa7a9dcce3b7231866b7b66fafed2b90c5349506fbbaf855e2637fba189",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/gate-defined-literal.rs",
+      "source_sha256": "46e856872ebd4d6db4819833fb65e7a1dbe934a76409f51935e24fb22d27265d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/gate-captured-meta.rs",
+      "source_sha256": "04eec990946e5fea20bb7f63fc4f8635904d1954135850985b491b66b781eb28",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/gate-captured-hint.rs",
+      "source_sha256": "ade2949ee911d23bd64592953dc13a7de60edf067c66b5e6d75dfb2495c665d8",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/source-simd/course-native.rs",
+      "source_sha256": "e15bb5f131b0bf1a06cd5f5f703b6cf03ae39f4ea728410181c417e56982e656",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout",
+        "pa42.simd-c-abi"
+      ],
+      "work_units": [
+        "simd-abi"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1.25 -2.00 3.50 4.00 5.50 -6.25 7 -8 3.50\n",
+        "providers": [
+          "tests/spec/source-simd/course-observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/target-features/safe-declaration.rs",
+      "source_sha256": "1264460416b44e60c84f0f0d610cc6dc1a6de2e38e23de5ccacdcaea5019117d",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/missing-caller-feature.rs",
+      "source_sha256": "2238fb1b8a5756506f71b86ed9509b6274eaafb57433a230cfda497e573ef483",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-block.rs",
+      "source_sha256": "80d5b27073c60bf26d27fade54db5e0d57e43444e7eb2f44ff761bcff442b740",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/matching-caller.rs",
+      "source_sha256": "e92458be6731c508d0a3d8ef5bedd94383c562fbe56080948d0c27ededb0541e",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/implied-caller.rs",
+      "source_sha256": "0e3156a0e61337a7d542c3eaffb1fbe50c357977eedbdccfd0aa5b616ff03cdc",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/insufficient-caller.rs",
+      "source_sha256": "e409832c909c8423715f7e6c9ff0bcb813e668dcd313b17ef2380060da2ee1f7",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/explicit-unsafe.rs",
+      "source_sha256": "c4f14900030a41f568dd7e1973c3af1d43923ea9ea1ba306adf84c865f14cf33",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/explicit-unsafe-block.rs",
+      "source_sha256": "faa5e1c5865be16778806fd4bcec3e05fb955daeee029b7ff0acbd180a439244",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-pointer.rs",
+      "source_sha256": "ee4f68e2a6514fb37a2511e2fa0ac4245dbf8cbacec3f2f65f2f26e366060801",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/safe-pointer-missing.rs",
+      "source_sha256": "e6ed0dce33911bb0dbe968a7db2f52362cc6cdfc73e3007d385d98731c81d968",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/safe-pointer-matching.rs",
+      "source_sha256": "992b5dafa9e947bd9878062fec2863ac768026e4669723bdec328d5dc799b886",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-pointer-call.rs",
+      "source_sha256": "8e4845bf57c42e7c4cd3c78bf4773bcf2cddf5f6b0b8539e865fc533a79f8265",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/const-missing.rs",
+      "source_sha256": "6313c86d6fe8c77a634ed81bfb6e24d2fdd118964eaa44886262167b0c94214d",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/const-unsafe.rs",
+      "source_sha256": "127dc241f1ba0bc6599ebb7dd6493f56b4335d0dd63aa91ad8d071eb31842654",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/unknown-feature.rs",
+      "source_sha256": "945cae7f1ea4a5954d213f9cb90f5c7bd8fda398485ae0b1f9caa4938f502997",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/malformed-enable.rs",
+      "source_sha256": "da6a4faae97f8e64deeb36f73de4f391b905652b8a512769df161431410f4db8",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/duplicate-features.rs",
+      "source_sha256": "3269bc3513f49402f9e67a07426401e18650d35bc5d10847d26422d800e57819",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/empty-feature.rs",
+      "source_sha256": "605dbf9a5045838f1eabe10ecbc19437d6b5c9dcbb8da44f65020225760863ff",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/safe-trait-method.rs",
+      "source_sha256": "4d20db56300e36d504a4283b2950522024c3ead6e5d1f93a537d58f855d9e2d8",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/unsafe-trait-method.rs",
+      "source_sha256": "05150a67b72ddc69db74fea07358a345ee24b30eaed8ddaa117e27e70ab58fe6",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/safe-body-remains-safe.rs",
+      "source_sha256": "ee77ad93f2b4a0707e793f991b9ba9d8604dcc860fc91d8dfb433bbc2c4a187a",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/closure-inherits.rs",
+      "source_sha256": "230445397d5f2d20623b45d57fa28321be534400d5de03207d2fb262712fe279",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/nested-function-separate.rs",
+      "source_sha256": "c466fb05de8aa7af8a88f098274e024c1fd26c16dc743f9f7010dc331928aea6",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/cfg-disabled.rs",
+      "source_sha256": "4f51421c7e3dcf9519b359f5c38f3def8ffb65e9b9c804a15de18bf6a59f0122",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/nonfunction-owner.rs",
+      "source_sha256": "d15bbef15ba4ad02ddb4ba54fddfafe466b2b40c0b38ad87c16c51bcf3cf1dc3",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/safe-c-abi.rs",
+      "source_sha256": "9dcf5740830efd4a3807147620e257a99a1a29a8f4d7f5b959d3e0038a78d509",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/inline-always.rs",
+      "source_sha256": "38ce9559ecb51eff51c8f65cccc2d5b087a24e8b4090919001455356bbb69bae",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/inline-always-generic.rs",
+      "source_sha256": "6165bcdbd90d3cf2a2ecf7e7cff906096aae8487e8cd1211680923100b825230",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/inline-always-method.rs",
+      "source_sha256": "ef77c2485cd75f3e36597621f12bca09d733e914e87a9ee6c0c1cbe20e6e6b5d",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/inline-hint.rs",
+      "source_sha256": "cd43eb62ad4ea3a6273c6595e31719008f5a941dc566f32a345b353c2d7a1c43",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/inline-never.rs",
+      "source_sha256": "7675a246c924f7d9657fe6e93a2ab7906c3b1904103b2a6739718368efa734b4",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/amx-enabled.rs",
+      "source_sha256": "9cd25a71848538de55f124446afc9ed85877f95183070b78f4fc814afe64fe7c",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/amx-missing.rs",
+      "source_sha256": "a66643aec4d26a70932e89d9f7f7e892f192bff29aeee0df4b609dc0d6ea6ddd",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/avx10-enabled.rs",
+      "source_sha256": "8b408a09394630fdec740cf6902e6e4822741f185cfa67872a75e922fbe91e0b",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/avx10-missing.rs",
+      "source_sha256": "746a0f29c972bf3dff6e024f90591260cc07faf9699f79847ddb3499ebe000c0",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/wrong-gate.rs",
+      "source_sha256": "97cef5c3f21cec9303ad988cbea54d5b11b4dfaa575adc8d666117b90f762219",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/literal-grant.rs",
+      "source_sha256": "fdc2a79a23537495ff58aab86f2be2e851cd8ba0fcf72c68f3700c5046dbbea0",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata",
+        "diagnostic_contains": [
+          "amx-tile",
+          "currently unstable"
+        ]
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/captured-literal.rs",
+      "source_sha256": "9110815c3b770ff47280e4e4d19c07faf5c0be62cadbd54fed50456cefa78284",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/gated/captured-meta.rs",
+      "source_sha256": "d54e423def28ac3535645ca54bae5a4b760001e3674ac20d1f0c0002e5241d80",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "emit": "metadata"
+      },
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/target-features/native-call.rs",
+      "source_sha256": "8a3513e528e0c5552064d85baebde76d0a65af1e987a76bd50932d796766c916",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa42.target-features"
+      ],
+      "work_units": [
+        "target-features"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42.0\n",
+        "providers": [
+          "tests/spec/target-features/native-observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/native.rs",
+      "source_sha256": "1631be50578cad11c570aa89b0ca8d5be751bf64f62fb07b8150c48e63fd5e94",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-no-main.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "original by value: 7fc12345 80000000 00000001 7f800000\noriginal from lanes: 7fc12345 80000000 00000001 7f800000\ndefault options: ffffffff ff800001 3f800000 00800000\nreassigned after asm: 7fc12345 80000000 00000001 7f800000 | ffffffff ff800001 3f800000 00800000\nassigned by a later operand: 7fc12345 80000000 00000001 7f800000 | ffffffff ff800001 3f800000 00800000\ngeneric instances: ffffffff ff800001 3f800000 00800000 | 7fc12345 80000000 00000001 7f800000\n",
+        "providers": [
+          "tests/spec/asm-native/observer.c",
+          "tests/spec/asm-native/course-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/operand-control.rs",
+      "source_sha256": "fdf5fd316c26e327ff0a50238244647460adca215aff834ffba7069e11136b98",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "39 40 1\n",
+        "providers": [
+          "tests/spec/asm-native/operand-observe.c",
+          "tests/spec/asm-native/course-operand-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/vector-alias-overlap.rs",
+      "source_sha256": "ce2c05e566111573592d66729e01f1f0a0c4f5f844d1b7fe796c5dbfe9cacffe",
+      "exit_status": 1,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "diagnostic_contains": [
+          "conflicts with register"
+        ]
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_provider": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "diagnostic_contains": [
+        "assembly operands overlap the same explicit register"
+      ],
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/asm-native/mask-zero-input.rs",
+      "source_sha256": "cdce62285612aedf3d8211bc1b3759bf2eece4b60731cca7e51263d5cd4560d6",
+      "exit_status": 1,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1,
+        "diagnostic_contains": [
+          "can only be used as a clobber"
+        ]
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_provider": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "diagnostic_contains": [
+        "assembly register k0 can only be clobbered"
+      ],
+      "mode": "--emit-types"
+    },
+    {
+      "path": "tests/spec/asm-transport/stored.rs",
+      "source_sha256": "621279117672d37ecb605d60be0ed24361dfda1074c356bdd092244888ab85bd",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_stored"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42\n",
+        "driver": "tests/spec/asm-transport/course-observe.c"
+      }
+    },
+    {
+      "path": "tests/spec/asm-transport/tagged.rs",
+      "source_sha256": "995ecf17c03b7dab2456fa91690932bc11f82892092f07a68ab24fec33e321de",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_tagged"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "42\n",
+        "driver": "tests/spec/asm-transport/course-observe.c"
+      }
+    },
+    {
+      "path": "tests/spec/asm-transport/unsafe-free.rs",
+      "source_sha256": "cabaa17ad924134a35cb0f1eae89d50283df392133b4fe829aa9a128187f3a23",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_unsafe_free"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base"
+    },
+    {
+      "path": "tests/spec/asm-transport/mistyped.rs",
+      "source_sha256": "0ee2a2611248c792fe4ecf6947f53b4884f78109891c838df9bc08a2993a1fab",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "assembly"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "library",
+        "status": 1
+      },
+      "library": {
+        "crate_name": "client",
+        "disambiguator": "pa42_asm_mistyped"
+      },
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/asm-transport/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "pa42_asm_transport",
+          "externs": {},
+          "source_core": true,
+          "source_profile": "module-body-operations-v14",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "source_client": "base"
+    },
+    {
+      "path": "tests/spec/simd-arithmetic/arithmetic.rs",
+      "source_sha256": "9f94a9695c99c41c3cd56a3f8732e153233e4bfdb8a886f071046b2187506704",
+      "exit_status": 0,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_simd_arithmetic"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "6.00 -1.25 -5.00 2.00\n-2147483648 -2 6 3\n-2147483648 -1 5 3\n3.00 1.00 2.00 2.00\n0 5 42 0\n0 -1 0 0\n-1 0 -1 -1\n0 0 -1 0\n0 -1 -1 0\n0 0 0 -1\n0 -1 0 -1\n0 -1\n-1 0 -1 0\n18446744073709551615 0 18446744073709551615 0\n-1 0 0 -1\n7fc12345 7f800000 80000000 00000001\n7ff8000000000123 8000000000000000\n2.00 32.00 4.00 64.00\n4.00 3.00 2.00 1.00\n7ff800000000abc9 8000000000000000\n-100 -99 -98 -97\n-20 12345\n7fc0abcd 7fc01234 80000000 ff800000\n00000000 3f800000 00000001 40000000\n0 -1 4 0\n-2147483648 -2 3 0\n11 66 77 44\n1 9 0 5\n7fc0abcd 7fc01234 80000000 ff800000\n1 12 3 14\n11 2 13 4\n0 101 2 103 104 5 106 7 108 9\nffc0abcd 80000000 00000001 7f800000\n-1 -2 124 -1\n1 0 0\n1 0 0 1\n389 389 133 1\n-2147483648 -5 4 0\n-2147483648 -5 4 0\nffc0abcd 00000000 80000001 7f800000\n8000000000000000 bff8000000000000\nffc0abcd ffc0abcd ffc0abcd ffc0abcd\n8000000000000000 8000000000000000\n7fc0abcd 00000000 00000001 7f800000\n7ff800000000abcd 0000000000000001\n80000000 80000000 80000000 80000000\n0000000000000000 3ff8000000000000\n2 15 13 0\n-2147483638 -30\n3.00 4.00\n2 15 13 -30\n3.00 4.00\n-32768 1 32767 -1\n-1.00 0.00 123456.00 -123.00\n5 -6 2147483520 -2147483648\n0 5 -256 0\n0 2147483647 -2147483648 3\n0 5 -256 0\n0 2147483647 -2147483648 3\n-2 4 1 -1\n-2 4 1 -1\n-2147483643 -6 0 0\n10.00 2.00\n2147483647 -2147483648 2 -2\n2147483647 -2147483648 8 -8\n-1 4 8 14\n-2 0 0 2\n2147483647 -2147483648 8 -8\n-1 4 8 14\n11 17 19 51\n23 31\n13 17 31 23\n2 -2 8 -2147483648\n-4 -1 1 -1\n2147483644 1 1 1\n1 -1 1 -1\n-2 -2 2 -1073741824\n-1 1 -1 0\n1431655765 715827882 2 12\n0 2 1 0\n1.50 -3.50 2.00 -0.00\n1.00 -1.00 0.00 -0.00\n1 -1 4 3\n32 0 7 0\n32 31 2 0\n0 1 5 32\n0 128 67305985 -1\n0 1 549470336 -1\n128 32768 256 16777216\n26 32 32 29\n324508639 1469833214 -9544372 0\n-19088744 -536945478 649017279 0\n5 3 6 0\n3.00 -2.00 1.00 -0.00\n2.00 -3.00 0.00 -1.00\n3.00 -3.00 1.00 -1.00\n2.00 -2.00 0.00 -0.00\n2.00 -2.00 0.00 -0.00\n2.00 3.00 4.00 5.00\n0.00 -0.00 0.00 -0.00\n1.00 1.00 1.00 1.00\n1.00 1.00 1.00 1.00\n1.00 2.00 4.00 16.00\n0.00 0.00 0.00 0.00\n0.00 1.00 2.00 4.00\n0.00 1.00 2.00 3.00\na8800000 40400000 40e00000 41500000\n4.00 8.00 6.00 10.00\n5.00 -7.00 -3.00 0.00\n5.00 -7.00 2.00 0.00\n1\n4000000000000000 c008000000000000\n1 0 9 0\n31 13 23 29\n29 19 17 23\n11 17 19 51\n11 5 19 31\n19 5 7 53\n1 257 511 256\n350 478 95 256\n109 219 256\n1 5 1073741839 256\n0 128 255 256\n32657 0 255 1 0 0\n0 2147483647 -2147483648 -12 256 256\n256 3 256 256\n",
+        "providers": [
+          "tests/spec/simd-arithmetic/observe.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/simd-arithmetic/invalid-conversion.rs",
+      "source_sha256": "3a8e8f5d42050c261f14b562487408803ea1c2e8d22f76b9d164c2b0354a7d14",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_simd_invalid_conversion"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/simd-arithmetic/invalid-shift.rs",
+      "source_sha256": "67ea4ffe98b8762285dc8f9dcc7c96b2b70dab70ec1db80b711a36034b76c753",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_simd_invalid_shift"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/simd-arithmetic/invalid-masked-alignment.rs",
+      "source_sha256": "9b2bcb446946631a848b7d12f1615fd90db609451728eeb3e6c67cf575b113c4",
+      "exit_status": 1,
+      "input": "file",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.simd-layout"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_invalid_masked_alignment"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/abi-control.rs",
+      "source_sha256": "6f84ccf55b9282e8202c04c36bfc5adbfdc05096e803dd5fe54563fd28966056",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "3\n",
+        "providers": [
+          "tests/spec/asm-native/abi-observe.c",
+          "tests/spec/asm-native/course-abi-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/register-control.rs",
+      "source_sha256": "0f1af843b06f6c2e534f8744a5987c6126a29e61f052426306e90a1226f6f342",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1 1 1234ff01 0123456789ab01ff 28963 3.50\n",
+        "providers": [
+          "tests/spec/asm-native/register-observe.c",
+          "tests/spec/asm-native/course-register-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/tied-control.rs",
+      "source_sha256": "f5bc877eec2c16f427d4de66a1cdc74071b6a9a28d327c6a607052e9c6659bd4",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "1 1 1 -42\n",
+        "providers": [
+          "tests/spec/asm-native/tied-observe.c",
+          "tests/spec/asm-native/course-tied-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/module-control.rs",
+      "source_sha256": "a543ef27c1fe5032c933fa5f096ad497fe3128c09983eea31ae6dfb7f2c8737a",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "48 61 71 20 53 29\n",
+        "providers": [
+          "tests/spec/asm-native/module-observe.c",
+          "tests/spec/asm-native/course-module-control-entry.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/asm-native/clobber-class-native.rs",
+      "source_sha256": "abc2ed952a738c63db0980baad954b8b0c7b45e376654d7a69ad3ced4e2728b2",
+      "exit_status": 0,
+      "input": "stdin",
+      "cap_lints": "allow",
+      "features": [
+        "pa42.assembly"
+      ],
+      "work_units": [
+        "target-closure"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "prelude": "tests/spec/asm-native/course-foundation.rs",
+      "source_program": true,
+      "library": {
+        "crate_name": "probe",
+        "disambiguator": "pa42_asm_course"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "84 -13 1 23\n",
+        "providers": [
+          "tests/spec/asm-native/clobber-class-observe.c",
+          "tests/spec/asm-native/course-clobber-class-native-entry.c"
+        ]
+      }
+    }
+  ]
+}

@@ -175,12 +175,30 @@ def batch_sources(cases, folder):
     return inputs, guests, selectors
 
 
+def qualify_assignment(app, stage, out, *, allow_missing_avx512=False):
+    """Keep negative contracts separate and share each positive hosted graph."""
+    manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
+    if not manifests:
+        raise ValueError(f"{stage} has no hosted fixtures")
+    batches = {}
+    for manifest in manifests:
+        name, plan, _ = fixture(manifest)
+        if "compile_error" in plan:
+            qualify(app, manifest, out / name)
+        else:
+            batches.setdefault(plan["panic_strategy"], []).append(manifest)
+    for panic, group in sorted(batches.items()):
+        print(f"{stage.upper()} hosted {panic} profile: {len(group)} fixtures", flush=True)
+        qualify_batch(app, group, out / panic, allow_missing_avx512=allow_missing_avx512)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", required=True, type=Path)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--manifest", type=Path)
     selection.add_argument("--batch", type=Path, nargs="+")
+    selection.add_argument("--assignment", choices=("pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43"))
     parser.add_argument("--allow-missing-avx512", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "obj/hosted-fixtures" / str(time.time_ns()))
     args = parser.parse_args()
@@ -188,9 +206,12 @@ def main():
         if args.batch:
             qualify_batch(args.app, args.batch, args.out,
                           allow_missing_avx512=args.allow_missing_avx512)
+        elif args.assignment:
+            qualify_assignment(args.app, args.assignment, args.out,
+                               allow_missing_avx512=args.allow_missing_avx512)
         else:
             if args.allow_missing_avx512:
-                parser.error("--allow-missing-avx512 requires --batch")
+                parser.error("--allow-missing-avx512 requires --batch or --assignment")
             qualify(args.app, args.manifest.resolve(strict=True), args.out)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"FAIL: hosted fixture: {error}", file=sys.stderr)
