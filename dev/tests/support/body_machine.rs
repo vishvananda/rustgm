@@ -115,7 +115,11 @@ impl Machine<'_> {
                     Action::GuardStart(_) | Action::GuardUse(_) | Action::BindView { .. } => {
                         return Err("guard views require the native executor".into());
                     }
-                    Action::Project(_) | Action::Select { .. } | Action::FutureTake { .. } => {
+                    Action::Project(_)
+                    | Action::Select { .. }
+                    | Action::FutureTake { .. }
+                    | Action::FutureSave { .. }
+                    | Action::FutureHole { .. } => {
                         return Err(
                             "scalar test executor does not implement aggregate places".into()
                         );
