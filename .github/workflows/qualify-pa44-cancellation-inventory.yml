@@ -1,0 +1,55 @@
+name: Qualify the PA44 cancellation frame inventory
+on:
+  push:
+    branches: [qualify/pa44-cancellation-inventory]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch and the pinned oracle
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/pa44-oracle"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          rustup toolchain install 1.98.0 --profile minimal
+      - name: Check cancellation of owners with no ordinary uses on pinned Rust
+        run: |
+          PYTHONPATH="$PWD/scripts" python3 scripts/storage.py run --prune-under obj/qualification/pa44-oracle -- python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          from check_hosted_fixture import Check, fixture, oracle
+
+          rustc = Path(subprocess.check_output(['rustup', 'which', 'rustc'], text=True).strip())
+          pending = []
+          for case in ('cancel-guards',):
+              try:
+                  _, plan, source = fixture((Path('pa44/tests') / f'hosted-{case}.json').resolve())
+                  output = Path('obj/qualification/pa44-oracle') / case
+                  oracle(Check(rustc, output), plan, source)
+                  print('PASS pinned Rust:', case)
+              except (OSError, ValueError) as error:
+                  print(f'FAIL {case}: {error}')
+                  pending.append(case)
+          raise SystemExit(bool(pending))
+          PY
+      - name: Prepare the strict source audit
+        run: python3 scripts/storage.py run --no-prune -- make setup-audit
+      - name: Apply strict gates and check the directly affected existing frame proofs
+        run: make fastcheck FAST_ARGS='stateframe::awaiting::deferred_await_keeps_the_conversion_and_the_authored_ready_value stateframe::future_formation_proves_closed_bounds_and_retains_unpaid_lifetime_requirements'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-oracle-receipts
+          path: |
+            obj/qualification/pa44-oracle/**/*.json
+            obj/qualification/pa44-oracle/**/*.stderr
+            obj/qualification/pa44-oracle/**/*.stdout
+          if-no-files-found: ignore
+          retention-days: 7
