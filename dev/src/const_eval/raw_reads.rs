@@ -134,7 +134,7 @@ impl Machine<'_, '_> {
     }
     // These field and element paths exist in every initialized value of the
     // static's type. A union or enum path would need its actual stored state.
-    fn statically_initialized_product(&self, ty: TypeId) -> bool {
+    pub(super) fn statically_initialized_product(&self, ty: TypeId) -> bool {
         use crate::types::{Kind, aggregate};
         let facts = self.evaluator.facts();
         match facts.types.kind(ty) {
