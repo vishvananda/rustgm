@@ -23,6 +23,12 @@ pub enum Effect {
     Deinitialize { start: u32, end: u32 },
     /// Index into `Plan::cleanups`, including storage endpoints without a call.
     Cleanup(u32),
+    /// Transfer one selected flag between native scratch and its sealed frame.
+    FrameFlag {
+        flag: u32,
+        projection: crate::body::ir::ProjectionId,
+        restore: bool,
+    },
     /// Assign the selected flag indices in this half-open range.
     Flags {
         range: glue::Range,
@@ -110,6 +116,9 @@ impl View {
             return Err("execution view has active bits outside its actual cleanup extent");
         }
         for event in &self.events {
+            if matches!(event.effect, Effect::FrameFlag { .. }) {
+                return Err("constant execution cannot transfer a generated frame flag");
+            }
             if let Effect::Flags { range, .. } = event.effect
                 && (range.start >= range.end || range.end > self.flag_count)
             {

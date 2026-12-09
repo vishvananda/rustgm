@@ -17,7 +17,10 @@ pub struct Error {
     pub(crate) moved: Option<crate::types::TypeId>,
 }
 use crate::{
-    body::ir::{Action, Body, FrameVacancyKind, LocalKind, Place, Program, ProjectionKind, Rvalue},
+    body::ir::{
+        Action, Body, FrameVacancyKind, LocalKind, Place, Program, ProjectionId, ProjectionKind,
+        Rvalue,
+    },
     types::{
         ItemId, Kind, Store,
         aggregate::Definitions,
@@ -281,18 +284,19 @@ impl BodyFacts {
             Action::FutureSave { source, .. } => {
                 state.fill(&self.paths.entries[source.0 as usize], false)?;
             }
+            Action::FutureFlag { projection, flag } => {
+                state.save_flag(self.flag_path(projection)?, flag)?;
+            }
             Action::FutureHole {
-                projection, kind, ..
+                projection,
+                kind,
+                flag,
+                ..
             } => {
-                let path = self
-                    .paths
-                    .place(Place::Projection(projection))?
-                    .path
-                    .ok_or("future vacancy lost its actual move path")?;
-                let path = &self.paths.entries[path.0 as usize];
+                let path = self.flag_path(projection)?;
                 match kind {
                     FrameVacancyKind::Vacant => state.fill(path, false)?,
-                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(path)?,
+                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(path, flag)?,
                 }
             }
             Action::BindView { view, .. } => {
@@ -348,6 +352,7 @@ impl BodyFacts {
                 }
             }
             Action::FutureDrop(_)
+            | Action::FutureDropIf { .. }
             | Action::CheckInitialized(_)
             | Action::Mention(_)
             | Action::GuardStart(_)
@@ -392,9 +397,22 @@ impl BodyFacts {
                     );
                 }
             }
+            Action::FutureFlag { projection, flag } => {
+                crate::body::coroutines::flag_slot(types, body, flag)?;
+                self.flag_path(projection)?;
+            }
             Action::FutureHole {
-                projection, target, ..
+                projection,
+                target,
+                flag,
+                kind,
             } => {
+                if let Some(flag) = flag {
+                    if kind != FrameVacancyKind::MaybeShallow {
+                        return Err("vacant frame field cannot restore a runtime flag".into());
+                    }
+                    crate::body::coroutines::flag_slot(types, body, flag)?;
+                }
                 crate::body::coroutines::hole(body, projection, target)?;
                 let info = self.paths.place(Place::Projection(projection))?;
                 if info.access != Access::Owned || info.union || info.indexed || info.path.is_none()
@@ -402,7 +420,10 @@ impl BodyFacts {
                     return Err("future vacancy requires its actual owned fixed move path".into());
                 }
             }
-            Action::FutureDrop(id) => {
+            Action::FutureDrop(id) | Action::FutureDropIf { projection: id, .. } => {
+                if let Action::FutureDropIf { flag, .. } = action {
+                    crate::body::coroutines::flag_slot(types, body, flag)?;
+                }
                 crate::body::coroutines::cleanup_projection(types, body, id)?;
                 let place = self.paths.place(Place::Projection(id))?;
                 if place.access != Access::Mutable {
@@ -413,6 +434,17 @@ impl BodyFacts {
         }
         Ok(())
     }
+    fn flag_path(&self, projection: ProjectionId) -> Result<&Path, &'static str> {
+        let info = self.paths.place(Place::Projection(projection))?;
+        if info.access != Access::Owned || info.union || info.indexed {
+            return Err("future flag requires its actual owned fixed move path");
+        }
+        info.path
+            .and_then(|id| self.paths.entries.get(id.0 as usize))
+            .filter(|path| path.parent.is_some() && path.start < path.end)
+            .ok_or("future flag lost its actual move path")
+    }
+
     fn inspect<I: initialization::Maybe>(
         &self,
         body: &Body,
@@ -423,8 +455,10 @@ impl BodyFacts {
         match action {
             Action::FutureTake { .. }
             | Action::FutureSave { .. }
+            | Action::FutureFlag { .. }
             | Action::FutureHole { .. }
-            | Action::FutureDrop(_) => {
+            | Action::FutureDrop(_)
+            | Action::FutureDropIf { .. } => {
                 self.inspect_suspension(body, types, state, action)?;
             }
             Action::CheckInitialized(place) => {

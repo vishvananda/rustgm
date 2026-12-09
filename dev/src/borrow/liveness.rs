@@ -298,8 +298,20 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                 self.local(source, live, true)?;
                 self.use_place(Place::Projection(projection), live)?;
             }
-            Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
+            Action::FutureFlag { flag, .. } => self.use_place(Place::Projection(flag), live)?,
+            Action::FutureHole {
+                projection, flag, ..
+            } => {
                 self.use_place(Place::Projection(projection), live)?;
+                if let Some(flag) = flag {
+                    self.use_place(Place::Projection(flag), live)?;
+                }
+            }
+            Action::FutureDrop(projection) | Action::FutureDropIf { projection, .. } => {
+                self.use_place(Place::Projection(projection), live)?;
+                if let Action::FutureDropIf { flag, .. } = action {
+                    self.use_place(Place::Projection(flag), live)?;
+                }
             }
             Action::CheckInitialized(place) | Action::Mention(place) => {
                 self.use_place(place, live)?;

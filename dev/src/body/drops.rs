@@ -32,6 +32,7 @@ pub enum Trigger {
     /// A potential replacement: later initialization analysis selects old-value drops.
     Store(Place),
     Frame(ProjectionId),
+    FrameFlag,
     /// Index into the body's retained scope/temporary exits.
     Exit(u32),
 }
@@ -271,7 +272,10 @@ pub(crate) fn requirements(
                 Action::Store { place, .. } if place_needs(facts, &result, query, place)? => {
                     Some(Trigger::Store(place))
                 }
-                Action::FutureDrop(id) => Some(Trigger::Frame(id)),
+                Action::FutureDrop(id) | Action::FutureDropIf { projection: id, .. } => {
+                    Some(Trigger::Frame(id))
+                }
+                Action::FutureFlag { .. } => Some(Trigger::FrameFlag),
                 _ => None,
             };
             if let Some(trigger) = trigger {

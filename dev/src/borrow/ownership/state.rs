@@ -37,14 +37,29 @@ pub(super) struct State<I: Maybe> {
 }
 pub(super) trait Mutations {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str>;
-    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str>;
+    fn conditional_shallow(
+        &mut self,
+        path: &Path,
+        flag: Option<crate::body::ir::ProjectionId>,
+    ) -> Result<(), &'static str>;
+    fn save_flag(
+        &mut self,
+        _path: &Path,
+        _flag: crate::body::ir::ProjectionId,
+    ) -> Result<(), &'static str> {
+        Ok(())
+    }
     fn written(&mut self, bit: u32, value: bool);
 }
 impl<I: Maybe> Mutations for State<I> {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str> {
         Self::fill(self, path, initialized)
     }
-    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
+    fn conditional_shallow(
+        &mut self,
+        path: &Path,
+        _flag: Option<crate::body::ir::ProjectionId>,
+    ) -> Result<(), &'static str> {
         self.assign(path.start, shallow_end(path), false, true)
     }
     fn written(&mut self, bit: u32, value: bool) {
@@ -86,15 +101,41 @@ impl<I: Maybe, V: FnMut(Transition, &mut State<I>) -> Result<(), &'static str>> 
             &mut self.visitor,
         )
     }
-    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
-        (self.visitor)(
+    fn conditional_shallow(
+        &mut self,
+        path: &Path,
+        flag: Option<crate::body::ir::ProjectionId>,
+    ) -> Result<(), &'static str> {
+        let event = if let Some(projection) = flag {
+            Transition::FrameFlag {
+                location: self.location,
+                bit: path.start,
+                projection,
+                restore: true,
+            }
+        } else {
             Transition::RestoreConditional {
                 start: path.start,
                 end: shallow_end(path),
+            }
+        };
+        (self.visitor)(event, self.state)?;
+        self.state.conditional_shallow(path, flag)
+    }
+    fn save_flag(
+        &mut self,
+        path: &Path,
+        projection: crate::body::ir::ProjectionId,
+    ) -> Result<(), &'static str> {
+        (self.visitor)(
+            Transition::FrameFlag {
+                location: self.location,
+                bit: path.start,
+                projection,
+                restore: false,
             },
             self.state,
-        )?;
-        self.state.conditional_shallow(path)
+        )
     }
     fn written(&mut self, bit: u32, value: bool) {
         self.state.written(bit, value);

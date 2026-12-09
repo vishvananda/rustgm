@@ -20,13 +20,19 @@ struct Pair {
     _second: Guard,
 }
 
-struct Pause;
+struct Pause(bool);
 
 impl Future for Pause {
     type Output = ();
 
     fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<()> {
-        Poll::Pending
+        let this = self.get_mut();
+        if this.0 {
+            this.0 = false;
+            Poll::Pending
+        } else {
+            Poll::Ready(())
+        }
     }
 }
 
@@ -38,7 +44,7 @@ async fn holds(_left: Guard, _right: Guard, moves: bool) {
     if moves {
         drop(pair.first);
     }
-    Pause.await;
+    Pause(true).await;
 }
 
 pub fn main() {
@@ -47,12 +53,16 @@ pub fn main() {
     assert_eq!(TRACE.load(Relaxed), 12);
 
     let mut context = Context::from_waker(Waker::noop());
-    for moves in [false, true] {
+    for (moves, complete) in [(false, false), (true, false), (false, true), (true, true)] {
         TRACE.store(0, Relaxed);
         {
             let mut future = std::pin::pin!(holds(Guard(1), Guard(2), moves));
             assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
             assert_eq!(TRACE.load(Relaxed), if moves { 3 } else { 0 });
+            if complete {
+                assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(()));
+                assert_eq!(TRACE.load(Relaxed), 3421);
+            }
         }
         assert_eq!(TRACE.load(Relaxed), 3421);
     }

@@ -79,7 +79,11 @@ impl Mutations for LastEffect {
         Ok(())
     }
 
-    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
+    fn conditional_shallow(
+        &mut self,
+        path: &Path,
+        _: Option<crate::body::ir::ProjectionId>,
+    ) -> Result<(), &'static str> {
         if path.start == self.bit && path.start < path.end {
             self.moved = Some(false);
         }

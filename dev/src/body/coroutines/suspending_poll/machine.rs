@@ -7,7 +7,7 @@ use super::{
     SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
     index, inner_poll, prelude, resumption,
 };
-use crate::body::coroutines::{FrameVacancy, PinnedLocal};
+use crate::body::coroutines::PinnedLocal;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     body::{
@@ -30,6 +30,7 @@ use crate::{
 };
 use await_source::ReturnPhase;
 pub(super) use partial_storage::Plan as PartialPlan;
+use partial_storage::SavedHole;
 
 struct Stage {
     evidence: SiteEvidence,
@@ -40,7 +41,7 @@ struct Stage {
 struct Slot {
     source: LocalId,
     projection: ProjectionId,
-    holes: Box<[FrameVacancy]>,
+    holes: Box<[SavedHole]>,
     owned: bool,
     pinned: bool,
 }
@@ -235,7 +236,9 @@ fn permanent_slots(
     let mut field = captures + 1;
     for point in points {
         field = field
-            .checked_add(index(point.movable_frame_values(pinned).count())?)
+            .checked_add(index(
+                point.movable_frame_values(pinned).count() + point.flag_count(),
+            )?)
             .ok_or("future pinned storage coordinate overflow")?;
     }
     pinned
@@ -262,6 +265,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     let statements = body.statements.len();
     let blocks = body.blocks.len();
     let (holes, mut growth) = partial_storage::growth(points);
+    let flags = points.iter().map(AwaitPoint::flag_count).sum::<usize>();
     growth.include(Growth::vector::<Local>(
         body.locals.len(),
         body.locals.capacity(),
@@ -270,7 +274,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<Projection>(
         body.projections.len(),
         body.projections.capacity(),
-        body.locals.len() + 4 + 2 * sites + saved,
+        body.locals.len() + 4 + 2 * sites + saved + flags,
     ));
     growth.include(Growth::vector::<Value>(
         body.values.len(),
@@ -406,7 +410,7 @@ fn prepare_stages(
                 live[local?.0 as usize] = known;
             }
         }
-        let saved = prepare_slots(
+        let mut saved = prepare_slots(
             facts,
             body,
             point,
@@ -415,6 +419,13 @@ fn prepare_stages(
             (pinned, &mut field),
             child_cleanup.as_mut(),
         )?;
+        for slot in &mut saved {
+            for hole in &mut slot.holes {
+                if hole.vacancy.kind == crate::body::ir::FrameVacancyKind::MaybeShallow {
+                    hole.flag = Some(frame_field(&facts.types, body, &mut field, BOOL)?);
+                }
+            }
+        }
         let result = result_local(facts, body, suspension)?;
         let source_start = stages
             .last()
@@ -617,6 +628,9 @@ fn dispatch(
         for slot in &stage.saved {
             if !slot.pinned {
                 emit.statement(Action::Project(slot.projection));
+            }
+            for flag in slot.holes.iter().filter_map(|hole| hole.flag) {
+                emit.statement(Action::Project(flag));
             }
         }
     }
@@ -911,6 +925,14 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
             continue;
         }
         if !slot.holes.is_empty() {
+            for hole in &slot.holes {
+                if let Some(flag) = hole.flag {
+                    emit.statement(Action::FutureFlag {
+                        projection: hole.vacancy.projection,
+                        flag,
+                    });
+                }
+            }
             emit.statement(Action::FutureSave {
                 projection: slot.projection,
                 source: local,
@@ -950,9 +972,10 @@ fn ready_child(
         });
         for hole in &slot.holes {
             emit.statement(Action::FutureHole {
-                projection: hole.projection,
+                projection: hole.vacancy.projection,
                 target: slot.source,
-                kind: hole.kind,
+                kind: hole.vacancy.kind,
+                flag: hole.flag,
             });
         }
     }
@@ -1381,7 +1404,12 @@ fn validate_child_cleanup(body: &Body, sites: &[SiteEvidence]) -> Result<(), &'s
         != body
             .statements
             .iter()
-            .filter(|stmt| matches!(stmt.action, Action::FutureDrop(_)))
+            .filter(|stmt| {
+                matches!(
+                    stmt.action,
+                    Action::FutureDrop(_) | Action::FutureDropIf { .. }
+                )
+            })
             .count()
     {
         return Err("future poll added unauthenticated frame cleanup");

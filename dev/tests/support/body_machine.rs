@@ -109,7 +109,9 @@ impl Machine<'_> {
                     | Action::Select { .. }
                     | Action::FutureTake { .. }
                     | Action::FutureSave { .. }
-                    | Action::FutureHole { .. } => {
+                    | Action::FutureFlag { .. }
+                    | Action::FutureHole { .. }
+                    | Action::FutureDropIf { .. } => {
                         return Err(
                             "scalar test executor does not implement aggregate places".into()
                         );

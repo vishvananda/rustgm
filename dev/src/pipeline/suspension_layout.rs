@@ -49,8 +49,8 @@ pub(super) fn seal(
 
 fn state_cleanup(facts: &Declarations, template: &Template, awaits: &[Await]) -> bool {
     use crate::body::coroutines::CancellationOwner;
-    // Unwind needs a continuation, and genuinely conditional move paths need
-    // runtime flags. Fixed, definitely vacant product fields use neither.
+    // Unwind still needs a continuation. Conditional product fields retain
+    // an initialization bit in their actual suspension frame.
     facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort
         && awaits.iter().all(|point| {
             point.cancellation.iter().all(|owner| match *owner {
@@ -58,18 +58,17 @@ fn state_cleanup(facts: &Declarations, template: &Template, awaits: &[Await]) ->
                 CancellationOwner::Conditional(Place::Local(local)) => {
                     point.partial_local(local).is_some_and(|partial| {
                         partial.holes.iter().all(|hole| {
-                            hole.kind == crate::body::ir::FrameVacancyKind::Vacant
-                                && template
-                                    .body
-                                    .projections
-                                    .get(hole.projection.0 as usize)
-                                    .is_some_and(|p| {
-                                        p.base == Place::Local(local)
-                                            && matches!(
-                                                p.kind,
-                                                crate::body::ir::ProjectionKind::Field(_)
-                                            )
-                                    })
+                            template
+                                .body
+                                .projections
+                                .get(hole.projection.0 as usize)
+                                .is_some_and(|p| {
+                                    p.base == Place::Local(local)
+                                        && matches!(
+                                            p.kind,
+                                            crate::body::ir::ProjectionKind::Field(_)
+                                        )
+                                })
                         })
                     })
                 }
@@ -122,27 +121,33 @@ fn suspending_fields(
         count
             .saturating_add(1)
             .saturating_add(await_point.spill_count())
+            .saturating_add(await_point.flag_count())
     });
     facts.charge_caller_inputs(count, count.saturating_mul(size_of::<TypeId>()))?;
     let mut fields = Vec::with_capacity(count);
-    for place in awaits
-        .iter()
-        .flat_map(|point| point.movable_frame_values(pinned))
-    {
-        match place {
-            Place::Projection(_) | Place::Static(_) => return Ok(None),
-            Place::Local(id) if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_)) => {
+    for point in awaits {
+        for place in point.movable_frame_values(pinned) {
+            match place {
+                Place::Projection(_) | Place::Static(_) => return Ok(None),
+                Place::Local(id)
+                    if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_)) =>
+                {
+                    return Ok(None);
+                }
+                Place::Local(_) | Place::Temporary(_) => {}
+            }
+            let ty = body
+                .place_type(place)
+                .ok_or("suspension frame lost its checked field type")?;
+            if !frame_field(facts, ty) {
                 return Ok(None);
             }
-            Place::Local(_) | Place::Temporary(_) => {}
+            fields.push(ty);
         }
-        let ty = body
-            .place_type(place)
-            .ok_or("suspension frame lost its checked field type")?;
-        if !frame_field(facts, ty) {
-            return Ok(None);
-        }
-        fields.push(ty);
+        fields.extend(std::iter::repeat_n(
+            TypeId::primitive(crate::types::Primitive::Bool),
+            point.flag_count(),
+        ));
     }
     for &root in pinned {
         let ty = body

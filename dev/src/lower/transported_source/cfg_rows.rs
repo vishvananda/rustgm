@@ -597,8 +597,10 @@ fn action(stage: &mut Stage, action: ir::Action) -> Result<s::Action, &'static s
     Ok(match action {
         ir::Action::FutureTake { .. }
         | ir::Action::FutureSave { .. }
+        | ir::Action::FutureFlag { .. }
         | ir::Action::FutureHole { .. }
-        | ir::Action::FutureDrop(_) => {
+        | ir::Action::FutureDrop(_)
+        | ir::Action::FutureDropIf { .. } => {
             return Err(
                 "generated future ownership transfers require authenticated authored-state transport",
             );

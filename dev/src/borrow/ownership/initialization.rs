@@ -72,6 +72,12 @@ pub enum Transition {
     },
     /// Proof-only restore of a cleanup-free field that is live on some
     /// paths. Any destructor on these bits would need a saved runtime flag.
+    FrameFlag {
+        location: Location,
+        bit: u32,
+        projection: crate::body::ir::ProjectionId,
+        restore: bool,
+    },
     RestoreConditional {
         start: u32,
         end: u32,

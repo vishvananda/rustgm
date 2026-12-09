@@ -17,7 +17,7 @@ use crate::{
 };
 pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
-pub(crate) use framing::{cleanup_projection, field, hole, transfer};
+pub(crate) use framing::{cleanup_projection, field, flag_slot, hole, transfer};
 pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::{build as cfg_poll_entry, suspended_borrow_roots};
@@ -112,6 +112,14 @@ impl AwaitPoint {
             .binary_search_by_key(&id.0, |row| row.local.0)
             .ok()?;
         self.partial.get(index)
+    }
+
+    pub(crate) fn flag_count(&self) -> usize {
+        self.partial
+            .iter()
+            .flat_map(|part| &part.holes)
+            .filter(|hole| hole.kind == FrameVacancyKind::MaybeShallow)
+            .count()
     }
 
     pub(crate) fn spill_values(&self) -> impl Iterator<Item = Place> + '_ {

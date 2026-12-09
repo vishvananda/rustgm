@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-cancel-moved-fields/main.rs",
-  "source_sha256": "2625ffbce3217583f88b92accb01e50c1ac26dade40130d02529b2da6e7791ee",
+  "source_sha256": "791bd335dd31d383fb3083e2c8c79bec9598b5b7ca4c6e079ce3c625693de284",
   "stdout": "cancellation keeps the active field flags and source drop order\n"
 }

@@ -1,14 +1,17 @@
-//! A definitely vacant product field is skipped without reading its storage.
+//! Vacant or conditional fields use exactly the original ownership snapshot.
 use super::{
     Action, Body, Kind, NeedsDrop, Place, Projection, ProjectionId, ProjectionKind, TypeId, compact,
 };
 use crate::{
-    body::{coroutines::PartialStorage, ir::FrameVacancyKind},
+    body::{
+        coroutines::{AwaitPoint, PartialStorage},
+        ir::FrameVacancyKind,
+    },
     sema::{
         members::{FieldId, Selection},
         model::Declarations,
     },
-    support::hash::HashSet,
+    support::hash::HashMap,
     types::aggregate,
 };
 
@@ -17,6 +20,7 @@ pub(super) struct Builder<'a> {
     frame: &'a [TypeId],
     original: &'a Body,
     projections: Vec<Projection>,
+    flags: HashMap<ProjectionId, ProjectionId>,
 }
 
 impl<'a> Builder<'a> {
@@ -26,7 +30,44 @@ impl<'a> Builder<'a> {
             frame,
             original,
             projections: Vec::new(),
+            flags: HashMap::default(),
         }
+    }
+
+    pub(super) fn occupancy(&mut self, point: &AwaitPoint, start: u32) -> Result<(), &'static str> {
+        self.flags.clear();
+        let mut next = start;
+        self.facts.charge_caller_inputs(
+            point.spill_count() + point.flag_count(),
+            point
+                .flag_count()
+                .saturating_mul(4 * size_of::<ProjectionId>()),
+        )?;
+        for place in point.spill_values() {
+            let Place::Local(local) = place else { continue };
+            let Some(proof) = point.partial_local(local) else {
+                continue;
+            };
+            for hole in &proof.holes {
+                if hole.kind != FrameVacancyKind::MaybeShallow {
+                    continue;
+                }
+                if self.frame.get(next as usize)
+                    != Some(&TypeId::primitive(crate::types::Primitive::Bool))
+                    || self
+                        .flags
+                        .insert(hole.projection, ProjectionId(next + 1))
+                        .is_some()
+                {
+                    return Err("partial cancellation changed its actual flag coordinate");
+                }
+                next += 1;
+            }
+        }
+        if (next - start) as usize != point.flag_count() {
+            return Err("partial cancellation lost an original initialization bit");
+        }
+        Ok(())
     }
 
     pub(super) fn finish(self) -> Box<[Projection]> {
@@ -59,7 +100,8 @@ impl<'a> Builder<'a> {
             let selection = first.map_or(Selection::Tuple(ordinal), |first| {
                 Selection::Nominal(FieldId(first + ordinal))
             });
-            if vacant.remove(&selection)
+            let vacancy = vacant.remove(&selection);
+            if matches!(vacancy, Some((FrameVacancyKind::Vacant, _)))
                 || !needs.demand(&self.facts.types, &self.facts.aggregates, field)?
             {
                 continue;
@@ -74,7 +116,22 @@ impl<'a> Builder<'a> {
                 kind: ProjectionKind::Field(selection),
                 ty: field,
             });
-            out.extend([Action::Project(id), Action::FutureDrop(id)]);
+            out.push(Action::Project(id));
+            if let Some((FrameVacancyKind::MaybeShallow, original)) = vacancy {
+                let flag = *self
+                    .flags
+                    .get(&original)
+                    .ok_or("partial cancellation lost its actual persisted flag")?;
+                out.extend([
+                    Action::Project(flag),
+                    Action::FutureDropIf {
+                        projection: id,
+                        flag,
+                    },
+                ]);
+            } else {
+                out.push(Action::FutureDrop(id));
+            }
         }
         if !vacant.is_empty() {
             return Err("partial cancellation changed its checked vacant fields");
@@ -114,8 +171,11 @@ fn product(facts: &Declarations, ty: TypeId) -> Result<(&[TypeId], Option<u32>),
     ))
 }
 
-fn vacancies(original: &Body, proof: &PartialStorage) -> Result<HashSet<Selection>, &'static str> {
-    let mut vacant = HashSet::default();
+fn vacancies(
+    original: &Body,
+    proof: &PartialStorage,
+) -> Result<HashMap<Selection, (FrameVacancyKind, ProjectionId)>, &'static str> {
+    let mut vacant = HashMap::default();
     for hole in &*proof.holes {
         let Some(Projection {
             base: Place::Local(root),
@@ -125,7 +185,11 @@ fn vacancies(original: &Body, proof: &PartialStorage) -> Result<HashSet<Selectio
         else {
             return Err("partial cancellation requires a fixed authored field");
         };
-        if *root != proof.local || hole.kind != FrameVacancyKind::Vacant || !vacant.insert(*field) {
+        if *root != proof.local
+            || vacant
+                .insert(*field, (hole.kind, hole.projection))
+                .is_some()
+        {
             return Err("partial cancellation requires its exact distinct vacant fields");
         }
     }

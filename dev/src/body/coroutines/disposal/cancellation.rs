@@ -81,7 +81,7 @@ impl Plan {
                 point,
                 &mut partial,
             )?;
-            first += compact(point.spill_count())? + 1;
+            first += compact(point.spill_count() + point.flag_count())? + 1;
             if !row.is_empty() {
                 rows.push(Row {
                     state: index,
@@ -400,6 +400,7 @@ fn suspension(
     point: &AwaitPoint,
     partial: &mut partial::Builder<'_>,
 ) -> Result<Box<[Action]>, &'static str> {
+    partial.occupancy(point, child + compact(point.spill_count())? + 1)?;
     by_place.clear();
     by_place.extend(
         (child + 1..)

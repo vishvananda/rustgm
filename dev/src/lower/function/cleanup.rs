@@ -8,6 +8,7 @@ use crate::{
     lowir::{
         builder::Builder,
         program::{BlockId, Terminator},
+        vocabulary::Type,
     },
 };
 
@@ -52,7 +53,7 @@ impl<'a> Pending<'a> {
                 .iter()
                 .any(|event| match event.effect {
                     Effect::Cleanup(id) => self.plan.cleanups[id as usize].node.is_some(),
-                    Effect::Flags { .. } => true,
+                    Effect::Flags { .. } | Effect::FrameFlag { .. } => true,
                     _ => false,
                 })
             {
@@ -125,6 +126,7 @@ impl Lower<'_, '_, '_> {
                 Effect::Cleanup(index) => {
                     let cleanup = &plan.cleanups[index as usize];
                     if let Some(node) = cleanup.node {
+                        let next = self.open_frame_cleanup_guard(event.location)?;
                         let ty = self.place_type(cleanup.candidate.place)?;
                         let address = self
                             .place(cleanup.candidate.place)?
@@ -145,7 +147,25 @@ impl Lower<'_, '_, '_> {
                             (node, ty, address),
                             if protected { unwind.as_mut() } else { None },
                         )?;
+                        if let Some(next) = next {
+                            self.builder.terminate(Terminator::Jump(next))?;
+                            self.builder.enter(next)?;
+                        }
                     }
+                }
+                Effect::FrameFlag {
+                    projection,
+                    flag,
+                    restore,
+                } => {
+                    let address = self
+                        .place(ir::Place::Projection(projection))?
+                        .ok_or("future flag has no actual frame storage")?;
+                    self.cleanup
+                        .as_ref()
+                        .ok_or("missing cleanup flags")?
+                        .state
+                        .transfer_flag(&mut self.builder, flag, address.operand, restore)?;
                 }
                 Effect::Flags { range, initialized } => self
                     .cleanup
@@ -157,6 +177,35 @@ impl Lower<'_, '_, '_> {
             }
         }
         Ok(false)
+    }
+    fn open_frame_cleanup_guard(
+        &mut self,
+        location: Location,
+    ) -> Result<Option<BlockId>, &'static str> {
+        let Location::At { before, .. } = location else {
+            return Ok(None);
+        };
+        let Some(ir::Action::FutureDropIf { flag, .. }) = self
+            .body
+            .statements
+            .get(before as usize)
+            .map(|stmt| stmt.action)
+        else {
+            return Ok(None);
+        };
+        let address = self
+            .place(ir::Place::Projection(flag))?
+            .ok_or("missing occupied-frame flag")?;
+        let flag = self.builder.load(Type::U8, address.operand)?;
+        let drop = self.builder.block()?;
+        let next = self.builder.block()?;
+        self.builder.terminate(Terminator::Branch {
+            condition: flag.operand,
+            yes: drop,
+            no: next,
+        })?;
+        self.builder.enter(drop)?;
+        Ok(Some(next))
     }
     pub(super) fn cleanup_edges(&mut self) -> Result<(), &'static str> {
         let count = self.cleanup.as_ref().map_or(0, |p| p.lanes.len());

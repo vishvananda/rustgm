@@ -540,8 +540,10 @@ impl<'a, 'b> Machine<'a, 'b> {
         match action {
             Action::FutureTake { .. }
             | Action::FutureSave { .. }
+            | Action::FutureFlag { .. }
             | Action::FutureHole { .. }
-            | Action::FutureDrop(_) => {
+            | Action::FutureDrop(_)
+            | Action::FutureDropIf { .. } => {
                 return Err("future ownership transfer is not a constant operation".into());
             }
             Action::Evaluate(id) => return self.evaluate(frame, id),

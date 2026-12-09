@@ -122,6 +122,10 @@ fn select_inside(
     let mut recording = super::flags::Recording::for_body(body, std::mem::take(transitions));
     let mut observe = |transition, point: &mut Point<'_>| {
         recording.push(transition);
+        if let Transition::FrameFlag { bit, .. } = transition {
+            builder.retain::<Flag>(1)?;
+            builder.plan.flags.push(Flag(bit));
+        }
         if let Transition::Observe(event) = transition {
             builder.charge(1)?;
             if let Event::Cleanup(candidate) = event {

@@ -144,6 +144,27 @@ impl Recorder<'_> {
                 location,
                 effect: Effect::StorageEnd(end),
             },
+            Transition::FrameFlag {
+                location,
+                bit,
+                projection,
+                restore,
+            } => {
+                self.charge(self.flags.len().max(1).ilog2() as usize + 1)?;
+                let flag = self
+                    .flags
+                    .binary_search(&Flag(bit))
+                    .map_err(|_| "selected frame flag disappeared from its destruction proof")?;
+                let flag = u32::try_from(flag).map_err(|_| "too many frame flags")?;
+                Event {
+                    location,
+                    effect: Effect::FrameFlag {
+                        flag,
+                        projection,
+                        restore,
+                    },
+                }
+            }
             Transition::RestoreConditional { start, end } => {
                 if !self.flags.is_empty() && start < end {
                     self.charge(self.flags.len().ilog2() as usize + 1)?;

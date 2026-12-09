@@ -280,8 +280,20 @@ fn inspect_action(
             inspect_place(index, state, Place::Projection(projection))?;
             inspect_place(index, state, Place::Local(target))?;
         }
-        Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
+        Action::FutureFlag { flag, .. } => inspect_place(index, state, Place::Projection(flag))?,
+        Action::FutureHole {
+            projection, flag, ..
+        } => {
             inspect_place(index, state, Place::Projection(projection))?;
+            if let Some(flag) = flag {
+                inspect_place(index, state, Place::Projection(flag))?;
+            }
+        }
+        Action::FutureDrop(projection) | Action::FutureDropIf { projection, .. } => {
+            inspect_place(index, state, Place::Projection(projection))?;
+            if let Action::FutureDropIf { flag, .. } = action {
+                inspect_place(index, state, Place::Projection(flag))?;
+            }
         }
         Action::Project(id) | Action::Select { projection: id, .. } => {
             let projection = body

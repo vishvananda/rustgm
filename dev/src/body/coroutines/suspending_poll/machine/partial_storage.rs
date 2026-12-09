@@ -2,6 +2,12 @@
 use super::{Action, AwaitPoint, BlockId, Body, FrameVacancy, LocalId, ProjectionId, READY, Stage};
 use crate::support::retained::Growth;
 
+#[derive(Clone, Copy)]
+pub(super) struct SavedHole {
+    pub vacancy: FrameVacancy,
+    pub flag: Option<ProjectionId>,
+}
+
 pub(super) fn growth(points: &[AwaitPoint]) -> (usize, Growth) {
     let mut holes = 0usize;
     let mut duties = Growth::default();
@@ -14,7 +20,7 @@ pub(super) fn growth(points: &[AwaitPoint]) -> (usize, Growth) {
         duties.include(Growth::vector::<Saved>(0, 0, point.partial.len()));
         for part in &point.partial {
             holes = holes.saturating_add(part.holes.len());
-            duties.include(Growth::vector::<FrameVacancy>(
+            duties.include(Growth::vector::<SavedHole>(
                 0,
                 0,
                 part.holes.len().saturating_mul(2),
@@ -29,7 +35,7 @@ pub(super) fn holes(
     body: &Body,
     local: LocalId,
     offset: u32,
-) -> Result<Box<[FrameVacancy]>, &'static str> {
+) -> Result<Box<[SavedHole]>, &'static str> {
     let Some(slot) = point.partial_local(local) else {
         return Ok(Box::default());
     };
@@ -44,9 +50,12 @@ pub(super) fn holes(
                     .ok_or("future vacancy coordinate overflow")?,
             );
             crate::body::coroutines::hole(body, id, LocalId(local.0 + 2))?;
-            Ok(FrameVacancy {
-                projection: id,
-                kind: source.kind,
+            Ok(SavedHole {
+                vacancy: FrameVacancy {
+                    projection: id,
+                    kind: source.kind,
+                },
+                flag: None,
             })
         })
         .collect()
@@ -63,7 +72,7 @@ struct Site {
 struct Saved {
     local: LocalId,
     field: ProjectionId,
-    holes: Box<[FrameVacancy]>,
+    holes: Box<[SavedHole]>,
 }
 
 impl Plan {
@@ -99,17 +108,7 @@ impl Plan {
                 .blocks
                 .get(site.initial.0 as usize)
                 .ok_or("missing partial-save block")?;
-            let saved =
-                body.statements(initial)
-                    .iter()
-                    .filter_map(|statement| match statement.action {
-                        Action::FutureSave { projection, source } => Some((projection, source)),
-                        _ => None,
-                    });
-            if !saved.eq(site.slots.iter().map(|slot| (slot.field, slot.local))) {
-                return Err("generated frame changed an authored partial save");
-            }
-            count += site.slots.len() + site.restore(body)?;
+            count += site.save(body.statements(initial))? + site.restore(body)?;
         }
         let actual = body
             .statements
@@ -117,7 +116,9 @@ impl Plan {
             .filter(|statement| {
                 matches!(
                     statement.action,
-                    Action::FutureSave { .. } | Action::FutureHole { .. }
+                    Action::FutureSave { .. }
+                        | Action::FutureHole { .. }
+                        | Action::FutureFlag { .. }
                 )
             })
             .count();
@@ -129,6 +130,44 @@ impl Plan {
 }
 
 impl Site {
+    fn save(&self, statements: &[crate::body::ir::Statement]) -> Result<usize, &'static str> {
+        let mut actual = statements.iter().map(|stmt| stmt.action).filter(|action| {
+            matches!(
+                action,
+                Action::FutureSave { .. } | Action::FutureFlag { .. }
+            )
+        });
+        let mut count = 0;
+        for slot in &self.slots {
+            for hole in &slot.holes {
+                if let Some(flag) = hole.flag {
+                    if actual.next()
+                        != Some(Action::FutureFlag {
+                            projection: hole.vacancy.projection,
+                            flag,
+                        })
+                    {
+                        return Err("generated frame changed an authored initialization flag save");
+                    }
+                    count += 1;
+                }
+            }
+            if actual.next()
+                != Some(Action::FutureSave {
+                    projection: slot.field,
+                    source: slot.local,
+                })
+            {
+                return Err("generated frame changed an authored partial save");
+            }
+            count += 1;
+        }
+        if actual.next().is_some() {
+            return Err("generated frame added a partial save");
+        }
+        Ok(count)
+    }
+
     fn restore(&self, body: &Body) -> Result<usize, &'static str> {
         let ready = body
             .blocks
@@ -150,9 +189,10 @@ impl Site {
                 if statements.next().is_none_or(|statement| {
                     statement.action
                         != Action::FutureHole {
-                            projection: hole.projection,
+                            projection: hole.vacancy.projection,
                             target: slot.local,
-                            kind: hole.kind,
+                            kind: hole.vacancy.kind,
+                            flag: hole.flag,
                         }
                 }) {
                     return Err("generated frame changed an authored vacancy");

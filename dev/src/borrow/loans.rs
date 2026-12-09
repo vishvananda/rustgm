@@ -313,8 +313,10 @@ impl Flow<'_> {
         match action {
             Action::FutureTake { .. }
             | Action::FutureSave { .. }
+            | Action::FutureFlag { .. }
             | Action::FutureHole { .. }
-            | Action::FutureDrop(_) => {
+            | Action::FutureDrop(_)
+            | Action::FutureDropIf { .. } => {
                 self.suspension_access(state, action)?;
             }
             Action::Evaluate(id) => match self.body.values[id.0 as usize].kind {
@@ -397,9 +399,40 @@ impl Flow<'_> {
                 (projection, Some((target, Depth::Shallow)))
             }
             Action::FutureSave { projection, source } => (projection, Some((source, Depth::Deep))),
-            Action::FutureHole { projection, .. } | Action::FutureDrop(projection) => {
+            Action::FutureFlag { flag, .. } => {
+                return self.access(
+                    state,
+                    Place::Projection(flag),
+                    Mode::Mutable,
+                    Depth::Deep,
+                    None,
+                );
+            }
+            Action::FutureHole {
+                projection, flag, ..
+            } => {
+                if let Some(flag) = flag {
+                    self.access(
+                        state,
+                        Place::Projection(flag),
+                        Mode::Shared,
+                        Depth::Deep,
+                        None,
+                    )?;
+                }
                 (projection, None)
             }
+            Action::FutureDropIf { projection, flag } => {
+                self.access(
+                    state,
+                    Place::Projection(flag),
+                    Mode::Shared,
+                    Depth::Deep,
+                    None,
+                )?;
+                (projection, None)
+            }
+            Action::FutureDrop(projection) => (projection, None),
             _ => return Err("expected a generated suspension transfer"),
         };
         self.access(

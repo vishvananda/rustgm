@@ -304,6 +304,12 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                 Action::FutureDrop(projection) => {
                     write!(out, "future-drop p{}", projection.0)?;
                 }
+                Action::FutureDropIf { projection, flag } => {
+                    write!(out, "future-drop p{} if=p{}", projection.0, flag.0)?;
+                }
+                Action::FutureFlag { projection, flag } => {
+                    write!(out, "future-save-flag p{} to=p{}", projection.0, flag.0)?;
+                }
                 Action::FutureTake { projection, target } => {
                     write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
                 }
@@ -314,10 +320,14 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                     projection,
                     target,
                     kind,
+                    flag,
                 } => {
                     write!(out, "future-hole p{} target=l{}", projection.0, target.0)?;
                     if kind == FrameVacancyKind::MaybeShallow {
                         write!(out, " maybe-shallow")?;
+                    }
+                    if let Some(flag) = flag {
+                        write!(out, " flag=p{}", flag.0)?;
                     }
                 }
                 Action::Project(id) => write!(out, "project p{}", id.0)?,

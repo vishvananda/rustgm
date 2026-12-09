@@ -51,6 +51,25 @@ impl State {
         }
         Ok(())
     }
+    pub fn transfer_flag(
+        &self,
+        builder: &mut Builder,
+        flag: u32,
+        frame: Operand,
+        restore: bool,
+    ) -> Result<(), &'static str> {
+        let slot = *self
+            .flags
+            .get(flag as usize)
+            .ok_or("missing saved cleanup flag slot")?;
+        let (source, target) = if restore {
+            (frame, Operand::Slot(slot))
+        } else {
+            (Operand::Slot(slot), frame)
+        };
+        let actual = builder.load(Type::U8, source)?;
+        builder.store(actual, target)
+    }
     fn charge(&mut self, count: usize) -> Result<(), &'static str> {
         self.steps = self
             .steps

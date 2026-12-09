@@ -392,7 +392,7 @@ impl Flow<'_> {
                     state,
                 )?;
             }
-            Action::FutureDrop(projection) => {
+            Action::FutureDrop(projection) | Action::FutureDropIf { projection, .. } => {
                 state.charge(1)?;
                 visitor(
                     Transition::Observe(Event::Cleanup(Candidate {

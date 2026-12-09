@@ -380,14 +380,25 @@ pub enum Action {
         projection: ProjectionId,
         source: LocalId,
     },
+    /// Save a checked initialization bit, not the field's possibly vacant bytes.
+    FutureFlag {
+        projection: ProjectionId,
+        flag: ProjectionId,
+    },
     /// Restore the original vacant subplace immediately after a frame transfer.
     FutureHole {
         projection: ProjectionId,
         target: LocalId,
         kind: FrameVacancyKind,
+        flag: Option<ProjectionId>,
     },
     /// Destroy one occupied frame field in place under the generated state proof.
     FutureDrop(ProjectionId),
+    /// Destroy a field only when its saved initialization bit is set.
+    FutureDropIf {
+        projection: ProjectionId,
+        flag: ProjectionId,
+    },
 }
 impl Action {
     #[must_use]

@@ -48,6 +48,7 @@ pub(crate) fn write(program: &Program, pending: &Pending, out: &mut impl Write) 
                     write!(out, "store=")?;
                     crate::body::body_view::place(place, out)?;
                 }
+                Trigger::FrameFlag => write!(out, "future-initialization-flag")?,
                 Trigger::Frame(projection) => write!(out, "future-field=p{}", projection.0)?,
                 Trigger::Exit(exit) => {
                     let exit = program

@@ -228,3 +228,17 @@ pub(crate) fn hole(body: &Body, id: ProjectionId, target: LocalId) -> Result<(),
         }
     }
 }
+
+/// A saved cleanup flag occupies a non-discriminant boolean of the exact frame.
+pub(crate) fn flag_slot(types: &Store, body: &Body, id: ProjectionId) -> Result<(), &'static str> {
+    let projection = body
+        .projections
+        .get(id.0 as usize)
+        .ok_or("future flag lost its actual frame coordinate")?;
+    if field(types, body, projection)? == 0
+        || projection.ty != TypeId::primitive(crate::types::Primitive::Bool)
+    {
+        return Err("future flag requires a dedicated non-state boolean field");
+    }
+    Ok(())
+}
