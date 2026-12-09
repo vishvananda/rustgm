@@ -92,6 +92,76 @@ impl Engine {
         self.pending_fields = pending;
         Ok(pending.is_none())
     }
+    fn offset_tail_ready(
+        &mut self,
+        facts: &mut Declarations,
+        element: crate::types::TypeId,
+        field: u32,
+    ) -> Result<bool, Error> {
+        let error = |message| Error::at(FileId(0), 0, message);
+        self.pending_fields = prepare_fields(facts, element, &mut self.layout_work)
+            .map_err(|message| Error::at(FileId(0), 0, message))?;
+        if self.pending_fields.is_some() {
+            return Ok(false);
+        }
+        let before = facts
+            .layouts
+            .steps
+            .saturating_add(facts.layouts.tail_steps());
+        let layout = facts
+            .layouts
+            .unsized_field(&facts.types, &facts.aggregates, element, field);
+        let after = facts
+            .layouts
+            .steps
+            .saturating_add(facts.layouts.tail_steps());
+        self.layout_work
+            .charge(
+                facts,
+                after.saturating_sub(before),
+                "source offset tail layout work budget exceeded",
+            )
+            .map_err(|message| Error::at(FileId(0), 0, message))?;
+        let (_, offset) = layout.map_err(|failure| error(failure.message))?;
+        if !matches!(offset, crate::abi::tails::Offset::Fixed(_)) {
+            return Err(error(
+                "source offset field requires a statically known displacement",
+            ));
+        }
+        Ok(true)
+    }
+
+    fn source_offset_layout(
+        &mut self,
+        report: &Report,
+        facts: &mut Declarations,
+        instance: Instance,
+        state: Option<&const_eval::State>,
+    ) -> Result<Option<bool>, Error> {
+        let error = |message| Error::at(FileId(0), 0, message);
+        let Some(call) = state
+            .map(|state| state.source_offset_call(facts, &self.catalog, instance))
+            .transpose()
+            .map_err(error)?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        facts
+            .source_bindings
+            .as_deref()
+            .ok_or_else(|| error("source offset_of catalog disappeared"))?
+            .require_offset_report(report, facts, call.definition())
+            .map_err(error)?;
+        let element = call.element();
+        let ready = if facts.types.is_sized(element) == Some(false) {
+            self.offset_tail_ready(facts, element, call.field().map_err(error)?)?
+        } else {
+            self.storage_ready(facts, element)?
+        };
+        Ok(Some(ready))
+    }
+
     pub(super) fn source_layout(
         &mut self,
         report: &Report,
@@ -104,19 +174,8 @@ impl Engine {
         {
             return Ok(true);
         }
-        if let Some(call) = state
-            .map(|state| state.source_offset_call(facts, &self.catalog, instance))
-            .transpose()
-            .map_err(|error| Error::at(FileId(0), 0, error))?
-            .flatten()
-        {
-            facts
-                .source_bindings
-                .as_deref()
-                .ok_or_else(|| Error::at(FileId(0), 0, "source offset_of catalog disappeared"))?
-                .require_offset_report(report, facts, call.definition())
-                .map_err(|error| Error::at(FileId(0), 0, error))?;
-            return self.storage_ready(facts, call.element());
+        if let Some(ready) = self.source_offset_layout(report, facts, instance, state)? {
+            return Ok(ready);
         }
         if let Some(call) = state
             .map(|state| state.source_transmute_call(report, facts, &self.catalog, instance))
@@ -212,32 +271,7 @@ fn prepare_layout(
     element: crate::types::TypeId,
     budget: &mut Work,
 ) -> Result<Option<crate::types::ItemId>, String> {
-    budget.charge(
-        facts,
-        1,
-        "source layout field preparation work budget exceeded",
-    )?;
-    let before = facts.aggregates.instantiation_steps();
-    let fields = if facts.aggregates.has_projected_templates() {
-        normalized_fields::prepare(facts, element, budget)
-    } else {
-        facts
-            .aggregates
-            .prepare_storage_fields_pending(&mut facts.types, element)
-            .map_err(String::from)
-    };
-    let instantiated = facts
-        .aggregates
-        .instantiation_steps()
-        .saturating_sub(before);
-    let charged = budget.charge(
-        facts,
-        instantiated,
-        "source layout field preparation work budget exceeded",
-    );
-    let pending = fields?;
-    charged?;
-    if let Some(item) = pending {
+    if let Some(item) = prepare_fields(facts, element, budget)? {
         return Ok(Some(item));
     }
     let mut work = 0;
@@ -268,6 +302,39 @@ fn prepare_layout(
     result.map_err(|error| String::from(error.message))?;
     charged?;
     Ok(None)
+}
+
+fn prepare_fields(
+    facts: &mut Declarations,
+    element: crate::types::TypeId,
+    budget: &mut Work,
+) -> Result<Option<crate::types::ItemId>, String> {
+    budget.charge(
+        facts,
+        1,
+        "source layout field preparation work budget exceeded",
+    )?;
+    let before = facts.aggregates.instantiation_steps();
+    let fields = if facts.aggregates.has_projected_templates() {
+        normalized_fields::prepare(facts, element, budget)
+    } else {
+        facts
+            .aggregates
+            .prepare_storage_fields_pending(&mut facts.types, element)
+            .map_err(String::from)
+    };
+    let instantiated = facts
+        .aggregates
+        .instantiation_steps()
+        .saturating_sub(before);
+    let charged = budget.charge(
+        facts,
+        instantiated,
+        "source layout field preparation work budget exceeded",
+    );
+    let pending = fields?;
+    charged?;
+    Ok(pending)
 }
 
 #[cfg(test)]

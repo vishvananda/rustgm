@@ -193,17 +193,33 @@ impl Reader<'_> {
         ty: TypeId,
         index: u32,
     ) -> Result<Option<(TypeId, u64)>, &'static str> {
-        use crate::abi::tails::Offset;
-
         let (field, offset) = self
-            .facts
-            .layouts
-            .cached_unsized_field(&self.facts.types, ty, index)
+            .prepared_unsized_field(ty, index)
             .ok_or("missing checked unsized field layout")??;
-        Ok(match offset {
-            Offset::Fixed(offset) => Some((field, offset)),
-            Offset::Aligned { .. } => None,
-        })
+        Ok(offset.map(|offset| (field, offset)))
+    }
+
+    /// A missing cache entry still needs the reached call's layout request.
+    pub(crate) fn prepared_unsized_field(
+        self,
+        ty: TypeId,
+        index: u32,
+    ) -> Option<Result<(TypeId, Option<u64>), &'static str>> {
+        use crate::abi::tails::Offset;
+        Some(
+            self.facts
+                .layouts
+                .cached_unsized_field(&self.facts.types, ty, index)?
+                .map(|(field, offset)| {
+                    (
+                        field,
+                        match offset {
+                            Offset::Fixed(offset) => Some(offset),
+                            Offset::Aligned { .. } => None,
+                        },
+                    )
+                }),
+        )
     }
 
     /// Follow an ordinal in retained physical storage, never a reconstructed layout.
