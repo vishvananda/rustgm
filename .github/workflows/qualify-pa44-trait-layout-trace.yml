@@ -1,0 +1,74 @@
+name: Trace PA44 projected concrete suspension layout
+on:
+  push:
+    branches: [qualify/pa44-trait-layout-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Instrument the pending physical layout
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          path = Path('dev/src/types/future.rs')
+          source = path.read_text()
+          source = source.replace('Frame::Pending => Err(PENDING_FRAME),','Frame::Pending => { self.trace_frame(identity, arguments, false); Err(PENDING_FRAME) },',1)
+          source = source.replace('if application.project_storage {','if application.project_storage { self.trace_frame(identity, arguments, true);',1)
+          path.write_text(source + '''
+          impl Store {
+              fn trace_frame(&self, identity: OpaqueId, arguments: GenericArgs, projected: bool) {
+                  static MISSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                  if MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
+                      let captures = self.arguments(arguments).map(|args| args.collect::<Vec<_>>());
+                      let backtrace = std::backtrace::Backtrace::force_capture().to_string();
+                      eprintln!("PA44_LAYOUT_MISS {identity:?} {captures:?} projected={projected} stack={:?}", backtrace.lines().take(19).collect::<Vec<_>>());
+                  }
+              }
+          }
+          ''')
+          path = Path('dev/src/pipeline/suspension_layout.rs')
+          source = path.read_text()
+          source = source.replace('if cleanup && !state_cleanup(template, awaits) {', 'if cleanup && !state_cleanup(template, awaits) { eprintln!("PA44_DEFER_CLEANUP {identity:?}");')
+          source = source.replace('let Some(fields) = suspending_fields(facts, template, future, awaits, pinned)? else {', 'let Some(fields) = suspending_fields(facts, template, future, awaits, pinned)? else { eprintln!("PA44_DEFER_FIELDS {identity:?}");')
+          source = source.replace('facts\n            .types\n            .seal_suspension_frame', 'eprintln!("PA44_SEAL {identity:?} cleanup={cleanup} fields={fields:?}"); facts\n            .types\n            .seal_suspension_frame')
+          path.write_text(source)
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-advanced-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-async-trait; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -120 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
