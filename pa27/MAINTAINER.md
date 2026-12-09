@@ -97,6 +97,12 @@ through raw slices obtained from the actual shared UnsafeCell in original
 std. Both runtime and constant execution update the selected bytes and
 words while preserving unselected elements of the backing arrays.
 
+The [hosted trait-object cell fixture](tests/hosted-dynamic-cell.json)
+coerces the original UnsafeCell to a trait-object view. Both executions
+write through its actual get operation to the same backing scalar or
+record. The selected vtable, concrete type and storage layout must agree.
+This does not make a separately shared frozen field writable.
+
 The [immutable static fixture](tests/hosted-raw-static-cycles.json) forms
 typed shared references through raw pointers to whole objects and exact
 fields of structs, arrays and tuples. Self and mutual cycles retain address
