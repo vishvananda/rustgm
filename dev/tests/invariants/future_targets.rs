@@ -119,6 +119,32 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
             (crate::sema::members::Selection::Tuple(2), target),
         ]
     );
+    let region = crate::types::RegionId::bound(0, 0)?;
+    let children = product.child_storage(&mut facts, region)?;
+    let [first, second] = children.as_slice() else {
+        return Err("one suspended coordinate for each invoked child".into());
+    };
+    assert_eq!(first, second);
+    let Some(Kind::Future {
+        identity,
+        arguments,
+    }) = facts.types.kind(*first)
+    else {
+        return Err("child storage must be its actual opened application".into());
+    };
+    assert_eq!(
+        facts
+            .authored_async_family(DefId(member))?
+            .map(|family| family.identity),
+        Some(identity)
+    );
+    assert!(
+        facts
+            .types
+            .arguments(arguments)
+            .ok_or("child captures")?
+            .any(|argument| argument == Argument::Lifetime(region))
+    );
     assert!(super::super::adrop_dispatch::selected(&report, &mut facts, argument)?.is_none());
     Ok(())
 }

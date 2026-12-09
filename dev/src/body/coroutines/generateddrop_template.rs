@@ -61,7 +61,7 @@ pub(crate) fn template(
         source,
     });
     body.storage = Some(storage::Facts::entry(source));
-    let sync = facts.opaques.async_drop_sync;
+    let sync = synchronous(facts);
     let result = if let Some(selected) = sync {
         body.values.extend(sync_values(selected, *parameter));
         body.arguments.push(ValueId(0));
@@ -92,6 +92,10 @@ pub(crate) fn template(
         destruction,
         environment,
     })
+}
+
+fn synchronous(facts: &Declarations) -> Option<AsyncDropSyncFallback> {
+    facts.source_bindings.as_deref()?.async_drop_sync
 }
 
 fn initial(result: ValueId) -> impl Iterator<Item = Action> {
@@ -184,7 +188,7 @@ pub(super) fn validate(
     else {
         return Err("compiler async drop changed its capture arity");
     };
-    let result = checked_operation(facts.opaques.async_drop_sync, body, *parameter)?;
+    let result = checked_operation(synchronous(facts), body, *parameter)?;
     let expected = initial(result).chain([Action::StorageDead(LocalId(0))]);
     if !matches!(body.locals.as_slice(), [local] if local.ty == *parameter && local.kind == LocalKind::Parameter(0))
         || !body.projections.is_empty()

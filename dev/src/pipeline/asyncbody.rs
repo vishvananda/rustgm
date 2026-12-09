@@ -104,7 +104,7 @@ fn seal_checked_future(
     };
     if facts.types.pending_future_frame(future).is_some() && facts.compiler_async_drop_owner(owner)
     {
-        facts.types.seal_capture_frame(identity, arena, true)?;
+        facts.types.seal_compiler_cleanup_family(identity, arena)?;
         facts.wake_opaque_applications(identity)?;
     } else if facts.types.pending_future_frame(future).is_some() {
         let awaits = checked
@@ -199,6 +199,10 @@ pub(crate) fn future_poll(
     if !awaits.is_empty() && !facts.types.has_suspension_frame(method.key().future) {
         return Err("future poll requires lowering its checked suspension transitions".into());
     }
+    facts.require_compiler_future_frame(method.key().future)?;
+    if facts.types.compiler_cleanup_frame(method.key().future) == Some(true) {
+        return Err("async cleanup frame requires its generated recursive poll".into());
+    }
     let application = future_application(report, facts, checked, method.key().future)?;
     application.with_parts(
         facts,
@@ -289,6 +293,9 @@ pub(crate) fn future_drop(
 ) -> Result<coroutines::Constructed, String> {
     let definition = facts.checked_future_definition(future)?;
     facts.require_compiler_future_frame(future)?;
+    if facts.types.compiler_cleanup_frame(future) == Some(true) {
+        return Err("async cleanup frame requires its generated recursive cancellation".into());
+    }
     let Some(Kind::Future { identity, .. }) = facts.types.kind(future) else {
         return Err("future Drop requires its actual complete application".into());
     };

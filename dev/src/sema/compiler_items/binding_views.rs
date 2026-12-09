@@ -470,6 +470,8 @@ fn prepare_catalog(
         sizing: None,
         destruction_registration: None,
         async_destruction_registration: None,
+        async_drop_operation: None,
+        async_drop_sync: None,
         traits: None,
         call_effects: None,
         call_contexts: None,

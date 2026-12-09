@@ -23,6 +23,7 @@ pub(super) fn complete(
     Ok(Some(LangItem::AsyncDrop))
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::sema) struct Operation {
     pub trait_item: DefId,
     pub member: DefId,

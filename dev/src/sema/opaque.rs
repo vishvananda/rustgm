@@ -133,5 +133,4 @@ pub struct Opaques {
     pub(crate) implementations: HashMap<(DefId, OpaqueId), Implementation>,
     storage_cursor: usize,
     storage_preparation: Option<Box<applications::Preparation>>,
-    pub(crate) async_drop_sync: Option<super::compiler_items::AsyncDropSyncFallback>,
 }

@@ -12,20 +12,40 @@ pub(crate) fn selected(
     facts: &mut Declarations,
     target: TypeId,
 ) -> Result<Option<Instance>, Error> {
-    let Some(Kind::Adt(item, _)) = facts.types.kind(target) else {
-        return Ok(None);
+    let operation = if registered_owner(facts, target).is_some() {
+        async_cleanup::operation(report, facts)?
+    } else {
+        None
     };
-    let Some(owner) = facts
+    selected_method(facts, target, operation)
+}
+
+fn registered_owner(facts: &Declarations, target: TypeId) -> Option<crate::resolve::model::DefId> {
+    let Kind::Adt(item, _) = facts.types.kind(target)? else {
+        return None;
+    };
+    facts
         .destructors
         .async_item(item)
         .map(|row| row.self_definition)
-    else {
+}
+
+pub(super) fn selected_method(
+    facts: &mut Declarations,
+    target: TypeId,
+    operation: Option<async_cleanup::Operation>,
+) -> Result<Option<Instance>, Error> {
+    let Some(owner) = registered_owner(facts, target) else {
         return Ok(None);
     };
-    let operation = async_cleanup::operation(report, facts)?
+    let error = Error::unlocated;
+    let operation = operation
         .ok_or("selected async destructor lost its actual role")
-        .map_err(Error::unlocated)?;
+        .map_err(error)?;
     let member = operation.member;
+    if facts.associated.trait_owner(member) != Some(operation.trait_item) {
+        return Err("selected async destructor changed its actual trait owner");
+    }
     let definition = facts
         .generics
         .implementations
@@ -33,40 +53,30 @@ pub(crate) fn selected(
         .and_then(|registry| registry.method(owner, member))
         .filter(|&actual| actual != member)
         .ok_or("async destructor requires its checked concrete implementation method")
-        .map_err(Error::unlocated)?;
-    let callable = trait_callable(facts, target, member).map_err(Error::unlocated)?;
-    let first = facts
-        .body_regions
-        .probe_frontier()
-        .map_err(Error::unlocated)?
-        .max(1);
+        .map_err(error)?;
+    let callable = trait_callable(facts, target, member).map_err(error)?;
+    let first = facts.body_regions.probe_frontier().map_err(error)?.max(1);
     let actual = Dispatcher::new(0, first)
-        .map_err(Error::unlocated)?
+        .map_err(error)?
         .select(facts, callable)
         .map_err(Error::unlocated)?;
     let Some(Kind::FunctionItem {
         item, signature, ..
     }) = facts.types.kind(actual)
     else {
-        return Err(Error::unlocated(
-            "async destructor lost its selected callable",
-        ));
+        return Err(error("async destructor lost its selected callable"));
     };
     let Some(Kind::Function { result, .. }) = facts.types.kind(signature) else {
-        return Err(Error::unlocated(
-            "async destructor lost its selected signature",
-        ));
+        return Err(error("async destructor lost its selected signature"));
     };
     if item.0 != definition.0
-        || facts.authored_async_family(definition).map_err(Error::unlocated)?
+        || facts.authored_async_family(definition).map_err(error)?
             .is_none_or(|family| !matches!(facts.types.kind(result),
                 Some(Kind::Opaque(identity, _)) if identity == family.identity && family.output == TypeId::UNIT))
     {
-        return Err(Error::unlocated("selected async destructor changed its actual authored future"));
+        return Err(error("selected async destructor changed its actual authored future"));
     }
-    Instance::new(&facts.types, actual)
-        .map(Some)
-        .map_err(Error::unlocated)
+    Instance::new(&facts.types, actual).map(Some).map_err(error)
 }
 
 fn trait_callable(

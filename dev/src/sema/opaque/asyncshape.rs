@@ -311,9 +311,22 @@ impl Declarations {
         self.types
             .defer_compiler_capture_frame(opaque)
             .map_err(|message| report.body_error(function.node, message))?;
-        self.opaques.async_drop_sync =
+        let operation = if self.destructors.async_implementations().next().is_some() {
+            crate::sema::compiler_items::async_cleanup::operation(report, self)?
+        } else {
+            None
+        };
+        let synchronous =
             crate::sema::compiler_items::select_async_drop_sync(self, owner, function.signature)
                 .map_err(|message| report.body_error(function.node, message))?;
+        let catalog = self.source_bindings.as_deref_mut().ok_or_else(|| {
+            report.body_error(
+                function.node,
+                "compiler async cleanup lost its actual catalog",
+            )
+        })?;
+        catalog.async_drop_operation = operation;
+        catalog.async_drop_sync = synchronous;
         Ok(())
     }
 

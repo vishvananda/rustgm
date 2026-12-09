@@ -230,22 +230,46 @@ impl Declarations {
         {
             return Ok(());
         }
+        if self.types.pending_future_frame(future).is_some()
+            || self.types.compiler_cleanup_frame(future).is_some()
+        {
+            return Ok(());
+        }
         let mut inputs = self
             .types
             .arguments(arguments)
             .ok_or("compiler async drop lost its captures")?;
-        let (Some(Argument::Lifetime(_)), Some(Argument::Type(target)), None) =
+        let (Some(Argument::Lifetime(region)), Some(Argument::Type(target)), None) =
             (inputs.next(), inputs.next(), inputs.next())
         else {
             return Err("compiler async drop requires its borrow and exact dropee type");
         };
-        match classify_async_cleanup(self, target)? {
-            AsyncCleanupKind::None => Ok(()),
-            AsyncCleanupKind::Synchronous if self.opaques.async_drop_sync.is_some() => Ok(()),
-            _ => Err(
-                "async_drop_in_place requires generated destruction for its selected owned target",
-            ),
-        }
+        let catalog = self
+            .source_bindings
+            .as_deref()
+            .ok_or("compiler async cleanup lost its actual catalog")?;
+        let (sync, operation) = (catalog.async_drop_sync, catalog.async_drop_operation);
+        let children = match classify_async_cleanup(self, target)? {
+            AsyncCleanupKind::None => Vec::new(),
+            AsyncCleanupKind::Synchronous if sync.is_some() => Vec::new(),
+            AsyncCleanupKind::Synchronous => {
+                return Err("async_drop_in_place is missing actual synchronous drop glue");
+            }
+            AsyncCleanupKind::Asynchronous => {
+                let plan =
+                    crate::sema::compiler_items::AsyncCleanupPlan::checked(self, target, operation)
+                        .map_err(
+                            |_| "async_drop_in_place requires a checked recursive cleanup product",
+                        )?;
+                let children = plan.child_storage(self, region)?;
+                for &child in &children {
+                    self.prepare_future_frame_fields(child)?;
+                }
+                children
+            }
+        };
+        self.types
+            .seal_compiler_cleanup_application(future, &children)
     }
 
     /// The symbolic field identities come from the checked family. Executable
@@ -254,6 +278,7 @@ impl Declarations {
         &mut self,
         future: TypeId,
     ) -> Result<(), &'static str> {
+        self.require_compiler_future_frame(future)?;
         if self.types.future_projected_storage(future)?.is_none() {
             return Ok(());
         }

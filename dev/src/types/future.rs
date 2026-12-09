@@ -24,6 +24,7 @@ pub(crate) struct Application {
     pub captures: ListId,
     storage: ListId,
     project_storage: bool,
+    compiler_cleanup: Option<bool>,
     pub output: TypeId,
 }
 #[derive(Clone, Copy)]
@@ -74,6 +75,7 @@ enum Frame {
     Suspension(ListId),
     /// State field followed by the spills in the defining capture frame.
     GenericSuspension(ListId),
+    CompilerCleanup,
 }
 impl Store {
     pub(crate) fn future_state_type(&self, future: TypeId) -> Result<TypeId, &'static str> {
@@ -324,6 +326,11 @@ impl Store {
         let Cached::Ready(application) = shape.applications.get(&arguments)? else {
             return None;
         };
+        if matches!(shape.frame, Frame::CompilerCleanup)
+            && application.compiler_cleanup != Some(false)
+        {
+            return None;
+        }
         self.list(application.captures)
     }
 
@@ -363,12 +370,29 @@ impl Store {
 
     pub(crate) fn has_checked_capture_frame(&self, future: TypeId) -> bool {
         self.frame_shape(future)
-            .is_some_and(|(_, _, shape)| matches!(shape.frame, Frame::Captures { checked: true }))
+            .is_some_and(|(_, arguments, shape)| {
+                matches!(shape.frame, Frame::Captures { checked: true })
+                    || (matches!(shape.frame, Frame::CompilerCleanup)
+                        && matches!(shape.applications.get(&arguments), Some(Cached::Ready(app))
+                            if app.compiler_cleanup.is_some()))
+            })
     }
 
     pub(crate) fn has_state_cleanup(&self, future: TypeId) -> bool {
         self.frame_shape(future)
             .is_some_and(|(_, _, shape)| shape.state_cleanup)
+            || self.compiler_cleanup_frame(future) == Some(true)
+    }
+
+    pub(crate) fn compiler_cleanup_frame(&self, future: TypeId) -> Option<bool> {
+        let (_, arguments, shape) = self.frame_shape(future)?;
+        if !matches!(shape.frame, Frame::CompilerCleanup) {
+            return None;
+        }
+        let Cached::Ready(application) = shape.applications.get(&arguments)? else {
+            return None;
+        };
+        application.compiler_cleanup
     }
 
     /// Source-frame proof or a nonsuspending frame of intrinsically drop-free values.
@@ -404,6 +428,11 @@ impl Store {
                 } else {
                     Ok(application.storage)
                 }
+            }
+            Frame::CompilerCleanup => {
+                let application = self.future_application(identity, arguments)?;
+                application.compiler_cleanup.ok_or(PENDING_FRAME)?;
+                Ok(application.storage)
             }
             Frame::Suspension(fields) => match shape.applications.get(&arguments) {
                 Some(Cached::Ready(_)) => Ok(fields),
@@ -488,6 +517,72 @@ impl Store {
             Frame::Pending | Frame::Captures { checked: true } => {}
             _ => return Err("compiler capture frame unexpectedly has authored suspension slots"),
         }
+        Ok(())
+    }
+
+    pub(crate) fn seal_compiler_cleanup_family(
+        &mut self,
+        identity: OpaqueId,
+        arena: &super::arena::Identity,
+    ) -> Result<(), &'static str> {
+        self.seal_frame(identity, arena, Frame::CompilerCleanup, false)
+    }
+
+    /// Install one checked compiler application's extra storage. A generic
+    /// helper family has no single shared physical suspension layout.
+    pub(crate) fn seal_compiler_cleanup_application(
+        &mut self,
+        future: TypeId,
+        children: &[TypeId],
+    ) -> Result<(), &'static str> {
+        let (identity, arguments, shape) = self
+            .frame_shape(future)
+            .ok_or("compiler cleanup lost its actual frame family")?;
+        if !matches!(shape.frame, Frame::CompilerCleanup) {
+            return Err("compiler cleanup application requires its checked family");
+        }
+        let mut application = self.future_application(identity, arguments)?;
+        if application.compiler_cleanup.is_some() {
+            return Err("compiler cleanup application has already been sealed");
+        }
+        if children.iter().any(|&child| {
+            !matches!(self.kind(child), Some(Kind::Future { .. }))
+                || self.contains_parameters(child) != Some(false)
+                || self.contains_projections(child) != Some(false)
+        }) {
+            return Err("compiler cleanup requires each actual closed child future");
+        }
+        let budget = Rc::clone(&shape.budget);
+        if !children.is_empty() {
+            let captures = self
+                .list(application.captures)
+                .ok_or("compiler cleanup lost its actual capture storage")?;
+            let count = 1 + captures.len() + children.len();
+            budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
+            let mut storage = Vec::with_capacity(count);
+            let states = children
+                .len()
+                .checked_add(2)
+                .ok_or("too many cleanup states")?;
+            let state = if u8::try_from(states).is_ok() {
+                super::Primitive::U8
+            } else if u16::try_from(states).is_ok() {
+                super::Primitive::U16
+            } else {
+                u32::try_from(states).map_err(|_| "too many cleanup states")?;
+                super::Primitive::U32
+            };
+            storage.push(TypeId::primitive(state));
+            storage.extend_from_slice(captures);
+            storage.extend_from_slice(children);
+            application.storage = self
+                .intern_list_observed::<true>(&storage, &|steps, bytes| {
+                    budget.charge(steps, bytes)
+                })?;
+        }
+        application.compiler_cleanup = Some(!children.is_empty());
+        self.future_cache(identity)?
+            .insert(arguments, Cached::Ready(application));
         Ok(())
     }
 
@@ -792,6 +887,7 @@ impl Store {
             captures,
             storage,
             project_storage: false,
+            compiler_cleanup: None,
             output,
         })
     }
