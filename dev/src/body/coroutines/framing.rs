@@ -98,6 +98,7 @@ pub(super) fn open_execution_frame(
         .ok()
         .and_then(|count| first.checked_add(count))
         .ok_or("too many future execution lifetimes")?;
+    facts.prepare_future_frame_fields(frame)?;
     Ok((frame, universals))
 }
 

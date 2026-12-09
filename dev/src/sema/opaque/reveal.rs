@@ -178,6 +178,7 @@ impl Declarations {
                 preparation.charge(substitution.steps)?;
                 let hidden = self.normalized_hidden(preparation, hidden)?;
                 let hidden = self.selected_hidden(preparation, hidden)?;
+                self.normalize_future_frame(preparation, hidden)?;
                 self.aggregates.prepare(&mut self.types, hidden)?;
                 self.hidden_storage(preparation, hidden)?;
                 Ok(Some(hidden))
@@ -199,6 +200,46 @@ impl Declarations {
         }
         Ok((pending, roots, deferred))
     }
+    /// The symbolic field identities come from the checked family. Executable
+    /// storage repeats only normalization for the complete concrete captures.
+    pub(crate) fn prepare_future_frame_fields(
+        &mut self,
+        future: TypeId,
+    ) -> Result<(), &'static str> {
+        if self.types.future_projected_storage(future)?.is_none() {
+            return Ok(());
+        }
+        let mut preparation = self.opaques.storage_preparation.take().unwrap_or_default();
+        let result = self.normalize_future_frame(&mut preparation, future);
+        self.opaques.storage_preparation = Some(preparation);
+        result
+    }
+
+    fn normalize_future_frame(
+        &mut self,
+        preparation: &mut Preparation,
+        future: TypeId,
+    ) -> Result<(), &'static str> {
+        if self.types.contains_parameters(future) != Some(false) {
+            return Ok(());
+        }
+        let Some(symbolic) = self.types.future_projected_storage(future)? else {
+            return Ok(());
+        };
+        let fields = self
+            .types
+            .list(symbolic)
+            .ok_or("missing checked symbolic frame")?;
+        self.charge_caller_inputs(fields.len(), 2 * fields.len() * size_of::<TypeId>())?;
+        let mut fields = fields.to_vec();
+        for field in &mut fields {
+            *field = self.normalized_hidden(preparation, *field)?;
+        }
+        let concrete = self.types.intern_list(&fields)?;
+        self.types
+            .publish_future_projected_storage(future, symbolic, concrete)
+    }
+
     /// A concrete hidden type is stored as rustc reveals it, normalized: a
     /// returned closure capturing `&mut Option<T::IntoIter>` stores
     /// `&mut Option<I>`, the type its caller's checked execution also has.

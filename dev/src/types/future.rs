@@ -23,6 +23,7 @@ pub struct EntryKey {
 pub(crate) struct Application {
     pub captures: ListId,
     storage: ListId,
+    project_storage: bool,
     pub output: TypeId,
 }
 #[derive(Clone, Copy)]
@@ -397,13 +398,77 @@ impl Store {
         match shape.frame {
             Frame::Pending => Err(PENDING_FRAME),
             Frame::Captures { .. } | Frame::GenericSuspension(_) => {
-                Ok(self.future_application(identity, arguments)?.storage)
+                let application = self.future_application(identity, arguments)?;
+                if application.project_storage {
+                    Err(PENDING_FRAME)
+                } else {
+                    Ok(application.storage)
+                }
             }
             Frame::Suspension(fields) => match shape.applications.get(&arguments) {
                 Some(Cached::Ready(_)) => Ok(fields),
                 _ => Err("sealed suspension frame requires a prepared future application"),
             },
         }
+    }
+
+    pub(crate) fn future_projected_storage(
+        &self,
+        future: TypeId,
+    ) -> Result<Option<ListId>, &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Ok(None);
+        };
+        let application = self.future_application(identity, arguments)?;
+        Ok(application.project_storage.then_some(application.storage))
+    }
+
+    /// Keep semantic family identity separate from the concrete storage selected
+    /// for this exact application. Independent callers may share the sealed row.
+    pub(crate) fn publish_future_projected_storage(
+        &mut self,
+        future: TypeId,
+        symbolic: ListId,
+        concrete: ListId,
+    ) -> Result<(), &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.kind(future)
+        else {
+            return Err("projected frame requires its actual future identity");
+        };
+        let mut application = self.future_application(identity, arguments)?;
+        let count = self
+            .list(application.captures)
+            .ok_or("projected frame lost its captures")?
+            .len()
+            + 1;
+        let original = self
+            .list(symbolic)
+            .ok_or("missing projected frame fields")?;
+        let fields = self
+            .list(concrete)
+            .ok_or("missing normalized frame fields")?;
+        if !application.project_storage
+            || application.storage != symbolic
+            || fields.len() != original.len()
+            || fields.get(..count) != original.get(..count)
+            || fields
+                .iter()
+                .any(|&ty| self.contains_projections(ty) != Some(false))
+        {
+            return Err("normalized frame changed its checked fields or capture coordinate");
+        }
+        application.storage = concrete;
+        application.project_storage = false;
+        self.future_cache(identity)?
+            .insert(arguments, Cached::Ready(application));
+        Ok(())
     }
 
     pub(crate) fn seal_capture_frame(
@@ -456,14 +521,14 @@ impl Store {
         });
         if captures
             .iter()
-            .chain(suspension)
             .any(|&ty| self.contains_projections(ty) != Some(false))
         {
-            return Err("suspension frame requires normalized physical fields");
+            return Err("suspension frame requires normalized capture fields");
         }
         if captures.iter().chain(suspension).any(|&ty| {
             self.contains_parameters(ty) != Some(false)
                 || self.has_scoped_regions(ty, 0) != Some(false)
+                || self.contains_projections(ty) != Some(false)
         }) {
             let count = suspension.len().saturating_add(1);
             budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
@@ -519,7 +584,7 @@ impl Store {
             .collect();
         // Build every already interned application before making the shape visible.
         for (arguments, application) in &mut storage {
-            application.storage =
+            (application.storage, application.project_storage) =
                 self.map_suspension(formal, *arguments, application.storage, spills, &charge)?;
         }
         self.seal_frame(
@@ -542,7 +607,7 @@ impl Store {
         captures: ListId,
         spills: ListId,
         charge: &impl Fn(usize, usize) -> Result<(), &'static str>,
-    ) -> Result<ListId, &'static str> {
+    ) -> Result<(ListId, bool), &'static str> {
         let (_, captures) = self
             .list(captures)
             .and_then(<[_]>::split_first)
@@ -566,7 +631,13 @@ impl Store {
         for field in &mut fields[first_spill..] {
             *field = fold.apply_inside_observed::<true>(self, *field, 0, charge)?;
         }
-        self.intern_list_observed::<true>(&fields, charge)
+        let projected = fields[first_spill..]
+            .iter()
+            .any(|&field| self.contains_projections(field) != Some(false));
+        Ok((
+            self.intern_list_observed::<true>(&fields, charge)?,
+            projected,
+        ))
     }
 
     fn seal_frame(
@@ -631,7 +702,7 @@ impl Store {
             .map_future(formal, arguments, parameters, output, &charge)
             .and_then(|mut application| {
                 if let Frame::GenericSuspension(spills) = frame {
-                    application.storage = self.map_suspension(
+                    (application.storage, application.project_storage) = self.map_suspension(
                         formal,
                         arguments,
                         application.storage,
@@ -700,6 +771,7 @@ impl Store {
         Ok(Application {
             captures,
             storage,
+            project_storage: false,
             output,
         })
     }

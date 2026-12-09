@@ -133,7 +133,7 @@ fn suspending_fields(
             let ty = body
                 .place_type(place)
                 .ok_or("suspension frame lost its checked field type")?;
-            if !frame_field(facts, ty) {
+            if facts.types.is_sized(ty) != Some(true) {
                 return Ok(None);
             }
             fields.push(ty);

@@ -98,6 +98,7 @@ pub(crate) fn future_application(
     let (mut fold, mut contract, input_regions) =
         contracts::async_body(facts, original, &mut inputs)?;
     let execution_frame = execution_frame(facts, template, original, future, &mut fold)?;
+    facts.prepare_future_frame_fields(execution_frame)?;
     let mut formation_fold = Bound::parameters_captured_charged(
         &facts.types,
         &inputs.bindings,
