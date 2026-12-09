@@ -1,0 +1,93 @@
+name: Qualify PA44 lending dispatch with authored trait results
+on:
+  push:
+    branches: [qualify/pa44-lending-frame-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Expose the first storage or type mismatch on this isolated checkout
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          def insert(file, anchor, payload):
+              p = Path(file)
+              s = p.read_text()
+              assert s.count(anchor) == 1, file
+              p.write_text(s.replace(anchor, anchor + payload))
+          insert('dev/src/pipeline/asyncbody.rs',
+                 '    let crate::body::ir::Owner::AsyncBody { future, .. } = template.body.owner else {\n        return Err("future storage lost its actual deferred body");\n    };',
+                 """
+              eprintln!("PA44_FRAME begin id={identity:?} owner={owner:?} source={:?} pending={:?} awaits={:?} pins={:?}", template.body.source, facts.types.pending_future_frame(future), checked.await_points(identity).map(<[_]>::len), checked.pinned_await_roots(identity));
+          """)
+          insert('dev/src/pipeline/asyncbody.rs',
+                 '    facts.infer_checked_async_future(owner, arena)?;\n    facts.close_opaque_results(report, owner, &regions.hidden_regions)',
+                 """
+              .inspect(|_| eprintln!("PA44_FRAME end id={identity:?} pending={:?}", facts.types.pending_future_frame(future)))
+          """)
+          insert('dev/src/sema/opaque/reveal.rs',
+                 '                    .map_err(|e| e.message);',
+                 """
+                          if let Err(message) = result {
+                              eprintln!("PA44_LAYOUT root={root:?} {:?} blocker={:?} {message}", self.types.kind(root), preparation.blocker(root));
+                          }
+          """)
+          insert('dev/src/body/build/drops.rs',
+                 '            .demand(&self.facts.types, &self.facts.aggregates, ty)',
+                 """
+                      .inspect_err(|message| eprintln!("PA44_DROP ty={ty:?} {:?} frame_pending={:?} {message}", self.facts.types.kind(ty), self.facts.types.pending_child_frame(ty)))
+          """)
+          insert('dev/src/sema/bodies.rs',
+                 '    fn error(&self, node: NodeId, message: impl std::fmt::Display) -> Error {',
+                 """
+                  if message.to_string() == "associated type projection requires normalization" {
+                      eprintln!("PA44_NORMAL node={:?} kind={:?} {:?}", self.key(node), self.kind(node), std::backtrace::Backtrace::force_capture());
+                  }
+          """)
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-advanced-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-explicit-lending pa44/hosted-lending-async pa44/hosted-overlapping-lending pa44/hosted-owning-async-closure; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -55 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - name: Diagnose the last pinned receiver text case
+        if: always()
+        run: |
+          python3 scripts/storage.py run --no-prune -- env RUSTC_BOOTSTRAP=1 \
+            obj/rust/release/rustgm --emit-lowir --edition=2024 --cap-lints=allow \
+            --lib --crate-name=probe --crate-disambiguator=pa44_native_receiver \
+            pa44/tests/spec/pin-receivers/native-receiver.rs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-advanced-native-small-receipts
+          path: |
+            obj/qualification/pa44-advanced-native/**/*.json
+            obj/qualification/pa44-advanced-native/**/compile.stderr
+            obj/qualification/pa44-advanced-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
