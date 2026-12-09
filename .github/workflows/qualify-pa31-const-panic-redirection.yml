@@ -1,0 +1,55 @@
+name: Qualify original const formatting through its source-owned replacement
+on:
+  push:
+    branches: [qualify/pa31-const-panic-redirection]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Qualify the bounded constants compiler group
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt
+          make setup-audit
+          make fastcheck FAST_ARGS='const_functions'
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Check independent original const assertion and panic faults
+        if: ${{ !cancelled() }}
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          test -x "$app"
+          d=obj/qualification/pa31-const-panic-redirection
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest pa26/tests/hosted-derived-format-const-panic.json --out "$d/positive" || status=$?
+          for manifest in pa26/tests/hosted-const-assertion-fault.json pa26/tests/hosted-const-panic-fault.json; do
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "$manifest" --out "$d/$(basename "$manifest" .json)" || status=$?
+          done
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,32p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-const-panic-redirection-receipts
+          path: |
+            obj/qualification/pa31-const-panic-redirection/**/compile.stderr
+            obj/qualification/pa31-const-panic-redirection/**/runs.json
+            obj/qualification/pa31-const-panic-redirection/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
