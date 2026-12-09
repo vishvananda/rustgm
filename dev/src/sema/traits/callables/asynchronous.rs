@@ -76,6 +76,7 @@ impl Selected {
         facts: &mut Declarations,
         goal: Predicate,
         future: Predicate,
+        authored_output: Option<TypeId>,
     ) -> Result<Self, &'static str> {
         if future_goal(facts, future.ty)? != future {
             return Err("async callable lost its actual returned Future proof");
@@ -104,12 +105,16 @@ impl Selected {
         if actual.parent != Some(parent) || schema.trait_item != ItemId(parent.0) {
             return Err("async callable result changed its actual Future Output owner");
         }
-        let output = facts.types.intern(Kind::Projection(Application {
-            item: ItemId(member.0),
-            subject: future.ty,
-            trait_application: future_application,
-            arguments: GenericArgs::EMPTY,
-        }))?;
+        let output = if let Some(output) = authored_output {
+            output
+        } else {
+            facts.types.intern(Kind::Projection(Application {
+                item: ItemId(member.0),
+                subject: future.ty,
+                trait_application: future_application,
+                arguments: GenericArgs::EMPTY,
+            }))?
+        };
         Ok(Self {
             subject: goal.ty,
             application,
@@ -120,7 +125,7 @@ impl Selected {
 
     pub(in crate::sema) fn output(
         &self,
-        facts: &Declarations,
+        facts: &mut Declarations,
         application: Application,
     ) -> Result<TypeId, &'static str> {
         if application.subject != self.subject || application.trait_application != self.application
@@ -176,18 +181,23 @@ impl Selected {
                 .types
                 .arguments(application.arguments)
                 .ok_or("missing async family arguments")?;
-            let valid = if member_role == LangItem::CallRefFuture {
-                family.len() == 1 && matches!(family.next(), Some(Argument::Lifetime(_)))
-            } else {
-                family.len() == 0
+            let receiver = match (member_role, family.len(), family.next()) {
+                (LangItem::CallRefFuture, 1, Some(Argument::Lifetime(region))) => Some(region),
+                (LangItem::CallRefFuture, _, _) => {
+                    return Err("async callable member has invalid receiver arguments");
+                }
+                (_, 0, None) => None,
+                _ => return Err("async callable member has unexpected family arguments"),
             };
-            if !valid {
-                return Err("async callable member has invalid family arguments");
-            }
             if member_role != LangItem::AsyncFnOnceOutput && self.authored_closure(facts) {
-                return Err(
-                    "authored async closure future requires its actual selected receiver opening",
-                );
+                let mut inputs = facts
+                    .types
+                    .arguments(parent.arguments)
+                    .ok_or("missing selected async closure inputs")?;
+                let (Some(Argument::Type(tuple)), None) = (inputs.next(), inputs.next()) else {
+                    return Err("async closure requires its one selected input tuple");
+                };
+                return facts.open_lending_result(self.subject, tuple, receiver);
             }
             return Ok(if member_role == LangItem::AsyncFnOnceOutput {
                 self.output

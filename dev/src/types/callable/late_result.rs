@@ -46,6 +46,40 @@ pub(crate) fn candidates(
     Ok(query.candidates)
 }
 
+/// Open the captured and input lifetime ports of an authored callable together.
+pub(crate) fn input_regions<'a>(
+    types: &'a Store,
+    inputs: &[(TypeId, TypeId)],
+    count: u32,
+    payment: retained::Payment<'a>,
+) -> Result<Option<Vec<Option<RegionId>>>, &'static str> {
+    if count > 65_536 {
+        return Err("call input lifetime inventory budget exhausted");
+    }
+    payment(
+        count as usize,
+        (count as usize).saturating_mul(size_of::<Option<RegionId>>()),
+    )?;
+    let mut query = Match {
+        types,
+        candidates: Candidates {
+            regions: vec![None; count as usize],
+            steps: count as usize,
+        },
+        work: Vec::new(),
+        seen: HashSet::default(),
+        payment: Some(payment),
+        failure: None,
+        allow_normalized_projections: false,
+    };
+    for &(declared, actual) in inputs {
+        query
+            .child(declared, actual, 0)
+            .map_err(|_| query.failure.unwrap_or("call opening input work exhausted"))?;
+    }
+    Ok(query.run()?.then_some(query.candidates.regions))
+}
+
 /// Validate one actual call opening across every input and result. This is a
 /// rigid correspondence, not a source call, region proof or projection inverse.
 pub(crate) fn signature_opening<'a>(

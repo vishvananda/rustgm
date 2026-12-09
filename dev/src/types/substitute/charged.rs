@@ -41,6 +41,17 @@ impl Bound {
     ) -> Result<Argument, &'static str> {
         self.apply_argument_observed::<true>(store, argument, depth, charge)
     }
+    /// Replace inherited type and const parameters without opening a lifetime binder.
+    pub(crate) fn parameters_charged(
+        store: &Store,
+        arguments: &[(ParameterId, Argument)],
+        charge: &impl Fn(usize, usize) -> Result<(), &'static str>,
+    ) -> Result<Self, &'static str> {
+        let mut bound = Self::parameters_captured_charged(store, arguments, Vec::new(), charge)?;
+        bound.action = Action::Shift(0);
+        Ok(bound)
+    }
+
     pub(crate) fn parameters_captured_charged(
         store: &Store,
         arguments: &[(ParameterId, Argument)],

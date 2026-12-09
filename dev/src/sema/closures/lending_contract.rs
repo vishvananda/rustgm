@@ -3,7 +3,14 @@ use super::{Body, ClosureId};
 use crate::{
     resolve::{expansion::Report, package::Error},
     sema::{compiler_items, model::Declarations},
-    types::{Kind, RegionId, TypeId, arguments::Argument},
+    types::{
+        GenericArgs, Kind, RegionId, Store, TypeId,
+        arguments::Argument,
+        callable::late_result,
+        closure::CallKind,
+        parameters::{ParameterId, argument_id},
+        substitute::Bound,
+    },
 };
 
 impl Declarations {
@@ -82,6 +89,61 @@ impl Declarations {
         })
     }
 
+    /// Open just the checked lifetime ports supplied by this selected application.
+    /// In particular, the lending future's borrow comes from the GAT argument,
+    /// not from an enclosing capture or the opaque's formal lifetime.
+    pub(in crate::sema) fn open_lending_result(
+        &mut self,
+        subject: TypeId,
+        tuple: TypeId,
+        receiver: Option<RegionId>,
+    ) -> Result<TypeId, &'static str> {
+        let Some(Kind::Closure {
+            identity,
+            arguments,
+            environment,
+            ..
+        }) = self.types.kind(subject)
+        else {
+            return Err("lending result requires its actual closure application");
+        };
+        let execution = self
+            .closures
+            .identity(identity)
+            .and_then(|body| body.execution)
+            .ok_or("lending result lost its checked closure execution")?;
+        let nominal = self
+            .declared_lending_result(identity)
+            .ok_or("lending result lost its actual source Future")?;
+        let (types, payments) = self.caller_input_store()?;
+        let pay = |work, bytes| payments.charge(work, bytes);
+        let (bindings, inputs) =
+            lending_inputs(types, execution, arguments, environment, tuple, &pay)?;
+        let mut regions = late_result::input_regions(types, &inputs, execution.universals, &pay)?
+            .ok_or("lending result changed the checked capture or argument shape")?;
+        match (execution.receiver, receiver) {
+            (CallKind::Once, None) => {}
+            (CallKind::Once, Some(_)) => {
+                return Err("owned async closure cannot lend its receiver");
+            }
+            (_, Some(region)) => {
+                let slot = regions
+                    .last_mut()
+                    .ok_or("lending execution lost its receiver slot")?;
+                if slot.replace(region).is_some() {
+                    return Err("lending receiver slot aliases a closure input");
+                }
+            }
+            (_, None) => return Err("async call-once needs its distinct owned execution family"),
+        }
+        let regions = regions
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or("lending call did not supply every captured lifetime")?;
+        let mut fold = Bound::parameters_captured_charged(types, &bindings, regions, &pay)?;
+        fold.apply_charged(types, nominal, &pay)
+    }
+
     /// This is the uninstantiated closure's own nominal result, not the result
     /// of calling it with a particular receiver borrow.
     pub(crate) fn declared_lending_result(&self, closure: ClosureId) -> Option<TypeId> {
@@ -92,4 +154,72 @@ impl Declarations {
         let declaration = self.opaques.declarations.get(identity)?;
         (declaration.owner == owner).then_some(declaration.application)
     }
+}
+
+fn lending_inputs(
+    types: &mut Store,
+    execution: super::Execution,
+    arguments: GenericArgs,
+    environment: TypeId,
+    tuple: TypeId,
+    pay: &impl Fn(usize, usize) -> Result<(), &'static str>,
+) -> Result<(ExplicitInputs, [(TypeId, TypeId); 2]), &'static str> {
+    let Some(Kind::Closure {
+        arguments: formal,
+        environment: captured,
+        ..
+    }) = types.kind(execution.self_ty)
+    else {
+        return Err("lending result lost its canonical closure environment");
+    };
+    let Some(Kind::Function { parameters, .. }) = types.kind(execution.signature) else {
+        return Err("lending result lost its checked body parameters");
+    };
+    let bindings = explicit_inputs(types, formal, arguments, pay)?;
+    let mut fold = Bound::parameters_charged(types, &bindings, pay)?;
+    let captured = fold.apply_charged(types, captured, pay)?;
+    let [_, authored @ ..] = types.list(parameters).ok_or("missing lending parameters")? else {
+        return Err("lending result lost its checked receiver parameter");
+    };
+    pay(
+        authored.len(),
+        authored.len().saturating_mul(size_of::<TypeId>()),
+    )?;
+    let authored = authored.to_vec();
+    let actual = types.intern_list_observed::<true>(&authored, pay)?;
+    let actual = types.intern_observed::<true>(Kind::Tuple(actual), pay)?;
+    let authored = fold.apply_charged(types, actual, pay)?;
+    Ok((bindings, [(captured, environment), (authored, tuple)]))
+}
+
+type ExplicitInputs = Vec<(ParameterId, Argument)>;
+
+fn explicit_inputs(
+    types: &Store,
+    formal: GenericArgs,
+    actual: GenericArgs,
+    pay: &impl Fn(usize, usize) -> Result<(), &'static str>,
+) -> Result<ExplicitInputs, &'static str> {
+    let left = types
+        .arguments(formal)
+        .ok_or("missing formal closure arguments")?;
+    let right = types
+        .arguments(actual)
+        .ok_or("missing actual closure arguments")?;
+    if left.len() != right.len() {
+        return Err("lending result changed its authored closure arguments");
+    }
+    let count = left.len();
+    pay(
+        count,
+        count.saturating_mul(size_of::<(ParameterId, Argument)>()),
+    )?;
+    let mut bindings = Vec::with_capacity(count);
+    for (formal, actual) in left.zip(right) {
+        match (formal, actual) {
+            (Argument::Lifetime(_), Argument::Lifetime(_)) => {}
+            (formal, actual) => bindings.push((argument_id(types, formal)?, actual)),
+        }
+    }
+    Ok(bindings)
 }

@@ -2,6 +2,7 @@
 use super::ambient::Cursor;
 use super::mechanical::Pending as Language;
 use super::{Action, Decision, Declarations, Frame, Node, Predicate, Search, Source, inference};
+use crate::types::TypeId;
 use crate::{
     sema::traits::{
         Requirements,
@@ -30,6 +31,7 @@ const _: [(); 160] = [(); size_of::<Node>()];
 struct Inputs {
     goal: Predicate,
     future: Predicate,
+    authored_output: Option<TypeId>,
     requirements: Arc<Requirements>,
     cursor: Cursor,
 }
@@ -155,25 +157,25 @@ impl Search<'_> {
                     .resolved(&mut facts.types, output)
                     .map(|future| (goal, future))
             });
-        let (goal, future) = match resolved {
+        let (goal, output) = match resolved {
             Ok(value) => value,
             Err(infer::Error::Unresolved | infer::Error::Normalization) => return Ok(false),
             Err(error) => return Err(inference(error)),
         };
-        let future = if let Some(crate::types::Kind::Closure { identity, .. }) =
-            facts.types.kind(goal.ty)
-            && facts
-                .types
-                .closure_declaration(identity)
-                .is_some_and(crate::types::closure::Declaration::deferred)
-        {
-            let Some(result) = facts.declared_lending_result(identity) else {
-                return Ok(false);
+        let (future, authored_output) =
+            if let Some(crate::types::Kind::Closure { identity, .. }) = facts.types.kind(goal.ty)
+                && facts
+                    .types
+                    .closure_declaration(identity)
+                    .is_some_and(crate::types::closure::Declaration::deferred)
+            {
+                let Some(result) = facts.declared_lending_result(identity) else {
+                    return Ok(false);
+                };
+                (result, Some(output))
+            } else {
+                (output, None)
             };
-            result
-        } else {
-            future
-        };
         let future = asynchronous::future_goal(facts, future)?;
         let payments =
             crate::sema::header_attributes::source_payments(facts.must_use_contracts.as_deref())
@@ -198,6 +200,7 @@ impl Search<'_> {
         frame.async_callable()?.inputs = Some(Box::new(Inputs {
             goal,
             future,
+            authored_output,
             requirements,
             cursor: Cursor::with_capacity(count),
         }));
@@ -262,7 +265,8 @@ impl Search<'_> {
                 + inputs.requirements.regions.len() * size_of::<crate::types::outlives::Pair>()
                 + growth.bytes,
         )?;
-        let selected = asynchronous::Selected::new(facts, inputs.goal, inputs.future)?;
+        let selected =
+            asynchronous::Selected::new(facts, inputs.goal, inputs.future, inputs.authored_output)?;
         let node = self.query.push(
             Node {
                 debt_free: false,
