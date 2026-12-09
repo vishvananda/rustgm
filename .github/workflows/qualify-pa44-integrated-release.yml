@@ -1,0 +1,73 @@
+name: PA44 release qualification on one exact revision
+on:
+  push:
+    branches: [qualify/pa44-integrated-release]
+permissions:
+  contents: read
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Prepare the pinned lint, architecture and native tools
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Qualify private, harness and active course suites
+        run: make integration-check
+      - name: Run full debug tests
+        run: make test-debug
+      - name: Run the harness and verify source fixture provenance
+        run: make test-harness test-upstream audit-test-placement
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-integration-evidence
+          path: |
+            obj/qualification/**/summary.txt
+            obj/qualification/**/summary.json
+          if-no-files-found: ignore
+          retention-days: 7
+  independent:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Prepare the exact array oracle and pinned backend
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Compare PA44 over original std and verify separate source transport
+        run: make test-hosted-pa44 test-transport-pa44
+      - name: Run the earlier independent Rust and native suites
+        run: make test-rustc test-native
+      - name: Run the earlier hosted PA43 contract
+        run: make test-hosted-pa43
+      - name: Qualify the linked Pin receiver course observer
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa44 -- \
+            python3 scripts/check_native.py pa44 --app obj/rust/release/rustgm --jobs 2
