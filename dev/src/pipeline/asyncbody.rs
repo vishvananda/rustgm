@@ -102,7 +102,11 @@ fn seal_checked_future(
     let crate::body::ir::Owner::AsyncBody { future, .. } = template.body.owner else {
         return Err("future storage lost its actual deferred body");
     };
-    if facts.types.pending_future_frame(future).is_some() {
+    if facts.types.pending_future_frame(future).is_some() && facts.compiler_async_drop_owner(owner)
+    {
+        facts.types.seal_capture_frame(identity, arena, true)?;
+        facts.wake_opaque_applications(identity)?;
+    } else if facts.types.pending_future_frame(future).is_some() {
         let awaits = checked
             .await_points(identity)
             .ok_or("future frame lost its checked await points")?;
@@ -148,6 +152,7 @@ pub fn future_application(
     }
     facts.infer_checked_async_future(definition, arena)?;
     facts.close_opaque_results(report, definition, &regions.hidden_regions)?;
+    facts.require_compiler_future_frame(future)?;
     if facts.checked_future_definition(future)? != definition {
         return Err("async application belongs to another actual checked function".into());
     }
@@ -270,6 +275,7 @@ pub(crate) fn future_constructor(
     {
         return Err("future constructor changed its actual defining capture family".into());
     }
+    facts.require_compiler_future_frame(future)?;
     facts.require_closed_future_formation(future)?;
     coroutines::constructor(facts, instance, future).map_err(String::from)
 }
@@ -282,6 +288,7 @@ pub(crate) fn future_drop(
     future: TypeId,
 ) -> Result<coroutines::Constructed, String> {
     let definition = facts.checked_future_definition(future)?;
+    facts.require_compiler_future_frame(future)?;
     let Some(Kind::Future { identity, .. }) = facts.types.kind(future) else {
         return Err("future Drop requires its actual complete application".into());
     };

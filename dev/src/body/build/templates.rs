@@ -490,13 +490,28 @@ impl Prepared {
         let mut deferral = crate::body::bringup::Deferral::new(crate::support::bringup::Stage::Cfg);
         for function in &facts.functions {
             if matches!(selection, crate::body::Selection::CompilerOperations)
-                && crate::sema::compiler_items::async_operation_recipe(
+                && let Some(recipe) = crate::sema::compiler_items::async_operation_recipe(
                     report,
                     facts,
                     function.definition,
                 )?
-                .is_some()
             {
+                if facts
+                    .authored_async_family(function.definition)
+                    .map_err(|message| report.body_error(function.node, message))?
+                    .is_some()
+                {
+                    let environment =
+                        environment(report, facts, function.definition, function.node)?;
+                    bodies.push(
+                        crate::body::coroutines::compiler_adrop_template(
+                            facts,
+                            &recipe,
+                            environment,
+                        )
+                        .map_err(|message| report.body_error(function.node, message))?,
+                    );
+                }
                 continue;
             }
             if (function.body.is_some()

@@ -11,7 +11,7 @@ use crate::{
 };
 pub(crate) use adrop_dispatch::selected as source_async_drop_member;
 pub(crate) use demand::target as source_async_drop_glue;
-pub(crate) use recipes::recipe;
+pub(crate) use recipes::{Recipe, recipe};
 
 /// Unused alternate helper declarations retain ordinary source validity. Exact
 /// constructor/poll requirements belong to the selected generated operation.

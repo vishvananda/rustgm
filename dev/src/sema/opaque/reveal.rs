@@ -178,6 +178,7 @@ impl Declarations {
                 preparation.charge(substitution.steps)?;
                 let hidden = self.normalized_hidden(preparation, hidden)?;
                 let hidden = self.selected_hidden(preparation, hidden)?;
+                self.require_compiler_future_frame(hidden)?;
                 self.normalize_future_frame(preparation, hidden)?;
                 self.aggregates.prepare(&mut self.types, hidden)?;
                 self.hidden_storage(preparation, hidden)?;
@@ -200,6 +201,69 @@ impl Declarations {
         }
         Ok((pending, roots, deferred))
     }
+    /// The no-destruction entry is available only for a closed dropee whose
+    /// actual fields and registered destructor set require no cleanup. Never
+    /// publish this representation for a target needing generated operations.
+    pub(crate) fn require_compiler_future_frame(
+        &mut self,
+        future: TypeId,
+    ) -> Result<(), &'static str> {
+        let Some(Kind::Future {
+            identity,
+            arguments,
+        }) = self.types.kind(future)
+        else {
+            return Ok(());
+        };
+        let Some(owner) = self
+            .opaques
+            .declarations
+            .get(&identity)
+            .map(|declaration| declaration.owner)
+        else {
+            return Err("future storage lost its actual opaque owner");
+        };
+        if !self.compiler_async_drop_owner(owner)
+            || self.types.contains_parameters(future) != Some(false)
+        {
+            return Ok(());
+        }
+        use crate::types::{arguments::Argument, destruction::NeedsDrop};
+        let mut inputs = self
+            .types
+            .arguments(arguments)
+            .ok_or("compiler async drop lost its captures")?;
+        let (Some(Argument::Lifetime(_)), Some(Argument::Type(target)), None) =
+            (inputs.next(), inputs.next(), inputs.next())
+        else {
+            return Err("compiler async drop requires its borrow and exact dropee type");
+        };
+        if let Some(Kind::Adt(item, _)) = self.types.kind(target)
+            && self.destructors.async_item(item).is_some()
+        {
+            return Err(
+                "async_drop_in_place requires generated destruction for its selected owned target",
+            );
+        }
+        self.aggregates.prepare(&mut self.types, target)?;
+        let methods = self.destructors.implementations();
+        self.charge_caller_inputs(
+            methods.len(),
+            methods
+                .len()
+                .saturating_mul(4 * size_of::<crate::types::ItemId>()),
+        )?;
+        let mut needs = NeedsDrop::sparse_ordinary(methods.iter().map(|method| method.item));
+        let required = needs.demand(&self.types, &self.aggregates, target)?;
+        self.charge_caller_inputs(needs.steps, 0)?;
+        if required {
+            return Err(
+                "async_drop_in_place requires generated destruction for its selected owned target",
+            );
+        }
+        Ok(())
+    }
+
     /// The symbolic field identities come from the checked family. Executable
     /// storage repeats only normalization for the complete concrete captures.
     pub(crate) fn prepare_future_frame_fields(

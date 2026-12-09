@@ -281,6 +281,39 @@ impl Declarations {
         function: &Function,
         has_await: impl FnOnce() -> bool,
     ) -> Result<(), Error> {
+        if self.compiler_async_drop_owner(function.definition) {
+            // The compiler recipe is prepared only by its own native pipeline.
+            return Ok(());
+        }
+        self.prepare_source_future_shape(report, function, has_await)
+    }
+
+    pub(crate) fn compiler_async_drop_owner(&self, owner: DefId) -> bool {
+        self.source_bindings
+            .as_deref()
+            .and_then(|catalog| {
+                catalog.language(crate::support::bindings::LangItem::AsyncDropInPlace)
+            })
+            .is_some_and(|declaration| declaration.definition == owner)
+    }
+
+    pub(crate) fn prepare_compiler_async_drop_shape(
+        &mut self,
+        report: &Report,
+        owner: DefId,
+    ) -> Result<(), Error> {
+        let function = *crate::sema::compiler_items::async_operation_recipe(report, self, owner)?
+            .ok_or_else(|| Error::unlocated("generated async drop lost its actual source recipe"))?
+            .function;
+        self.prepare_source_future_shape(report, &function, || false)
+    }
+
+    fn prepare_source_future_shape(
+        &mut self,
+        report: &Report,
+        function: &Function,
+        has_await: impl FnOnce() -> bool,
+    ) -> Result<(), Error> {
         let Some(body_output) = self.async_body_output(report, function)? else {
             return Ok(());
         };
@@ -288,17 +321,6 @@ impl Declarations {
             return Ok(());
         }
         let error = |message| report.body_error(function.node, message);
-        if self
-            .source_bindings
-            .as_deref()
-            .and_then(|catalog| {
-                catalog.language(crate::support::bindings::LangItem::AsyncDropInPlace)
-            })
-            .is_some_and(|declaration| declaration.definition == function.definition)
-        {
-            // Compiler-operation recipes never acquire authored execution/storage authority.
-            return Ok(());
-        }
         if !self.typed_function_bodies.contains(&function.definition) {
             return Err(error(
                 "future shape requires its actual completed body typing",

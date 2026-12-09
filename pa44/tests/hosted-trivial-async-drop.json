@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-trivial-async-drop/main.rs",
+  "source_sha256": "d0ce2d320e8a610960433388242ee6e7dd628ecb06a4e217dd6e1fddefdadc64",
+  "stdout": "the actual async cleanup helper completes without destroying a trivial target\n",
+  "rustc_bootstrap": true
+}

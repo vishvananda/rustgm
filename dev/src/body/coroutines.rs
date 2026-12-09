@@ -2,6 +2,7 @@
 mod creation;
 mod disposal;
 mod framing;
+mod generateddrop_template;
 mod invalid_poll;
 mod permit;
 mod poll_segment;
@@ -18,6 +19,7 @@ use crate::{
 pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
 pub(crate) use framing::{cleanup_projection, field, flag_slot, hole, transfer};
+pub(crate) use generateddrop_template::template as compiler_adrop_template;
 pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::{build as cfg_poll_entry, suspended_borrow_roots};
@@ -206,6 +208,9 @@ pub(crate) fn original(facts: &Declarations, body: &Body) -> Result<DefId, &'sta
         || expected.origin != body.source
     {
         return Err("deferred original changed its owner, capture frame, Output or body");
+    }
+    if facts.compiler_async_drop_owner(definition) {
+        generateddrop_template::validate(facts, body, &expected)?;
     }
     Ok(definition)
 }

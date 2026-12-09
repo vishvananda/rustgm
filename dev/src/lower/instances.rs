@@ -901,6 +901,23 @@ fn prepare_template_inputs(
     Error,
 > {
     require_source_session(report, facts)?;
+    let generated = matches!(selection, body::Selection::CompilerOperations)
+        .then(|| {
+            facts
+                .source_bindings
+                .as_deref()?
+                .language(LangItem::AsyncDropInPlace)
+        })
+        .flatten()
+        .map(|declaration| declaration.definition);
+    let requested = generated.is_some()
+        && report
+            .package
+            .requested_async_drop()
+            .map_err(|message| diagnostic(report, None, message.into()))?;
+    if let Some(owner) = generated.filter(|_| requested) {
+        facts.prepare_compiler_async_drop_shape(report, owner)?;
+    }
     let mut templates =
         std::mem::take(&mut prepared.templates).finish_selected(report, facts, selection)?;
     let imported = match prepared.imported.take() {
@@ -925,15 +942,12 @@ fn prepare_template_inputs(
     }
     .map_err(|e| diagnostic(report, None, e.into()))?
     .bodies;
-    if matches!(selection, body::Selection::CompilerOperations)
-        && let Some(definition) = facts
-            .source_bindings
-            .as_deref()
-            .and_then(|catalog| catalog.language(LangItem::AsyncDropInPlace))
-            .map(|declaration| declaration.definition)
-        && crate::sema::compiler_items::async_operation_recipe(report, facts, definition)?.is_some()
-    {
-        inputs.retain(|contract| contract.key != body::ir::BodyKey::Declaration(definition));
+    if let Some(owner) = generated {
+        if requested {
+            select_generated_drop_input(report, facts, owner, &mut inputs)?;
+        } else {
+            inputs.retain(|input| input.key != body::ir::BodyKey::Declaration(owner));
+        }
     }
 
     body::bringup::relax(report, facts, &mut inputs);
@@ -955,6 +969,33 @@ fn prepare_template_inputs(
     )?;
     prepare_original_contracts(report, facts, &templates, &mut contexts, &mut inputs)?;
     Ok((templates, contexts, inputs))
+}
+
+fn select_generated_drop_input(
+    report: &Report,
+    facts: &Declarations,
+    owner: DefId,
+    inputs: &mut [body::regions::Contract],
+) -> Result<(), Error> {
+    use body::ir::BodyKey;
+    let error = |message: &str| diagnostic(report, None, message.into());
+    let family = facts
+        .authored_async_family(owner)
+        .map_err(error)?
+        .ok_or_else(|| error("generated async drop lost its genuine source family"))?;
+    let input = inputs
+        .iter_mut()
+        .find(|input| {
+            matches!(input.key, BodyKey::Declaration(id) if id == owner)
+                || input.key == BodyKey::AsyncBody(family.identity)
+        })
+        .ok_or_else(|| error("generated async drop lost its actual input contract"))?;
+    if input.source != family.origin {
+        return Err(error("generated async drop changed its actual input owner"));
+    }
+    input.key = BodyKey::AsyncBody(family.identity);
+    input.signature = Some(family.signature);
+    Ok(())
 }
 
 fn publish_closure_conditions(

@@ -3,6 +3,7 @@ mod applications;
 mod async_output;
 mod asyncshape;
 pub(crate) use applications::StorageFailure;
+pub(crate) use asyncshape::AuthoredBody;
 mod captures;
 mod future_contract;
 mod futureform;
