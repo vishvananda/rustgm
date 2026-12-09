@@ -2,7 +2,7 @@
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
     sema::values::{Metadata, StoredShape, TailStorage, WordTarget, WritePermission},
-    types::{ItemId, Kind, interior_mutability},
+    types::{ItemId, Kind, Primitive, interior_mutability},
 };
 use std::ops::Range;
 
@@ -97,7 +97,7 @@ impl Machine<'_, '_> {
             if matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
             {
                 let end = if let Some(length) = length {
-                    self.cell_slice_end(ty, length, offset)?
+                    self.cell_length_end(ty, length, offset)?
                 } else if let Some(metadata @ Metadata::Object { .. }) = origin.metadata() {
                     self.cell_object_end(ty, origin, metadata, offset)?
                 } else {
@@ -191,7 +191,7 @@ impl Machine<'_, '_> {
         Ok(offset.checked_add(tail.size))
     }
 
-    fn cell_slice_end(
+    fn cell_length_end(
         &mut self,
         mut ty: TypeId,
         length: u64,
@@ -199,8 +199,15 @@ impl Machine<'_, '_> {
     ) -> Result<Option<u64>, Failure> {
         let mut layers = Vec::new();
         let element = loop {
-            if let Some(Kind::Slice(element)) = self.evaluator.facts().types.kind(ty) {
-                break element;
+            match self.evaluator.facts().types.kind(ty) {
+                Some(Kind::Slice(element)) => break element,
+                Some(Kind::Primitive(Primitive::Str)) => {
+                    // A string length describes bytes in the original cell.
+                    // This controls a write range, never the validity of a
+                    // later string value reconstructed from those bytes.
+                    break TypeId::primitive(Primitive::U8);
+                }
+                _ => {}
             }
             let (tail, work) = self.evaluator.fixed_storage_tail(ty)?;
             self.charge(work)?;
@@ -214,7 +221,7 @@ impl Machine<'_, '_> {
         let mut size = length
             .checked_mul(self.footprint(element)?.size)
             .filter(|&size| i64::try_from(size).is_ok())
-            .ok_or("shared cell slice exceeds its target object size")?;
+            .ok_or("shared cell length exceeds its target object size")?;
         // Slice metadata is the leaf length. Each enclosing product includes
         // its own prefix and end padding, starting with the innermost layer.
         for layer in layers.into_iter().rev() {
@@ -387,7 +394,7 @@ impl Search {
         };
         if matches!(machine.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == self.cell)
         {
-            let Some(end) = machine.cell_slice_end(ty, length, offset)? else {
+            let Some(end) = machine.cell_length_end(ty, length, offset)? else {
                 return Ok(false);
             };
             self.allow(machine, offset, end)?;

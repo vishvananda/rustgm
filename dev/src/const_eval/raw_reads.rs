@@ -260,6 +260,27 @@ impl Machine<'_, '_> {
         {
             return self.checked_sequence_reference(place, mutable, cstr);
         }
+        if matches!(
+            place.address.metadata(),
+            Some(crate::sema::values::Metadata::Length(_))
+        ) && let Some(crate::types::Kind::Adt(item, arguments)) =
+            self.evaluator.facts().types.kind(place.ty)
+            && self.evaluator.unsafe_cell_item()? == Some(item)
+            && self
+                .evaluator
+                .facts()
+                .types
+                .arguments(arguments)
+                .is_some_and(|mut args| {
+                    args.next()
+                        == Some(crate::types::arguments::Argument::Type(TypeId::primitive(
+                            crate::types::Primitive::Str,
+                        )))
+                        && args.next().is_none()
+                })
+        {
+            return self.str_cell_reference(place, mutable);
+        }
         if let Some(selected) = self.byte_place(place)? {
             return self.checked_byte_reference(place, selected, mutable);
         }
