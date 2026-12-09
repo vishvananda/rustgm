@@ -21,10 +21,13 @@
     "tests/spec/raw-mutable-reference/call-product-copy.rs",
     "tests/spec/raw-mutable-reference/escape.rs",
     "tests/spec/raw-mutable-reference/expired-demanded.rs",
+    "tests/spec/raw-mutable-reference/expired.rs",
     "tests/spec/raw-mutable-reference/local.rs",
     "tests/spec/raw-mutable-reference/null-demanded.rs",
+    "tests/spec/raw-mutable-reference/null.rs",
     "tests/spec/raw-mutable-reference/original-alias.rs",
     "tests/spec/raw-mutable-reference/packed-field-aligned.rs",
+    "tests/spec/raw-mutable-reference/packed-field-unaligned.rs",
     "tests/spec/raw-mutable-reference/packed-source-aligned.rs",
     "tests/spec/raw-mutable-reference/packed-unaligned-demanded.rs",
     "tests/spec/raw-mutable-reference/packed-whole.rs",
@@ -39,6 +42,7 @@
     "tests/spec/raw-mutable-reference/uninitialized.rs",
     "tests/spec/raw-reference-cells/dangling-raw-field-read.rs",
     "tests/spec/raw-reference-cells/dangling-raw-field.rs",
+    "tests/spec/raw-reference-cells/different-mutability.rs",
     "tests/spec/raw-reference-cells/expired-reference-cell.rs",
     "tests/spec/raw-reference-cells/expired-reference-demanded.rs",
     "tests/spec/raw-reference-cells/live-reference-cell.rs",
@@ -92,6 +96,7 @@
     "tests/spec/raw-slice-index/packed-data-read.rs",
     "tests/spec/raw-slice-index/packed-element-field.rs",
     "tests/spec/raw-slice-index/packed-length-pattern.rs",
+    "tests/spec/raw-slice-index/reference-metadata-full-range-required.rs",
     "tests/spec/raw-slice-index/reference-metadata-published.rs",
     "tests/spec/raw-slice-index/shared-derived-write.rs",
     "tests/spec/raw-slice-index/shared-element-reference.rs",
@@ -473,6 +478,27 @@
       }
     },
     {
+      "path": "tests/spec/raw-mutable-reference/expired.rs",
+      "source_sha256": "642a216579ff77a8816aaac3853db7117719e99f2d3b7ed1019ca278c6812175",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "diagnostic_contains": [
+        "constant pointer refers to expired storage"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "reason": "Producing a reference to a local after its scope exits is invalid. The seed does not diagnose this unused transient reference."
+      }
+    },
+    {
       "path": "tests/spec/raw-mutable-reference/local.rs",
       "source_sha256": "9c042f42383269b717ed9362c6c3c1521a55ddadcc1e14f49715a1166ac9893a",
       "exit_status": 0,
@@ -508,6 +534,27 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/raw-mutable-reference/null.rs",
+      "source_sha256": "fd01dd87de1dd514223d09bd4923a7db1d19f7d59c18ed408df645d418b52f3e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "diagnostic_contains": [
+        "constant pointer has no allocation provenance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "reason": "A null nonzero-sized reference is invalid when formed, even if unused. The seed does not diagnose this transient reference."
       }
     },
     {
@@ -550,6 +597,27 @@
       "native": {
         "kind": "codegen",
         "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+      }
+    },
+    {
+      "path": "tests/spec/raw-mutable-reference/packed-field-unaligned.rs",
+      "source_sha256": "0f13bbfde5cb7c090bad57be1205dcef5ad00c87d3c9164c377b576e913c9640",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "diagnostic_contains": [
+        "constant raw mutable reference is unaligned"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "reason": "The packed byte-aligned backing and field offset do not justify an aligned u32 reference. The seed does not diagnose the unused reference formation."
       }
     },
     {
@@ -827,6 +895,27 @@
       "native": {
         "kind": "codegen",
         "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+      }
+    },
+    {
+      "path": "tests/spec/raw-reference-cells/different-mutability.rs",
+      "source_sha256": "bfba149f3527be75cf82346c7206b0866c85f45a52224df0589af108b7c1c010",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "codegen",
+        "reason": "The typed transient reference-cell reborrow makes no write and never leaves the constant initializer."
       }
     },
     {
@@ -1852,6 +1941,27 @@
       "native": {
         "kind": "codegen",
         "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+      }
+    },
+    {
+      "path": "tests/spec/raw-slice-index/reference-metadata-full-range-required.rs",
+      "source_sha256": "8ed754f6027f4cc2956ec3a1ecbc7cae935488d0f713b1eb083de1c4f7b017d9",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "diagnostic_contains": [
+        "constant range is out of bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "reason": "A produced slice reference must describe the full live allocation range. The seed accepts this constant because the selected element is in bounds, but the forged total length extends past its only backing allocation."
       }
     },
     {

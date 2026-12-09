@@ -242,6 +242,7 @@
         "27.6",
         "27.7"
       ],
+      "manifest": "pa27/tests/units/raw-validity.json",
       "exit": "Close retained valid unsupported cases with ordinary proof, memory and native opponents."
     },
     {
