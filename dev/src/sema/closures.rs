@@ -253,7 +253,7 @@ impl Bodies {
                 .get(identity)
                 .is_some_and(|&index| index != 0)
             || self
-                .imported
+                .additional
                 .as_deref()
                 .is_some_and(|table| table.imported.contains_key(&body.identity))
         {
