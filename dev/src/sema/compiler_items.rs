@@ -32,11 +32,11 @@ pub(in crate::sema) use async_glue::{
 };
 pub(crate) use async_glue::{
     CleanupMethod as AsyncCleanupMethod, CleanupOperation as AsyncCleanupOperation,
-    CleanupPlan as AsyncCleanupPlan, CleanupRecipe as AsyncCleanupRecipe,
-    OpenedCleanupChild as OpenedAsyncCleanupChild, Recipe as AsyncDropRecipe,
-    cleanup_plan as compiler_cleanup_plan, open_cleanup_child as open_async_cleanup_child,
-    recipe as async_operation_recipe, require_runtime_body as require_async_glue_body,
-    source_async_drop_glue,
+    CleanupPlace as AsyncCleanupPlace, CleanupPlan as AsyncCleanupPlan,
+    CleanupRecipe as AsyncCleanupRecipe, OpenedCleanupChild as OpenedAsyncCleanupChild,
+    Recipe as AsyncDropRecipe, cleanup_plan as compiler_cleanup_plan,
+    open_cleanup_child as open_async_cleanup_child, recipe as async_operation_recipe,
+    require_runtime_body as require_async_glue_body, source_async_drop_glue,
 };
 pub(crate) use async_glue::{SyncFallback as AsyncDropSyncFallback, sync_cleanup_field};
 mod cdrop;

@@ -42,6 +42,11 @@ impl Drop for Child {
 impl AsyncDrop for Child {
     async fn drop(self: Pin<&mut Self>) {
         record(self.0);
+        #[cfg(array_cleanup)]
+        {
+            Step(true).await;
+            record(self.0 + 4);
+        }
     }
 }
 
@@ -80,6 +85,7 @@ impl AsyncDrop for Parent {
     }
 }
 
+#[cfg(not(array_cleanup))]
 pub fn main() {
     let mut value = ManuallyDrop::new(Parent {
         _first: Child(3),
@@ -99,4 +105,21 @@ pub fn main() {
     }
     assert_eq!(TRACE.load(Ordering::Relaxed), EXPECTED);
     println!("async cleanup resumes before recursively dropping fields");
+}
+
+#[cfg(array_cleanup)]
+pub fn main() {
+    let mut value = ManuallyDrop::new([Child(2), Child(3)]);
+    let mut context = Context::from_waker(Waker::noop());
+    {
+        let mut cleanup = std::pin::pin!(unsafe { async_drop_in_place(&mut *value) });
+        assert_eq!(TRACE.load(Ordering::Relaxed), 0);
+        assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Pending);
+        assert_eq!(TRACE.load(Ordering::Relaxed), 2);
+        assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Pending);
+        assert_eq!(TRACE.load(Ordering::Relaxed), 263);
+        assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Ready(()));
+    }
+    assert_eq!(TRACE.load(Ordering::Relaxed), 2637);
+    println!("async cleanup resumes each owned array element in index order");
 }

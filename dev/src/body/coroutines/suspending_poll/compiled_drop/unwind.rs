@@ -216,7 +216,7 @@ fn shared_fields(
         ids.push(project(
             body,
             Place::Projection(base),
-            ProjectionKind::Field(field.selection),
+            field.selection.into(),
             field.ty,
         )?);
     }

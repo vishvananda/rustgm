@@ -1,8 +1,7 @@
 //! Exceptional cleanup follows shared suffixes of unvisited whole fields.
 use crate::{
     sema::{
-        compiler_items::{AsyncCleanupPlan, AsyncCleanupRecipe},
-        members::Selection,
+        compiler_items::{AsyncCleanupPlace, AsyncCleanupPlan, AsyncCleanupRecipe},
         model::Declarations,
     },
     support::{hash::HashMap, retained::Growth},
@@ -12,7 +11,7 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(super) struct Field {
     pub(super) parent: Option<usize>,
-    pub(super) selection: Selection,
+    pub(super) selection: AsyncCleanupPlace,
     pub(super) ty: TypeId,
 }
 
@@ -87,7 +86,7 @@ impl Topology {
         facts: &Declarations,
         work: &mut Vec<Visit>,
         parent: Visit,
-        fields: &[(Selection, TypeId)],
+        fields: &[(AsyncCleanupPlace, TypeId)],
     ) -> Result<Option<usize>, &'static str> {
         reserve(facts, &mut self.fields, fields.len())?;
         reserve(facts, &mut self.suffixes, fields.len())?;

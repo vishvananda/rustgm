@@ -1,7 +1,7 @@
 //! The typed depth-first execution order distinguishes repeated field paths.
-use super::{Method, Plan, Recipe, retain};
+use super::{Method, Place, Plan, Recipe, retain};
 use crate::{
-    sema::{members::Selection, model::Declarations},
+    sema::model::Declarations,
     support::hash::HashMap,
     types::{Kind, RegionId, TypeId, instance::Instance, substitute::Bound},
 };
@@ -14,7 +14,7 @@ pub(crate) enum Operation {
 
 enum Work {
     Root(TypeId),
-    Field(Selection, TypeId),
+    Field(Place, TypeId),
     EndField,
 }
 
@@ -27,7 +27,7 @@ impl Plan {
         facts: &mut Declarations,
         mut visit: impl FnMut(
             &mut Declarations,
-            &[(Selection, TypeId)],
+            &[(Place, TypeId)],
             Operation,
         ) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {

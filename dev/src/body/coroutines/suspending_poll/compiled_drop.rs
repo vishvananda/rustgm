@@ -19,11 +19,11 @@ use crate::{
     resolve::model::DefId,
     sema::{
         compiler_items::{
-            AsyncCleanupMethod, AsyncCleanupOperation, FutureGuards, OpenedAsyncCleanupChild,
-            compiler_cleanup_plan, open_async_cleanup_child, sync_cleanup_field,
+            AsyncCleanupMethod, AsyncCleanupOperation, AsyncCleanupPlace, FutureGuards,
+            OpenedAsyncCleanupChild, compiler_cleanup_plan, open_async_cleanup_child,
+            sync_cleanup_field,
         },
         coroutine_methods::{Entry, FutureMethod},
-        members::Selection,
         model::Declarations,
     },
     support::hash::HashMap,
@@ -390,11 +390,20 @@ fn project(
     Ok(id)
 }
 
+impl From<AsyncCleanupPlace> for ProjectionKind {
+    fn from(place: AsyncCleanupPlace) -> Self {
+        match place {
+            AsyncCleanupPlace::Field(field) => Self::Field(field),
+            AsyncCleanupPlace::Element(index) => Self::ConstantIndex(index),
+        }
+    }
+}
+
 fn project_fields(
     facts: &Declarations,
     body: &mut Body,
     root: ProjectionId,
-    path: &[(Selection, TypeId)],
+    path: &[(AsyncCleanupPlace, TypeId)],
 ) -> Result<(Box<[ProjectionId]>, TypeId), &'static str> {
     facts.charge_caller_inputs(
         path.len(),
@@ -404,12 +413,7 @@ fn project_fields(
     let mut parent = root;
     let mut projections = Vec::with_capacity(path.len());
     for &(field, ty) in path {
-        parent = project(
-            body,
-            Place::Projection(parent),
-            ProjectionKind::Field(field),
-            ty,
-        )?;
+        parent = project(body, Place::Projection(parent), field.into(), ty)?;
         projections.push(parent);
     }
     let ty = body.projections[parent.0 as usize].ty;

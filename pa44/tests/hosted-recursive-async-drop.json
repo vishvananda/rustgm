@@ -5,6 +5,6 @@
   "panic_strategy": "abort",
   "rustc_bootstrap": true,
   "source": "spec/hosted-recursive-async-drop/main.rs",
-  "source_sha256": "f08847249c04529c26e219842cb3a324ff66913b2a488affd8650f464aa0b4be",
+  "source_sha256": "f392d7618e261cf5bc1e807902d9af02bba5e8e57a8bd67638e541048aa22c7c",
   "stdout": "async cleanup resumes before recursively dropping fields\n"
 }

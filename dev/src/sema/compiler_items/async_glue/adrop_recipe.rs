@@ -22,10 +22,59 @@ pub(crate) enum Method {
     Asynchronous(Instance),
 }
 
+/// A field or an element genuinely owned by the exact dropee layout.
+#[derive(Clone, Copy)]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+pub(crate) enum Place {
+    Field(Selection),
+    Element(u64),
+}
+
 #[derive(Clone, Copy)]
 struct Child {
-    projection: Selection,
+    projection: Place,
     ty: TypeId,
+}
+
+enum Children {
+    Fields(Box<[Child]>),
+    Array { element: TypeId, length: u64 },
+}
+
+impl Children {
+    fn types(&self) -> impl DoubleEndedIterator<Item = TypeId> + '_ {
+        let (fields, array) = match self {
+            Self::Fields(fields) => (fields.as_ref(), None),
+            Self::Array { element, length } => (&[][..], (*length != 0).then_some(*element)),
+        };
+        // An array checks its element recipe once before selecting any sites.
+        fields.iter().map(|field| field.ty).chain(array)
+    }
+
+    fn sites(&self) -> impl Iterator<Item = Child> + '_ {
+        let (fields, array) = match self {
+            Self::Fields(fields) => (fields.as_ref(), None),
+            Self::Array { element, length } => (&[][..], Some((*element, *length))),
+        };
+        fields
+            .iter()
+            .copied()
+            .chain(array.into_iter().flat_map(|(element, length)| {
+                (0..length).map(move |index| Child {
+                    projection: Place::Element(index),
+                    ty: element,
+                })
+            }))
+    }
+
+    fn site_count(&self) -> Result<usize, &'static str> {
+        match self {
+            Self::Fields(fields) => Ok(fields.len()),
+            Self::Array { length, .. } => {
+                usize::try_from(*length).map_err(|_| "async array length exceeds host size")
+            }
+        }
+    }
 }
 
 pub(crate) enum Recipe {
@@ -33,7 +82,7 @@ pub(crate) enum Recipe {
     Synchronous(TypeId),
     Product {
         method: Option<Method>,
-        fields: Box<[(Selection, TypeId)]>,
+        fields: Box<[(Place, TypeId)]>,
     },
 }
 
@@ -48,7 +97,7 @@ enum State {
 }
 enum Work {
     Enter(TypeId),
-    Seal(TypeId, Option<Box<[Child]>>),
+    Seal(TypeId, Option<Children>),
 }
 
 impl Plan {
@@ -103,21 +152,23 @@ impl Plan {
                         let growth = Growth::vector::<Work>(
                             work.len(),
                             work.capacity(),
-                            children.as_deref().map_or(1, |row| row.len() + 1),
+                            children
+                                .as_ref()
+                                .map_or(1, |row| row.types().size_hint().0 + 1),
                         );
                         facts
                             .charge_caller_inputs(growth.work, growth.bytes)
                             .map_err(Error::unlocated)?;
                         let start = work.len();
                         if let Some(children) = &children {
-                            work.extend(children.iter().rev().map(|child| Work::Enter(child.ty)));
+                            work.extend(children.types().rev().map(Work::Enter));
                         }
                         work.push(Work::Seal(ty, children));
                         work[start..].rotate_right(1);
                     }
                 },
                 Work::Seal(ty, children) => {
-                    let recipe = seal(facts, &states, ty, children.as_deref(), &mut select)?;
+                    let recipe = seal(facts, &states, ty, children.as_ref(), &mut select)?;
                     let asynchronous = matches!(recipe, Recipe::Product { .. });
                     let needed = !matches!(recipe, Recipe::Empty);
                     states.insert(
@@ -145,7 +196,7 @@ fn seal(
     facts: &mut Declarations,
     states: &HashMap<TypeId, State>,
     ty: TypeId,
-    children: Option<&[Child]>,
+    children: Option<&Children>,
     select: &mut impl FnMut(&mut Declarations, TypeId) -> Result<Option<Instance>, Error>,
 ) -> Result<Recipe, Error> {
     let Some(children) = children else {
@@ -158,11 +209,11 @@ fn seal(
         };
     };
     let [mut nested, mut needed] = [false; 2];
-    for child in children {
+    for child in children.types() {
         let Some(State::Completed {
             asynchronous,
             needed: child_needed,
-        }) = states.get(&child.ty)
+        }) = states.get(&child)
         else {
             return Err(Error::unlocated(
                 "async cleanup product lost a completed child shape",
@@ -187,16 +238,14 @@ fn seal(
             .map_err(Error::unlocated)?
             .map(Method::Synchronous)
     };
+    let sites = children.site_count().map_err(Error::unlocated)?;
     facts
-        .charge_caller_inputs(
-            children.len(),
-            children.len() * size_of::<(Selection, TypeId)>(),
-        )
+        .charge_caller_inputs(sites, sites.saturating_mul(size_of::<(Place, TypeId)>()))
         .map_err(Error::unlocated)?;
     Ok(Recipe::Product {
         method,
         fields: children
-            .iter()
+            .sites()
             .filter(|child| {
                 matches!(
                     states.get(&child.ty),
@@ -208,12 +257,15 @@ fn seal(
     })
 }
 
-fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Box<[Child]>>, &'static str> {
+fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Children>, &'static str> {
     if facts.aggregates.box_content(&facts.types, ty)?.is_some() {
         return Ok(None);
     }
     let (fields, first) = match facts.types.kind(ty) {
         Some(Kind::Tuple(fields)) => (fields, None),
+        Some(Kind::Array { element, length }) => {
+            return Ok(Some(Children::Array { element, length }));
+        }
         Some(Kind::Adt(item, _))
             if facts.aggregates.destruction(item) == Some(FieldDestruction::Fields) =>
         {
@@ -241,17 +293,17 @@ fn product(facts: &mut Declarations, ty: TypeId) -> Result<Option<Box<[Child]>>,
         .list(fields)
         .ok_or("async cleanup lost its owning product fields")?;
     facts.charge_caller_inputs(fields.len(), fields.len() * size_of::<Child>())?;
-    Ok(Some(
+    Ok(Some(Children::Fields(
         (0..)
             .zip(fields)
             .map(|(ordinal, &ty)| Child {
-                projection: first.map_or(Selection::Tuple(ordinal), |first| {
+                projection: Place::Field(first.map_or(Selection::Tuple(ordinal), |first| {
                     Selection::Nominal(FieldId(first + ordinal))
-                }),
+                })),
                 ty,
             })
             .collect(),
-    ))
+    )))
 }
 
 fn retain<T>(facts: &Declarations, values: &mut Vec<T>, value: T) -> Result<(), &'static str> {
