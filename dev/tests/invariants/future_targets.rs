@@ -34,11 +34,14 @@ fn helper_target_requires_actual_report_closed_arguments_and_registration() -> R
     }
     let foreign = test_source::source_provider(&source, "other_async_target")?;
     assert!(target(&foreign, &facts, selected).is_err());
+    let mut foreign_registration =
+        Box::<crate::sema::compiler_items::async_registration::Registration>::default();
+    foreign_registration.declaration = Some(DefId(u32::MAX));
     facts
         .source_bindings
         .as_deref_mut()
         .ok_or("catalog")?
-        .async_destruction_registration = Some(DefId(u32::MAX));
+        .async_destruction_registration = Some(foreign_registration);
     assert!(target(&report, &facts, selected).is_err());
     facts
         .source_bindings
