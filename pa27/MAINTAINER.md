@@ -221,8 +221,11 @@ of shared-derived mutable borrows; those forms remain explicit unsupported cases
 not qualified language rejections. The [numeric ZST fixture](tests/hosted-numeric-empty-reborrow.json)
 checks an aligned nonnull raw reborrow without giving it allocation provenance.
 The [alignment opponent](tests/hosted-numeric-empty-misaligned.json) still
-rejects. Byte-reconstructed or active-variant-dependent
-references in cyclic storage remain boundaries.
+rejects. The [cyclic static fixture](tests/hosted-raw-static-cycles.json)
+also forms shared slices of declared arrays in self- and peer-referential
+statics. It checks the original element type, alignment, range, and native
+address without reading the initializer while it is active. Byte-reconstructed
+or active-variant-dependent references still require separate validity proof.
 
 Raw-derived references into scalar union Images retain the canonical typed
 field projection. Reads and stores through them use the same current Image bytes
