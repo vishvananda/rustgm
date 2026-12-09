@@ -79,7 +79,7 @@ impl Machine<'_> {
                     }
                     Action::Mention(_) => {}
                     Action::StorageLive(local) => {
-                        frame.begin_storage(local.0 as usize, arguments)?
+                        frame.begin_storage(local.0 as usize, arguments)?;
                     }
                     Action::StorageDead(local) => frame.end_storage(local.0 as usize)?,
                     Action::StorageEnd { first, last } => {
