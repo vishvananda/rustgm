@@ -234,8 +234,13 @@ also forms shared slices of declared arrays in self- and peer-referential
 statics. It checks the original element type, alignment, range, and native
 address without reading the initializer while it is active. It also checks
 signed aliases and byte views backed wholly by a declared numeric field.
-Views involving padding, constrained values, pointer bytes or active variants
-still require separate validity proof.
+The [content-dependent controls](tests/hosted-cyclic-content.json) also keep
+self and peer addresses when a scalar view must check validity against the
+initializer's completed bytes. The owning initializer checks the active
+payload and initialized bits before publishing dependent values. Opposing
+typed loads reject invalid booleans, invalid characters, and uninitialized
+inactive payloads. Content-dependent aggregate and whole raw ranges remain
+separate requirements.
 
 Raw-derived references into scalar union Images retain the canonical typed
 field projection. Reads and stores through them use the same current Image bytes

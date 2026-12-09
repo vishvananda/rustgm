@@ -27,7 +27,7 @@ impl Machine<'_, '_> {
             value
         } else {
             let value = if let Origin::Static(id) = location.origin {
-                let Some(value) = Reader::new(self.evaluator.facts()).definition(id) else {
+                let Some(value) = self.resolved_definition(id) else {
                     self.waiting = Some(crate::const_eval::Requirement::InitializerBody(id));
                     return Ok(None);
                 };

@@ -1,0 +1,228 @@
+//! Backedges retain addresses immediately but seal content-dependent validity before publication.
+use super::{Constant, Failure, Machine, memory::BytePlace};
+use crate::{
+    body::ir::BodyOrigin,
+    resolve::model::DefId,
+    sema::{
+        inline_constants::InlineInstance,
+        values::{Instance, Reader},
+    },
+    support::hash::{HashMap, HashSet},
+    types::TypeId,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Key {
+    Definition(DefId),
+    Associated(Instance),
+    Inline(BodyOrigin),
+    Anonymous(InlineInstance, TypeId),
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Publication {
+    Definition(DefId),
+    Associated {
+        instance: Instance,
+        result: TypeId,
+        source: bool,
+    },
+    Inline(BodyOrigin),
+    Anonymous(InlineInstance, TypeId),
+}
+
+impl Publication {
+    fn key(self) -> Key {
+        match self {
+            Self::Definition(definition) => Key::Definition(definition),
+            Self::Associated { instance, .. } => Key::Associated(instance),
+            Self::Inline(source) => Key::Inline(source),
+            Self::Anonymous(instance, result) => Key::Anonymous(instance, result),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Pending {
+    // The vectors retain discovery order so that failure selection is deterministic.
+    duties: HashMap<DefId, Vec<BytePlace>>,
+    checked_keys: HashSet<(DefId, BytePlace)>,
+    completed: HashMap<Key, Constant>,
+    order: Vec<Publication>,
+    retained: usize,
+}
+impl Pending {
+    pub(super) const fn retained_slots(&self) -> usize {
+        self.retained
+    }
+}
+
+impl Machine<'_, '_> {
+    pub(in crate::const_eval) fn defer_cycle_contents(
+        &mut self,
+        owner: DefId,
+        place: BytePlace,
+    ) -> Result<(), Failure> {
+        self.charge(1)?;
+        if self
+            .memory
+            .cyclic
+            .as_ref()
+            .is_some_and(|pending| pending.checked_keys.contains(&(owner, place)))
+        {
+            return Ok(());
+        }
+        // One vector entry and a conservatively charged pair of sparse-table entries.
+        let slots = 32 + 4 * size_of::<(DefId, BytePlace)>().div_ceil(size_of::<Constant>());
+        self.reserve_cells(slots)?;
+        let pending = self
+            .memory
+            .cyclic
+            .get_or_insert_with(|| Box::new(Pending::default()));
+        pending
+            .checked_keys
+            .try_reserve(1)
+            .map_err(|_| "cyclic reference identity allocation failed")?;
+        pending
+            .duties
+            .try_reserve(1)
+            .map_err(|_| "cyclic reference owner allocation failed")?;
+        let duties = pending.duties.entry(owner).or_default();
+        duties
+            .try_reserve(1)
+            .map_err(|_| "cyclic reference duty allocation failed")?;
+        duties.push(place);
+        pending.checked_keys.insert((owner, place));
+        pending.retained = pending.retained.saturating_add(slots);
+        Ok(())
+    }
+
+    pub(super) fn resolved_definition(&self, definition: DefId) -> Option<Constant> {
+        self.completed_cycle_value(Key::Definition(definition))
+            .or_else(|| Reader::new(self.evaluator.facts()).definition(definition))
+    }
+
+    pub(super) fn resolved_associated(&self, instance: Instance) -> Option<Constant> {
+        self.completed_cycle_value(Key::Associated(instance))
+            .or_else(|| Reader::new(self.evaluator.facts()).associated(instance))
+    }
+
+    pub(super) fn resolved_inline(&self, source: BodyOrigin) -> Option<Constant> {
+        self.completed_cycle_value(Key::Inline(source))
+            .or_else(|| Reader::new(self.evaluator.facts()).inline(source))
+    }
+
+    pub(super) fn resolved_anonymous(
+        &self,
+        instance: InlineInstance,
+        ty: TypeId,
+    ) -> Option<Constant> {
+        self.completed_cycle_value(Key::Anonymous(instance, ty))
+            .or_else(|| Reader::new(self.evaluator.facts()).inline_instance(instance, ty))
+    }
+
+    fn completed_cycle_value(&self, key: Key) -> Option<Constant> {
+        self.memory.cyclic.as_ref()?.completed.get(&key).copied()
+    }
+
+    pub(super) fn publish_initializer(
+        &mut self,
+        publication: Publication,
+        result: Constant,
+        ty: TypeId,
+    ) -> Result<(), Failure> {
+        if let Publication::Definition(definition) = publication
+            && let Some(duties) = self
+                .memory
+                .cyclic
+                .as_mut()
+                .and_then(|pending| pending.duties.remove(&definition))
+        {
+            self.validate_cycle_contents(definition, ty, result, &duties)?;
+        }
+        let Some(pending) = self.memory.cyclic.as_ref() else {
+            return self.commit_initializer(publication, result);
+        };
+        if pending.duties.is_empty() {
+            self.commit_cycle_initializers()?;
+            return self.commit_initializer(publication, result);
+        }
+        // A completed peer may be read by the current interpreter, but must
+        // not reach the global value cache while an address it used is unpaid.
+        self.charge(1)?;
+        let slots =
+            16 + 4 * size_of::<(Key, Constant, Publication)>().div_ceil(size_of::<Constant>());
+        self.reserve_cells(slots)?;
+        let pending = self
+            .memory
+            .cyclic
+            .as_mut()
+            .ok_or("cyclic reference transaction disappeared")?;
+        pending
+            .completed
+            .try_reserve(1)
+            .map_err(|_| "cyclic initializer value allocation failed")?;
+        pending
+            .order
+            .try_reserve(1)
+            .map_err(|_| "cyclic initializer order allocation failed")?;
+        if pending
+            .completed
+            .insert(publication.key(), result)
+            .is_some()
+        {
+            return Err("cyclic initializer completed twice".into());
+        }
+        pending.order.push(publication);
+        pending.retained = pending.retained.saturating_add(slots);
+        Ok(())
+    }
+
+    fn commit_cycle_initializers(&mut self) -> Result<(), Failure> {
+        let Some(pending) = self.memory.cyclic.take() else {
+            return Ok(());
+        };
+        self.charge(pending.order.len())?;
+        for publication in pending.order {
+            let result = *pending
+                .completed
+                .get(&publication.key())
+                .ok_or("cyclic initializer lost its staged value")?;
+            self.commit_initializer(publication, result)?;
+        }
+        Ok(())
+    }
+
+    fn commit_initializer(
+        &mut self,
+        publication: Publication,
+        value: Constant,
+    ) -> Result<(), Failure> {
+        match publication {
+            Publication::Definition(definition) => {
+                self.evaluator.complete_definition(definition, value);
+            }
+            Publication::Associated {
+                instance,
+                source: true,
+                ..
+            } => {
+                self.evaluator.complete_source_associated(instance, value)?;
+            }
+            Publication::Associated {
+                instance,
+                result,
+                source: false,
+            } => {
+                self.evaluator
+                    .complete_associated(instance, result, value)?;
+            }
+            Publication::Inline(source) => self.evaluator.complete_inline(source, value)?,
+            Publication::Anonymous(instance, result) => {
+                self.evaluator
+                    .complete_inline_instance(instance, result, value)?;
+            }
+        }
+        Ok(())
+    }
+}

@@ -68,7 +68,7 @@ impl Machine<'_, '_> {
         } else {
             let value = match location.origin {
                 Origin::Static(id) => {
-                    let Some(value) = Reader::new(self.evaluator.facts()).definition(id) else {
+                    let Some(value) = self.resolved_definition(id) else {
                         self.waiting = Some(crate::const_eval::Requirement::InitializerBody(id));
                         return Ok(Read::Pending);
                     };

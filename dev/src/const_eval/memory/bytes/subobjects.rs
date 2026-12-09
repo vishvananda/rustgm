@@ -64,6 +64,15 @@ impl Machine<'_, '_> {
         }
     }
 
+    pub(in crate::const_eval::memory) fn cyclic_content_target(&self, ty: TypeId) -> bool {
+        use crate::types::{Kind, Primitive};
+        self.all_numeric_bits_valid(ty)
+            || matches!(
+                self.evaluator.facts().types.kind(ty),
+                Some(Kind::Primitive(Primitive::Bool | Primitive::Char))
+            )
+    }
+
     fn all_numeric_bits_valid(&self, ty: TypeId) -> bool {
         use crate::types::{Kind, Primitive};
         matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Primitive(value))

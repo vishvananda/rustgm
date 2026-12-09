@@ -1,4 +1,5 @@
 //! Returning frames publish completed storage before their suspended parent resumes.
+use super::cyclic_storage::Publication;
 use super::{Failure, Frame, Machine, Owner, ValueId, code::Code};
 use crate::sema::values::Constant;
 
@@ -25,24 +26,26 @@ impl Machine<'_, '_> {
         if let Owner::Initializer { definition, .. } = body.owner {
             self.active_initializers.remove(&definition);
             self.validate_result(result, result_ty)?;
-            self.evaluator.complete_definition(definition, result);
+            self.publish_initializer(Publication::Definition(definition), result, result_ty)?;
         }
         if let Owner::InitializerInstance { instance, .. } = body.owner {
             if !self.active_associated.remove(&(instance, body.result)) {
                 return Err("selected initializer return lost active identity".into());
             }
             self.validate_result(result, result_ty)?;
-            if body.source_only {
-                self.evaluator
-                    .complete_source_associated(instance, result)?;
-            } else {
-                self.evaluator
-                    .complete_associated(instance, body.result, result)?;
-            }
+            self.publish_initializer(
+                Publication::Associated {
+                    instance,
+                    result: body.result,
+                    source: body.source_only,
+                },
+                result,
+                result_ty,
+            )?;
         }
         if self.active_inline.remove(&body.source) {
             self.validate_result(result, result_ty)?;
-            self.evaluator.complete_inline(body.source, result)?;
+            self.publish_initializer(Publication::Inline(body.source), result, result_ty)?;
         }
         if let Owner::AnonymousInstance(instance) = body.owner {
             if body.source_only
@@ -57,8 +60,11 @@ impl Machine<'_, '_> {
                 return Err("anonymous return lost its active identity".into());
             }
             self.validate_result(result, result_ty)?;
-            self.evaluator
-                .complete_inline_instance(instance, body.result, result)?;
+            self.publish_initializer(
+                Publication::Anonymous(instance, body.result),
+                result,
+                result_ty,
+            )?;
         }
         if let Some(parent) = self.frames.last_mut() {
             // Storage-read preparation publishes its initializer without a value destination.

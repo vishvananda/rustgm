@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cyclic-content/main.rs",
+  "source_sha256": "dd532f8ae0c07858bf498e0f6481c92e73577c424b949df1b37d5eb009468454",
+  "cfg": [
+    "reject_inactive"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0080]",
+    "rustgm": "cyclic reference uses uninitialized bytes"
+  }
+}
