@@ -1,0 +1,64 @@
+name: Locate retained PA43 prerequisite gaps over original std
+on:
+  push:
+    branches: [qualify/pa26-retained-comparison-with-original-std]
+permissions:
+  contents: read
+jobs:
+  source-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all scratch on disk
+        run: |
+          dir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$dir"
+          filesystem=$(findmnt -T "$dir" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Check the three unchanged source-positive forms in a single original-std graph
+        run: |
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          dir=obj/qualification/pa26-comparisons-source
+          mkdir -p "$dir"
+          python3 - <<'PYCODE'
+          from hashlib import sha256
+          from pathlib import Path
+          import json
+
+          root = Path('pa26/tests')
+          archived = {
+              'derive': 'spec/comparison/derive-boundary.rs',
+              'unsized': 'spec/reference-comparison/contract-unsized-pointee.rs',
+              'range': 'spec/sequence-equality/rest-metadata.rs',
+          }
+          for name, source in archived.items():
+              fixture = root / source
+              plan = dict(schema=1, target='x86_64-unknown-linux-gnu', edition='2024',
+                          panic_strategy='abort', source=source,
+                          source_sha256=sha256(fixture.read_bytes()).hexdigest(), stdout='')
+              (root / f'retained-source-{name}.json').write_text(json.dumps(plan) + '\n')
+          PYCODE
+          status=0
+          python3 scripts/storage.py run --prune-under "$dir" -- python3 scripts/check_hosted_fixture.py             --app obj/rust/release/rustgm --batch pa26/tests/retained-source-{derive,unsized,range}.json             --out "$dir/results" || status=$?
+          if [ "$status" -ne 0 ]; then
+            find "$dir" -name compile.stderr -exec sed -n '1,35p' {} +
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: original-source-comparison-boundary
+          path: |
+            obj/qualification/pa26-comparisons-source/**/compile.stderr
+            obj/qualification/pa26-comparisons-source/**/receipt.json
+            obj/qualification/pa26-comparisons-source/**/runs.json
+            pa26/tests/retained-source-*.json
+          if-no-files-found: ignore
+          retention-days: 7
