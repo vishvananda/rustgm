@@ -132,7 +132,7 @@
     {
       "id": "hosted-original-std",
       "files": {
-        "tests/spec/hosted-async-box-cleanup/main.rs": "eecd00d0b06a2a29562b0a5e31f4e63f12352e26c82148f823f28d371c4e4ee9",
+        "tests/spec/hosted-async-box-cleanup/main.rs": "dc11cf04bf74c0b8b84fae3921af65364874b5c36bf6d8e25e6334cfb54761cb",
         "tests/spec/hosted-async-helper-cancel/main.rs": "317c5fff1d08946824b9a6476c68fc94b58357f856d75406500563125e958789",
         "tests/spec/hosted-async-helper-unwind/main.rs": "ddf290571d05f773c40589f696c7aef373f551bb2e1f890ce6538d3c6f022649",
         "tests/spec/hosted-cancel-guards/main.rs": "d33bdefa6366bb27911a4c4793a90fcd2c5e44bafa9c15c8b7ad2e933c897dd0",

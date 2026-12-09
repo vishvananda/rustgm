@@ -100,6 +100,7 @@ pub fn main() {
 
 #[cfg(box_unwind)]
 pub fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
     let owned = Box::new(Leaf(2));
     WATCH.store(&*owned as *const Leaf as usize, Relaxed);
     let mut value = ManuallyDrop::new((owned, Tail));
@@ -111,7 +112,8 @@ pub fn main() {
         let error = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             cleanup.as_mut().poll(&mut context)
         }));
-        assert!(error.is_err());
+        let payload = error.expect_err("authored boxed destructor must panic");
+        assert_eq!(payload.downcast_ref::<&str>(), Some(&"boxed destructor"));
     }
     WATCH.store(0, Relaxed);
     assert_eq!(TRACE.load(Relaxed), 2678);

@@ -5,7 +5,7 @@
   "panic_strategy": "unwind",
   "rustc_bootstrap": true,
   "source": "spec/hosted-async-box-cleanup/main.rs",
-  "source_sha256": "eecd00d0b06a2a29562b0a5e31f4e63f12352e26c82148f823f28d371c4e4ee9",
+  "source_sha256": "dc11cf04bf74c0b8b84fae3921af65364874b5c36bf6d8e25e6334cfb54761cb",
   "stdout": "Box released before the enclosing unwind suffix\n",
   "cfg": [
     "box_unwind"
