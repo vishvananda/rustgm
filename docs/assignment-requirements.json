@@ -670,9 +670,9 @@
       "pa": 27,
       "id": "27.6",
       "contract": "Interior mutation and runtime validity lints",
-      "implementation": "partial",
+      "implementation": "implemented_component",
       "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Original UnsafeCell trait-object views retain the concrete owner, its layout and the checked vtable identity, authorizing only the underlying cell storage in native and constant execution. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception. Source profile seventeen preserves the checked function identities used by both runtime lints across separately compiled providers and consumers Original transparent string cells now reborrow the initialized byte range through their checked physical field, and mutation preserves the rest of the genuine string storage. The original UnsafeCell also permits writes through a nested dynamically aligned vtable-tail product. Checked physical extent and each nominal tail transition preserve that original cell boundary.",
-      "remaining": "Other unsized backing shapes beyond the selected scalar, slice, UTF-8 and vtable cell storage remain to be classified.",
+      "remaining": "The qualified component awaits joint publication. Operations outside the selected pointer and target profile remain separate from this contract.",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -704,9 +704,10 @@
       ],
       "evidence": [
         "docs/pa27-pa28-remaining.md",
-        "pa27/tests/hosted-dynamic-cell-product.json"
+        "pa27/tests/hosted-dynamic-cell-product.json",
+        "docs/pa27-raw-validity-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA27 finite contract and carried by PA45",
+      "publication": "The raw-validity implementation is complete and awaits joint publication.",
       "units": [
         "raw-validity"
       ]
@@ -715,9 +716,9 @@
       "pa": 27,
       "id": "27.7",
       "contract": "Raw slices/ranges and reconstructed wide values",
-      "implementation": "partial",
-      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits. Retyped slices over initialized bytes preserve their length and byte offset through indexing, rest patterns, and mutable element writes. Primitive cyclic ranges seal their whole extent before publication. Empty numeric slices and nonempty unit slices retain their address and length without acquiring provenance. Reinterpreted reference-free aggregate views in cyclic statics validate the completed active fields using their actual typed layouts and no padding reads. Invalid bool and char fields fail before publication. Whole reborrows over original slice-tail products check all typed prefixes, terminal metadata and backing extent. Raw reborrows of vtable-backed objects retain their checked allocation and vtable, and dispatch from a constant-created reference at runtime. A nested vtable-tailed product preserves both prefixes, dynamic tail padding, metadata and native dispatch through actual CTFE and runtime raw reborrows. Reinterpreted aggregates over cyclic storage now seal transitive symbolic reference words before publication. The direct target is validated against its actual completed bytes, including an invalid Boolean opponent.",
-      "remaining": "Other raw range storage families and longer-lived external storage preparation remain.",
+      "implementation": "implemented_component",
+      "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits. Retyped slices over initialized bytes preserve their length and byte offset through indexing, rest patterns, and mutable element writes. Primitive cyclic ranges seal their whole extent before publication. Empty numeric slices and nonempty unit slices retain their address and length without acquiring provenance. Reinterpreted reference-free aggregate views in cyclic statics validate the completed active fields using their actual typed layouts and no padding reads. Invalid bool and char fields fail before publication. Whole reborrows over original slice-tail products check all typed prefixes, terminal metadata and backing extent. Raw reborrows of vtable-backed objects retain their checked allocation and vtable, and dispatch from a constant-created reference at runtime. A nested vtable-tailed product preserves both prefixes, dynamic tail padding, metadata and native dispatch through actual CTFE and runtime raw reborrows. Reinterpreted aggregates over cyclic storage now seal transitive symbolic reference words before publication. The direct target is validated against its actual completed bytes, including an invalid Boolean opponent. The typed proof suspends for storage supplied by a separately owned static. Both the owning and dependent initializers stay unpublished until the actual transitive target is checked.",
+      "remaining": "The qualified component awaits joint publication. Operations outside the selected pointer and target profile remain separate from this contract.",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
         "dev/src/const_eval/memory/tails.rs",
@@ -749,9 +750,10 @@
         "docs/pa27-raw-slice-review.md",
         "pa27/tests/hosted-raw-object-product.json",
         "pa27/tests/hosted-cyclic-transitive.json",
-        "pa27/tests/hosted-cyclic-transitive-invalid.json"
+        "pa27/tests/hosted-cyclic-transitive-invalid.json",
+        "docs/pa27-raw-validity-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA27 finite contract and carried by PA45",
+      "publication": "The raw-validity implementation is complete and awaits joint publication.",
       "units": [
         "raw-validity"
       ]

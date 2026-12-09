@@ -1,7 +1,10 @@
 //! Validate initialized bytes, not declared shape alone, for content-dependent backedges.
 use super::{Backing, Constant, Failure, Machine, Read, Reader, TypeId, continuations::Source};
 use crate::{
-    const_eval::{cyclic_storage::ByteDuty, static_reads::ReadPurpose},
+    const_eval::{
+        cyclic_storage::{ByteDuty, WordDuty},
+        static_reads::ReadPurpose,
+    },
     resolve::model::DefId,
     sema::values::{Origin, StoredShape},
 };
@@ -105,35 +108,43 @@ impl Machine<'_, '_> {
             let previous = self.slots;
             self.reserve_cells(slots)?;
             self.slots += slots;
-            let checked = self.seal_transitive_words(&duties);
+            let checked = self.retain_cycle_words(&duties);
             self.slots = previous;
             checked?;
         }
         Ok(())
     }
 
-    fn seal_transitive_words(
-        &mut self,
-        duties: &[super::continuations::Duty],
-    ) -> Result<(), Failure> {
+    fn retain_cycle_words(&mut self, duties: &[super::continuations::Duty]) -> Result<(), Failure> {
         for duty in duties {
-            self.charge(1)?;
-            if duty.may_dangle {
-                self.reference_bits(duty.address, duty.ty)?;
-                continue;
-            }
-            let Read::Value(checked) =
-                self.validate_word_reference(duty.address, duty.ty, duty.mutable)?
-            else {
-                return Err(
-                    "transitive cyclic reference requires its prepared external storage".into(),
-                );
-            };
-            if checked != duty.address {
-                return Err("cyclic reference validation changed a symbolic word".into());
-            }
+            self.defer_cycle_word(WordDuty {
+                address: duty.address,
+                ty: duty.ty,
+                mutable: duty.mutable,
+                may_dangle: duty.may_dangle,
+            })?;
         }
         Ok(())
+    }
+
+    pub(in crate::const_eval) fn check_cycle_word(
+        &mut self,
+        duty: WordDuty,
+    ) -> Result<bool, Failure> {
+        self.charge(1)?;
+        if duty.may_dangle {
+            self.reference_bits(duty.address, duty.ty)?;
+            return Ok(true);
+        }
+        let Read::Value(checked) =
+            self.validate_word_reference(duty.address, duty.ty, duty.mutable)?
+        else {
+            return Ok(false);
+        };
+        if checked != duty.address {
+            return Err("cyclic reference validation changed a symbolic word".into());
+        }
+        Ok(true)
     }
 
     fn validate_cycle_span(&mut self, backing: &Backing, duty: ByteDuty) -> Result<(), Failure> {

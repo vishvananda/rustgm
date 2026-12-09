@@ -110,6 +110,7 @@ struct ReadOperation {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReturnTo {
     Root,
+    CycleStorage,
     Value(ValueId),
     Cleanup(u32),
     ExplicitCleanup,
@@ -310,7 +311,7 @@ impl<'a, 'b> Machine<'a, 'b> {
     }
     pub(crate) fn advance(&mut self) -> Result<Progress, Error> {
         self.waiting = None;
-        let result = self.run();
+        let result = self.resume_and_run();
         if result.is_err() {
             self.memory.abandon_byte_reads();
             self.memory.cyclic = None;
@@ -424,6 +425,15 @@ impl<'a, 'b> Machine<'a, 'b> {
         self.frames.push(frame);
         Ok(())
     }
+    fn resume_and_run(&mut self) -> Result<Progress, (usize, Failure)> {
+        if let Some(index) = self.resume_cycle_index()
+            && let Some(progress) = self.resume_cycle().map_err(|error| (index, error))?
+        {
+            return Ok(progress);
+        }
+        self.run()
+    }
+
     fn run(&mut self) -> Result<Progress, (usize, Failure)> {
         loop {
             let Some(frame) = self.frames.pop() else {
@@ -480,10 +490,12 @@ impl<'a, 'b> Machine<'a, 'b> {
                     }
                 }
                 Terminator::Return(value) => {
-                    if let Some(result) =
-                        self.returned(frame, &body, value).map_err(|e| (index, e))?
+                    let result = self.returned(frame, &body, value).map_err(|e| (index, e))?;
+                    if let Some(progress) = self
+                        .return_into_cycle(index, result)
+                        .map_err(|e| (index, e))?
                     {
-                        return Ok(Progress::Complete(result));
+                        return Ok(progress);
                     }
                     continue;
                 }
