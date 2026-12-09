@@ -88,7 +88,10 @@ def validate_workload_stage(root, stage):
         import pa37_self_host
         checked_path(root, f"{stage['path']}/{suite['configuration']}")
         build_self_hosting.source_arguments(pa37_self_host.maintainer_configuration(root))
-        if not suite.get("strict_zero_bringup") or not suite.get("compare_outputs") or not suite.get("negative_controls"):
+        if (suite.get("strict_zero_bringup") is not True
+                or suite.get("optimization") != pa37_self_host.GRADED_OPTIMIZATION
+                or suite.get("compare_outputs") != ["object", "rustgm"]
+                or suite.get("negative_controls") != ["perturbed-stage2-executable", "nonzero-bringup-record"]):
             raise ValueError(f"self-hosting suite manifest is incomplete: {stage['path']}")
         return suite, []
     if kind == "host-tools":

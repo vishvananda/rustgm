@@ -6,13 +6,13 @@
   "default_ladder_through": 24,
   "max_ladder_through": 30,
   "strict_zero_bringup": true,
+  "optimization": 3,
   "compare_outputs": [
-    "program.lowir",
-    "program.native-links.json",
+    "object",
     "rustgm"
   ],
   "negative_controls": [
-    "perturbed-stage2-output",
+    "perturbed-stage2-executable",
     "nonzero-bringup-record"
   ],
   "requires_rust_src": true

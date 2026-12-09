@@ -261,10 +261,10 @@ def build(plan, sources, compiler, compiler_sha256, folder, timeout):
                 raise ValueError('unwind stage lacks its original Rust personality')
         elif links['schema'] != 1:
             raise ValueError('abort stage emitted an unwind link plan')
-        files = output_files(graph)
-        if 'object' in files:
-            backend.verify_object(folder / files['object'])
-        receipt['outputs'] = {name: artifact(folder / filename) for name, filename in files.items()}
+        outputs = output_files(graph)
+        if 'object' in outputs:
+            backend.verify_object(folder / outputs['object'])
+        receipt['outputs'] = {name: artifact(folder / filename) for name, filename in outputs.items()}
         stage_artifacts(folder, receipt)
         if (artifact(compiler) != used or plan.read_bytes() != text
                 or fingerprint(inventory(sources)) != graph['source_sha256']
