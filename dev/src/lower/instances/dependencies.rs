@@ -764,6 +764,12 @@ impl Dependencies {
                     .map_err(|error| error.to_string())?
             {
                 object_types.push(element);
+                if let Some(member) =
+                    crate::sema::compiler_items::source_async_drop_member(report, facts, element)
+                        .map_err(|error| error.to_string())?
+                {
+                    concrete.push(member);
+                }
             }
             if let Some(selection) = crate::sema::compiler_items::source_drop_glue(facts, instance)?
             {

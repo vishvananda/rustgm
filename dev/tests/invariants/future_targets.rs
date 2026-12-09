@@ -66,3 +66,41 @@ fn unused_static_receiver_cannot_authorize_general_async_cleanup_borrows() -> Re
     );
     Ok(())
 }
+
+#[test]
+fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Result {
+    use crate::types::ItemId;
+    let source = test_source::fixture("pa44/tests/spec/async-destructors/actual-generic.rs")?;
+    let report = test_source::source_provider(&source, "closed_async_drop")?;
+    let mut facts = pipeline::analyze_source(&report)?.facts;
+    let item = facts
+        .destructors
+        .async_implementations()
+        .next()
+        .ok_or("actual generic async destructor registration")?
+        .item;
+    let argument = TypeId::primitive(Primitive::U8);
+    let arguments = facts.types.intern_arguments(&[Argument::Type(argument)])?;
+    let target = facts.types.intern(Kind::Adt(item, arguments))?;
+    let method = super::super::member::selected(&report, &mut facts, target)?
+        .ok_or("checked source async destructor")?;
+    let Some(Kind::FunctionItem {
+        item: ItemId(member),
+        arguments: inputs,
+        ..
+    }) = facts.types.kind(method.ty())
+    else {
+        return Err("actual selected destructor function".into());
+    };
+    assert_eq!(
+        facts
+            .types
+            .arguments(inputs)
+            .ok_or("actual arguments")?
+            .collect::<Vec<_>>(),
+        [Argument::Type(argument)]
+    );
+    assert!(facts.authored_async_family(DefId(member))?.is_some());
+    assert!(super::super::member::selected(&report, &mut facts, argument)?.is_none());
+    Ok(())
+}

@@ -1,5 +1,6 @@
 //! Compiler-owned async cleanup never executes the helper's written placeholder.
 mod demand;
+mod member;
 mod recipes;
 use super::Catalog;
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
     types::{Kind, TypeId, arguments::Argument, callable::Convention},
 };
 pub(crate) use demand::target as source_async_drop_glue;
+pub(crate) use member::selected as source_async_drop_member;
 pub(crate) use recipes::recipe;
 
 /// Unused alternate helper declarations retain ordinary source validity. Exact
