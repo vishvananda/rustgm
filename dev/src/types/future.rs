@@ -326,9 +326,9 @@ impl Store {
         let Cached::Ready(application) = shape.applications.get(&arguments)? else {
             return None;
         };
-        if matches!(shape.frame, Frame::CompilerCleanup)
-            && application.compiler_cleanup != Some(false)
-        {
+        // Cancelling the compiler helper synchronously never runs the
+        // asynchronous destruction program or its suspended child.
+        if matches!(shape.frame, Frame::CompilerCleanup) && application.compiler_cleanup.is_none() {
             return None;
         }
         self.list(application.captures)
@@ -381,7 +381,6 @@ impl Store {
     pub(crate) fn has_state_cleanup(&self, future: TypeId) -> bool {
         self.frame_shape(future)
             .is_some_and(|(_, _, shape)| shape.state_cleanup)
-            || self.compiler_cleanup_frame(future) == Some(true)
     }
 
     pub(crate) fn compiler_cleanup_frame(&self, future: TypeId) -> Option<bool> {

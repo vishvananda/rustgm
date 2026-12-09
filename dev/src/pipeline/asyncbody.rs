@@ -308,9 +308,6 @@ pub(crate) fn future_drop(
 ) -> Result<coroutines::Constructed, String> {
     let definition = facts.checked_future_definition(future)?;
     facts.require_compiler_future_frame(future)?;
-    if facts.types.compiler_cleanup_frame(future) == Some(true) {
-        return Err("async cleanup frame requires its generated recursive cancellation".into());
-    }
     let Some(Kind::Future { identity, .. }) = facts.types.kind(future) else {
         return Err("future Drop requires its actual complete application".into());
     };
