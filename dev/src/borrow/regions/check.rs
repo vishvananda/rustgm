@@ -408,13 +408,13 @@ fn body_inner(
             .map_err(|e| error(e.to_string()))?;
     }
     for &(a, b) in &input.assumptions {
-        constraints.assume(a, b).map_err(|e| error(e.to_string()))?;
+        constraints.assume(a, b).map_err(|e| error(format!("declared assumption {a:?} : {b:?}, body {:?}, {} universals: {e}", input.key, input.universals)))?;
     }
-    assume_paid(terms.paid, cfg, input, &mut constraints).map_err(error)?;
-    super::interfaces::assume_inputs(types, queries, input, &mut constraints)?;
+    assume_paid(terms.paid, cfg, input, &mut constraints).map_err(|e| error(format!("PA44 trace {:?}, {} universals: {e}", input.key, input.universals)))?;
+    super::interfaces::assume_inputs(types, queries, input, &mut constraints).map_err(|e| error(format!("input formation {:?}, {} universals: {}", input.key, input.universals, e.message)))?;
     constraints
         .assume_outlives_clauses(queries, input.type_assumptions.iter().copied())
-        .map_err(error)?;
+        .map_err(|e| error(format!("PA44 trace {:?}, {} universals: {e}", input.key, input.universals)))?;
     let mut provenance = cfg
         .map(|cfg| super::places::bounds(types, cfg))
         .transpose()
@@ -460,7 +460,7 @@ fn body_inner(
     )?;
     super::interfaces::require_return(types, input, cfg, &mut constraints, first_proof)?;
     let (proof, output) = super::output::finish(constraints, input)
-        .map_err(|e| unsatisfied(input, &provenance, first_proof, e))?;
+        .map_err(|e| { let mut failure = unsatisfied(input, &provenance, first_proof, e); failure.error.message = format!("solution {:?}, {} universals: {}", input.key, input.universals, failure.error.message); failure })?;
     let hidden_regions = members.finish(&proof).map_err(|e| error(e.to_string()))?;
     Ok(Body {
         hidden_regions,
@@ -539,7 +539,7 @@ fn require_obligations<'a>(
             members,
         )
         .map_err(|message| Failure {
-            error: error(message),
+            error: error(format!("obligation {index}: {message}")),
             obligation: omissible(obligation.kind).then_some(index),
         })?;
     }
