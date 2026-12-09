@@ -604,7 +604,51 @@ impl Checker<'_> {
         // The borrow's own type remains separate for its place/loan proof.
         pending.receiver = expected_receiver;
         pending.async_call = Some(call);
+        let result = if kind == CallTrait::FnOnce
+            && let Some(expected) = self.known_owned_async_result(node, subject, tuple)?
+        {
+            // The source family fixes an owning call's result independently
+            // of the call site. Still prove the actual member returns it.
+            self.equate(node, result, expected)?;
+            expected
+        } else {
+            result
+        };
         self.flattened_invocation(node, fields, result)
+    }
+
+    fn known_owned_async_result(
+        &mut self,
+        node: NodeId,
+        subject: TermId,
+        tuple: TermId,
+    ) -> Result<Option<TermId>, Error> {
+        use crate::types::{Kind, closure::CallKind, infer::Error as Inference};
+        let resolve =
+            |this: &mut Self, term| match this.state.infer.resolved(&mut this.facts.types, term) {
+                Ok(ty) => Ok(Some(ty)),
+                Err(Inference::Unresolved | Inference::Normalization) => Ok(None),
+                Err(error) => Err(this.error(node, error)),
+            };
+        let Some(subject) = resolve(self, subject)? else {
+            return Ok(None);
+        };
+        let Some(Kind::Closure { identity, .. }) = self.facts.types.kind(subject) else {
+            return Ok(None);
+        };
+        if self.facts.types.closure_kind(identity) != Some(CallKind::Once)
+            || self.facts.declared_lending_result(identity).is_none()
+        {
+            return Ok(None);
+        }
+        let Some(tuple) = resolve(self, tuple)? else {
+            return Ok(None);
+        };
+        let result = self
+            .facts
+            .open_lending_result(subject, tuple, None)
+            .map_err(|error| self.error(node, error))?;
+        self.known(node, result).map(Some)
     }
 
     pub(super) fn retain_invocation(
