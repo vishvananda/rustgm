@@ -80,6 +80,13 @@ pub(crate) struct CancellationAwait {
     pub owners: Box<[CancellationOwner]>,
 }
 
+/// A checked lexical local keeps one immutable physical frame coordinate.
+#[derive(Clone, Copy)]
+pub(crate) struct PinnedLocal {
+    pub local: LocalId,
+    pub field: ProjectionId,
+}
+
 /// An initialized local with fixed subplaces that need an initialization
 /// correction at the suspension. The original ownership proof retains them.
 #[derive(Debug)]

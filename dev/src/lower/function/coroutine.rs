@@ -6,6 +6,27 @@ use crate::{
 };
 
 impl Lower<'_, '_, '_> {
+    pub(super) fn anchor_future_locals(&mut self, frame: ProjectionId) -> Result<(), &'static str> {
+        if self.future_pins.is_empty() || frame != ProjectionId(1) {
+            return Ok(());
+        }
+        let base = self
+            .place(Place::Projection(frame))?
+            .ok_or("pinned future has no actual anchored frame address")?;
+        for pinned in self.future_pins {
+            let offset = self.future_offset(pinned.field)?;
+            let address = self.offset(base, offset)?;
+            let local = self
+                .locals
+                .get_mut(pinned.local.0 as usize)
+                .ok_or("pinned future lost its actual authored local")?;
+            if local.replace(address).is_some() {
+                return Err("pinned future local has already been anchored");
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn project_future(
         &mut self,
         id: ProjectionId,

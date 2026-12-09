@@ -109,15 +109,17 @@ fn seal_checked_future(
         let owners = checked
             .suspension_owners(template.body.key())
             .unwrap_or(&[]);
-        suspension_layout::seal(
-            facts,
-            template,
-            identity,
-            future,
-            arena,
-            regions,
-            (awaits, owners),
-        )?;
+        if let Some(pinned) = checked.pinned_await_roots(identity) {
+            suspension_layout::seal(
+                facts,
+                template,
+                identity,
+                future,
+                arena,
+                regions,
+                (awaits, owners, pinned),
+            )?;
+        }
     }
     facts.infer_checked_async_future(owner, arena)?;
     facts.close_opaque_results(report, owner, &regions.hidden_regions)
@@ -186,6 +188,9 @@ pub(crate) fn future_poll(
     let awaits = checked
         .await_points(identity)
         .ok_or("poll lost its checked suspension points")?;
+    let pinned = checked
+        .pinned_await_roots(identity)
+        .ok_or("poll requires its actual supported address roots")?;
     if !awaits.is_empty() && !facts.types.has_suspension_frame(method.key().future) {
         return Err("future poll requires lowering its checked suspension transitions".into());
     }
@@ -219,7 +224,7 @@ pub(crate) fn future_poll(
             {
                 coroutines::poll_entry(facts, materialized, &entry, guards)
             } else {
-                coroutines::cfg_poll_entry(facts, materialized, &entry, awaits, guards)
+                coroutines::cfg_poll_entry(facts, materialized, &entry, (awaits, pinned), guards)
             }
             .map_err(String::from)
         },

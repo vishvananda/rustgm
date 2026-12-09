@@ -367,6 +367,18 @@ fn prepare_runtime_entries(
     Ok(())
 }
 impl<'a> Context<'a> {
+    pub(super) fn future_pins(&self, index: usize) -> &'a [crate::body::coroutines::PinnedLocal] {
+        let Some(crate::borrow::incremental::Bridge::Factory(permit)) = self
+            .forwarding
+            .and_then(|forwarding| forwarding.get(&index))
+        else {
+            return &[];
+        };
+        permit
+            .future()
+            .map_or(&[], crate::body::coroutines::Permit::pinned_locals)
+    }
+
     pub(super) fn generator_replay(
         &self,
         index: usize,

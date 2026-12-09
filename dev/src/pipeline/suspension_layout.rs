@@ -2,8 +2,7 @@
 use super::super::frame_cleanup::types_cleanup_free;
 use crate::{
     body::{
-        coroutines::suspended_borrow_roots,
-        ir::{LocalKind, Place, Rvalue},
+        ir::{LocalId, LocalKind, Place},
         templates::Template,
     },
     borrow::{liveness::suspension::Await, regions},
@@ -18,13 +17,13 @@ pub(super) fn seal(
     future: TypeId,
     arena: &Identity,
     regions: &regions::Body,
-    (awaits, owners): (&[Await], &[TypeId]),
+    (awaits, owners, pinned): (&[Await], &[TypeId], &[LocalId]),
 ) -> Result<(), &'static str> {
     if awaits.is_empty() {
         let checked = needs_checked_capture_frame(facts, template, future, regions)?;
         facts.types.seal_capture_frame(identity, arena, checked)?;
     } else {
-        let Some(fields) = suspending_fields(facts, template, future, awaits)? else {
+        let Some(fields) = suspending_fields(facts, template, future, awaits, pinned)? else {
             return Ok(());
         };
         let cleanup = if template.destruction.is_empty() {
@@ -38,7 +37,7 @@ pub(super) fn seal(
                 fields.iter().chain(captures).chain(owners).copied(),
             )?
         };
-        if cleanup && !whole_state_cleanup(facts, template, awaits) {
+        if cleanup && (!pinned.is_empty() || !whole_state_cleanup(facts, template, awaits)) {
             return Ok(());
         }
         facts
@@ -98,38 +97,18 @@ fn suspending_fields(
     template: &Template,
     future: TypeId,
     awaits: &[Await],
+    pinned: &[LocalId],
 ) -> Result<Option<Vec<TypeId>>, &'static str> {
     let body = &template.body;
-    // Until cancellation and pinned loans have a frame representation, the
-    // live-use set is sufficient only when no storage can survive just for
-    // cleanup or as the referent of an interior address.
-    // An external borrowed input can cross a poll without moving its referent.
-    // Keep its actual lifetime in the application-dependent storage types.
-    // The local-address check below still rejects moving an interior referent.
+    // The ordinary move slots, cleanup-only owners and pinned addresses have
+    // separate storage roles. A pinned root cannot also use a moving slot.
+    // External borrowed inputs keep their actual lifetimes without pinning
+    // any storage owned by this frame.
     let captures = future_captures(facts, future)?;
     if captures.iter().any(|&capture| !frame_field(facts, capture)) {
         return Ok(None);
     }
-    if body.values.iter().any(|value| {
-        matches!(
-            value.kind,
-            Rvalue::Address(_) | Rvalue::Borrow { .. } | Rvalue::Reborrow { .. }
-        )
-    }) {
-        let work = body.locals.len()
-            + body.projections.len()
-            + body.blocks.len()
-            + body.statements.len()
-            + body.values.len();
-        let bytes = (body.locals.len() + body.projections.len())
-            .saturating_mul(2 * size_of::<u32>())
-            .saturating_add(body.blocks.len().saturating_mul(4 * size_of::<usize>()));
-        facts.charge_caller_inputs(work.saturating_mul(2), bytes)?;
-        if !suspended_borrow_roots(body, awaits)?.is_some_and(|roots| roots.is_empty()) {
-            return Ok(None);
-        }
-    }
-    let count = awaits.iter().fold(0_usize, |count, await_point| {
+    let count = awaits.iter().fold(pinned.len(), |count, await_point| {
         count
             .saturating_add(1)
             .saturating_add(await_point.spill_count())
@@ -139,7 +118,10 @@ fn suspending_fields(
     for place in awaits.iter().flat_map(Await::frame_values) {
         match place {
             Place::Projection(_) | Place::Static(_) => return Ok(None),
-            Place::Local(id) if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_)) => {
+            Place::Local(id)
+                if matches!(body.locals[id.0 as usize].kind, LocalKind::Guard(_))
+                    || pinned.binary_search_by_key(&id.0, |local| local.0).is_ok() =>
+            {
                 return Ok(None);
             }
             Place::Local(_) | Place::Temporary(_) => {}
@@ -147,6 +129,15 @@ fn suspending_fields(
         let ty = body
             .place_type(place)
             .ok_or("suspension frame lost its checked field type")?;
+        if !frame_field(facts, ty) {
+            return Ok(None);
+        }
+        fields.push(ty);
+    }
+    for &root in pinned {
+        let ty = body
+            .place_type(Place::Local(root))
+            .ok_or("suspension frame lost its actual pinned root type")?;
         if !frame_field(facts, ty) {
             return Ok(None);
         }

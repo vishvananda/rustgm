@@ -7,7 +7,7 @@ use super::{
     SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
     index, inner_poll, prelude, resumption,
 };
-use crate::body::coroutines::FrameVacancy;
+use crate::body::coroutines::{FrameVacancy, PinnedLocal};
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     body::{
@@ -159,7 +159,7 @@ pub(crate) fn build(
     facts: &mut Declarations,
     application: Materialized,
     entry: &Entry,
-    points: &[AwaitPoint],
+    (points, pinned): (&[AwaitPoint], &[LocalId]),
     guards: FutureGuards,
 ) -> Result<Constructed, &'static str> {
     let (mut body, contract, origin, captures) = checked_application(facts, application, entry)?;
@@ -180,6 +180,7 @@ pub(crate) fn build(
     resumption::cleanup_free_protocol(facts, &body, output)?;
     let context = add_context(&facts.types, &mut body)?;
     let stages = prepare_stages(facts, &mut body, captures, &suspensions, points)?;
+    let pinned = permanent_slots(facts, &mut body, captures, points, pinned)?;
     let source = await_source::Original::take(&mut body, captures)?;
     let evidence = GraphEvidence {
         sites: stages.iter().map(|stage| stage.evidence).collect(),
@@ -187,6 +188,7 @@ pub(crate) fn build(
         blocks: index(source.blocks.len())?,
         captures,
         frame: entry.frame,
+        pinned,
     };
     let flow = Flow {
         graph: Graph::checked(&evidence)?,
@@ -207,6 +209,43 @@ pub(crate) fn build(
             guards,
         },
     )
+}
+
+fn permanent_slots(
+    facts: &Declarations,
+    body: &mut Body,
+    captures: u32,
+    points: &[AwaitPoint],
+    pinned: &[LocalId],
+) -> Result<Box<[PinnedLocal]>, &'static str> {
+    if pinned.is_empty() {
+        return Ok(Box::default());
+    }
+    facts.charge_caller_inputs(
+        points.len().saturating_add(pinned.len()),
+        pinned
+            .len()
+            .saturating_mul(size_of::<PinnedLocal>() + size_of::<Projection>()),
+    )?;
+    let mut field = captures + 1;
+    for point in points {
+        field = field
+            .checked_add(1 + index(point.spill_count())?)
+            .ok_or("future pinned storage coordinate overflow")?;
+    }
+    pinned
+        .iter()
+        .map(|source| {
+            let local = LocalId(source.0 + 2);
+            let ty = body
+                .place_type(Place::Local(local))
+                .ok_or("pinned frame lost its actual authored local")?;
+            Ok(PinnedLocal {
+                local,
+                field: frame_field(&facts.types, body, &mut field, ty)?,
+            })
+        })
+        .collect()
 }
 
 fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<(), &'static str> {
@@ -1220,6 +1259,7 @@ pub(in crate::body::coroutines) fn validate(
         validate_site(types, body, graph, ordinal, *site)?;
     }
     validate_child_cleanup(body, graph.sites)?;
+    validate_pinned_storage(types, body, &evidence.pinned)?;
     evidence.partial.validate(body)?;
     let state_type = types.future_state_type(permit.future)?;
     let state = state_input(body, state_type, 5, |kind| {
@@ -1230,6 +1270,33 @@ pub(in crate::body::coroutines) fn validate(
         if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
     })?;
     super::super::invalid_poll::validate(types, body, graph.invalid().0, state, returned, guards)
+}
+
+fn validate_pinned_storage(
+    types: &Store,
+    body: &Body,
+    pinned: &[PinnedLocal],
+) -> Result<(), &'static str> {
+    if !pinned
+        .windows(2)
+        .all(|pair| pair[0].local.0 < pair[1].local.0)
+    {
+        return Err("future pinned locals are not the checked distinct lexical roots");
+    }
+    for pinned in pinned {
+        let field = body
+            .projections
+            .get(pinned.field.0 as usize)
+            .ok_or("future pinned local lost its backing field")?;
+        if pinned.local.0 < 2
+            || field.base != Place::Projection(FRAME)
+            || body.place_type(Place::Local(pinned.local)) != Some(field.ty)
+            || super::super::framing::field(types, body, field)? == 0
+        {
+            return Err("future pinned local changed its actual in-frame storage");
+        }
+    }
+    Ok(())
 }
 
 fn validate_child_cleanup(body: &Body, sites: &[SiteEvidence]) -> Result<(), &'static str> {

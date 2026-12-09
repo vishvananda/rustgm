@@ -2,8 +2,8 @@
 use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
     body::{
-        coroutines::{CancellationAwait, PartialAwait},
-        ir::Body,
+        coroutines::{CancellationAwait, PartialAwait, suspended_borrow_roots},
+        ir::{Body, LocalId, Rvalue},
     },
     borrow::{
         liveness::suspension::{self, Await, YieldPoint},
@@ -15,9 +15,14 @@ use crate::{
 #[derive(Default)]
 pub(super) struct CheckedSuspensions {
     pub future_arena: Option<Identity>,
-    awaits: HashMap<OpaqueId, Box<[Await]>>,
+    awaits: HashMap<OpaqueId, AwaitFamily>,
     generators: Option<Box<CheckedGenerators>>,
     suspension_owners: HashMap<BodyKey, Box<[TypeId]>>,
+}
+
+struct AwaitFamily {
+    points: Box<[Await]>,
+    pinned: Option<Box<[LocalId]>>,
 }
 
 struct CheckedGenerators {
@@ -110,7 +115,14 @@ impl CheckedSuspensions {
         }
         merge_cancellation(&mut awaits, cancellation, remaining)?;
         if !awaits.is_empty() {
-            self.awaits.insert(identity, awaits);
+            let pinned = pin_inventory(body, &awaits, remaining)?;
+            self.awaits.insert(
+                identity,
+                AwaitFamily {
+                    points: awaits,
+                    pinned,
+                },
+            );
         }
         Ok(())
     }
@@ -142,6 +154,33 @@ impl CheckedSuspensions {
         generators.yields.insert(key, points);
         Ok(())
     }
+}
+
+fn pin_inventory(
+    body: &Body,
+    points: &[Await],
+    remaining: &mut usize,
+) -> Result<Option<Box<[LocalId]>>, &'static str> {
+    if !body.values.iter().any(|value| {
+        matches!(
+            value.kind,
+            Rvalue::Address(_) | Rvalue::Borrow { .. } | Rvalue::Reborrow { .. }
+        )
+    }) {
+        return Ok(Some(Box::default()));
+    }
+    let work = body.locals.len()
+        + body.projections.len()
+        + body.blocks.len()
+        + body.statements.len()
+        + body.values.len();
+    let bytes = (body.locals.len() + body.projections.len())
+        .saturating_mul(2 * size_of::<u32>())
+        .saturating_add(body.blocks.len().saturating_mul(4 * size_of::<usize>()));
+    *remaining = remaining
+        .checked_sub(work.saturating_mul(2).saturating_add(bytes))
+        .ok_or("pinned suspension roots exceed the batch work budget")?;
+    suspended_borrow_roots(body, points)
 }
 
 fn merge_cancellation(
@@ -203,8 +242,18 @@ impl Checked<'_> {
                 .as_ref()?
                 .awaits
                 .get(&identity)
-                .map_or(&[], AsRef::as_ref),
+                .map_or(&[], |family| &family.points),
         )
+    }
+
+    /// The reachable authored roots need permanent backing. An unsupported
+    /// address profile is distinct from an ordinary frame with no such roots.
+    pub(crate) fn pinned_await_roots(&self, identity: OpaqueId) -> Option<&[LocalId]> {
+        let suspensions = self.state.suspensions.as_ref()?;
+        suspensions
+            .awaits
+            .get(&identity)
+            .map_or(Some(&[]), |family| family.pinned.as_deref())
     }
 
     /// Reachable yields and ordinary live storage from this checked generator.

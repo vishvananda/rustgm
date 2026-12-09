@@ -147,6 +147,7 @@ struct Lower<'a, 'b, 'c> {
     context: &'a mut Context<'c>,
     body: &'b ir::Body,
     generator_replay: Option<&'c crate::body::generators::coordinates::Replay>,
+    future_pins: &'c [crate::body::coroutines::PinnedLocal],
     callable_origins: Option<Box<crate::body::operand_origins::Origins<'b>>>,
     assembly_outputs: Option<Box<crate::support::hash::HashMap<(u32, u32), Value>>>,
     cleanup: Option<Box<cleanup::Pending<'b>>>,
@@ -225,6 +226,7 @@ pub(super) fn lower<'b>(
     let mut lower = Lower {
         body_index,
         generator_replay: context.generator_replay(body_index),
+        future_pins: context.future_pins(body_index),
         native,
         object_arguments: scratch.object_arguments,
         context,
@@ -407,7 +409,10 @@ impl Lower<'_, '_, '_> {
                 return Err("future cleanup has no proved destruction plan");
             }
             Action::BindView { view, place } => self.bind_view(view, place)?,
-            Action::Project(id) => self.project(id)?,
+            Action::Project(id) => {
+                self.project(id)?;
+                self.anchor_future_locals(id)?;
+            }
             Action::Select { projection, anchor } => self.select(projection, anchor)?,
             Action::StorageLive(id)
                 if self.body.locals[id.0 as usize].kind == LocalKind::Variadic =>
@@ -468,7 +473,11 @@ impl Lower<'_, '_, '_> {
             None
         };
         for (index, local) in self.body.locals.iter().enumerate() {
-            let address = if live.as_ref().is_none_or(|live| live[index]) {
+            let backed_by_frame = self
+                .future_pins
+                .binary_search_by_key(&index, |site| site.local.0 as usize)
+                .is_ok();
+            let address = if !backed_by_frame && live.as_ref().is_none_or(|live| live[index]) {
                 let id = ir::LocalId(u32::try_from(index).map_err(|_| "too many body locals")?);
                 self.allocate_local(local.ty, local.kind, self.addresses.needs(Place::Local(id)))?
             } else {

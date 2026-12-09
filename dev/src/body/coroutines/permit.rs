@@ -110,6 +110,12 @@ impl Permit {
     pub(crate) const fn source(&self) -> BodyOrigin {
         self.source
     }
+    pub(crate) fn pinned_locals(&self) -> &[super::PinnedLocal] {
+        match &self.identity {
+            Identity::SuspendingPoll { evidence, .. } => &evidence.pinned,
+            _ => &[],
+        }
+    }
     pub(crate) fn require_original(
         &self,
         original: &Body,

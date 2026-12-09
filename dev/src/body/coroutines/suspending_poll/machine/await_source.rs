@@ -66,7 +66,7 @@ pub(crate) fn suspended_borrow_roots(
     if !addressed.contains(&true) {
         return Ok(Some(Box::default()));
     }
-    let mut inventory = Inventory::new(body)?;
+    let mut inventory = Inventory::read(body, capture_count(body)?)?;
     let mut visited = vec![false; body.locals.len()];
     for point in points {
         let site = inventory.next(point.block, point.result, point.statement)?;
@@ -150,6 +150,10 @@ pub(super) struct Inventory<'a> {
 impl<'a> Inventory<'a> {
     pub(super) fn new(body: &'a Body) -> Result<Self, &'static str> {
         let captures = check_locals(body)?;
+        Self::read(body, captures)
+    }
+
+    fn read(body: &'a Body, captures: u32) -> Result<Self, &'static str> {
         Ok(Self {
             body,
             captures,
