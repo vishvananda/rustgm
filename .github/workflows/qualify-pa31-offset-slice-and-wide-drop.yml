@@ -1,0 +1,62 @@
+name: Qualify PA31 selected slice field and original owned wide cleanup
+on:
+  push:
+    branches: [qualify/pa31-offset-slice-and-wide-drop]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check exact source offsets and destructor declarations
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='const_functions::declared_const_operations_match_rustc --lib-case sema::bodies::effect_facts::displacement_rows::tests::original_offset_macro_keeps_open_parent_and_distinct_field_operands'
+          make test-upstream
+      - name: Compare selected slice fields and wide cleanup over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/selected-slice-and-wide-drop
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa31/tests/hosted-offset-slice-field.json pa31/tests/hosted-wide-drop.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,36p' {} +
+            exit "$status"
+          fi
+      - name: Validate the absent gate and dynamic alignment rejections
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/selected-slice-and-wide-drop
+          status=0
+          for manifest in hosted-offset-slice-field-ungated hosted-offset-slice-field-dynamic; do
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest "pa31/tests/$manifest.json" --out "$d/$manifest" || status=$?
+          done
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,26p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: selected-slice-and-wide-drop-receipts
+          path: |
+            obj/qualification/selected-slice-and-wide-drop/**/compile.stderr
+            obj/qualification/selected-slice-and-wide-drop/**/receipt.json
+            obj/qualification/selected-slice-and-wide-drop/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
