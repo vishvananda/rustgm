@@ -31,6 +31,7 @@ mod name_calls;
 mod operator_calls;
 mod panicking;
 mod place_cache;
+mod pointed_extent;
 mod ptr_values;
 mod queried_fields;
 mod raw_reads;
