@@ -430,8 +430,7 @@
         "carried_by": "pa45",
         "deferred_units": [
           "const-memory",
-          "const-callables",
-          "source-runtime"
+          "const-callables"
         ],
         "deferred_requirements": [
           "25.3",
@@ -465,15 +464,10 @@
         "kind": "finite",
         "carried_by": "pa45",
         "deferred_units": [
-          "hook-closure",
           "format-derive",
-          "generic-transport",
-          "source-runtime"
+          "generic-transport"
         ],
         "deferred_requirements": [
-          "26.1",
-          "26.3",
-          "26.6",
           "26.7",
           "26.8",
           "26.9",
@@ -482,7 +476,8 @@
       },
       "release_evidence": [
         "docs/pa26-operator-kernel-release.md",
-        "docs/pa26-iteration-kernel-release.md"
+        "docs/pa26-iteration-kernel-release.md",
+        "docs/pa26-hook-closure.md"
       ]
     },
     {
@@ -502,18 +497,16 @@
         "kind": "finite",
         "carried_by": "pa45",
         "deferred_units": [
-          "raw-validity",
           "const-memory"
         ],
         "deferred_requirements": [
           "27.4",
-          "27.5",
-          "27.6",
-          "27.7"
+          "27.5"
         ]
       },
       "release_evidence": [
-        "docs/pa27-unsafe-places-release.md"
+        "docs/pa27-unsafe-places-release.md",
+        "docs/pa27-raw-validity-closure.md"
       ]
     },
     {
@@ -534,22 +527,20 @@
         "kind": "finite",
         "carried_by": "pa45",
         "deferred_units": [
-          "intrinsic-closure",
           "const-memory",
           "generic-transport",
-          "const-callables",
-          "source-runtime"
+          "const-callables"
         ],
         "deferred_requirements": [
           "28.1",
-          "28.4",
           "28.5",
           "28.6"
         ]
       },
       "release_evidence": [
         "docs/pa28-runtime-memory-release.md",
-        "docs/pa28-atomic-u32-release.md"
+        "docs/pa28-atomic-u32-release.md",
+        "docs/pa28-intrinsic-closure.md"
       ]
     },
     {
@@ -603,7 +594,6 @@
         "kind": "finite",
         "carried_by": "pa45",
         "deferred_units": [
-          "ffi-closure",
           "value-metadata",
           "generic-transport"
         ],
@@ -613,7 +603,8 @@
         ]
       },
       "release_evidence": [
-        "docs/pa30-c-abi-release.md"
+        "docs/pa30-c-abi-release.md",
+        "docs/pa30-ffi-closure.md"
       ]
     },
     {
@@ -633,13 +624,12 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "source-runtime"
-        ],
+        "deferred_units": [],
         "deferred_requirements": []
       },
       "release_evidence": [
-        "docs/pa31-source-declarations-release.md"
+        "docs/pa31-source-declarations-release.md",
+        "docs/pa31-source-runtime-closure.md"
       ]
     },
     {
@@ -867,12 +857,20 @@
       "path": "pa42",
       "title": "Target-specific closure",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented",
       "scope": "Target attributes and assembly contracts against explicit backend capabilities",
       "test_families": [
         "asm constraints",
         "target features",
         "unsupported capability rejection"
+      ],
+      "additional_modes": [
+        "--emit-types"
+      ],
+      "release_evidence": [
+        "pa42/README.md",
+        "pa42/reference.json",
+        "docs/pa42-pa43-paired-release.md"
       ]
     },
     {
@@ -880,13 +878,24 @@
       "path": "pa43",
       "title": "Async lowering",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented",
       "scope": "Async functions/blocks, suspension liveness and future state machines",
       "test_families": [
         "poll transitions",
         "stored locals",
         "readiness",
         "suspension state"
+      ],
+      "additional_modes": [
+        "--emit-types",
+        "--emit-crate-ast",
+        "--emit-expanded-crate",
+        "--emit-names"
+      ],
+      "release_evidence": [
+        "pa43/README.md",
+        "pa43/reference.json",
+        "docs/pa42-pa43-paired-release.md"
       ]
     },
     {
@@ -923,8 +932,7 @@
         "pa25": {
           "units": [
             "const-memory",
-            "const-callables",
-            "source-runtime"
+            "const-callables"
           ],
           "requirements": [
             "25.3",
@@ -938,15 +946,10 @@
         },
         "pa26": {
           "units": [
-            "hook-closure",
             "format-derive",
-            "generic-transport",
-            "source-runtime"
+            "generic-transport"
           ],
           "requirements": [
-            "26.1",
-            "26.3",
-            "26.6",
             "26.7",
             "26.8",
             "26.9",
@@ -955,27 +958,21 @@
         },
         "pa27": {
           "units": [
-            "raw-validity",
             "const-memory"
           ],
           "requirements": [
             "27.4",
-            "27.5",
-            "27.6",
-            "27.7"
+            "27.5"
           ]
         },
         "pa28": {
           "units": [
-            "intrinsic-closure",
             "const-memory",
             "generic-transport",
-            "const-callables",
-            "source-runtime"
+            "const-callables"
           ],
           "requirements": [
             "28.1",
-            "28.4",
             "28.5",
             "28.6"
           ]
@@ -996,7 +993,6 @@
         },
         "pa30": {
           "units": [
-            "ffi-closure",
             "value-metadata",
             "generic-transport"
           ],
@@ -1006,9 +1002,7 @@
           ]
         },
         "pa31": {
-          "units": [
-            "source-runtime"
-          ],
+          "units": [],
           "requirements": []
         },
         "pa34": {

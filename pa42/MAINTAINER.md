@@ -202,7 +202,7 @@ NaNs, the MXCSR invalid flag, and that upper lanes do not participate.
 The [packed half predicate fixture](tests/hosted-avx512-half-predicates.json)
 also checks lane masks, including the highest lane at each vector width.
 
-The whole assignment remains planned. Native assembly checkpoints and exact
+The whole assignment combines the target-closure and released course components. Native assembly checkpoints and exact
 upstream consumers are listed in [the fixture notes](tests/README.md).
 
 ### Hosted target capability boundary

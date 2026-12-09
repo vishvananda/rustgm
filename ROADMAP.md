@@ -100,8 +100,10 @@ finite contracts, with deferred units and requirement rows carried by
 **implemented** with active consumer, self-hosting and host-tool grading
 suites. PA40 grades both panic profiles in text and native runs. PA41 grades
 edition and attribute rules and runs a mixed-edition graph over original std.
-PA42–PA45 remain planned as whole assignments. PA42 has released three
-[components](pa42/MAINTAINER.md#released-components) with 67 course cases.
+PA42 and PA43 grade target assembly and generated async execution. PA42
+combines 76 course cases with native and original std checks. PA43 combines
+22 course cases with original std and separate-crate generated-body checks.
+PA44 and PA45 remain planned.
 Planned and empty whole-assignment suites fail.
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
@@ -517,8 +519,8 @@ Assignments closed at a finite contract grade the union of their released units.
 | [39](pa39/README.md) | Derive and attribute macros | implemented |
 | [40](pa40/README.md) | Panic and unwinding | implemented |
 | [41](pa41/README.md) | Edition and attribute closure | implemented |
-| [42](pa42/README.md) | Target-specific closure | planned |
-| [43](pa43/README.md) | Async lowering | planned |
+| [42](pa42/README.md) | Target-specific closure | implemented |
+| [43](pa43/README.md) | Async lowering | implemented |
 | [44](pa44/README.md) | Async ownership | planned |
 | [45](pa45/README.md) | Frontend acceptance | planned |
 

@@ -1,6 +1,7 @@
 # RustGM Programming Assignment 43 — Async lowering
 
-The graded suite for this assignment is pending.
+The [graded suite](tests/manifest.json) contains 22 course cases. Run
+`make -C pa43 test` from the repository root.
 
 Use [PA31](../pa31/README.md)'s actual source callable and coroutine
 declarations to lower async functions, async blocks, and generated
@@ -40,7 +41,7 @@ and resumption after a yield. Test manual resume effects separately
 from generated transitions. Observe exact yielded and returned values,
 and check exhaustion on later iterator calls.
 
-The draft [native async cases](tests/units/async.json) check two capture-free
+The [native async cases](tests/units/async.json) check two capture-free
 blocks in one body. One suspends twice and the other completes on its first
 poll. Both defer their body effects through construction. A separate
 `async move` case checks two owned scalar captures, including a value used

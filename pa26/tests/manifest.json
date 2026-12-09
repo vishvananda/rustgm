@@ -7,7 +7,8 @@
  "contract": "finite",
  "units": [
   "operator-kernel",
-  "iteration-kernel"
+  "iteration-kernel",
+  "hook-closure"
  ],
  "discovery": [
   "tests/spec/assignment",
@@ -424,7 +425,17 @@
   "tests/spec/iteration/shared-collections/slice-iter-reified.rs",
   "tests/spec/iteration/shared-collections/slice-iter.rs",
   "tests/spec/iteration/shared-collections/slice-qualified.rs",
-  "tests/spec/iteration/shared-collections/slice-rest-length.rs"
+  "tests/spec/iteration/shared-collections/slice-rest-length.rs",
+  "tests/spec/primitive-constants/float-required.rs",
+  "tests/spec/primitive-constants/float-trait-priority.rs",
+  "tests/spec/primitive-constants/float-bounds.rs",
+  "tests/spec/primitive-constants/float-wide-bounds.rs",
+  "tests/spec/primitive-constants/float-wide-ungated.rs",
+  "tests/spec/reference-comparison/contract-unsized-pointee.rs",
+  "tests/spec/reference-comparison/string-runtime.rs",
+  "tests/spec/sequence-equality/rest-metadata.rs",
+  "tests/spec/comparison/derive-boundary.rs",
+  "tests/spec/comparison/derived-record-native.rs"
  ],
  "cases": [
   {
@@ -19030,6 +19041,219 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/float-required.rs",
+   "source_sha256": "7419b303197de90adbd19de01526b341c6325458a1262c7c6842bba26c74a544",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/float-trait-priority.rs",
+   "source_sha256": "92f169294346232bf7ca34524162e4835b2cb56177fc991ccc1bde041d9b8893",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/float-bounds.rs",
+   "source_sha256": "b789fe0f22db3422960df13512ff53b8b5a59421f51d9066bff2406d9b714bbd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/float-wide-bounds.rs",
+   "source_sha256": "14e44eb64b9928efe3591e753f1fb13294709274f820cdfa6491ecf9da5cb316",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/float-wide-ungated.rs",
+   "source_sha256": "0c1fd10ce966455c9b4f753130565c0436c2bc63e9877153f0e9609331840dec",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/reference-comparison/contract-unsized-pointee.rs",
+   "source_sha256": "ec3e231403669bc50016ba67b92d0ff7cfc7d0850f008046e30228ddbc3679e5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.reference-comparison"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/reference-comparison/string-runtime.rs",
+   "source_sha256": "28c7f4da571aea1080eb01a0abd65fa939d972b3dfb13cc7df494b848480a015",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.reference-comparison"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/sequence-equality/rest-metadata.rs",
+   "source_sha256": "a594631c921b58bb82e94940b8852f2af23e6c7c4434e966eabed6e5553daf37",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.sequence-equality"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/comparison/derive-boundary.rs",
+   "source_sha256": "2c55aa5f67f04e88592b066fd1d8ab451b0d4dbfdf473118f9ae8cd7d24df60c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/comparison/derived-record-native.rs",
+   "source_sha256": "3156b87b4e83285020ca39274dbc7088ae3261cefaba7d5d00dcd22de618d2f1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "hook-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
    }
   }
  ]

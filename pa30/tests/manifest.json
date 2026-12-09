@@ -6,7 +6,8 @@
  "target": "x86_64-unknown-linux-gnu",
  "contract": "finite",
  "units": [
-  "c-abi"
+  "c-abi",
+  "ffi-closure"
  ],
  "discovery": [
   "tests/spec/aggregate-abi/aligned.rs",
@@ -80,7 +81,34 @@
   "tests/spec/statics/self-alias.rs",
   "tests/spec/statics/unsafe-raw-dereference.rs",
   "tests/spec/variadic-tails",
-  "tests/spec/variadics"
+  "tests/spec/variadics",
+  "tests/spec/linkage/helper-first.rs",
+  "tests/spec/linkage/export-first.rs",
+  "tests/spec/statics/generated-collision.rs",
+  "tests/spec/statics/generated-import-collision.rs",
+  "tests/spec/linkage/generated-fallback.rs",
+  "tests/spec/aggregate-abi/packed.rs",
+  "tests/spec/aggregate-abi/composites/packed-inner.rs",
+  "tests/spec/aggregate-abi/packed-observe.rs",
+  "tests/spec/aggregate-abi/union.rs",
+  "tests/spec/aggregate-abi/composites/union-inner.rs",
+  "tests/spec/aggregate-abi/union-observe.rs",
+  "tests/spec/aggregate-abi/tagged-observe.rs",
+  "tests/spec/aggregate-abi/transparent-observe.rs",
+  "tests/spec/aggregate-abi/empty.rs",
+  "tests/spec/aggregate-abi/rust-repr.rs",
+  "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
+  "tests/spec/aggregate-abi/layout-effects.rs",
+  "tests/spec/opaque-foreign/round-trip.rs",
+  "tests/spec/opaque-foreign/distinct.rs",
+  "tests/spec/aggregate-abi/enum.rs",
+  "tests/spec/linkage/quoted-objects.rs",
+  "tests/spec/linkage/unicode.rs",
+  "tests/spec/linkage/unsupported-byte.rs",
+  "tests/spec/named-sysv/round-trip.rs",
+  "tests/spec/named-sysv/not-c.rs",
+  "tests/spec/named-sysv/not-c-unwind.rs",
+  "tests/spec/statics/interior-storage.rs"
  ],
  "cases": [
   {
@@ -3057,6 +3085,607 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/linkage/helper-first.rs",
+   "source_sha256": "d188cdbe22ae85415793dad0cd583ef6212554aa6f5c9e93e37a3eab9ecf8b86",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/linkage/export-first.rs",
+   "source_sha256": "390890587fa141de114f710c3f3b67582b78a4a6618afd2621100121bc0d74f9",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/statics/generated-collision.rs",
+   "source_sha256": "4edf47089d8a04257d98242c7facac29adca3dfa4d446ba3664ceb82fe792936",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.foreign-statics"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/statics/generated-import-collision.rs",
+   "source_sha256": "7dd6d9c912f81cf45198f16c11dc5ffba8fc4ff28f9875e33c4bba1927c60492",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.foreign-statics"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "called the exact import\n",
+    "providers": [
+     "tests/spec/statics/generated-import-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/linkage/generated-fallback.rs",
+   "source_sha256": "7e63d5cf21867d4d1d2aa58a2fad6afeb5bcc2dd6c72046c9bace841e8ae47e4",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "2.0 41.0 43.0\n",
+    "providers": [
+     "tests/spec/linkage/fallback-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/packed.rs",
+   "source_sha256": "187fd6e626b2f83333b54531a7b717b7fa7f3bb512d4a1576105fdc5abf9c5c6",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/composites/packed-inner.rs",
+   "source_sha256": "bfae2f397864cda610114b6946fe5f51bd64c00c371c707c21f6de14fca51c6e",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/packed-observe.rs",
+   "source_sha256": "5e0806f09633c16e7d8f2b2f0b34282734ac2337576018c8ecb43f9492bc12c9",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "14 3 25 4 4294967306 201 37 301 401 51\n114 13 125 14 8589934602 1201 137 1301 1401 151\n",
+    "providers": [
+     "tests/spec/aggregate-abi/packed-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/union.rs",
+   "source_sha256": "6fa46f1f909d0913e66c8f9b6ee9fc4916e08c81a3e405d03096ca1ab8caed8b",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/composites/union-inner.rs",
+   "source_sha256": "6c2e89e7ea1b782c5b443d879b89b30687b8620d8f5a7ad6325dc72f90b38269",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.composite-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/union-observe.rs",
+   "source_sha256": "16a0563981f2ebb862025d0dc8fceaff6b13da5847dec559cbfca27529dd290d",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "108 4.50 205 7.50 301\n410 1.25 -2.50 506 9.25 603\n",
+    "providers": [
+     "tests/spec/aggregate-abi/union-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/tagged-observe.rs",
+   "source_sha256": "57c37213e11db7f20d47463886300fd97e3ba50fd4e59c1c38ea55459e898211",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "5.25 42 3.25\n1 1.25 1 6.00 1 98 0 -2.50 1 -4.00\n",
+    "providers": [
+     "tests/spec/aggregate-abi/tagged-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/transparent-observe.rs",
+   "source_sha256": "5bfc10a721999f2313a1bd64ea8b0ac489c977751b29c77890233e255b787e6b",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "2.5 20 4.5 40 6 6.5\n13.5 130 24.5 240 35 35.5\n",
+    "providers": [
+     "tests/spec/aggregate-abi/transparent-observe.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/empty.rs",
+   "source_sha256": "e7db7ce40316b0ebf077b1c94ed4978965e214bd5d76257502096d96f303fcc4",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/rust-repr.rs",
+   "source_sha256": "8f8d1c7a2e4ce3c7504a97dd9bc7e2c10f27936b7c80bb2e839f16c62043020b",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/composites/rust-layout-inner.rs",
+   "source_sha256": "6130745986bf6bb542d8021ab06ad382d0cd2953fbbdafa1e6e809af0017c7f7",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/layout-effects.rs",
+   "source_sha256": "0b368f99d5ce0b011dbf1104f48d4dc12fc8e0147432c5b72100a9fa7866987e",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "11 0 0 0.00\n12 7 8589934603 4.25\n",
+    "providers": [
+     "tests/spec/aggregate-abi/layout-effects.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/opaque-foreign/round-trip.rs",
+   "source_sha256": "73469b3756c6bcf706dec424a8c691009e1a09e49f34c693aa8f77c3a5cf027f",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "37 59 1\n113 101 1 1\n",
+    "providers": [
+     "tests/spec/opaque-foreign/round-trip.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/opaque-foreign/distinct.rs",
+   "source_sha256": "7651e41ed579a0478f695069794c17c82c23cec6ea289fa5a3ab5687dd370592",
+   "exit_status": 1,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/spec/aggregate-abi/enum.rs",
+   "source_sha256": "57f6e53d3425d19e66ffa3a0cc1f5136893176d7308c9badc13c89749c8597e6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.c-aggregate-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/linkage/quoted-objects.rs",
+   "source_sha256": "89f925b965e452bc4673d9086e56f5bab07006526d52d809459e0c82fc2fc0aa",
+   "exit_status": 0,
+   "input": "file",
+   "cap_lints": "allow",
+   "features": [
+    "pa30.linkage",
+    "pa30.static"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/linkage/unicode.rs",
+   "source_sha256": "fb1b38dac1fdd3de1c43958f4cb7f0b601540564c3224b5a23266232d2803813",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/linkage/unsupported-byte.rs",
+   "source_sha256": "fb5e2d0384e4f3b58d66436fc3f9a3eaf1978e79421e66ccbc14fbf00eb1fd2e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/named-sysv/round-trip.rs",
+   "source_sha256": "a1016b46ebd08517bd5971588670dde63fa072ff447adc611628e09ceb79863a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention",
+    "pa30.c-aggregate-abi",
+    "pa30.composite-abi"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": "1.5 45 2.5 46 37 34\n13.5 80 24.5 100\n",
+    "providers": [
+     "tests/spec/named-sysv/round-trip.c"
+    ]
+   }
+  },
+  {
+   "path": "tests/spec/named-sysv/not-c.rs",
+   "source_sha256": "6df66865d6bb39526bfbb67fb0277fed734575993609836fd46cf9b2a9172173",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/named-sysv/not-c-unwind.rs",
+   "source_sha256": "32838aeb6f2bb2a125dc30defe215c558064776a31d4c783c6405fefbdbcfe30",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa30.callable-convention"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/statics/interior-storage.rs",
+   "source_sha256": "d83a2f90bbf3fd218298f8230e76d76dc7de906d1f0b1f42287c21ca562cd380",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa30.foreign-statics",
+    "pa28.atomic-storage"
+   ],
+   "work_units": [
+    "ffi-closure"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
    }
   }
  ]

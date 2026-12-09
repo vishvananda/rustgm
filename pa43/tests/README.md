@@ -1,7 +1,7 @@
 # PA43 fixture ownership
 
-The assignment is planned. The [draft component manifest](units/async.json)
-checks scalar results from async functions with and without scalar captures. The authored bodies
+The [graded manifest](manifest.json) and its [async component](units/async.json)
+check scalar results from async functions with and without scalar captures. The authored bodies
 are shared by both compilers. Pinned Rust uses the original standard library
 poll contract, and RustGM checks the fixture's source role declarations. The
 same C observer reads `u8`, `u32`, `bool`, `f64` and `u128` results.

@@ -209,8 +209,8 @@
       "id": "25.9",
       "contract": "Actual source const calls, selectors and cleanup",
       "implementation": "partial",
-      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. A selected callback can retain private generic-region arguments without changing its closed value boundary. The original selector now freshly pays a closed generic const Clone callback through one checked late-bound shared argument, retaining both static and caller-local storage. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved. The original ptr::drop_in_place pays the selected sized helper's Destruct obligation and executes the active enum payload, product fields and array elements in place, including on checked byte-backed storage. The original slice drop-in-place path additionally retains logical length and destroys exactly the selected range in the backing allocation. Fresh source clients preserve the conditional composite producer cleanup, the drop-glue wrapper, and owned, parameterized and lifetime-captured cleanup policies. Original native drop_in_place executes a vtable-backed value and ordinary destruction of Box<dyn Trait> and Box<[T]> retains the selected element and object duties. The original conditional const callback also opens two independent shared lifetimes at once and selects the distinct runtime callback.",
-      "remaining": "Other imported conditional callback payments and broader default and const contexts remain.",
+      "implemented": "Reached source layout, needs_drop, selector and caller paths in qualified contexts. A selected callback can retain private generic-region arguments without changing its closed value boundary. The original selector now freshly pays a closed generic const Clone callback through one checked late-bound shared argument, retaining both static and caller-local storage. Fresh version-fourteen clients execute and constant-evaluate the original conditional Destruct pair under both cleanup modes, with the defining declaration's dyn policy preserved. The original ptr::drop_in_place pays the selected sized helper's Destruct obligation and executes the active enum payload, product fields and array elements in place, including on checked byte-backed storage. The original slice drop-in-place path additionally retains logical length and destroys exactly the selected range in the backing allocation. Fresh source clients preserve the conditional composite producer cleanup, the drop-glue wrapper, and owned, parameterized and lifetime-captured cleanup policies. Original native drop_in_place executes a vtable-backed value and ordinary destruction of Box<dyn Trait> and Box<[T]> retains the selected element and object duties. The original conditional const callback also opens two independent shared lifetimes at once and selects the distinct runtime callback. Actual opened shared operands also reach ordinary checked const source calls and their exact receiver bodies.",
+      "remaining": "Generic const-callable/default and out-of-profile imported obligations remain in const-callables.",
       "source": [
         "dev/src/const_eval/entry_policy.rs",
         "dev/src/const_eval/selector_sites.rs",
@@ -229,9 +229,10 @@
         "docs/pa31-const-select-ctfe-progress.md",
         "docs/pa28-source-needs-drop.md",
         "docs/parallel/source-const-repair.md",
-        "pa31/tests/hosted-two-borrowed-selector.json"
+        "pa31/tests/hosted-two-borrowed-selector.json",
+        "docs/pa31-source-runtime-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA25 finite contract and carried by PA45",
+      "publication": "source-runtime released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "const-callables",
         "source-runtime"
@@ -263,9 +264,9 @@
       "pa": 26,
       "id": "26.1",
       "contract": "Canonical operators/indexing/assignment and ordinary method proof",
-      "implementation": "partial",
-      "implemented": "Bounded canonical Neg/Not/binary/Index/IndexMut/ten assignment families, receiver/evaluation/loan rules",
-      "remaining": "Remaining primitive reference/source method and actual source-operator forms stay in hook-closure; LIB-048 capture indexing and LIB-049 implicit assignment are qualified finite components, not whole method lookup or source-core completion.",
+      "implementation": "implemented_component",
+      "implemented": "Bounded canonical Neg/Not/binary/Index/IndexMut/ten assignment families, receiver/evaluation/loan rules. The retained source and bootstrap suite checks exact operator precedence, reference operators, checked indexing and derived equality.",
+      "remaining": "None in the released operator and source-hook contract.",
       "source": [
         "dev/src/sema/primitive_methods.rs",
         "dev/src/sema/bodies/language_hooks.rs"
@@ -280,9 +281,10 @@
         "docs/pa26-index-mut-checkpoint.md",
         "docs/operator-kernel-blockers.md",
         "docs/pa26-selected-index-captures.md",
-        "docs/implicit-assignment-demand.md"
+        "docs/implicit-assignment-demand.md",
+        "docs/pa26-hook-closure.md"
       ],
-      "publication": "finite operator-kernel profile released (docs/pa26-operator-kernel-release.md); remaining method/source forms unpublished under hook-closure; deferred to PA45",
+      "publication": "hook-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "operator-kernel",
         "hook-closure"
@@ -316,9 +318,9 @@
       "pa": 26,
       "id": "26.3",
       "contract": "Remaining operator/coercion library surface",
-      "implementation": "partial",
-      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic. The course profile compares str through the exact shared byte views and supports fixed in-bounds array windows with their logical slice lengths. The same retained operators also exercise original std. Closed source-free derived record equality uses each actual field comparison in declaration order, with nested equality and short-circuit opponents.",
-      "remaining": "Broader dereference and range-index forms, remaining unary/reference methods and additional constants",
+      "implementation": "implemented_component",
+      "implemented": "Existing complete trait selection and applicable source-owned Not/Neg/Shl/BitOr components. Hosted execution checks mutable coercion through the original Box and a user-defined DerefMut, plus subsequent method lookup and range indexing. Original std also executes tuple and str comparison, reference unary and shift operations, inclusive range forms and inferred unsuffixed AddAssign. The draft hook suite checks floating MIN and MAX as typed values, preserves the inherent member over a same-named trait member, and checks exact gated wide payloads without requiring wide runtime arithmetic. The course profile compares str through the exact shared byte views and supports fixed in-bounds array windows with their logical slice lengths. The same retained operators also exercise original std. Closed source-free derived record equality uses each actual field comparison in declaration order, with nested equality and short-circuit opponents. Actual nested dereference and shared/mutable range-index operations preserve inclusive and unbounded endpoints.",
+      "remaining": "None in the released operator and source-hook contract.",
       "source": [
         "dev/src/sema/compiler_items",
         "dev/src/sema/primitive_methods",
@@ -338,9 +340,10 @@
       ],
       "evidence": [
         "docs/source-shift-or-checkpoint.md",
-        "docs/pa26-comparison-performance.md"
+        "docs/pa26-comparison-performance.md",
+        "docs/pa26-hook-closure.md"
       ],
-      "publication": "finite operator-kernel profile released (docs/pa26-operator-kernel-release.md); remaining operator/coercion surface unpublished under hook-closure; deferred to PA45",
+      "publication": "hook-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "operator-kernel",
         "hook-closure"
@@ -399,9 +402,9 @@
       "pa": 26,
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
-      "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths. Actual ArrayChunks consumes from both ends, retains a remainder through repeated exhaustion and executes the original borrowed const and mutable slice chunk helpers.",
-      "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
+      "implementation": "implemented_component",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths. Actual ArrayChunks consumes from both ends, retains a remainder through repeated exhaustion and executes the original borrowed const and mutable slice chunk helpers. Original owned collections, double-ended iteration, additional adapters and Clone forms execute and retain source cleanup.",
+      "remaining": "None in the released iteration and source-hook contract.",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
       ],
@@ -418,9 +421,10 @@
         "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
-        "docs/pa26-integer-ranges.md"
+        "docs/pa26-integer-ranges.md",
+        "docs/pa26-hook-closure.md"
       ],
-      "publication": "finite iteration-kernel profile released (docs/pa26-iteration-kernel-release.md); owned collections, other ranges and helpers unpublished under hook-closure; deferred to PA45",
+      "publication": "hook-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "iteration-kernel",
         "hook-closure"
@@ -431,8 +435,8 @@
       "id": "26.7",
       "contract": "Try/FromResidual/question-mark control flow",
       "implementation": "partial",
-      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual. Original try_fold stops on ControlFlow::Break and a later call continues with the next item. Ordinary consumers can supply const From implementations for different Result error types. An implementation in its own staged API crate still checks compatibility with the trait const-stability annotation.",
-      "remaining": "Heterogeneous inference and broader adapter and const contexts",
+      "implemented": "Genuine local source protocol, checked implicit calls, lexical exits and drop/borrow proof. Hosted execution covers Option and Result residuals, including From conversion inside a shared slice loop. Separate v14 consumers execute imported ordinary and const protocol declarations and reject swapped control-flow roles. Result collection destroys its partially collected vector and stops visiting inputs at the first residual. Original try_fold stops on ControlFlow::Break and a later call continues with the next item. Ordinary consumers can supply const From implementations for different Result error types. An implementation in its own staged API crate still checks compatibility with the trait const-stability annotation. Actual heterogeneous residual conversions and source adapters retain short-circuit control flow.",
+      "remaining": "Generic cross-crate proof and operation transport remain in generic-transport.",
       "source": [
         "dev/src/sema/compiler_items/try_protocol.rs",
         "dev/src/body/build/residual_edges.rs"
@@ -448,9 +452,10 @@
       ],
       "evidence": [
         "spec.md",
-        "docs/library-build-blockers.md"
+        "docs/library-build-blockers.md",
+        "docs/pa26-hook-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA26 finite contract and carried by PA45",
+      "publication": "hook-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "iteration-kernel",
         "hook-closure",
@@ -462,8 +467,8 @@
       "id": "26.8",
       "contract": "Built-in derives",
       "implementation": "partial",
-      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations. Five retained generic and enum programs execute over original std, including specialized field calls, discriminant order and a non-Copy Clone.",
-      "remaining": "Full fieldwise/generic/enum families, marker overlap and imported derive execution not all closed",
+      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations. Five retained generic and enum programs execute over original std, including specialized field calls, discriminant order and a non-Copy Clone. Original generic const Clone pays its actual borrowed receiver and uses the defining implementation.",
+      "remaining": "Remaining distinct derive expansion and imported derive behavior are carried by format-derive.",
       "source": [
         "dev/src/resolve/expansion/derive_lists"
       ],
@@ -479,9 +484,10 @@
         "pa26/tests/hosted-retained-derive-defaults-lifetimes.json",
         "pa26/tests/hosted-retained-derive-hash-fields.json",
         "pa26/tests/hosted-retained-derive-partial-without-ord.json",
-        "pa26/tests/hosted-retained-derive-payload-order.json"
+        "pa26/tests/hosted-retained-derive-payload-order.json",
+        "docs/pa31-source-runtime-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA26 finite contract and carried by PA45",
+      "publication": "source-runtime released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "format-derive",
         "source-runtime"
@@ -492,8 +498,8 @@
       "id": "26.9",
       "contract": "Formatting and assertion/panic hooks",
       "implementation": "partial",
-      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug. The original formatted assertion reaches the installed panic hook with the full payload and caller line, then terminates with SIGABRT. Original formatting additionally checks Unicode precision and fill, padded hex and structured enum Debug through actual Formatter and Write. Original const formatted assert and panic enter the checked const_panic_fmt body with the actual opened Arguments and reach panic_display. Their runtime counterpart is unchanged.",
-      "remaining": "Broader formatting/Arguments/PanicInfo behavior and imported helper bodies remain",
+      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug. The original formatted assertion reaches the installed panic hook with the full payload and caller line, then terminates with SIGABRT. Original formatting additionally checks Unicode precision and fill, padded hex and structured enum Debug through actual Formatter and Write. Original const formatted assert and panic enter the checked const_panic_fmt body with the actual opened Arguments and reach panic_display. Their runtime counterpart is unchanged. Original const formatted assertion and panic faults select the original checked handlers.",
+      "remaining": "The additional formatting and derive contract remains in format-derive.",
       "source": [
         "dev/src/expand/builtin/format_literal.rs",
         "dev/src/sema/bodies/formatting_values.rs"
@@ -507,9 +513,10 @@
       ],
       "evidence": [
         "docs/pa31-source-format-contracts.md",
-        "docs/source-assert-implementation.md"
+        "docs/source-assert-implementation.md",
+        "docs/pa31-source-runtime-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA26 finite contract and carried by PA45",
+      "publication": "source-runtime released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "format-derive",
         "source-runtime"
@@ -520,8 +527,8 @@
       "id": "26.10",
       "contract": "Actual source binding versus canonical bootstrap compatibility",
       "implementation": "partial",
-      "implemented": "Explicit source catalog/claims and qualified real local role consumers",
-      "remaining": "Every required role/member/source body, advisory policy and imported contract must be genuine; canonical factories are not source implementation",
+      "implemented": "Explicit source catalog/claims and qualified real local role consumers. Actual source callables and operators consume the selected declaration, with source capability opponents.",
+      "remaining": "Generic implementation and policy transport remain in generic-transport.",
       "source": [
         "dev/src/support/bindings.rs",
         "dev/src/sema/compiler_items.rs"
@@ -531,9 +538,10 @@
       ],
       "evidence": [
         "docs/source-storage-contracts-checkpoint.md",
-        "docs/encoded-provided-methods-checkpoint.md"
+        "docs/encoded-provided-methods-checkpoint.md",
+        "docs/pa26-hook-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA26 finite contract and carried by PA45",
+      "publication": "hook-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "hook-closure",
         "generic-transport"
@@ -672,7 +680,7 @@
       "contract": "Interior mutation and runtime validity lints",
       "implementation": "implemented_component",
       "implemented": "Shared-derived constant pointers preserve each shared borrow view across projections, byte relocations and checked pointer offsets. Actual UnsafeCell storage supports typed writes, mutable reborrows and counted memory transfers on sized product and array paths. Actual UnsafeCell slice views support typed writes with independent metadata and backing-array bounds. Original std checks nested unsized products with checked offsets for writable prefix cells and slice-tail cells while ordinary prefixes remain frozen. A cell around a fixed-layout slice-backed product covers the product prefixes, contents and ABI padding, independently of the slice length; a separately shared field stays frozen. A shared view of a union containing UnsafeCell permits writes to overlapping union storage, but a shared reborrow of a frozen field does not. Transient mutable-typed raw reborrows of typed frame storage can be read without granting write authority; attempts to write still fail at the store. Original UnsafeCell trait-object views retain the concrete owner, its layout and the checked vtable identity, authorizing only the underlying cell storage in native and constant execution. Runtime invalid_null_arguments uses genuine source pointer and slice identities, follows casts and immutable origins, and honors lint policy. Runtime invalid_reference_casting checks writes, borrows and known allocation sizes, and distinguishes the actual UnsafeCell::raw_get exception. Source profile seventeen preserves the checked function identities used by both runtime lints across separately compiled providers and consumers Original transparent string cells now reborrow the initialized byte range through their checked physical field, and mutation preserves the rest of the genuine string storage. The original UnsafeCell also permits writes through a nested dynamically aligned vtable-tail product. Checked physical extent and each nominal tail transition preserve that original cell boundary.",
-      "remaining": "The qualified component awaits joint publication. Operations outside the selected pointer and target profile remain separate from this contract.",
+      "remaining": "None in the released raw-validity contract.",
       "source": [
         "dev/src/const_eval/raw_reads.rs",
         "dev/src/const_eval/memory/shared_writes.rs",
@@ -707,7 +715,7 @@
         "pa27/tests/hosted-dynamic-cell-product.json",
         "docs/pa27-raw-validity-closure.md"
       ],
-      "publication": "The raw-validity implementation is complete and awaits joint publication.",
+      "publication": "raw-validity released with the paired assignments.",
       "units": [
         "raw-validity"
       ]
@@ -718,7 +726,7 @@
       "contract": "Raw slices/ranges and reconstructed wide values",
       "implementation": "implemented_component",
       "implemented": "Selected element bounds separate from metadata, qualified rest snapshots and DST forwarding, and exact immutable raw reborrows of whole objects and unconditional product fields in cyclic static graphs. Shared raw slices of exact typed array ranges preserve their address and metadata across self and peer cycles without reading an active initializer. Shared numeric byte views in a cycle use one fully initialized numeric field. Scalar views whose validity depends on contents are checked against the completed initializer, before it or a dependent initializer is published. These views check the active enum payload, initialization and absence of pointer fragments. A raw field or element within a fixed-layout slice-backed product retains its actual backing subobject and the original raw access anchor. Aligned nonnull numeric addresses permit sized zero-byte reborrows without acquiring allocation provenance; native controls preserve the exact shared and mutable address bits. Retyped slices over initialized bytes preserve their length and byte offset through indexing, rest patterns, and mutable element writes. Primitive cyclic ranges seal their whole extent before publication. Empty numeric slices and nonempty unit slices retain their address and length without acquiring provenance. Reinterpreted reference-free aggregate views in cyclic statics validate the completed active fields using their actual typed layouts and no padding reads. Invalid bool and char fields fail before publication. Whole reborrows over original slice-tail products check all typed prefixes, terminal metadata and backing extent. Raw reborrows of vtable-backed objects retain their checked allocation and vtable, and dispatch from a constant-created reference at runtime. A nested vtable-tailed product preserves both prefixes, dynamic tail padding, metadata and native dispatch through actual CTFE and runtime raw reborrows. Reinterpreted aggregates over cyclic storage now seal transitive symbolic reference words before publication. The direct target is validated against its actual completed bytes, including an invalid Boolean opponent. The typed proof suspends for storage supplied by a separately owned static. Both the owning and dependent initializers stay unpublished until the actual transitive target is checked.",
-      "remaining": "The qualified component awaits joint publication. Operations outside the selected pointer and target profile remain separate from this contract.",
+      "remaining": "None in the released raw-validity contract.",
       "source": [
         "dev/src/const_eval/memory/raw_slices.rs",
         "dev/src/const_eval/memory/tails.rs",
@@ -753,7 +761,7 @@
         "pa27/tests/hosted-cyclic-transitive-invalid.json",
         "docs/pa27-raw-validity-closure.md"
       ],
-      "publication": "The raw-validity implementation is complete and awaits joint publication.",
+      "publication": "raw-validity released with the paired assignments.",
       "units": [
         "raw-validity"
       ]
@@ -841,9 +849,9 @@
       "pa": 28,
       "id": "28.4",
       "contract": "Full atomics/volatile/numeric intrinsic families",
-      "implementation": "partial",
-      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. All ten selected integer types, AtomicBool and AtomicPtr exercise scalar and slice accessors, raw pointer access, ownership extraction, update and accepted and declined try_update. A second thread forces AtomicU32::try_update and the Boolean, signed, unsigned and pointer update families to pass the observed replacement to a new callback invocation. The signed control declines after the retry; the Boolean, unsigned and pointer controls store using the newly observed value. The original carrying_mul_add, carryless_mul and disjoint_bitor fallbacks execute in CTFE and at runtime, with high-bit cases through 128 bits. Original minimum, maximum and number extrema preserve binary16, binary32, binary64 and binary128 in constant and native execution, including signed zeros, subnormals and NaN selection. The retained ctpop declaration executes the actual typed operation at CTFE and natively, despite a different authored fallback. The frozen declaration matrix also covers the original pointer and variadic nominal shapes.",
-      "remaining": "Remaining selected numeric and source intrinsic operation families beyond the retained matrix.",
+      "implementation": "implemented_component",
+      "implemented": "Backend capability matrices, typed volatile transfers, and hosted atomic operations using original library Boolean, integer and pointer types and both fence APIs. All ten selected integer types, AtomicBool and AtomicPtr exercise scalar and slice accessors, raw pointer access, ownership extraction, update and accepted and declined try_update. A second thread forces AtomicU32::try_update and the Boolean, signed, unsigned and pointer update families to pass the observed replacement to a new callback invocation. The signed control declines after the retry; the Boolean, unsigned and pointer controls store using the newly observed value. The original carrying_mul_add, carryless_mul and disjoint_bitor fallbacks execute in CTFE and at runtime, with high-bit cases through 128 bits. Original minimum, maximum and number extrema preserve binary16, binary32, binary64 and binary128 in constant and native execution, including signed zeros, subnormals and NaN selection. The retained ctpop declaration executes the actual typed operation at CTFE and natively, despite a different authored fallback. The frozen declaration matrix also covers the original pointer and variadic nominal shapes. Selected integer bit counts and permutations use the actual width, direction and distance in native and compile-time execution.",
+      "remaining": "None in the released selected intrinsic, numeric and atomic contract.",
       "source": [
         "dev/src/support/intrinsics.rs",
         "dev/src/support/bindings.rs",
@@ -864,9 +872,10 @@
       "evidence": [
         "docs/pa27-pa28-remaining.md",
         "scripts/check_retained_bit_execution.py",
-        "pa28/tests/spec/intrinsic-declarations/execution.tsv"
+        "pa28/tests/spec/intrinsic-declarations/execution.tsv",
+        "docs/pa28-intrinsic-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA28 finite contract and carried by PA45",
+      "publication": "intrinsic-closure released with the paired assignments.",
       "units": [
         "intrinsic-closure"
       ]
@@ -901,8 +910,8 @@
       "id": "28.6",
       "contract": "Actual source transmute/layout/needs_drop and related calls",
       "implementation": "partial",
-      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple. Original offset_of executes typed nested nominal and tuple paths, generic owners, packed and union fields and selected enum payloads using actual const-only calls. Fixed prefix fields also execute in source products with slice and trait-object tails, without requesting a layout for the unsized value. With the original offset_of_slice feature, actual slice tail fields use the known element alignment; omitting the feature and requesting a dynamically aligned field remain distinct rejections. Original size_of_val and align_of_val execute at compile time and natively, using checked layout for sized values and type/metadata extents for strings, nested slices and vtable-backed products. LIB-050 now checks the independently linked fresh client of a retained generic nested offset path. Both CTFE and native runtime see offsets 8 and 16.",
-      "remaining": "Open callbacks/cleanup, source-used remaining intrinsic families and other imported operation-policy transport remain.",
+      "implemented": "Real local source transmute and other selected authenticated intrinsic kernels, actual runtime/CTFE native controls, and original source counted volatile copy, move and fill with their runtime-only effects. Reached const_eval_select pays the actual conditional callback before spreading a nonempty tuple. Original offset_of executes typed nested nominal and tuple paths, generic owners, packed and union fields and selected enum payloads using actual const-only calls. Fixed prefix fields also execute in source products with slice and trait-object tails, without requesting a layout for the unsized value. With the original offset_of_slice feature, actual slice tail fields use the known element alignment; omitting the feature and requesting a dynamically aligned field remain distinct rejections. Original size_of_val and align_of_val execute at compile time and natively, using checked layout for sized values and type/metadata extents for strings, nested slices and vtable-backed products. LIB-050 now checks the independently linked fresh client of a retained generic nested offset path. Both CTFE and native runtime see offsets 8 and 16. The selected source runtime, checked layout operations and imported offset observations are released.",
+      "remaining": "The separate const-callables component still covers broader generic callable transport.",
       "source": [
         "dev/src/sema/compiler_items/intrinsic_contracts.rs",
         "dev/src/const_eval/transmute_calls.rs"
@@ -918,9 +927,10 @@
         "docs/source-transmute-runtime-checkpoint.md",
         "docs/pa28-source-needs-drop.md",
         "docs/pa31-offset-of-plan.md",
-        "pa31/tests/spec/source-offset-of/transport/outcomes.json"
+        "pa31/tests/spec/source-offset-of/transport/outcomes.json",
+        "docs/pa31-source-runtime-closure.md"
       ],
-      "publication": "unpublished; deferred by the PA28 finite contract and carried by PA45",
+      "publication": "source-runtime released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "const-callables",
         "intrinsic-closure",
@@ -1204,7 +1214,7 @@
       "contract": "Opaque external types and full repr/ABI closure",
       "implementation": "partial",
       "implemented": "Actual Foreign declaration identity and unknown-sized thin-pointer distinctions, including version-fourteen source transport and a native C callback receiving two opaque pointers in a record. Packed repr(C) record classification, overlapping enum and union payload classes, and naturally aligned wide-vector C boundary classes. Transparent wrappers inherit mixed or memory classes from their actual aggregate payload. Empty named aggregates consume no ABI slot. Selected Rust-layout fields use their actual offsets without promising C record layout. Private C imports returning never retain their exact direct and reified callable signatures in fresh source clients. Source profile seventeen retains distinct named SysV and SysV-unwind signatures, including named variadic function pointers and checked C and transparent record headers. Linux x86-64 sysv64 and sysv64-unwind keep distinct callable types and use the native SysV classes, with independent direct and indirect C calls, variadics and C++ unwind checks. The original VaList clones and independently consumes mixed register and spilled arguments after ending one cursor. Fresh ordinary metadata retains exact named SysV and SysV-unwind callable types behind its profile. The mixed-register C aggregate and C++ exception were observed through the separately compiled client.",
-      "remaining": "Generic cross-crate representation and value transport remain in their separately named unit. Target expansion is not part of the selected Linux x86-64 contract.",
+      "remaining": "Broader generic and value transport remains in its independently named unit.",
       "source": [
         "dev/src/types/mod.rs",
         "dev/src/abi/classification/composites/shapes.rs",
@@ -1227,7 +1237,7 @@
         "pa30/tests/spec/named-sysv-artifact/outcomes.json",
         "docs/pa30-ffi-closure.md"
       ],
-      "publication": "The selected-target ffi-closure implementation is complete and awaits publication with its prerequisites. Generic transport remains unpublished and carried by PA45.",
+      "publication": "ffi-closure released with the paired assignments. Separate outstanding work, where applicable, remains carried by PA45.",
       "units": [
         "ffi-closure",
         "generic-transport"

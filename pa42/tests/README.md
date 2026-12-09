@@ -1,7 +1,7 @@
 # PA42 fixture ownership
 
-The assignment is planned. The [released components](../MAINTAINER.md#released-components)
-have their own manifests and generated references.
+The [whole suite](manifest.json) combines the [released components](../MAINTAINER.md#released-components)
+with the target-closure cases. The components retain their own manifests and generated references.
 
 Required families: asm constraints; target features; unsupported capability rejection.
 
@@ -21,7 +21,7 @@ grading suite. Their predeclared output, independent Rust observation, exact
 entry adaptation and remaining library-mode rejection are recorded in
 [source-simd-layout-checkpoint.md](../../docs/source-simd-layout-checkpoint.md).
 
-The draft [target-closure manifest](units/target-closure.json) checks
+The [target-closure manifest](units/target-closure.json) checks
 elementwise SIMD add, subtract, multiply, comparisons and shuffles. The fixture retains
 the original [core declarations](upstream/rust/simd_intrinsics.rs#L67) and
 [stdarch SSE bodies](upstream/rust/sse.rs#L30). The C observer checks wrapping

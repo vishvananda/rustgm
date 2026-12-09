@@ -232,7 +232,7 @@
       "owner": "pa27",
       "title": "Interior mutation and wide-value validity",
       "implementation": "implemented",
-      "publication": "unpublished",
+      "publication": "released",
       "depends_on": [
         "unsafe-places",
         "runtime-memory"
@@ -254,7 +254,8 @@
         "pa27/tests/hosted-cyclic-transitive-peer.json",
         "pa27/tests/hosted-cyclic-transitive-peer-invalid.json",
         "docs/pa27-raw-validity-closure.md"
-      ]
+      ],
+      "release_evidence": "docs/pa27-raw-validity-closure.md"
     },
     {
       "id": "const-memory",
@@ -304,8 +305,8 @@
       "id": "hook-closure",
       "owner": "pa26",
       "title": "Source operators, iteration and library hook closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa26/tests/units/hook-closure.json",
       "depends_on": [
         "operator-kernel",
@@ -325,9 +326,13 @@
         "pa26/tests/hosted-source-adapters.json",
         "pa26/tests/hosted-source-collections.json",
         "pa26/tests/hosted-operator-hooks.json",
-        "pa26/tests/hosted-owned-iteration.json"
+        "pa26/tests/hosted-owned-iteration.json",
+        "pa26/tests/units/hook-closure.json",
+        "pa26/tests/hosted-borrowed-range-matrix.json",
+        "pa26/tests/hosted-heterogeneous-residual.json"
       ],
-      "exit": "Execute required upstream operator/iterator/Try implementations with wrong-owner and ordinary-user controls."
+      "exit": "Execute required upstream operator/iterator/Try implementations with wrong-owner and ordinary-user controls.",
+      "release_evidence": "docs/pa26-hook-closure.md"
     },
     {
       "id": "format-derive",
@@ -357,8 +362,8 @@
       "id": "intrinsic-closure",
       "owner": "pa28",
       "title": "Source intrinsic and atomic family closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "runtime-memory",
         "atomic-u32",
@@ -373,9 +378,15 @@
       ],
       "manifest": "pa28/tests/units/intrinsic-closure.json",
       "implementation_evidence": [
-        "pa28/tests/hosted-atomics.json"
+        "pa28/tests/hosted-atomics.json",
+        "pa28/tests/units/intrinsic-closure.json",
+        "pa28/tests/hosted-bit-counts-matrix.json",
+        "pa28/tests/hosted-atomic-retries.json",
+        "pa28/tests/hosted-pointed-extent.json",
+        "pa28/tests/spec/intrinsic-declarations/execution.tsv"
       ],
-      "exit": "Close every retained positive, qualify native capabilities and distinguish const eligibility from runtime operations."
+      "exit": "Close every retained positive, qualify native capabilities and distinguish const eligibility from runtime operations.",
+      "release_evidence": "docs/pa28-intrinsic-closure.md"
     },
     {
       "id": "simd-abi",
@@ -444,7 +455,7 @@
       "owner": "pa30",
       "title": "Foreign representation and callable closure",
       "implementation": "implemented",
-      "publication": "unpublished",
+      "publication": "released",
       "depends_on": [
         "c-abi",
         "raw-validity",
@@ -466,7 +477,8 @@
         "pa30/tests/spec/source-weak-static-storage/outcomes.json",
         "docs/pa30-ffi-closure.md"
       ],
-      "exit": "Close all remaining declared PA30 representations and preserve explicit backend capability limits."
+      "exit": "Close all remaining declared PA30 representations and preserve explicit backend capability limits.",
+      "release_evidence": "docs/pa30-ffi-closure.md"
     },
     {
       "id": "value-metadata",
@@ -570,8 +582,8 @@
       "id": "source-runtime",
       "owner": "pa31",
       "title": "Compiler runtime and source callable integration",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "source-declarations",
         "const-machine",
@@ -594,9 +606,15 @@
         "pa26/tests/hosted-formatted-panic.json",
         "pa31/tests/spec/source-conditional-cleanup/outcomes.json",
         "pa31/tests/spec/const-eval-select-ctfe/conditional-nonempty.rs",
-        "pa31/tests/spec/const-eval-select-ctfe/mapped-without-static-proof.rs"
+        "pa31/tests/spec/const-eval-select-ctfe/mapped-without-static-proof.rs",
+        "pa31/tests/units/source-runtime.json",
+        "pa31/tests/hosted-two-borrowed-selector.json",
+        "pa26/tests/hosted-retained-derive-const-clone.json",
+        "pa26/tests/hosted-const-panic-fault.json",
+        "pa31/tests/spec/source-offset-of/transport/outcomes.json"
       ],
-      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary."
+      "exit": "Execute genuine source callbacks, library helpers and panic handler through Abort; imported consumers use authenticated transport. Preserve the defining owner's cleanup policy and the const cleanup/Code boundary.",
+      "release_evidence": "docs/pa31-source-runtime-closure.md"
     },
     {
       "id": "core-artifact",
@@ -841,8 +859,8 @@
       "id": "target-closure",
       "owner": "pa42",
       "title": "Remaining target and assembly closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "assembly",
         "ffi-closure",
@@ -869,16 +887,19 @@
         "pa42/tests/hosted-sliding-sad.json",
         "pa42/tests/spec/asm-native/wide-scalar-float-native.json",
         "pa42/tests/spec/asm-native/clobber-class-native.json",
-        "pa42/tests/spec/source-clobber-registers/outcomes.json"
+        "pa42/tests/spec/source-clobber-registers/outcomes.json",
+        "pa42/tests/units/target-closure.json",
+        "pa42/tests/spec/asm-native/backend-gaps.json"
       ],
-      "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path."
+      "exit": "Close full selected-target census and explicit unsupported-capability policy; no waiver of an active required library path.",
+      "release_evidence": "docs/pa42-pa43-paired-release.md"
     },
     {
       "id": "async",
       "owner": "pa43",
       "title": "Async lowering",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "operator-kernel",
         "source-runtime"
@@ -913,9 +934,11 @@
         "pa43/tests/hosted-coroutine-field-captures.json",
         "pa43/tests/generated-export-census.json",
         "pa43/tests/spec/source-generated-transport/outcomes.json",
-        "pa43/tests/spec/generator-resume/native.rs"
+        "pa43/tests/spec/generator-resume/native.rs",
+        "pa43/tests/units/async.json"
       ],
-      "exit": "Execute actual future/state-machine source and native controls."
+      "exit": "Execute actual future/state-machine source and native controls.",
+      "release_evidence": "docs/pa42-pa43-paired-release.md"
     },
     {
       "id": "async-ownership",

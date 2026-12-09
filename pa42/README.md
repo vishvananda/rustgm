@@ -1,6 +1,7 @@
 # RustGM Programming Assignment 42 — Target features and assembly
 
-The graded suite for this assignment is pending.
+The [graded suite](tests/manifest.json) contains 76 course cases. Run
+`make -C pa42 test` from the repository root.
 
 The [SIMD ABI, target-feature and core assembly components](MAINTAINER.md#released-components)
 have published course suites.
@@ -63,7 +64,7 @@ feature restrictions, constants, symbols, and ordinary code without
 assembly. Observe executable results and instruction selection. Use an
 independently compiled caller when checking the C ABI.
 
-The [draft target-closure suite](tests/units/target-closure.json) includes
+The [target-closure suite](tests/units/target-closure.json) includes
 independent C observers for explicit register aliases, tied operands of
 different types, C ABI clobbers, global and naked assembly, and special clobber
 classes. It also checks SIMD arithmetic and rejects invalid operands.
