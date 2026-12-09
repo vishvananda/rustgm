@@ -1,0 +1,50 @@
+name: Qualify original explicit slice destruction
+on:
+  push:
+    branches: [qualify/pa31-explicit-slice-drop]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check the constant interpreter and source preservation
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='constant_destruction const_functions'
+          make test-upstream
+      - name: Compare explicit const destruction over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/explicit-slice-drop
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa31/tests/hosted-explicit-slice-drop.json pa31/tests/hosted-explicit-const-drop.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,24p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-explicit-slice-drop-receipts
+          path: |
+            obj/qualification/explicit-slice-drop/**/compile.stderr
+            obj/qualification/explicit-slice-drop/**/receipt.json
+            obj/qualification/explicit-slice-drop/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
