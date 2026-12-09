@@ -1,0 +1,64 @@
+name: Qualify compiler-owned cleanup over original std
+on:
+  push:
+    branches: [qualify/pa44-drop-short-loan-trace]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Locate the failed RegionId only on the qualification checkout
+        run: |
+          python3 - <<'PYTRACE'
+          from pathlib import Path
+          p = Path('dev/src/types/relations.rs')
+          s = p.read_text()
+          a = '        let variable = self.graph.region(RegionKind::Variable { universe: 0 })?;'
+          s = s.replace(a, '        if id == RegionId::STATIC { eprintln!("unexpected static allocation"); }\n' + a, 1)
+          a = '            return self.variables.get(&id).copied().ok_or(Error::Identity);'
+          b = '            return self.variables.get(&id).copied().ok_or_else(|| { eprintln!("PA44_REGION missing {id:?}; variables={:?}; depth={}; {:?}", self.variables, scope.0, std::backtrace::Backtrace::force_capture()); Error::Identity });'
+          assert s.count(a) == 1
+          s = s.replace(a,b)
+          a = 'if id == RegionId::STATIC || id.bound_parts().is_some() || self.variables.contains_key(&id)\n        {\n            return Err(Error::Identity);'
+          b = a.replace('            return Err', '            eprintln!("PA44_REGION duplicate {id:?}; variables={:?}; {:?}", self.variables, std::backtrace::Backtrace::force_capture());\n            return Err')
+          assert s.count(a) == 1
+          p.write_text(s.replace(a,b))
+          PYTRACE
+      - name: Build the candidate once
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Check original Rust and original-std candidate for every witness
+        run: |
+          app="$PWD/obj/rust/release/rustgm"
+          root=obj/qualification/pa44-compiler-drop-native
+          mkdir -p "$root"
+          status=0
+          for witness in pa44/hosted-recursive-async-drop ; do
+            echo "::group::$witness"
+            python3 scripts/storage.py run --prune-under "$root" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "${witness%%/*}/tests/${witness#*/}.json" --out "$root/$witness" || status=1
+            find "$root/$witness" -name compile.stderr -exec tail -32 {} \;
+            echo '::endgroup::'
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-compiler-drop-native-small-receipts
+          path: |
+            obj/qualification/pa44-compiler-drop-native/**/*.json
+            obj/qualification/pa44-compiler-drop-native/**/compile.stderr
+            obj/qualification/pa44-compiler-drop-native/**/rustc.stderr
+          if-no-files-found: ignore
+          retention-days: 7
