@@ -107,13 +107,24 @@ impl Pending {
         amount: usize,
     ) -> Result<(), &'static str> {
         self.work = self.work.saturating_add(amount);
-        facts.body_work.canonical_steps = facts.body_work.canonical_steps.saturating_add(amount);
+        record_work(facts, amount);
         if self.work > 1_000_000 {
             return Err("implementation prerequisite work budget exceeded");
         }
         Ok(())
     }
+
+    fn record_coherence(&self, facts: &mut crate::sema::model::Declarations, before: usize) {
+        // Coherence has its own whole-graph guard on overlap_steps. Report
+        // its work without also spending the implementation scheduler's guard.
+        record_work(facts, self.overlap_steps.saturating_sub(before));
+    }
 }
+
+fn record_work(facts: &mut crate::sema::model::Declarations, amount: usize) {
+    facts.body_work.canonical_steps = facts.body_work.canonical_steps.saturating_add(amount);
+}
+
 impl Checker<'_> {
     pub(in crate::sema::declarations) fn prepare_early_implementations(
         &mut self,
@@ -438,12 +449,7 @@ impl Checker<'_> {
                 (b, owner_b),
                 &mut pending.overlap_steps,
             );
-            pending
-                .charge(
-                    &mut self.facts,
-                    pending.overlap_steps.saturating_sub(before),
-                )
-                .map_err(|e| self.implementation_error(source, e))?;
+            pending.record_coherence(&mut self.facts, before);
             result?;
         }
         Ok(())
@@ -501,12 +507,7 @@ impl Checker<'_> {
             inputs,
             &mut pending.overlap_steps,
         );
-        pending
-            .charge(
-                &mut self.facts,
-                pending.overlap_steps.saturating_sub(before),
-            )
-            .map_err(|e| self.error(plan.source, e))?;
+        pending.record_coherence(&mut self.facts, before);
         result
     }
     /// An early nominal-subject impl demands only its subject's reached

@@ -95,7 +95,7 @@ fn counted_zero_access_does_not_weaken_ordinary_expired_reads_or_writes() -> Res
         Some("constant pointer refers to expired storage")
     );
     let span = machine
-        .transfer_span(source, ty, 0, 0, 9)
+        .transfer_span(source, ty, 0, 0, 9, Some(4))
         .map_err(Failure::message)?;
     assert_eq!(
         machine.read(span.place()).err().map(Failure::message),
@@ -200,7 +200,7 @@ fn counted_small_snapshot_does_not_expand_a_large_compressed_source() -> Result<
             matches!(Reader::new(machine.evaluator.facts()).view(repeated)?, crate::sema::values::View::Repeat { length: actual, .. } if actual == length)
         );
         let span = machine
-            .transfer_span(destination, ty, 1, 4, 9)
+            .transfer_span(destination, ty, 1, 4, 9, Some(4))
             .map_err(Failure::message)?;
         assert_eq!(
             machine
@@ -376,6 +376,7 @@ fn counted_result(
                 1,
                 u64::try_from(width).map_err(|e| e.to_string())? * 4,
                 9,
+                Some(4),
             )
             .map_err(Failure::message)?;
         let value = machine
