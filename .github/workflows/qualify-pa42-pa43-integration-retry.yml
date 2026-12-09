@@ -1,0 +1,45 @@
+name: Complete exact PA42 and PA43 integration and debug qualification
+on:
+  push:
+    branches: [qualify/pa42-pa43-integration-retry]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          directory="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$directory"
+          filesystem=$(findmnt -T "$directory" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$directory" >> "$GITHUB_ENV"
+      - name: Set up the pinned tools
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit test-harness test-upstream
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make test-backend
+      - name: Run one exact integration gate before promotion
+        run: make integration-check
+      - name: Run the full debug test inventory
+        if: ${{ !cancelled() }}
+        run: make test-debug
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: exact-pa42-pa43-integration-qualification
+          path: |
+            obj/qualification/integration/**/receipt.json
+            obj/qualification/integration/**/*summary*
+          if-no-files-found: ignore
+          retention-days: 7
