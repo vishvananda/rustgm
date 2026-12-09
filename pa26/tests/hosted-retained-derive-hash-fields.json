@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/derives/generic-payload/hash-fields.rs",
+  "source_sha256": "861f547c2dc535847e0fc6a177f61f499941e6eb401f83a8cc8ce01510015efc",
+  "rustc_bootstrap": true,
+  "stdout": "f9ff;05;\n1b00;\n2c01;07;\n09;\n"
+}

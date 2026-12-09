@@ -1,0 +1,14 @@
+{
+  "foundation": "pa31/tests/spec/source-offset-of/provider/provider.rs",
+  "prefix_marker": "#[lang=\"Option\"]",
+  "prefix_sha256": "92fa2a3f5d5442f7b0d7d8bf87bd2563a877ee7391a516a4c1daf54181471d57",
+  "provider": "provider.rs",
+  "client": "client.rs",
+  "observer": "observer.c",
+  "stdout": "8 16 8 16\n",
+  "sha256": {
+    "provider.rs": "9917ae87595df61ff925fbcb80dee35a2d676ff7202dd15fe389ab944d5a62ef",
+    "client.rs": "2212bf2493a87f5a583eac47528a29e4ca4c99f28f4a13759645f2542476df5d",
+    "observer.c": "b2595afe5340a4d23ab4d3717c681c3d57705d800740b502bd7aa76629bc832e"
+  }
+}

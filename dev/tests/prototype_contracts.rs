@@ -10,6 +10,9 @@ fn exact_cli_header_outcomes_match_the_independently_declared_contract()
     cases.push_str(&std::fs::read_to_string(
         root.join("pa28/tests/spec/intrinsic-declarations/named-headers.tsv"),
     )?);
+    cases.push_str(&std::fs::read_to_string(
+        root.join("pa28/tests/spec/intrinsic-declarations/execution.tsv"),
+    )?);
     let mut count = 0;
     for line in cases.lines() {
         let (path, status) = line.split_once('\t').ok_or("intrinsic case")?;
@@ -34,6 +37,6 @@ fn exact_cli_header_outcomes_match_the_independently_declared_contract()
         );
         count += 1;
     }
-    assert_eq!(count, 659);
+    assert_eq!(count, 668);
     Ok(())
 }

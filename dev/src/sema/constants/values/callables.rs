@@ -48,9 +48,11 @@ impl Reader<'_> {
         {
             return Ok(Some(name));
         }
-        if bit_counts::named(name).is_some_and(bit_counts::Operation::is_rotation)
-            && catalog.uses_source_fallback(definition)
+        if let Some(operation) = bit_counts::named(name)
+            && (!operation.is_rotation() || catalog.uses_source_fallback(definition))
         {
+            // The checked direct call uses the actual bit operation regardless
+            // of whether the declaration spells a fallback body.
             return Ok(Some(name));
         }
         if !crate::sema::compiler_items::strict_bodiless_intrinsic(name)
@@ -175,6 +177,19 @@ impl Reader<'_> {
 }
 
 impl Evaluator<'_> {
+    pub(crate) fn checked_const_format_redirect(
+        &self,
+        instance: Instance,
+        origin: crate::resolve::body_origin::BodyOrigin,
+    ) -> Result<Option<crate::sema::compiler_items::FormatRedirect>, Failure> {
+        Ok(crate::sema::compiler_items::const_format_redirect(
+            self.queries.report,
+            self.facts(),
+            instance,
+            origin,
+        )?)
+    }
+
     pub(crate) fn checked_source_const_panic(
         &self,
         instance: Instance,
