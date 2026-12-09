@@ -882,6 +882,7 @@
       "tests": [
         "pa28/tests/spec",
         "pa28/tests/hosted-volatile-ranges.json",
+        "pa31/tests/hosted-offset-paths.json",
         "dev/tests/invariants/selector_guards.rs"
       ],
       "evidence": [
