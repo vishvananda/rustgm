@@ -25,6 +25,8 @@ pub(in crate::borrow) fn awaits(
             future,
             live_after,
             partial: Box::default(),
+            cancellation: Box::default(),
+            cleanup_only: Box::default(),
         },
     )
 }

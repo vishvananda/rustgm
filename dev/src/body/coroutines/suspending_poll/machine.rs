@@ -211,7 +211,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     use crate::support::retained::Growth;
     let sites = points.len();
     let saved = points.iter().fold(0_usize, |sum, point| {
-        sum.saturating_add(point.live_after.len())
+        sum.saturating_add(point.spill_count())
     });
     let statements = body.statements.len();
     let blocks = body.blocks.len();
@@ -351,7 +351,7 @@ fn prepare_stages(
         let ty = body.values[suspension.converted.0 as usize].ty;
         let child = frame_field(&facts.types, body, &mut field, ty)?;
         let known = ordinal + 1;
-        if !point.live_after.is_empty()
+        if point.spill_count() != 0
             && let Some((first, last)) = suspension.storage
         {
             for local in body.storage_range(LocalId(first.0 + 2), LocalId(last.0 + 2)) {
@@ -420,9 +420,8 @@ fn prepare_slots(
     field: &mut u32,
 ) -> Result<Vec<Slot>, &'static str> {
     point
-        .live_after
-        .iter()
-        .map(|&place| {
+        .spill_values()
+        .map(|place| {
             let Place::Local(local) = place else {
                 return Err("suspending poll requires saved local storage");
             };

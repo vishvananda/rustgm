@@ -56,6 +56,28 @@ pub struct AwaitPoint {
     /// Drop-only storage and storage backing live addresses require ownership proofs.
     pub live_after: Box<[Place]>,
     pub(crate) partial: Box<[PartialStorage]>,
+    pub(crate) cancellation: Box<[CancellationOwner]>,
+    pub(crate) cleanup_only: Box<[Place]>,
+}
+
+/// The original initialization proof keeps cleanup-only roots independently
+/// of ordinary resume uses. The child operand is consumed before this row.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CancellationOwner {
+    Whole(Place),
+    Conditional(Place),
+}
+impl CancellationOwner {
+    pub(crate) const fn place(self) -> Place {
+        match self {
+            Self::Whole(place) | Self::Conditional(place) => place,
+        }
+    }
+}
+
+pub(crate) struct CancellationAwait {
+    pub statement: u32,
+    pub owners: Box<[CancellationOwner]>,
 }
 
 /// An initialized local with fixed subplaces that need an initialization
@@ -77,8 +99,16 @@ pub(crate) struct PartialAwait {
     pub storage: Box<[PartialStorage]>,
 }
 impl AwaitPoint {
+    pub(crate) fn spill_values(&self) -> impl Iterator<Item = Place> + '_ {
+        self.live_after.iter().chain(&self.cleanup_only).copied()
+    }
+
+    pub(crate) fn spill_count(&self) -> usize {
+        self.live_after.len() + self.cleanup_only.len()
+    }
+
     pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {
-        std::iter::once(Place::Temporary(self.future)).chain(self.live_after.iter().copied())
+        std::iter::once(Place::Temporary(self.future)).chain(self.spill_values())
     }
 }
 

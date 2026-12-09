@@ -1,7 +1,10 @@
 //! Suspension liveness belongs to an original after its ownership and loan checks.
 use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
-    body::{coroutines::PartialAwait, ir::Body},
+    body::{
+        coroutines::{CancellationAwait, PartialAwait},
+        ir::Body,
+    },
     borrow::{
         liveness::suspension::{self, Await, YieldPoint},
         ownership::initialization::OriginalSuspensions,
@@ -41,18 +44,23 @@ pub(super) fn collect(
         })?;
         let body = &template.body;
         let checked = families.get_or_insert_with(Box::<CheckedSuspensions>::default);
-        let mut partial = if let Some(storage) = suspension_storage.remove(&key) {
+        let (mut partial, mut cancellation) = if let Some(storage) = suspension_storage.remove(&key)
+        {
             if let Some(owners) = storage.owners {
                 checked.suspension_owners.insert(key, owners);
             }
-            storage.partial
+            (storage.partial, storage.cancellation)
         } else {
-            Box::default()
+            (Box::default(), Box::default())
         };
         let result = match key {
-            BodyKey::AsyncBody(identity) => {
-                checked.future(types, body, identity, &mut partial, &mut remaining)
-            }
+            BodyKey::AsyncBody(identity) => checked.future(
+                types,
+                body,
+                identity,
+                (&mut partial, &mut cancellation),
+                &mut remaining,
+            ),
             BodyKey::GeneratorBody(_) => checked.generator(types, body, key, &mut remaining),
             _ => continue,
         };
@@ -71,7 +79,7 @@ impl CheckedSuspensions {
         types: &Store,
         body: &Body,
         identity: OpaqueId,
-        partial: &mut [PartialAwait],
+        (partial, cancellation): (&mut [PartialAwait], &mut [CancellationAwait]),
         remaining: &mut usize,
     ) -> Result<(), &'static str> {
         let Owner::AsyncBody {
@@ -100,6 +108,7 @@ impl CheckedSuspensions {
                 }
             }
         }
+        merge_cancellation(&mut awaits, cancellation, remaining)?;
         if !awaits.is_empty() {
             self.awaits.insert(identity, awaits);
         }
@@ -133,6 +142,38 @@ impl CheckedSuspensions {
         generators.yields.insert(key, points);
         Ok(())
     }
+}
+
+fn merge_cancellation(
+    points: &mut [Await],
+    rows: &mut [CancellationAwait],
+    remaining: &mut usize,
+) -> Result<(), &'static str> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    for point in points {
+        let Ok(row) = rows.binary_search_by_key(&point.statement, |row| row.statement) else {
+            continue;
+        };
+        point.cancellation = std::mem::take(&mut rows[row].owners);
+        let work = point
+            .live_after
+            .len()
+            .saturating_add(point.cancellation.len());
+        *remaining = remaining
+            .checked_sub(work.saturating_mul(size_of::<crate::body::ir::Place>()))
+            .ok_or("suspension cancellation frame budget exceeded")?;
+        let mut seen = crate::support::hash::HashSet::default();
+        seen.extend(point.live_after.iter().copied());
+        point.cleanup_only = point
+            .cancellation
+            .iter()
+            .map(|owner| owner.place())
+            .filter(|&place| seen.insert(place))
+            .collect();
+    }
+    Ok(())
 }
 
 impl Checked<'_> {

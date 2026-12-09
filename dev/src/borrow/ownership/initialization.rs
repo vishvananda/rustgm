@@ -1,4 +1,5 @@
 //! Retained owned initialization, distinct from whether an immutable binding was written.
+mod suspend_cancellation;
 mod suspend_ownership;
 mod suspend_places;
 pub use super::cleanup::{Candidate, Cause, Event};

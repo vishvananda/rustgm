@@ -108,7 +108,7 @@ fn suspending_fields(
     let count = awaits.iter().fold(0_usize, |count, await_point| {
         count
             .saturating_add(1)
-            .saturating_add(await_point.live_after.len())
+            .saturating_add(await_point.spill_count())
     });
     facts.charge_caller_inputs(count, count.saturating_mul(size_of::<TypeId>()))?;
     let mut fields = Vec::with_capacity(count);

@@ -1,8 +1,10 @@
 //! Preserve possible owned types after a suspension operand has been consumed.
-use super::{Facts, Status, Transition, suspend_places::Candidates};
+use super::{
+    Facts, Status, Transition, suspend_cancellation::Cancellation, suspend_places::Candidates,
+};
 use crate::{
     body::{
-        coroutines::PartialAwait,
+        coroutines::{CancellationAwait, PartialAwait},
         drops::Requirements,
         ir::{Action, LocalKind, Owner, Rvalue},
         storage::Location,
@@ -13,6 +15,7 @@ use crate::{
 pub(crate) struct OriginalSuspensions {
     pub owners: Option<Box<[TypeId]>>,
     pub partial: Box<[PartialAwait]>,
+    pub cancellation: Box<[CancellationAwait]>,
 }
 
 impl Facts<'_> {
@@ -56,6 +59,7 @@ impl Facts<'_> {
         }
         let mut live = Vec::new();
         let mut partial = Vec::new();
+        let mut cancellation = Cancellation::new(self, requirements);
         self.visit_transfers(|transfer, state| {
             let Transition::Statement(Location::At { before, .. }) = transfer else {
                 return Ok(());
@@ -67,10 +71,11 @@ impl Facts<'_> {
             if !matches!(operation, Rvalue::Yield { .. } | Rvalue::Await { .. }) {
                 return Ok(());
             }
-            if matches!(operation, Rvalue::Await { .. })
-                && let Some(row) = moved.at_await(paths, state, before)?
-            {
-                partial.push(row);
+            if matches!(operation, Rvalue::Await { .. }) {
+                if let Some(row) = moved.at_await(paths, state, before)? {
+                    partial.push(row);
+                }
+                cancellation.at_await(paths, state, before)?;
             }
             // This event follows argument consumption and precedes initialization
             // of the resume result. Remove recorded roots from subsequent visits.
@@ -92,6 +97,7 @@ impl Facts<'_> {
         Ok(Some(OriginalSuspensions {
             owners: has_owners.then(|| live.into_boxed_slice()),
             partial: partial.into_boxed_slice(),
+            cancellation: cancellation.complete(),
         }))
     }
 }

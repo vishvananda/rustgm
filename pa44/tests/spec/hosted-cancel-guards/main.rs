@@ -32,14 +32,11 @@ impl Future for Step {
     }
 }
 
-async fn two_sites(input: Guard) {
-    let first = Guard(2);
+async fn two_sites(_input: Guard) {
+    let _first = Guard(2);
     Step(true).await;
-    let second = Guard(3);
+    let _second = Guard(3);
     Step(true).await;
-    drop(second);
-    drop(first);
-    drop(input);
 }
 
 pub fn main() {

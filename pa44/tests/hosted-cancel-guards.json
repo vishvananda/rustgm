@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-cancel-guards/main.rs",
-  "source_sha256": "14b1f06ae01e24e3e373855ae30d3a77d839673b9d6455e8db2030be28a39e12",
+  "source_sha256": "b1d5637b5a3d5b81e437bd97bfa91caba074d8a5de12a86dec0ea3d1fd8448a3",
   "stdout": "cancellation drops exactly the active owners\n"
 }

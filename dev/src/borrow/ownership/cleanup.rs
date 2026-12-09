@@ -156,6 +156,14 @@ impl Owners {
     fn members(&self, scope: scopes::Id) -> &[PathId] {
         &self.members[self.starts[scope.0 as usize]..self.starts[scope.0 as usize + 1]]
     }
+    /// Within a scope, use the ordinary cleanup ordering. Scope allocation
+    /// places ancestors before descendants, so later scopes close first.
+    pub(super) fn inner_first(&self) -> impl Iterator<Item = PathId> + '_ {
+        self.starts
+            .windows(2)
+            .rev()
+            .flat_map(|pair| self.members[pair[0]..pair[1]].iter().copied())
+    }
 }
 
 type CallReturns = crate::support::hash::HashSet<(BlockId, u32)>;
