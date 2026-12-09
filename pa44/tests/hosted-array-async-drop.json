@@ -5,8 +5,8 @@
   "panic_strategy": "abort",
   "rustc_bootstrap": true,
   "source": "spec/hosted-recursive-async-drop/main.rs",
-  "source_sha256": "f392d7618e261cf5bc1e807902d9af02bba5e8e57a8bd67638e541048aa22c7c",
-  "stdout": "async cleanup resumes each owned array element in index order\n",
+  "source_sha256": "cd48a7a913b47347b3bb2a7b07c4ca79aee4f724b308847f8ee07d5f9f81c344",
+  "stdout": "async cleanup drops owned array elements in index order\n",
   "cfg": [
     "array_cleanup"
   ]
