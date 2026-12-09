@@ -39,14 +39,6 @@ pub(crate) fn strict_bodiless_intrinsic(name: &str) -> bool {
             | "fabs"
             | "copysignf32"
             | "copysignf64"
-            | "minimum_number_nsz_f32"
-            | "minimum_number_nsz_f64"
-            | "maximum_number_nsz_f32"
-            | "maximum_number_nsz_f64"
-            | "minimumf32"
-            | "minimumf64"
-            | "maximumf32"
-            | "maximumf64"
             | "floorf32"
             | "floorf64"
             | "ceilf32"
@@ -85,7 +77,8 @@ pub(crate) fn strict_bodiless_intrinsic(name: &str) -> bool {
             | "volatile_store"
             | "unaligned_volatile_load"
             | "unaligned_volatile_store"
-    ) || super::bit_counts::named(name).is_some_and(|op| !op.is_rotation())
+    ) || super::ieee_extrema::named(name).is_some()
+        || super::bit_counts::named(name).is_some_and(|op| !op.is_rotation())
         || crate::support::word_operation::Update::intrinsic(name).is_some()
         || crate::support::intrinsics::Intrinsic::source_transfer(name).is_some()
         || crate::support::intrinsics::VolatileRange::named(name).is_some()

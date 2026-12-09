@@ -168,8 +168,11 @@ impl Machine<'_, '_> {
                 return Err("cyclic byte references require immutable static storage".into());
             }
             if !self.cyclic_numeric_bytes(location.ty, selected.offset, selected.ty)? {
-                if !self.cyclic_content_target(selected.ty) {
-                    return Err("cyclic byte reference requires a supported scalar type".into());
+                if !self.cyclic_content_target(selected.ty)? {
+                    return Err(
+                        "cyclic byte reference requires scalar or reference-free aggregate storage"
+                            .into(),
+                    );
                 }
                 self.defer_cycle_contents(
                     owner,

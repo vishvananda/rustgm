@@ -6,7 +6,7 @@ use crate::{
         program::{Function, Literal, Operand, SignatureId, SymbolId, Terminator, Value},
         vocabulary::{Binary, Predicate, Type},
     },
-    sema::compiler_items::FloatLaneMath,
+    sema::compiler_items::{FloatLaneMath, ieee_extrema},
     types::{
         GenericArgs, Kind, Primitive, Store, TypeId, callable::Convention, instance::Instance,
     },
@@ -120,6 +120,11 @@ impl Lower<'_, '_, '_> {
         if let Some(spec) = libm_spec(name) {
             return self
                 .source_libm_call(spec, callee, signature, arguments, result)
+                .map(Some);
+        }
+        if let Some(extremum) = ieee_extrema::named(name).filter(|operation| operation.wide()) {
+            return self
+                .source_wide_extremum(extremum, callee, signature, arguments, result)
                 .map(Some);
         }
         match name {
@@ -434,7 +439,7 @@ impl Lower<'_, '_, '_> {
     }
 }
 
-fn validate_uniform_signature(
+pub(super) fn validate_uniform_signature(
     types: &Store,
     callee: TypeId,
     signature: TypeId,

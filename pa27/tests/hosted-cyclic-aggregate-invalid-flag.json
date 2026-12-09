@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-cyclic-aggregate/main.rs",
+  "source_sha256": "b2f8016d653a056aacadc0dd827c65be531534dabfbb44eedac4a40405848c22",
+  "cfg": [
+    "invalid_flag"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0080]",
+    "rustgm": "invalid bool representation"
+  }
+}
