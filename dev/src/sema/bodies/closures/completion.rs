@@ -160,6 +160,9 @@ impl Checker<'_> {
             .closure()
             .map_err(|e| self.error(entry.source, e))?;
         let source = entry.source;
+        if metadata.deferred.is_some() {
+            return Err(self.error(source, "async closure requires a generated lending future"));
+        }
         let identity = metadata.identity;
         let constant = metadata.constant;
         let root = metadata.root;
@@ -180,9 +183,6 @@ impl Checker<'_> {
         let Some(Kind::Function { result, .. }) = self.facts.types.kind(signature) else {
             return Err(self.error(source, "missing completed closure signature"));
         };
-        if metadata.deferred.is_some() {
-            return Err(self.error(source, "async closure requires a generated lending future"));
-        }
         self.state.result = internal_result;
         let execution = self.publish_capture_environment(solved, signature)?;
         let body = Body {

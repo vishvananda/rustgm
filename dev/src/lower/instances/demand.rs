@@ -312,7 +312,7 @@ impl Budget {
         templates: &Checked<'_>,
         program: &mut proof::Builder,
         future: crate::types::TypeId,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<usize>, Error> {
         program
             .require_current_store(&facts.types)
             .map_err(|e| diagnostic(report, None, e.into()))?;
@@ -324,7 +324,7 @@ impl Budget {
             operation: crate::types::future::Operation::Drop,
         });
         if self.active.get(&key) == Some(&0) {
-            return Ok(());
+            return Ok(None);
         }
         let prepared = crate::pipeline::future_drop(report, facts, templates, future)
             .map_err(|e| diagnostic(report, None, e))?;
@@ -337,10 +337,11 @@ impl Budget {
         }
         self.enter(key, &prepared.body, &prepared.contract)
             .map_err(|e| diagnostic(report, Some(prepared.body.source.into()), e.into()))?;
-        program
+        let index = program
             .push_future_factory(facts, templates, prepared, &mut self.bytes)
             .map_err(|e| diagnostic(report, e.node, e.message))?;
-        self.leave(report, key)
+        self.leave(report, key)?;
+        Ok(Some(index))
     }
     fn future_poll(
         &mut self,
@@ -773,9 +774,20 @@ impl Traversal<'_> {
     ) -> Result<(), Error> {
         let (instance, source, caller) = match action {
             Work::FutureDrop(future, source) => {
-                self.budget
+                let entry = self
+                    .budget
                     .future_drop(report, facts, templates, &mut self.program, future)
                     .map_err(|e| diagnostic(report, Some(source), e.to_string()))?;
+                if let Some(index) = entry {
+                    self.dependencies.schedule(
+                        report,
+                        facts,
+                        &mut self.program,
+                        DependencyRoot::Body(index),
+                        &mut self.work,
+                        &mut self.budget,
+                    )?;
+                }
                 return Ok(());
             }
             Work::Adapter(entry, source, caller) => {
