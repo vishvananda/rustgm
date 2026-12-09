@@ -1,0 +1,57 @@
+name: Trace the original string storage-layout demand
+on:
+  push:
+    branches: [qualify/pa27-string-tail-trace]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Locate the first fixed-layout request for str
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          python3 - <<'PY_TRACE'
+          from pathlib import Path
+          p=Path('dev/src/abi/layout.rs')
+          source=p.read_text()
+          needle='        Primitive::Str => return Err("unsized str has no fixed layout"),'
+          assert source.count(needle) == 1
+          trace='''        Primitive::Str => {
+                      static MISSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+                      if MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 12 {
+                          eprintln!("PA27 fixed layout requested for str: {}", std::backtrace::Backtrace::force_capture());
+                      }
+                      return Err("unsized str has no fixed layout");
+                  }
+          '''
+          p.write_text(source.replace(needle, trace))
+          PY_TRACE
+          python3 scripts/storage.py run --no-prune -- cargo +1.98.0 build --manifest-path dev/Cargo.toml --profile dev-fast --target-dir obj/rust --bin rustgm
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/string-tail-trace
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa27/tests/hosted-str-cell-tail.json --out "$d/observed" || status=$?
+          find "$d" -name compile.stderr -exec sed -n '1,440p' {} +
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-string-tail-layout-trace
+          path: obj/qualification/string-tail-trace/**/compile.stderr
+          if-no-files-found: ignore
+          retention-days: 7
