@@ -1,0 +1,60 @@
+name: Qualify exact late const calls and sized rotations with original std
+on:
+  push:
+    branches: [qualify/pa26-pa28-paid-borrows-and-rotation]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Qualify paid constant calls and single-use continuations
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt
+          make setup-audit test-upstream
+          make fastcheck FAST_ARGS='const_functions --lib-case const_eval::use_calls::tests::reached_payment_is_one_use_and_keeps_the_same_box_across_suspension'
+      - name: Compare new source controls with independent pinned Rust
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/pa26-pa28-paid-borrows-and-rotation
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa26/tests/hosted-borrowed-range-matrix.json pa28/tests/hosted-bit-counts-matrix.json --out "$d/checked" || status=$?
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,30p' {} +
+            exit "$status"
+          fi
+      - name: Compare the completed generic const Clone with pinned Rust
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa26-pa28-paid-borrows-and-rotation
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa26/tests/hosted-retained-derive-const-clone.json --out "$d/clone" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/clone" -name compile.stderr -exec sed -n '1,60p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa26-pa28-paid-borrows-and-rotation-receipts
+          path: |
+            obj/qualification/pa26-pa28-paid-borrows-and-rotation/**/compile.stderr
+            obj/qualification/pa26-pa28-paid-borrows-and-rotation/**/receipt.json
+            obj/qualification/pa26-pa28-paid-borrows-and-rotation/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
