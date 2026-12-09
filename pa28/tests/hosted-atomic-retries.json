@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-atomic-retries/main.rs",
+  "source_sha256": "0495849e3026d2db323d72122cfd229b6ef87fc40b0aaf9c55c382b14e712647",
+  "stdout": "true true false\n-17 true -17\n65535 true 0\n19 true 43\n"
+}
