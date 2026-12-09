@@ -348,7 +348,7 @@ impl BodyFacts {
         }
         Ok(())
     }
-    fn inspect<I: initialization::Maybe>(
+    fn inspect_suspension<I: initialization::Maybe>(
         &self,
         body: &Body,
         types: &Store,
@@ -390,6 +390,21 @@ impl BodyFacts {
                 {
                     return Err("future vacancy requires its actual owned fixed move path".into());
                 }
+            }
+            _ => return Err("expected a generated suspension transfer".into()),
+        }
+        Ok(())
+    }
+    fn inspect<I: initialization::Maybe>(
+        &self,
+        body: &Body,
+        types: &Store,
+        state: &mut State<I>,
+        action: Action,
+    ) -> Result<(), InspectionError> {
+        match action {
+            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
+                self.inspect_suspension(body, types, state, action)?;
             }
             Action::CheckInitialized(place) => {
                 let info = self.paths.place(place)?;

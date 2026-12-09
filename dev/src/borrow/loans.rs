@@ -311,35 +311,8 @@ impl Flow<'_> {
     }
     fn inspect(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
         match action {
-            Action::FutureTake { projection, target } => {
-                self.access(
-                    state,
-                    Place::Projection(projection),
-                    Mode::Mutable,
-                    Depth::Deep,
-                    None,
-                )?;
-                self.access(
-                    state,
-                    Place::Local(target),
-                    Mode::Mutable,
-                    Depth::Shallow,
-                    None,
-                )?;
-            }
-            Action::FutureSave { projection, source } => {
-                for place in [Place::Local(source), Place::Projection(projection)] {
-                    self.access(state, place, Mode::Mutable, Depth::Deep, None)?;
-                }
-            }
-            Action::FutureHole { projection, .. } => {
-                self.access(
-                    state,
-                    Place::Projection(projection),
-                    Mode::Mutable,
-                    Depth::Deep,
-                    None,
-                )?;
+            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
+                self.suspension_access(state, action)?;
             }
             Action::Evaluate(id) => match self.body.values[id.0 as usize].kind {
                 Rvalue::Read(place) => self.access(
@@ -412,6 +385,27 @@ impl Flow<'_> {
             | Action::BindView { .. }
             | Action::GuardStart(_)
             | Action::GuardUse(_) => {}
+        }
+        Ok(())
+    }
+    fn suspension_access(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
+        let (projection, local) = match action {
+            Action::FutureTake { projection, target } => {
+                (projection, Some((target, Depth::Shallow)))
+            }
+            Action::FutureSave { projection, source } => (projection, Some((source, Depth::Deep))),
+            Action::FutureHole { projection, .. } => (projection, None),
+            _ => return Err("expected a generated suspension transfer"),
+        };
+        self.access(
+            state,
+            Place::Projection(projection),
+            Mode::Mutable,
+            Depth::Deep,
+            None,
+        )?;
+        if let Some((local, depth)) = local {
+            self.access(state, Place::Local(local), Mode::Mutable, depth, None)?;
         }
         Ok(())
     }

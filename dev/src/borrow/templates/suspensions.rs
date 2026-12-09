@@ -41,7 +41,7 @@ pub(super) fn collect(
         })?;
         let body = &template.body;
         let checked = families.get_or_insert_with(Box::<CheckedSuspensions>::default);
-        let partial = if let Some(storage) = suspension_storage.remove(&key) {
+        let mut partial = if let Some(storage) = suspension_storage.remove(&key) {
             if let Some(owners) = storage.owners {
                 checked.suspension_owners.insert(key, owners);
             }
@@ -51,7 +51,7 @@ pub(super) fn collect(
         };
         let result = match key {
             BodyKey::AsyncBody(identity) => {
-                checked.future(types, body, identity, partial, &mut remaining)
+                checked.future(types, body, identity, &mut partial, &mut remaining)
             }
             BodyKey::GeneratorBody(_) => checked.generator(types, body, key, &mut remaining),
             _ => continue,
@@ -71,7 +71,7 @@ impl CheckedSuspensions {
         types: &Store,
         body: &Body,
         identity: OpaqueId,
-        mut partial: Box<[PartialAwait]>,
+        partial: &mut [PartialAwait],
         remaining: &mut usize,
     ) -> Result<(), &'static str> {
         let Owner::AsyncBody {
@@ -92,7 +92,7 @@ impl CheckedSuspensions {
         }
         let mut awaits = suspension::awaits(body, remaining)?;
         if !partial.is_empty() {
-            for await_point in awaits.iter_mut() {
+            for await_point in &mut awaits {
                 if let Ok(row) =
                     partial.binary_search_by_key(&await_point.statement, |point| point.statement)
                 {
