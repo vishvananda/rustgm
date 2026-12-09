@@ -2,7 +2,7 @@
 pub(super) mod dropee_order;
 use super::{Cleanup, classify};
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::package::Error,
     sema::{
         members::{FieldId, Selection},
         model::Declarations,
@@ -51,8 +51,9 @@ enum Work {
 }
 
 impl Plan {
+    #[cfg(test)]
     pub(crate) fn build(
-        report: &Report,
+        report: &crate::resolve::expansion::Report,
         facts: &mut Declarations,
         target: TypeId,
     ) -> Result<Self, Error> {

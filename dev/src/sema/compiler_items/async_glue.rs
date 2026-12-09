@@ -12,7 +12,8 @@ use crate::{
     support::bindings::LangItem,
     types::{Kind, TypeId, arguments::Argument, callable::Convention},
 };
-pub(crate) use adrop_dispatch::selected as source_async_drop_member;
+#[cfg(test)]
+use adrop_dispatch::selected as source_async_drop_member;
 pub(crate) use adrop_recipe::{
     Method as CleanupMethod, Plan as CleanupPlan, Recipe as CleanupRecipe,
 };
@@ -21,6 +22,43 @@ pub(in crate::sema) use adrop_sync::select as synchronize;
 pub(in crate::sema) use adropclass::{Cleanup, classify};
 pub(crate) use demand::target as source_async_drop_glue;
 pub(crate) use recipes::{Recipe, recipe};
+
+/// Share the actual typed recipe across layout, dependency and generated-code
+/// consumers. Ordinary Copy/Drop queries do not allocate this source ledger.
+pub(crate) fn cleanup_plan(
+    facts: &mut Declarations,
+    target: TypeId,
+) -> Result<std::sync::Arc<CleanupPlan>, Error> {
+    use crate::support::retained::Growth;
+    use std::sync::Arc;
+    let error = Error::unlocated;
+    let catalog = facts
+        .source_bindings
+        .as_deref()
+        .ok_or("compiler async cleanup lost its actual catalog")
+        .map_err(error)?;
+    let plans = catalog.async_drop_plans().map_err(error)?;
+    if let Some(plan) = plans.get(&target) {
+        return Ok(Arc::clone(plan));
+    }
+    let growth = Growth::map::<TypeId, Arc<CleanupPlan>>(plans.len(), plans.capacity(), 1);
+    facts
+        .charge_caller_inputs(
+            growth.work + 1,
+            growth.bytes + size_of::<CleanupPlan>() + 2 * size_of::<usize>(),
+        )
+        .map_err(error)?;
+    let operation = catalog.async_drop_operation();
+    let plan = Arc::new(CleanupPlan::checked(facts, target, operation)?);
+    facts
+        .source_bindings
+        .as_deref_mut()
+        .ok_or("compiler async cleanup lost its actual catalog")
+        .map_err(error)?
+        .retain_async_drop_plan(target, Arc::clone(&plan))
+        .map_err(error)?;
+    Ok(plan)
+}
 
 /// Unused alternate helper declarations retain ordinary source validity. Exact
 /// constructor/poll requirements belong to the selected generated operation.

@@ -1,6 +1,11 @@
 //! Async cleanup absence requires the exhaustive actual implementation pass.
-use super::{AsyncDropSyncFallback, Catalog, async_cleanup::Operation};
-use crate::{resolve::model::DefId, support::bindings::LangItem};
+use super::{AsyncCleanupPlan, AsyncDropSyncFallback, Catalog, async_cleanup::Operation};
+use crate::{
+    resolve::model::DefId,
+    support::{bindings::LangItem, hash::HashMap},
+    types::TypeId,
+};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct Registration {
@@ -11,6 +16,7 @@ pub(super) struct Registration {
 struct Helper {
     operation: Option<Operation>,
     synchronous: Option<AsyncDropSyncFallback>,
+    plans: HashMap<TypeId, Arc<AsyncCleanupPlan>>,
 }
 
 impl Catalog {
@@ -69,7 +75,35 @@ impl Catalog {
         registration.helper = Some(Helper {
             operation,
             synchronous,
+            plans: HashMap::default(),
         });
+        Ok(())
+    }
+
+    pub(super) fn async_drop_plans(
+        &self,
+    ) -> Result<&HashMap<TypeId, Arc<AsyncCleanupPlan>>, &'static str> {
+        Ok(&self
+            .async_destruction_registration
+            .as_deref()
+            .and_then(|state| state.helper.as_ref())
+            .ok_or("async cleanup requires its actual sealed helper")?
+            .plans)
+    }
+
+    pub(super) fn retain_async_drop_plan(
+        &mut self,
+        target: TypeId,
+        plan: Arc<AsyncCleanupPlan>,
+    ) -> Result<(), &'static str> {
+        let helper = self
+            .async_destruction_registration
+            .as_deref_mut()
+            .and_then(|state| state.helper.as_mut())
+            .ok_or("async cleanup requires its actual sealed helper")?;
+        if helper.plans.insert(target, plan).is_some() {
+            return Err("async cleanup rewrote its exact sealed recipe");
+        }
         Ok(())
     }
 

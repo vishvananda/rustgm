@@ -1,14 +1,15 @@
 //! Select the actual authored async destructor with its complete concrete receiver.
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::package::Error,
     sema::{compiler_items::async_cleanup, dispatch::Dispatcher, model::Declarations},
     types::{ItemId, Kind, TypeId, arguments::Argument, instance::Instance, substitute::Bound},
 };
 
 /// The selected authored destructor still needs its ordinary deferred-body
 /// and lifetime proofs. It is not the compiler-generated recursive glue.
+#[cfg(test)]
 pub(crate) fn selected(
-    report: &Report,
+    report: &crate::resolve::expansion::Report,
     facts: &mut Declarations,
     target: TypeId,
 ) -> Result<Option<Instance>, Error> {

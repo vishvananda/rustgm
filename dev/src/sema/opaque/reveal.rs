@@ -248,7 +248,7 @@ impl Declarations {
             .source_bindings
             .as_deref()
             .ok_or("compiler async cleanup lost its actual catalog")?;
-        let (sync, operation) = (catalog.async_drop_sync(), catalog.async_drop_operation());
+        let sync = catalog.async_drop_sync();
         let children = match classify_async_cleanup(self, target)? {
             AsyncCleanupKind::None => Vec::new(),
             AsyncCleanupKind::Synchronous if sync.is_some() => Vec::new(),
@@ -256,11 +256,10 @@ impl Declarations {
                 return Err("async_drop_in_place is missing actual synchronous drop glue");
             }
             AsyncCleanupKind::Asynchronous => {
-                let plan =
-                    crate::sema::compiler_items::AsyncCleanupPlan::checked(self, target, operation)
-                        .map_err(
-                            |_| "async_drop_in_place requires a checked recursive cleanup product",
-                        )?;
+                let plan = crate::sema::compiler_items::compiler_cleanup_plan(self, target)
+                    .map_err(
+                        |_| "async_drop_in_place requires a checked recursive cleanup product",
+                    )?;
                 let children = plan.child_storage(self, region)?;
                 for &child in &children {
                     self.prepare_future_frame_fields(child)?;

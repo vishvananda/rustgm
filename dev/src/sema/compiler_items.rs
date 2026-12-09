@@ -34,8 +34,8 @@ pub(in crate::sema) use async_glue::{
 pub(crate) use async_glue::{
     CleanupMethod as AsyncCleanupMethod, CleanupPlan as AsyncCleanupPlan,
     CleanupRecipe as AsyncCleanupRecipe, Recipe as AsyncDropRecipe,
-    recipe as async_operation_recipe, require_runtime_body as require_async_glue_body,
-    source_async_drop_glue,
+    cleanup_plan as compiler_cleanup_plan, recipe as async_operation_recipe,
+    require_runtime_body as require_async_glue_body, source_async_drop_glue,
 };
 mod cdrop;
 pub(crate) mod const_payments;

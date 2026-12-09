@@ -763,13 +763,7 @@ impl Dependencies {
                 crate::sema::compiler_items::source_async_drop_glue(report, facts, instance)
                     .map_err(|error| error.to_string())?
             {
-                Self::async_drop_dependencies(
-                    report,
-                    facts,
-                    element,
-                    &mut concrete,
-                    &mut object_types,
-                )?;
+                Self::async_drop_dependencies(facts, element, &mut concrete, &mut object_types)?;
             }
             if let Some(selection) = crate::sema::compiler_items::source_drop_glue(facts, instance)?
             {
@@ -837,17 +831,15 @@ impl Dependencies {
         })
     }
     fn async_drop_dependencies(
-        report: &crate::resolve::expansion::Report,
         facts: &mut Declarations,
         target: TypeId,
         calls: &mut Vec<Instance>,
         objects: &mut Vec<TypeId>,
     ) -> Result<(), String> {
         use crate::sema::compiler_items::{
-            AsyncCleanupMethod, AsyncCleanupPlan, AsyncCleanupRecipe,
+            AsyncCleanupMethod, AsyncCleanupRecipe, compiler_cleanup_plan,
         };
-        let plan =
-            AsyncCleanupPlan::build(report, facts, target).map_err(|error| error.to_string())?;
+        let plan = compiler_cleanup_plan(facts, target).map_err(|error| error.to_string())?;
         let (root, recipes) = plan.parts();
         if root != target {
             return Err("async cleanup dependency changed its actual dropee".into());
