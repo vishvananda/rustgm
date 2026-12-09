@@ -1,0 +1,62 @@
+name: Qualify retained PA31 callable runtime and original PA26 compile-time panic
+on:
+  push:
+    branches: [qualify/pa31-const-panic-opponents]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Prepare the unchanged development compiler
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          make test-harness test-upstream
+          python3 scripts/storage.py run --no-prune -- cargo build --manifest-path dev/Cargo.toml --profile dev-fast --locked --bin rustgm --target-dir obj/rust
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Verify all retained callable runtime cases
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          python3 scripts/check_layout.py --unit source-runtime
+          python3 scripts/storage.py run -- python3 scripts/course.py pa31 --unit source-runtime --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa31/units/source-runtime -- python3 scripts/check_syntax.py pa31 --unit source-runtime --app "$app" --jobs 2
+          python3 scripts/storage.py run --prune-under obj/native/pa31/units/source-runtime -- python3 scripts/check_native.py pa31 --unit source-runtime --app "$app" --jobs 2
+      - name: Check independent original const assertion and panic faults
+        if: ${{ !cancelled() }}
+        run: |
+          app=obj/rust/dev-fast/rustgm
+          test -x "$app"
+          d=obj/qualification/pa31-const-panic-opponents
+          mkdir -p "$d"
+          status=0
+          for manifest in pa26/tests/hosted-const-assertion-fault.json pa26/tests/hosted-const-panic-fault.json pa31/tests/hosted-offset-slice-field-ungated.json; do
+            python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app "$app" --manifest "$manifest" --out "$d/$(basename "$manifest" .json)" || status=$?
+          done
+          if test "$status" -ne 0; then
+            find "$d" -name compile.stderr -exec sed -n '1,32p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa31-const-panic-opponents-receipts
+          path: |
+            obj/native/pa31/units/source-runtime/evidence.json
+            obj/qualification/pa31-const-panic-opponents/**/compile.stderr
+            obj/qualification/pa31-const-panic-opponents/**/runs.json
+            obj/qualification/pa31-const-panic-opponents/**/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
