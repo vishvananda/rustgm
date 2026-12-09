@@ -278,13 +278,22 @@ impl BodyFacts {
                 state.fill(path, true)?;
                 state.written(path.start, true);
             }
-            Action::FutureHole { projection, .. } => {
+            Action::FutureHole {
+                projection,
+                maybe_initialized,
+                ..
+            } => {
                 let path = self
                     .paths
                     .place(Place::Projection(projection))?
                     .path
                     .ok_or("future vacancy lost its actual move path")?;
-                state.fill(&self.paths.entries[path.0 as usize], false)?;
+                let path = &self.paths.entries[path.0 as usize];
+                if maybe_initialized {
+                    state.conditional(path)?;
+                } else {
+                    state.fill(path, false)?;
+                }
             }
             Action::BindView { view, .. } => {
                 let path = &self.paths.entries[view.0 as usize];
@@ -383,7 +392,9 @@ impl BodyFacts {
                     );
                 }
             }
-            Action::FutureHole { projection, target } => {
+            Action::FutureHole {
+                projection, target, ..
+            } => {
                 crate::body::coroutines::hole(body, projection, target)?;
                 let info = self.paths.place(Place::Projection(projection))?;
                 if info.access != Access::Owned || info.union || info.indexed || info.path.is_none()

@@ -377,6 +377,7 @@ pub enum Action {
     FutureHole {
         projection: ProjectionId,
         target: LocalId,
+        maybe_initialized: bool,
     },
 }
 impl Action {

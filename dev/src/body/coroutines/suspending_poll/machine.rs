@@ -6,6 +6,7 @@ use super::{
     SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
     index, inner_poll, prelude, resumption,
 };
+use crate::body::coroutines::FrameVacancy;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     body::{
@@ -38,7 +39,7 @@ struct Stage {
 struct Slot {
     source: LocalId,
     projection: ProjectionId,
-    holes: Box<[ProjectionId]>,
+    holes: Box<[FrameVacancy]>,
 }
 
 const RESUME: u32 = 1;
@@ -833,10 +834,11 @@ fn ready_child(
             projection: slot.projection,
             target: slot.source,
         });
-        for &projection in &slot.holes {
+        for hole in &slot.holes {
             emit.statement(Action::FutureHole {
-                projection,
+                projection: hole.projection,
                 target: slot.source,
+                maybe_initialized: hole.maybe_initialized,
             });
         }
     }

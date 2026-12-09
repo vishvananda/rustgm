@@ -37,11 +37,15 @@ pub(super) struct State<I: Maybe> {
 }
 pub(super) trait Mutations {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str>;
+    fn conditional(&mut self, path: &Path) -> Result<(), &'static str>;
     fn written(&mut self, bit: u32, value: bool);
 }
 impl<I: Maybe> Mutations for State<I> {
     fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str> {
         Self::fill(self, path, initialized)
+    }
+    fn conditional(&mut self, path: &Path) -> Result<(), &'static str> {
+        self.assign(path, false, true)
     }
     fn written(&mut self, bit: u32, value: bool) {
         Self::written(self, bit, value);
@@ -82,6 +86,16 @@ impl<I: Maybe, V: FnMut(Transition, &mut State<I>) -> Result<(), &'static str>> 
             &mut self.visitor,
         )
     }
+    fn conditional(&mut self, path: &Path) -> Result<(), &'static str> {
+        (self.visitor)(
+            Transition::RestoreConditional {
+                start: path.start,
+                end: path.end,
+            },
+            self.state,
+        )?;
+        self.state.conditional(path)
+    }
     fn written(&mut self, bit: u32, value: bool) {
         self.state.written(bit, value);
     }
@@ -106,13 +120,16 @@ impl<I: Maybe> State<I> {
         Ok(())
     }
     pub(super) fn fill(&mut self, path: &Path, initialized: bool) -> Result<(), &'static str> {
+        self.assign(path, initialized, initialized)
+    }
+    fn assign(&mut self, path: &Path, definite: bool, possible: bool) -> Result<(), &'static str> {
         if path.start == path.end {
             return Ok(());
         }
         self.charge(((path.end - 1) / 64 - path.start / 64 + 1) as usize)?;
         range(path, |index, mask| {
-            self.words[index].initialized.assign(mask, initialized);
-            if initialized {
+            self.words[index].initialized.assign(mask, possible);
+            if definite {
                 self.words[index].must |= mask;
             } else {
                 self.words[index].must &= !mask;

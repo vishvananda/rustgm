@@ -61,6 +61,20 @@ async fn refill(pending: bool) -> u32 {
     first + take(used_before) + take(used_after)
 }
 
+async fn conditional(pending: bool, selected: bool) -> u32 {
+    let mut pair = Pair {
+        used_before: Taken(3),
+        used_after: Taken(7),
+    };
+    let first = if selected { take(pair.used_before) } else { 0 };
+    pair.used_before = Taken(Step(pending).await);
+    let Pair {
+        used_before,
+        used_after,
+    } = pair;
+    first + take(used_before) + take(used_after)
+}
+
 fn check(pending: bool, first_branch: bool, expected: u32) {
     let mut future = std::pin::pin!(run(pending, first_branch));
     let mut context = Context::from_waker(Waker::noop());
@@ -82,6 +96,17 @@ fn main() {
             assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
         }
         assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(14));
+    }
+    for pending in [false, true] {
+        for moved in [false, true] {
+            let mut future = std::pin::pin!(conditional(pending, moved));
+            let mut context = Context::from_waker(Waker::noop());
+            if pending {
+                assert_eq!(future.as_mut().poll(&mut context), Poll::Pending);
+            }
+            let expected = if moved { 14 } else { 11 };
+            assert_eq!(future.as_mut().poll(&mut context), Poll::Ready(expected));
+        }
     }
     println!("only the initialized field survives suspension");
 }

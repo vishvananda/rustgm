@@ -58,12 +58,20 @@ pub struct AwaitPoint {
     pub(crate) partial: Box<[PartialStorage]>,
 }
 
-/// An initialized local with precisely these fixed, disjoint subplaces moved
-/// out at the suspension. The source ownership proof retains these paths.
+/// An initialized local with fixed subplaces that need an initialization
+/// correction at the suspension. The original ownership proof retains them.
 #[derive(Debug)]
 pub(crate) struct PartialStorage {
     pub local: LocalId,
-    pub holes: Box<[ProjectionId]>,
+    pub holes: Box<[FrameVacancy]>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FrameVacancy {
+    pub projection: ProjectionId,
+    /// Some incoming paths still own this subplace. The native frame retains
+    /// the backing bytes, but a typed read is not permitted before a write.
+    pub maybe_initialized: bool,
 }
 
 pub(crate) struct PartialAwait {

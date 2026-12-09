@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-async-partial-storage/main.rs",
-  "source_sha256": "74a27449e5bdb793c9140bce15b4971aeb5ed2418c095cc235e81697487b4d7e",
+  "source_sha256": "dff935937e8076dae9f948556ca9ac46326866a8531c3468be1b10c83b11f484",
   "stdout": "only the initialized field survives suspension\n"
 }

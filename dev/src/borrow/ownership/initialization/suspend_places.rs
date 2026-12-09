@@ -2,7 +2,7 @@
 use super::{Facts, Point, Status};
 use crate::{
     body::{
-        coroutines::{PartialAwait, PartialStorage},
+        coroutines::{FrameVacancy, PartialAwait, PartialStorage},
         ir::{LocalId, Owner, Place, ProjectionId, ProjectionKind, Rvalue},
     },
     borrow::ownership::{Path, PathId, Paths, Root, paths::Access},
@@ -113,7 +113,7 @@ impl Candidates {
         point: &mut Point<'_>,
         candidate: &Candidate,
         root: &Path,
-    ) -> Result<Option<Box<[ProjectionId]>>, &'static str> {
+    ) -> Result<Option<Box<[FrameVacancy]>>, &'static str> {
         let mut holes = Vec::new();
         let mut skipped = root.start + 1;
         for id in &candidate.paths {
@@ -127,10 +127,22 @@ impl Candidates {
                     let Some(&place) = self.places.get(id) else {
                         return Ok(None);
                     };
-                    holes.push(place);
+                    holes.push(FrameVacancy {
+                        projection: place,
+                        maybe_initialized: false,
+                    });
                     skipped = path.end;
                 }
                 Status::Conditional if point.bit(path.start)? == Status::Always => {}
+                Status::Conditional if path.end == path.start + 1 => {
+                    let Some(&projection) = self.places.get(id) else {
+                        return Ok(None);
+                    };
+                    holes.push(FrameVacancy {
+                        projection,
+                        maybe_initialized: true,
+                    });
+                }
                 Status::Conditional => return Ok(None),
             }
         }

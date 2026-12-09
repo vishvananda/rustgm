@@ -69,6 +69,12 @@ pub enum Transition {
         end: u32,
         initialized: bool,
     },
+    /// Proof-only restore of a cleanup-free field that is live on some
+    /// paths. Any destructor on these bits would need a saved runtime flag.
+    RestoreConditional {
+        start: u32,
+        end: u32,
+    },
 }
 pub struct Facts<'a> {
     body: &'a Body,

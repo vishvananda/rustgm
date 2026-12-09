@@ -79,6 +79,13 @@ impl Mutations for LastEffect {
         Ok(())
     }
 
+    fn conditional(&mut self, path: &Path) -> Result<(), &'static str> {
+        if (path.start..path.end).contains(&self.bit) {
+            self.moved = Some(false);
+        }
+        Ok(())
+    }
+
     fn written(&mut self, _: u32, _: bool) {}
 }
 
