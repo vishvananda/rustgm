@@ -94,7 +94,7 @@ impl Machine<'_, '_> {
     ) -> Result<(TypeId, u64, Option<super::memory::ImagePath>), Failure> {
         self.storage_coordinates_for::<IMAGE>(ty, path, false)
     }
-    fn storage_coordinates_for<const IMAGE: bool>(
+    pub(super) fn storage_coordinates_for<const IMAGE: bool>(
         &mut self,
         mut ty: TypeId,
         path: &[u64],
