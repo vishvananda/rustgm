@@ -79,17 +79,9 @@ fn suspending_fields(
     // Until cancellation and pinned loans have a frame representation, the
     // live-use set is sufficient only when no storage can survive just for
     // cleanup or as the referent of an interior address.
-    let Some(Kind::Future { arguments, .. }) = facts.types.kind(future) else {
-        return Err("suspension frame lost its actual authored future");
-    };
-    if facts
-        .types
-        .arguments(arguments)
-        .ok_or("suspension frame lost its defining arguments")?
-        .any(|arg| matches!(arg, crate::types::arguments::Argument::Lifetime(_)))
-    {
-        return Ok(None);
-    }
+    // An external borrowed input can cross a poll without moving its referent.
+    // Keep its actual lifetime in the application-dependent storage types.
+    // The local-address check below still rejects moving an interior referent.
     let captures = future_captures(facts, future)?;
     if captures.iter().any(|&capture| !frame_field(facts, capture)) {
         return Ok(None);

@@ -452,11 +452,10 @@ impl Store {
         {
             return Err("suspension frame requires normalized physical fields");
         }
-        if captures
-            .iter()
-            .chain(suspension)
-            .any(|&ty| self.contains_parameters(ty) != Some(false))
-        {
+        if captures.iter().chain(suspension).any(|&ty| {
+            self.contains_parameters(ty) != Some(false)
+                || self.has_scoped_regions(ty, 0) != Some(false)
+        }) {
             let count = suspension.len().saturating_add(1);
             budget.charge(count, count.saturating_mul(size_of::<TypeId>()))?;
             let mut fields = Vec::with_capacity(count);
