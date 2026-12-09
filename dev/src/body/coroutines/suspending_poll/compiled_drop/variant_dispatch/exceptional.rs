@@ -1,9 +1,8 @@
 //! Exceptional exits from selected cases use that case's checked suffix.
 use super::{
     super::{
-        Body, Dispatch, Emit, Entry, FutureGuards, Program, ProjectionId, ShortLoans, Store,
-        Terminator, async_region_inventory, child_constructor, dispatch, finish_state, tails,
-        unwind,
+        Body, Dispatch, Emit, Entry, FutureGuards, Program, ProjectionId, ShortLoans, Terminator,
+        async_region_inventory, child_constructor, dispatch, finish_state, tails, unwind,
     },
     Layout, Schedule, Step, emit_transfer,
 };
@@ -48,8 +47,8 @@ pub(in crate::body::coroutines::suspending_poll::compiled_drop) fn generate_unwi
     let suffixes = unwind::SuffixLayout::new(&topology, &mut next)?;
     layout.invalid = BlockId(next);
     facts.charge_caller_inputs(next as usize, (next as usize).saturating_mul(1024))?;
-    let (root, fields) =
-        unwind::shared_fields(facts, body, program.capture_field, &topology.fields)?;
+    let root = program.parked()?;
+    let fields = unwind::shared_fields(body, root, &topology.fields)?;
     facts.prepare_opaque_storage()?;
     let mut selected = Selected {
         emit: Emit {
@@ -178,7 +177,7 @@ impl Selected<'_> {
         running: ValueId,
     ) -> Result<(), &'static str> {
         let op = self.next()?;
-        let step = &program.sync_group(group)?.1[index];
+        let step = &program.sync_group(group)?[index];
         let field = op.field.map_or(self.root, |field| self.fields[field]);
         self.emit.state(running);
         unwind::project_parked(&mut self.emit, self.root, field)?;

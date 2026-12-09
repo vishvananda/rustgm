@@ -1,10 +1,9 @@
 //! Poll a recursive cleanup with real exceptional successors and common tails.
 use super::{
-    Action, BlockId, Body, BorrowKind, Call, Dispatch, Emit, Entry, FutureGuards, Kind, Place,
-    Program, ProjectionId, ProjectionKind, Rvalue, ShortLoans, Stage, SyncStep, Terminator, TypeId,
-    async_region_inventory, child_constructor, index, parked_root, prelude, project,
-    require_branch, require_return, require_state_test, require_state_write, requires_call,
-    sync_step, tails,
+    Action, BlockId, Body, BorrowKind, Call, Dispatch, Emit, Entry, FutureGuards, Place, Program,
+    ProjectionId, Rvalue, ShortLoans, Stage, SyncStep, Terminator, TypeId, async_region_inventory,
+    child_constructor, index, prelude, project, require_branch, require_return, require_state_test,
+    require_state_write, requires_call, sync_step, tails,
 };
 use crate::{
     body::coroutines::invalid_poll,
@@ -83,10 +82,7 @@ impl Layout {
                 pending: BlockId(construct.0 + 3),
             });
         }
-        let tail = advance(
-            &mut next,
-            index(program.tail.as_ref().map_or(0, |(_, steps)| steps.len()))?,
-        )?;
+        let tail = advance(&mut next, index(program.tail.len())?)?;
         let done = advance(&mut next, 1)?;
         let suffixes = SuffixLayout::new(topology, &mut next)?;
         let invalid = advance(&mut next, 3)?;
@@ -189,7 +185,8 @@ pub(super) fn generate(
     let topology = tails::Topology::build(&plan, facts)?;
     let graph = Layout::new(program, &topology)?;
     facts.charge_caller_inputs(graph.invalid.0 as usize, graph.invalid.0 as usize * 1024)?;
-    let (root, fields) = shared_fields(facts, body, program.capture_field, &topology.fields)?;
+    let root = program.parked()?;
+    let fields = shared_fields(body, root, &topology.fields)?;
     facts.prepare_opaque_storage()?;
     let mut generation = Generation {
         emit: Emit {
@@ -232,12 +229,10 @@ pub(super) fn generate(
 }
 
 pub(super) fn shared_fields(
-    facts: &Declarations,
     body: &mut Body,
-    field: ProjectionId,
+    root: ProjectionId,
     fields: &[tails::Field],
-) -> Result<(ProjectionId, Vec<ProjectionId>), &'static str> {
-    let root = parked_root(&facts.types, body, field)?;
+) -> Result<Vec<ProjectionId>, &'static str> {
     let mut ids = Vec::with_capacity(fields.len());
     for &field in fields {
         let base = field.parent.map_or(root, |i| ids[i]);
@@ -248,7 +243,7 @@ pub(super) fn shared_fields(
             field.ty,
         )?);
     }
-    Ok((root, ids))
+    Ok(ids)
 }
 
 impl Generation<'_> {
@@ -377,9 +372,7 @@ impl Generation<'_> {
             )?;
             self.operations.push(edge);
         }
-        if let Some((_, steps)) = &self.program.tail {
-            self.sync(steps, self.graph.done)?;
-        }
+        self.sync(&self.program.tail, self.graph.done)?;
         if self.positions.next().is_some() {
             return Err("unwind inventory retained an unexecuted source operation");
         }

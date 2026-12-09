@@ -5,7 +5,7 @@
   "panic_strategy": "unwind",
   "rustc_bootstrap": true,
   "source": "spec/hosted-async-enum-cleanup/main.rs",
-  "source_sha256": "e0526541c820aca34610002ebbd3227f548a715e1da6562b0212e759f6fe4ce7",
+  "source_sha256": "b5b95d0098608b477d44d0f5799695d3656d2b6e569c5a701d21675e8c79dc0b",
   "stdout": "active child 2689\n",
   "cfg": [
     "enum_leaf_unwind"

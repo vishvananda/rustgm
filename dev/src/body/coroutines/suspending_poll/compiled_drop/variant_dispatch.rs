@@ -3,8 +3,8 @@ mod exceptional;
 use super::{
     Action, BOOL, BlockId, Body, Emit, Entry, FutureGuards, Place, PollLane, Program, ProjectionId,
     Rvalue, Store, Terminator, abort_poll, async_region_inventory, child_constructor, dispatch,
-    execute_sync, finish_state, index, parked_root, project_fields, project_path,
-    require_abort_child, require_branch, require_capture, require_return, require_state_test,
+    execute_sync, finish_state, index, project_fields, project_path, require_abort_child,
+    require_branch, require_park_inventory, require_return, require_state_test,
     require_state_write, require_sync_calls,
 };
 use crate::{
@@ -46,34 +46,33 @@ pub(super) struct Schedule {
     pub(super) paths: Box<[Box<[ProjectionId]>]>,
 }
 
-#[derive(Default)]
 pub(super) struct Builder {
     steps: Vec<Step>,
     open: Vec<Branch>,
-    root: Option<ProjectionId>,
+    root: ProjectionId,
     paths: Vec<Box<[ProjectionId]>>,
 }
 
 impl Builder {
+    pub(super) fn new(root: ProjectionId) -> Self {
+        Self {
+            steps: Vec::new(),
+            open: Vec::new(),
+            root,
+            paths: Vec::new(),
+        }
+    }
+
     pub(super) fn choice(
         &mut self,
         facts: &Declarations,
         body: &mut Body,
-        capture: ProjectionId,
         path: &[(AsyncCleanupPlace, TypeId)],
         choice: AsyncCleanupChoice,
     ) -> Result<(), &'static str> {
         match choice {
             AsyncCleanupChoice::Begin => {
-                let root = match self.root {
-                    Some(root) => root,
-                    None => {
-                        let root = parked_root(&facts.types, body, capture)?;
-                        self.root = Some(root);
-                        root
-                    }
-                };
-                let (path, _) = project_fields(facts, body, root, path)?;
+                let (path, _) = project_fields(facts, body, self.root, path)?;
                 self.begin(facts, path)
             }
             AsyncCleanupChoice::Case(variant) => self.case(facts, variant),
@@ -161,7 +160,7 @@ impl Builder {
         }
         Ok(Schedule {
             steps: self.steps.into_boxed_slice(),
-            root: self.root.ok_or("variant cleanup lost its parked dropee")?,
+            root: self.root,
             paths: self.paths.into_boxed_slice(),
         })
     }
@@ -310,11 +309,9 @@ pub(super) fn generate_abort(
                 finish_state(&mut emit, entry.result, entry.pending, false)?;
             }
             Step::Sync { group, index } => {
-                let (capture, steps) = program.sync_group(group)?;
+                let steps = program.sync_group(group)?;
                 emit.state(codes.running);
-                capture.take(&mut emit);
-                execute_sync(&mut emit, capture.root, &steps[index..=index])?;
-                capture.save(&mut emit);
+                execute_sync(&mut emit, schedule.root, &steps[index..=index])?;
                 emit.block(Terminator::Jump(after))?;
             }
             step => emit_transfer(&mut emit, schedule, &layout, after, step)?,
@@ -437,7 +434,8 @@ impl Evidence {
         if let Some(unwind) = &self.unwind {
             unwind.require(body)?;
         }
-        self.require_steps(types, body, witness, schedule)?;
+        self.require_steps(body, witness, schedule)?;
+        require_park_inventory(body, witness, false)?;
         require_state_write(body, layout.done, 2)?;
         require_return(body, layout.done, witness.ready)?;
         let returned = super::checked_state(body, 8, |value| super::code(body, value) == Some(2))?;
@@ -454,22 +452,17 @@ impl Evidence {
 
     fn require_steps(
         &self,
-        types: &Store,
         body: &Body,
         witness: &super::Evidence,
         schedule: &Schedule,
     ) -> Result<(), &'static str> {
-        let mut expected_parks = Vec::new();
         for (i, &step) in schedule.steps.iter().enumerate() {
             let at = self.layout.at(i);
             let after = self.layout.at(i + 1);
             let expected = match step {
-                Step::Child(child) => {
-                    expected_parks.push(witness.program.stages[child].capture.local);
-                    continue;
-                }
+                Step::Child(_) => continue,
                 Step::Sync { group, index } => {
-                    let (capture, calls) = witness.program.sync_group(group)?;
+                    let calls = witness.program.sync_group(group)?;
                     require_sync_calls(body, at, &calls[index..=index], None)?;
                     if self.unwind.is_some() {
                         if !matches!(body.blocks.get(at.0 as usize).map(|row| row.terminator),
@@ -479,8 +472,6 @@ impl Evidence {
                         }
                         continue;
                     }
-                    require_capture(types, body, witness, capture)?;
-                    expected_parks.push(capture.local);
                     Terminator::Jump(after)
                 }
                 Step::Test {
@@ -508,17 +499,6 @@ impl Evidence {
             if body.blocks.get(at.0 as usize).map(|row| row.terminator) != Some(expected) {
                 return Err("variant cleanup changed its checked continuation");
             }
-        }
-        let parked = body.statements.iter().filter_map(|row| match row.action {
-            Action::FutureSave { projection, source }
-                if projection == witness.program.capture_field =>
-            {
-                Some(source)
-            }
-            _ => None,
-        });
-        if !parked.eq(expected_parks) {
-            return Err("variant cleanup changed its checked capture returns");
         }
         Ok(())
     }

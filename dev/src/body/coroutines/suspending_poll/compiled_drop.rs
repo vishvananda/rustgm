@@ -1,7 +1,7 @@
 //! Poll the actual checked child cleanup in its permanent frame coordinate.
-mod selection;
 mod tails;
 mod unwind;
+mod variant_dispatch;
 use super::{
     BOOL, CONTEXT, Constructed, Emit, FRAME, Identity, LocalId, Owner, Place, ProjectionId,
     ValueId, checked_application, finish_poll, index, prelude, resumption,
@@ -71,22 +71,26 @@ struct Capture {
 
 struct Program {
     capture_field: ProjectionId,
+    parked: Option<ProjectionId>,
     stages: Box<[Stage]>,
-    tail: Option<(Capture, Box<[SyncStep]>)>,
-    selection: Option<selection::Schedule>,
+    tail: Box<[SyncStep]>,
+    tail_capture: Option<Capture>,
+    selection: Option<variant_dispatch::Schedule>,
 }
 
 impl Program {
-    fn sync_group(&self, index: usize) -> Result<(Capture, &[SyncStep]), &'static str> {
+    fn sync_group(&self, index: usize) -> Result<&[SyncStep], &'static str> {
         if let Some(stage) = self.stages.get(index) {
-            return Ok((stage.capture, &stage.before));
+            return Ok(&stage.before);
         }
-        if index == self.stages.len()
-            && let Some((capture, steps)) = &self.tail
-        {
-            return Ok((*capture, steps));
+        if index == self.stages.len() {
+            return Ok(&self.tail);
         }
         Err("compiler cleanup lost its checked synchronous group")
+    }
+
+    fn parked(&self) -> Result<ProjectionId, &'static str> {
+        self.parked.ok_or("compiler cleanup lost its parked dropee")
     }
 }
 
@@ -137,7 +141,7 @@ pub(in crate::body::coroutines) struct Evidence {
     pending: VariantId,
     program: Program,
     slots: Box<[u32]>,
-    selected: Option<Box<selection::Evidence>>,
+    selected: Option<Box<variant_dispatch::Evidence>>,
     unwind: Option<Box<unwind::Evidence>>,
 }
 
@@ -175,9 +179,11 @@ pub(crate) fn build(
     let abort = facts.panic_strategy == crate::support::runtime_checks::PanicStrategy::Abort;
     let (slots, selected, unwind) = if let Some(schedule) = &program.selection {
         let selected = if abort {
-            selection::generate_abort(facts, &mut body, entry, guards, context, &program, schedule)?
+            variant_dispatch::generate_abort(
+                facts, &mut body, entry, guards, context, &program, schedule,
+            )?
         } else {
-            selection::generate_unwind(
+            variant_dispatch::generate_unwind(
                 facts,
                 &mut body,
                 entry,
@@ -244,13 +250,12 @@ fn prepare_program(
             .saturating_mul(size_of::<Stage>() + size_of::<u32>() + 1024),
     )?;
     let children = children.to_vec();
-    let mut selection = plan
-        .parts()
-        .1
-        .iter()
-        .any(|(_, recipe)| matches!(recipe, AsyncCleanupRecipe::Variants { .. }))
-        .then(selection::Builder::default);
-    let mut calls = HashMap::default();
+    let (parked, mut selection) = cleanup_routes(facts, body, capture_field, plan.parts().1)?;
+    let mut calls = ChildCalls {
+        region,
+        context_input,
+        by_item: HashMap::default(),
+    };
     let mut stages = Vec::with_capacity(children.len());
     let mut before = Vec::new();
     let mut active = None;
@@ -259,21 +264,20 @@ fn prepare_program(
             return selection
                 .as_mut()
                 .ok_or("variant cleanup lacks its selected schedule")?
-                .choice(facts, body, capture_field, path, choice);
+                .choice(facts, body, path, choice);
         }
-        let capture = if let Some(capture) = active {
-            capture
-        } else {
-            let capture = capture_binding(&facts.types, body, capture_field)?;
-            active = Some(capture);
-            capture
-        };
-        let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
+            // Branched and exceptional paths can run synchronous steps without
+            // transferring the exclusive capture out of its frame coordinate.
+            let root = if let Some(root) = parked {
+                root
+            } else {
+                active_capture(&facts.types, body, capture_field, &mut active)?.root
+            };
             if let Some(selection) = &mut selection {
                 selection.step(
                     facts,
-                    selection::Step::Sync {
+                    variant_dispatch::Step::Sync {
                         group: stages.len(),
                         index: before.len(),
                     },
@@ -281,34 +285,21 @@ fn prepare_program(
             }
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
             let borrow = loans.allocate(facts)?;
+            let (path, referent) = project_fields(facts, body, root, path)?;
             before.push(sync_step(facts, path, op, referent, borrow)?);
             return Ok(());
         };
+        let capture = active_capture(&facts.types, body, capture_field, &mut active)?;
+        let (path, referent) = project_fields(facts, body, capture.root, path)?;
         if let Some(selection) = &mut selection {
-            selection.step(facts, selection::Step::Child(stages.len()))?;
+            selection.step(facts, variant_dispatch::Step::Child(stages.len()))?;
         }
         let stage = index(stages.len())?;
         let storage = children
             .get(stage as usize)
             .copied()
             .ok_or("compiler cleanup lost its actual indexed child storage")?;
-        let child = if let Some(&existing) = calls.get(&item) {
-            existing
-        } else {
-            let actual = child_members(facts, item, region)?;
-            calls.insert(item, actual);
-            actual
-        };
-        let child = open_poll_call(facts, loans, child, context_input)?;
-        if child.opened.future != storage {
-            return Err("compiler cleanup changed its actual selected child");
-        }
-        if !matches!(
-            facts.types.kind(child.opened.reference),
-            Some(Kind::Reference { mutable: true, referent: actual, .. }) if actual == referent
-        ) {
-            return Err("compiler cleanup child changed its actual projected receiver");
-        }
+        let child = calls.open(facts, loans, item, storage, referent)?;
         let field = project(
             body,
             Place::Projection(FRAME),
@@ -332,10 +323,69 @@ fn prepare_program(
     }
     Ok(Program {
         capture_field,
+        parked,
         stages: stages.into_boxed_slice(),
-        tail: active.map(|capture| (capture, before.into_boxed_slice())),
-        selection: selection.map(selection::Builder::finish).transpose()?,
+        tail: before.into_boxed_slice(),
+        tail_capture: active,
+        selection: selection
+            .map(variant_dispatch::Builder::finish)
+            .transpose()?,
     })
+}
+
+fn cleanup_routes(
+    facts: &Declarations,
+    body: &mut Body,
+    capture: ProjectionId,
+    recipes: &[(TypeId, AsyncCleanupRecipe)],
+) -> Result<(Option<ProjectionId>, Option<variant_dispatch::Builder>), &'static str> {
+    let variants = recipes
+        .iter()
+        .any(|(_, recipe)| matches!(recipe, AsyncCleanupRecipe::Variants { .. }));
+    let parked = (variants
+        || facts.panic_strategy != crate::support::runtime_checks::PanicStrategy::Abort)
+        .then(|| parked_root(&facts.types, body, capture))
+        .transpose()?;
+    let selection = parked
+        .filter(|_| variants)
+        .map(variant_dispatch::Builder::new);
+    Ok((parked, selection))
+}
+
+struct ChildCalls {
+    region: RegionId,
+    context_input: RegionId,
+    by_item: HashMap<Instance, ChildMembers>,
+}
+
+impl ChildCalls {
+    fn open(
+        &mut self,
+        facts: &mut Declarations,
+        loans: &mut ShortLoans<'_>,
+        item: Instance,
+        storage: TypeId,
+        referent: TypeId,
+    ) -> Result<Child, &'static str> {
+        let child = if let Some(&existing) = self.by_item.get(&item) {
+            existing
+        } else {
+            let actual = child_members(facts, item, self.region)?;
+            self.by_item.insert(item, actual);
+            actual
+        };
+        let child = open_poll_call(facts, loans, child, self.context_input)?;
+        if child.opened.future != storage {
+            return Err("compiler cleanup changed its actual selected child");
+        }
+        if !matches!(
+            facts.types.kind(child.opened.reference),
+            Some(Kind::Reference { mutable: true, referent: actual, .. }) if actual == referent
+        ) {
+            return Err("compiler cleanup child changed its actual projected receiver");
+        }
+        Ok(child)
+    }
 }
 
 fn sync_step(
@@ -436,6 +486,20 @@ fn capture_binding(
         referent,
     )?;
     Ok(Capture { field, local, root })
+}
+
+fn active_capture(
+    types: &Store,
+    body: &mut Body,
+    field: ProjectionId,
+    active: &mut Option<Capture>,
+) -> Result<Capture, &'static str> {
+    if let Some(capture) = *active {
+        return Ok(capture);
+    }
+    let capture = capture_binding(types, body, field)?;
+    *active = Some(capture);
+    Ok(capture)
 }
 
 fn parked_root(
@@ -710,10 +774,12 @@ fn generate(
         emit.state(pending);
         finish_state(&mut emit, entry.result, entry.pending, false)?;
     }
-    if let Some((capture, steps)) = &program.tail {
+    if let Some(capture) = program.tail_capture {
         capture.take(&mut emit);
-        execute_sync(&mut emit, capture.root, steps)?;
+        execute_sync(&mut emit, capture.root, &program.tail)?;
         capture.save(&mut emit);
+    } else if !program.tail.is_empty() {
+        return Err("linear cleanup tail lost its exclusive capture");
     }
     emit.state(codes.returned);
     finish_state(&mut emit, entry.result, entry.ready, true)?;
@@ -991,9 +1057,8 @@ impl Evidence {
                 .is_ok()
                 || self
                     .program
-                    .tail
-                    .as_ref()
-                    .is_some_and(|(capture, _)| capture.local == local))
+                    .tail_capture
+                    .is_some_and(|capture| capture.local == local))
     }
 
     pub(in crate::body::coroutines) fn initializes(
@@ -1069,12 +1134,10 @@ pub(in crate::body::coroutines) fn validate(
         require_stage(types, body, witness, graph, state, (i, stage, store))?;
     }
     require_return(body, graph.done(), witness.ready)?;
-    if let Some((capture, steps)) = &witness.program.tail {
-        require_capture(types, body, witness, *capture)?;
-        require_sync_calls(body, graph.done(), steps, None)?;
-    } else {
-        require_sync_calls(body, graph.done(), &[], None)?;
+    if let Some(capture) = witness.program.tail_capture {
+        require_capture(types, body, witness, capture)?;
     }
+    require_sync_calls(body, graph.done(), &witness.program.tail, None)?;
     require_state_write(body, graph.done(), 2)?;
     require_park_inventory(body, witness, true)?;
     let returned = checked_state(body, 8, |value| code(body, value) == Some(2))?;
@@ -1216,10 +1279,9 @@ fn require_park_inventory(
         .chain(
             witness
                 .program
-                .tail
-                .as_ref()
+                .tail_capture
                 .filter(|_| has_tail)
-                .map(|(capture, _)| capture.local),
+                .map(|capture| capture.local),
         );
     if !parked.eq(expected) {
         return Err("compiler cleanup changed its one exact capture return per operation");

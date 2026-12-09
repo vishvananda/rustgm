@@ -100,7 +100,11 @@ fn observe<T>(value: T, pending: &[u32], done: u32) {
 #[cfg(not(any(enum_leaf_unwind, enum_root_unwind)))]
 pub fn main() {
     observe(Choice::Pair(Leaf(2), Leaf(3)), &[2, 263], 2637);
-    observe((Choice::One { _leaf: Leaf(4) }, Tail), &[4], 489);
+    observe(
+        (Tail, Choice::One { _leaf: Leaf(4) }, Tail, Tail),
+        &[94],
+        94899,
+    );
     observe(Choice::Empty, &[], 0);
     println!("async cleanup resumes only the active enum fields");
 }
