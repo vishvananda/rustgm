@@ -21,12 +21,9 @@ jobs:
           filesystem=$(findmnt -T "$dir" -no FSTYPE)
           case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
           printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
-      - name: Validate existing convention control, released PA30 and upstream inputs
+      - name: Rebuild the same source that passed the strict gate
         run: |
-          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
-          make setup-audit
-          make fastcheck FAST_ARGS='foreign_conventions::conventions_preserve_independent_abi_and_safety --pa pa30'
-          make test-upstream
+          python3 scripts/storage.py run --no-prune -- env CARGO_TARGET_DIR="$PWD/obj/rust" cargo build --manifest-path dev/Cargo.toml --locked --profile dev-fast --bin rustgm
       - name: Qualify the new selected ABI with the native C observer and wrong-ABI opponents
         run: |
           set -euo pipefail
@@ -45,7 +42,7 @@ jobs:
             test ! -s "$work/$mismatch.stdout"
             grep -E 'incompatible callable convention or safety|incompatible types' "$work/$mismatch.stderr"
           done
-          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
+          python3 scripts/storage.py run --prune-under obj/rustc-syntax/pa30 -- python3 scripts/check_syntax.py pa30 --unit ffi-closure --app "$app" --jobs 2
           python3 scripts/storage.py run --prune-under obj/native/pa30 -- python3 scripts/check_native.py pa30 --unit ffi-closure --app "$app" --jobs 2 "${exact[@]}"
           python3 scripts/storage.py run --prune-under "$work" -- python3 scripts/course.py pa30 --unit ffi-closure --app "$app" --evidence-root "$work" "${exact[@]}" --bless
           python3 scripts/check_layout.py --unit ffi-closure
