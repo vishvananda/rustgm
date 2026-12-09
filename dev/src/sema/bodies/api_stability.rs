@@ -100,6 +100,11 @@ impl Checker<'_> {
 
     fn const_library_owner(&mut self, node: NodeId) -> Result<Option<DefId>, Error> {
         let report = self.report;
+        // A joined standard-library inventory does not put ordinary consumers
+        // under the recursive exposure rules of a staged API crate.
+        if !report.package.staged_crate(self.state.file) {
+            return Ok(None);
+        }
         let Some(inventory) = report.package.library_policy().and_then(Library::inventory) else {
             return Ok(None);
         };

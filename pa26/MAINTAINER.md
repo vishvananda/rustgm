@@ -69,6 +69,11 @@ the original iterator adapters and both Option and Result collection. The
 error case checks that traversal stops at the first residual and the partial
 vector drops only the entries it acquired.
 
+The [heterogeneous residual fixture](tests/hosted-heterogeneous-residual.json)
+checks two separately inferred `From` conversions in const and iterator
+contexts. The staged negative control keeps the original trait's stability
+diagnostic scoped to the crate that authors the implementation.
+
 The [hosted operator fixture](tests/hosted-operator-hooks.json) checks tuple
 and str ordering, source reference operators, inclusive range indexing and
 type inference for an unsuffixed assignment. An ordinary inherent method

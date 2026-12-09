@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-heterogeneous-residual/main.rs",
+  "source_sha256": "4379435f2930a82b1eebe9d513b52b235e54c29e652323b718f5e7ac09971bb2",
+  "rustc_bootstrap": true,
+  "cfg": [
+    "staged_missing_compat"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "const stability",
+    "rustgm": "const implementation and its actual trait have different const stability"
+  }
+}
