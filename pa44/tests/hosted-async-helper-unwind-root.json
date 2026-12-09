@@ -8,5 +8,6 @@
   "stdout": "root 1789\n",
   "cfg": [
     "parent_panic"
-  ]
+  ],
+  "rustc_bootstrap": true
 }
