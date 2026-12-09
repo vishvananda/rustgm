@@ -1,0 +1,50 @@
+name: Qualify checked mutable-to-shared async reborrow
+on:
+  push:
+    branches: [qualify/pa44-reborrow-gates]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch and pinned tools
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          export TMPDIR="$scratch"
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          python3 scripts/storage.py run --no-prune -- make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run strict checks and directly affected proofs
+        run: |
+          make fastcheck FAST_ARGS='smart_receivers::genuine_receiver_chains_preserve_complete_self_arguments_and_source_traits --lib-case body::lending::tests::actual_invocation_graph_cannot_be_replaced_with_a_constant_or_forged_contract --lib-case body::lending::tests::source_method_header_and_public_substitution_remain_authoritative'
+          python3 scripts/storage.py run --no-prune -- make test-upstream
+      - name: Diagnose exact pinned receiver candidate and check new source with the independent oracle
+        if: always()
+        run: |
+          python3 scripts/storage.py run --no-prune -- env RUSTC_BOOTSTRAP=1 obj/rust/dev-fast/rustgm --emit-lowir --edition=2024 --cap-lints=allow \
+            --source-core probe@pa44_native_receiver --crate-name probe \
+            --crate-disambiguator pa44_native_receiver pa44/tests/spec/pin-receivers/native-receiver.rs
+      - name: Run selected shared lending source over the pinned original graph
+        if: always()
+        run: |
+          mkdir -p obj/qualification/pa44-reborrow
+          python3 scripts/storage.py run --prune-under obj/qualification/pa44-reborrow -- \
+            python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm \
+              --manifest pa44/tests/hosted-shared-lending.json --out obj/qualification/pa44-reborrow
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-cancellation-small-receipts
+          path: |
+            obj/qualification/fast/**/*.json
+            obj/qualification/fast/**/summary.txt
+          if-no-files-found: ignore
+          retention-days: 7
