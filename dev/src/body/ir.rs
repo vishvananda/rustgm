@@ -328,6 +328,21 @@ pub struct Temporary {
     /// Number of previously emitted storage exits; orders events at the same point.
     pub exits_before: u32,
 }
+/// A compiler flag never occupies projection zero, the entry receiver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameFlagSlot(std::num::NonZeroU32);
+impl FrameFlagSlot {
+    pub(crate) fn new(id: ProjectionId) -> Result<Self, &'static str> {
+        std::num::NonZeroU32::new(id.0)
+            .map(Self)
+            .ok_or("future flag cannot use the entry receiver")
+    }
+
+    pub(crate) const fn projection(self) -> ProjectionId {
+        ProjectionId(self.0.get())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameVacancyKind {
     Vacant,
@@ -390,7 +405,7 @@ pub enum Action {
         projection: ProjectionId,
         target: LocalId,
         kind: FrameVacancyKind,
-        flag: Option<ProjectionId>,
+        flag: Option<FrameFlagSlot>,
     },
     /// Destroy one occupied frame field in place under the generated state proof.
     FutureDrop(ProjectionId),

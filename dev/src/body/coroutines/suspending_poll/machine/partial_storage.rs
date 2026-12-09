@@ -1,11 +1,11 @@
 //! A verified snapshot of fixed vacancies survives the physical backing transfer.
-use super::{Action, AwaitPoint, BlockId, Body, FrameVacancy, LocalId, ProjectionId, READY, Stage};
-use crate::support::retained::Growth;
+use super::{Action, AwaitPoint, BlockId, Body, LocalId, ProjectionId, READY, Stage};
+use crate::{body::coroutines::FrameVacancy, support::retained::Growth};
 
 #[derive(Clone, Copy)]
 pub(super) struct SavedHole {
     pub vacancy: FrameVacancy,
-    pub flag: Option<ProjectionId>,
+    pub flag: Option<crate::body::ir::FrameFlagSlot>,
 }
 
 pub(super) fn growth(points: &[AwaitPoint]) -> (usize, Growth) {
@@ -144,7 +144,7 @@ impl Site {
                     if actual.next()
                         != Some(Action::FutureFlag {
                             projection: hole.vacancy.projection,
-                            flag,
+                            flag: flag.projection(),
                         })
                     {
                         return Err("generated frame changed an authored initialization flag save");

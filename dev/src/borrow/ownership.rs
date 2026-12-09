@@ -296,7 +296,10 @@ impl BodyFacts {
                 let path = self.flag_path(projection)?;
                 match kind {
                     FrameVacancyKind::Vacant => state.fill(path, false)?,
-                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(path, flag)?,
+                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(
+                        path,
+                        flag.map(crate::body::ir::FrameFlagSlot::projection),
+                    )?,
                 }
             }
             Action::BindView { view, .. } => {
@@ -411,7 +414,7 @@ impl BodyFacts {
                     if kind != FrameVacancyKind::MaybeShallow {
                         return Err("vacant frame field cannot restore a runtime flag".into());
                     }
-                    crate::body::coroutines::flag_slot(types, body, flag)?;
+                    crate::body::coroutines::flag_slot(types, body, flag.projection())?;
                 }
                 crate::body::coroutines::hole(body, projection, target)?;
                 let info = self.paths.place(Place::Projection(projection))?;

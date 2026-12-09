@@ -14,8 +14,9 @@ use crate::{
         drops::values::{Release, generated_birth, return_delivery},
         instantiate::Materialized,
         ir::{
-            Action, Block, BlockId, Body, Local, LocalId, LocalKind, Owner, Place, Projection,
-            ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value, ValueId, VariantId,
+            Action, Block, BlockId, Body, FrameFlagSlot, Local, LocalId, LocalKind, Owner, Place,
+            Projection, ProjectionId, ProjectionKind, Rvalue, Statement, Terminator, Value,
+            ValueId, VariantId,
         },
         scopes,
         storage::Exit,
@@ -422,7 +423,12 @@ fn prepare_stages(
         for slot in &mut saved {
             for hole in &mut slot.holes {
                 if hole.vacancy.kind == crate::body::ir::FrameVacancyKind::MaybeShallow {
-                    hole.flag = Some(frame_field(&facts.types, body, &mut field, BOOL)?);
+                    hole.flag = Some(FrameFlagSlot::new(frame_field(
+                        &facts.types,
+                        body,
+                        &mut field,
+                        BOOL,
+                    )?)?);
                 }
             }
         }
@@ -630,7 +636,7 @@ fn dispatch(
                 emit.statement(Action::Project(slot.projection));
             }
             for flag in slot.holes.iter().filter_map(|hole| hole.flag) {
-                emit.statement(Action::Project(flag));
+                emit.statement(Action::Project(flag.projection()));
             }
         }
     }
@@ -929,7 +935,7 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
                 if let Some(flag) = hole.flag {
                     emit.statement(Action::FutureFlag {
                         projection: hole.vacancy.projection,
-                        flag,
+                        flag: flag.projection(),
                     });
                 }
             }

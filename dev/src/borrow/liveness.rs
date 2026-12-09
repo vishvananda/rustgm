@@ -304,7 +304,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             } => {
                 self.use_place(Place::Projection(projection), live)?;
                 if let Some(flag) = flag {
-                    self.use_place(Place::Projection(flag), live)?;
+                    self.use_place(Place::Projection(flag.projection()), live)?;
                 }
             }
             Action::FutureDrop(projection) | Action::FutureDropIf { projection, .. } => {

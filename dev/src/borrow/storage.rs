@@ -286,7 +286,7 @@ fn inspect_action(
         } => {
             inspect_place(index, state, Place::Projection(projection))?;
             if let Some(flag) = flag {
-                inspect_place(index, state, Place::Projection(flag))?;
+                inspect_place(index, state, Place::Projection(flag.projection()))?;
             }
         }
         Action::FutureDrop(projection) | Action::FutureDropIf { projection, .. } => {

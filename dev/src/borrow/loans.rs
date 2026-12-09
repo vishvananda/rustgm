@@ -414,7 +414,7 @@ impl Flow<'_> {
                 if let Some(flag) = flag {
                     self.access(
                         state,
-                        Place::Projection(flag),
+                        Place::Projection(flag.projection()),
                         Mode::Shared,
                         Depth::Deep,
                         None,

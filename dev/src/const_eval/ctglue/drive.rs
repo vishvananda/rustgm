@@ -191,6 +191,9 @@ impl Machine<'_, '_> {
                             .into(),
                     );
                 }
+                Effect::FrameFlag { .. } => {
+                    return Err("constant execution cannot transfer a generated frame flag".into());
+                }
                 Effect::Flags { range, .. } => {
                     let width = range
                         .end

@@ -327,7 +327,7 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                         write!(out, " maybe-shallow")?;
                     }
                     if let Some(flag) = flag {
-                        write!(out, " flag=p{}", flag.0)?;
+                        write!(out, " flag=p{}", flag.projection().0)?;
                     }
                 }
                 Action::Project(id) => write!(out, "project p{}", id.0)?,
