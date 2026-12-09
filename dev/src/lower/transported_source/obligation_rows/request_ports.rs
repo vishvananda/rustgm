@@ -322,8 +322,10 @@ impl Ports<'_> {
             }
             Some(Operation::OffsetOf { plan: id }) => {
                 let plan = id.current(self.facts, self.owner, key)?;
-                self.matches_plan_call(key, plan.call, callable, signature)?
-                    .map(|original| (key, plan.source_use, false, original))
+                let use_site = plan.source_use;
+                let steps = std::sync::Arc::clone(&plan.steps);
+                self.matches_calls(key, steps.iter().map(|step| step.call), callable, signature)?
+                    .map(|original| (key, use_site, false, original))
                     .ok_or("source offset_of call changed its completed signature or target")
             }
             _ => Err(

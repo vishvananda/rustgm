@@ -6,17 +6,18 @@ use super::{
 use crate::{
     resolve::unit::NodeKey,
     sema::{
-        displacement_plans::{self, Plan},
+        displacement_plans::{self, Plan, Step},
         model::{Declarations, Operation},
     },
     support::{constness::Constness, retained},
     types::infer::Solved,
 };
-use std::num::NonZeroU32;
+use std::{num::NonZeroU32, sync::Arc};
 
 #[derive(Default)]
 pub(super) struct Rows {
     pub rows: Vec<Plan>,
+    pub step_bytes: usize,
 }
 impl OffsetPlanId {
     pub(crate) fn current(
@@ -24,12 +25,11 @@ impl OffsetPlanId {
         facts: &Declarations,
         owner: NodeKey,
         node: NodeKey,
-    ) -> Result<Plan, &'static str> {
+    ) -> Result<&Plan, &'static str> {
         let plan = facts
             .call_contexts()
             .and_then(|contexts| contexts.offsets.as_deref())
             .and_then(|rows| rows.rows.get(self.index() as usize))
-            .copied()
             .ok_or("offset plan has no current source call context")?;
         if plan.node != node {
             return Err("offset plan belongs to another source node");
@@ -39,7 +39,11 @@ impl OffsetPlanId {
     }
 }
 impl CallContexts {
-    fn offset_growth(&self, count: usize) -> Result<retained::Growth, &'static str> {
+    fn offset_growth(
+        &self,
+        count: usize,
+        step_bytes: usize,
+    ) -> Result<retained::Growth, &'static str> {
         let (length, capacity) = self
             .offsets
             .as_deref()
@@ -50,15 +54,16 @@ impl CallContexts {
         let mut growth = retained::Growth::vector::<Plan>(length, capacity, count);
         growth.bytes = growth
             .bytes
-            .saturating_add(usize::from(self.offsets.is_none()) * size_of::<Rows>());
+            .saturating_add(usize::from(self.offsets.is_none()) * size_of::<Rows>())
+            .saturating_add(step_bytes);
         let current = self.bytes(self.rows.capacity())?;
         if current.saturating_add(growth.bytes) > MAX_RETAINED.min(MAX_TRANSIENT) {
             return Err("offset plan storage budget exceeded");
         }
         Ok(growth)
     }
-    fn reserve_offsets(&mut self, count: usize) -> Result<(), &'static str> {
-        let growth = self.offset_growth(count)?;
+    fn reserve_offsets(&mut self, count: usize, step_bytes: usize) -> Result<(), &'static str> {
+        let growth = self.offset_growth(count, step_bytes)?;
         let old = self.bytes(self.rows.capacity())?;
         let rows = self.offsets.get_or_insert_with(Default::default);
         let length = rows.rows.len();
@@ -112,10 +117,18 @@ impl Checker<'_> {
         source_use: Option<SourceCallUse>,
         allowances: &mut crate::resolve::expansion::MacroAllowanceSession<'_>,
     ) -> Result<(), Error> {
-        let Some(pending) = self.state.call_types.offsets.as_deref() else {
+        let Some(pending) = self.state.call_types.offsets.take() else {
             return Ok(());
         };
         let count = pending.rows.len();
+        let steps = pending
+            .rows
+            .iter()
+            .map(|open| open.steps.len())
+            .sum::<usize>();
+        let step_bytes = steps
+            .saturating_mul(2 * size_of::<Step>())
+            .saturating_add(count.saturating_mul(2 * size_of::<usize>()));
         let source_use = source_use.ok_or_else(|| {
             self.error(
                 self.state.body.node,
@@ -129,11 +142,11 @@ impl Checker<'_> {
             )
         })?;
         let growth = contexts
-            .offset_growth(count)
+            .offset_growth(count, step_bytes)
             .map_err(|e| self.error(self.state.body.node, e))?;
         crate::sema::header_attributes::charge_source_retention(
             self.facts,
-            growth.work.saturating_add(count),
+            growth.work.saturating_add(count).saturating_add(steps),
             growth
                 .bytes
                 .saturating_add(count.saturating_mul(2 * size_of::<Plan>())),
@@ -145,55 +158,59 @@ impl Checker<'_> {
                 "offset canonicalization allocation failed",
             )
         })?;
-        for index in 0..count {
-            let open = self
-                .state
-                .call_types
-                .offsets
-                .as_deref()
-                .ok_or_else(|| self.error(self.state.body.node, "offset staging disappeared"))?
-                .rows[index];
-            let container = solved.types[open.container.0 as usize];
-            let field_ty = solved.types[open.field_ty.0 as usize];
-            let sized = self.body_is_sized(open.node, field_ty).map_err(|error| {
-                self.error(
-                    open.node,
-                    format!("offset selected-field sizedness: {error}"),
-                )
-            })?;
-            if !sized {
-                return Err(self.error(open.node, "offset of unsized fields is not implemented"));
+        for open in pending.rows {
+            let mut steps = Vec::new();
+            steps
+                .try_reserve_exact(open.steps.len())
+                .map_err(|_| self.error(open.node, "offset step allocation failed"))?;
+            for step in open.steps {
+                let container = solved.types[step.container.0 as usize];
+                let field_ty = solved.types[step.field_ty.0 as usize];
+                if !self.body_is_sized(open.node, field_ty).map_err(|error| {
+                    self.error(
+                        open.node,
+                        format!("offset selected-field sizedness: {error}"),
+                    )
+                })? {
+                    return Err(
+                        self.error(open.node, "offset of unsized fields is not implemented")
+                    );
+                }
+                let call = step
+                    .call
+                    .solved(solved)
+                    .map_err(|e| self.error(open.node, e))?;
+                self.check_const_library_callable(open.node, call.callable, allowances)?;
+                steps.push(Step {
+                    container,
+                    field_ty,
+                    selected: step.selected,
+                    call,
+                });
             }
-            let call = open
-                .call
-                .solved(solved)
-                .map_err(|e| self.error(open.node, e))?;
             let plan = Plan {
                 node: self.key(open.node),
                 source_use,
-                container,
-                field: open.field,
-                call,
+                steps: Arc::from(steps),
                 module: self.state.module,
             };
-            displacement_plans::validate(self.report, self.facts, plan)?;
-            self.check_const_library_callable(open.node, call.callable, allowances)?;
+            displacement_plans::validate(self.report, self.facts, &plan)?;
             plans.push(plan);
         }
-        self.commit_offsets(&plans)?;
-        self.state.call_types.offsets = None;
-        Ok(())
+        self.commit_offsets(plans)
     }
-    fn commit_offsets(&mut self, plans: &[Plan]) -> Result<(), Error> {
+
+    fn commit_offsets(&mut self, plans: Vec<Plan>) -> Result<(), Error> {
         let mut count = 0;
-        for plan in plans {
+        let mut step_bytes = 0usize;
+        for plan in &plans {
             if let Some(Operation::OffsetOf { plan: id }) =
                 self.facts.node(plan.node).and_then(|node| node.operation)
             {
                 if id
                     .current(self.facts, self.state.body, plan.node)
                     .map_err(|e| self.error(plan.node.node, e))?
-                    != *plan
+                    != plan
                 {
                     return Err(self.error(
                         plan.node.node,
@@ -202,6 +219,8 @@ impl Checker<'_> {
                 }
             } else {
                 count += 1;
+                step_bytes = step_bytes
+                    .saturating_add(size_of_val(plan.steps.as_ref()) + 2 * size_of::<usize>());
             }
         }
         let report = self.report;
@@ -215,13 +234,13 @@ impl Checker<'_> {
             Declarations::error(report, owner, "offset publication lost its current context")
         })?;
         contexts
-            .reserve_offsets(count)
+            .reserve_offsets(count, step_bytes)
             .map_err(|e| Declarations::error(report, owner, e))?;
-        let rows = &mut contexts
-            .offsets
-            .as_deref_mut()
-            .ok_or_else(|| Declarations::error(report, owner, "offset publication lost its rows"))?
-            .rows;
+        let offsets = contexts.offsets.as_deref_mut().ok_or_else(|| {
+            Declarations::error(report, owner, "offset publication lost its rows")
+        })?;
+        offsets.step_bytes += step_bytes;
+        let rows = &mut offsets.rows;
         for plan in plans {
             let node =
                 &mut self.facts.nodes[plan.node.file.0 as usize][plan.node.node.get() as usize];
@@ -236,7 +255,7 @@ impl Checker<'_> {
                     Declarations::error(report, owner, "offset plan identity exhausted")
                 })?,
             );
-            rows.push(*plan);
+            rows.push(plan);
             node.operation = Some(Operation::OffsetOf { plan: id });
         }
         Ok(())
