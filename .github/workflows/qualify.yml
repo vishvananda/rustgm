@@ -1,0 +1,53 @@
+name: Qualify stable static places in authored async polls
+on:
+  push:
+    branches: [qualify/pa43-authored-static-place]
+permissions:
+  contents: read
+jobs:
+  authored-static-place:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep all build and native fixture scratch on disk
+        run: |
+          dir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$dir"
+          filesystem=$(findmnt -T "$dir" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Focused static checks and checked future source control
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='future_source::actual_future_roles_preserve_unused_alternatives_and_projection_consumers'
+          make test-upstream
+      - name: Execute pending and immediately ready paths over original std
+        run: |
+          dir=obj/qualification/static-places
+          mkdir -p "$dir"
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          status=0
+          python3 scripts/storage.py run --prune-under "$dir" -- python3 scripts/check_hosted_fixture.py \
+            --app obj/rust/dev-fast/rustgm --batch pa43/tests/hosted-async-static-places.json \
+            --out "$dir/results" || status=$?
+          if [ "$status" -ne 0 ]; then
+            find "$dir" -name compile.stderr -exec sed -n '1,30p' {} +
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-authored-static-place-receipts
+          path: |
+            obj/qualification/fast/**/receipt.json
+            obj/qualification/static-places/**/compile.stderr
+            obj/qualification/static-places/**/receipt.json
+            obj/qualification/static-places/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
