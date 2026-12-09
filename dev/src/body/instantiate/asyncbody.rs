@@ -97,19 +97,7 @@ pub(crate) fn future_application(
     let mut inputs = captured_inputs(facts, formal, arguments, future)?;
     let (mut fold, mut contract, input_regions) =
         contracts::async_body(facts, original, &mut inputs)?;
-    // The selected storage has the caller's actual lifetimes. The execution
-    // frame shares the authored locals' rigid slots. The prepared contract
-    // connects those slots to the actual captures before this frame can run.
-    let execution_frame = if original.universals == 0
-        && facts.types.has_scoped_regions(future, 0) == Some(false)
-    {
-        future
-    } else {
-        let crate::body::ir::Owner::AsyncBody { future: source, .. } = template.body.owner else {
-            return Err("async application lost its authored execution frame".into());
-        };
-        fold.apply(&mut facts.types, source)?
-    };
+    let execution_frame = execution_frame(facts, template, original, future, &mut fold)?;
     let mut formation_fold = Bound::parameters_captured_charged(
         &facts.types,
         &inputs.bindings,
@@ -172,6 +160,24 @@ pub(crate) fn future_application(
         input_regions: Box::new(input_regions),
         execution_frame,
     })
+}
+
+fn execution_frame(
+    facts: &mut Declarations,
+    template: &crate::body::templates::Template,
+    original: &Contract,
+    future: TypeId,
+    fold: &mut Bound,
+) -> Result<TypeId, &'static str> {
+    if original.universals == 0 && facts.types.has_scoped_regions(future, 0) == Some(false) {
+        return Ok(future);
+    }
+    // The actual captured lifetimes belong to the caller. Execution uses the
+    // authored locals' rigid slots, which the prepared contract relates to them.
+    let crate::body::ir::Owner::AsyncBody { future: source, .. } = template.body.owner else {
+        return Err("async application lost its authored execution frame");
+    };
+    fold.apply(&mut facts.types, source)
 }
 
 fn captured_inputs(

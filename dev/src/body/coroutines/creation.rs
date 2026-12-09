@@ -28,14 +28,6 @@ pub(crate) fn constructor(
 ) -> Result<Constructed, &'static str> {
     let (definition, public, source) = inputs(facts, instance, future)?;
     let (physical, universals) = super::framing::open_execution_frame(facts, future, 0)?;
-    let Some(Kind::Function {
-        unsafe_,
-        convention,
-        ..
-    }) = facts.types.kind(public)
-    else {
-        return Err("future construction lost its actual public signature");
-    };
     let parameters = super::framing::capture_list(&facts.types, physical)?;
     let captures = capture_arity(
         facts
@@ -44,17 +36,7 @@ pub(crate) fn constructor(
             .ok_or("future lost its checked inputs")?
             .len(),
     )?;
-    let (types, payments) = facts.caller_input_store()?;
-    let execution = types.intern_observed::<true>(
-        Kind::Function {
-            parameters,
-            result: physical,
-            unsafe_,
-            convention,
-            bound_regions: universals,
-        },
-        &|work, bytes| payments.charge(work, bytes),
-    )?;
+    let execution = execution_signature(facts, public, physical, parameters, universals)?;
     facts.charge_caller_inputs(
         8 + 6 * captures as usize,
         size_of::<Constructed>()
@@ -129,6 +111,34 @@ pub(crate) fn constructor(
         contract,
         permit,
     })
+}
+
+fn execution_signature(
+    facts: &mut Declarations,
+    public: TypeId,
+    physical: TypeId,
+    parameters: crate::types::ListId,
+    universals: u32,
+) -> Result<TypeId, &'static str> {
+    let Some(Kind::Function {
+        unsafe_,
+        convention,
+        ..
+    }) = facts.types.kind(public)
+    else {
+        return Err("future construction lost its actual public signature");
+    };
+    let (types, payments) = facts.caller_input_store()?;
+    types.intern_observed::<true>(
+        Kind::Function {
+            parameters,
+            result: physical,
+            unsafe_,
+            convention,
+            bound_regions: universals,
+        },
+        &|work, bytes| payments.charge(work, bytes),
+    )
 }
 
 fn capture_arity(count: usize) -> Result<u32, &'static str> {
