@@ -41,10 +41,11 @@ impl Selected {
         // The selected solver can open closure storage in fresh regions.
         // Relate its complete inputs back to the caller, so a selected
         // method stays in the exact signature namespace of the original call.
-        let mut fold = Instantiation::new(context, &facts.types, &[]).map_err(|e| e.message())?;
+        let mut fold = Instantiation::new(context, &facts.types, &[])
+            .map_err(|_| "async method could not open its caller inputs")?;
         let caller_goal = context
             .instantiate_predicate(&mut facts.types, caller, &mut fold)
-            .map_err(|e| e.message())?;
+            .map_err(|_| "async method could not instantiate its caller premise")?;
         context
             .equate_trait_predicate(
                 &mut facts.types,
@@ -54,7 +55,7 @@ impl Selected {
                     bound: Bound::Trait(self.application),
                 },
             )
-            .map_err(|e| e.message())?;
+            .map_err(|_| "async method inputs differ from the selected callable proof")?;
         Self {
             subject: caller.ty,
             application,
