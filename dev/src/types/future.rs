@@ -345,13 +345,15 @@ impl Store {
         captures.iter().any(|&ty| {
             matches!(
                 self.kind(ty),
-                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. })
+                Some(Kind::Adt(..) | Kind::Tuple(_) | Kind::Array { .. } | Kind::Reference { .. })
             )
         }) && captures.iter().all(|&ty| {
+            // A formal borrow is a checked physical input, including one
+            // inside Pin. Its lifetime is proved by the authored body and
+            // opened per entry, not erased to enter the scalar fast path.
             self.is_sized(ty) == Some(true)
                 && self.contains_projections(ty) == Some(false)
                 && self.contains_parameters(ty) == Some(false)
-                && self.contains_regions(ty) == Some(false)
         })
     }
 
