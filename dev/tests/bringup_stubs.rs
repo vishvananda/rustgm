@@ -902,7 +902,7 @@ fn a_noninteger_bit_count_is_a_hard_error_even_in_bringup() -> Result {
     let (rejected, _) = library(
         "invalid-bit-count",
         &source,
-        "invalid_bits",
+        "invalid_bits_bringup",
         Some(""),
         false,
     )?;
