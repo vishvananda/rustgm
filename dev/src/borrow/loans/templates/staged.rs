@@ -77,12 +77,12 @@ impl<P: Payload> Prepared<'_, P> {
         self.facts.body()
     }
 
-    pub(crate) fn suspension_owners(
+    pub(crate) fn suspension_storage(
         &self,
         requirements: &crate::body::drops::Requirements,
-    ) -> Result<Option<Box<[TypeId]>>, Error> {
+    ) -> Result<Option<initialization::OriginalSuspensions>, Error> {
         self.facts
-            .suspension_owners(requirements)
+            .suspension_storage(requirements)
             .map_err(|message| Error {
                 moved: None,
                 node: Some(self.body().source.into()),

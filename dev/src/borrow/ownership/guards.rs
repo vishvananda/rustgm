@@ -153,6 +153,12 @@ impl<'a> Proof<'a> {
                 self.mark_view(target, live, false)?;
                 self.read(Place::Projection(projection), live)?;
             }
+            Action::FutureSave { source, .. } => {
+                self.read(Place::Local(source), live)?;
+            }
+            Action::FutureHole { projection, .. } => {
+                self.read(Place::Projection(projection), live)?;
+            }
             Action::GuardStart(id) => self.group(id, live, false)?,
             Action::GuardUse(id) => self.group(id, live, true)?,
             Action::BindView { view, place } => {

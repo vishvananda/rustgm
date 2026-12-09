@@ -2,7 +2,8 @@
 use super::{Checked, Contract, Error, State, Templates, loans, regions};
 use crate::types::{ItemId, TypeId};
 
-type SuspensionOwners = super::HashMap<super::BodyKey, Box<[TypeId]>>;
+type SuspensionStorage =
+    super::HashMap<super::BodyKey, crate::borrow::ownership::initialization::OriginalSuspensions>;
 
 pub(crate) struct Batch<'a> {
     templates: &'a Templates,
@@ -11,7 +12,7 @@ pub(crate) struct Batch<'a> {
     proof_contracts: Option<Vec<Contract>>,
     cursor: usize,
     verifier: loans::templates::Verifier,
-    suspension_owners: SuspensionOwners,
+    suspension_storage: SuspensionStorage,
 }
 impl<'a> Batch<'a> {
     pub(super) fn new(
@@ -33,7 +34,7 @@ impl<'a> Batch<'a> {
             proof_contracts,
             cursor: 0,
             verifier: loans::templates::Verifier::new(custom).map_err(error)?,
-            suspension_owners: SuspensionOwners::default(),
+            suspension_storage: SuspensionStorage::default(),
         })
     }
     fn template(&self, index: usize) -> Option<&'a crate::body::templates::Template> {
@@ -80,7 +81,7 @@ impl<'a> Batch<'a> {
             verifier: &mut self.verifier,
             loans: &mut self.state.loans,
             cursor: &mut self.cursor,
-            suspension_owners: &mut self.suspension_owners,
+            suspension_storage: &mut self.suspension_storage,
         }))
     }
     pub(super) fn complete_ordinary<S: std::hash::BuildHasher>(
@@ -109,9 +110,10 @@ impl<'a> Batch<'a> {
                 region,
                 &position,
             ) {
-                Ok((analysis, owners)) => {
-                    if let Some(owners) = owners {
-                        self.suspension_owners.insert(template.body.key(), owners);
+                Ok((analysis, suspension)) => {
+                    if let Some(suspension) = suspension {
+                        self.suspension_storage
+                            .insert(template.body.key(), suspension);
                     }
                     self.state.loans.push(analysis);
                     self.cursor += 1;
@@ -158,7 +160,7 @@ impl<'a> Batch<'a> {
             types,
             self.templates,
             &self.state.anonymous,
-            self.suspension_owners,
+            self.suspension_storage,
         )?;
         self.state.regions.bodies.truncate(self.templates.len());
         self.state.loans.truncate(self.templates.len());
@@ -185,7 +187,7 @@ pub(crate) struct InitialRow<'a, 'p> {
     verifier: &'p mut loans::templates::Verifier,
     loans: &'p mut Vec<loans::Analysis>,
     cursor: &'p mut usize,
-    suspension_owners: &'p mut SuspensionOwners,
+    suspension_storage: &'p mut SuspensionStorage,
 }
 pub(crate) struct QualificationInput<'a, 'q> {
     pub body: &'a crate::body::ir::Body,
@@ -301,7 +303,7 @@ impl<'a, 'p> InitialRow<'a, 'p> {
             verifier: self.verifier,
             loans: self.loans,
             cursor: self.cursor,
-            suspension_owners: self.suspension_owners,
+            suspension_storage: self.suspension_storage,
             destruction: self.destruction,
         })
     }
@@ -314,7 +316,7 @@ pub(crate) struct Row<'a, 'p> {
     verifier: &'p mut loans::templates::Verifier,
     loans: &'p mut Vec<loans::Analysis>,
     cursor: &'p mut usize,
-    suspension_owners: &'p mut SuspensionOwners,
+    suspension_storage: &'p mut SuspensionStorage,
     destruction: &'a crate::body::drops::Requirements,
 }
 impl Row<'_, '_> {
@@ -364,15 +366,15 @@ impl Row<'_, '_> {
         environment: &mut crate::borrow::Environment<'_, S>,
     ) -> Result<(), Error> {
         let key = self.plan.body().key();
-        let owners = self.plan.suspension_owners(self.destruction)?;
+        let suspension = self.plan.suspension_storage(self.destruction)?;
         let analysis = if self.updated.is_some() {
             self.verifier.finish(environment, self.plan, self.region)?
         } else {
             self.verifier
                 .finish_initial(environment, self.plan, self.region)?
         };
-        if let Some(owners) = owners {
-            self.suspension_owners.insert(key, owners);
+        if let Some(suspension) = suspension {
+            self.suspension_storage.insert(key, suspension);
         }
         if let Some(updated) = self.updated {
             *self.original = updated;

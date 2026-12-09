@@ -63,6 +63,10 @@ different fields of the same static array before and after an await. It
 checks both pending and immediately ready polls without copying the static
 array into the frame, and a separate future reads a static scalar without
 suspending.
+The [partial-storage fixture](tests/hosted-async-partial-storage.json)
+moves one field from a local before awaiting a child. It checks the
+remaining field on either continuation, and separately restores the
+vacant field before moving the whole value.
 The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
 that stack-only locals and temporaries run their destructors before either await
 and on completion. It checks the trace at each pending poll and at `Ready`.

@@ -185,4 +185,4 @@ impl Permit {
 }
 
 #[cfg(test)]
-const _: [(); 88] = [(); size_of::<Permit>()];
+const _: () = assert!(size_of::<Permit>() <= 104);

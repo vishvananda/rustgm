@@ -368,6 +368,16 @@ pub enum Action {
         projection: ProjectionId,
         target: LocalId,
     },
+    /// Transfer the physical backing without reading a partially moved value.
+    FutureSave {
+        projection: ProjectionId,
+        source: LocalId,
+    },
+    /// Restore the original vacant subplace immediately after a frame transfer.
+    FutureHole {
+        projection: ProjectionId,
+        target: LocalId,
+    },
 }
 impl Action {
     #[must_use]

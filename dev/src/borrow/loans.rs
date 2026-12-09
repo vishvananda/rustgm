@@ -327,6 +327,20 @@ impl Flow<'_> {
                     None,
                 )?;
             }
+            Action::FutureSave { projection, source } => {
+                for place in [Place::Local(source), Place::Projection(projection)] {
+                    self.access(state, place, Mode::Mutable, Depth::Deep, None)?;
+                }
+            }
+            Action::FutureHole { projection, .. } => {
+                self.access(
+                    state,
+                    Place::Projection(projection),
+                    Mode::Mutable,
+                    Depth::Deep,
+                    None,
+                )?;
+            }
             Action::Evaluate(id) => match self.body.values[id.0 as usize].kind {
                 Rvalue::Read(place) => self.access(
                     state,

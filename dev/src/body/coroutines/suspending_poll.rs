@@ -51,6 +51,7 @@ pub(super) struct SiteEvidence {
 
 pub(super) struct GraphEvidence {
     sites: Box<[SiteEvidence]>,
+    partial: machine::PartialPlan,
     blocks: u32,
     captures: u32,
 }

@@ -1,8 +1,11 @@
 //! Suspension liveness belongs to an original after its ownership and loan checks.
 use super::{BodyKey, Checked, Error, HashMap, Owner, Templates};
 use crate::{
-    body::ir::Body,
-    borrow::liveness::suspension::{self, Await, YieldPoint},
+    body::{coroutines::PartialAwait, ir::Body},
+    borrow::{
+        liveness::suspension::{self, Await, YieldPoint},
+        ownership::initialization::OriginalSuspensions,
+    },
     types::{Kind, Store, TypeId, arena::Identity, opaque::OpaqueId},
 };
 
@@ -23,7 +26,7 @@ pub(super) fn collect(
     types: &Store,
     templates: &Templates,
     anonymous: &HashMap<BodyKey, usize>,
-    suspension_owners: HashMap<BodyKey, Box<[TypeId]>>,
+    mut suspension_storage: HashMap<BodyKey, OriginalSuspensions>,
 ) -> Result<Option<Box<CheckedSuspensions>>, Error> {
     let mut families = None;
     let mut remaining = 32_000_000;
@@ -38,8 +41,18 @@ pub(super) fn collect(
         })?;
         let body = &template.body;
         let checked = families.get_or_insert_with(Box::<CheckedSuspensions>::default);
+        let partial = if let Some(storage) = suspension_storage.remove(&key) {
+            if let Some(owners) = storage.owners {
+                checked.suspension_owners.insert(key, owners);
+            }
+            storage.partial
+        } else {
+            Box::default()
+        };
         let result = match key {
-            BodyKey::AsyncBody(identity) => checked.future(types, body, identity, &mut remaining),
+            BodyKey::AsyncBody(identity) => {
+                checked.future(types, body, identity, partial, &mut remaining)
+            }
             BodyKey::GeneratorBody(_) => checked.generator(types, body, key, &mut remaining),
             _ => continue,
         };
@@ -48,9 +61,6 @@ pub(super) fn collect(
             node: Some(body.source.into()),
             message: message.into(),
         })?;
-    }
-    if let Some(families) = &mut families {
-        families.suspension_owners = suspension_owners;
     }
     Ok(families)
 }
@@ -61,6 +71,7 @@ impl CheckedSuspensions {
         types: &Store,
         body: &Body,
         identity: OpaqueId,
+        mut partial: Box<[PartialAwait]>,
         remaining: &mut usize,
     ) -> Result<(), &'static str> {
         let Owner::AsyncBody {
@@ -79,7 +90,16 @@ impl CheckedSuspensions {
         if self.future_arena.is_none() {
             self.future_arena = Some(types.future_proof_arena(future)?);
         }
-        let awaits = suspension::awaits(body, remaining)?;
+        let mut awaits = suspension::awaits(body, remaining)?;
+        if !partial.is_empty() {
+            for await_point in awaits.iter_mut() {
+                if let Ok(row) =
+                    partial.binary_search_by_key(&await_point.statement, |point| point.statement)
+                {
+                    await_point.partial = std::mem::take(&mut partial[row].storage);
+                }
+            }
+        }
         if !awaits.is_empty() {
             self.awaits.insert(identity, awaits);
         }

@@ -540,7 +540,7 @@ impl<'a, 'b> Machine<'a, 'b> {
         action: Action,
     ) -> Result<Option<(usize, Vec<Constant>, ValueId)>, Failure> {
         match action {
-            Action::FutureTake { .. } => {
+            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
                 return Err("future ownership transfer is not a constant operation".into());
             }
             Action::Evaluate(id) => return self.evaluate(frame, id),

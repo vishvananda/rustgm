@@ -303,6 +303,12 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                 Action::FutureTake { projection, target } => {
                     write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
                 }
+                Action::FutureSave { projection, source } => {
+                    write!(out, "future-save p{} source=l{}", projection.0, source.0)?;
+                }
+                Action::FutureHole { projection, target } => {
+                    write!(out, "future-hole p{} target=l{}", projection.0, target.0)?;
+                }
                 Action::Project(id) => write!(out, "project p{}", id.0)?,
                 Action::StorageLive(local) => write!(out, "live l{}", local.0)?,
                 Action::StorageDead(local) => write!(out, "dead l{}", local.0)?,
