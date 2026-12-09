@@ -1,6 +1,7 @@
 //! The CFG text adapter observes typed records; the executable path never parses it.
 use super::ir::{
-    Action, Body, LocalKind, Owner, Place, Program, ProjectionKind, Rvalue, Terminator,
+    Action, Body, FrameVacancyKind, LocalKind, Owner, Place, Program, ProjectionKind, Rvalue,
+    Terminator,
 };
 use crate::{
     sema::{model::InitializerKind, type_view},
@@ -302,6 +303,19 @@ fn blocks(body: &Body, out: &mut impl Write) -> io::Result<()> {
                 }
                 Action::FutureTake { projection, target } => {
                     write!(out, "future-take p{} target=l{}", projection.0, target.0)?;
+                }
+                Action::FutureSave { projection, source } => {
+                    write!(out, "future-save p{} source=l{}", projection.0, source.0)?;
+                }
+                Action::FutureHole {
+                    projection,
+                    target,
+                    kind,
+                } => {
+                    write!(out, "future-hole p{} target=l{}", projection.0, target.0)?;
+                    if kind == FrameVacancyKind::MaybeShallow {
+                        write!(out, " maybe-shallow")?;
+                    }
                 }
                 Action::Project(id) => write!(out, "project p{}", id.0)?,
                 Action::StorageLive(local) => write!(out, "live l{}", local.0)?,

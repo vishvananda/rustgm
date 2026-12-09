@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-async-partial-storage/main.rs",
+  "source_sha256": "a230354016609e5f13d055ced080cae6a6c30fa8dd8858ec04695e563a088b86",
+  "stdout": "only the initialized field survives suspension\n"
+}

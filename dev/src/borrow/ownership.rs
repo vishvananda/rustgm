@@ -17,7 +17,7 @@ pub struct Error {
     pub(crate) moved: Option<crate::types::TypeId>,
 }
 use crate::{
-    body::ir::{Action, Body, LocalKind, Place, Program, ProjectionKind, Rvalue},
+    body::ir::{Action, Body, FrameVacancyKind, LocalKind, Place, Program, ProjectionKind, Rvalue},
     types::{
         ItemId, Kind, Store,
         aggregate::Definitions,
@@ -278,6 +278,20 @@ impl BodyFacts {
                 state.fill(path, true)?;
                 state.written(path.start, true);
             }
+            Action::FutureHole {
+                projection, kind, ..
+            } => {
+                let path = self
+                    .paths
+                    .place(Place::Projection(projection))?
+                    .path
+                    .ok_or("future vacancy lost its actual move path")?;
+                let path = &self.paths.entries[path.0 as usize];
+                match kind {
+                    FrameVacancyKind::Vacant => state.fill(path, false)?,
+                    FrameVacancyKind::MaybeShallow => state.conditional_shallow(path)?,
+                }
+            }
             Action::BindView { view, .. } => {
                 let path = &self.paths.entries[view.0 as usize];
                 state.fill(path, true)?;
@@ -330,7 +344,8 @@ impl BodyFacts {
                     }
                 }
             }
-            Action::CheckInitialized(_)
+            Action::FutureSave { .. }
+            | Action::CheckInitialized(_)
             | Action::Mention(_)
             | Action::GuardStart(_)
             | Action::GuardUse(_)
@@ -339,7 +354,7 @@ impl BodyFacts {
         }
         Ok(())
     }
-    fn inspect<I: initialization::Maybe>(
+    fn inspect_suspension<I: initialization::Maybe>(
         &self,
         body: &Body,
         types: &Store,
@@ -362,6 +377,42 @@ impl BodyFacts {
                 if state.was_written(target.start) {
                     return Err("future transfer target was already initialized".into());
                 }
+            }
+            Action::FutureSave { projection, source } => {
+                crate::body::coroutines::transfer(types, body, projection, source)?;
+                let target = self.paths.place(Place::Projection(projection))?;
+                let root = &self.paths.entries[source.0 as usize];
+                if target.access != Access::Mutable || !state.shallow(root.start) {
+                    return Err(
+                        "future partial save requires initialized backing and an exclusive frame"
+                            .into(),
+                    );
+                }
+            }
+            Action::FutureHole {
+                projection, target, ..
+            } => {
+                crate::body::coroutines::hole(body, projection, target)?;
+                let info = self.paths.place(Place::Projection(projection))?;
+                if info.access != Access::Owned || info.union || info.indexed || info.path.is_none()
+                {
+                    return Err("future vacancy requires its actual owned fixed move path".into());
+                }
+            }
+            _ => return Err("expected a generated suspension transfer".into()),
+        }
+        Ok(())
+    }
+    fn inspect<I: initialization::Maybe>(
+        &self,
+        body: &Body,
+        types: &Store,
+        state: &mut State<I>,
+        action: Action,
+    ) -> Result<(), InspectionError> {
+        match action {
+            Action::FutureTake { .. } | Action::FutureSave { .. } | Action::FutureHole { .. } => {
+                self.inspect_suspension(body, types, state, action)?;
             }
             Action::CheckInitialized(place) => {
                 let info = self.paths.place(place)?;

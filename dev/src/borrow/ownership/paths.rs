@@ -170,8 +170,20 @@ impl Paths {
             paths.projections.push(info);
         }
         for statement in &body.statements {
-            if let crate::body::ir::Action::FutureTake { projection, target } = statement.action {
-                crate::body::coroutines::transfer(types, body, projection, target)?;
+            match statement.action {
+                Action::FutureTake { projection, target }
+                | Action::FutureSave {
+                    projection,
+                    source: target,
+                } => {
+                    crate::body::coroutines::transfer(types, body, projection, target)?;
+                }
+                Action::FutureHole {
+                    projection, target, ..
+                } => {
+                    crate::body::coroutines::hole(body, projection, target)?;
+                }
+                _ => {}
             }
         }
         for value in &body.values {

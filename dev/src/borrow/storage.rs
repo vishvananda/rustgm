@@ -272,9 +272,16 @@ fn inspect_action(
     action: Action,
 ) -> Result<(), &'static str> {
     match action {
-        Action::FutureTake { projection, target } => {
+        Action::FutureTake { projection, target }
+        | Action::FutureSave {
+            projection,
+            source: target,
+        } => {
             inspect_place(index, state, Place::Projection(projection))?;
             inspect_place(index, state, Place::Local(target))?;
+        }
+        Action::FutureHole { projection, .. } => {
+            inspect_place(index, state, Place::Projection(projection))?;
         }
         Action::Project(id) | Action::Select { projection: id, .. } => {
             let projection = body

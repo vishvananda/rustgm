@@ -401,6 +401,7 @@ impl Lower<'_, '_, '_> {
         let unwinds = self.begin_unwind(action, location)?;
         match action {
             Action::FutureTake { projection, target } => self.future_take(projection, target)?,
+            Action::FutureSave { projection, source } => self.future_save(projection, source)?,
             Action::BindView { view, place } => self.bind_view(view, place)?,
             Action::Project(id) => self.project(id)?,
             Action::Select { projection, anchor } => self.select(projection, anchor)?,
@@ -410,6 +411,7 @@ impl Lower<'_, '_, '_> {
                 self.initialize_vararg(id, location)?;
             }
             Action::CheckInitialized(_)
+            | Action::FutureHole { .. }
             | Action::Mention(_)
             | Action::GuardStart(_)
             | Action::GuardUse(_)

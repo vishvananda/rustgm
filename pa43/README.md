@@ -63,6 +63,15 @@ different fields of the same static array before and after an await. It
 checks both pending and immediately ready polls without copying the static
 array into the frame, and a separate future reads a static scalar without
 suspending.
+The [partial-storage fixture](tests/hosted-async-partial-storage.json)
+moves one field from a local before awaiting a child. It checks the
+remaining field on either continuation, and separately restores the
+vacant field before moving the whole value. A branch can also leave the
+field initialized on some inputs and move it on others before the same
+await. Both paths can write the field after resumption.
+A nested product can be absent on one branch and partly initialized on
+another. Resuming preserves the initialized sibling and allows the source
+to replace the nested product on both paths.
 The [async stack cleanup fixture](tests/hosted-async-stack-cleanup.json) checks
 that stack-only locals and temporaries run their destructors before either await
 and on completion. It checks the trace at each pending poll and at `Ready`.
@@ -157,6 +166,8 @@ with the pinned Rust oracle. The v14 export check reaches the authored
 future ownership boundary and verifies that the compiler emits no packet.
 The v16 client reads the separately emitted packet and polls `u32` and `u8`
 instances. A C observer checks the exact returned values at both widths.
+The fresh client also polls a provider future that moves one field before
+suspending and returns the remaining field after resumption.
 The same fixture checks a separate consumer polling through one or two
 suspensions. The two-suspension cases keep `u8` and `u32` locals and an earlier
 await result live until the final poll. The artifact validator checks the

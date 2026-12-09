@@ -117,7 +117,7 @@ pub(crate) struct Verifier {
     components: LiveRegions,
     owner: Option<std::sync::Arc<()>>,
 }
-type VerifiedOriginal = (Analysis, Option<Box<[crate::types::TypeId]>>);
+type VerifiedOriginal = (Analysis, Option<initialization::OriginalSuspensions>);
 
 impl Verifier {
     pub(crate) fn new(custom: &[crate::types::ItemId]) -> Result<Self, &'static str> {
@@ -149,7 +149,7 @@ impl Verifier {
             contract,
             (initialization::Refinement::Physical, position),
         )?;
-        let suspension = prepared.suspension_owners(destruction)?;
+        let suspension = prepared.suspension_storage(destruction)?;
         let analysis = self.finish_initial(environment, prepared, contract)?;
         Ok((analysis, suspension))
     }

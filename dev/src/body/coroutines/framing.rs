@@ -128,3 +128,31 @@ pub(crate) fn transfer(
     }
     Ok(projection)
 }
+
+/// Identify an ordinary owned product coordinate, never a raw or borrowed
+/// address. The suspension permit authenticates which such fields are vacant.
+pub(crate) fn hole(body: &Body, id: ProjectionId, target: LocalId) -> Result<(), &'static str> {
+    if !matches!(body.owner, Owner::FutureEntry { .. })
+        || body.locals.get(target.0 as usize).map(|local| local.kind) != Some(LocalKind::Binding)
+    {
+        return Err("future vacancy requires its generated owner and actual binding");
+    }
+    let mut next = id;
+    loop {
+        let projection = body
+            .projections
+            .get(next.0 as usize)
+            .ok_or("future vacancy lost its actual product coordinate")?;
+        if !matches!(
+            projection.kind,
+            ProjectionKind::Field(_) | ProjectionKind::ConstantIndex(_)
+        ) {
+            return Err("future vacancy requires a fixed owned product coordinate");
+        }
+        match projection.base {
+            Place::Local(local) if local == target => return Ok(()),
+            Place::Projection(base) if base.0 < next.0 => next = base,
+            _ => return Err("future vacancy changed its physical root"),
+        }
+    }
+}

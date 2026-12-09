@@ -599,7 +599,9 @@ impl<'a> Prover<'a> {
                     self.require(place)?;
                     self.kill(view.0);
                 }
-                Action::FutureTake { .. } => {
+                Action::FutureTake { .. }
+                | Action::FutureSave { .. }
+                | Action::FutureHole { .. } => {
                     return Err("source variant facts cannot follow this statement form");
                 }
             }

@@ -1,5 +1,6 @@
 //! Retained owned initialization, distinct from whether an immutable binding was written.
 mod suspend_ownership;
+mod suspend_places;
 pub use super::cleanup::{Candidate, Cause, Event};
 pub use super::consumption::{Consumption, Disposition, Effects, Moment};
 use super::{
@@ -19,6 +20,7 @@ use crate::{
     },
 };
 use std::hash::BuildHasher;
+pub(crate) use suspend_ownership::OriginalSuspensions;
 
 /// Physical cleanup refinement and const eligibility have independent activation.
 #[derive(Clone, Copy)]
@@ -66,6 +68,12 @@ pub enum Transition {
         start: u32,
         end: u32,
         initialized: bool,
+    },
+    /// Proof-only restore of a cleanup-free field that is live on some
+    /// paths. Any destructor on these bits would need a saved runtime flag.
+    RestoreConditional {
+        start: u32,
+        end: u32,
     },
 }
 pub struct Facts<'a> {

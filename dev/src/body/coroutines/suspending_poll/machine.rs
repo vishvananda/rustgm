@@ -1,10 +1,12 @@
 //! Split the authored CFG at each checked suspension and keep its original edges.
 mod await_source;
+mod partial_storage;
 use super::{
     AwaitPoint, BOOL, CONTEXT, Constructed, Emit, FRAME, GraphEvidence, Identity, Permit,
     SiteEvidence, Suspension, checked_application, context_signature, entry_owner, finish_poll,
     index, inner_poll, prelude, resumption,
 };
+use crate::body::coroutines::FrameVacancy;
 use crate::support::hash::{HashMap, HashSet};
 use crate::{
     body::{
@@ -26,6 +28,7 @@ use crate::{
     types::{Kind, Store, TypeId},
 };
 use await_source::ReturnPhase;
+pub(super) use partial_storage::Plan as PartialPlan;
 
 struct Stage {
     evidence: SiteEvidence,
@@ -36,6 +39,7 @@ struct Stage {
 struct Slot {
     source: LocalId,
     projection: ProjectionId,
+    holes: Box<[FrameVacancy]>,
 }
 
 const RESUME: u32 = 1;
@@ -177,6 +181,7 @@ pub(crate) fn build(
     let source = await_source::Original::take(&mut body, captures)?;
     let evidence = GraphEvidence {
         sites: stages.iter().map(|stage| stage.evidence).collect(),
+        partial: PartialPlan::new(&stages),
         blocks: index(source.blocks.len())?,
         captures,
     };
@@ -209,7 +214,7 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     });
     let statements = body.statements.len();
     let blocks = body.blocks.len();
-    let mut growth = Growth::default();
+    let (holes, mut growth) = partial_storage::growth(points);
     growth.include(Growth::vector::<Local>(
         body.locals.len(),
         body.locals.capacity(),
@@ -228,7 +233,8 @@ fn prepay(facts: &Declarations, body: &Body, points: &[AwaitPoint]) -> Result<()
     growth.include(Growth::vector::<Statement>(
         0,
         0,
-        14 + statements + sites * 48 + 4 * saved + 2 * body.locals.len() + 3 * blocks,
+        (14 + statements + sites * 48 + 4 * saved + 2 * body.locals.len() + 3 * blocks)
+            .saturating_add(holes),
     ));
     growth.include(Growth::vector::<crate::body::ir::Block>(
         0,
@@ -351,7 +357,14 @@ fn prepare_stages(
                 live[local?.0 as usize] = known;
             }
         }
-        let saved = prepare_slots(&facts.types, body, point, &live, known, &mut field)?;
+        let saved = prepare_slots(
+            &facts.types,
+            body,
+            point,
+            &live,
+            (known, captures + 3),
+            &mut field,
+        )?;
         let result = result_local(facts, body, suspension)?;
         let source_start = stages
             .last()
@@ -402,7 +415,7 @@ fn prepare_slots(
     body: &mut Body,
     point: &AwaitPoint,
     live: &[u32],
-    known: u32,
+    (known, offset): (u32, u32),
     field: &mut u32,
 ) -> Result<Vec<Slot>, &'static str> {
     point
@@ -417,8 +430,9 @@ fn prepare_slots(
             }
             let ty = body.locals[(local.0 + 2) as usize].ty;
             Ok(Slot {
-                source: local,
+                source: LocalId(local.0 + 2),
                 projection: frame_field(types, body, field, ty)?,
+                holes: partial_storage::holes(point, body, local, offset)?,
             })
         })
         .collect()
@@ -784,7 +798,14 @@ fn begin_child(emit: &mut Emit<'_>, stage: &Stage) -> Result<(), &'static str> {
         value: suspension.converted,
     });
     for slot in &stage.saved {
-        let local = LocalId(slot.source.0 + 2);
+        let local = slot.source;
+        if !slot.holes.is_empty() {
+            emit.statement(Action::FutureSave {
+                projection: slot.projection,
+                source: local,
+            });
+            continue;
+        }
         let ty = emit.body.locals[local.0 as usize].ty;
         let value = emit.value(ty, Rvalue::Read(Place::Local(local)))?;
         emit.statement(Action::Store {
@@ -811,8 +832,15 @@ fn ready_child(
     for slot in &stage.saved {
         emit.statement(Action::FutureTake {
             projection: slot.projection,
-            target: LocalId(slot.source.0 + 2),
+            target: slot.source,
         });
+        for hole in &slot.holes {
+            emit.statement(Action::FutureHole {
+                projection: hole.projection,
+                target: slot.source,
+                kind: hole.kind,
+            });
+        }
     }
     let evidence = stage.evidence;
     let suspension = evidence.suspension;
@@ -1143,6 +1171,7 @@ pub(in crate::body::coroutines) fn validate(
     for (ordinal, site) in (0..graph.count).zip(graph.sites) {
         validate_site(types, body, graph, ordinal, *site)?;
     }
+    evidence.partial.validate(body)?;
     let state_type = types.future_state_type(permit.future)?;
     let state = state_input(body, state_type, 5, |kind| {
         matches!(kind, Rvalue::Read(Place::Projection(super::STATE)))

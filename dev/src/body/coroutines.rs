@@ -11,13 +11,13 @@ mod suspending_poll;
 #[path = "../../tests/invariants/statepermit.rs"]
 mod tests;
 use crate::{
-    body::ir::{BlockId, Body, Owner, Place, ValueId},
+    body::ir::{BlockId, Body, FrameVacancyKind, LocalId, Owner, Place, ProjectionId, ValueId},
     resolve::model::DefId,
     sema::model::Declarations,
 };
 pub(crate) use creation::{Constructed, constructor};
 pub(crate) use disposal::build as drop_entry;
-pub(crate) use framing::{field, transfer};
+pub(crate) use framing::{field, hole, transfer};
 pub(crate) use permit::Permit;
 pub(crate) use resumption::{build as poll_entry, uses_scalar_poll};
 pub(crate) use suspending_poll::build as cfg_poll_entry;
@@ -55,6 +55,26 @@ pub struct AwaitPoint {
     /// Projection entries denote computed addresses, with metadata when wide.
     /// Drop-only storage and storage backing live addresses require ownership proofs.
     pub live_after: Box<[Place]>,
+    pub(crate) partial: Box<[PartialStorage]>,
+}
+
+/// An initialized local with fixed subplaces that need an initialization
+/// correction at the suspension. The original ownership proof retains them.
+#[derive(Debug)]
+pub(crate) struct PartialStorage {
+    pub local: LocalId,
+    pub holes: Box<[FrameVacancy]>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FrameVacancy {
+    pub projection: ProjectionId,
+    pub kind: FrameVacancyKind,
+}
+
+pub(crate) struct PartialAwait {
+    pub statement: u32,
+    pub storage: Box<[PartialStorage]>,
 }
 impl AwaitPoint {
     pub(crate) fn frame_values(&self) -> impl Iterator<Item = Place> + '_ {

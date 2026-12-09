@@ -329,6 +329,13 @@ pub struct Temporary {
     pub exits_before: u32,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameVacancyKind {
+    Vacant,
+    /// The product's own bit is conditional. Its descendants have separate
+    /// ownership facts and must not be overwritten with the same state.
+    MaybeShallow,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Closure creation requires initialized wildcard inputs without accessing them.
     CheckInitialized(Place),
@@ -367,6 +374,17 @@ pub enum Action {
     FutureTake {
         projection: ProjectionId,
         target: LocalId,
+    },
+    /// Transfer the physical backing without reading a partially moved value.
+    FutureSave {
+        projection: ProjectionId,
+        source: LocalId,
+    },
+    /// Restore the original vacant subplace immediately after a frame transfer.
+    FutureHole {
+        projection: ProjectionId,
+        target: LocalId,
+        kind: FrameVacancyKind,
     },
 }
 impl Action {

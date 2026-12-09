@@ -78,4 +78,23 @@ impl Lower<'_, '_, '_> {
         let destination = self.place(Place::Local(target))?;
         self.write(destination, input, projection.ty)
     }
+
+    pub(super) fn future_save(
+        &mut self,
+        id: ProjectionId,
+        source: LocalId,
+    ) -> Result<(), &'static str> {
+        let projection =
+            crate::body::coroutines::transfer(self.context.types, self.body, id, source)?;
+        if self.context.layout(projection.ty)?.size == 0 {
+            return Ok(());
+        }
+        let address = self
+            .place(Place::Local(source))?
+            .ok_or("future partial save lost its actual source backing")?;
+        let destination = self.place(Place::Projection(id))?;
+        // Copy the representation through disjoint saved storage. No typed
+        // read or use is performed for any of its moved-out fields or padding.
+        self.write(destination, Selected::Object(address), projection.ty)
+    }
 }

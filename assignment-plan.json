@@ -875,6 +875,7 @@
         "pa43/tests/hosted-async-field-captures.json",
         "pa43/tests/hosted-async-arguments.json",
         "pa43/tests/hosted-async-static-places.json",
+        "pa43/tests/hosted-async-partial-storage.json",
         "pa43/tests/hosted-async-stack-cleanup.json",
         "pa43/tests/hosted-async-owned-output.json",
         "pa43/tests/hosted-async-owned-child.json",

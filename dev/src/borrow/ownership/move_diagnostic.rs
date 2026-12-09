@@ -79,6 +79,13 @@ impl Mutations for LastEffect {
         Ok(())
     }
 
+    fn conditional_shallow(&mut self, path: &Path) -> Result<(), &'static str> {
+        if path.start == self.bit && path.start < path.end {
+            self.moved = Some(false);
+        }
+        Ok(())
+    }
+
     fn written(&mut self, _: u32, _: bool) {}
 }
 
