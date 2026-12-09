@@ -1,0 +1,50 @@
+name: Complete PA42 hosted qualification across bounded guest graphs
+on:
+  push:
+    branches: [qualify/pa42-hosted-shards]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed temporary storage
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Verify the shard bound, exact coverage and AVX-512 policy forwarding
+        run: PYTHONPATH="$PWD/scripts" python3 -m unittest discover -s scripts/tests -p test_hosted_batch.py -v
+      - name: Build the same exact release source and configure CPPGM
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Run every original PA42 hosted case against pinned Rust
+        run: |
+          d=obj/qualification/pa42-hosted-shards
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --assignment pa42 --allow-missing-avx512 --app obj/rust/release/rustgm --out "$d/pa42" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/pa42" -name compile.stderr -size +0c -exec sed -n '1,35p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa42-hosted-shards-receipts
+          path: |
+            obj/qualification/pa42-hosted-shards/**/compile.stderr
+            obj/qualification/pa42-hosted-shards/**/receipt.json
+            obj/qualification/pa42-hosted-shards/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
