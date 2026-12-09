@@ -79,6 +79,9 @@ jobs:
           tree="$RUNNER_TEMP/student"
           reference=$(python3 "$tree/scripts/setup_reference.py" --bundle "$REFERENCE_BUNDLE")
           make -C "$tree" setup-backend backend-example setup-rust-src
+          if [[ -f "$tree/pa44/tests/hosted-suspending-array-drop.json" ]]; then
+            python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          fi
           stages=$(jq -er '.cases | keys[] | select(. != "pa37")' "$tree/export.json" | sort -V)
           for stage in $stages; do
             log="$RUNNER_TEMP/$stage.log"

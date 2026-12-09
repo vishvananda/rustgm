@@ -2,9 +2,9 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
-from check_hosted_fixture import SOURCE_GUEST_LIMIT, qualify_batch
+from check_hosted_fixture import SOURCE_GUEST_LIMIT, oracle, qualify_batch
 
 
 class HostedBatch(TestCase):
@@ -53,3 +53,19 @@ class HostedBatch(TestCase):
             call("app", expected[2 * capacity:], Path("out/part-03"), "abort",
                  allow_missing_avx512=True),
         ])
+
+
+class HostedOracle(TestCase):
+    @patch("check_hosted_fixture.compare")
+    def test_only_the_named_oracle_uses_its_independent_rust_release(self, compare):
+        check = Mock(folder=Path("out"))
+        plan = {"edition": "2024", "target": "x86_64-unknown-linux-gnu",
+                "panic_strategy": "abort"}
+        source = Path("code.rs")
+        oracle(check, plan, source)
+        oracle(check, {**plan, "rustc_oracle_toolchain": "1.100.0"}, source)
+        calls = check.run.call_args_list
+        self.assertEqual(calls[0].args[1][0], "rustc")
+        self.assertEqual(calls[1].args[1][:4], ["rustup", "run", "1.100.0", "rustc"])
+        self.assertEqual(calls[0].args[1][1:], calls[1].args[1][4:])
+        self.assertEqual(compare.call_count, 2)

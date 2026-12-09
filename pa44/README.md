@@ -51,3 +51,11 @@ Test completion, self-reference validity, moved captures, and recursive
 async destruction. Include a separate consumer of an imported async
 operation. Run native controls to check the selected constructor,
 polling, and cleanup behavior.
+
+Run the hosted and source-transport checks with
+`make -C pa44 test-hosted test-source-transport` in the student tree. The
+hosted checks use the project Rust pin except for the suspending-array
+comparison. Install that case's independent oracle with
+`rustup toolchain install 1.100.0 --profile minimal`. Rust 1.98.0 can restart
+a suspended array element instead of resuming it. This additional toolchain
+does not build the graded program or replace PA37's seed.

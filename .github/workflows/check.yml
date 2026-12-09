@@ -81,6 +81,10 @@ jobs:
         run: make test-native-pa40
       - name: PA41 mixed-edition execution over original std
         run: make test-hosted-pa41
+      - name: PA44 async ownership over original std and source transport
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          make test-hosted-pa44 test-transport-pa44
       - name: Debug invariants
         run: make test-debug-invariants
       - name: Retire completed debug build cache
