@@ -144,6 +144,20 @@ impl Declarations {
             .then_some(closure)
     }
 
+    /// Compiler-owned closure constructors have no independent source
+    /// function attributes. Their actual authored closure identifies them.
+    pub(crate) fn authored_lending_constructor(&self, definition: DefId) -> bool {
+        self.typed_function_bodies.contains(&definition)
+            && self
+                .function_indices
+                .get(&definition)
+                .and_then(|&index| self.functions.get(index))
+                .is_some_and(|function| {
+                    function.definition == definition
+                        && self.lending_constructor(function).is_some()
+                })
+    }
+
     /// A source closure row and its checked deferred CFG share one source
     /// key. Consumers of defining bodies must select only the latter.
     pub(crate) fn registered_lending_original(&self, closure: &Body) -> bool {

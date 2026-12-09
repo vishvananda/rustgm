@@ -239,6 +239,7 @@ impl Declarations {
     pub(crate) fn recorded_caller_tracking(&self, definition: DefId) -> Result<bool, &'static str> {
         if self.constructor_tracking_absent(definition)?
             || self.authored_async_block_constructor(definition)?
+            || self.authored_lending_constructor(definition)
         {
             return Ok(false);
         }
@@ -333,9 +334,10 @@ impl Declarations {
             .ok_or_else(|| Error::unlocated("caller policy has an invalid definition"))?;
         if actual.kind != DefKind::Function {
             if actual.kind == DefKind::AsyncBlock
-                && self
-                    .authored_async_block_constructor(definition)
-                    .map_err(Error::unlocated)?
+                && (self.authored_lending_constructor(definition)
+                    || self
+                        .authored_async_block_constructor(definition)
+                        .map_err(Error::unlocated)?)
             {
                 return Ok(Tracking::Untracked);
             }

@@ -123,6 +123,34 @@ impl Selected {
         })
     }
 
+    /// Read a result inside the selected universe after the query has
+    /// proved the complete request and retained its region relations.
+    pub(in crate::sema) fn output_for_checked_premise(
+        &self,
+        facts: &mut Declarations,
+        requested: Application,
+    ) -> Result<TypeId, &'static str> {
+        let selected = facts
+            .types
+            .trait_application(self.application)
+            .ok_or("async callable result lost its checked premise")?;
+        if facts
+            .types
+            .trait_application(requested.trait_application)
+            .is_none_or(|actual| actual.item != selected.item)
+        {
+            return Err("async callable result changed its proved trait");
+        }
+        self.output(
+            facts,
+            Application {
+                subject: self.subject,
+                trait_application: self.application,
+                ..requested
+            },
+        )
+    }
+
     pub(in crate::sema) fn output(
         &self,
         facts: &mut Declarations,

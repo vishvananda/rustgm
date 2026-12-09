@@ -420,6 +420,15 @@ impl Query {
                 .map(Some)
                 .map_err(|_| "Field result lost its checked selected field");
         }
+        if let selection::Source::AsyncCallable(selected) = source {
+            let application = self
+                .alias
+                .associated()
+                .ok_or("async callable result requires an actual associated projection")?;
+            return selected
+                .output_for_checked_premise(facts, application)
+                .map(Some);
+        }
         if !source.callable_result() {
             return Ok(None);
         }
