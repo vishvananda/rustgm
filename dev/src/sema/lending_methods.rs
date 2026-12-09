@@ -62,7 +62,7 @@ impl Method {
         let future = asynchronous::future_goal(facts, self.future)?;
         // This reconstructs data correspondence, not an implementation proof.
         // Registry insertion is private to completed selected-method dispatch.
-        let selected = asynchronous::Selected::new(facts, goal, future)?;
+        let selected = asynchronous::Selected::new(facts, goal, future, None)?;
         selected.require_method(facts, self.instance)?;
         let Some(Kind::Function { result, .. }) = facts.types.kind(signature) else {
             return Err("async wrapper lost its selected public signature");
