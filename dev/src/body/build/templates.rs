@@ -521,10 +521,10 @@ impl Prepared {
             bodies.push(self.initializer(report, facts, initializer)?);
         }
         for closure in facts.closures.all() {
-            if closure.deferred.is_some() {
+            if closure.deferred().is_some() {
                 continue;
             }
-            if let Some(owner) = closure.owner
+            if let Some(owner) = closure.owner()
                 && owns(facts, owner)
                 && selection.includes(facts, owner)
                 && !crate::body::bringup::stubbed(report, facts, owner)

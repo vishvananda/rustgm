@@ -149,7 +149,11 @@ fn drop_identity_survives_imports_expansion_and_lexical_shadowing()
                 let Target::Definition(id) = reference.target else {
                     return Err(format!("{name}: trait path has no definition").into());
                 };
-                assert_eq!(report.resolution.drop_trait == Some(id), builtin, "{name}");
+                assert_eq!(
+                    report.resolution.drop_trait() == Some(id),
+                    builtin,
+                    "{name}"
+                );
                 assert_eq!(
                     report.resolution.definitions[id.0 as usize].kind == DefKind::BuiltinTrait,
                     builtin,
@@ -171,7 +175,7 @@ fn drop_identity_survives_imports_expansion_and_lexical_shadowing()
 fn ordinary_programs_do_not_allocate_language_trait_metadata() -> Result<(), String> {
     for expanded in [false, true] {
         let report = resolve("struct S;fn f(s:S)->S{s}", expanded)?;
-        assert!(report.resolution.drop_trait.is_none());
+        assert!(report.resolution.drop_trait().is_none());
         assert!(report.resolution.extern_scope.is_none());
         assert!(
             !report

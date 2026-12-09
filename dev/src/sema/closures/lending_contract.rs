@@ -24,7 +24,10 @@ impl Declarations {
         report: &Report,
         closure: Body,
     ) -> Result<Option<Function>, Error> {
-        let Some(owner) = closure.deferred.filter(|_| self.source_bindings.is_some()) else {
+        let Some(owner) = closure
+            .deferred()
+            .filter(|_| self.source_bindings.is_some())
+        else {
             return Ok(None);
         };
         let error = |message| Self::error(report, closure.source, message);
@@ -141,12 +144,12 @@ impl Declarations {
     /// Authenticate the compiler-owned constructor through the actual closure row.
     pub(crate) fn lending_constructor(&self, function: &Function) -> Option<&Body> {
         let primary = self.closures.get(function.node)?;
-        let closure = if primary.deferred == Some(function.definition) {
+        let closure = if primary.deferred() == Some(function.definition) {
             primary
         } else {
             self.closures.consuming_execution(primary.identity)?
         };
-        (closure.deferred == Some(function.definition)
+        (closure.deferred() == Some(function.definition)
             && function.body == Some(closure.source)
             && function.parameters.start == closure.parameters.start
             && function.parameters.end == closure.parameters.end)
@@ -171,7 +174,7 @@ impl Declarations {
     /// key. Consumers of defining bodies must select only the latter.
     pub(crate) fn registered_lending_original(&self, closure: &Body) -> bool {
         closure
-            .deferred
+            .deferred()
             .and_then(|owner| self.function_indices.get(&owner))
             .and_then(|&index| self.functions.get(index))
             .and_then(|function| self.lending_constructor(function))
@@ -281,7 +284,7 @@ impl Declarations {
             .async_execution(closure, receiver == subject)
             .ok_or("lending constructor lost its typed closure")?;
         let owner = actual
-            .deferred
+            .deferred()
             .ok_or("lending constructor requires an authored closure")?;
         let Some(Kind::Opaque(family, captures)) = self.types.kind(result) else {
             return Err("lending constructor lost its actual returned Future");
@@ -340,7 +343,7 @@ impl Declarations {
         let owner = self
             .closures
             .async_execution(closure, by_move)
-            .and_then(|body| body.deferred)
+            .and_then(Body::deferred)
             .ok_or("lending projection lost its authored declaration")?;
         let family = self
             .authored_async_family(owner)?
@@ -360,7 +363,10 @@ impl Declarations {
     }
 
     pub(crate) fn declared_call_future(&self, closure: ClosureId, by_move: bool) -> Option<TypeId> {
-        let owner = self.closures.async_execution(closure, by_move)?.deferred?;
+        let owner = self
+            .closures
+            .async_execution(closure, by_move)?
+            .deferred()?;
         let [identity] = self.opaques.owners.get(&owner)?.as_slice() else {
             return None;
         };

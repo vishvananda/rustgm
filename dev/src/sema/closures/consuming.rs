@@ -42,10 +42,10 @@ impl Declarations {
         let primary = self.closures.get(function.node)?;
         let consuming = variants.consuming.get(&primary.identity)?;
         let lookup = |body: &Body| {
-            let owner = body.deferred?;
+            let owner = body.deferred()?;
             let actual = *self.functions.get(*self.function_indices.get(&owner)?)?;
             (actual.definition == owner
-                && self.lending_constructor(&actual)?.deferred == Some(owner))
+                && self.lending_constructor(&actual)?.deferred() == Some(owner))
             .then_some(actual)
         };
         let (primary, consuming) = (lookup(primary)?, lookup(consuming)?);
@@ -58,7 +58,7 @@ impl Declarations {
         report: &Report,
         primary: Body,
     ) -> Result<Option<Function>, Error> {
-        let (Some(deferred), Some(execution)) = (primary.deferred, primary.execution) else {
+        let (Some(deferred), Some(execution)) = (primary.deferred(), primary.execution) else {
             return Ok(None);
         };
         if execution.receiver == CallKind::Once || self.source_bindings.is_none() {
@@ -79,7 +79,7 @@ impl Declarations {
             .own_async_capture_environment(primary, execution)
             .map_err(error)?;
         let body = Body {
-            deferred: Some(by_move),
+            deferred: crate::resolve::model::OptionalDef::new(Some(by_move)).map_err(error)?,
             execution: Some(execution),
             ..primary
         };

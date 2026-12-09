@@ -423,7 +423,7 @@ fn closure_contract(
     let signature = closure
         .execution
         .map_or(closure.signature, |execution| execution.signature);
-    let mut contract = if let Some(owner) = closure.owner {
+    let mut contract = if let Some(owner) = closure.owner() {
         parameter_contract(facts, owner, closure.semantic_source(), Some(signature))?
     } else {
         Contract::constant(closure.semantic_source())
@@ -439,7 +439,7 @@ fn closure_contract(
     {
         contract.assumptions.clone_from(&scheme.bounds);
     }
-    if let Some(owner) = closure.owner
+    if let Some(owner) = closure.owner()
         && closure.inherited
             >= facts
                 .lifetimes

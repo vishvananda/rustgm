@@ -326,7 +326,7 @@ impl Checker<'_> {
 
     fn lending_interface_ready(&mut self, source: &Metadata) -> Result<bool, Error> {
         use crate::types::infer::Error as Inference;
-        if source.deferred.is_none() || self.facts.source_bindings.is_none() {
+        if source.deferred().is_none() || self.facts.source_bindings.is_none() {
             return Ok(false);
         }
         for input in [source.signature, source.self_ty] {

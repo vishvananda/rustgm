@@ -90,6 +90,6 @@ fn actual_drop_registration_is_an_ordinary_trait_implementation() -> TestResult 
         .ok_or("roles")?
         .language(rustgm::support::bindings::LangItem::Drop)
         .ok_or("Drop")?;
-    assert_ne!(Some(role.definition), report.resolution.drop_trait);
+    assert_ne!(Some(role.definition), report.resolution.drop_trait());
     Ok(())
 }

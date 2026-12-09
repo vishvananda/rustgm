@@ -63,7 +63,7 @@ pub(crate) fn defining_arguments(
     body: Body,
 ) -> Result<Arguments, &'static str> {
     let owner = body
-        .owner
+        .owner()
         .ok_or("defining closure has no enclosing owner")?;
     let parameters = defining_parameters(facts, owner)?;
     bind_arguments(facts, instance, body, &parameters)
@@ -74,7 +74,9 @@ pub(crate) fn arguments(
     instance: Instance,
     body: Body,
 ) -> Result<Arguments, &'static str> {
-    let owner = body.owner.ok_or("generic closure has no enclosing owner")?;
+    let owner = body
+        .owner()
+        .ok_or("generic closure has no enclosing owner")?;
     let parameters = match facts
         .lifetimes
         .callables

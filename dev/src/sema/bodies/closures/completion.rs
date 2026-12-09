@@ -227,8 +227,10 @@ impl Checker<'_> {
             parameters,
             signature,
             internal_result: (internal_result != result).then_some(internal_result),
-            owner: self.state.environment_owner,
-            deferred,
+            owner: crate::resolve::model::OptionalDef::new(self.state.environment_owner)
+                .map_err(|error| self.error(source, error))?,
+            deferred: crate::resolve::model::OptionalDef::new(deferred)
+                .map_err(|error| self.error(source, error))?,
             universals: self.state.body_binders,
             inherited,
             execution,

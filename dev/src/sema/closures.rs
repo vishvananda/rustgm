@@ -13,7 +13,10 @@ pub use source_roots::FormationInput;
 
 use crate::support::hash::HashMap;
 use crate::{
-    resolve::{model::DefId, unit::NodeKey},
+    resolve::{
+        model::{DefId, OptionalDef},
+        unit::NodeKey,
+    },
     syntax::ast::List,
     types::{
         RegionId, TypeId,
@@ -33,9 +36,9 @@ pub struct Body {
     pub signature: TypeId,
     /// Solved internal result before the lifetime-only formal signature fold.
     pub internal_result: Option<TypeId>,
-    pub owner: Option<DefId>,
+    pub(crate) owner: OptionalDef,
     /// Authored closure's distinct deferred declaration, never its enclosing owner.
-    pub(crate) deferred: Option<DefId>,
+    pub(crate) deferred: OptionalDef,
     pub universals: u32,
     /// Leading body universals inherited from the immediate enclosing body.
     pub inherited: u32,
@@ -43,6 +46,15 @@ pub struct Body {
     pub execution: Option<Execution>,
 }
 impl Body {
+    #[must_use]
+    pub const fn owner(&self) -> Option<DefId> {
+        self.owner.get()
+    }
+
+    pub(crate) const fn deferred(&self) -> Option<DefId> {
+        self.deferred.get()
+    }
+
     /// Semantic ownership remains distinct from the syntax root executed by the CFG.
     #[must_use]
     pub const fn semantic_source(&self) -> NodeKey {

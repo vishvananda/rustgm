@@ -508,13 +508,13 @@ impl Stage {
             {
                 continue;
             }
-            let Some(owner) = body.owner else {
+            let Some(owner) = body.owner() else {
                 continue;
             };
             let Some(owner_body) = self.exported_owner_body(owner) else {
                 continue;
             };
-            if body.deferred.is_some() {
+            if body.deferred().is_some() {
                 return Err("authored async closure requires its actual lending body transport");
             }
             let index = kept.len();

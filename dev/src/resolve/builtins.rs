@@ -271,7 +271,7 @@ impl Resolver<'_> {
         } else {
             false
         };
-        if self.facts.drop_trait.is_none()
+        if self.facts.drop_trait().is_none()
             && path.first().is_some_and(|name| {
                 matches!(
                     self.package.names.get(*name),
@@ -357,7 +357,8 @@ impl Resolver<'_> {
                 Some(library),
             )?;
         }
-        self.facts.drop_trait = Some(drop);
+        self.facts.bootstrap_drop = super::model::OptionalDef::new(Some(drop))
+            .map_err(|error| self.error(c, node, error))?;
         self.facts.extern_scope = Some(external);
         self.facts.builtin_traits.library = Some(library);
         self.facts.builtin_traits.ops = Some(ops);
@@ -473,7 +474,7 @@ impl Resolver<'_> {
         }
         let builtin = self
             .facts
-            .drop_trait
+            .drop_trait()
             .into_iter()
             .chain(self.facts.builtin_traits.identities())
             .find(|id| self.facts.definitions[id.0 as usize].name == name);

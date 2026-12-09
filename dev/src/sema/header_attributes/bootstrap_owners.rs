@@ -44,7 +44,7 @@ pub(in crate::sema) fn owner(report: &Report, definition: DefId) -> Result<bool,
 
 fn registered_kind(report: &Report, definition: DefId) -> Option<DefKind> {
     let resolution = &report.resolution;
-    if resolution.drop_trait == Some(definition)
+    if resolution.drop_trait() == Some(definition)
         || resolution.builtin_traits.identify(definition).is_some()
     {
         return Some(DefKind::BuiltinTrait);

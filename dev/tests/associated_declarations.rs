@@ -232,7 +232,7 @@ fn drop_uses_shared_ownership_and_receivers_without_granting_user_traits_languag
         .ok_or("missing user trait")?;
     assert_ne!(
         Some(DefId(application.item.0)),
-        report.resolution.drop_trait
+        report.resolution.drop_trait()
     );
     assert_ne!(
         implementation.owner,

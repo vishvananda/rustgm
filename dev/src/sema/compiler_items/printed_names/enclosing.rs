@@ -262,7 +262,7 @@ impl Printer<'_> {
         self.require_plain_body(owner, module, &chain)?;
         let mut depth = 1_usize;
         for enclosing in self.facts.closures.all() {
-            if enclosing.owner != Some(owner) || enclosing.identity == body.identity {
+            if enclosing.owner() != Some(owner) || enclosing.identity == body.identity {
                 continue;
             }
             if resolution

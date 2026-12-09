@@ -59,7 +59,7 @@ impl Candidate {
         } = self;
         let identity = source.identity;
         let generic = source
-            .owner
+            .owner()
             .is_some_and(|owner| crate::body::templates::owns(facts, owner));
         let super::shaping::Prepared {
             execution,

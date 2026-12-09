@@ -188,8 +188,9 @@ impl Graph {
                         parameters: crate::syntax::ast::List { start: 0, end: 0 },
                         signature,
                         internal_result: None,
-                        owner: Some(owner),
-                        deferred: None,
+                        owner: crate::resolve::model::OptionalDef::new(Some(owner))
+                            .map_err(error)?,
+                        deferred: crate::resolve::model::OptionalDef::default(),
                         universals: header.universals,
                         inherited: header.inherited,
                         execution,

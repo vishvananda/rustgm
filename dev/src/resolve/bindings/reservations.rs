@@ -319,7 +319,7 @@ fn require_source_identity_space(facts: &Resolution) -> Result<(), Error> {
             .into_iter()
             .any(|kind| facts.library_types.get(kind).is_some())
         || facts.intrinsics.iter().next().is_some()
-        || facts.drop_trait.is_some()
+        || facts.drop_trait().is_some()
         || !facts.macro_prelude.is_empty()
     {
         return Err(Error::at(

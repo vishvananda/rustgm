@@ -42,7 +42,7 @@ impl Engine {
             return Ok(true);
         }
         if origin.source().is_none() {
-            if body::constants::scoped_const_closure(facts, source.owner)
+            if body::constants::scoped_const_closure(facts, source.owner())
                 .map_err(|e| report.body_error(origin, e))?
             {
                 crate::sema::dispatch::check_closed_const_closure(facts, instance)
@@ -138,7 +138,7 @@ impl Engine {
         facts: &mut Declarations,
         source: crate::sema::closures::Body,
     ) -> Result<(), Error> {
-        let owner = source.owner.ok_or_else(|| {
+        let owner = source.owner().ok_or_else(|| {
             report.body_error(
                 source.source,
                 "const closure without a declaration requires its actual anonymous environment",

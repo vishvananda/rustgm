@@ -68,7 +68,7 @@ impl<'a> Builder<'a> {
         let Some(environment) = facts.closures.environment(identity) else {
             if let Some(execution) = source
                 .execution
-                .filter(|exec| source.deferred.is_some() && signature == Some(exec.signature))
+                .filter(|exec| source.deferred().is_some() && signature == Some(exec.signature))
             {
                 self.capture_receiver(source.body.node, execution)?;
                 return self.initialize_parameters(parameters);
@@ -107,12 +107,12 @@ impl<'a> Builder<'a> {
             ));
         }
         let receiver = self.capture_receiver(source.body.node, execution)?;
-        if source.deferred.is_some() {
+        if source.deferred().is_some() {
             // The constructor moves all inputs into its frame as one
             // prefix. Derive logical capture places after those live events.
             self.initialize_parameters(parameters)?;
         }
-        let deferred = source.deferred.is_some();
+        let deferred = source.deferred().is_some();
         let prefixes = self.verified_capture_prefixes(
             source.body.node,
             environment,

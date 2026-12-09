@@ -34,7 +34,7 @@ pub(super) fn collect(report: &Report, facts: &Declarations) -> Result<Vec<Heade
             .map_err(Error::unlocated)?
             .map(|d| d.definition)
     } else {
-        report.resolution.drop_trait
+        report.resolution.drop_trait()
     };
     let mut headers = Vec::new();
     let mut owners = vec![None; facts.associated.owners().len()];

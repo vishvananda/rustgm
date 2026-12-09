@@ -32,6 +32,30 @@ pub struct ItemAdjustment {
 pub struct ScopeId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DefId(pub u32);
+
+/// Keep an optional definition in one word. The top raw ordinal cannot be
+/// allocated when the defining table also needs a representable past-end ID.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct OptionalDef(Option<std::num::NonZeroU32>);
+
+impl OptionalDef {
+    pub(crate) fn new(id: Option<DefId>) -> Result<Self, &'static str> {
+        id.map_or(Ok(Self(None)), |id| {
+            let code =
+                id.0.checked_add(1)
+                    .and_then(std::num::NonZeroU32::new)
+                    .ok_or("optional definition exceeds its representable ordinal")?;
+            Ok(Self(Some(code)))
+        })
+    }
+
+    pub(crate) const fn get(self) -> Option<DefId> {
+        match self.0 {
+            Some(code) => Some(DefId(code.get() - 1)),
+            None => None,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Namespace {
     Type,
@@ -423,7 +447,7 @@ pub struct Resolution {
     pub library_types: LibraryTypes,
     pub intrinsics: Intrinsics,
     /// Language-owned identity, distinct from any user declaration named `Drop`.
-    pub drop_trait: Option<DefId>,
+    pub(crate) bootstrap_drop: OptionalDef,
     /// Supported external crate metadata, separate from the crate's lexical root.
     pub extern_scope: Option<ScopeId>,
     /// Avoid querying async-callable source roles in graphs without authored async closures.
@@ -454,4 +478,11 @@ pub struct Resolution {
     pub item_definitions: HashMap<(ModuleId, NodeId, Namespace), DefId>,
     pub primitives: HashMap<NameId, DefId>,
     pub expansions: Vec<(ScopeId, NodeKey)>,
+}
+
+impl Resolution {
+    #[must_use]
+    pub const fn drop_trait(&self) -> Option<DefId> {
+        self.bootstrap_drop.get()
+    }
 }

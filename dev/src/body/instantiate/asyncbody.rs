@@ -15,8 +15,12 @@ use std::cell::Cell;
 pub struct FutureApplication {
     materialized: Materialized,
     formation: Option<Box<Obligations>>,
-    input_regions: Box<Bound>,
-    execution_frame: TypeId,
+    inputs: Box<ExecutionInputs>,
+}
+
+struct ExecutionInputs {
+    regions: Bound,
+    frame: TypeId,
 }
 impl FutureApplication {
     #[must_use]
@@ -30,7 +34,7 @@ impl FutureApplication {
     /// Bytes retained by the one actual capture-to-execution mapping.
     #[must_use]
     pub fn capture_mapping_bytes(&self) -> usize {
-        size_of::<Bound>().saturating_add(self.input_regions.retained_allocation().0)
+        size_of::<ExecutionInputs>().saturating_add(self.inputs.regions.retained_allocation().0)
     }
     /// These are requirements in a separate proof unit, not callee assumptions.
     #[must_use]
@@ -50,7 +54,7 @@ impl FutureApplication {
             return Err("future poll requires its actual caller formation witnesses".into());
         }
         prove(facts, &self.materialized)?;
-        transform(facts, self.materialized, self.execution_frame)
+        transform(facts, self.materialized, self.inputs.frame)
     }
 }
 
@@ -158,8 +162,10 @@ pub(crate) fn future_application(
     Ok(FutureApplication {
         materialized,
         formation,
-        input_regions: Box::new(input_regions),
-        execution_frame,
+        inputs: Box::new(ExecutionInputs {
+            regions: input_regions,
+            frame: execution_frame,
+        }),
     })
 }
 

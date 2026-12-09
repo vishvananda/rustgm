@@ -153,7 +153,7 @@ pub(crate) fn source(
     {
         return Err("non-const closures cannot be called in a const context");
     }
-    if scoped(facts, body.owner)?
+    if scoped(facts, body.owner())?
         && !(facts
             .closures
             .origin(identity)

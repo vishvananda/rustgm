@@ -213,7 +213,7 @@ impl Builder<'_> {
     fn authored_async_execution(&self) -> bool {
         matches!(self.body.owner, Owner::AsyncBody { .. })
             || matches!(self.body.owner, Owner::Closure { identity, .. }
-                if self.facts.closures.identity(identity).is_some_and(|body| body.deferred.is_some()))
+                if self.facts.closures.identity(identity).is_some_and(|body| body.deferred().is_some()))
     }
 
     fn reaches_suspension(&mut self, node: NodeId) -> bool {
