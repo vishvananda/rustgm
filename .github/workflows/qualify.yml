@@ -1,0 +1,55 @@
+name: Qualify conditional nested product state through async suspension
+on:
+  push:
+    branches: [qualify/pa43-nested-conditional-storage]
+permissions:
+  contents: read
+jobs:
+  solve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Confirm scratch uses the worker disk
+        run: |
+          dir="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$dir"
+          filesystem=$(findmnt -T "$dir" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Check original ownership and do not grant ordinary borrowed moves
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='stateframe::ordinary_borrowed_moves_cannot_use_generated_state_copy_permission'
+          make test-upstream
+      - name: Check all partial-storage traces match pinned Rust over original std
+        run: |
+          set -euo pipefail
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          dir=obj/qualification/partial-async
+          mkdir -p "$dir"
+          status=0
+          python3 scripts/storage.py run --prune-under "$dir" -- python3 scripts/check_hosted_fixture.py \
+            --app obj/rust/dev-fast/rustgm --batch pa43/tests/hosted-async-partial-storage.json \
+            --out "$dir/results" || status=$?
+          if [ "$status" -ne 0 ]; then
+            find "$dir" -name compile.stderr -exec sed -n '1,45p' {} +
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa43-nested-conditional-receipts
+          path: |
+            obj/qualification/fast/**/receipt.json
+            obj/qualification/fast/**/compile-*.stderr
+            obj/qualification/partial-async/**/compile.stderr
+            obj/qualification/partial-async/**/receipt.json
+            obj/qualification/partial-async/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
