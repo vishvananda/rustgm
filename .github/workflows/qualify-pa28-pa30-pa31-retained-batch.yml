@@ -1,0 +1,69 @@
+name: Qualify remaining native intrinsic, ABI, derive and source-artifact contracts
+on:
+  push:
+    branches: [qualify/pa28-pa30-pa31-retained-batch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Prepare the development compiler and focused source contract checks
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt
+          make setup-audit
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make fastcheck FAST_ARGS='prototype_contracts metadata_codec crate_linking::convention_transport::foreign_signature_metadata_preserves_abi_safety_and_borrows'
+      - name: Execute the retained original intrinsic without a second metadata export
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa28-intrinsic-retained
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_retained_bit_execution.py --app obj/rust/dev-fast/rustgm --rustc "$(rustup which rustc)" --out "$d"
+      - name: Cross a fresh Rust metadata interface and recover a C++ unwind
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa30-named-sysv-artifact
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_named_abi_artifact.py --app obj/rust/dev-fast/rustgm --rustc "$(rustup which rustc)" --out "$d"
+      - name: Run the five retained native generic and enum derive programs over original std
+        if: ${{ !cancelled() }}
+        run: |
+          d=obj/qualification/pa26-retained-derives
+          mkdir -p "$d"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa26/tests/hosted-retained-derive-{clone-noncopy,defaults-lifetimes,hash-fields,partial-without-ord,payload-order}.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,32p' {} +
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa28-retained-intrinsic-declarations
+          path: |
+            obj/qualification/pa30-named-sysv-artifact/runs.json
+            obj/qualification/pa30-named-sysv-artifact/*.stdout
+            obj/qualification/pa30-named-sysv-artifact/*.stderr
+            obj/qualification/pa26-retained-derives/**/runs.json
+            obj/qualification/pa26-retained-derives/**/compile.stderr
+            obj/qualification/pa26-retained-derives/**/receipt.json
+            obj/qualification/pa31-nested-offset/runs.json
+            obj/qualification/pa31-nested-offset/*.stdout
+            obj/qualification/pa31-nested-offset/*.stderr
+            obj/qualification/pa28-intrinsic-retained/**/runs.json
+            obj/qualification/pa28-intrinsic-retained/**/*.stdout
+            obj/qualification/pa28-intrinsic-retained/**/*.stderr
+          if-no-files-found: ignore
+          retention-days: 7
