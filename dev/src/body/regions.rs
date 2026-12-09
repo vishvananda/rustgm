@@ -145,10 +145,7 @@ pub(crate) fn collect_except(
         }
     }
     for closure in facts.closures.all() {
-        if closure
-            .deferred
-            .is_some_and(|owner| facts.function_indices.contains_key(&owner))
-        {
+        if facts.registered_lending_original(closure) {
             continue;
         }
         if index

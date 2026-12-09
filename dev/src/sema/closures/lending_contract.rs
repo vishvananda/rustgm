@@ -144,6 +144,17 @@ impl Declarations {
             .then_some(closure)
     }
 
+    /// A source closure row and its checked deferred CFG share one source
+    /// key. Consumers of defining bodies must select only the latter.
+    pub(crate) fn registered_lending_original(&self, closure: &Body) -> bool {
+        closure
+            .deferred
+            .and_then(|owner| self.function_indices.get(&owner))
+            .and_then(|&index| self.functions.get(index))
+            .and_then(|function| self.lending_constructor(function))
+            .is_some_and(|body| body.identity == closure.identity)
+    }
+
     fn lending_captures(
         &mut self,
         inherited: crate::types::GenericArgs,

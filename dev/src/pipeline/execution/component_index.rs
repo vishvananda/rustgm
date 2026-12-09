@@ -60,11 +60,14 @@ impl Index {
         for function in &facts.functions {
             visit(work)?;
             if let Some(source) = function.body {
+                let declaration = facts
+                    .lending_constructor(function)
+                    .map_or(Some(function.definition), |closure| closure.owner);
                 index.add(
                     facts,
                     source,
                     Owner::Function(function.definition),
-                    Some(function.definition),
+                    declaration,
                 )?;
             }
         }
@@ -79,6 +82,9 @@ impl Index {
         }
         for closure in facts.closures.all() {
             visit(work)?;
+            if facts.registered_lending_original(closure) {
+                continue;
+            }
             index.add(
                 facts,
                 closure.semantic_source(),

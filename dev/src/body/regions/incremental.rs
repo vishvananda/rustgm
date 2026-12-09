@@ -139,6 +139,9 @@ impl Collector {
             }
         }
         for closure in facts.closures.all() {
+            if facts.registered_lending_original(closure) {
+                continue;
+            }
             let mut contract = super::closure_contract(facts, closure, &mut self.creators)?;
             self.populate(facts, &mut contract)?;
             if index
