@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-derived-format-const-panic/main.rs",
+  "source_sha256": "fde0cbd1c6384f9886d755b7a41d26fb2d928cc8a0cbd2e39c46d47b082a91ef",
+  "cfg": [
+    "reject_const_panic"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "evaluation panicked: source const panic",
+    "rustgm": "constant execution reached source panic_display"
+  }
+}

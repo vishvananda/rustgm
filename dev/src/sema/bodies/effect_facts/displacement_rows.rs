@@ -111,6 +111,36 @@ impl Checker<'_> {
         }
         Ok(Some(plan.source_use))
     }
+    fn check_offset_field(
+        &mut self,
+        node: crate::syntax::ast::NodeId,
+        field: crate::types::TypeId,
+    ) -> Result<(), Error> {
+        if self.body_is_sized(node, field).map_err(|error| {
+            self.error(node, format!("offset selected-field sizedness: {error}"))
+        })? {
+            return Ok(());
+        }
+        if !matches!(
+            self.facts.types.kind(field),
+            Some(crate::types::Kind::Slice(_))
+        ) {
+            return Err(self.error(node, "offset field requires a statically known alignment"));
+        }
+        if !self
+            .report
+            .package
+            .requested_offset_of_slice()
+            .map_err(|error| self.error(node, error))?
+        {
+            return Err(self.error(
+                node,
+                "offset of a slice field requires the crate's offset_of_slice feature",
+            ));
+        }
+        Ok(())
+    }
+
     pub(in crate::sema::bodies) fn publish_displacement_plans(
         &mut self,
         solved: &Solved,
@@ -166,16 +196,7 @@ impl Checker<'_> {
             for step in open.steps {
                 let container = solved.types[step.container.0 as usize];
                 let field_ty = solved.types[step.field_ty.0 as usize];
-                if !self.body_is_sized(open.node, field_ty).map_err(|error| {
-                    self.error(
-                        open.node,
-                        format!("offset selected-field sizedness: {error}"),
-                    )
-                })? {
-                    return Err(
-                        self.error(open.node, "offset of unsized fields is not implemented")
-                    );
-                }
+                self.check_offset_field(open.node, field_ty)?;
                 let call = step
                     .call
                     .solved(solved)
