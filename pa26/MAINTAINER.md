@@ -591,3 +591,11 @@ remain required. Unchanged str::len and println positives retain their required
 library boundaries. This does not complete PA26 or build original core.
 
 The [source Deref/Clone checkpoint](../docs/pa26-deref-clone.md) fixes proof ownership at shared call sites and retains all ordinary, source and native contracts in `tests/spec/deref-clone/manifest.json`. This remains a finite development checkpoint; the whole assignment is planned.
+
+## Derived record equality in the course profile
+
+The original [retained derive case](tests/spec/comparison/derive-boundary.rs)
+and [nested runtime opponent](tests/spec/comparison/derived-record-native.rs)
+exercise actual detected derived PartialEq for closed records. Field comparisons
+run in declaration order, use their ordinary selected equality, and stop at
+the first mismatch. The original std fixture also retains the hosted path.

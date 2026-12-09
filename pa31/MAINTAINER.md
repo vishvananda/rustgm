@@ -955,3 +955,14 @@ integer types and the original source cutouts. Constant faults and caller/Copy/
 prototype guards remain checked; all valid runtime observations pass, including
 wide integers and corrected narrow signed division. Original full-core/library
 artifacts, wider transport, successor CI and whole-assignment closure remain open.
+
+## Selected slice offsets and original wide cleanup
+
+The original [gated slice field](tests/hosted-offset-slice-field.json) computes
+the byte offset with the statically known alignment of its element type.
+The [ungated case](tests/hosted-offset-slice-field-ungated.json) and
+[dynamic-alignment case](tests/hosted-offset-slice-field-dynamic.json) retain
+distinct rejection boundaries. The [wide cleanup program](tests/hosted-wide-drop.json)
+executes original drop_in_place on a trait object and checks destruction of a
+Box holding a trait object and a Box holding a slice. These are native checks,
+not a const Box contract. Fresh nested offset transport is tracked separately.

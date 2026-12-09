@@ -91,7 +91,6 @@ fn element_call(
     left: (Place, TypeId),
     right: (Place, TypeId),
 ) -> Result<ValueId, &'static str> {
-    let ((left, a), (right, b)) = (left, right);
     let ne = if source.comparison == Some(crate::support::comparisons::Method::Eq) {
         facts
             .associated
@@ -108,8 +107,19 @@ fn element_call(
     } else {
         source.definition
     };
+    compare_members(body, facts, ne, source.result, [left, right])
+}
+
+/// A sequence may use `ne`, but generated derive must call each field's `eq`.
+pub(super) fn compare_members(
+    body: &mut Body,
+    facts: &mut Declarations,
+    member: crate::resolve::model::DefId,
+    expected: TypeId,
+    [(left, a), (right, b)]: [(Place, TypeId); 2],
+) -> Result<ValueId, &'static str> {
     let (callable, opened) =
-        super::forwarded::callable(facts, ne, vec![Argument::Type(a), Argument::Type(b)])?;
+        super::forwarded::callable(facts, member, vec![Argument::Type(a), Argument::Type(b)])?;
     let Some(Kind::Function {
         parameters: call_parameters,
         result,
@@ -123,7 +133,7 @@ fn element_call(
         .list(call_parameters)
         .ok_or("missing sequence borrow parameters")?
         .to_vec();
-    if borrowed.len() != 2 || result != source.result {
+    if borrowed.len() != 2 || result != expected {
         return Err("sequence element comparison has invalid signature");
     }
     let first = u32::try_from(body.arguments.len()).map_err(|_| "too many sequence arguments")?;
@@ -138,7 +148,7 @@ fn element_call(
         )?;
         body.arguments.push(argument);
     }
-    let callee = value(body, callable, Rvalue::Function(ne))?;
+    let callee = value(body, callable, Rvalue::Function(member))?;
     value(
         body,
         result,
