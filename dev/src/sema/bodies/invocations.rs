@@ -587,6 +587,10 @@ impl Checker<'_> {
         let result = self.child(node, call.signature, 2)?;
         self.equate(node, receiver, expected_receiver)?;
         self.equate(node, tuple, expected_tuple)?;
+        // The call may expose a new projection after opening the source
+        // signature. Give this result its own normalization work so a later
+        // use of the returned value can resolve its ordinary obligations.
+        self.defer_normalization(node, crate::types::lifetime_proof::ScopeId::ROOT, result)?;
         let Some((_, pending)) = self
             .state
             .call_types
