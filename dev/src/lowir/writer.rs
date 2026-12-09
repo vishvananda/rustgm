@@ -1,13 +1,16 @@
 //! Serialize the typed scalar model using the pinned CPPGM `LowIR` vocabulary.
 use super::{
     asm::{AssemblyId, Piece},
+    data::{GlobalId, Target},
     program::{
         Access, Exception, Function, Instruction, Literal, Operand, Operation, Program, Range,
-        SignatureId, Storage, Terminator,
+        SignatureId, Storage, SymbolId, Terminator,
     },
     validation,
     vocabulary::Type,
 };
+mod names;
+use names::Names;
 use std::io::{self, Write};
 mod objects;
 
@@ -52,13 +55,18 @@ pub fn count(program: &Program, out: &mut impl Write) -> io::Result<()> {
 /// # Errors
 /// Propagates output errors and inconsistent typed identities.
 pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
+    let program = &Names::new(program)?;
     globals(program, out)?;
     templates(program, out)?;
     for (index, symbol) in program.symbols.iter().enumerate() {
+        let target = Target::Function(SymbolId(
+            u32::try_from(index).map_err(|_| io::Error::other("invalid LowIR function index"))?,
+        ));
+        let name = program.target(target)?;
         if symbol.body.is_none() || symbol.is_naked() {
             write!(out, "declare ")?;
         }
-        write!(out, "function @{}(", symbol.name)?;
+        write!(out, "function @{name}(")?;
         parameters(program, symbol.signature, true, out)?;
         write!(out, ") -> ")?;
         objects::result(program, symbol.signature, out)?;
@@ -81,9 +89,10 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
         {
             write!(out, " [return=noreturn]")?;
         }
+        program.object(target, out)?;
         if let Some(function) = &symbol.body {
             if symbol.is_naked() {
-                writeln!(out, "\nassembly_function @{} {{", symbol.name)?;
+                writeln!(out, "\nassembly_function @{name} {{")?;
             } else {
                 writeln!(out, " {{")?;
             }
@@ -96,7 +105,7 @@ pub fn write(program: &Program, out: &mut impl Write) -> io::Result<()> {
     module_assembly(program, out)?;
     Ok(())
 }
-fn module_assembly(program: &Program, out: &mut impl Write) -> io::Result<()> {
+fn module_assembly(program: &Names<'_>, out: &mut impl Write) -> io::Result<()> {
     use super::asm::ModuleArgument;
     let Some(assemblies) = program.assemblies.as_deref() else {
         return Ok(());
@@ -109,20 +118,12 @@ fn module_assembly(program: &Program, out: &mut impl Write) -> io::Result<()> {
             }
             match *argument {
                 ModuleArgument::Integer(bits) => write!(out, "{bits}")?,
-                ModuleArgument::Function(id) => write!(
-                    out,
-                    "@{}",
-                    program
-                        .data_target(super::data::Target::Function(id))
-                        .map_err(io::Error::other)?
-                )?,
-                ModuleArgument::Static(id) => write!(
-                    out,
-                    "@{}",
-                    program
-                        .data_target(super::data::Target::Global(id))
-                        .map_err(io::Error::other)?
-                )?,
+                ModuleArgument::Function(id) => {
+                    write!(out, "@{}", program.target(Target::Function(id))?)?;
+                }
+                ModuleArgument::Static(id) => {
+                    write!(out, "@{}", program.target(Target::Global(id))?)?;
+                }
             }
         }
         writeln!(out, ")")?;
@@ -160,7 +161,7 @@ fn parameters(
     objects::parameters(program, signature, names, out)
 }
 
-fn globals(program: &Program, out: &mut impl Write) -> io::Result<()> {
+fn globals(program: &Names<'_>, out: &mut impl Write) -> io::Result<()> {
     use super::data::{GlobalKind, GlobalStorage, Item};
     for (index, global) in program.globals.iter().enumerate() {
         let items = if global.kind == GlobalKind::Declaration {
@@ -177,25 +178,29 @@ fn globals(program: &Program, out: &mut impl Write) -> io::Result<()> {
                     .ok_or_else(|| io::Error::other("invalid LowIR global item range"))?,
             )
         };
+        let id = GlobalId(
+            u32::try_from(index).map_err(|_| io::Error::other("invalid LowIR global index"))?,
+        );
+        let target = Target::Global(id);
         write!(
             out,
             "global @{} : obj<{}x{}>",
-            global.name, global.span.bytes, global.span.align
+            program.target(target)?,
+            global.span.bytes,
+            global.span.align
         )?;
         let storage = match global.storage {
             GlobalStorage::Writable => None,
             GlobalStorage::Readonly => Some("readonly"),
             GlobalStorage::ThreadLocal => Some("thread_local"),
         };
-        let id = super::data::GlobalId(
-            u32::try_from(index).map_err(|_| io::Error::other("invalid LowIR global index"))?,
-        );
         global_metadata(
             global.native_binding().metadata(),
             storage,
             program.init_array_section(id),
             out,
         )?;
+        program.object(target, out)?;
         let Some(items) = items else {
             writeln!(out)?;
             continue;
@@ -206,11 +211,7 @@ fn globals(program: &Program, out: &mut impl Write) -> io::Result<()> {
                 Item::Zero(bytes) => writeln!(out, "  zero {bytes}")?,
                 Item::Bits { ty, bits } => writeln!(out, "  {} {bits}", ty.name())?,
                 Item::Address { target, addend } => {
-                    write!(
-                        out,
-                        "  ptr addr @{}",
-                        program.data_target(target).map_err(io::Error::other)?
-                    )?;
+                    write!(out, "  ptr addr @{}", program.target(target)?)?;
                     if addend > 0 {
                         write!(out, " + {addend}")?;
                     } else if addend < 0 {
@@ -304,7 +305,7 @@ fn quoted(text: &str, out: &mut impl Write) -> io::Result<()> {
 }
 /// `asm @asmN(arguments)`, checked against the template's arity.
 fn invocation(
-    program: &Program,
+    program: &Names<'_>,
     function: &Function,
     template: AssemblyId,
     arguments: Range,
@@ -337,7 +338,7 @@ fn invocation(
     write!(out, ")")
 }
 fn function_body(
-    program: &Program,
+    program: &Names<'_>,
     signature: SignatureId,
     function: &Function,
     out: &mut impl Write,
@@ -414,7 +415,7 @@ fn result_type(function: &Function, inst: &Instruction) -> io::Result<Type> {
     reason = "one exhaustive dispatch spells typed LowIR instructions and their shared operand tail"
 )]
 fn instruction(
-    program: &Program,
+    program: &Names<'_>,
     signature: SignatureId,
     function: &Function,
     inst: &Instruction,
@@ -608,7 +609,7 @@ fn instruction(
     operand(program, function, value, out)
 }
 fn operand(
-    program: &Program,
+    program: &Names<'_>,
     function: &Function,
     value: Operand,
     out: &mut impl Write,
@@ -634,22 +635,8 @@ fn operand(
         }
         Operand::Parameter(index) => write!(out, "%p{index}"),
         Operand::Slot(id) => write!(out, "$s{}", id.0),
-        Operand::Symbol(id) => write!(
-            out,
-            "@{}",
-            program
-                .symbols
-                .get(id.0 as usize)
-                .ok_or_else(|| io::Error::other("invalid LowIR symbol"))?
-                .name
-        ),
-        Operand::Global(id) => write!(
-            out,
-            "@{}",
-            program
-                .data_target(super::data::Target::Global(id))
-                .map_err(io::Error::other)?
-        ),
+        Operand::Symbol(id) => write!(out, "@{}", program.target(Target::Function(id))?),
+        Operand::Global(id) => write!(out, "@{}", program.target(Target::Global(id))?),
         Operand::Literal(id) => {
             let literal = function
                 .literals

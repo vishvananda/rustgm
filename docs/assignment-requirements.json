@@ -1038,7 +1038,7 @@
       "id": "30.2",
       "contract": "Exact linkage and foreign/global storage",
       "implementation": "implemented_component",
-      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots",
+      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots. Exact UTF-8 and quoted object spellings remain separate from internal LowIR tokens, including aliased references, data and calls",
       "remaining": "Broader value/layout/export forms not silently admitted",
       "source": [
         "dev/src/sema/declarations/foreign/linkage_attributes.rs",
