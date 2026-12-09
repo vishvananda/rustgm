@@ -145,14 +145,10 @@ pub(crate) fn collect_except(
         }
     }
     for closure in facts.closures.all() {
-        let constructor = closure.deferred.is_some_and(|owner| {
-            facts
-                .function_indices
-                .get(&owner)
-                .and_then(|&i| facts.functions.get(i))
-                .is_some_and(|function| facts.lending_constructor(function).is_some())
-        });
-        if constructor {
+        if closure
+            .deferred
+            .is_some_and(|owner| facts.function_indices.contains_key(&owner))
+        {
             continue;
         }
         if index

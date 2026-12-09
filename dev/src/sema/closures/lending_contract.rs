@@ -171,7 +171,7 @@ impl Declarations {
     /// Open just the checked lifetime ports supplied by this selected application.
     /// In particular, the lending future's borrow comes from the GAT argument,
     /// not from an enclosing capture or the opaque's formal lifetime.
-    pub(in crate::sema) fn open_lending_result(
+    pub(crate) fn open_lending_result(
         &mut self,
         subject: TypeId,
         tuple: TypeId,
@@ -221,6 +221,74 @@ impl Declarations {
             .ok_or("lending call did not supply every captured lifetime")?;
         let mut fold = Bound::parameters_captured_charged(types, &bindings, regions, &pay)?;
         fold.apply_charged(types, nominal, &pay)
+    }
+
+    /// Select the flattened constructor of the authored closure, not the body.
+    pub(crate) fn select_lending_constructor(
+        &mut self,
+        subject: TypeId,
+        receiver: TypeId,
+        tuple: TypeId,
+        result: TypeId,
+    ) -> Result<(DefId, TypeId, TypeId), &'static str> {
+        use crate::types::callable::Convention;
+        let Some(Kind::Closure {
+            identity: closure, ..
+        }) = self.types.kind(subject)
+        else {
+            return Err("lending constructor requires its exact closure receiver");
+        };
+        let actual = self
+            .closures
+            .identity(closure)
+            .ok_or("lending constructor lost its typed closure")?;
+        let owner = actual
+            .deferred
+            .ok_or("lending constructor requires an authored closure")?;
+        let Some(Kind::Opaque(family, captures)) = self.types.kind(result) else {
+            return Err("lending constructor lost its actual returned Future");
+        };
+        if self
+            .opaques
+            .declarations
+            .get(&family)
+            .is_none_or(|row| row.owner != owner)
+        {
+            return Err("lending constructor was selected for another Future family");
+        }
+        let Some(Kind::Tuple(fields)) = self.types.kind(tuple) else {
+            return Err("lending constructor requires its actual trait tuple");
+        };
+        let (types, payments) = self.caller_input_store()?;
+        let pay = |work, bytes| payments.charge(work, bytes);
+        let fields = types
+            .list(fields)
+            .ok_or("missing authored async call fields")?;
+        let count = fields.len().saturating_add(1);
+        pay(count, count.saturating_mul(size_of::<TypeId>()))?;
+        let mut params = Vec::with_capacity(count);
+        params.push(receiver);
+        params.extend_from_slice(fields);
+        let parameters = types.intern_list_observed::<true>(&params, &pay)?;
+        let signature = types.intern_observed::<true>(
+            Kind::Function {
+                bound_regions: 0,
+                parameters,
+                result,
+                unsafe_: false,
+                convention: Convention::RUST,
+            },
+            &pay,
+        )?;
+        let item = types.intern_observed::<true>(
+            Kind::FunctionItem {
+                item: ItemId(owner.0),
+                signature,
+                arguments: captures,
+            },
+            &pay,
+        )?;
+        Ok((owner, item, signature))
     }
 
     /// This is the uninstantiated closure's own nominal result, not the result

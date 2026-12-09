@@ -59,11 +59,17 @@ impl Method {
         let goal = fold.predicate_charged(&mut facts.types, template, &|work, bytes| {
             payments.charge(work, bytes)
         })?;
-        let future = asynchronous::future_goal(facts, self.future)?;
+        let nominal = match facts.types.kind(goal.ty) {
+            Some(Kind::Closure { identity, .. }) => facts.declared_lending_result(identity),
+            _ => None,
+        };
+        let future = asynchronous::future_goal(facts, nominal.unwrap_or(self.future))?;
         // This reconstructs data correspondence, not an implementation proof.
         // Registry insertion is private to completed selected-method dispatch.
         let selected = asynchronous::Selected::new(facts, goal, future, None)?;
-        selected.require_method(facts, self.instance)?;
+        if selected.require_method(facts, self.instance)? != self.future {
+            return Err("async wrapper changed its actual selected future");
+        }
         let Some(Kind::Function { result, .. }) = facts.types.kind(signature) else {
             return Err("async wrapper lost its selected public signature");
         };

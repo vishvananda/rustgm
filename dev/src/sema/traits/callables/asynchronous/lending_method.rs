@@ -11,18 +11,15 @@ impl Selected {
         facts: &mut Declarations,
         instance: Instance,
     ) -> Result<Instance, &'static str> {
-        if self.authored_closure(facts) {
-            return Err("authored async closure requires its actual generated lending constructor");
-        }
-        self.require_method(facts, instance)?;
-        crate::sema::lending_methods::retain(facts, instance, self.future)
+        let future = self.require_method(facts, instance)?;
+        crate::sema::lending_methods::retain(facts, instance, future)
     }
 
     pub(in crate::sema) fn require_method(
         &self,
         facts: &mut Declarations,
         instance: Instance,
-    ) -> Result<(), &'static str> {
+    ) -> Result<crate::types::TypeId, &'static str> {
         let parent = facts
             .types
             .trait_application(self.application)
@@ -77,7 +74,8 @@ impl Selected {
         if bound_regions != expected_binders || parameters != expected_parameters {
             return Err("async method changed its canonical parameter substitution");
         }
-        self.method_result(facts, kind, parent.arguments, expected_result)?;
+        let family = self.method_family(facts)?.unwrap_or(self.future);
+        self.method_result(facts, kind, parent.arguments, expected_result, family)?;
         let mut arguments = facts
             .types
             .arguments(parent.arguments)
@@ -97,7 +95,35 @@ impl Selected {
         if !valid_receiver {
             return Err("async method changed its selected receiver permission");
         }
-        self.method_result(facts, kind, parent.arguments, result)
+        self.method_result(facts, kind, parent.arguments, result, family)?;
+        Ok(family)
+    }
+
+    fn method_family(
+        &self,
+        facts: &mut Declarations,
+    ) -> Result<Option<crate::types::TypeId>, &'static str> {
+        if !self.authored_closure(facts) {
+            return Ok(None);
+        }
+        let parent = facts
+            .types
+            .trait_application(self.application)
+            .ok_or("missing authored async method parent")?;
+        let kind = super::kind(facts, parent.item)?.ok_or("missing authored async method role")?;
+        let mut inputs = facts
+            .types
+            .arguments(parent.arguments)
+            .ok_or("missing authored async method arguments")?;
+        let (Some(Argument::Type(tuple)), None) = (inputs.next(), inputs.next()) else {
+            return Err("authored async method requires one actual tuple input");
+        };
+        let receiver = (kind != CallTrait::FnOnce)
+            .then(|| crate::types::RegionId::bound(0, 0))
+            .transpose()?;
+        facts
+            .open_lending_result(self.subject, tuple, receiver)
+            .map(Some)
     }
 
     fn require_application(
@@ -158,8 +184,9 @@ impl Selected {
         kind: CallTrait,
         arguments: GenericArgs,
         result: crate::types::TypeId,
+        future: crate::types::TypeId,
     ) -> Result<(), &'static str> {
-        if result == self.future {
+        if result == future {
             return Ok(());
         }
         let Some(Kind::Projection(application)) = facts.types.kind(result) else {

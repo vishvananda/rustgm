@@ -7,17 +7,14 @@ use super::{
     regions::Contract,
 };
 use crate::{
-    resolve::{expansion::Report, package::Error},
+    resolve::{expansion::Report, model::DefId, package::Error},
     sema::{
         lending_methods::{Method, Validated},
         members::Selection,
         model::Declarations,
     },
     support::call_traits::CallTrait,
-    types::{
-        Kind, RegionId, TypeId, arguments::Argument, callable::Convention, instance::Instance,
-        substitute::Bound,
-    },
+    types::{Kind, RegionId, TypeId, callable::Convention, instance::Instance, substitute::Bound},
 };
 
 #[cfg(test)]
@@ -37,65 +34,38 @@ struct Interface {
     input: Contract,
     parameters: [TypeId; 2],
     result: TypeId,
-    invocation: TypeId,
+    invocation: Invocation,
+}
+
+#[derive(Clone, Copy)]
+struct Invocation {
+    signature: TypeId,
+    constructor: Option<(DefId, TypeId)>,
 }
 
 fn interface(facts: &mut Declarations, source: &Validated) -> Result<Interface, &'static str> {
+    let authored = matches!(facts.types.kind(source.subject), Some(Kind::Closure { identity, .. })
+        if facts.declared_lending_result(identity).is_some());
+    let Opened {
+        roots: [subject, tuple, future],
+        call_region,
+        universals,
+    } = open_ports(facts, source, authored)?;
+    let result = if authored {
+        facts.open_lending_result(subject, tuple, call_region)?
+    } else {
+        future
+    };
+    let receiver = receiver(facts, source.kind, subject, call_region)?;
+    let invocation = invocation(facts, authored, subject, receiver, tuple, result)?;
     let (types, payments) = facts.caller_input_store()?;
     let pay = |work, bytes| payments.charge(work, bytes);
-    // Map Self, tuple and future together before appending the method's own
-    // receiver lifetime. Nested function binders and static remain distinct.
-    let mut regions = Bound::universals_charged(0, &pay)?;
-    let mut roots = [source.subject, source.tuple, source.future];
-    for ty in &mut roots {
-        let Argument::Type(mapped) =
-            regions.apply_argument_charged(types, Argument::Type(*ty), &pay)?
-        else {
-            return Err("async wrapper lifetime import changed an argument kind");
-        };
-        *ty = mapped;
-    }
-    let [subject, tuple, result] = roots;
-    let mut universals =
-        u32::try_from(regions.universal_count()).map_err(|_| "too many async wrapper lifetimes")?;
-    let receiver = if source.kind == CallTrait::FnOnce {
-        subject
-    } else {
-        let region = RegionId::bound(
-            0,
-            u16::try_from(universals).map_err(|_| "too many async receiver lifetimes")?,
-        )?;
-        universals = universals
-            .checked_add(1)
-            .ok_or("async wrapper binder overflow")?;
-        types.intern_observed::<true>(
-            Kind::Reference {
-                region,
-                mutable: source.kind == CallTrait::FnMut,
-                referent: subject,
-            },
-            &pay,
-        )?
-    };
     let parameters = types.intern_list_observed::<true>(&[receiver, tuple], &pay)?;
     let signature = types.intern_observed::<true>(
         Kind::Function {
             parameters,
             result,
             bound_regions: universals,
-            unsafe_: false,
-            convention: Convention::RUST,
-        },
-        &pay,
-    )?;
-    let Some(Kind::Tuple(fields)) = types.kind(tuple) else {
-        return Err("async wrapper lost its tuple input");
-    };
-    let invocation = types.intern_observed::<true>(
-        Kind::Function {
-            parameters: fields,
-            result,
-            bound_regions: 0,
             unsafe_: false,
             convention: Convention::RUST,
         },
@@ -120,6 +90,103 @@ fn interface(facts: &mut Declarations, source: &Validated) -> Result<Interface, 
         parameters: [receiver, tuple],
         result,
         invocation,
+    })
+}
+
+struct Opened {
+    roots: [TypeId; 3],
+    call_region: Option<RegionId>,
+    universals: u32,
+}
+
+fn open_ports(
+    facts: &mut Declarations,
+    source: &Validated,
+    authored: bool,
+) -> Result<Opened, &'static str> {
+    let (types, payments) = facts.caller_input_store()?;
+    let pay = |work, bytes| payments.charge(work, bytes);
+    // The authored result is only opened after the fresh call receiver has
+    // been selected. Ordinary returned futures remain independent of it.
+    let mut regions = Bound::universals_charged(0, &pay)?;
+    let mut roots = [source.subject, source.tuple, source.future];
+    let ports = if authored { 2 } else { 3 };
+    for ty in &mut roots[..ports] {
+        *ty = regions.apply_charged(types, *ty, &pay)?;
+    }
+    let universals =
+        u32::try_from(regions.universal_count()).map_err(|_| "too many async wrapper lifetimes")?;
+    if source.kind == CallTrait::FnOnce {
+        return Ok(Opened {
+            roots,
+            call_region: None,
+            universals,
+        });
+    }
+    let region = RegionId::bound(
+        0,
+        u16::try_from(universals).map_err(|_| "too many async receiver lifetimes")?,
+    )?;
+    Ok(Opened {
+        roots,
+        call_region: Some(region),
+        universals: universals + 1,
+    })
+}
+
+fn receiver(
+    facts: &mut Declarations,
+    kind: CallTrait,
+    subject: TypeId,
+    region: Option<RegionId>,
+) -> Result<TypeId, &'static str> {
+    let Some(region) = region else {
+        return Ok(subject);
+    };
+    let (types, payments) = facts.caller_input_store()?;
+    types.intern_observed::<true>(
+        Kind::Reference {
+            region,
+            mutable: kind == CallTrait::FnMut,
+            referent: subject,
+        },
+        &|work, bytes| payments.charge(work, bytes),
+    )
+}
+
+fn invocation(
+    facts: &mut Declarations,
+    authored: bool,
+    subject: TypeId,
+    receiver: TypeId,
+    tuple: TypeId,
+    result: TypeId,
+) -> Result<Invocation, &'static str> {
+    if authored {
+        let (definition, item, signature) =
+            facts.select_lending_constructor(subject, receiver, tuple, result)?;
+        return Ok(Invocation {
+            signature,
+            constructor: Some((definition, item)),
+        });
+    }
+    let (types, payments) = facts.caller_input_store()?;
+    let Some(Kind::Tuple(parameters)) = types.kind(tuple) else {
+        return Err("async wrapper lost its tuple input");
+    };
+    let signature = types.intern_observed::<true>(
+        Kind::Function {
+            parameters,
+            result,
+            bound_regions: 0,
+            unsafe_: false,
+            convention: Convention::RUST,
+        },
+        &|work, bytes| payments.charge(work, bytes),
+    )?;
+    Ok(Invocation {
+        signature,
+        constructor: None,
     })
 }
 
@@ -159,19 +226,20 @@ pub(crate) fn build(
         interface.result,
     );
     body.instance = Some(selected.instance());
-    let Some(Kind::Function {
-        parameters: fields, ..
-    }) = facts.types.kind(interface.invocation)
-    else {
-        return Err(error(
-            "async wrapper lost its ordinary invocation signature",
-        ));
+    let Some(Kind::Tuple(fields)) = facts.types.kind(interface.parameters[1]) else {
+        return Err(error("async wrapper lost its checked tuple input"));
     };
     let fields = facts
         .types
         .list(fields)
         .ok_or_else(|| error("async wrapper has invalid tuple fields"))?;
-    reserve(facts, &mut body, fields.len()).map_err(error)?;
+    reserve(
+        facts,
+        &mut body,
+        fields.len(),
+        interface.invocation.constructor.is_some(),
+    )
+    .map_err(error)?;
     body.storage = Some(super::storage::Facts::new(super::scopes::Facts::synthetic(
         source.source.node,
     )));
@@ -225,26 +293,40 @@ fn operation(
     }
     let count =
         u32::try_from(body.arguments.len()).map_err(|_| "too many async invocation inputs")?;
-    evaluate(
-        body,
-        interface.result,
+    let call = interface.invocation;
+    let arguments = ValueList {
+        start: 0,
+        end: count,
+    };
+    let operation = if let Some((definition, item)) = call.constructor {
+        let callee = evaluate(body, item, Rvalue::Function(definition))?;
+        Rvalue::Call {
+            signature: call.signature,
+            callee,
+            arguments,
+        }
+    } else {
         Rvalue::Invoke {
             kind,
-            signature: interface.invocation,
-            arguments: ValueList {
-                start: 0,
-                end: count,
-            },
-        },
-    )
+            signature: call.signature,
+            arguments,
+        }
+    };
+    evaluate(body, interface.result, operation)
 }
 
-fn reserve(facts: &Declarations, body: &mut Body, fields: usize) -> Result<(), &'static str> {
+fn reserve(
+    facts: &Declarations,
+    body: &mut Body,
+    fields: usize,
+    authored: bool,
+) -> Result<(), &'static str> {
     if fields > 100_000 {
         return Err("async wrapper tuple exceeds its work budget");
     }
-    let values = fields.saturating_add(2);
-    let statements = fields.saturating_mul(2).saturating_add(5);
+    let extra = usize::from(authored);
+    let values = fields.saturating_add(2 + extra);
+    let statements = fields.saturating_mul(2).saturating_add(5 + extra);
     let bytes = size_of::<Body>()
         + size_of::<Contract>()
         + 2 * size_of::<Local>()
@@ -322,19 +404,20 @@ fn validate_graph(
     expected: &Interface,
     kind: CallTrait,
 ) -> Result<(), &'static str> {
-    let Some(Kind::Function { parameters, .. }) = facts.types.kind(expected.invocation) else {
-        return Err("async wrapper lost its invocation signature");
+    let Some(Kind::Tuple(parameters)) = facts.types.kind(expected.parameters[1]) else {
+        return Err("async wrapper lost its checked tuple");
     };
     let fields = facts
         .types
         .list(parameters)
         .ok_or("invalid async wrapper field list")?;
     let count = fields.len();
+    let extra = usize::from(expected.invocation.constructor.is_some());
     if body.locals.len() != 2
         || body.projections.len() != count
-        || body.values.len() != count + 2
+        || body.values.len() != count + 2 + extra
         || body.arguments.len() != count + 1
-        || body.statements.len() != 2 * count + 5
+        || body.statements.len() != 2 * count + 5 + extra
         || body.blocks.len() != 1
         || !body.scalars.is_empty()
         || !body.temporaries.is_empty()
@@ -361,7 +444,7 @@ fn validate_graph(
     {
         return Err("async wrapper changed its actual operation source");
     }
-    validate_storage(body, count)
+    validate_storage(body, 4 + 2 * count + extra)
 }
 
 fn validate_parameters(body: &Body, expected: &Interface) -> Result<(), &'static str> {
@@ -416,12 +499,13 @@ fn validate_result(
     kind: CallTrait,
     count: usize,
 ) -> Result<(), &'static str> {
-    let result = u32::try_from(count + 1).map_err(|_| "async result ordinal overflow")?;
-    if !matches!(body.values[count + 1], Value { ty, kind: Rvalue::Invoke { kind: actual, signature, arguments } }
-        if ty == expected.result && actual == kind && signature == expected.invocation && arguments.start == 0 && arguments.end == result)
-        || !matches!(body.statements[3 + 2 * count].action, Action::Evaluate(value) if value == ValueId(result))
+    let extra = usize::from(expected.invocation.constructor.is_some());
+    let result = u32::try_from(count + 1 + extra).map_err(|_| "async result ordinal overflow")?;
+    let after = 3 + 2 * count + extra;
+    if !selected_result(body, expected, kind, result, after)?
+        || !matches!(body.statements[after].action, Action::Evaluate(value) if value == ValueId(result))
         || !matches!(
-            body.statements[4 + 2 * count].action,
+            body.statements[after + 1].action,
             Action::StorageEnd {
                 first: LocalId(0),
                 last: LocalId(1)
@@ -437,7 +521,40 @@ fn validate_result(
     Ok(())
 }
 
-fn validate_storage(body: &Body, fields: usize) -> Result<(), &'static str> {
+fn selected_result(
+    body: &Body,
+    expected: &Interface,
+    kind: CallTrait,
+    result: u32,
+    after: usize,
+) -> Result<bool, &'static str> {
+    let Value {
+        ty,
+        kind: operation,
+    } = body.values[result as usize];
+    if ty != expected.result {
+        return Ok(false);
+    }
+    let last = u32::try_from(body.arguments.len()).map_err(|_| "async argument index overflow")?;
+    let signature = expected.invocation.signature;
+    let correct = |arguments: ValueList| arguments.start == 0 && arguments.end == last;
+    if let Some((definition, item)) = expected.invocation.constructor {
+        let callee = ValueId(result - 1);
+        return Ok(
+            matches!(operation, Rvalue::Call {signature: actual, callee: value, arguments}
+                if actual == signature && value == callee && correct(arguments))
+                && matches!(body.values[callee.0 as usize], Value { ty, kind: Rvalue::Function(actual) }
+                if ty == item && actual == definition)
+                && body.statements[after - 1].action == Action::Evaluate(callee),
+        );
+    }
+    Ok(
+        matches!(operation, Rvalue::Invoke {kind: actual, signature: called, arguments}
+        if actual == kind && called == signature && correct(arguments)),
+    )
+}
+
+fn validate_storage(body: &Body, before: usize) -> Result<(), &'static str> {
     let storage = body
         .storage
         .as_ref()
@@ -448,7 +565,7 @@ fn validate_storage(body: &Body, fields: usize) -> Result<(), &'static str> {
     let [exit] = storage.exits.as_slice() else {
         return Err("async wrapper changed its storage exits");
     };
-    let before = u32::try_from(4 + 2 * fields).map_err(|_| "async storage location overflow")?;
+    let before = u32::try_from(before).map_err(|_| "async storage location overflow")?;
     if scope.parent.is_some()
         || scope.source != body.root_site()
         || scope.kind != super::scopes::Kind::Body
