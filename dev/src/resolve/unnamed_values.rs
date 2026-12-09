@@ -98,6 +98,7 @@ impl Resolver<'_> {
                     }
                 ) =>
             {
+                self.facts.contains_async_closures = true;
                 ScopeDeclaration::AsyncClosure(id)
             }
             DefKind::AsyncBlock => ScopeDeclaration::AsyncBlock(id),

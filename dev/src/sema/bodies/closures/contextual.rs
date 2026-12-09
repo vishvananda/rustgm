@@ -22,7 +22,13 @@ impl Checker<'_> {
         let Some(term) = expected else {
             return Ok((None, None));
         };
-        let (term, kind) = if let Some(signature) = self.opaque_callable_signature(node, term)? {
+        let (term, kind) = if self.deferred_closure_syntax(node) {
+            let (signature, kind) = self.callable_closure_expectation(node, term)?;
+            let Some(signature) = signature else {
+                return Ok((None, kind));
+            };
+            (signature, kind)
+        } else if let Some(signature) = self.opaque_callable_signature(node, term)? {
             let kind = self.opaque_closure_kind(node, term)?;
             let term = self.known(node, signature)?;
             (

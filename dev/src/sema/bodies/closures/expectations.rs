@@ -12,10 +12,31 @@ pub(in crate::sema::bodies) struct Hints {
 }
 #[derive(Default)]
 struct Data {
-    values: HashMap<TermId, CallableHint>,
+    values: HashMap<TermId, SubjectHints>,
     changes: Vec<(TermId, TermId)>,
     next: usize,
 }
+#[derive(Default)]
+struct SubjectHints {
+    ordinary: CallableHint,
+    deferred: CallableHint,
+}
+
+impl SubjectHints {
+    fn merge(&mut self, other: Self) {
+        self.ordinary.merge(other.ordinary);
+        self.deferred.merge(other.deferred);
+    }
+
+    fn slot(&mut self, deferred: bool) -> &mut CallableHint {
+        if deferred {
+            &mut self.deferred
+        } else {
+            &mut self.ordinary
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct CallableHint {
     signature: Option<Hint>,
@@ -63,7 +84,11 @@ impl Checker<'_> {
         node: NodeId,
         expected: TermId,
     ) -> Result<(Option<TermId>, Option<CallKind>), Error> {
-        let object = self.object_closure_hint(node, expected)?;
+        let object = if self.deferred_closure_syntax(node) {
+            CallableHint::default()
+        } else {
+            self.object_closure_hint(node, expected)?
+        };
         if let Some(signature) = object.signature
             && let Some(term) = self.contextual_signature(node, signature)?
         {
@@ -97,7 +122,7 @@ impl Checker<'_> {
     ) -> Result<(), Error> {
         let hint = self.object_closure_hint(node, target)?;
         if hint.signature.is_some() || hint.kind.is_some() {
-            self.retain_closure_hint(node, subject, hint)?;
+            self.retain_closure_hint(node, subject, hint, false)?;
         }
         Ok(())
     }
@@ -164,21 +189,35 @@ impl Checker<'_> {
             .infer
             .projection_item(&self.facts.types, predicate.subject())
             .map_err(|e| self.error(node, e))?;
-        if item.is_none()
-            || item.map(|item| crate::resolve::model::DefId(item.0))
-                != self.facts.associated.callable_output()
-        {
+        let Some(item) = item.map(|item| crate::resolve::model::DefId(item.0)) else {
             return Ok(());
-        }
+        };
+        let deferred = if self.facts.associated.callable_output() == Some(item) {
+            false
+        } else if self.deferred_output_member(node, item)? {
+            true
+        } else {
+            return Ok(());
+        };
         let application = self
             .state
             .infer
             .projection_application(&self.facts.types, predicate.subject())
             .map_err(|e| self.error(node, e))?;
         let subject = application.predicate.subject();
-        let Some((_, [Argument::Type(inputs)])) = application.predicate.trait_arguments() else {
+        let Some((trait_item, [Argument::Type(inputs)])) = application.predicate.trait_arguments()
+        else {
             return Err(self.error(node, "callable expectation requires one argument tuple"));
         };
+        if deferred
+            && self.facts.associated.trait_owner(item)
+                != Some(crate::resolve::model::DefId(trait_item.0))
+        {
+            return Err(self.error(
+                node,
+                "async closure expectation changed its actual Output owner",
+            ));
+        }
         if !application.arguments.is_empty() {
             return Err(self.error(node, "callable output has unexpected family arguments"));
         }
@@ -194,7 +233,43 @@ impl Checker<'_> {
                 }),
                 kind: None,
             },
+            deferred,
         )
+    }
+
+    pub(super) fn deferred_closure_syntax(&self, node: NodeId) -> bool {
+        matches!(
+            self.kind(node),
+            super::Kind::Closure {
+                asynchronous: true,
+                ..
+            }
+        )
+    }
+
+    fn deferred_output_member(
+        &self,
+        node: NodeId,
+        item: crate::resolve::model::DefId,
+    ) -> Result<bool, Error> {
+        if !self.report.resolution.contains_async_closures {
+            return Ok(false);
+        }
+        let Some(catalog) = self.facts.source_bindings.as_deref() else {
+            return Ok(false);
+        };
+        let role = crate::support::bindings::LangItem::AsyncFnOnceOutput;
+        if !catalog
+            .role(role)
+            .map_err(|e| self.error(node, e))?
+            .is_some_and(|member| member.definition == item)
+        {
+            return Ok(false);
+        }
+        Ok(catalog
+            .validated_role(role)
+            .map_err(|e| self.error(node, e))?
+            .is_some())
     }
 
     pub(super) fn retain_closure_trait(
@@ -204,9 +279,19 @@ impl Checker<'_> {
         item: crate::types::ItemId,
     ) -> Result<(), Error> {
         // The bootstrap language specifies the receiver from capture use.
-        if self.report.package.uses_source_bindings()
-            && let Some(kind) = self.contextual_call_kind(item)
-        {
+        if !self.report.package.uses_source_bindings() {
+            return Ok(());
+        }
+        let (kind, deferred) = if let Some(kind) = self.contextual_call_kind(item) {
+            (Some(kind), false)
+        } else if self.report.resolution.contains_async_closures {
+            let actual = crate::sema::traits::callables::asynchronous::kind(self.facts, item)
+                .map_err(|e| self.error(node, e))?;
+            (actual.map(CallKind::from_trait), true)
+        } else {
+            (None, false)
+        };
+        if let Some(kind) = kind {
             self.retain_closure_hint(
                 node,
                 subject,
@@ -214,6 +299,7 @@ impl Checker<'_> {
                     signature: None,
                     kind: Some(kind),
                 },
+                deferred,
             )?;
         }
         Ok(())
@@ -231,6 +317,7 @@ impl Checker<'_> {
         node: NodeId,
         subject: TermId,
         mut hint: CallableHint,
+        deferred: bool,
     ) -> Result<(), Error> {
         self.state
             .call_types
@@ -253,7 +340,11 @@ impl Checker<'_> {
             signature.order = data.next;
             data.next += 1;
         }
-        data.values.entry(subject).or_default().merge(hint);
+        data.values
+            .entry(subject)
+            .or_default()
+            .slot(deferred)
+            .merge(hint);
         Ok(())
     }
 
@@ -307,7 +398,13 @@ impl Checker<'_> {
             .data
             .as_ref()
             .and_then(|data| data.values.get(&expected))
-            .copied()
+            .map(|hints| {
+                if self.deferred_closure_syntax(node) {
+                    hints.deferred
+                } else {
+                    hints.ordinary
+                }
+            })
             .unwrap_or_default())
     }
 

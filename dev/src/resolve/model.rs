@@ -426,6 +426,8 @@ pub struct Resolution {
     pub drop_trait: Option<DefId>,
     /// Supported external crate metadata, separate from the crate's lexical root.
     pub extern_scope: Option<ScopeId>,
+    /// Avoid querying async-callable source roles in graphs without authored async closures.
+    pub(crate) contains_async_closures: bool,
     /// Alternative occurrences of one or-pattern binding share its definition.
     pub pattern_aliases: Vec<(NodeKey, DefId)>,
     /// Field restrictions are resolved once, before semantic field selection.
