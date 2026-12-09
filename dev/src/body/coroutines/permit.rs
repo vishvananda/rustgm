@@ -87,6 +87,21 @@ impl Permit {
             _ => false,
         }
     }
+    /// Parking the owned reference transfers its pointer slot, not the
+    /// pointee currently lent to the initialized child. The compiler
+    /// cleanup state graph authenticates the exact capture and return.
+    pub(crate) fn parks_cleanup_capture(
+        &self,
+        body: &Body,
+        projection: crate::body::ir::ProjectionId,
+        source: crate::body::ir::LocalId,
+    ) -> bool {
+        matches!(&self.identity, Identity::CompilerCleanup { evidence, .. }
+            if body.source == self.source
+                && matches!(body.owner, Owner::FutureEntry { key, .. } if Some(key) == self.entry())
+                && evidence.parks_capture(projection, source))
+    }
+
     /// The validated immutable family lends only its actual compiler state read.
     pub(crate) fn state_read(
         &self,

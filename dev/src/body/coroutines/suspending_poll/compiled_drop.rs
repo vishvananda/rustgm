@@ -45,6 +45,7 @@ struct Child {
 
 struct Stage {
     child: Child,
+    capture: Capture,
     field: ProjectionId,
     result: LocalId,
     path: Box<[ProjectionId]>,
@@ -65,9 +66,9 @@ struct Capture {
 }
 
 struct Program {
-    capture: Capture,
+    capture_field: ProjectionId,
     stages: Box<[Stage]>,
-    tail: Box<[SyncStep]>,
+    tail: Option<(Capture, Box<[SyncStep]>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -181,7 +182,7 @@ fn prepare_program(
     let (region, target) = facts
         .compiler_drop_application(entry.frame)?
         .ok_or("compiler cleanup lost its exact execution dropee")?;
-    let capture = frame_capture(&facts.types, body, entry.frame)?;
+    let capture_field = frame_capture(&facts.types, body, entry.frame)?;
     let poll_regions = poll_regions(&facts.types, body)?;
     let plan = compiler_cleanup_plan(facts, target)
         .map_err(|_| "compiler cleanup lost its sealed execution program")?;
@@ -196,7 +197,15 @@ fn prepare_program(
     let mut calls = HashMap::default();
     let mut stages = Vec::with_capacity(children.len());
     let mut before = Vec::new();
+    let mut active = None;
     plan.for_each_operation(facts, |facts, path, op| {
+        let capture = if let Some(capture) = active {
+            capture
+        } else {
+            let capture = capture_binding(&facts.types, body, capture_field)?;
+            active = Some(capture);
+            capture
+        };
         let (path, referent) = project_fields(facts, body, capture.root, path)?;
         let AsyncCleanupOperation::Method(AsyncCleanupMethod::Asynchronous(item)) = op else {
             facts.charge_caller_inputs(1, size_of::<SyncStep>() + 256)?;
@@ -233,20 +242,22 @@ fn prepare_program(
         let result = result_local(body, entry.result)?;
         stages.push(Stage {
             child,
+            capture,
             field,
             result,
             path,
             before: std::mem::take(&mut before).into_boxed_slice(),
         });
+        active = None;
         Ok(())
     })?;
     if stages.len() != children.len() {
         return Err("compiler cleanup omitted a sealed child coordinate");
     }
     Ok(Program {
-        capture,
+        capture_field,
         stages: stages.into_boxed_slice(),
-        tail: before.into_boxed_slice(),
+        tail: active.map(|capture| (capture, before.into_boxed_slice())),
     })
 }
 
@@ -300,16 +311,32 @@ fn sync_step(
     })
 }
 
-fn frame_capture(types: &Store, body: &mut Body, frame: TypeId) -> Result<Capture, &'static str> {
+fn frame_capture(
+    types: &Store,
+    body: &mut Body,
+    frame: TypeId,
+) -> Result<ProjectionId, &'static str> {
     let &[capture] = super::super::framing::capture_types(types, frame)? else {
         return Err("compiler cleanup requires its exact single capture");
     };
-    let field = project(
+    project(
         body,
         Place::Projection(FRAME),
         ProjectionKind::FutureField(1),
         capture,
-    )?;
+    )
+}
+
+fn capture_binding(
+    types: &Store,
+    body: &mut Body,
+    field: ProjectionId,
+) -> Result<Capture, &'static str> {
+    let capture = body
+        .projections
+        .get(field.0 as usize)
+        .ok_or("compiler cleanup lost its capture coordinate")?
+        .ty;
     let Some(Kind::Reference {
         mutable: true,
         referent,
@@ -476,7 +503,6 @@ fn generate(
         owned_result: false,
     };
     let stages = &program.stages;
-    let capture = program.capture;
     let (codes, pending) = dispatch(&mut emit, graph, context, stages)?;
     let mut slots = Vec::with_capacity(stages.len());
     let mut needs = crate::types::destruction::NeedsDrop::sparse_ordinary(
@@ -492,7 +518,7 @@ fn generate(
         needs.settle_cleanup_free_child(&facts.types, &facts.aggregates, ty)?;
         let owned = needs.demand(&facts.types, &facts.aggregates, ty)?;
         facts.charge_caller_inputs(needs.steps.saturating_sub(start), 0)?;
-        let at = initialize(&mut emit, stage, capture, codes.running, owned)?;
+        let at = initialize(&mut emit, stage, codes.running, owned)?;
         slots.push(at);
         emit.block(Terminator::Jump(graph.poll(offset)))?;
         let callee = emit.value(
@@ -529,9 +555,9 @@ fn generate(
         emit.state(pending);
         finish_state(&mut emit, entry.result, entry.pending, false)?;
     }
-    if !program.tail.is_empty() {
+    if let Some((capture, steps)) = &program.tail {
         capture.take(&mut emit);
-        execute_sync(&mut emit, capture.root, &program.tail)?;
+        execute_sync(&mut emit, capture.root, steps)?;
         capture.save(&mut emit);
     }
     emit.state(codes.returned);
@@ -589,11 +615,11 @@ fn dispatch(
 fn initialize(
     emit: &mut Emit<'_>,
     stage: &Stage,
-    capture: Capture,
     running: ValueId,
     owned: bool,
 ) -> Result<u32, &'static str> {
     emit.state(running);
+    let capture = stage.capture;
     capture.take(emit);
     execute_sync(emit, capture.root, &stage.before)?;
     let endpoint = project_path(emit, capture.root, &stage.path);
@@ -716,6 +742,24 @@ fn finish_state(
 }
 
 impl Evidence {
+    pub(in crate::body::coroutines) fn parks_capture(
+        &self,
+        projection: ProjectionId,
+        local: LocalId,
+    ) -> bool {
+        projection == self.program.capture_field
+            && (self
+                .program
+                .stages
+                .binary_search_by_key(&local.0, |stage| stage.capture.local.0)
+                .is_ok()
+                || self
+                    .program
+                    .tail
+                    .as_ref()
+                    .is_some_and(|(capture, _)| capture.local == local))
+    }
+
     pub(in crate::body::coroutines) fn initializes(
         &self,
         body: &Body,
@@ -766,11 +810,6 @@ pub(in crate::body::coroutines) fn validate(
     {
         return Err("compiler cleanup changed its actual future, origin or ABI");
     }
-    let capture = witness.program.capture;
-    let saved = super::super::framing::transfer(types, body, capture.field, capture.local)?;
-    if !matches!(saved.kind, ProjectionKind::FutureField(1)) {
-        return Err("compiler cleanup lost its actual dropee capture coordinate");
-    }
     let state = checked_state(body, 5, |value| {
         matches!(value, Rvalue::Read(Place::Projection(super::STATE)))
     })?;
@@ -780,8 +819,14 @@ pub(in crate::body::coroutines) fn validate(
         require_stage(types, body, witness, graph, state, (i, stage, store))?;
     }
     require_return(body, graph.done(), witness.ready)?;
-    require_sync_calls(body, graph.done(), &witness.program.tail, None)?;
+    if let Some((capture, steps)) = &witness.program.tail {
+        require_capture(types, body, witness, *capture)?;
+        require_sync_calls(body, graph.done(), steps, None)?;
+    } else {
+        require_sync_calls(body, graph.done(), &[], None)?;
+    }
     require_state_write(body, graph.done(), 2)?;
+    require_park_inventory(body, witness)?;
     let returned = checked_state(body, 8, |value| code(body, value) == Some(2))?;
     super::super::invalid_poll::validate_with_ready(
         types,
@@ -810,7 +855,8 @@ fn require_stage(
     )?;
     require_state_test(body, resume, discriminant, u128::from(i + 3))?;
     require_state_write(body, graph.init(i), 1)?;
-    let capture = witness.program.capture;
+    let capture = stage.capture;
+    require_capture(types, body, witness, capture)?;
     let init_block = body
         .blocks
         .get(graph.init(i).0 as usize)
@@ -837,8 +883,8 @@ fn require_stage(
         || init.end.checked_sub(3) != Some(store)
         || !matches!(body.statements.get((store + 1) as usize..(store + 3) as usize),
             Some([save, dead]) if save.action == (Action::FutureSave {
-                projection: witness.program.capture.field, source: witness.program.capture.local,
-            }) && dead.action == Action::StorageDead(witness.program.capture.local))
+                projection: capture.field, source: capture.local,
+            }) && dead.action == Action::StorageDead(capture.local))
         || !matches!(body.statements.get(store as usize).map(|statement| statement.action),
             Some(Action::Store { place: Place::Projection(field), value })
                 if field == stage.field && requires_call(body, value, stage.child.constructor))
@@ -868,6 +914,51 @@ fn require_stage(
     }
     require_state_write(body, graph.pending(i), u128::from(i + 3))?;
     require_return(body, graph.pending(i), witness.pending)
+}
+
+fn require_park_inventory(body: &Body, witness: &Evidence) -> Result<(), &'static str> {
+    let parked = body
+        .statements
+        .iter()
+        .filter_map(|statement| match statement.action {
+            Action::FutureSave { projection, source }
+                if projection == witness.program.capture_field =>
+            {
+                Some(source)
+            }
+            _ => None,
+        });
+    let expected = witness
+        .program
+        .stages
+        .iter()
+        .map(|stage| stage.capture.local)
+        .chain(
+            witness
+                .program
+                .tail
+                .as_ref()
+                .map(|(capture, _)| capture.local),
+        );
+    if !parked.eq(expected) {
+        return Err("compiler cleanup changed its one exact capture return per operation");
+    }
+    Ok(())
+}
+
+fn require_capture(
+    types: &Store,
+    body: &Body,
+    witness: &Evidence,
+    capture: Capture,
+) -> Result<(), &'static str> {
+    let saved = super::super::framing::transfer(types, body, capture.field, capture.local)?;
+    if witness.program.capture_field != capture.field
+        || !matches!(saved.kind, ProjectionKind::FutureField(1))
+    {
+        return Err("compiler cleanup lost its actual dropee capture coordinate");
+    }
+    Ok(())
 }
 
 fn require_sync_calls(

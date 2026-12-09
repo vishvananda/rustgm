@@ -397,6 +397,28 @@ impl Flow<'_> {
         Ok(())
     }
     fn suspension_access(&mut self, state: &Set, action: Action) -> Result<(), &'static str> {
+        if let Action::FutureSave { projection, source } = action
+            && self
+                .destruction
+                .is_some_and(|plan| plan.parks_cleanup_capture(self.body, projection, source))
+        {
+            // The authorized transfer writes the two reference slots without
+            // touching the separate referent which the child still borrows.
+            self.access(
+                state,
+                Place::Projection(projection),
+                Mode::Mutable,
+                Depth::Shallow,
+                None,
+            )?;
+            return self.access(
+                state,
+                Place::Local(source),
+                Mode::Mutable,
+                Depth::Shallow,
+                None,
+            );
+        }
         let (projection, local) = match action {
             Action::FutureTake { projection, target } => {
                 (projection, Some((target, Depth::Shallow)))

@@ -78,6 +78,7 @@ pub(crate) struct Prepared<'body, 'slot> {
     order: Option<Order>,
     parameters: Option<Arc<crate::types::parameters::environment::Environment>>,
     slot: Option<&'slot mut Option<structure::Proved>>,
+    future: Option<&'body crate::body::coroutines::Permit>,
 }
 impl Prepared<'_, '_> {
     pub(super) fn body(&self) -> &Body {
@@ -294,6 +295,7 @@ pub(super) fn select_initial<'body, 'slot, S: std::hash::BuildHasher>(
         order: initial.order,
         slot: initial.slot,
         parameters: initial.parameters,
+        future: initial.future,
     })
 }
 
@@ -360,7 +362,8 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
     }
     let schedule = destruction::schedule::Schedule::concrete(&prepared.plan)
         .with_selected(prepared.body(), prepared.facts.selected())
-        .map_err(error)?;
+        .map_err(error)?
+        .with_future(prepared.future);
     // Only this exact sealed source-original plan reaches concrete native loans.
     // The public concrete-plan API retains its independent CTFE fence.
     loans::check_schedule(

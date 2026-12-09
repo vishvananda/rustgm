@@ -18,6 +18,7 @@ pub(crate) struct Schedule<'a> {
     pub events: &'a [Event],
     cleanups: Cleanups<'a>,
     selected: Option<&'a crate::borrow::ownership::Selected>,
+    future: Option<&'a crate::body::coroutines::Permit>,
 }
 #[derive(Clone, Copy)]
 enum Cleanups<'a> {
@@ -30,6 +31,7 @@ impl<'a> Schedule<'a> {
             events: &plan.events,
             cleanups: Cleanups::Concrete(&plan.cleanups),
             selected: None,
+            future: None,
         }
     }
     pub(crate) const fn symbolic(events: &'a [Event], cleanups: &'a [Cleanup]) -> Self {
@@ -37,6 +39,7 @@ impl<'a> Schedule<'a> {
             events,
             cleanups: Cleanups::Symbolic(cleanups),
             selected: None,
+            future: None,
         }
     }
     pub(crate) fn with_selected(
@@ -50,6 +53,24 @@ impl<'a> Schedule<'a> {
         self.selected = selected;
         Ok(self)
     }
+    pub(crate) const fn with_future(
+        mut self,
+        permit: Option<&'a crate::body::coroutines::Permit>,
+    ) -> Self {
+        self.future = permit;
+        self
+    }
+
+    pub(crate) fn parks_cleanup_capture(
+        self,
+        body: &crate::body::ir::Body,
+        projection: crate::body::ir::ProjectionId,
+        source: crate::body::ir::LocalId,
+    ) -> bool {
+        self.future
+            .is_some_and(|permit| permit.parks_cleanup_capture(body, projection, source))
+    }
+
     pub(crate) const fn selected(self) -> Option<&'a crate::borrow::ownership::Selected> {
         self.selected
     }
