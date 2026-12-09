@@ -394,7 +394,7 @@
       "id": "26.6",
       "contract": "Remaining iteration/library methods",
       "implementation": "partial",
-      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths.",
+      "implemented": "Half-open integer ranges, explicit selected clone families and hosted shared slice iteration through original std. All eight retained range and Clone cases match original std: half-open and inclusive char iteration, a break from an open range, exhaustion at the u8 maximum, range Clone, zero-sized slice iterator Clone, and both non-iterable range rejections. Native observers also cover owned array and Vec iteration with destruction, zip and enumerate. Original std also runs flatten and filter_map through Result and Option collection. Native runs cover a scoped Scan closure feeding a destructuring filter_map, an inclusive range with step_by and rev, and owning VecDeque, BTreeMap and BinaryHeap paths. Actual ArrayChunks consumes from both ends, retains a remainder through repeated exhaustion and executes the original borrowed const and mutable slice chunk helpers.",
       "remaining": "Other owned collection and range families, additional adapters and the remaining Clone and iteration forms",
       "source": [
         "dev/src/sema/declarations/iteration/range_contracts.rs"
@@ -408,6 +408,7 @@
         "pa4/tests/spec/precedence/range-header-brace.rs",
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
+        "pa26/tests/hosted-array-chunk-traversal.json",
         "pa26/tests/hosted-try-iteration.json"
       ],
       "evidence": [
@@ -455,12 +456,13 @@
       "id": "26.8",
       "contract": "Built-in derives",
       "implementation": "partial",
-      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer.",
+      "implemented": "Qualified source Copy/Clone Location and bounded Debug/other source prerequisite kernels. A generic derived Debug implementation runs through Formatter with an owned output buffer. Original std also runs generic enum Clone, Debug, PartialEq and Default through the checked derived implementations.",
       "remaining": "Full fieldwise/generic/enum families, marker overlap and imported derive execution not all closed",
       "source": [
         "dev/src/resolve/expansion/derive_lists"
       ],
       "tests": [
+        "pa26/tests/hosted-derived-format-const-panic.json",
         "pa26/tests/hosted-format-runtime.json",
         "dev/tests/invariants/derived_locations.rs",
         "dev/tests/invariants/derive_headers.rs"
@@ -479,13 +481,14 @@
       "id": "26.9",
       "contract": "Formatting and assertion/panic hooks",
       "implementation": "partial",
-      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug. The original formatted assertion reaches the installed panic hook with the full payload and caller line, then terminates with SIGABRT.",
+      "implemented": "Actual source declarations, literal formatting constructor and Assert AST; caller-location and abort components. Original std executes Display through Formatter::pad and fmt::Write with dynamic width, precision, alignment, numeric formats and derived Debug. The original formatted assertion reaches the installed panic hook with the full payload and caller line, then terminates with SIGABRT. Original formatting additionally checks Unicode precision and fill, padded hex and structured enum Debug through actual Formatter and Write.",
       "remaining": "Broader formatting/Arguments/PanicInfo behavior, const panic and imported helper bodies remain",
       "source": [
         "dev/src/expand/builtin/format_literal.rs",
         "dev/src/sema/bodies/formatting_values.rs"
       ],
       "tests": [
+        "pa26/tests/hosted-derived-format-const-panic.json",
         "pa26/tests/hosted-format-runtime.json",
         "pa26/tests/hosted-formatted-panic.json",
         "dev/tests/invariants/formatter_calls.rs",

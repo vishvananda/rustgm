@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-array-chunk-traversal/main.rs",
+  "source_sha256": "63fd41afdd72d58a37c6ddaa6460f20c64f7d4c007b2b1d81a2a8bfcb50d3189",
+  "stdout": "3:4:6 8:12:14 true 1820\n7 5 true 1719\n203 36 34\n",
+  "rustc_bootstrap": true
+}
