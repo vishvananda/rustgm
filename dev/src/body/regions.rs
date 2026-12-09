@@ -217,6 +217,20 @@ pub(crate) fn collect_except(
             .ok_or("builtin requirement has no body contract")?;
         BuiltinRequirements::replace_source(&mut bodies[index].builtins, requirements);
     }
+    attach_function_obligations(facts, &index, &consuming, &mut bodies)?;
+    super::length_methods::append_contract(facts, &mut bodies)?;
+    Ok(Contracts {
+        bodies,
+        callables: &facts.lifetimes.callables,
+        nominal_requirements: &facts.lifetimes.nominal_requirements,
+    })
+}
+fn attach_function_obligations(
+    facts: &Declarations,
+    index: &HashMap<NodeKey, usize>,
+    consuming: &HashMap<crate::resolve::model::DefId, usize>,
+    bodies: &mut [Contract],
+) -> Result<(), &'static str> {
     // The authored body facts are common to both execution modes. Copy them
     // before appending any declaration-specific debt of either Future.
     for &target in consuming.values() {
@@ -242,13 +256,9 @@ pub(crate) fn collect_except(
             append_function_obligations(facts, function.definition, &mut bodies[target])?;
         }
     }
-    super::length_methods::append_contract(facts, &mut bodies)?;
-    Ok(Contracts {
-        bodies,
-        callables: &facts.lifetimes.callables,
-        nominal_requirements: &facts.lifetimes.nominal_requirements,
-    })
+    Ok(())
 }
+
 fn append_function_obligations(
     facts: &Declarations,
     definition: crate::resolve::model::DefId,

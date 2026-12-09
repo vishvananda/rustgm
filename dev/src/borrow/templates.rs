@@ -186,6 +186,11 @@ impl Checked<'_> {
     ) -> Result<(), &'static str> {
         for (&key, &index) in &self.state.anonymous {
             sources.steps = sources.steps.saturating_add(1);
+            // Deferred future operations have their own exact constructor
+            // proof. Only independent inline operands can open these ports.
+            if !matches!(key, BodyKey::Anonymous(_)) {
+                continue;
+            }
             let input = &self.state.contracts[index];
             if key != input.key {
                 return Err("conditional original index changed its contract owner");

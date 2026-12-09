@@ -1036,43 +1036,61 @@ fn publish_source_opaque_heads(
         .filter_map(|f| f.body.map(|body| (body, f.definition)))
         .collect();
     for proof in &checked.regions().bodies {
-        if let Some(source) = proof.source.source()
-            && let Some(&owner) = owners.get(&source)
-        {
-            if let body::ir::BodyKey::AsyncBody(identity) = proof.key {
-                let (original, contract, actual) = checked.async_body(identity).ok_or((
-                    proof.source,
-                    "async publication lost its actual checked original",
-                ))?;
-                if !std::ptr::eq(actual, proof)
-                    || body::coroutines::original(facts, &original.body)
-                        .map_err(|error| (proof.source, error))?
-                        != owner
-                {
-                    return Err((
-                        proof.source,
-                        "async publication changed its actual checked family",
-                    ));
-                }
-                crate::pipeline::OriginalInput::validate_parts_charged(
-                    facts,
-                    &original.body,
-                    contract,
-                )
-                .map_err(|error| (proof.source, error))?;
-                let arena = checked
-                    .future_store(&facts.types)
-                    .map_err(|error| (proof.source, error))?;
-                facts
-                    .infer_checked_async_future(owner, arena)
-                    .map_err(|error| (proof.source, error))?;
-            }
-            facts
-                .close_opaque_results(report, owner, &proof.hidden_regions)
-                .map_err(|error| (proof.source, error))?;
-        }
+        let Some(source) = proof.source.source() else {
+            continue;
+        };
+        let owner = if let body::ir::BodyKey::AsyncBody(identity) = proof.key {
+            let Some(owner) = publish_async_opaque_head(report, facts, checked, proof, identity)?
+            else {
+                continue;
+            };
+            owner
+        } else if let Some(&owner) = owners.get(&source) {
+            owner
+        } else {
+            continue;
+        };
+        facts
+            .close_opaque_results(report, owner, &proof.hidden_regions)
+            .map_err(|error| (proof.source, error))?;
     }
     Ok(())
+}
+
+fn publish_async_opaque_head(
+    report: &Report,
+    facts: &mut Declarations,
+    checked: &borrow::templates::Checked<'_>,
+    proof: &borrow::regions::Body,
+    identity: crate::types::opaque::OpaqueId,
+) -> Result<Option<DefId>, (crate::body::ir::BodyOrigin, &'static str)> {
+    let error = |reason| (proof.source, reason);
+    let (original, contract, actual) = checked
+        .async_body(identity)
+        .ok_or_else(|| error("async publication lost its actual checked original"))?;
+    let owner = body::coroutines::original(facts, &original.body).map_err(error)?;
+    let function = facts
+        .function_indices
+        .get(&owner)
+        .and_then(|&index| facts.functions.get(index))
+        .filter(|function| function.definition == owner && function.body == proof.source.source())
+        .ok_or_else(|| error("async publication lost its actual callable owner"))?;
+    if body::bringup::stub(report, function.node) {
+        return Ok(None);
+    }
+    if !std::ptr::eq(actual, proof) {
+        return Err(error("async publication changed its actual checked family"));
+    }
+    // An async closure may have both a borrowing and an owning original at
+    // this same source occurrence. Only the checked opaque identity selects
+    // which original publishes, never the syntax key shared by both.
+    crate::pipeline::OriginalInput::validate_parts_charged(facts, &original.body, contract)
+        .map_err(error)?;
+    let arena = checked.future_store(&facts.types).map_err(error)?;
+    facts
+        .infer_checked_async_future(owner, arena)
+        .map_err(error)?;
+    Ok(Some(owner))
 }
 
 fn opaque_storage_error(
