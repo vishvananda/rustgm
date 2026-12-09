@@ -57,6 +57,7 @@ pub(super) struct GraphEvidence {
     blocks: u32,
     captures: u32,
     frame: TypeId,
+    repeat_ready: Option<VariantId>,
     pub(super) pinned: Box<[super::PinnedLocal]>,
 }
 

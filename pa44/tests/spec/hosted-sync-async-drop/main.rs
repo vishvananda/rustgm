@@ -26,6 +26,8 @@ pub fn main() {
         let mut context = Context::from_waker(Waker::noop());
         assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Ready(()));
         assert_eq!(TRACE.load(Relaxed), 42);
+        assert_eq!(cleanup.as_mut().poll(&mut context), Poll::Ready(()));
+        assert_eq!(TRACE.load(Relaxed), 42);
     }
     assert_eq!(TRACE.load(Relaxed), 42);
     println!("a synchronous dropee uses ordinary drop order on the first cleanup poll");

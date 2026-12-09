@@ -1,8 +1,8 @@
 //! Invalid future states select the installed source panic for that cause.
 use crate::{
     body::ir::{
-        Action, BinaryOperands, Block, BlockId, Body, CallerSite, Rvalue, Statement, Terminator,
-        Value, ValueId, ValueList,
+        Action, BinaryOperands, Block, BlockId, Body, CallerSite, LocalId, Rvalue, Statement,
+        Terminator, Value, ValueId, ValueList, VariantId,
     },
     lex::token::Punctuation,
     resolve::model::DefId,
@@ -21,20 +21,28 @@ pub(super) fn append(
     returned: ValueId,
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
+    append_with_ready(facts, body, state, returned, guards, None)
+}
+
+pub(super) fn append_with_ready(
+    facts: &Declarations,
+    body: &mut Body,
+    state: ValueId,
+    returned: ValueId,
+    guards: FutureGuards,
+    ready: Option<VariantId>,
+) -> Result<(), &'static str> {
     let start = index(body.statements.len())?;
-    if !guards.installed() {
+    if !guards.installed() && ready.is_none() {
         block(body, start, Terminator::Unreachable)?;
         return Ok(());
     }
-    let mut growth = Growth::vector::<Value>(
-        body.values.len(),
-        body.values.capacity(),
-        guards.added_values(),
-    );
+    let values = guards.added_values() + 3 * usize::from(ready.is_some());
+    let mut growth = Growth::vector::<Value>(body.values.len(), body.values.capacity(), values);
     growth.include(Growth::vector::<Statement>(
         body.statements.len(),
         body.statements.capacity(),
-        guards.added_values(),
+        values + usize::from(ready.is_some()),
     ));
     growth.include(Growth::vector::<Block>(
         body.blocks.len(),
@@ -57,10 +65,47 @@ pub(super) fn append(
             no: BlockId(invalid + 2),
         },
     )?;
-    for hook in [guards.completed, guards.poisoned] {
-        trap(facts, body, hook)?;
+    if let Some(ready) = ready {
+        append_ready(facts, body, ready)?;
+    } else {
+        trap(facts, body, guards.completed)?;
     }
-    Ok(())
+    trap(facts, body, guards.poisoned)
+}
+
+fn append_ready(
+    facts: &Declarations,
+    body: &mut Body,
+    ready: VariantId,
+) -> Result<(), &'static str> {
+    let start = index(body.statements.len())?;
+    let arguments = index(body.arguments.len())?;
+    let mut growth = Growth::vector::<ValueId>(body.arguments.len(), body.arguments.capacity(), 1);
+    let exits = &body
+        .storage
+        .as_ref()
+        .ok_or("compiler cleanup poll lost storage")?
+        .exits;
+    growth.include(Growth::vector::<crate::body::storage::Exit>(
+        exits.len(),
+        exits.capacity(),
+        1,
+    ));
+    facts.charge_caller_inputs(growth.work, growth.bytes)?;
+    let unit = evaluate(body, TypeId::UNIT, Rvalue::Unit)?;
+    body.arguments.push(unit);
+    let ready = evaluate(
+        body,
+        body.result,
+        Rvalue::Aggregate {
+            variant: Some(ready),
+            fields: ValueList {
+                start: arguments,
+                end: arguments + 1,
+            },
+        },
+    )?;
+    crate::body::build::finish_factory_through(body, start, ready, Some(LocalId(1)))
 }
 
 pub(in crate::body) fn trap(
@@ -105,6 +150,18 @@ pub(super) fn validate(
     returned: ValueId,
     guards: FutureGuards,
 ) -> Result<(), &'static str> {
+    validate_with_ready(types, body, invalid, state, returned, guards, None)
+}
+
+pub(super) fn validate_with_ready(
+    types: &Store,
+    body: &Body,
+    invalid: u32,
+    state: ValueId,
+    returned: ValueId,
+    guards: FutureGuards,
+    ready: Option<VariantId>,
+) -> Result<(), &'static str> {
     let blocks = body
         .blocks
         .get(invalid as usize..)
@@ -127,7 +184,7 @@ pub(super) fn validate(
     {
         return Err("future changed its invalid-state block ranges");
     }
-    if !guards.installed() {
+    if !guards.installed() && ready.is_none() {
         return match blocks {
             [fallback]
                 if matches!(fallback.terminator, Terminator::Unreachable)
@@ -158,8 +215,39 @@ pub(super) fn validate(
     {
         return Err("future changed its completed or poisoned dispatch");
     }
-    validate_call(types, body, completed, guards.completed)?;
+    if let Some(ready) = ready {
+        validate_ready(body, completed, ready)?;
+    } else {
+        validate_call(types, body, completed, guards.completed)?;
+    }
     validate_call(types, body, poisoned, guards.poisoned)
+}
+
+fn validate_ready(body: &Body, completed: &Block, ready: VariantId) -> Result<(), &'static str> {
+    let ([active, result, storage], Terminator::Return(output)) =
+        (body.statements(completed), completed.terminator)
+    else {
+        return Err("completed compiler cleanup did not return Ready");
+    };
+    let Action::Evaluate(unit) = active.action else {
+        return Err("completed compiler cleanup lost its unit payload");
+    };
+    if !matches!(
+        body.values.get(unit.0 as usize),
+        Some(Value {
+            ty: TypeId::UNIT,
+            kind: Rvalue::Unit
+        })
+    ) || result.action != Action::Evaluate(output)
+        || storage.action != Action::end_storage(LocalId(0), LocalId(1))
+        || !matches!(body.values.get(output.0 as usize), Some(Value {
+            ty, kind: Rvalue::Aggregate { variant: Some(actual), fields },
+        }) if *ty == body.result && *actual == ready &&
+            body.arguments.get(fields.start as usize..fields.end as usize) == Some(&[unit]))
+    {
+        return Err("completed compiler cleanup changed its exact Ready(()) path");
+    }
+    Ok(())
 }
 
 fn validate_call(

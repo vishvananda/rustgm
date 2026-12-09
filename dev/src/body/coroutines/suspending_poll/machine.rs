@@ -226,12 +226,17 @@ pub(crate) fn build(
         blocks: index(source.blocks.len())?,
         captures,
         frame: entry.frame,
+        repeat_ready: facts
+            .types
+            .compiler_cleanup_frame(entry.method.key().future)
+            .map(|_| entry.ready),
         pinned,
     };
     let flow = Flow {
         graph: Graph::checked(&evidence)?,
         context,
         guards,
+        repeat_ready: evidence.repeat_ready,
     };
     generate(facts, &mut body, entry, &source, &stages, &flow)?;
     source.require_relocated(&body)?;
@@ -617,6 +622,7 @@ struct Flow<'a> {
     graph: Graph<'a>,
     context: ProjectionId,
     guards: FutureGuards,
+    repeat_ready: Option<VariantId>,
 }
 
 struct StateValues {
@@ -651,7 +657,14 @@ fn generate(
     }
     emit.block(Terminator::Jump(graph.authored(BlockId(0))?))?;
     authored(facts, &mut emit, entry, source, flow, &codes, stages)?;
-    super::super::invalid_poll::append(facts, emit.body, state, codes.returned, flow.guards)
+    super::super::invalid_poll::append_with_ready(
+        facts,
+        emit.body,
+        state,
+        codes.returned,
+        flow.guards,
+        flow.repeat_ready,
+    )
 }
 
 fn dispatch(
@@ -1388,6 +1401,8 @@ pub(in crate::body::coroutines) fn validate(
         || body.instance != permit.instance()
         || body.const_context
         || types.has_suspension_frame(permit.future) != (graph.count != 0)
+        || (types.compiler_cleanup_frame(permit.future).is_some()
+            != evidence.repeat_ready.is_some())
         || body.place_type(Place::Projection(FRAME)) != Some(evidence.frame)
         || !matches!(body.owner, Owner::FutureEntry { key, signature, execution } if
             Some(key) == permit.entry() && signature == permit.public && execution == permit.execution)
@@ -1426,7 +1441,15 @@ pub(in crate::body::coroutines) fn validate(
         matches!(kind, Rvalue::Scalar(id)
         if matches!(body.scalars.get(id.0 as usize), Some(crate::sema::model::Scalar::Integer(2))))
     })?;
-    super::super::invalid_poll::validate(types, body, graph.invalid().0, state, returned, guards)
+    super::super::invalid_poll::validate_with_ready(
+        types,
+        body,
+        graph.invalid().0,
+        state,
+        returned,
+        guards,
+        evidence.repeat_ready,
+    )
 }
 
 fn validate_pinned_transfers(
