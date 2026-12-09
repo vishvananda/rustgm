@@ -259,7 +259,7 @@ fn nodes(report: &Report, facts: &Declarations, out: &mut impl Write) -> io::Res
                 && !matches!(value, Operation::Transfer { .. })
             {
                 write!(out, "operation {file}:{node} ")?;
-                operation(value, out)?;
+                operation(value, facts, out)?;
                 writeln!(out)?;
             }
             let key = crate::resolve::unit::NodeKey {
@@ -612,7 +612,7 @@ pub fn scalar(value: Scalar, out: &mut impl Write) -> io::Result<()> {
         Scalar::Character(value) => write!(out, "char U+{:06X}", u32::from(value)),
     }
 }
-fn operation(value: Operation, out: &mut impl Write) -> io::Result<()> {
+fn operation(value: Operation, facts: &Declarations, out: &mut impl Write) -> io::Result<()> {
     match value {
         Operation::Variadic => write!(out, "variadic-binding"),
         Operation::Construct { variant } => write!(out, "construct variant={}", variant.0),
@@ -625,7 +625,10 @@ fn operation(value: Operation, out: &mut impl Write) -> io::Result<()> {
         }
         Operation::Dereference => write!(out, "deref"),
         Operation::IndexSlice => write!(out, "index length=dynamic"),
-        Operation::IndexSubslice { prefix, suffix } => {
+        Operation::IndexSubslice(window) => {
+            let (prefix, suffix) = facts
+                .subslice_window(window)
+                .ok_or_else(|| io::Error::other("missing checked array window"))?;
             write!(out, "index prefix={prefix} suffix={suffix}")
         }
         Operation::Field { field, .. } => write!(out, "field {field:?}"),

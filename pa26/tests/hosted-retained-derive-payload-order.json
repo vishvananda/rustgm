@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/derives/generic-payload/payload-order.rs",
+  "source_sha256": "4c9afa13920d7114e22953daea7ca6781221ab0b9404415bdbba5c1afaa00d47",
+  "rustc_bootstrap": true,
+  "stdout": "true false true true Record { field: 9 } Low(9)\n"
+}

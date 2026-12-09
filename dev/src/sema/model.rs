@@ -48,10 +48,7 @@ pub enum Operation {
     },
     Dereference,
     IndexSlice,
-    IndexSubslice {
-        prefix: u64,
-        suffix: u64,
-    },
+    IndexSubslice(SubsliceWindowId),
     Construct {
         variant: super::members::VariantId,
     },
@@ -127,6 +124,13 @@ pub enum Operation {
         source_use: Option<SourceCallUse>,
     },
 }
+/// Index into the cold table of checked literal array windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SubsliceWindowId(u32);
+
+#[derive(Default)]
+struct SubsliceWindows(Vec<(u64, u64)>);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdjustmentKind {
     Never,
@@ -435,7 +439,7 @@ pub(crate) const DECLARATIONS_SIZE: usize = 7048 - size_of::<Vec<()>>()
     + 6 * size_of::<usize>()
     + 2 * size_of::<usize>()
     + 2 * size_of::<usize>()
-    + 9 * size_of::<Option<Box<()>>>()
+    + 10 * size_of::<Option<Box<()>>>()
     + size_of::<Option<crate::types::ItemId>>();
 pub struct Declarations {
     pub(crate) panic_strategy: crate::support::runtime_checks::PanicStrategy,
@@ -463,6 +467,7 @@ pub struct Declarations {
     pub(crate) function_indices: crate::support::hash::HashMap<DefId, usize>,
     pub(crate) typed_function_bodies: crate::support::hash::HashSet<DefId>,
     pub(crate) array_lengths: crate::support::hash::HashMap<NodeKey, u64>,
+    subslice_windows: Option<Box<SubsliceWindows>>,
     /// Const permission belongs to a selected declaration, not its callable type.
     pub(crate) constant_functions: crate::support::hash::HashSet<DefId>,
     pub(super) target_feature_functions: super::target_features::Functions,
@@ -549,6 +554,27 @@ pub struct Declarations {
     pub functions: Vec<Function>,
 }
 impl Declarations {
+    pub(in crate::sema) fn register_subslice_window(
+        &mut self,
+        prefix: u64,
+        suffix: u64,
+    ) -> Result<SubsliceWindowId, &'static str> {
+        let windows = &mut self
+            .subslice_windows
+            .get_or_insert_with(|| Box::new(SubsliceWindows::default()))
+            .0;
+        let index = u32::try_from(windows.len()).map_err(|_| "too many checked array windows")?;
+        windows
+            .try_reserve(1)
+            .map_err(|_| "checked array window allocation failed")?;
+        windows.push((prefix, suffix));
+        Ok(SubsliceWindowId(index))
+    }
+
+    pub(crate) fn subslice_window(&self, id: SubsliceWindowId) -> Option<(u64, u64)> {
+        self.subslice_windows.as_deref()?.0.get(id.0 as usize).copied()
+    }
+
     /// Whether the active proof or dispatch step is running inside an imported
     /// original body whose defining crate already validated its unstable features.
     pub(in crate::sema) fn in_imported_body_scope(&self) -> bool {
@@ -828,6 +854,7 @@ impl Declarations {
             function_indices: crate::support::hash::HashMap::default(),
             typed_function_bodies: crate::support::hash::HashSet::default(),
             array_lengths: crate::support::hash::HashMap::default(),
+            subslice_windows: None,
             alias_requirements: super::alias_requirements::Requirements::default(),
             unreduced: super::unreduced::Types::default(),
             inline_constants: None,

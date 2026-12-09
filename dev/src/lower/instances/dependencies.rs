@@ -236,14 +236,13 @@ fn declared_intrinsic_call(
     name: &str,
 ) -> Result<(), &'static str> {
     use crate::sema::compiler_items::{bit_counts, boxed_write, bytewise, swap_contract};
-    if crate::sema::compiler_items::strict_bodiless_intrinsic(name) {
-        catalog.require_provider_report(report)?;
-    }
-    if bit_counts::named(name).is_some_and(bit_counts::Operation::is_rotation)
-        && let Some(selected) =
-            catalog.bit_count(facts, Instance::new(&facts.types, ty)?, body.source)?
-    {
+    if bit_counts::named(name).is_some() {
+        let selected = catalog
+            .bit_count(facts, Instance::new(&facts.types, ty)?, body.source)?
+            .ok_or("source bit operation lost its checked declaration and operands")?;
         catalog.require_bit_count_report(report, facts, &selected)?;
+    } else if crate::sema::compiler_items::strict_bodiless_intrinsic(name) {
+        catalog.require_provider_report(report)?;
     }
     if name == boxed_write::NAME {
         crate::lower::function::checked_boxed_write(facts, body, value, ty)?;

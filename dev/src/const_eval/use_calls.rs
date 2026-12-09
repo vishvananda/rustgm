@@ -176,10 +176,13 @@ impl State {
         let explicit_drop =
             crate::sema::compiler_items::source_drop_glue(facts, reached.site.target)?;
         let borrowed = reached.site.opened_callback.is_some();
+        let universals = selected.contract().universals;
+        let checked_late =
+            borrowed && selected_binder_count(facts, reached.site.target) == Some(universals);
+        let drop_late = universals == 1 && explicit_drop.is_some();
         if (!borrowed && origin.contract().universals != 0)
             || !origin.contract().parameters.is_empty()
-            || (selected.contract().universals != 0
-                && !(selected.contract().universals == 1 && (borrowed || explicit_drop.is_some())))
+            || (universals != 0 && !checked_late && !drop_late)
             || !selected.contract().parameters.is_empty()
         {
             return Err(
@@ -203,6 +206,17 @@ impl State {
         Ok(())
     }
 }
+fn selected_binder_count(facts: &Declarations, target: Instance) -> Option<u32> {
+    use crate::types::Kind;
+    let Kind::FunctionItem { signature, .. } = facts.types.kind(target.ty())? else {
+        return None;
+    };
+    let Kind::Function { bound_regions, .. } = facts.types.kind(signature)? else {
+        return None;
+    };
+    Some(bound_regions)
+}
+
 impl Machine<'_, '_> {
     pub(super) fn validate_const_resume(&mut self, frame: &Frame) -> Result<(), &'static str> {
         let mut work = 0;

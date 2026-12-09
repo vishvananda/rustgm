@@ -11,6 +11,13 @@ pub enum Abi {
     #[default]
     Rust,
     C,
+    Sysv64,
+    Sysv64Unwind,
+}
+impl Abi {
+    pub(super) const fn named_sysv(self) -> bool {
+        matches!(self, Self::Sysv64 | Self::Sysv64Unwind)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Lifetime {
@@ -155,13 +162,8 @@ pub struct Signature {
     result: TypeRef,
     bound_regions: u16,
     unsafe_: bool,
-    convention: Convention,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Convention {
-    Rust,
-    C,
-    VariadicC,
+    abi: Abi,
+    variadic: bool,
 }
 impl Signature {
     /// Preserve the original closed scalar constructor and its wire encoding.
@@ -255,40 +257,35 @@ impl Signature {
             result,
             bound_regions,
             unsafe_,
-            convention: Convention::Rust,
+            abi: Abi::Rust,
+            variadic: false,
         })
     }
     /// Select a fixed calling convention without changing the validated type graph.
     #[must_use]
     pub const fn with_abi(mut self, abi: Abi) -> Self {
-        self.convention = match abi {
-            Abi::Rust => Convention::Rust,
-            Abi::C => Convention::C,
-        };
+        self.abi = abi;
+        self.variadic = false;
         self
     }
     /// Retain the calling convention independently of safety and type roots.
     /// # Errors
     /// Rejects a variadic Rust ABI; this profile supports only C variadics.
     pub fn with_convention(mut self, abi: Abi, variadic: bool) -> Result<Self, &'static str> {
-        self.convention = match (abi, variadic) {
-            (Abi::Rust, false) => Convention::Rust,
-            (Abi::C, false) => Convention::C,
-            (Abi::C, true) => Convention::VariadicC,
-            (Abi::Rust, true) => return Err("variadic metadata requires the C calling convention"),
-        };
+        if abi == Abi::Rust && variadic {
+            return Err("variadic metadata requires the C calling convention");
+        }
+        self.abi = abi;
+        self.variadic = variadic;
         Ok(self)
     }
     #[must_use]
     pub const fn abi(&self) -> Abi {
-        match self.convention {
-            Convention::Rust => Abi::Rust,
-            Convention::C | Convention::VariadicC => Abi::C,
-        }
+        self.abi
     }
     #[must_use]
     pub const fn variadic(&self) -> bool {
-        matches!(self.convention, Convention::VariadicC)
+        self.variadic
     }
     #[must_use]
     pub const fn types(&self) -> &TypeGraph {
