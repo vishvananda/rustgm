@@ -16,7 +16,7 @@ struct Data {
     changes: Vec<(TermId, TermId)>,
     next: usize,
 }
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct SubjectHints {
     ordinary: CallableHint,
     deferred: CallableHint,

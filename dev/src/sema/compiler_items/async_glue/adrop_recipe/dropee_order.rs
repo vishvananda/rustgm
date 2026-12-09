@@ -6,6 +6,7 @@ use crate::{
     types::{Kind, RegionId, TypeId, instance::Instance, substitute::Bound},
 };
 
+#[derive(Clone, Copy)]
 pub(crate) enum Operation {
     Glue(TypeId),
     Method(Method),

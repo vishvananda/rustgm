@@ -799,7 +799,7 @@ fn require_stage(
     body: &Body,
     witness: &Evidence,
     graph: Graph,
-    state: ValueId,
+    discriminant: ValueId,
     (i, stage, store): (u32, &Stage, u32),
 ) -> Result<(), &'static str> {
     let resume = require_branch(
@@ -808,7 +808,7 @@ fn require_stage(
         graph.poll(i),
         graph.after_resume_test(i),
     )?;
-    require_state_test(body, resume, state, u128::from(i + 3))?;
+    require_state_test(body, resume, discriminant, u128::from(i + 3))?;
     require_state_write(body, graph.init(i), 1)?;
     let capture = witness.program.capture;
     let init_block = body
