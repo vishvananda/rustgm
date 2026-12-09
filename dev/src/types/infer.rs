@@ -612,12 +612,30 @@ impl Context {
     /// # Errors
     /// Rejects invalid identities and compact arena overflow.
     pub fn head(&mut self, store: &Store, id: TermId) -> Result<Option<Constructor>, Error> {
+        self.head_for::<true>(store, id)
+    }
+
+    /// Coarse candidate buckets can index both named projections and opaque
+    /// trait results before normalization. This supplies no selection proof.
+    pub(crate) fn candidate_head(
+        &mut self,
+        store: &Store,
+        id: TermId,
+    ) -> Result<Option<Constructor>, Error> {
+        self.head_for::<false>(store, id)
+    }
+
+    fn head_for<const REQUIRE_NORMALIZED: bool>(
+        &mut self,
+        store: &Store,
+        id: TermId,
+    ) -> Result<Option<Constructor>, Error> {
         let id = self.root(id)?;
         if matches!(self.terms[id.0 as usize].value, Value::Variable(_)) {
             return Ok(None);
         }
         let kind = self.materialize(store, id)?;
-        if kind.normalizable(store) && self.opaque_projection(id).is_none() {
+        if REQUIRE_NORMALIZED && kind.normalizable(store) && self.opaque_projection(id).is_none() {
             return Err(Error::Normalization);
         }
         if let Constructor::ArrayInfer(length) = kind

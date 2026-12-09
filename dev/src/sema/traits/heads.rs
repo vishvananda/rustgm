@@ -14,8 +14,24 @@ impl Subject {
         context: &mut crate::types::infer::Context,
         term: crate::types::infer::TermId,
     ) -> Result<Option<Self>, crate::types::infer::Error> {
+        let head = context.head(store, term)?;
+        Self::classify(context, term, head)
+    }
+    pub(super) fn candidate(
+        store: &crate::types::Store,
+        context: &mut crate::types::infer::Context,
+        term: crate::types::infer::TermId,
+    ) -> Result<Option<Self>, crate::types::infer::Error> {
+        let head = context.candidate_head(store, term)?;
+        Self::classify(context, term, head)
+    }
+    fn classify(
+        context: &mut crate::types::infer::Context,
+        term: crate::types::infer::TermId,
+        head: Option<Constructor>,
+    ) -> Result<Option<Self>, crate::types::infer::Error> {
         use crate::types::infer::Domain;
-        Ok(if let Some(head) = context.head(store, term)? {
+        Ok(if let Some(head) = head {
             Some(Self::Rigid(Head::inferred(head)))
         } else {
             match context.unresolved_domain(term)? {

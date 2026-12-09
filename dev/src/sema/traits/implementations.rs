@@ -233,7 +233,7 @@ impl Implementations {
     ) -> Result<Candidates, crate::types::infer::Error> {
         use crate::types::infer::Error;
         let item = Identity::goal(goal)?;
-        let subject = pending_subject(store, context, goal.subject())?;
+        let subject = Subject::candidate(store, context, goal.subject())?;
         let owners = self.pending_candidates(store, context, item, subject, goal.subject())?;
         if !owners.is_empty() {
             return Ok(Candidates::Pending(owners));
@@ -392,7 +392,7 @@ impl Implementations {
             return Ok(true);
         }
         let item = Identity::goal(goal)?;
-        let subject = pending_subject(store, context, goal.subject())?;
+        let subject = Subject::candidate(store, context, goal.subject())?;
         Ok(self
             .pending_candidates(store, context, item, subject, goal.subject())?
             .is_empty())
@@ -819,23 +819,6 @@ impl Implementations {
         entry.status = entry.status.complete();
         self.candidate_lists = None;
         Ok(())
-    }
-}
-
-fn pending_subject(
-    store: &Store,
-    context: &mut crate::types::infer::Context,
-    term: crate::types::infer::TermId,
-) -> Result<Option<Subject>, crate::types::infer::Error> {
-    use crate::types::infer::Error;
-    match Subject::query(store, context, term) {
-        Ok(subject) => Ok(subject),
-        Err(Error::Normalization) => Ok(Some(Subject::Rigid(Head::Projection(
-            context
-                .projection_item(store, term)?
-                .ok_or(Error::InvalidIdentity)?,
-        )))),
-        Err(error) => Err(error),
     }
 }
 
