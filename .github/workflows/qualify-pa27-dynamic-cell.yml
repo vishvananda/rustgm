@@ -1,0 +1,51 @@
+name: Qualify shared dynamic UnsafeCell tails
+on:
+  push:
+    branches: [qualify/pa27-dynamic-cell]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep compiler and native scratch on disk
+        run: |
+          d="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          filesystem=$(findmnt -T "$d" -no FSTYPE)
+          case "$filesystem" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$d" >> "$GITHUB_ENV"
+      - name: Check shared pointer reconstruction and raw byte access
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt --component clippy
+          make setup-audit
+          make fastcheck FAST_ARGS='reference_reconstruction::shared_reconstruction_matches_declared_objects byte_access::byte_access_matches_independently_declared_objects'
+          make test-upstream
+      - name: Compare dynamic and original slice cell views over original std
+        run: |
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          d=obj/qualification/dynamic-cell
+          mkdir -p "$d" "$GITHUB_WORKSPACE/obj/rust/public-lint"
+          status=0
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --batch pa27/tests/hosted-dynamic-cell.json pa27/tests/hosted-interior-dst-prefixed-cell.json --out "$d/positive" || status=$?
+          if test "$status" -ne 0; then
+            find "$d/positive" -name compile.stderr -exec sed -n '1,24p' {} +
+            exit "$status"
+          fi
+          python3 scripts/storage.py run --prune-under "$d" -- python3 scripts/check_hosted_fixture.py --app obj/rust/dev-fast/rustgm --manifest pa27/tests/hosted-interior-dst-frozen-prefix.json --out "$d/frozen-prefix"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa27-dynamic-cell-receipts
+          path: |
+            obj/qualification/dynamic-cell/**/compile.stderr
+            obj/qualification/dynamic-cell/**/receipt.json
+            obj/qualification/dynamic-cell/**/runs.json
+          if-no-files-found: ignore
+          retention-days: 7
