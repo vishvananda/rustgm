@@ -1,5 +1,6 @@
 //! Compiler-owned async cleanup never executes the helper's written placeholder.
 mod adrop_dispatch;
+mod adrop_recipe;
 mod adrop_sync;
 mod adropclass;
 mod demand;
@@ -12,6 +13,9 @@ use crate::{
     types::{Kind, TypeId, arguments::Argument, callable::Convention},
 };
 pub(crate) use adrop_dispatch::selected as source_async_drop_member;
+pub(crate) use adrop_recipe::{
+    Method as CleanupMethod, Plan as CleanupPlan, Recipe as CleanupRecipe,
+};
 pub(crate) use adrop_sync::SyncFallback;
 pub(in crate::sema) use adrop_sync::select as synchronize;
 pub(in crate::sema) use adropclass::{Cleanup, classify};

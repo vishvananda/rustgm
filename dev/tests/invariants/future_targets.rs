@@ -101,6 +101,24 @@ fn actual_async_destructor_selects_the_closed_generic_authored_future() -> Resul
         [Argument::Type(argument)]
     );
     assert!(facts.authored_async_family(DefId(member))?.is_some());
+    let elements = facts.types.intern_list(&[argument, target, target])?;
+    let tuple = facts.types.intern(Kind::Tuple(elements))?;
+    let product = super::super::adrop_recipe::Plan::build(&report, &mut facts, tuple)?;
+    let (root, recipes) = product.parts();
+    assert_eq!(root, tuple);
+    let (_, super::super::adrop_recipe::Recipe::Product { fields, .. }) = recipes
+        .last()
+        .ok_or("missing ordered async cleanup product")?
+    else {
+        return Err("async cleanup product was reduced to ordinary drop".into());
+    };
+    assert_eq!(
+        fields.as_ref(),
+        [
+            (crate::sema::members::Selection::Tuple(1), target),
+            (crate::sema::members::Selection::Tuple(2), target),
+        ]
+    );
     assert!(super::super::adrop_dispatch::selected(&report, &mut facts, argument)?.is_none());
     Ok(())
 }

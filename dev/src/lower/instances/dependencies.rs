@@ -763,13 +763,13 @@ impl Dependencies {
                 crate::sema::compiler_items::source_async_drop_glue(report, facts, instance)
                     .map_err(|error| error.to_string())?
             {
-                object_types.push(element);
-                if let Some(member) =
-                    crate::sema::compiler_items::source_async_drop_member(report, facts, element)
-                        .map_err(|error| error.to_string())?
-                {
-                    concrete.push(member);
-                }
+                Self::async_drop_dependencies(
+                    report,
+                    facts,
+                    element,
+                    &mut concrete,
+                    &mut object_types,
+                )?;
             }
             if let Some(selection) = crate::sema::compiler_items::source_drop_glue(facts, instance)?
             {
@@ -836,6 +836,43 @@ impl Dependencies {
             futures: result.futures,
         })
     }
+    fn async_drop_dependencies(
+        report: &crate::resolve::expansion::Report,
+        facts: &mut Declarations,
+        target: TypeId,
+        calls: &mut Vec<Instance>,
+        objects: &mut Vec<TypeId>,
+    ) -> Result<(), String> {
+        use crate::sema::compiler_items::{
+            AsyncCleanupMethod, AsyncCleanupPlan, AsyncCleanupRecipe,
+        };
+        let plan =
+            AsyncCleanupPlan::build(report, facts, target).map_err(|error| error.to_string())?;
+        let (root, recipes) = plan.parts();
+        if root != target {
+            return Err("async cleanup dependency changed its actual dropee".into());
+        }
+        objects.push(root);
+        for (ty, recipe) in recipes {
+            match recipe {
+                AsyncCleanupRecipe::Empty => {}
+                AsyncCleanupRecipe::Synchronous(ty) => objects.push(*ty),
+                AsyncCleanupRecipe::Product { fields, method } => {
+                    if let Some(
+                        AsyncCleanupMethod::Synchronous(instance)
+                        | AsyncCleanupMethod::Asynchronous(instance),
+                    ) = method
+                    {
+                        calls.push(*instance);
+                    }
+                    objects.push(*ty);
+                    objects.extend(fields.iter().map(|&(_, field)| field));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare_reified(
         &mut self,
         report: &crate::resolve::expansion::Report,
