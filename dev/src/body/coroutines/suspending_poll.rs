@@ -18,7 +18,7 @@ use crate::{
     },
     types::{Kind, Primitive, TypeId, arguments::Argument},
 };
-pub(crate) use machine::{build, stack_only_borrows};
+pub(crate) use machine::{build, suspended_borrow_roots};
 pub(super) use machine::{require_original, validate};
 
 const PIN: LocalId = LocalId(0);

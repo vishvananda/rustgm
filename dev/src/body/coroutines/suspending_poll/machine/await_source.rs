@@ -37,44 +37,56 @@ pub(super) fn sites(
         .collect()
 }
 
-/// A borrowed stack address is not transferred to the frame if its storage
-/// has ended before every reachable suspension. This is deliberately stricter
-/// than checking for a live safe loan: the address might also have escaped as
-/// a raw pointer. The authored loan proof still checks all reference uses.
-pub(crate) fn stack_only_borrows(body: &Body, points: &[AwaitPoint]) -> Result<bool, &'static str> {
+/// Authored stack roots whose address could survive a suspension. A raw
+/// address or unknown place retains its separate capability boundary. Using
+/// lexical storage is conservative even when a particular reference is dead.
+pub(crate) fn suspended_borrow_roots(
+    body: &Body,
+    points: &[AwaitPoint],
+) -> Result<Option<Box<[LocalId]>>, &'static str> {
     let roots = borrow_roots(body);
-    let mut marked = vec![false; body.locals.len()];
+    let mut addressed = vec![false; body.locals.len()];
     for value in &body.values {
         match value.kind {
-            Rvalue::Borrow { place, .. } => match borrow_root(&roots, place) {
-                BorrowRoot::Local(id) => {
-                    *marked
-                        .get_mut(id.0 as usize)
-                        .ok_or("unknown borrowed stack local")? = true;
+            Rvalue::Borrow { place, .. } | Rvalue::Reborrow { place, .. } => {
+                match borrow_root(&roots, place) {
+                    BorrowRoot::Local(id) => {
+                        *addressed
+                            .get_mut(id.0 as usize)
+                            .ok_or("unknown borrowed stack local")? = true;
+                    }
+                    BorrowRoot::Existing => {}
+                    BorrowRoot::Unsupported => return Ok(None),
                 }
-                BorrowRoot::Existing => {}
-                BorrowRoot::Unsupported => return Ok(false),
-            },
-            Rvalue::Address(_) | Rvalue::Reborrow { .. } => return Ok(false),
+            }
+            Rvalue::Address(_) => return Ok(None),
             _ => {}
         }
     }
-    if !marked.iter().any(|addressed| *addressed) {
-        return Ok(true);
+    if !addressed.contains(&true) {
+        return Ok(Some(Box::default()));
     }
     let mut inventory = Inventory::new(body)?;
-    for (i, local) in body.locals.iter().enumerate() {
-        if let Some(parent) = local.storage_parent {
-            marked[i] |= marked[parent.0 as usize];
-        }
-    }
+    let mut visited = vec![false; body.locals.len()];
     for point in points {
         let site = inventory.next(point.block, point.result, point.statement)?;
-        if site.storage.is_some_and(|(_, top)| marked[top.0 as usize]) {
-            return Ok(false);
+        let mut cursor = site.storage.map(|(_, top)| top);
+        while let Some(local) = cursor {
+            let ordinal = local.0 as usize;
+            // Any ancestor of an already visited local is also visited.
+            // Even deeply nested storage is walked at most once per local.
+            if std::mem::replace(&mut visited[ordinal], true) {
+                break;
+            }
+            cursor = body.locals[ordinal].storage_parent;
         }
     }
-    Ok(true)
+    Ok(Some(
+        (0_u32..)
+            .zip(addressed.into_iter().zip(visited))
+            .filter_map(|(id, (addressed, visited))| (addressed && visited).then_some(LocalId(id)))
+            .collect(),
+    ))
 }
 
 #[derive(Clone, Copy)]

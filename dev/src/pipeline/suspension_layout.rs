@@ -2,7 +2,7 @@
 use super::super::frame_cleanup::types_cleanup_free;
 use crate::{
     body::{
-        coroutines::stack_only_borrows,
+        coroutines::suspended_borrow_roots,
         ir::{LocalKind, Place, Rvalue},
         templates::Template,
     },
@@ -101,7 +101,7 @@ fn suspending_fields(
             .saturating_mul(2 * size_of::<u32>())
             .saturating_add(body.blocks.len().saturating_mul(4 * size_of::<usize>()));
         facts.charge_caller_inputs(work.saturating_mul(2), bytes)?;
-        if !stack_only_borrows(body, awaits)? {
+        if !suspended_borrow_roots(body, awaits)?.is_some_and(|roots| roots.is_empty()) {
             return Ok(None);
         }
     }
