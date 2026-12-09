@@ -1,0 +1,11 @@
+{
+  "provider": "provider.rs",
+  "consumer": "client.rs",
+  "observer": "observe.c",
+  "stdout": "37 91\n1 53\n",
+  "sha256": {
+    "provider.rs": "8349e19bc65ebbb6703b85d2b32d445ac5fdffd30932059a7c239de7bbcd7248",
+    "client.rs": "e0344ed9d61eac2b3169d48ea2b44fa5d5651879103fc4ab1dddaaa5b2ccf626",
+    "observe.c": "e66c35c0c43e4e058eaaf4bc711d86891da3c7d60a354b8182328f57200b6f78"
+  }
+}
