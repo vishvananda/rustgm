@@ -1,0 +1,51 @@
+name: Check PA44 lending calls and AsyncDrop with pinned Rust
+on:
+  push:
+    branches: [qualify/pa44-advanced-oracles]
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk-backed scratch and the pinned oracle
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/pa44-oracle"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          rustup toolchain install 1.98.0 --profile minimal
+      - name: Independently observe both native traces
+        run: |
+          PYTHONPATH="$PWD/scripts" python3 scripts/storage.py run --prune-under obj/qualification/pa44-oracle -- python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          from check_hosted_fixture import Check, fixture, oracle
+
+          rustc = Path(subprocess.check_output(['rustup', 'which', 'rustc'], text=True).strip())
+          pending = []
+          for case in ('recursive-async-drop', 'lending-async'):
+              try:
+                  _, plan, source = fixture((Path('pa44/tests') / f'hosted-{case}.json').resolve())
+                  output = Path('obj/qualification/pa44-oracle') / case
+                  oracle(Check(rustc, output), plan, source)
+                  print('PASS pinned Rust:', case)
+              except (OSError, ValueError) as error:
+                  print(f'FAIL {case}: {error}')
+                  pending.append(case)
+          raise SystemExit(bool(pending))
+          PY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa44-oracle-receipts
+          path: |
+            obj/qualification/pa44-oracle/**/*.json
+            obj/qualification/pa44-oracle/**/*.stderr
+            obj/qualification/pa44-oracle/**/*.stdout
+          if-no-files-found: ignore
+          retention-days: 7
