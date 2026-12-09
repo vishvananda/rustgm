@@ -82,6 +82,42 @@ struct Discovered {
 #[cfg(test)]
 const _: [(); 256] = [(); size_of::<Discovered>()];
 
+/// A body-local pointer may never appear in a public signature or own any
+/// fields itself. Publish just its already selected nominal/tuple metadata
+/// tail before native representation starts reading immutable shapes.
+fn prepare_value_metadata(facts: &mut Declarations, ty: TypeId) -> Result<(), &'static str> {
+    use crate::types::aggregate::MetadataPreparation;
+    let Some(
+        Kind::Reference { referent, .. }
+        | Kind::Pointer {
+            pointee: referent, ..
+        },
+    ) = facts.types.kind(ty)
+    else {
+        return Ok(());
+    };
+    if facts.types.is_sized(referent) == Some(true)
+        || !matches!(
+            facts.types.kind(referent),
+            Some(Kind::Adt(..) | Kind::Tuple(_))
+        )
+    {
+        return Ok(());
+    }
+    match facts
+        .aggregates
+        .prepare_physical_metadata(&mut facts.types, referent)?
+    {
+        MetadataPreparation::Ready => Ok(()),
+        MetadataPreparation::Fields(_) => {
+            Err("pointer representation requires completed storage-tail fields")
+        }
+        MetadataPreparation::Unresolved(_) => {
+            Err("pointer representation requires a normalized storage tail")
+        }
+    }
+}
+
 fn runtime_layout_kind(
     facts: &Declarations,
     kind: crate::support::bindings::SourceIntrinsic,
@@ -870,6 +906,7 @@ impl Dependencies {
         let mut work = Vec::new();
         self.charge(body.values.len())?;
         for (index, value) in body.values.iter().enumerate() {
+            prepare_value_metadata(facts, value.ty)?;
             if let Rvalue::Unsize { conversion, .. } = value.kind {
                 result.conversion(facts, body, index, conversion)?;
             }

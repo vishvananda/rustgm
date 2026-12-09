@@ -1,7 +1,7 @@
 //! Check shared-derived writes against interior-mutable storage in each borrow view.
 use super::{Constant, Failure, LocationId, Machine, Origin, Read, Reader, TypeId};
 use crate::{
-    sema::values::{StoredShape, WordTarget, WritePermission},
+    sema::values::{Metadata, StoredShape, TailStorage, WordTarget, WritePermission},
     types::{ItemId, Kind, interior_mutability},
 };
 use std::ops::Range;
@@ -95,11 +95,15 @@ impl Machine<'_, '_> {
         }
         if self.evaluator.facts().types.is_sized(ty) == Some(false) {
             if matches!(self.evaluator.facts().types.kind(ty), Some(Kind::Adt(item, _)) if item == cell)
-                && let Some(length) = length
             {
-                return Ok(self
-                    .cell_slice_end(ty, length, offset)?
-                    .is_some_and(|end| span.end <= end));
+                let end = if let Some(length) = length {
+                    self.cell_slice_end(ty, length, offset)?
+                } else if let Some(metadata @ Metadata::Object { .. }) = origin.metadata() {
+                    self.cell_object_end(ty, origin, metadata, offset)?
+                } else {
+                    None
+                };
+                return Ok(end.is_some_and(|end| span.end <= end));
             }
             if span.is_empty() {
                 return Ok(false);
@@ -131,6 +135,60 @@ impl Machine<'_, '_> {
                 .saturating_mul(search.allowed.len().checked_ilog2().unwrap_or(0) as usize + 1),
         )?;
         Ok(search.covers())
+    }
+
+    fn cell_object_end(
+        &mut self,
+        logical: TypeId,
+        original: Constant,
+        metadata: Metadata,
+        offset: u64,
+    ) -> Result<Option<u64>, Failure> {
+        let Metadata::Object { concrete, target } = metadata else {
+            return Ok(None);
+        };
+        let reader = Reader::new(self.evaluator.facts());
+        let types = &self.evaluator.facts().types;
+        let Some(Kind::Adt(cell, arguments)) = types.kind(logical) else {
+            return Ok(None);
+        };
+        let mut arguments = types
+            .arguments(arguments)
+            .ok_or("shared cell tail has no type arguments")?;
+        if arguments.next() != Some(crate::types::arguments::Argument::Type(target))
+            || arguments.next().is_some()
+            || !matches!(types.kind(target), Some(Kind::Dynamic { .. }))
+            || types.is_sized(concrete) != Some(true)
+        {
+            return Ok(None);
+        }
+        let actual = reader
+            .location(
+                original
+                    .location()
+                    .ok_or("shared cell tail has no original storage")?,
+            )?
+            .ty;
+        if !matches!(types.kind(actual), Some(Kind::Adt(item, _)) if item == cell)
+            || types.is_sized(actual) != Some(true)
+        {
+            return Ok(None);
+        }
+        // The captured pointer need not have read its original cell yet. Prepare
+        // the concrete wrapper's substituted fields before looking up its tail.
+        let physical = self.footprint(actual)?;
+        let tail = self.footprint(concrete)?;
+        let reader = Reader::new(self.evaluator.facts());
+        let selected = reader.projection_layout(actual, 0)?;
+        if selected.ty != concrete
+            || selected.offset != 0
+            || physical.size != tail.size
+            || physical.align != tail.align
+            || !matches!(reader.tail_storage(logical, actual, 0, target, metadata)?, TailStorage::Field(stored) if stored == concrete)
+        {
+            return Ok(None);
+        }
+        Ok(offset.checked_add(tail.size))
     }
 
     fn cell_slice_end(
