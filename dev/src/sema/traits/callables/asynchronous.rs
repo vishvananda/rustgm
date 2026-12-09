@@ -69,7 +69,8 @@ pub(in crate::sema) fn future_goal(
 impl Selected {
     fn authored_closure(&self, facts: &Declarations) -> bool {
         matches!(facts.types.kind(self.subject), Some(Kind::Closure { identity, .. })
-            if facts.declared_lending_result(identity) == Some(self.future))
+            if [false, true].into_iter().any(|by_move|
+                facts.declared_call_future(identity, by_move) == Some(self.future)))
     }
 
     pub(in crate::sema) fn new(

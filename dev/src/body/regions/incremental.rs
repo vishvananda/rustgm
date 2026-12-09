@@ -1,5 +1,6 @@
 //! Append-only semantic facts are consumed once, independently of defining-body order.
 use super::{Contract, Contracts, Declarations, Kind, NodeKey, Obligation, Proof};
+use crate::resolve::model::DefId;
 use crate::sema::model::{AdjustmentKind, BodyRegionOrigin, Function, RegionEquality};
 use crate::support::hash::HashMap;
 
@@ -21,6 +22,7 @@ pub struct Collector {
     cursor: Cursor,
     pending: HashMap<NodeKey, Bucket>,
     completed: HashMap<NodeKey, Contract>,
+    consuming: HashMap<DefId, Contract>,
     creators: super::creator::Creators,
 }
 impl Collector {
@@ -88,26 +90,45 @@ impl Collector {
         let source = function
             .body
             .ok_or("lifetime contract requires a function body")?;
+        let (primary, consuming) = facts
+            .lending_family_functions(*function)
+            .map_or((*function, None), |(base, alternative)| {
+                (base, Some(alternative))
+            });
         if !self.completed.contains_key(&source) {
-            let mut contract =
-                super::function_contract(facts, function, source, &mut self.creators)?;
-            self.populate(facts, &mut contract)?;
-            super::clause_terms::collect(facts, function.definition, |source, kind| {
-                contract.obligations.push(Obligation { source, kind });
-                Ok(())
-            })?;
-            super::opaque_members(facts, function.definition, |source, kind| {
-                contract.obligations.push(Obligation {
-                    source: source.into(),
-                    kind,
-                });
-                Ok(())
-            })?;
-            self.completed.insert(source, contract);
+            self.complete_function(facts, source, primary, consuming)?;
+        }
+        if primary.definition != function.definition {
+            return self
+                .consuming
+                .get(&function.definition)
+                .ok_or("completed consuming lifetime contract disappeared");
         }
         self.completed
             .get(&source)
             .ok_or("completed lifetime contract disappeared")
+    }
+
+    fn complete_function(
+        &mut self,
+        facts: &Declarations,
+        source: NodeKey,
+        primary: Function,
+        consuming: Option<Function>,
+    ) -> Result<(), &'static str> {
+        let mut contract = super::function_contract(facts, &primary, source, &mut self.creators)?;
+        self.populate(facts, &mut contract)?;
+        if let Some(consuming) = consuming {
+            let mut alternative =
+                super::function_contract(facts, &consuming, source, &mut self.creators)?;
+            super::output_interface(facts, &mut alternative)?;
+            super::carry_async_source_facts(facts, &contract, &mut alternative)?;
+            super::append_function_obligations(facts, consuming.definition, &mut alternative)?;
+            self.consuming.insert(consuming.definition, alternative);
+        }
+        super::append_function_obligations(facts, primary.definition, &mut contract)?;
+        self.completed.insert(source, contract);
+        Ok(())
     }
 
     /// Finish in declaration order, reusing every previously built contract.
@@ -129,6 +150,10 @@ impl Collector {
         let mut index = HashMap::default();
         for function in &facts.functions {
             if let Some(source) = function.body {
+                if let Some(contract) = self.consuming.remove(&function.definition) {
+                    bodies.push(contract);
+                    continue;
+                }
                 self.function(facts, function)?;
                 let contract = self
                     .completed
@@ -181,7 +206,7 @@ impl Collector {
             self.populate(facts, contract)?;
         }
         self.pending.retain(|&body, _| !dropped(body));
-        if !self.pending.is_empty() || !self.completed.is_empty() {
+        if !self.pending.is_empty() || !self.completed.is_empty() || !self.consuming.is_empty() {
             return Err("lifetime obligation has no body owner");
         }
         for source in facts.generics.builtin_requirements.keys() {

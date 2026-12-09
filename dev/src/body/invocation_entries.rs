@@ -416,10 +416,21 @@ pub(crate) fn validate_execution(
     types: &crate::types::Store,
     source: crate::sema::closures::Body,
 ) -> Result<crate::sema::closures::Execution, &'static str> {
+    let permission = types
+        .closure_kind(source.identity)
+        .ok_or("captured closure has no declared call permission")?;
+    validate_execution_in_mode(types, source, permission)
+}
+
+pub(in crate::body) fn validate_execution_in_mode(
+    types: &crate::types::Store,
+    source: crate::sema::closures::Body,
+    permission: CallKind,
+) -> Result<crate::sema::closures::Execution, &'static str> {
     let execution = source
         .execution
         .ok_or("captured closure has no checked execution contract")?;
-    if types.closure_kind(source.identity) != Some(execution.receiver) {
+    if permission != execution.receiver {
         return Err("closure execution permission differs from declaration");
     }
     let Some(Type::Closure {

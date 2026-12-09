@@ -60,7 +60,9 @@ impl Method {
             payments.charge(work, bytes)
         })?;
         let nominal = match facts.types.kind(goal.ty) {
-            Some(Kind::Closure { identity, .. }) => facts.declared_lending_result(identity),
+            Some(Kind::Closure { identity, .. }) => {
+                facts.declared_call_future(identity, kind == CallTrait::FnOnce)
+            }
             _ => None,
         };
         let future = asynchronous::future_goal(facts, nominal.unwrap_or(self.future))?;

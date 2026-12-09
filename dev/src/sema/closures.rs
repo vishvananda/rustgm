@@ -2,6 +2,7 @@
 pub(crate) mod actual;
 pub mod captures;
 pub(crate) mod condition_slots;
+mod consuming;
 mod execution_requirements;
 pub mod imports;
 mod lending_contract;
@@ -112,6 +113,7 @@ pub struct Bodies {
     conditions: Option<execution_requirements::Catalog>,
     pub(crate) environments: HashMap<ClosureId, Environment>,
     imported: Option<Box<ImportedClosures>>,
+    consuming: Option<Box<consuming::Variants>>,
 }
 impl Bodies {
     pub(crate) fn publication_growth(&self) -> crate::support::retained::Growth {

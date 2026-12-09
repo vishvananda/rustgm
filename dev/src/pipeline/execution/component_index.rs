@@ -60,6 +60,14 @@ impl Index {
         for function in &facts.functions {
             visit(work)?;
             if let Some(source) = function.body {
+                if facts
+                    .lending_family_functions(*function)
+                    .is_some_and(|(_, consuming)| consuming.definition == function.definition)
+                {
+                    // The source call graph belongs to the primary occurrence.
+                    // The consuming original has its own checked execution key.
+                    continue;
+                }
                 let declaration = facts
                     .lending_constructor(function)
                     .map_or(Some(function.definition), |closure| closure.owner);

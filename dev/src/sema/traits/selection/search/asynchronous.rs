@@ -175,10 +175,17 @@ impl Search<'_> {
                     .closure_declaration(identity)
                     .is_some_and(crate::types::closure::Declaration::deferred)
             {
-                let Some(result) = facts.declared_lending_result(identity) else {
+                let application = goal
+                    .bound
+                    .trait_parts()
+                    .and_then(|(app, _)| facts.types.trait_application(app))
+                    .ok_or("authored async call lost its actual trait")?;
+                let by_move = asynchronous::kind(facts, application.item)?
+                    == Some(crate::support::call_traits::CallTrait::FnOnce);
+                let Some(result) = facts.declared_call_future(identity, by_move) else {
                     return Ok(false);
                 };
-                facts.authenticate_lending_result(identity, result)?;
+                facts.authenticate_lending_result(identity, by_move, result)?;
                 (result, Some(output))
             } else {
                 (output, None)

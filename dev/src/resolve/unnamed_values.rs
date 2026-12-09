@@ -20,7 +20,7 @@ impl Resolution {
     /// declaration from both a plain closure and an authored async block.
     pub(crate) fn async_closure(&self, module: super::ModuleId, node: NodeId) -> Option<DefId> {
         match self.block_declaration(module, node)? {
-            ScopeDeclaration::AsyncClosure(definition) => Some(definition),
+            ScopeDeclaration::AsyncClosure { deferred, .. } => Some(deferred),
             _ => None,
         }
     }
@@ -99,7 +99,14 @@ impl Resolver<'_> {
                 ) =>
             {
                 self.facts.contains_async_closures = true;
-                ScopeDeclaration::AsyncClosure(id)
+                let by_move = DefId(
+                    id.0.checked_add(1)
+                        .ok_or_else(|| self.error(context, node, "too many definitions"))?,
+                );
+                ScopeDeclaration::AsyncClosure {
+                    deferred: id,
+                    by_move,
+                }
             }
             DefKind::AsyncBlock => ScopeDeclaration::AsyncBlock(id),
             DefKind::GeneratorBlock => ScopeDeclaration::GeneratorBlock(id),
@@ -118,6 +125,9 @@ impl Resolver<'_> {
             access: super::Access::Within(context.module),
             members: None,
         };
+        if matches!(declaration, ScopeDeclaration::AsyncClosure { .. }) {
+            self.facts.definitions.push(Definition { ..definition });
+        }
         self.facts.definitions.push(definition);
         self.facts.scopes[scope.0 as usize].declaration = declaration;
         Ok(())

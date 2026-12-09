@@ -137,10 +137,18 @@ pub(crate) fn collect_except(
 ) -> Result<Contracts<'_>, &'static str> {
     let mut bodies = Vec::new();
     let mut index = HashMap::default();
+    let mut consuming = HashMap::default();
     let mut creators = creator::Creators::default();
     for function in &facts.functions {
         if let Some(source) = function.body {
-            index.insert(source, bodies.len());
+            if facts
+                .lending_family_functions(*function)
+                .is_some_and(|(_, alternative)| alternative.definition == function.definition)
+            {
+                consuming.insert(function.definition, bodies.len());
+            } else {
+                index.insert(source, bodies.len());
+            }
             bodies.push(function_contract(facts, function, source, &mut creators)?);
         }
     }
@@ -202,30 +210,37 @@ pub(crate) fn collect_except(
         }
         Ok(())
     })?;
-    let mut add = |body, source: ProofSite, kind| -> Result<(), &'static str> {
-        let target = index
-            .get(&body)
-            .copied()
-            .ok_or("lifetime obligation has no body owner")?;
-        bodies[target].obligations.push(Obligation { source, kind });
-        Ok(())
-    };
-    for function in &facts.functions {
-        if let Some(body) = function.body {
-            clause_terms::collect(facts, function.definition, |source, kind| {
-                add(body, source, kind)
-            })?;
-            opaque_members(facts, function.definition, |source, kind| {
-                add(body, source.into(), kind)
-            })?;
-        }
-    }
     for (source, requirements) in &facts.generics.builtin_requirements {
         let index = index
             .get(source)
             .copied()
             .ok_or("builtin requirement has no body contract")?;
         BuiltinRequirements::replace_source(&mut bodies[index].builtins, requirements);
+    }
+    // The authored body facts are common to both execution modes. Copy them
+    // before appending any declaration-specific debt of either Future.
+    for &target in consuming.values() {
+        let source = bodies[target]
+            .source
+            .source()
+            .ok_or("consuming body is not authored")?;
+        let original = *index
+            .get(&source)
+            .ok_or("consuming body lost its primary source facts")?;
+        let (before, remaining) = bodies.split_at_mut(target);
+        let primary = before
+            .get(original)
+            .ok_or("consuming body precedes its primary original")?;
+        carry_async_source_facts(facts, primary, &mut remaining[0])?;
+    }
+    for function in &facts.functions {
+        if let Some(body) = function.body {
+            let &target = consuming
+                .get(&function.definition)
+                .or_else(|| index.get(&body))
+                .ok_or("lifetime obligation has no body owner")?;
+            append_function_obligations(facts, function.definition, &mut bodies[target])?;
+        }
     }
     super::length_methods::append_contract(facts, &mut bodies)?;
     Ok(Contracts {
@@ -234,6 +249,47 @@ pub(crate) fn collect_except(
         nominal_requirements: &facts.lifetimes.nominal_requirements,
     })
 }
+fn append_function_obligations(
+    facts: &Declarations,
+    definition: crate::resolve::model::DefId,
+    contract: &mut Contract,
+) -> Result<(), &'static str> {
+    clause_terms::collect(facts, definition, |source, kind| {
+        contract.obligations.push(Obligation { source, kind });
+        Ok(())
+    })?;
+    opaque_members(facts, definition, |source, kind| {
+        contract.obligations.push(Obligation {
+            source: source.into(),
+            kind,
+        });
+        Ok(())
+    })
+}
+
+fn carry_async_source_facts(
+    facts: &Declarations,
+    primary: &Contract,
+    consuming: &mut Contract,
+) -> Result<(), &'static str> {
+    if primary.source != consuming.source
+        || !matches!((primary.key, consuming.key), (
+            super::ir::BodyKey::AsyncBody(a), super::ir::BodyKey::AsyncBody(b)
+        ) if a != b)
+    {
+        return Err("consuming body does not share the authored async source");
+    }
+    let rows = primary
+        .obligations
+        .len()
+        .saturating_add(primary.proofs.len());
+    facts.charge_caller_inputs(rows, primary.retained_bytes())?;
+    consuming.obligations.clone_from(&primary.obligations);
+    consuming.proofs.clone_from(&primary.proofs);
+    consuming.builtins.clone_from(&primary.builtins);
+    Ok(())
+}
+
 fn opaque_members(
     facts: &Declarations,
     owner: crate::resolve::model::DefId,

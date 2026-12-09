@@ -190,10 +190,9 @@ impl Declarations {
             Syntax::Closure {
                 asynchronous: true, ..
             } if definition.kind == DefKind::AsyncBlock
-                && report.resolution.scopes[definition.scope.0 as usize].declaration
-                    == crate::resolve::model::ScopeDeclaration::AsyncClosure(
-                        function.definition,
-                    )
+                && matches!(report.resolution.scopes[definition.scope.0 as usize].declaration,
+                    crate::resolve::model::ScopeDeclaration::AsyncClosure { deferred, by_move }
+                    if function.definition == deferred || function.definition == by_move)
                 && self.lending_constructor(function).is_some() =>
             {
                 true

@@ -61,9 +61,9 @@ impl<'a> Builder<'a> {
             return self.initialize_parameters(parameters);
         };
         let facts = self.facts;
-        let source = facts
+        let (source, consuming) = facts
             .closures
-            .identity(identity)
+            .execution_variant(identity, signature)
             .ok_or_else(|| self.error(self.source.node, "missing captured closure body"))?;
         let Some(environment) = facts.closures.environment(identity) else {
             if let Some(execution) = source
@@ -90,8 +90,16 @@ impl<'a> Builder<'a> {
             }
             return self.initialize_parameters(parameters);
         };
-        let execution = crate::body::invocation_entries::validate_execution(&facts.types, *source)
-            .map_err(|message| self.error(source.body.node, message))?;
+        let execution = if consuming {
+            crate::body::invocation_entries::validate_execution_in_mode(
+                &facts.types,
+                *source,
+                crate::types::closure::CallKind::Once,
+            )
+        } else {
+            crate::body::invocation_entries::validate_execution(&facts.types, *source)
+        }
+        .map_err(|message| self.error(source.body.node, message))?;
         if execution.signature != signature {
             return Err(self.error(
                 source.body.node,

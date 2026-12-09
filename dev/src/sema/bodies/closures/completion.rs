@@ -239,11 +239,14 @@ impl Checker<'_> {
         body.check_const_source(self.report)
             .map_err(|e| self.error(source, e))?;
         let constructor = self.facts.declare_lending_result(self.report, body)?;
+        let consuming = self
+            .facts
+            .declare_consuming_closure_future(self.report, body)?;
         self.facts
             .closures
             .insert(body)
             .map_err(|e| self.error(source, e))?;
-        if let Some(constructor) = constructor {
+        for constructor in [constructor, consuming].into_iter().flatten() {
             self.publish_function_shape(constructor)?;
         }
         Ok(())

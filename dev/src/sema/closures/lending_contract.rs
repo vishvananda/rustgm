@@ -46,8 +46,9 @@ impl Declarations {
             .ok_or_else(|| error("authored async closure lost its actual deferred declaration"))?;
         if identity != closure.identity
             || actual.node != Some(closure.source)
-            || report.resolution.scopes[actual.scope.0 as usize].declaration
-                != crate::resolve::model::ScopeDeclaration::AsyncClosure(owner)
+            || !matches!(report.resolution.scopes[actual.scope.0 as usize].declaration,
+                crate::resolve::model::ScopeDeclaration::AsyncClosure { deferred, by_move }
+                if (owner == deferred || owner == by_move && execution.receiver == CallKind::Once))
             || self.opaques.owners.contains_key(&owner)
         {
             return Err(error(
@@ -136,7 +137,12 @@ impl Declarations {
 
     /// Authenticate the compiler-owned constructor through the actual closure row.
     pub(crate) fn lending_constructor(&self, function: &Function) -> Option<&Body> {
-        let closure = self.closures.get(function.node)?;
+        let primary = self.closures.get(function.node)?;
+        let closure = if primary.deferred == Some(function.definition) {
+            primary
+        } else {
+            self.closures.consuming_execution(primary.identity)?
+        };
         (closure.deferred == Some(function.definition)
             && function.body == Some(closure.source)
             && function.parameters.start == closure.parameters.start
@@ -213,13 +219,13 @@ impl Declarations {
         };
         let source = *self
             .closures
-            .identity(identity)
+            .async_execution(identity, receiver.is_none())
             .ok_or("lending result lost its actual closure body")?;
         let execution = source
             .execution
             .ok_or("lending result lost its checked closure execution")?;
         let nominal = self
-            .declared_lending_result(identity)
+            .declared_call_future(identity, receiver.is_none())
             .ok_or("lending result lost its actual source Future")?;
         let (types, payments) = self.caller_input_store()?;
         let pay = |work, bytes| payments.charge(work, bytes);
@@ -241,7 +247,7 @@ impl Declarations {
                     return Err("lending receiver slot aliases a closure input");
                 }
             }
-            (_, None) => return Err("async call-once needs its distinct owned execution family"),
+            (_, None) => return Err("async call-once lost its distinct owned execution family"),
         }
         let regions = regions
             .into_iter()
@@ -269,7 +275,7 @@ impl Declarations {
         };
         let actual = self
             .closures
-            .identity(closure)
+            .async_execution(closure, receiver == subject)
             .ok_or("lending constructor lost its typed closure")?;
         let owner = actual
             .deferred
@@ -325,18 +331,19 @@ impl Declarations {
     pub(in crate::sema) fn authenticate_lending_result(
         &self,
         closure: ClosureId,
+        by_move: bool,
         application: TypeId,
     ) -> Result<(), &'static str> {
         let owner = self
             .closures
-            .identity(closure)
+            .async_execution(closure, by_move)
             .and_then(|body| body.deferred)
             .ok_or("lending projection lost its authored declaration")?;
         let family = self
             .authored_async_family(owner)?
             .ok_or("lending projection lost its authored Future contract")?;
         if !matches!(self.types.kind(application), Some(Kind::Opaque(id, _)) if id == family.identity)
-            || self.declared_lending_result(closure) != Some(application)
+            || self.declared_call_future(closure, by_move) != Some(application)
         {
             return Err("lending projection changed the actual Future contract");
         }
@@ -346,7 +353,11 @@ impl Declarations {
     /// This is the uninstantiated closure's own nominal result, not the result
     /// of calling it with a particular receiver borrow.
     pub(crate) fn declared_lending_result(&self, closure: ClosureId) -> Option<TypeId> {
-        let owner = self.closures.identity(closure)?.deferred?;
+        self.declared_call_future(closure, false)
+    }
+
+    pub(crate) fn declared_call_future(&self, closure: ClosureId, by_move: bool) -> Option<TypeId> {
+        let owner = self.closures.async_execution(closure, by_move)?.deferred?;
         let [identity] = self.opaques.owners.get(&owner)?.as_slice() else {
             return None;
         };
