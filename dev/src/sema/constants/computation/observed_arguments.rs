@@ -1,5 +1,8 @@
 //! Complete bounded argument observations are shared; source-specific proofs are not.
-use super::{CallerInstance, Declarations, namespaces::Namespaces};
+use super::{
+    CallerInstance, Declarations,
+    namespaces::{Namespaces, table_growth},
+};
 use crate::{
     sema::inline_constants::Context,
     types::{RegionId, substitute::Bound},
@@ -79,16 +82,17 @@ pub(super) fn prepare(
     {
         return Err("source observation row count budget exceeded");
     }
-    let metadata = crate::support::retained::new_map::<ArgumentOwner, Observed>(1).saturating_add(
-        if catalog.namespaces.is_none() {
-            size_of::<Namespaces>()
-        } else {
-            0
-        },
-    );
+    let existing = catalog.namespaces.as_deref();
+    let growth = table_growth(existing.map(|n| &n.observations));
+    let header = if existing.is_none() {
+        size_of::<Namespaces>()
+    } else {
+        0
+    };
     let bytes = catalog
         .namespace_available()
-        .saturating_sub(metadata)
+        .saturating_sub(header)
+        .saturating_sub(growth)
         .saturating_sub(scratch);
     let mut fold = Bound::observe_budgeted_regions(1_000_000, bytes)?;
     let result = (|| {
@@ -121,14 +125,18 @@ pub(super) fn prepare(
         .0;
     let planned = catalog
         .namespaces
-        .as_ref()
-        .map_or(0, |n| n.bytes)
-        .saturating_add(metadata)
+        .as_deref()
+        .map_or(header, Namespaces::retained_bytes)
+        .saturating_add(growth)
         .saturating_add(payload);
     catalog.namespace_budget(planned.saturating_add(scratch))?;
     let namespaces = catalog
         .namespaces
         .get_or_insert_with(|| Box::new(Namespaces::new()));
+    namespaces
+        .observations
+        .try_reserve(1)
+        .map_err(|_| "source observation table allocation failed")?;
     if namespaces
         .observations
         .insert(key, Observed { regions })
@@ -136,7 +144,7 @@ pub(super) fn prepare(
     {
         return Err("source observation replaced an immutable row");
     }
-    namespaces.bytes = planned;
+    namespaces.bytes = namespaces.bytes.saturating_add(payload);
     facts.constant_work.source_context_bytes = catalog.retained_bytes();
     Ok(())
 }

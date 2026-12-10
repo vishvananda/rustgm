@@ -1,6 +1,6 @@
 //! One exact caller namespace transports source locals before actual arguments enter.
 use super::{CallerInstance, Declarations, NodeKey, catalog::CallerKey};
-use crate::support::hash::HashMap;
+use crate::support::{hash::HashMap, retained};
 use crate::{sema::traits::obligations::Reservation, types::lifetime_proof::OwnedTransport};
 use std::ops::Range;
 
@@ -16,6 +16,7 @@ pub(super) struct Namespaces {
     entries: HashMap<CallerKey, Entry>,
     pub(super) observations:
         HashMap<super::observed_arguments::ArgumentOwner, super::observed_arguments::Observed>,
+    /// Retained payload and diagnostic reservations, excluding the tables' slots.
     pub(super) bytes: usize,
 }
 impl Namespaces {
@@ -26,6 +27,19 @@ impl Namespaces {
             bytes: size_of::<Self>(),
         }
     }
+
+    pub(super) fn retained_bytes(&self) -> usize {
+        self.bytes
+            .saturating_add(retained::map(&self.entries))
+            .saturating_add(retained::map(&self.observations))
+    }
+}
+
+/// Pay an allocation reservation only when the shared table needs more slots.
+/// The retained total reads the actual capacity after the insertion.
+pub(super) fn table_growth<K, V>(table: Option<&HashMap<K, V>>) -> usize {
+    let (length, capacity) = table.map_or((0, 0), |table| (table.len(), table.capacity()));
+    retained::Growth::map::<K, V>(length, capacity, 1).bytes
 }
 
 /// The callback only renames retained identities. Its result carries no permission.
@@ -135,16 +149,10 @@ fn take(
         .as_deref()
         .ok_or("missing source namespace catalog")?
         .0;
-    let metadata = crate::support::retained::new_map::<CallerKey, Entry>(1).saturating_add(
-        if catalog.namespaces.is_none() {
-            size_of::<Namespaces>()
-        } else {
-            0
-        },
-    );
+    let growth = table_growth(catalog.namespaces.as_ref().map(|n| &n.entries));
     let bytes = catalog
         .namespace_available()
-        .saturating_sub(metadata)
+        .saturating_sub(growth)
         .saturating_sub(prefix_bytes)
         .saturating_sub(scratch);
     let mut transport = OwnedTransport::new_budgeted(owned, &[], universals, first, bytes)?;
@@ -162,12 +170,12 @@ fn take(
         .0;
     let current = catalog
         .namespaces
-        .as_ref()
-        .map_or(size_of::<Namespaces>(), |n| n.bytes);
+        .as_deref()
+        .map_or(size_of::<Namespaces>(), Namespaces::retained_bytes);
     let planned = current
         .saturating_add(bytes)
         .saturating_add(prefix_bytes)
-        .saturating_add(crate::support::retained::new_map::<CallerKey, Entry>(1));
+        .saturating_add(growth);
     catalog.namespace_budget(planned)?;
     if catalog
         .namespaces
@@ -188,6 +196,10 @@ fn take(
         .0
         .namespaces
         .get_or_insert_with(|| Box::new(Namespaces::new()));
+    namespaces
+        .entries
+        .try_reserve(1)
+        .map_err(|_| "source namespace table allocation failed")?;
     namespaces.entries.insert(
         key,
         Entry {
@@ -196,7 +208,10 @@ fn take(
             bytes,
         },
     );
-    namespaces.bytes = planned;
+    namespaces.bytes = namespaces
+        .bytes
+        .saturating_add(bytes)
+        .saturating_add(prefix_bytes);
     Ok(Box::new(transport))
 }
 fn restore(
@@ -228,7 +243,7 @@ fn restore(
         .saturating_add(bytes);
     entry.bytes = bytes;
     entry.transport = Some(transport);
-    let bytes = namespaces.bytes;
+    let bytes = namespaces.retained_bytes();
     catalog.namespace_budget(bytes)?;
     facts.constant_work.source_context_bytes = catalog.retained_bytes();
     fixed

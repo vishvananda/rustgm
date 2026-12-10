@@ -278,8 +278,12 @@ impl Catalog {
         Ok((caller.key, caller.publication))
     }
     pub(super) fn retained_bytes(&self) -> usize {
-        self.bytes
-            .saturating_add(self.namespaces.as_ref().map_or(0, |n| n.bytes))
+        self.bytes.saturating_add(self.namespace_bytes())
+    }
+    fn namespace_bytes(&self) -> usize {
+        self.namespaces
+            .as_deref()
+            .map_or(0, super::namespaces::Namespaces::retained_bytes)
     }
     pub(super) fn namespace_available(&self) -> usize {
         LIMIT.saturating_sub(self.retained_bytes())
@@ -324,9 +328,7 @@ impl Catalog {
         Ok(())
     }
     fn preflight(&self, bytes: usize, entries: usize) -> Result<(), &'static str> {
-        if bytes.saturating_add(self.namespaces.as_ref().map_or(0, |n| n.bytes)) > LIMIT
-            || entries >= 1_000_000
-        {
+        if bytes.saturating_add(self.namespace_bytes()) > LIMIT || entries >= 1_000_000 {
             return Err("source caller catalog exceeds its retained storage budget");
         }
         Ok(())
