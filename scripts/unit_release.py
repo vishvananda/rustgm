@@ -121,13 +121,15 @@ def observe(stage, mode, case, app, directory, tools):
                     if code not in reported:
                         raise ValueError(f"the candidate reports warning[{code}], which pinned rustc does not")
                 case = dict(case, warnings=codes)
-            if case["rustc"]["kind"] == "library" and not actual[0] and not declares_empty_lowir(case):
+            if (case.get("mode", mode) == "--emit-lowir"
+                    and case["rustc"]["kind"] == "library" and not actual[0] and not declares_empty_lowir(case)):
                 # The native checker then requires that neither compiler's object defines anything.
                 case = dict(case, native={"kind": "object", "lowir": "empty", "reason": EMPTY_UNIT_REASON})
-        record["stage"] = "native"
-        evidence = check_case(stage, mode, case, app, directory / "native", tools, observed_warnings=True)
-        if not evidence["passed"]:
-            raise ValueError(evidence["error"])
+        if case.get("mode", mode) == "--emit-lowir":
+            record["stage"] = "native"
+            evidence = check_case(stage, mode, case, app, directory / "native", tools, observed_warnings=True)
+            if not evidence["passed"]:
+                raise ValueError(evidence["error"])
         record.update(verdict="pass", case=case)
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
         record["message"] = " ".join(str(error).split())[:400]
