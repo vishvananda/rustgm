@@ -1,0 +1,1 @@
+ERROR: file 0: 46: non-const calls are not allowed in constant initializers

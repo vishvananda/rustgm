@@ -8,7 +8,8 @@
  "units": [
   "operator-kernel",
   "iteration-kernel",
-  "hook-closure"
+  "hook-closure",
+  "format-derive"
  ],
  "discovery": [
   "tests/spec/assignment",
@@ -435,7 +436,8 @@
   "tests/spec/reference-comparison/string-runtime.rs",
   "tests/spec/sequence-equality/rest-metadata.rs",
   "tests/spec/comparison/derive-boundary.rs",
-  "tests/spec/comparison/derived-record-native.rs"
+  "tests/spec/comparison/derived-record-native.rs",
+  "tests/spec/format-derive"
  ],
  "cases": [
   {
@@ -19254,6 +19256,162 @@
     "kind": "execute",
     "outcome": "pass",
     "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-copy-clone-generic.rs",
+   "source_sha256": "76aa6fd3c4e9346eb997e24b73bb563c60bf528a01350582d108d4746a0eb5e7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-clone-noncopy-struct.rs",
+   "source_sha256": "c3f061445eea1b6f48ff59ecd76608b3312960083c9acad8e76783bd11399d3a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-enum-payload-eq.rs",
+   "source_sha256": "fd2b14593d7d0505088f00fd83c4b69bb68517ed81df0a99f6ebbf48d3dea100",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-packed-copy.rs",
+   "source_sha256": "b150fcead4b08b4a6126c5a6cd7c9c4631980ad15d4ade072aae369ea1610cf0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-reject-copy-noncopy.rs",
+   "source_sha256": "a73eeae4f7bd364ae5440ef48956b3a3b266eedfb733c3b204f107cb6ca6be48",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-reject-clone-nonclone.rs",
+   "source_sha256": "060e13186a5b00a6504576778074b80f1a86857d059dfd5b263e672580f96f41",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-reject-eq-float.rs",
+   "source_sha256": "9f9bc3a130c4e95c0273d047cb051de82b99e484d71814d214704062e940bab8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/format-derive/derive-reject-union-clone.rs",
+   "source_sha256": "e62c11da71679c079fdd2c2c2cd745335f949bd4ccbc71c4e81c92a5c379b730",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.format-derive"
+   ],
+   "work_units": [
+    "format-derive"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
    }
   }
  ]

@@ -1,0 +1,22 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  u8 1
+}
+function @rg.15() -> void {
+  block ^b0:
+    %t0 = cmp uge i64 0, 1
+    branch %t0, ^b1, ^b2
+  block ^b2:
+    %t1 = binary mul i64 0, 1
+    %t2 = addr @rg.data.0
+    %t3 = index u8 %t2, %t1
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

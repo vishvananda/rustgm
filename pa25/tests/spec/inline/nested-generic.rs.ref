@@ -1,0 +1,5 @@
+constants 1
+declaration def=13 kind=function type=21 const=false status=deferred-template
+declaration source=0:6 kind=inline type=11 const=true status=deferred-template parent=0:7
+declaration source=0:7 kind=inline type=11 const=true status=deferred-template parent=0:8
+eof declarations=3 roots=0 values=0 allocations=0

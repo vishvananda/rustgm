@@ -1,0 +1,6 @@
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$f$3_72756e$() -> i1 {
+  block ^b0:
+    %t0 = cmp eq i64 3, 3
+    %t1 = convert trunc i1 i64 %t0
+    return i1 %t1
+}

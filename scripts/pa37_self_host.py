@@ -482,6 +482,12 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
                 [sys.executable, str(root / "scripts/check_pa44_source_transport.py"),
                  "--app", str(stage1_bin), "--out", str(ev_root / "pa44-source-transport")],
             ))
+        if "pa45" in active_set and (root / "scripts/check_hosted_fixture.py").is_file():
+            checks.append((
+                "hosted:pa45-fixtures",
+                [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
+                 "--assignment", "pa45", "--app", str(stage1_bin)],
+            ))
     return checks
 
 

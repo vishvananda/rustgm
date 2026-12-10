@@ -428,22 +428,13 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "const-memory",
-          "const-callables"
-        ],
-        "deferred_requirements": [
-          "25.3",
-          "25.4",
-          "25.5",
-          "25.6",
-          "25.7",
-          "25.8",
-          "25.9"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
-        "docs/pa25-const-machine-release.md"
+        "docs/pa25-const-machine-release.md",
+        "docs/pa25-const-memory-release.md",
+        "docs/pa25-const-callables-release.md"
       ]
     },
     {
@@ -463,21 +454,14 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "format-derive",
-          "generic-transport"
-        ],
-        "deferred_requirements": [
-          "26.7",
-          "26.8",
-          "26.9",
-          "26.10"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
         "docs/pa26-operator-kernel-release.md",
         "docs/pa26-iteration-kernel-release.md",
-        "docs/pa26-hook-closure.md"
+        "docs/pa26-hook-closure.md",
+        "docs/pa26-format-derive-release.md"
       ]
     },
     {
@@ -496,13 +480,8 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "const-memory"
-        ],
-        "deferred_requirements": [
-          "27.4",
-          "27.5"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
         "docs/pa27-unsafe-places-release.md",
@@ -526,16 +505,8 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "const-memory",
-          "generic-transport",
-          "const-callables"
-        ],
-        "deferred_requirements": [
-          "28.1",
-          "28.5",
-          "28.6"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
         "docs/pa28-runtime-memory-release.md",
@@ -559,21 +530,14 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "value-metadata",
-          "provided-profile",
-          "generic-transport"
-        ],
-        "deferred_requirements": [
-          "29.2",
-          "29.3",
-          "29.4",
-          "29.5",
-          "29.6"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
-        "docs/pa29-declarations-release.md"
+        "docs/pa29-declarations-release.md",
+        "docs/pa29-provided-profile-release.md",
+        "docs/pa29-value-metadata-release.md",
+        "docs/pa29-generic-transport-release.md"
       ]
     },
     {
@@ -593,14 +557,8 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "value-metadata",
-          "generic-transport"
-        ],
-        "deferred_requirements": [
-          "30.5",
-          "30.6"
-        ]
+        "deferred_units": [],
+        "deferred_requirements": []
       },
       "release_evidence": [
         "docs/pa30-c-abi-release.md",
@@ -687,13 +645,12 @@
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "host-graph-closure"
-        ],
+        "deferred_units": [],
         "deferred_requirements": []
       },
       "release_evidence": [
-        "docs/pa34-build-editions-release.md"
+        "docs/pa34-build-editions-release.md",
+        "docs/pa34-host-graph-closure-release.md"
       ]
     },
     {
@@ -703,25 +660,25 @@
       "mode": "--emit-lowir",
       "suite_kind": "consumers",
       "status": "implemented",
-      "scope": "Original pinned upstream crates (unicode-ident, tinyvec_macros, tinyvec, unicode-normalization) with independent consumers; serde_core and serde_json deferred to PA45",
+      "scope": "Original pinned upstream crates across core-crates (itoa, serde_core), alloc-crates (itoa, memchr, zmij, serde_core, serde_json), and unicode-crates (unicode-ident, tinyvec_macros, tinyvec, unicode-normalization) with RustGM-compiled build scripts and independent consumers",
       "test_families": [
-        "complete locked dependency graph",
-        "Unicode XID and normalization consumers",
-        "small-vector inline and heap consumers",
+        "complete locked dependency graphs",
+        "core-only itoa and serde_core consumers",
+        "alloc-only serde_json and zmij consumers",
+        "Unicode XID, normalization, and tinyvec consumers",
         "deterministic whole-graph reproducibility",
         "compile time and memory scaling"
       ],
       "contract": {
         "kind": "finite",
         "carried_by": "pa45",
-        "deferred_units": [
-          "core-crates",
-          "alloc-crates"
-        ],
+        "deferred_units": [],
         "deferred_requirements": []
       },
       "release_evidence": [
-        "docs/pa35-unicode-crates-release.md"
+        "docs/pa35-unicode-crates-release.md",
+        "docs/pa35-core-crates-release.md",
+        "docs/pa35-alloc-crates-release.md"
       ]
     },
     {
@@ -938,92 +895,39 @@
       ],
       "carries": {
         "pa25": {
-          "units": [
-            "const-memory",
-            "const-callables"
-          ],
-          "requirements": [
-            "25.3",
-            "25.4",
-            "25.5",
-            "25.6",
-            "25.7",
-            "25.8",
-            "25.9"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa26": {
-          "units": [
-            "format-derive",
-            "generic-transport"
-          ],
-          "requirements": [
-            "26.7",
-            "26.8",
-            "26.9",
-            "26.10"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa27": {
-          "units": [
-            "const-memory"
-          ],
-          "requirements": [
-            "27.4",
-            "27.5"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa28": {
-          "units": [
-            "const-memory",
-            "generic-transport",
-            "const-callables"
-          ],
-          "requirements": [
-            "28.1",
-            "28.5",
-            "28.6"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa29": {
-          "units": [
-            "value-metadata",
-            "provided-profile",
-            "generic-transport"
-          ],
-          "requirements": [
-            "29.2",
-            "29.3",
-            "29.4",
-            "29.5",
-            "29.6"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa30": {
-          "units": [
-            "value-metadata",
-            "generic-transport"
-          ],
-          "requirements": [
-            "30.5",
-            "30.6"
-          ]
+          "units": [],
+          "requirements": []
         },
         "pa31": {
           "units": [],
           "requirements": []
         },
         "pa34": {
-          "units": [
-            "host-graph-closure"
-          ],
+          "units": [],
           "requirements": []
         },
         "pa35": {
-          "units": [
-            "core-crates",
-            "alloc-crates"
-          ],
+          "units": [],
           "requirements": []
         }
       }

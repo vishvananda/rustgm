@@ -9,7 +9,9 @@
  "target": "x86_64-unknown-linux-gnu",
  "contract": "finite",
  "units": [
-  "const-machine"
+  "const-machine",
+  "const-memory",
+  "const-callables"
  ],
  "discovery": [
   "tests/spec/const-machine",
@@ -18,7 +20,45 @@
   "tests/spec/inspection/unused-division.rs",
   "tests/spec/inspection/unused-uninitialized.rs",
   "tests/spec/inspection/closures.rs",
-  "tests/spec/aggregate-parameters"
+  "tests/spec/aggregate-parameters",
+  "tests/dst-tail-native",
+  "tests/prelude",
+  "tests/rest-view-native",
+  "tests/spec/dst-tail-metadata",
+  "tests/spec/literal-backing",
+  "tests/spec/rest-views",
+  "tests/spec/sequences",
+  "tests/spec/associated-callers",
+  "tests/spec/associated-execution",
+  "tests/spec/call-argument-context",
+  "tests/spec/caller-input-premises",
+  "tests/spec/canonical-initializer-results",
+  "tests/spec/closure-pointers",
+  "tests/spec/constant-pattern-readiness",
+  "tests/spec/enum-dependency-readiness",
+  "tests/spec/inline",
+  "tests/spec/inline-output",
+  "tests/spec/inline-owner-context",
+  "tests/spec/inline-query-context",
+  "tests/spec/inline-specialized",
+  "tests/spec/inline-written",
+  "tests/spec/lifetime-initializer-execution",
+  "tests/spec/lifetime-initializer-open",
+  "tests/spec/lifetime-initializer-results",
+  "tests/spec/migrated",
+  "tests/spec/open-type-initializer-context",
+  "tests/spec/projected-initializer-patterns",
+  "tests/spec/rigid-pattern-context/bound.rs",
+  "tests/spec/rigid-pattern-context/dependent-associated.rs",
+  "tests/spec/rigid-pattern-context/faulting.rs",
+  "tests/spec/rigid-pattern-context/invalid-unused-body.rs",
+  "tests/spec/rigid-pattern-context/lifetime.rs",
+  "tests/spec/rigid-pattern-context/multiple.rs",
+  "tests/spec/rigid-pattern-context/ordinary.rs",
+  "tests/spec/rigid-pattern-context/skipped-dependency.rs",
+  "tests/spec/rigid-pattern-context/type-outlives.rs",
+  "tests/spec/rigid-pattern-context/unpaid-bound.rs",
+  "tests/spec/rigid-pattern-context/unpaid-outlives.rs"
  ],
  "cases": [
   {
@@ -2421,6 +2461,7979 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-index.rs",
+   "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-slice.rs",
+   "source_sha256": "743c6b64e34d8728198ca3a436f9df5be445ff254760f54fca35b36bcf5014e7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-suffix.rs",
+   "source_sha256": "34f27f9be8a4f23ced3bf48b13b3fce2eeaedb5e979509ddbdcbbe48ad8401f2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-empty.rs",
+   "source_sha256": "2e4889551848284caa73729ee5bd259aef7848102e22962d28912f5edfa99505",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-copy.rs",
+   "source_sha256": "3e70a4a6d9fa40ae1b604584490370fbe005e969f289b930ce34d95cfdb274db",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-reference.rs",
+   "source_sha256": "cdb269ca29e67d62f719de7478136f964261d0a5c96f517af6f9492d8b4b6f48",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-repeat-read.rs",
+   "source_sha256": "0dfeef46d6af75c03e56e196d5bede34cf58b5efa01c6c670ed0b6cacdb7d47e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-oob.rs",
+   "source_sha256": "bbfe1153e635d80e023a2cb921b053c1bd35c93a4d3c9ab87cdd3227b142def5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-empty-oob.rs",
+   "source_sha256": "4e9c89ac687e76df84ff9c8d1f4a10f513c96e914c6c32e5da89e6245a558fe6",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/literal-backing/literal-copy-mutate.rs",
+   "source_sha256": "1f83ab7634c28ae576002ed8ff042b8e5e2571c0eaf59d6d5becad2fba06c5b5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-literal-backing"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-index.rs",
+   "source_sha256": "29a5be04f03089c29106f62319efbe2aa4d3066295f58e58a302a270aa57aace",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-static.rs",
+   "source_sha256": "01e3643f330448ebded5b3278f82c3f81217c4cf0ba0722a5425772dc3fef7c1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-mutate.rs",
+   "source_sha256": "e53e5828652c49a35aa76e0bf8a36ca888dcafbf3f791b27cf5b404b91ddde19",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-suffix.rs",
+   "source_sha256": "ee5e4aca8da497c8617c2a78d35293da2353a9e4b740024067724b332426e6f2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/slice-rest.rs",
+   "source_sha256": "e0b3a17794a91419d1de7fc5b7cdbc3f44b4ba6103628a47e31bb616195b3777",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences",
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/array-rest.rs",
+   "source_sha256": "f27cae392c758a3bd332482670874677023344d214d58b67d7bd4896c198589d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences",
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-empty.rs",
+   "source_sha256": "a1de9488316c9171a2407f58b4d288af24027eed615e779012521ab941998cf3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-bytes.rs",
+   "source_sha256": "e116e81e5649280a6f4f53b62d8bf9322e7bf1cded25966629d80dfaf058daea",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-repeat.rs",
+   "source_sha256": "201e262a271f0a987587441501776decdaf2a6a029ca17c674634f3313b7ae5f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass",
+    "stdout": ""
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-oob.rs",
+   "source_sha256": "faba5679cb187a4e4331bbf603051f4087a4306c82edcb0ff9a2baa11d1ed2f3",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-empty-oob.rs",
+   "source_sha256": "33d2a66bc36543a792b22e5b5df9826b489dbf0a798ad2b27a04b6ec0acf7390",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/slice-local-escape.rs",
+   "source_sha256": "5448078584c05d89352fcabfe7dff1b65e402575448ad6bfb341552fd58c0d69",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/text-match.rs",
+   "source_sha256": "9c50e0304c40bed44558294b6dbdeb37ed77d3238ea447f6d63ce4585ca4be76",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/sequences/text-empty.rs",
+   "source_sha256": "b17e6ec4196ede75b1c483c44d4c049e7d57f962809be18dffb4c752a2377eae",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-sequences"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/nested-slice.rs",
+   "source_sha256": "bf80ca343f3bb1a203fe21b63bd5070afdbf3a98734a91843d64020a749c06b4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/empty-slice.rs",
+   "source_sha256": "83d2e57bd467742dae1f7132decaaddedfa77f7d94a1e2100dfd15598683a2fa",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/empty-array.rs",
+   "source_sha256": "f69885669dfbcdcc6e198204c18aaa399a5c6424ab53bb25858e0997d07b2bc4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/mutable-array.rs",
+   "source_sha256": "60c28880218540e7581413d733d8f304d0b62ad93c95ee0eca598b8c22fdf3c5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/mutable-slice.rs",
+   "source_sha256": "ce30bbf304dc0b2bca2aaf2c6913798b0d6cfd81fc4c60c8827a9409fb6e9531",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/nested-mutable.rs",
+   "source_sha256": "1c789b312e68c2a38664aba753b4d701bde5e13176c9cb558d5539adbdc8e091",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/whole-range-write.rs",
+   "source_sha256": "ff7fd5108e24254c93cd9d4dac32598a3fd7089a10d3136a41da961287d99291",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/reborrow.rs",
+   "source_sha256": "52d1d10eed15ee4cd54d95b2c0e083a8f410059039c5e71a4cb95b0c1a1ba454",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/copied-array.rs",
+   "source_sha256": "182e968ac2e2b9411177c6b59e4df25d7c08588dcd69d57fae7966b4a72dea0e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/static-range.rs",
+   "source_sha256": "38f6999437d3ff977d6d273681ec838f67d24f1c6cd9d072f8f6bc36fe37a60a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/literal-range.rs",
+   "source_sha256": "c049d70f5ac6e03e43b363c8e5d84c711144016c823b379eb3726fc7b64ceeb4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/literal-copy.rs",
+   "source_sha256": "716c12787685d9fb4c96759d5c687b93be4cb40e9c17b8eb68c4260bd957f341",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/generic-copy.rs",
+   "source_sha256": "289ae13359634de308e82158f3d96d9f51ca6c716dd518435ae577d61e83ddc6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/too-short.rs",
+   "source_sha256": "47269338bb4f426ec987fddc04c68b24183e130ef209375e99174017e2321ad3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/local-escape.rs",
+   "source_sha256": "e5557eb7ca8ed46e1b2d4d3d33b27f3d3b1fb6b9c4dba87da021aa800b0aa258",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/empty-local-escape.rs",
+   "source_sha256": "24645c92719b6da0aab93cdb731b9f4f450e075791a4f7ce2551efad3bf2926a",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/bounds.rs",
+   "source_sha256": "6a7e259cdb9c58af16c999428304c00788f46c9de4719bd37c8a60c0a43cf7f2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/shared-write.rs",
+   "source_sha256": "779536a73472313569a94bc2972cd52040d3ea1830afe5639fbde73ec82e9a17",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/loan-conflict.rs",
+   "source_sha256": "9c8cdee1eecf382ce4c6035128cf170fca961e6ca062b566f3d219e189c22e73",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/static-length.rs",
+   "source_sha256": "0fd2b019efac380335707571d31d05c3f52373d2dbab354b84502be38d215f26",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/self-static-length.rs",
+   "source_sha256": "df0cd16e2b110d09bba78f9fa6f0c0f5c168a78214e4471dffa10a65f5c36af1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/metadata-pattern-static.rs",
+   "source_sha256": "b201596705d9db1431cb949a91fb6bbdf4391ba76c60ff96773d64b827991f1d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/metadata-pattern-self.rs",
+   "source_sha256": "e6258e164befbb2eaf567a3866232fa3485b07a291c3207c7244f2c304fcd850",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/owned-array.rs",
+   "source_sha256": "6fc0831109031d8129b75883272f3e5295773982c26b30007d8ad27737917413",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/owned-moved.rs",
+   "source_sha256": "976abeb4f365765731540908586a5dd19002324012da3727820b6a7710350b96",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/deep-reference.rs",
+   "source_sha256": "b2c0579063f14b8cffb2a0ba3bfceacc30a8daad56bd32903932135a9f7bebe3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/reference-array-temporary.rs",
+   "source_sha256": "1a62e557dbbff0dabf53a56af7ebfacd500bb8a2fea803769df14ffc37f8d226",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rest-views/reference-array.rs",
+   "source_sha256": "860d4a32489d2559dce6bd0df09bc182316097aa9594b71588e67dbdec9cacc1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/nested-slice.rs",
+   "source_sha256": "e5c81ac8a4f329ab72fbcec7cde26efde63c22ab3cc69976860d7abf50bd8211",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/empty.rs",
+   "source_sha256": "5a4ec7d2c91b2366167303073442c0ac03fd5503f93ecc950997c89cd9bc91e2",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/whole-write.rs",
+   "source_sha256": "a99559cb338cf2529147a3d5200fa3a650045b44e57fffc6149a586f0612f650",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/nested-mutable.rs",
+   "source_sha256": "ef9a0e38614b900b8fab1e1f10a5f2a68d70e8e0b8cb1b368b909b95b3d90abb",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/copy-isolation.rs",
+   "source_sha256": "d13d78fee15bc47f4ef0ca74948ef8d69e8a5be343d730ddf05680693a3df8f7",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/literal.rs",
+   "source_sha256": "1f0e8cd764dc73e27a539c93a71ea4413a503fbadb2da0a5664bc373d65e430f",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/static.rs",
+   "source_sha256": "e7751802ddd62462483f532324a5271af3858623d2e2898ae231fab8de2cdee7",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/generic.rs",
+   "source_sha256": "e41b6619f2bd4ab94aee55e6db511c6f0556ac6a83b411d9edfebc23aee2cbb9",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/reborrow.rs",
+   "source_sha256": "d5b1004200dc64afa985a894ac58c8496e5aa9fb0a00415192cbb397ea57bb1c",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/rest-view-native/reference-array.rs",
+   "source_sha256": "0d3789110df9a62db72e5aca450b4dfc294f11cc73d5bb91d22751f43445f52b",
+   "exit_status": 0,
+   "features": [
+    "pa25.rest-views"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs",
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/early-nominal-value.rs",
+   "source_sha256": "9a92d10728d3a4506d0083b9043f95fc0b48023d020a40e15f6f080e7e50bf59",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/late-nominal-value.rs",
+   "source_sha256": "c4c1b1cacfe611c91b13980c02d60986fda1958a15fe2f75be67d871f75ac7ff",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/runtime-owner.rs",
+   "source_sha256": "245b1cca4c97b16c77eaeb81eac8a4ad735706f53c13dfe3a5238092749a0db4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/direct-slice.rs",
+   "source_sha256": "a11ed346c4fb1f2d98f5abbc153a0e8ad79a50524acd0d8de958e13d330561e2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/explicit-reference.rs",
+   "source_sha256": "707caec044be953d1550c761f5b34023d7d206a969a8f4ee69be189a64911dc9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/nested-tail.rs",
+   "source_sha256": "559e6793f7dc14c6ff9db4380415dc259533cff7f316c856e1b5bfae14d999d2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/mutable-tail.rs",
+   "source_sha256": "b83da0ec4d1b204fae1de861eb12cf8c8a99f785743c0d897e65fa9df80bb373",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/empty-tail.rs",
+   "source_sha256": "84ffc8e45b57125ab8b43b4d4b168f8afcf04f75e297b28cb9b1675999fbd15d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/published-tail.rs",
+   "source_sha256": "04292f4479dab5ab76f06a7e53ca1151e0c7ac0a2f9e96af119dac65601d6fc1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/wrong-element.rs",
+   "source_sha256": "b82bd00733bc4cd1fb47707f7382579063095a8cde73ce30b01e8adbadca3558",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/shared-to-mutable.rs",
+   "source_sha256": "b444010173c41aec6bd7e8c5d0223020f81cf5678b31ac615342e53bfbe66fb0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/local-escape.rs",
+   "source_sha256": "cca862e1fa3b10d9bbe988460e72bb6fde76bbe87436a86fa6a2847340fdc3c5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/prefix-then-tail.rs",
+   "source_sha256": "f7036ce7e129fe03fa864493c9ae117e6f60e315f375a513ba158e4ab09029c3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/prefix-only.rs",
+   "source_sha256": "cce4b17a46ec780e8d1aeee5b9393d4fd06c0c550195b5090d9189f9acb7517e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/tuple-holder.rs",
+   "source_sha256": "b5637ded768622f1088aba1f12da8622194bb36989eb01ea6f0fe9ed3acbb89d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/unsized-tuple-coercion.rs",
+   "source_sha256": "5dea0259609666b7ff4dc9d9d143339d8c8ead89d3869fc39c183ad501aaf07a",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/tail-bounds.rs",
+   "source_sha256": "af9a490971819e43855b2451392c38f858f8eefba63fac5270baa29a280d3ca0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/dst-tail-metadata/published-field-view.rs",
+   "source_sha256": "2da12318bf56b0b6fff13e12aa12a074807b4ff29cf9efdb16a6efaa6522ae1f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/published-tail-runtime.rs",
+   "source_sha256": "fc2096095ec44863353c55b193051a09c44016610b61450ab53618064c12e477",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/published-field-runtime.rs",
+   "source_sha256": "e9e1e5a0d8644501f5edec34b772c2596cda56ec00f0ddce9db1d98ab27b0634",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/mutable-runtime.rs",
+   "source_sha256": "680904094b6c73defbeb69c217f9a269023ec34c020ff0f911b50552845be9a5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/prefix-runtime.rs",
+   "source_sha256": "658a18bbd62d3002b8b66126ef3719b4ff9b0538b9d6790cc4a2b5cc2bc10075",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/nested-runtime.rs",
+   "source_sha256": "9ddb7b0edaa1844bdd3a243ad8028dd8aa65bab73044ea03130b46042a25d157",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/dst-tail-native/nested-field-runtime.rs",
+   "source_sha256": "70b32489ef9b5e2b4b11bdcad5cecc995342bdda40a3db5564f85d1ddbb59747",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.dst-tail"
+   ],
+   "work_units": [
+    "const-memory"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/call-argument-context/forward-constant-prefix.rs",
+   "source_sha256": "ceec00f24b08a9ca4c89186eb9955eed63d9f2d3da852ce29b09baede0d1265c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.call-argument-context"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/call-argument-context/header-suspension.rs",
+   "source_sha256": "5e96d930a3f4b640042202fc0e57bffa581dbbb8db2c7247000b189a1fff1907",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.call-argument-context"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/generic-body.rs",
+   "source_sha256": "32d50e22bc5180887611e46cf41b56a4ebca42d201325fe8ca7f8d74cfe59dac",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/nested-initializer.rs",
+   "source_sha256": "1e09aebef71e45d53146d4691ddccc51c394b5968e67405b2cea61c8a940be38",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/inline-caller.rs",
+   "source_sha256": "268bcacedc75ba5452184a269029a88a649e90e09cf021eceb159d2e8f76c8b8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/generic-reference.rs",
+   "source_sha256": "0824aaf994f5a0b36d58b572fe30568cf1ca06469d178fe486275cfa6250313d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/nested-reference.rs",
+   "source_sha256": "5252c6eb724db51108659ca9db80ca9a5c150cdfe6471d7bf13d4774cb997899",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/paid-relation.rs",
+   "source_sha256": "7b0e922aed2bdf19277afc731f8ca220402744cea5589ff1906fbff8d10717dc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/unpaid-relation.rs",
+   "source_sha256": "7728a164f335b66d830580318aab2453b55151caed524127c70c7e90f10b5080",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/dangling.rs",
+   "source_sha256": "0eed34991ceb6ca155ea32949fa84378efedcc03e4978b43cd77c37aada6bed4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-callers/inline-local-capture.rs",
+   "source_sha256": "cc6c7ac2830ef3e046ce9bc3f15ff17b54f776434a2adcaf06fd245d600cf07b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/paid-ordinary.rs",
+   "source_sha256": "b1b80dd790b18327eb6e09090793576317567fcb25e62c4e474ebfb650ebcfd4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/paid-pattern.rs",
+   "source_sha256": "23e5902a90e62d816b3bbc7d3bd663c889c33b031eaa23e76c8b7e962c310cc7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/unpaid-pattern.rs",
+   "source_sha256": "8f8dd00e9474383941463ef4b86c4f39320faa8715b3d8a20df3523605be4673",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/paid-inline.rs",
+   "source_sha256": "ec86eb4a981607a96046100986ef69c767560b8ba6c912b019732623941fc1d5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/paid-nested.rs",
+   "source_sha256": "41c404780d1639784adb250b7432f55b660186ce1a73b2d21605479358ae8017",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/foreign-bound.rs",
+   "source_sha256": "416c92f9fcfc6171ba83c3565773057a43d074223df160d9efa591668ab276a4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/body-debt.rs",
+   "source_sha256": "5f09780b7a7a5ec790c7d1ab011a2b05ad4778744934c5db3141885a3dd6a2eb",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/cache-unpaid.rs",
+   "source_sha256": "1888d4d991bfada8f1b621e8efbf8a128b44797ede612ae472b9d9011c659416",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/nested-binder-unpaid.rs",
+   "source_sha256": "fe78b4bdba5069a26610f1b78badc30cff5d0eb9f9e160c250284bb558f33e4d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/static-control.rs",
+   "source_sha256": "b54ec3539a448a2d43da90f9ea17e53ec77a30d980f5844199f1a63ad98ac3c3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/distinct-instances.rs",
+   "source_sha256": "0d36e36ab16ab4adaa0c5414964ccb86db8164a04d2a83a50b6cb68dbd088055",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/caller-input-premises/unpaid-inline.rs",
+   "source_sha256": "d7bd548fdce1190cae9a62b1cdbb19d1ae282f9e2ea1b0c41a576b6243808c7b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.caller-input-premises"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/reference.rs",
+   "source_sha256": "3987ff124d7fc2703d987a97e161595e862afed0076454539bbc0b6ad5454261",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/product.rs",
+   "source_sha256": "097625622c5fb134f2aedbc01877c1d99bd898f3709d026766d8d7354f11102e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/record.rs",
+   "source_sha256": "51d700e7fdfef6bb1c9649511d0ce9b72da8358f489e0cde7f73280cf7cfcd94",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/array.rs",
+   "source_sha256": "5c4f50f667bcf49ee30ec908827d40de88f8d898cab0954b54b50b95fe22f8fc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/local-borrow.rs",
+   "source_sha256": "b2ec6490ab2953f0fd700ab0330f6ea29f99fd59344718cf49b5e5e99fc198c6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/canonical-initializer-results/dangling.rs",
+   "source_sha256": "03183a21dfe717e15b56a43e9b9b210005126b1671fc7c1418ddab06748ec185",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/tuple.rs",
+   "source_sha256": "93783d7f22eb96ac0ea9d78c7f90609e5509f9d7afb641de93a7457eb66ae133",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/array.rs",
+   "source_sha256": "5b84e586e9574ad80123a7d222fa76d6b7a73900ce9002e338376b1f6195ead0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/record.rs",
+   "source_sha256": "f53a6eada9bdb2aace5dc080fe62af9892f03781fdb5a883024f4cd197feff41",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/enum.rs",
+   "source_sha256": "6067eb61de39f76e35efcaa1bae686e7ef868a4f0d7e10ff14166ff1e5d988df",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/promoted-reference.rs",
+   "source_sha256": "b27585b2f86a66fe6302399ab9efd04287aeca403212e14f05bb9d70bb173c54",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/static-reference.rs",
+   "source_sha256": "b072d4edc0a1903f6b621d636327a1be9185a7fda2933124cb4774674afa99ea",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/reference-product.rs",
+   "source_sha256": "bc7332bfb69408d86e88fac8dcdd70093102c4e6bcb6a426d55f0c6eb05c4a71",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/dangling-reference.rs",
+   "source_sha256": "62cdcb870bf001b36a20853f688ccf61361c595ec6af591e7edf16298f080bdb",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-results/nonstructural-record.rs",
+   "source_sha256": "fefcb1db8b3bf7508916d50718dd53b918f06d0096ae54bf906a6fa50708fd5f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/capture.rs",
+   "source_sha256": "19f21cc9383ba64bbaea50fc4b607521f56e7028d4fca601b5cb8820abaca08e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.constant-statements"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/factory.rs",
+   "source_sha256": "998ec10059fa9238e68f990a0aa3a8168f316cd051874b64cd4dab6ccfaabcf9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.const-functions"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/generic-factory.rs",
+   "source_sha256": "e5fc21d38e07535f194c6742f6d05f02c5918ae2c869c193585ef14a840286ef",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.const-functions"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/local.rs",
+   "source_sha256": "4b9e6f730f5ac434a43a2fb8175673afcb6f5bbb04d5a2b35ae6001fbaaaed7c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.constant-statements"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/pointer-runtime-only.rs",
+   "source_sha256": "44d8e3997014a51ef56b4254fe924b867c46c39a97725898957eb2dc93d759f3",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.constant-call-permissions"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/runtime-only.rs",
+   "source_sha256": "a755833cdf3dd28d2e5f4a57f7d9ac29adf010dd785a6b32f9c88109d4607f4f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.constant-call-permissions"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/closure-pointers/unit-capture.rs",
+   "source_sha256": "6419249b56072726de73df21d5b6b1a06b51f13c5c23eabefef0627ce5554f5f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa24.non-capturing-closures",
+    "pa25.constant-statements"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/nested-callee.rs",
+   "source_sha256": "1e3168894d03f49ec483b86a6b9f771d2a9538cb928a6336b1b366f698fb731b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/callee-pattern-forward.rs",
+   "source_sha256": "7d1ddba9049e5b704105b111b19b36b3e594fcc997f420522b4dab227e7653d8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/shared-forward-tag.rs",
+   "source_sha256": "342220f391af291f01d7c08885cccd08712bbc8ed623c231587f90c305840dbb",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/associated-forward-tag.rs",
+   "source_sha256": "91ca1d4c08ae69df7ce38ce7803996bb5dd949e54db80a27f65b0b5085e4a944",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-cycle.rs",
+   "source_sha256": "a60b06fb770c7f7674076a593d383c2f03dcfc38fec069474536f45614ff3daf",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/callee-cycle.rs",
+   "source_sha256": "6c7ce22b995a08175674072ca5dbed5bea5ee1d257d55550c2d78772760303a4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/cross-callee-cycle.rs",
+   "source_sha256": "a9577f299fd12af42d8a6b6edba4e7ce61ecaa2da831545f188c697f12a9df14",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/former-forward-boundary.rs",
+   "source_sha256": "d68ad5c31007b1dbddb39fd915a299926649408392bebcb58cd0c698a9619b80",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/post-declaration-cast.rs",
+   "source_sha256": "cf30db9848b13e00d40e62fa5364a3962d032665762d0dafdf7e2c5b13519ed9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/nested-tag-cfg.rs",
+   "source_sha256": "19a0ecf92e3ce8ec32a61702ab0e10cf3e33c91180550e0c20419fb20a143b9f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/nested-tag-pattern.rs",
+   "source_sha256": "2f522ba6174c992b1c11f3e1364237d47671be29db305cb627a8738f869bb88b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/signed-tag.rs",
+   "source_sha256": "ae59e5e902ee40d55d9c1fba7132704d24d35f9f241451db0dd373a275f1d8f8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/implicit-tag.rs",
+   "source_sha256": "0445d072cb82794c366ebe570a3e8d1239ad4c28d2bd7e272f7d8ca8335853d3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-cast.rs",
+   "source_sha256": "228cf09fe51bc02047bb33282636f5d506cfed09e910f8afd2bfc12f6a0062ca",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-fault.rs",
+   "source_sha256": "74dd763bf111988df25d2cf60b98bdf739fefdf898933b30b7fa49c609f52142",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-local-cast.rs",
+   "source_sha256": "52976c4cd8990305b7378b624f07b7dd8a34ac78abe233178981ceb0b0093823",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-named-cast.rs",
+   "source_sha256": "4ec121832f2a43667d1e4710ac37cc1584613ee145b859f00fd9b144a1cdcfd1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-parameter-cast.rs",
+   "source_sha256": "f55ec20eea294e17824ea7956fba9379994d3e537ded3e1c0e02d2103ab71d5b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-factory-cast.rs",
+   "source_sha256": "6c836914bfbf8817c09e060e7c6248bbc2e8a7f39be68b2b059a6d97caf28f75",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/after-return-cast.rs",
+   "source_sha256": "e2ca39dd7b250108a126b4f0659884e16aa152180de44bb53d75fa8acd06a858",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/other-variant-cast.rs",
+   "source_sha256": "c4ef45ee25234af743ac68e2e63446b334ffc99b2db8d46cfa01cb795c805250",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-other-variant-cast.rs",
+   "source_sha256": "c26a6ca6f764dc7227a19d914d92c08e587ba35d3494e48d6bd62732c7948517",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/reached-binding.rs",
+   "source_sha256": "8cefd4f4a289741c56db9b973bca6a9b4ef5c1defce629f567f44b90c0881eab",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/grouped-cast-cycle.rs",
+   "source_sha256": "104a89a6a722b194916a2aa6527d414b26c8653b4b6feea616bbab8ba5478643",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/block-cast-cycle.rs",
+   "source_sha256": "8ace00bbd42d797ab5e44209755affa947f8abfe2ccc85fb4aa38e473a1d54ad",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/skipped-repr-cycle.rs",
+   "source_sha256": "817d1f9aa7c0c1c1376e2f59c2cb71ed144877f0449f35e454f08715911f4d97",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/enum-dependency-readiness/direct-root-skipped-cycle.rs",
+   "source_sha256": "ee019d1b085e0ad8d839ea5eda66d2d0f3b55d326a8216f78e65094b1b194435",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline/context.rs",
+   "source_sha256": "ed2485e621878d9e8d6339e21dcd24a0dbfa9faa1eafe7280596c0070807d8e7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/unused-fault.rs",
+   "source_sha256": "1c66fc5f2325a13e47d624be4281d6aa7100362b49b87cc6f08dfa19206e4b67",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/false-branch-fault.rs",
+   "source_sha256": "7e7e97e720a4624007c71f0d136143f298f15ce003f37c17b1e70fe0fb0e9a0b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/noncopy-repeat.rs",
+   "source_sha256": "960275f75c61685ce1a4d1826429065219ef781bc247f97c8f42533647b51cb8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-repeat-fault.rs",
+   "source_sha256": "3a397e293e130693c60cd586d91d6eecb4b3478426c08d1517799a71899af77c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/nested-zero.rs",
+   "source_sha256": "7a795ff5faa16b3a9d734e2aa108cfe4a3ada2a14fe904939993fff57c791acd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/parenthesized-repeat.rs",
+   "source_sha256": "79c78f486e0194a3c12b590a7e569e9d0d22305296b91a11d4c46b9ce4184266",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/local-capture.rs",
+   "source_sha256": "e0af5c6e76bbb21a7150e865ab8046f5f8122bf2f1963696366b121d19a58baa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/return-control.rs",
+   "source_sha256": "3534fc8016b233b356ebe9e85b3524f249c1b14d82586c0e6edef905abea80f1",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/loop-control.rs",
+   "source_sha256": "703ca87c6a53c6d1ab39a72d3a261a35fafb4a857533cebe03a68786b3539357",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/local-borrow.rs",
+   "source_sha256": "97b6e65616a158f5bbd1393c6564a7307bc31b92d49d707748b27e91db6f54f9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/local-escape.rs",
+   "source_sha256": "72be7f8ea43f03c4a05f9d258fec7f59e174d030ea85466ba65cc2d6a974b711",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/after-return-nonconst.rs",
+   "source_sha256": "e9527012ee015afc1c7de2c41daac51d5adbdeaf7714c1962df6e8b14c33c10c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/after-return-invalid-control.rs",
+   "source_sha256": "f4ec4e549c282bce49ad0aeff30828b4767b3d59cd45642f605343dce35af0de",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-nested-nonconst.rs",
+   "source_sha256": "ff9db125c8ceb02900f699c5b41c99759dfcfbbccdfeab489d63ae23547bc81a",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-capture.rs",
+   "source_sha256": "14702fd940945bab563379f2e961d02b2a6588e7ba9efc78ecaf07ae1aa6d89c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-return-control.rs",
+   "source_sha256": "83640f23c4d820ba9ade888d0f00f5fba3c2941bd9655014c82267f7227f529c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/unreachable-inline.rs",
+   "source_sha256": "e61eeacb8ee6c7fd878f497e0317708b4c9b2b5125c75cfa0c5f5563c989f5cf",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/nested-closure-inline.rs",
+   "source_sha256": "cbd6b88d992428a2f217b35c3578899529931598510863daad0c1f29a40d0945",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/inline-closure-pointer.rs",
+   "source_sha256": "5fda0993cfea10a86d549f97d2e79279f2df768e2c4659160172b15faffcec4e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/generic-unused.rs",
+   "source_sha256": "52d43ddae3b08f84d986bc6ad7786a62654828acfb3ac3d7b7d52c2880e2d157",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/nested-generic.rs",
+   "source_sha256": "96f04d53cfe367e227a85a06283c91eaa5a84f392b852de6e1ad01914cf23733",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/unused-wrapped-closure-fault.rs",
+   "source_sha256": "0c52e0151a7a1ed3054376ad47c303da8f5f016bd5c767eddf798776ab3e7ca0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/called-wrapped-closure-fault.rs",
+   "source_sha256": "5255ea239dce3197373f9b9fabd6b5358f4846944c50aea76da848009aed7e8d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/false-called-wrapped-closure-fault.rs",
+   "source_sha256": "78628fb5c57b665a70db2b01a6c5cc02f813d214311b0f4c3a3d4271c65b5899",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/unused-direct-closure-fault.rs",
+   "source_sha256": "38d80961df412c82eeb1823cf19f4329041d101cb2a67a754605b736520a4018",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/called-direct-closure-fault.rs",
+   "source_sha256": "1e60157bb4e73ea150f8746e286a96c0f50733160589341ffe58e0e494d096b0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/called-direct-closure-nonconst.rs",
+   "source_sha256": "fd774af59895b07f3290e7d342e5b0ab1d826525f897b122a4c8c2b3e4a47606",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/called-direct-closure-return.rs",
+   "source_sha256": "826b2346078924db6ddbdb84956d38230196ae8718a4f724dd8d00c0ff79b630",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/wrapped-closure-value.rs",
+   "source_sha256": "1ce833ac5ec5b35f1c122701e88af5c816bce40bebc6504b47fb9ac08fb756bf",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-with-closure-inline-fault.rs",
+   "source_sha256": "5b8b46007b44604ba1e0ae2387782dd2ca15c07d764ce19aad3bc591fa75bc8f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/zero-with-inline-type-length.rs",
+   "source_sha256": "9f35a179190d4d9eed53270829377bf1d9c525f36b5c64d91f1141927d503b3d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/inferred-reference-result.rs",
+   "source_sha256": "88f326d7f3372effafbb1951b68f3efddb2c91bbfda5f07452e7cdee96e3e330",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/borrowed-parent-closed-inline.rs",
+   "source_sha256": "d28cde5e4895f05d307432da5285c054c16eeccca994fa3783c4fba35e6b0bc8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-context.rs",
+   "source_sha256": "a800d9bc8d0a2bf43b7fd2dc82632646733b6a40b33c89ffd4c013a8a3102b85",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-reference.rs",
+   "source_sha256": "c5c48cccfdc008bdca872d010c96c3878e4e5281d48c053c75e2b15f85b0eab8",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-mutable-local.rs",
+   "source_sha256": "fbee7fc32c72681a1853922eece29c8666249dab8df03c5a95eb2662d186a12d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-nonconst.rs",
+   "source_sha256": "fd774af59895b07f3290e7d342e5b0ab1d826525f897b122a4c8c2b3e4a47606",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-return.rs",
+   "source_sha256": "826b2346078924db6ddbdb84956d38230196ae8718a4f724dd8d00c0ff79b630",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-parameter-capture.rs",
+   "source_sha256": "2401ae38e9e5b9919fac43de6492639fd68a503f21b0d139befd52ca21673f8b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-unused-fault.rs",
+   "source_sha256": "38d80961df412c82eeb1823cf19f4329041d101cb2a67a754605b736520a4018",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/direct-owner-zero-repeat.rs",
+   "source_sha256": "fd85fb5ec2c79e082877c586e2fbbd605b3753ba53239281eb85424d9a298209",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/inferred-direct.rs",
+   "source_sha256": "70bd3463e437ff0ae9913aa4d263b50adf60ed1f0c439d1acbad2f1e3fa25e6f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/inline-local-annotation.rs",
+   "source_sha256": "fbf1f961f74665bb8ad9205e2df4dfba81c84b172c620b9db9cf20bb74d9eae2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline/inferred-return-context.rs",
+   "source_sha256": "dfda7ab65fbc3bf8abf964388dad8d0aeb7441e1ff8d18c4586ffa79f30f6b09",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-owner-context/static-inline-scalar.rs",
+   "source_sha256": "07468d88254801fd2fe8682dc06f3c39045b50714fa0a9df8889a3645218dabc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inline-owner-context/const-inline-scalar.rs",
+   "source_sha256": "353e280997fe0c79aa5be3259bd895ad34b1ad1c99648a5bc46f885c8b8b10da",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inline-query-context/scalar.rs",
+   "source_sha256": "c0a4db452548a652277a10f5c56297a5bbf8fd2d7b451751416a1e2e87ff6d4d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/scalar-nested.rs",
+   "source_sha256": "d8dd9b8f86beb0813a27637dd4d7456e148fba274d6edc28b6f0bab20fbe57d4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/scalar-closure.rs",
+   "source_sha256": "24b4a7131fa297549c878a0ced91c0a0391bae0d281d5631df1b548c64028470",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/foreign-parent.rs",
+   "source_sha256": "43b157b829fa42068a26f3a0f8250ef585b04ead66249eb477fad342a091057c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/unused-runtime.rs",
+   "source_sha256": "eb2e2afc62826fe94a6af33900d9dd39df2ac9ff02607d9df7bf09573c5013a8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/required.rs",
+   "source_sha256": "ee0601e9bb650dc03f1a46f4c21c14b4c51e61170c6be5c210543f3095422130",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/nested.rs",
+   "source_sha256": "0d62bcebc1554dfdd06a2861c9714984b5e4260c857d0ccc741d9cabeab3084f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/closure.rs",
+   "source_sha256": "527c9f6beba3711118d2861853e9b44a70d25aebfbd105c40aab597dd70ba564",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/paid-lifetime.rs",
+   "source_sha256": "b002583e43134c3f227d6654dffa5be489c57e66fefecc2203572d03ac75976b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/foreign-lifetime.rs",
+   "source_sha256": "c2a69c0c96ac54bd79d2fc176972630ae33e03fe00517500eb3cedeabed99455",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/unpaid-lifetime.rs",
+   "source_sha256": "f01c03469df0b07d940e20c9bc92d4a83c5f7e1120dcf8c781b1b580c6538984",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/siblings.rs",
+   "source_sha256": "04095b27296ebbcd62d5c9a735ecc9ca1039351b9e187fb8924abe7aca5df37c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/siblings-drop.rs",
+   "source_sha256": "caef1ccdc8cb68c400d7da8d439e717df55b9f1d281fcfeee1c70bc74299b0aa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-query-context/faulting-child.rs",
+   "source_sha256": "59dad0c1345558d31512ef39f777269f614d0013c1c504f5991c4ef97f6375a8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/caller-lifetime.rs",
+   "source_sha256": "58ad0c52750ef132e7e4cd7162af3a4ab2643b05178dfa1e180cca945ac84586",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/caller-static-bound.rs",
+   "source_sha256": "e601d5f901185aa216b4531d2bf9b25f1cedd1a000f2a0885fe7e42b4c9b862d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/caller-cross-bound.rs",
+   "source_sha256": "df5f495d39b26fbdd9f359f64582fbfdb728c44c6b264b5c87904df293eefe92",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/repeated-callers.rs",
+   "source_sha256": "b7e6fd8d2af0fe81091c51d4dc1a0f03176950af790ed9a21803d3024677f030",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/fresh-dispatcher.rs",
+   "source_sha256": "394e834c5ecde90f4d9b891f5e36d37bc4ad0c1429f4c6d1224edfbc729367b0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/cached-unpaid-caller.rs",
+   "source_sha256": "93bb2431ab39666f74d48b9d376ec9237392d441894334feac432bbc737314a2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-execution/missing-cross-bound.rs",
+   "source_sha256": "5d99e2ea006a7844043dc29e41f4827a25440525dec4864569eb84617fd0ac68",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/migrated/discriminant-statements.rs",
+   "source_sha256": "239645bad5463f6245e3255b066adfdb96199f2f37794032546b285f89c125be",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-statements"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/migrated/generic-constant-statements.rs",
+   "source_sha256": "95b525171d545c1bf80a4bd1e756a0c085ccd9af9256329bd91eee27ecb82311",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-statements"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/migrated/discriminant-function.rs",
+   "source_sha256": "e2e3fb57917a2afe38c1ffba4ac1e596a5899a4579dcb8651025b549f10b1294",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-functions"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/migrated/nonconstant-call.rs",
+   "source_sha256": "54ab3c1eb4b81035da6042a44441fa02d4e5bd8fabb8a8faaf2125aaa98f139f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-call-eligibility"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-output/inferred-inline.rs",
+   "source_sha256": "e65e48bfe89fa6aee4ddb5be69a6b722354dd13d2c9deb386af68bef7a4f3399",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa24.closure-captures-and-calls",
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-output/inline-local-escape.rs",
+   "source_sha256": "9475a8356e05814dc311b79d5b04e7bb5919c314fa9f95c9c778d691a41edcee",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa24.closure-captures-and-calls",
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-output/explicit-inline-return.rs",
+   "source_sha256": "5bdf4da582088536d9f8e4ac243587156e90f4a14366afacb58a04cec66d431e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa24.closure-captures-and-calls",
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/reference.rs",
+   "source_sha256": "31e9b00dc4d16376fbb6f5822e683d8afa9f968182e409c9a2f4bc32dfc2c397",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/product.rs",
+   "source_sha256": "4a695216743aeae32a27e2b61a5880b279946e5bf16023c1f4115e0a8b264a72",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/paid-relation.rs",
+   "source_sha256": "76e18568e91428d7dfcd36306ac8da1e03d2e8e0890208dbcc3af26b5be461a3",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/paid-static.rs",
+   "source_sha256": "aa12f624b49e1a332793297dea32c430365728832ca907c779dbb7c569edb88b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/dangling.rs",
+   "source_sha256": "d40102ef34c43cac74ae649018e81d0a966bf7759fe1d744734e067d160c1b6e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/unpaid-relation.rs",
+   "source_sha256": "b7a369cf971841cd9c1f6e066ab0cd4eb961fcc14676e8da88ef48c89e006ee4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/lifetime-initializer-open/unpaid-static.rs",
+   "source_sha256": "1c3cded67ee2e807e39ec8c21d99e1e0ba268c51de1a90cbbafeda8b1aa437af",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/ordinary.rs",
+   "source_sha256": "ca2c8a57da29edcb94ff1a4ec5cf310430221cd84d8a4ca563c021e8936432c6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/pattern.rs",
+   "source_sha256": "6df2a1e4fde263ad5bee0ac3c607c9f7e925456204a42ab60381f801d3cfb088",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/inline.rs",
+   "source_sha256": "996c5340835db0c0cff873105953e1bb88097fc3b6dea01e542dc4ec01db7f5e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/nested.rs",
+   "source_sha256": "d0ca4d5e6fc9cbd55d94982e790e1d278c6d53eba28067ec07f7980efe12fc30",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/function-binder.rs",
+   "source_sha256": "db29b51884f4d6ea570d2528db7b61de84a138b41dd4d0053aec36b77ea49c41",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/repeated.rs",
+   "source_sha256": "01fd937cc662a5eb3b189b11ff0d4a6ae9a0728dab561b76dcadc45b44f3d304",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/projected.rs",
+   "source_sha256": "93521eea6c27254a4de707fe4791fd1a0c45a9556b4a35a57c21e16fcb8bce83",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/paid.rs",
+   "source_sha256": "9dafe603fef5d35ef9ef52e9930b3e6a879cca6bb24e42ea949291ba93f1138f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/unpaid.rs",
+   "source_sha256": "02f7e3263bf7dedfa8f74adfb8bdf48667b34d3cc04543d3fd91c2fbbf2db7f0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/wrong-result.rs",
+   "source_sha256": "af35cbd23557f673fe14890036b7f0d24a865b4aa94fdf60db2bc58e112d2199",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/closed-control.rs",
+   "source_sha256": "621764090327b2bee45c34048b642a5b16e8f0e130ca0f670a098451447d46b0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/mutable-type.rs",
+   "source_sha256": "d9d739c073c10b2b85b98faf8fc51d0fb11da00c7fccf9c283d047ce29e1e36a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/open-type-initializer-context/generic-pattern.rs",
+   "source_sha256": "8222c109ef7fa8bfdbdaac3239bb49468358ef520e7fbdd506b8660ff0071657",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.open-type-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/discriminant-match.rs",
+   "source_sha256": "d5c79e432d46a6cc8071d7dde021728c5913cb113901a3b99de2f3964ead18ac",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/forward-pattern.rs",
+   "source_sha256": "fc55e0ed73bd06d8382c44c6074427319c71ef309b340b6c408106e46f566d3e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/nested-constant.rs",
+   "source_sha256": "e8e19e0c52a75f9e9a5eb91e5a618399b650e9f064ac3666f63b57abeffaed39",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/callee-pattern.rs",
+   "source_sha256": "f972b18a7a30ce8fda3309eb77d6f64e82bf8252b78b3889aafdeb89a1e8d8f1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/forward-callee.rs",
+   "source_sha256": "f1e64cef17c2fedc613c6a8c88608396c1923af2cef2c0e53345a1d8878b32de",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/forward-enum-cast.rs",
+   "source_sha256": "6f87b241ce497bfed2217dbc8088669b4a927b61f0a1412149a7135fc64ebdc0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/callee-enum-cast.rs",
+   "source_sha256": "0d262e524c3087a02e9a0b93552e722855ffba6067b7a1b7661dbd1d31459f02",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/ordinary-pattern.rs",
+   "source_sha256": "22e88c1e0bc4bb32d944fb393785895476eb0c7bc472580a18d77f5354b4d443",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/discriminant-cycle.rs",
+   "source_sha256": "9274b0b223e36f6b0c84912c5b10f382b489297ad3bb0f997a1dd95db789a953",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/pattern-value-cycle.rs",
+   "source_sha256": "24a3b2afe74121ab525b7b54e0743688c6e0b906f6aed793de1cc7dd2e81aa82",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/cross-enum-cycle.rs",
+   "source_sha256": "e53e9b22611f8b3e98ef3f72be55f6d867229b0d3b2da053d1adff4d8155bcee",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/associated-scalar.rs",
+   "source_sha256": "0a9f8293fa0c183c5deb379dcbdb53f48a2ccb930e656326242d71910ce85484",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/associated-nested.rs",
+   "source_sha256": "b397d72e4714f796d1838d4dae45e447dc1317e50ac23fe7f73bab18baddb9fd",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/associated-specialized.rs",
+   "source_sha256": "215e0736009c33c8ef84006aed0f1b37fb414017aee00562e1c8be55221cad24",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/associated-range.rs",
+   "source_sha256": "74b9f44aed4b9038bfc0a45e98f6d59860c13ad6691073704808500147957091",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/array-bound-pattern.rs",
+   "source_sha256": "162f8c687aa0eba6931edc109fb2725b078fef99045209908cc8b0e966ad9ffc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/associated-cycle.rs",
+   "source_sha256": "259ebeb824f56f82406151fe732935c883e0773a9f217f11730a81f3079a7930",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/interleaved-lifetime-bound.rs",
+   "source_sha256": "b298008a8b0a0d52f2509db3ff87477eee60e443932cb4a227e2f9bf082cf896",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/interleaved-lifetime.rs",
+   "source_sha256": "50a434cbad50b6b565ce7066711b728f3f841c3bf21b2c66811f71577fcc9d72",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/source-independent-instances.rs",
+   "source_sha256": "096cf33df1c0a3bdeb79664c119e9c54961845ec5455a40038ea751f7fa74973",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/source-opaque-pattern.rs",
+   "source_sha256": "f79eeeccfc3b91013889af474ed4c961614619bba4cbbedd9a6602e17340ce9d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/source-self-pattern.rs",
+   "source_sha256": "a1ca114907bb073f7892b78621f82907a9a6135b2a374e90732d778ccf7f48dc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/skipped-associated-pattern.rs",
+   "source_sha256": "5f8d8b40fa77276eac7f58de1bb806cb445fd94dcfc3781e4880f170daea2372",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/exterior-dispatch-owner.rs",
+   "source_sha256": "a3efa28bbf82cc64ef912cc03b601968b6cb94d92c48c17ae80b64cada570220",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/suspended-body-pattern.rs",
+   "source_sha256": "ee1bcb87126589e4da087496b9f43029b12006d699d1c01e1c581d28aa8cc1a9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/reference.rs",
+   "source_sha256": "da962b41142e268cc1f76d36b08e23ee5ad366efad6b276f583f63e897b8c3ea",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/product.rs",
+   "source_sha256": "1ad00224c6739098bf939e0ad0394deec9c51c6cf755e775541f3266187a1315",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/paid-normalization.rs",
+   "source_sha256": "619d122acf16f0811297380463f7e8ba4ac438ca5d997cb5bfb8198b6475d143",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/unpaid-normalization.rs",
+   "source_sha256": "246798564e45979a097494c5a14a1e958a51c3d7cb92ecfbed02c9ea8f75bc26",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/wrong-referent.rs",
+   "source_sha256": "9ca47e726f7622f2b2db691623a073a2fb09a7620d381e41db8b3f3976fa5b12",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/wrong-mutability.rs",
+   "source_sha256": "0d6d365b826dd1803dcf47e1be53b06c4460fb70b2e66f223329378db9d5fac8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-tuple.rs",
+   "source_sha256": "f800c390da6dbe9d48b5f36b889c6ebfae2a456ad76424a14321d280ef7d1cc1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-record.rs",
+   "source_sha256": "8bc632955ad836c1abe15f39b8cfb5a0f1be4cf26e6a30ff7a5a0d6d14a17f70",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/nested-reference.rs",
+   "source_sha256": "61475af90360f9551c342aefe409f4f4db4cd414d6c9f6222a37c05f85ea1b53",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/nested-tuple.rs",
+   "source_sha256": "3ad38862e3e130e3436ed78bf2a2dc51c819f62dc2896512535447c4a10f0947",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/constant-function.rs",
+   "source_sha256": "2e3c6cb635a95fb35689a9a23126252b5be7b0c73c6c2788d15e78fa7c9fcde7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/unpaid-source-relation.rs",
+   "source_sha256": "87b98b9af01aab6531d1947a641db94e2895fd0ecaaf9e8a639d03a67ef14efa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/unused-runtime-call.rs",
+   "source_sha256": "946a5202e934f03689c9f95fd4135c29f2eec8e1edc463d2ab359b4523a255aa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-reference.rs",
+   "source_sha256": "ec473fef1ab7facb1de325dd26d3b68a9d6fdaab4b32d77f672507623515e640",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-paid.rs",
+   "source_sha256": "0bea6a09f6212962f4eeb60673dc3da14de9ff1f4d980803b6279eae94eaa2ce",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-unpaid.rs",
+   "source_sha256": "15c26158c9dd442d63b93efee5ff9805158c8ce70c13adbc297cbacfab62d774",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-scalar.rs",
+   "source_sha256": "ea206e2d9b2b0ec92abd0ce4f25e46766d82ac29468608baa9bc5999a6f7f143",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true,
+    "reason": "Inherited PA13 Reference/rustc non-reference named-constant discrepancy; course accepts after projected scalar typing."
+   }
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-wrong-referent.rs",
+   "source_sha256": "75332166c59cf33792e3f0ff2ebe8eb606c6e2d09a2e23df02ac58be32f8cda3",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-wrong-mutability.rs",
+   "source_sha256": "62ab953d0aec8f168963330b3499d763bd658bad26a5cd0a524ac2a8121071d5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-forward-pattern.rs",
+   "source_sha256": "76f6a03ae6126fbf18dd9c2b79eb47c1a77cd161e75d37e743458118146c7f02",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-nested-pattern.rs",
+   "source_sha256": "a142aa922c25c0817c3beab8687ed749ae5f323a1e30cc1d550bc7db08270413",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/projected-initializer-patterns/selected-early-pattern.rs",
+   "source_sha256": "77cdadedeced5b7862fade7ea0e5af3149a905a70767cd5ea872b5ea6c8def9c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.projected-initializers"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/bound.rs",
+   "source_sha256": "6edd96261a29fc13f57c8f759f3fdc8c3d9adb192577b4c7add9140c0fb3df30",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 0,
+    "kind": "program"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/dependent-associated.rs",
+   "source_sha256": "ff26c47eaf57dbac60de332181e8287b743b493c6602cccda4b91fe8b36bd4c4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/faulting.rs",
+   "source_sha256": "2c6ebc0f4d2c91bd242db2f0715b802cc40f2c257e08d3ed25442c4f4f19ed58",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/invalid-unused-body.rs",
+   "source_sha256": "3f8cbd9bda9e58f23f91b3237bc1c24969daf5dfd309f2a5ed2d7ca54e07f3ce",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/lifetime.rs",
+   "source_sha256": "238d158624befda29811677b1a8aa70207d92507dcde2fc34695a16b3cff608b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 0,
+    "kind": "program"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/multiple.rs",
+   "source_sha256": "9d38410b77c99f2de84ab9b7b7a1b95c78a964f6eed9836a967b0e2ba115125e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 0,
+    "kind": "program"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/ordinary.rs",
+   "source_sha256": "38b4c54dfc7fad2840d4b86de5d1dfc2b264a7756c5dcfb19ef321e0ad4b4a49",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 0,
+    "kind": "program"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/skipped-dependency.rs",
+   "source_sha256": "e81971d2ab6bafaec53adadd9f512d78182424d244a42ff7dbaa0f9db01f3deb",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/type-outlives.rs",
+   "source_sha256": "df75369611ca9a54e8872d683794cf34d8d2ed6224d84be4e687a93650641f96",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 0,
+    "kind": "program"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/unpaid-bound.rs",
+   "source_sha256": "2d4cd90f344e0071bb5762401efb0b5bda900e7d0b51a019008cdeac059e1228",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/rigid-pattern-context/unpaid-outlives.rs",
+   "source_sha256": "a85d4429d40deb8eebc1d02208542705e4eb547357cb7e58cc2b595681873941",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.rigid-patterns"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "emit": "obj",
+    "status": 1,
+    "kind": "program"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-written/nested.rs",
+   "source_sha256": "4335838a054ad4bb88145796d20ec0f2e1e193bde6ce9fe36c9c29a8bcd3f7fe",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/unsafe.rs",
+   "source_sha256": "5fdebf7f35e463277ed3b22ac47b1a00c6713e59e03f0c9f385eb2dc87999cd9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/mutable.rs",
+   "source_sha256": "ee60f9fadee1e4900d96d9403b8674bfc6a749b0120833428a5ed0b631241fed",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/reborrow.rs",
+   "source_sha256": "c9cdbc3beaef9f66fa6cc6d7bae6470c8a691a31bee488487cd369d7f4d6bdc2",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/closure.rs",
+   "source_sha256": "fa28f033483cf2850b128e97d0bb540a29c6086fff1bd593a818b099b89642d5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/method.rs",
+   "source_sha256": "4692692ea33f4c8d14a12331dc64b99177b806d37ed809b95deab22de1e3d32d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/promotion.rs",
+   "source_sha256": "ac1aac25694b33d70ddace73dc556219f876ca655e0223ae24aa92188b196402",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/static.rs",
+   "source_sha256": "51bc0cf7d748a73d0d6364b431ab0e82dcb064b100464e8393ccbfe099d12c09",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/dangling.rs",
+   "source_sha256": "c87139d3f18c0667672b05ff7953dc26ed42016a492c3f481f025c40f73d2648",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/static-local.rs",
+   "source_sha256": "9c6e73c8c94da93ca122d824ede935e10978ebbc6b8f4d68be68bfa824d8a1be",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/outer.rs",
+   "source_sha256": "0b3934e5f5ed0e56e35b2f76c6b1a1a7e3064a33fe6858484ae69c90d1819dca",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-written/non-const.rs",
+   "source_sha256": "9d2f9855f79a0b2cb94dd0061044b3c7b00a9a99d0d73da4b05ee43966c0ff1d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-const"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": true,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/inline-specialized/const-arguments.rs",
+   "source_sha256": "9dafe7ff00b87ffbe7d2df128d45ca1ed27cfe0f1eb26523689824e17c202527",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/early-late.rs",
+   "source_sha256": "ef8a20c44fe4b96e7a492c88f2b4bd777013b01b80a698f080a5a40681ff7e5b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/nested.rs",
+   "source_sha256": "80dd9acac3825ab1619c142654bbfb7100514f4097d373253fb05cde689ac7cf",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/erased-type.rs",
+   "source_sha256": "2ae6ae13b77dd4f9226c3d4598509f8b20ea4b95b99b14539afb5730e7138767",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/array-result.rs",
+   "source_sha256": "61a3b39ae829f24955aa233e9c4620ba8d0c6641ba429dd04e68b97f174e3e2d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/generic-closure.rs",
+   "source_sha256": "1b1198da264b80c742a917b8d8e9045e2e83aecfeb82ae8acbab6cd545474a0e",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/captured-context.rs",
+   "source_sha256": "6cf17fa187ae75450df3b308a5333c5d7f49b9ecb13e5bb40950009bd01ca923",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/zero-repeat.rs",
+   "source_sha256": "79cb44ed8703f3d757543ef1843191cafafa0bb40bf9d3025127e2a81018e7e0",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/const-loop.rs",
+   "source_sha256": "98e368aad884814529fc205537fa9fd571be0814a343e43522cb7e598cbd5b6a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/non-const.rs",
+   "source_sha256": "8a5aa36149302acfdfa5a1b1ad957e26488e3d4d73593158b5a64ecb06a3f05e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/division.rs",
+   "source_sha256": "f4d88f396344e49154080122348be667dd921140fb63b59fe971361cd25f5f07",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/local-capture.rs",
+   "source_sha256": "21cd1fe073a0107c9f5192bd331ff815e438094323705dec124fa53ca89098d8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/zero-erased.rs",
+   "source_sha256": "710ecb377a7e635033d83074ff9c79d7ccf7638c3e70b7fb9060993582eadd28",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/nonzero-erased.rs",
+   "source_sha256": "a6d367bd0ad8b1b9bc401691c16307cc0a65538b539901429236fd7650df99ea",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/runtime-zero.rs",
+   "source_sha256": "395dca597d395531de2bc7e44c8424c42d79467e9a1685f77393058750695ef6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/zero-eligibility.rs",
+   "source_sha256": "2ecf2e57a3b80d9c6121ec40b99a2b506ccc032e09a2968a86a1e6011b1067a9",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/known-zero.rs",
+   "source_sha256": "0b439ac67103c259474a4e94a6a3e589f612e5e71c3e60f7a39e923c68b21583",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/zero-value.rs",
+   "source_sha256": "55bf5b8bdc7ceec1bee0dc9c64acf3477d1cf0d479eb4eb616ef0708a7f3a082",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/associated.rs",
+   "source_sha256": "5e6625c18999ce41549912d2878ff758ff1045a3266092bf7114e725cefd2962",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/generic-type-check.rs",
+   "source_sha256": "380b74bee70624feb3e3a2d98b0994906b7be9397d3b6b7c94bd1333d38bb918",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/lifetime-owner.rs",
+   "source_sha256": "c91b1c1af1264b50878e6abfeca612efd058c83381554a7d86bdb060e8454418",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/lifetime-closure.rs",
+   "source_sha256": "677f2fa0b1a30cc559d47ade19610089c694717e3494c7c0bc890fbbcfb20228",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/distinct-recursion.rs",
+   "source_sha256": "ca7025818f53aa12fcbea791c3dbe3178a9c0a5d055ea24c443055a15d9f4d98",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/cycle.rs",
+   "source_sha256": "52bcd6752e4b6a0a60ea0b41117e3fc120a6a4706fc2bc7ada3dfd0a5b176387",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/unused-nonconst.rs",
+   "source_sha256": "a5ee9f7027f545a7ba1fb649ea33c1a31a5f55aca0339973b605e6a56fa8a36c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/captured-erased.rs",
+   "source_sha256": "4c8533d02de73b2c54d9e13eabf969ea8f91cb98bbb4928ffa2bd1d711b66710",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/captured-late.rs",
+   "source_sha256": "839cac53fc367071a7e4a0f540a54cd8086d07e73a7a0c8d8e6048e55b5c1883",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/function-pointer.rs",
+   "source_sha256": "70606006f3512bc7c7d186adc2e6f8e10ca09db174b571f722d4351b28caae9a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/selected-pointer.rs",
+   "source_sha256": "6dfdf72f1b56eac168fd9f9c50be8856ee8de78ca1989beae26b887667935e56",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/pointer-mismatch.rs",
+   "source_sha256": "adf531141b6e188c35494fe143e8b78c5d793cf3233c5ac81760d4f566053713",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/inline-specialized/captured-pointer.rs",
+   "source_sha256": "c5692a50b1484cb87981dd23f751b291f7f6f7aa5a74598d32d9f3f254c73fa4",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.inline-specialized"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/statements.rs",
+   "source_sha256": "25acd3eac51f7a8b22f7f2c52a7afd6dcc1333ea2f714dca54ee4c76c75f2e93",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/erased-type.rs",
+   "source_sha256": "2339ed59044a70093d1cff6207205d05a28ba3b34b9ec28dabc9e0dfb1841aec",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/forward-callee.rs",
+   "source_sha256": "9701b9a38f7e0aeff533824a5894fcfd453dc33303f1f268dfd8f8f8bdad5604",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/const-machine.rs",
+   "source_sha256": "2235682caf38b12b5cb03e8ec0a51befb73f7dab68b9197b7f1b24ee3ccdbdcc",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/distinct-recursion.rs",
+   "source_sha256": "6cfa126e7e606df11024d48ba3bbcc99790fc1bc67b5dca2c355b34a272f11b8",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/nested-inline.rs",
+   "source_sha256": "94ad76a8f05464b660bf23e4a722f48635d840d5497f4c4dd12875efab93c53b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/static-suspension.rs",
+   "source_sha256": "6d0d463b4146a4268e72def13ee25a2e17ce6b35dc6fed4997c42b42b805dc4d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/qualified-trait.rs",
+   "source_sha256": "8869bc7bb1ddc5e74f98525bbc77b975816001cccf9c2d2f1f373f616c194be1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/cycle.rs",
+   "source_sha256": "9459005e6c5e1b5a02c45c26fd64c79b4242610d7959a6ccc6ee8dbc4904042e",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/fault.rs",
+   "source_sha256": "6a1175c5508c500cef6f155c378f06dc133909e55618c551bf39eeb16c278a65",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/unused-nonconst.rs",
+   "source_sha256": "5d12714ce405c5b0d2f2cc34cfa06f7f30cec7d8a0a78f7a144fb928d11ae4ec",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/skipped-nonconst.rs",
+   "source_sha256": "952dd6e5d766a33afb8d36d46df4e3549c135d558cf3be4b3f0b1f0fc7fb0d98",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/mutable-static.rs",
+   "source_sha256": "c2ddf283f047ebbf576c43e6c81e57998a5a171453013e2aa236f5fc7c8cb7cb",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/cross-definition.rs",
+   "source_sha256": "21a3f2e26e2db5027a7cf25d003ad28849acf6563fc42dc791f8f26062365039",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/projected-result.rs",
+   "source_sha256": "93189b4c4625187c63295aa6950160c8a912b3f4a48845e0718e27b60d0977a5",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/shared-reference.rs",
+   "source_sha256": "40218997fea51c620fef8217d765bd7782176f219c7168f025d9c27ca177bc34",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "object",
+    "reason": "Complete entry-free source contract; compare relocatable object acceptance without adding main."
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/associated-execution/dangling.rs",
+   "source_sha256": "961631da44273faf4425b955429428b7b3db4e24f5b64b0bff1315070606e02b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.associated-execution"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "library": {
+    "crate_name": "const_callables",
+    "disambiguator": "pa25"
    },
    "mode": "--emit-lowir"
   }

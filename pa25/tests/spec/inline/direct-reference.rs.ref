@@ -1,0 +1,9 @@
+constants 1
+declaration def=13 kind=function type=22 const=false status=checked-body
+declaration source=0:10 kind=inline type=21 const=true status=checked-value parent=0:11
+root inline source=0:10 type=21 value=v0
+root promotion owner=anonymous:0:10 instance=none expression=0 type=11 value=v1
+value v0 type=21 pointer allocation=a0 write=shared-derived metadata=none
+value v1 type=11 integer bits=00000000000000000000000000000007 metadata=none
+allocation a0 type=11 origin=allocation contents=v1
+eof declarations=2 roots=2 values=2 allocations=1

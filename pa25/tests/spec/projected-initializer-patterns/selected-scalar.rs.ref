@@ -1,0 +1,15 @@
+constants 1
+declaration def=13 kind=function type=28 const=false status=checked-body
+declaration def=14 kind=function type=30 const=false status=checked-body
+declaration def=23 kind=const type=11 const=true status=deferred-initializer
+declaration def=27 kind=const type=33 const=true status=deferred-initializer
+declaration def=28 kind=function type=35 const=false status=checked-body
+declaration def=29 kind=function type=37 const=false status=checked-body
+associated-value instance=23:16 status=source-complete result=deferred
+associated-value instance=27:2147483654 status=source-complete result=deferred
+associated-value instance=27:2147483657 status=source-complete result=deferred
+root promotion owner=def:29 instance=none expression=7 type=11 value=v0
+root promotion owner=def:29 instance=none expression=19 type=11 value=v1
+value v0 type=11 integer bits=00000000000000000000000000000007 metadata=none
+value v1 type=11 integer bits=00000000000000000000000000000008 metadata=none
+eof declarations=6 roots=5 values=2 allocations=0

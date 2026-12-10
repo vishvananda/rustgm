@@ -8,12 +8,12 @@ function @entry() -> i32 {
     call void @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f7264735f63$internal$rg.78.i2(%t0, 42)
     %t1 = addr $s2
     %t2 = addr $s1
-    call void @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f7264735f63$internal$rg.175(%t1, %t2)
+    call void @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f7264735f63$internal$rg.175.i3(%t1, %t2)
     %t3 = addr $s2
     %t4 = addr $s3
     copyobj 4x4 %t3, %t4
     %t5 = addr $s3
-    %t6 = call u32 @rgc$4_62617365$24_706132395f7472616e73706172656e745f7265636f726473$f$6_756e77726170$.i3(%t5)
+    %t6 = call u32 @rgc$4_62617365$24_706132395f7472616e73706172656e745f7265636f726473$f$6_756e77726170$.i4(%t5)
     %t7 = cmp eq u32 %t6, 42
     %t8 = convert trunc i1 i64 %t7
     branch %t8, ^b2, ^b3
@@ -42,7 +42,7 @@ function @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f726473
     copyobj 4x4 %t1, %p0
     return void
 }
-function @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f7264735f63$internal$rg.175(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f7264735f63$internal$rg.175.i3(%p0 : ptr, %p1 : ptr) -> void {
   slot $s0 : obj<4x4>
   slot $s1 : obj<4x4>
   slot $s2 : obj<4x4>
@@ -59,7 +59,7 @@ function @rgc$6_636c69656e74$26_706132395f7472616e73706172656e745f7265636f726473
     copyobj 4x4 %t5, %p0
     return void
 }
-function @rgc$4_62617365$24_706132395f7472616e73706172656e745f7265636f726473$f$6_756e77726170$.i3(%p0 : ptr) -> u32 {
+function @rgc$4_62617365$24_706132395f7472616e73706172656e745f7265636f726473$f$6_756e77726170$.i4(%p0 : ptr) -> u32 {
   slot $s0 : obj<4x4>
   block ^b0:
     %t0 = addr $s0

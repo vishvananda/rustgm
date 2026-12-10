@@ -1,0 +1,9 @@
+constants 1
+declaration def=13 kind=static type=13 const=true status=checked-value
+declaration def=14 kind=function type=21 const=false status=checked-body
+declaration source=0:2 kind=inline type=13 const=true status=checked-value parent=0:3
+root initializer def=13 type=13 value=v0 storage=a0
+root inline source=0:2 type=13 value=v0
+value v0 type=13 integer bits=00000000000000000000000000000025 metadata=none
+allocation a0 type=13 origin=static:13 contents=v0
+eof declarations=3 roots=2 values=1 allocations=1

@@ -261,8 +261,8 @@
       "id": "const-memory",
       "owner": "pa25",
       "title": "Symbolic constant storage and provenance",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "const-machine",
         "unsafe-places",
@@ -277,14 +277,24 @@
         "28.1",
         "28.5"
       ],
-      "exit": "Close complete numeric/ZST/union/enum/closure/static/reference graph families and escape/validity controls."
+      "exit": "Close complete numeric/ZST/union/enum/closure/static/reference graph families and escape/validity controls.",
+      "manifest": "pa25/tests/units/const-memory.json",
+      "implementation_evidence": [
+        "pa25/tests/units/const-memory.json",
+        "pa25/tests/literal-backing-outcomes.json",
+        "pa25/tests/sequence-outcomes.json",
+        "pa25/tests/rest-view-contract.json",
+        "pa25/tests/dst-tail-outcomes.json",
+        "docs/pa25-const-memory-release.md"
+      ],
+      "release_evidence": "docs/pa25-const-memory-release.md"
     },
     {
       "id": "const-callables",
       "owner": "pa25",
       "title": "Advanced const queries and callables",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "const-machine",
         "const-memory",
@@ -299,7 +309,17 @@
         "25.9",
         "28.6"
       ],
-      "exit": "Implement actual const-closure creation/invocation/storage and retained conditional/open callback and cleanup cases. Retain the Rust-positive composite conditional Destruct provider impro3.rs and its exact PA25/31 proof/cleanup requirement in docs/parallel/source-const-repair.md."
+      "exit": "Implement actual const-closure creation/invocation/storage and retained conditional/open callback and cleanup cases. Retain the Rust-positive composite conditional Destruct provider impro3.rs and its exact PA25/31 proof/cleanup requirement in docs/parallel/source-const-repair.md.",
+      "manifest": "pa25/tests/units/const-callables.json",
+      "implementation_evidence": [
+        "pa25/tests/units/const-callables.json",
+        "pa25/tests/spec/const-closures/semantics-reference-v6.json",
+        "pa25/tests/spec/captured-const-calls/manifest.json",
+        "pa25/tests/spec/closure-members/manifest.json",
+        "pa25/tests/spec/const-adapters/manifest.json",
+        "docs/pa25-const-callables-release.md"
+      ],
+      "release_evidence": "docs/pa25-const-callables-release.md"
     },
     {
       "id": "hook-closure",
@@ -338,8 +358,8 @@
       "id": "format-derive",
       "owner": "pa26",
       "title": "Built-in derives, formatting and panic consumers",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa26/tests/units/format-derive.json",
       "depends_on": [
         "source-declarations",
@@ -354,10 +374,14 @@
         "26.9"
       ],
       "implementation_evidence": [
+        "pa26/tests/units/format-derive.json",
         "pa26/tests/hosted-format-runtime.json",
-        "pa26/tests/hosted-formatted-panic.json"
+        "pa26/tests/hosted-formatted-panic.json",
+        "pa26/tests/hosted-higher-ranked-derive.json",
+        "docs/pa26-format-derive-release.md"
       ],
-      "exit": "Execute genuine Formatter/helper/panic bodies; no generated library substitutes or erased operands."
+      "exit": "Execute genuine Formatter/helper/panic bodies; no generated library substitutes or erased operands.",
+      "release_evidence": "docs/pa26-format-derive-release.md"
     },
     {
       "id": "intrinsic-closure",
@@ -485,8 +509,8 @@
       "id": "value-metadata",
       "owner": "pa29",
       "title": "Completed constant and foreign value metadata",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa29/tests/units/value-metadata.json",
       "depends_on": [
         "declarations",
@@ -498,14 +522,22 @@
         "29.2",
         "30.5"
       ],
-      "exit": "Publish deterministic complete graph round trips, remapping, malformed-schema and old-byte compatibility controls."
+      "exit": "Publish deterministic complete graph round trips, remapping, malformed-schema and old-byte compatibility controls.",
+      "implementation_evidence": [
+        "pa29/tests/units/value-metadata.json",
+        "pa30/tests/foreign-metadata-outcomes.json",
+        "pa30/tests/storage-metadata-outcomes.json",
+        "pa30/tests/variadic-metadata-outcomes.json",
+        "docs/pa29-value-metadata-release.md"
+      ],
+      "release_evidence": "docs/pa29-value-metadata-release.md"
     },
     {
       "id": "provided-profile",
       "owner": "pa29",
       "title": "Provided-body public artifact profile",
       "implementation": "implemented",
-      "publication": "unpublished",
+      "publication": "released",
       "manifest": "pa29/tests/units/provided-profile.json",
       "depends_on": [
         "declarations",
@@ -519,15 +551,18 @@
       "exit": "Publish the existing finite artifact/text/native graph and wrong-owner/remap controls.",
       "implementation_evidence": [
         "docs/encoded-provided-methods-checkpoint.md",
-        "docs/public-library-consumers-checkpoint.md"
-      ]
+        "docs/public-library-consumers-checkpoint.md",
+        "pa29/tests/units/provided-profile.json",
+        "docs/pa29-provided-profile-release.md"
+      ],
+      "release_evidence": "docs/pa29-provided-profile-release.md"
     },
     {
       "id": "generic-transport",
       "owner": "pa29",
       "title": "Generic and source body transport closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa29/tests/units/generic-transport.json",
       "depends_on": [
         "declarations",
@@ -546,7 +581,14 @@
         "28.5",
         "30.6"
       ],
-      "exit": "Qualify real separately compiled providers and fresh named generic consumers with complete original/instance, body/region/policy proofs and exact artifact round trips. Whole core is the downstream integration gate."
+      "exit": "Qualify real separately compiled providers and fresh named generic consumers with complete original/instance, body/region/policy proofs and exact artifact round trips. Whole core is the downstream integration gate.",
+      "implementation_evidence": [
+        "pa29/tests/units/generic-transport.json",
+        "pa29/tests/generic-contract-outcomes.json",
+        "pa29/tests/generic-id-outcomes.json",
+        "docs/pa29-generic-transport-release.md"
+      ],
+      "release_evidence": "docs/pa29-generic-transport-release.md"
     },
     {
       "id": "build-editions",
@@ -570,15 +612,20 @@
       "id": "host-graph-closure",
       "owner": "pa34",
       "title": "Remaining host graph and workspace closure",
-      "implementation": "partial",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa34/tests/units/host-graph-closure.json",
       "depends_on": [
         "build-editions"
       ],
       "scope": "Broader Cargo workspace/feature-resolver edge cases and non-pinned host script protocols beyond the finite PA34 contract.",
       "requirements": [],
-      "exit": "Qualify remaining multi-package workspace build-script and feature-unification cases."
+      "exit": "Qualify remaining multi-package workspace build-script and feature-unification cases.",
+      "implementation_evidence": [
+        "pa34/tests/units/host-graph-closure.json",
+        "docs/pa34-host-graph-closure-release.md"
+      ],
+      "release_evidence": "docs/pa34-host-graph-closure-release.md"
     },
     {
       "id": "source-runtime",
@@ -643,15 +690,22 @@
       "id": "core-crates",
       "owner": "pa35",
       "title": "Original core-only crate graph",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "core-artifact",
         "build-editions"
       ],
       "scope": "Original itoa and no-default-features serde_core plus complete selected dependencies; alloc is not required for this unit.",
       "requirements": [],
-      "exit": "Execute independently specified formatting/visitor consumers against the original complete graph."
+      "exit": "Execute independently specified formatting/visitor consumers against the original complete graph.",
+      "suite_manifest": "pa35/tests/suite.json",
+      "implementation_evidence": [
+        "pa35/tests/suite.json",
+        "pa35/tests/core-crates-consumer-outcomes.json",
+        "docs/pa35-core-crates-release.md"
+      ],
+      "release_evidence": "docs/pa35-core-crates-release.md"
     },
     {
       "id": "alloc-artifact",
@@ -676,15 +730,22 @@
       "id": "alloc-crates",
       "owner": "pa35",
       "title": "Original alloc-only serde_json graph",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "depends_on": [
         "core-crates",
         "alloc-artifact"
       ],
       "scope": "Pinned serde_json with alloc and its entire selected dependency graph.",
       "requirements": [],
-      "exit": "Execute JSON parsing/serialization, numeric/string/error/depth and round-trip controls."
+      "exit": "Execute JSON parsing/serialization, numeric/string/error/depth and round-trip controls.",
+      "suite_manifest": "pa35/tests/suite.json",
+      "implementation_evidence": [
+        "pa35/tests/suite.json",
+        "pa35/tests/alloc-crates-consumer-outcomes.json",
+        "docs/pa35-alloc-crates-release.md"
+      ],
+      "release_evidence": "docs/pa35-alloc-crates-release.md"
     },
     {
       "id": "std-artifact",

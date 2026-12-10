@@ -6,10 +6,12 @@
  "target": "x86_64-unknown-linux-gnu",
  "contract": "finite",
  "units": [
-  "build-editions"
+  "build-editions",
+  "host-graph-closure"
  ],
  "discovery": [
-  "tests/grading"
+  "tests/grading",
+  "tests/host-graph-closure"
  ],
  "cases": [
   {
@@ -996,6 +998,253 @@
    ],
    "externs": {
     "renamed_mid": "mid"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/diamond-features/app.rs",
+   "source_sha256": "c0174379cb8b9dfe33d066fd674e7dfbb80a680b90440107277bf46bf2036efa",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/host-graph-closure/diamond-features/base.rs",
+     "crate_name": "shared_base",
+     "disambiguator": "pa34_hgc_base",
+     "edition": "2021",
+     "features": [
+      "alpha",
+      "beta"
+     ],
+     "cfgs": [
+      "host_profile"
+     ],
+     "environment": {
+      "PA34_GRAPH_TAG": "unified"
+     },
+     "externs": {}
+    },
+    {
+     "name": "left",
+     "path": "tests/host-graph-closure/diamond-features/left.rs",
+     "crate_name": "left_pkg",
+     "disambiguator": "pa34_hgc_left",
+     "edition": "2018",
+     "externs": {
+      "dep_base": "base"
+     }
+    },
+    {
+     "name": "right",
+     "path": "tests/host-graph-closure/diamond-features/right.rs",
+     "crate_name": "right_pkg",
+     "disambiguator": "pa34_hgc_right",
+     "edition": "2024",
+     "externs": {
+      "core_dep": "base"
+     }
+    }
+   ],
+   "externs": {
+    "left_side": "left",
+    "right_side": "right"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/renamed-transitive/consumer.rs",
+   "source_sha256": "bdbb5d1ae4328ab598e0aa4db83c9e30bdf534824d9bf9e6f7f40131cc5b5934",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "leaf",
+     "path": "tests/host-graph-closure/renamed-transitive/leaf.rs",
+     "crate_name": "leaf_pkg",
+     "disambiguator": "pa34_hgc_leaf",
+     "edition": "2018",
+     "externs": {}
+    },
+    {
+     "name": "mid",
+     "path": "tests/host-graph-closure/renamed-transitive/mid.rs",
+     "crate_name": "mid_pkg",
+     "disambiguator": "pa34_hgc_mid",
+     "edition": "2021",
+     "externs": {
+      "inner_leaf": "leaf"
+     }
+    }
+   ],
+   "externs": {
+    "renamed_mid": "mid"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/renamed-transitive/reject_unaliased_transitive.rs",
+   "source_sha256": "8f8911f6bcb7b8eb1c252158e75e6c21244c454b969aa126bd336c7db3fe5bd4",
+   "edition": "2024",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "leaf",
+     "path": "tests/host-graph-closure/renamed-transitive/leaf.rs",
+     "crate_name": "leaf_pkg",
+     "disambiguator": "pa34_hgc_leaf_rej",
+     "edition": "2018",
+     "externs": {}
+    },
+    {
+     "name": "mid",
+     "path": "tests/host-graph-closure/renamed-transitive/mid.rs",
+     "crate_name": "mid_pkg",
+     "disambiguator": "pa34_hgc_mid_rej",
+     "edition": "2021",
+     "externs": {
+      "inner_leaf": "leaf"
+     }
+    }
+   ],
+   "externs": {
+    "renamed_mid": "mid"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/feature-isolation/use_enabled.rs",
+   "source_sha256": "3f823dcf254902695c5627479d612da478bc43fb370f8d8da6cb70aa87ab84c4",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "cfg-lib",
+     "path": "tests/host-graph-closure/feature-isolation/cfg_lib.rs",
+     "crate_name": "cfg_lib",
+     "disambiguator": "pa34_hgc_cfg_on",
+     "edition": "2021",
+     "features": [
+      "enabled_path"
+     ],
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "cfg_dep": "cfg-lib"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/feature-isolation/reject_disabled_feature.rs",
+   "source_sha256": "8a07145f50956efb9315cfcb4944ced27b1b2543adc6bb9d26cb0c3ffef0e435",
+   "edition": "2024",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "cfg-lib",
+     "path": "tests/host-graph-closure/feature-isolation/cfg_lib.rs",
+     "crate_name": "cfg_lib",
+     "disambiguator": "pa34_hgc_cfg_off",
+     "edition": "2021",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "cfg_dep": "cfg-lib"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/host-graph-closure/cap-lints-dep/cap_consumer.rs",
+   "source_sha256": "6979df9955222fd5ddebf629afdf47780c33dd5d5fd96fa1431b2949ea091581",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.host-graph-closure"
+   ],
+   "work_units": [
+    "host-graph-closure"
+   ],
+   "crates": [
+    {
+     "name": "warn-dep",
+     "path": "tests/host-graph-closure/cap-lints-dep/warn_dep.rs",
+     "crate_name": "warn_dep",
+     "disambiguator": "pa34_hgc_cap_lints",
+     "edition": "2018",
+     "cap_lints": "allow",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "capped_dep": "warn-dep"
    },
    "rustc": {
     "kind": "program",

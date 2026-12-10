@@ -1,0 +1,31 @@
+function @rg.16() -> void {
+  slot $s0 : u32
+  block ^b0:
+    %t0 = call u32 @rgc$7_6366675f6c6962$15_706133345f6867635f6366675f6f6e$f$11_67617465645f76616c7565$()
+    %t1 = call u32 @rgc$7_6366675f6c6962$15_706133345f6867635f6366675f6f6e$f$14_616c776179735f70726573656e74$()
+    %t2 = binary add u32 %t0, %t1
+    %t3 = cmp ult u32 %t2, %t0
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    store u32 %t2, $s0
+    %t4 = load u32 $s0
+    %t5 = cmp eq u32 %t4, 43
+    %t6 = convert trunc i1 i64 %t5
+    %t7 = copy u8 %t6
+    %t8 = cmp eq u8 %t7, 0
+    branch %t8, ^b1, ^b3
+  block ^b3:
+    %t9 = binary udiv u8 1, %t7
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @rgc$7_6366675f6c6962$15_706133345f6867635f6366675f6f6e$f$11_67617465645f76616c7565$() -> u32
+declare function @rgc$7_6366675f6c6962$15_706133345f6867635f6366675f6f6e$f$14_616c776179735f70726573656e74$() -> u32
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

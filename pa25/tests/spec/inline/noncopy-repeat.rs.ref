@@ -1,0 +1,7 @@
+constants 1
+declaration def=15 kind=function type=23 const=false status=checked-body
+declaration source=0:9 kind=inline type=21 const=true status=checked-value parent=0:12
+root inline source=0:9 type=21 value=v0
+value v0 type=21 product variant=0 fields=[v1] metadata=none
+value v1 type=11 integer bits=00000000000000000000000000000007 metadata=none
+eof declarations=2 roots=1 values=2 allocations=0

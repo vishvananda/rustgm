@@ -1,0 +1,45 @@
+function @rg.16() -> void {
+  block ^b0:
+    %t0 = cmp eq u8 105, 105
+    %t1 = convert trunc i1 i64 %t0
+    call void @rg.13(%t1)
+    return void
+}
+function @rg.13(%p0 : i1) -> void {
+  slot $s0 : i1
+  slot $s1 : i32
+  slot $s2 : i32
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    branch %t0, ^b1, ^b2
+  block ^b2:
+    store i32 0, $s1
+    jump ^b3
+  block ^b1:
+    store i32 1, $s1
+    jump ^b3
+  block ^b3:
+    %t1 = load i32 $s1
+    store i32 %t1, $s2
+    %t2 = load i32 $s2
+    %t3 = cmp eq i32 %t2, 0
+    branch %t3, ^b4, ^b5
+  block ^b5:
+    %t4 = cmp eq i32 1, 2147483648
+    %t5 = cmp eq i32 %t2, 4294967295
+    %t6 = binary and i64 %t4, %t5
+    branch %t6, ^b4, ^b6
+  block ^b6:
+    %t7 = binary div i32 1, %t2
+    return void
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

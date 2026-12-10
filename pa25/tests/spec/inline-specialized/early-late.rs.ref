@@ -1,0 +1,40 @@
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$f$3_72756e$() -> i1 {
+  slot $s0 : i1
+  slot $s1 : obj<3x1>
+  slot $s2 : i64
+  block ^b0:
+    store i64 0, $s2
+    jump ^b4
+  block ^b4:
+    %t0 = load i64 $s2
+    %t1 = cmp ult i64 %t0, 3
+    branch %t1, ^b5, ^b6
+  block ^b5:
+    %t2 = binary mul i64 %t0, 1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, %t2
+    store u8 0, %t4
+    %t5 = binary add i64 %t0, 1
+    store i64 %t5, $s2
+    jump ^b4
+  block ^b6:
+    %t6 = cmp eq i64 3, 3
+    %t7 = convert trunc i1 i64 %t6
+    branch %t7, ^b1, ^b2
+  block ^b2:
+    store i1 %t7, $s0
+    jump ^b3
+  block ^b1:
+    %t8 = call i64 @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2()
+    %t9 = cmp eq i64 %t8, 3
+    %t10 = convert trunc i1 i64 %t9
+    store i1 %t10, $s0
+    jump ^b3
+  block ^b3:
+    %t11 = load i1 $s0
+    return i1 %t11
+}
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2() -> i64 {
+  block ^b0:
+    return i64 3
+}

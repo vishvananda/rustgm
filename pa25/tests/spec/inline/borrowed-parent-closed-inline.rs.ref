@@ -1,0 +1,6 @@
+constants 1
+declaration def=13 kind=function type=22 const=false status=checked-body
+declaration source=0:6 kind=inline type=11 const=true status=deferred-template parent=0:7
+root inline-instance instance=0:6@callable:23 type=11 value=v0
+value v0 type=11 integer bits=00000000000000000000000000000007 metadata=none
+eof declarations=2 roots=1 values=1 allocations=0

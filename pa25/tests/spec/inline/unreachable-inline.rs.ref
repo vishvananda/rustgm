@@ -1,0 +1,5 @@
+constants 1
+declaration def=13 kind=function type=21 const=true status=checked-body
+declaration def=14 kind=function type=23 const=false status=checked-body
+declaration source=0:15 kind=inline type=11 const=true status=deferred-unreachable parent=0:17
+eof declarations=3 roots=0 values=0 allocations=0
