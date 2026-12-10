@@ -213,8 +213,8 @@
     {"table": "tests/closed-initializer-outcomes.json", "feature": "pa25.closed-initializers"},
     {"table": "tests/closure-pointer-outcomes.json", "feature": "pa25.closure-pointers"},
     {"table": "tests/enum-dependency-outcomes.json", "feature": "pa25.enum-dependencies"},
-    {"table": "tests/inline-outcomes.json", "feature": "pa25.inline-const"},
-    {"table": "tests/inline-owner-outcomes.json", "feature": "pa25.inline-const"},
+    {"table": "tests/inline-outcomes.json", "feature": "pa25.inline-const", "mode": "--emit-constants"},
+    {"table": "tests/inline-owner-outcomes.json", "feature": "pa25.inline-const", "mode": "--emit-constants"},
     {"table": "tests/inline-query-outcomes.json", "feature": "pa25.inline-const"},
     {"table": "tests/lifetime-initializer-outcomes.json", "feature": "pa25.lifetime-initializers"},
     {"table": "tests/migrated-outcomes.json", "feature": "pa25.migrated"},
@@ -224,14 +224,22 @@
     {"table": "tests/pattern-readiness-outcomes.json", "feature": "pa25.pattern-readiness"},
     {"table": "tests/projected-initializer-outcomes.json", "feature": "pa25.projected-initializers"},
     {"table": "tests/rigid-pattern-outcomes.json", "feature": "pa25.rigid-patterns"},
-    {"table": "tests/written-outcomes.json", "feature": "pa25.written-constants"},
+    {"table": "tests/written-outcomes.json", "feature": "pa25.written-constants", "mode": "--emit-constants"},
     {"table": "tests/spec/inline-specialized-outcomes.json", "feature": "pa25.inline-specialized"},
     {"table": "tests/spec/associated-execution-outcomes.json", "feature": "pa25.associated-execution"}
    ],
    "entry_free": {"crate_name": "const_callables", "disambiguator": "pa25"},
+   "case_modes": {
+    "tests/spec/migrated/nonconstant-call.rs": "--emit-constants",
+    "tests/spec/projected-initializer-patterns/selected-scalar.rs": "--emit-constants"
+   },
    "accepted": {
     "tests/spec/associated-callers/inline-local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration",
-    "tests/spec/inline-specialized/local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration"
+    "tests/spec/inline-specialized/local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration",
+    "tests/spec/inline/local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration",
+    "tests/spec/inline/zero-capture.rs": "Rust E0435 rejects capturing runtime parameter in zero-repeat const block; diagnostic rejects local value declaration",
+    "tests/spec/inline/direct-parameter-capture.rs": "Rust E0435 rejects capturing outer parameter in const block inside closure; diagnostic rejects local value declaration",
+    "tests/spec/inline-written/outer.rs": "Rust E0435 rejects borrowing outer runtime parameter in const block; diagnostic rejects local value declaration"
    }
   }
  }

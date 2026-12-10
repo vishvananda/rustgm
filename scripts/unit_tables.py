@@ -103,7 +103,7 @@ def host_providers(row, table_provider):
 
 
 def normalize(root, row, *, pa, unit, table, default_feature, environment=None, native_rows=False,
-              entry_free=None, prelude=None, provider=None):
+              entry_free=None, prelude=None, provider=None, table_mode=None, case_modes=None):
     """One draft row becomes (course case, draft candidate status, notes)."""
     notes = []
     path = row.get("path") or row.get("input") or row.get("source")
@@ -129,7 +129,12 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
     rustc = dict(row["rustc"]) if isinstance(row.get("rustc"), dict) else {"kind": "program", "status": status}
     rustc.setdefault("kind", "program")
     rustc.setdefault("emit", "obj")
-    rustc.pop("reason", None)
+    effective_mode = (case_modes or {}).get(path) or row.get("mode") or table_mode or "--emit-lowir"
+    mode_outcomes = row.get("modes") if isinstance(row.get("modes"), dict) else {}
+    if rustc.get("reason") and mode_outcomes.get(effective_mode) == 0 and status == 1:
+        status = 0
+    else:
+        rustc.pop("reason", None)
     declared = row.get("source_sha256", row.get("sha256"))
     actual = hashlib.sha256(source.read_bytes()).hexdigest()
     if declared is not None and declared != actual:
@@ -143,11 +148,11 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
         case["auxiliary"] = modules
     else:
         case.pop("auxiliary", None)
-    if "mode" in row and row["mode"] != "--emit-lowir":
-        case["mode"] = row["mode"]
+    if effective_mode != "--emit-lowir":
+        case["mode"] = effective_mode
     if environment is not None and "environment" not in case:
         case["environment"] = environment
-    if status == 0:
+    if status == 0 and effective_mode == "--emit-lowir":
         case["native"] = native_declaration(row, native_rows)
         if rustc["kind"] == "library" and not isinstance(row.get("native"), dict):
             case["native"] = {"kind": "object", "reason": LIBRARY_REASON}
@@ -161,9 +166,10 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
                                    or case["rustc"]["kind"] == "library"):
         # No root main (or declared library): use the unit's explicit library identity (as in PA24).
         case["rustc"]["kind"] = "library"
-        case.setdefault("library", dict(entry_free))
-        if status == 0:
-            case["native"] = {"kind": "object", "reason": ENTRY_FREE_REASON}
+        if effective_mode == "--emit-lowir":
+            case.setdefault("library", dict(entry_free))
+            if status == 0:
+                case["native"] = {"kind": "object", "reason": ENTRY_FREE_REASON}
         notes.append("entry-free source declared as a library")
     providers = host_providers(row, provider)
     if providers and case.get("native", {}).get("kind") in ("execute", "codegen"):
@@ -267,7 +273,9 @@ def inventory(root, unit):
                 row = {key: value for key, value in row.items() if key != "native"}
             case, _, notes = normalize(root, row, table=label, environment=entry.get("environment"),
                                        native_rows=entry.get("native_rows", False),
-                                       prelude=entry.get("prelude"), provider=entry.get("provider"), **options)
+                                       prelude=entry.get("prelude"), provider=entry.get("provider"),
+                                       table_mode=entry.get("mode"), case_modes=config.get("case_modes"),
+                                       **options)
             if case["path"] in config.get("default_lints", ()):
                 case["rustc"]["default_lints"] = True
             named = config.get("providers", {}).get(case["path"])

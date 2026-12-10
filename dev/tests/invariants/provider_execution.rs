@@ -391,7 +391,11 @@ fn associated_type_length_reads_subtrait_associated_constant_without_false_cycle
     );
     let mut valid = base.clone();
     valid.push_str(
-        "impl Unsigned for u128 { fn fmt(self, buf: &mut Self::Buffer) -> usize { self.tag(buf) } }\n\
+        "pub trait Props { const SIZE: usize = 4; }\n\
+         impl<T> Props for T {}\n\
+         pub const fn measure<T>() -> usize { <T as Props>::SIZE }\n\
+         pub const MEASURED: [u8; measure::<u16>()] = [0; 4];\n\
+         impl Unsigned for u128 { fn fmt(self, buf: &mut Self::Buffer) -> usize { self.tag(buf) } }\n\
          impl Sealed for u128 {\n\
              type Buffer = [u8; Self::MAX_LEN];\n\
              fn tag(self, _buf: &mut Self::Buffer) -> usize { 0 }\n\

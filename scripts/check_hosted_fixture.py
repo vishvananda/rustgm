@@ -224,7 +224,7 @@ def main():
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("--manifest", type=Path)
     selection.add_argument("--batch", type=Path, nargs="+")
-    selection.add_argument("--assignment", choices=("pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44"))
+    selection.add_argument("--assignment", choices=("pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45"))
     parser.add_argument("--allow-missing-avx512", action="store_true")
     parser.add_argument("--out", type=Path, default=ROOT / "obj/hosted-fixtures" / str(time.time_ns()))
     args = parser.parse_args()

@@ -198,14 +198,20 @@ impl Checker<'_> {
         Ok(None)
     }
     /// Ordinary trait obligations pushed directly by a trait associated
-    /// constant use (excluding coercions such as `CoerceUnsized` or `Deref`
-    /// attached later to the expression) are checked by `ConstantMember`
-    /// (`Availability::Declarations`) and whole-impl conformance at declaration
-    /// completion, not early whole-impl validation. Early validation of the
-    /// impl or its supertraits would re-enter sibling associated types whose
-    /// definitions depend on the constant's value.
+    /// constant use in an anonymous constant or item initializer (excluding
+    /// demanded `const fn` bodies, which execute with validated dispatch, and
+    /// coercions such as `CoerceUnsized` or `Deref` attached later to the
+    /// expression) are checked by `ConstantMember` (`Availability::Declarations`)
+    /// and whole-impl conformance at declaration completion, not early
+    /// whole-impl validation. Early validation of the impl or its supertraits
+    /// would re-enter sibling associated types whose definitions depend on the
+    /// constant's value.
     fn constant_declaration_obligation(&self, index: usize, predicate: Option<&Predicate>) -> bool {
-        if !predicate.is_some_and(|predicate| {
+        if !matches!(
+            self.state.completion,
+            super::readiness::Completion::Anonymous { .. }
+                | super::readiness::Completion::Initializer(_)
+        ) || !predicate.is_some_and(|predicate| {
             matches!(
                 predicate.bound,
                 crate::types::parameters::predicates::Bound::Trait(_)

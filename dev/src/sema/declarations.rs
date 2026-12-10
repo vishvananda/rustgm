@@ -865,7 +865,26 @@ impl Checker<'_> {
                 }
                 children.clear();
                 ast.push_children(node, &mut children);
-                stack.extend(children.iter().rev().map(|&child| (child, context)));
+                let constant_child = match kind {
+                    Kind::Repeat { count, .. } => Some(count),
+                    Kind::Type {
+                        flavor: crate::syntax::ast::TypeFlavor::Array,
+                        elements,
+                        ..
+                    } => ast.list(elements).last().copied(),
+                    _ => None,
+                };
+                stack.extend(children.iter().rev().map(|&child| {
+                    let child_context = if constant_child == Some(child) {
+                        regions::Context {
+                            position: regions::Position::Constant(child),
+                            ..context
+                        }
+                    } else {
+                        context
+                    };
+                    (child, child_context)
+                }));
                 let annotated = self.local_annotation(
                     NodeKey { file, node },
                     kind,
