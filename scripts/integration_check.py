@@ -44,7 +44,7 @@ OPTIMIZED = ("--config", "profile.dev-fast.opt-level=1")
 
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("stages", nargs="+", metavar="paN", choices=[f"pa{n}" for n in range(1, 45)],
+    result.add_argument("stages", nargs="+", metavar="paN", choices=[f"pa{n}" for n in range(1, 46)],
                         help="course text suites to run against the dev-fast CLI")
     result.add_argument("--seconds", type=float, default=10800,
                         help="ceiling for gates and test execution together, at most 14400 seconds")

@@ -23,7 +23,7 @@ def parser():
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("suites", nargs="*", metavar="SUITE[::CASE]")
     result.add_argument("--lib-case", action="append", default=[], help="complete private test path")
-    result.add_argument("--pa", action="append", default=[], choices=[f"pa{n}" for n in range(1, 45)],
+    result.add_argument("--pa", action="append", default=[], choices=[f"pa{n}" for n in range(1, 46)],
                         help="affected text-oracle assignment; uses the dev-fast CLI")
     result.add_argument("--ignored", action="store_true", help="select ignored/native tests explicitly")
     result.add_argument("--prune-under", action="append", default=[], help="native output root inside obj")
