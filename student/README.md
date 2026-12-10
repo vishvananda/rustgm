@@ -37,27 +37,30 @@ CPPGM backend lock. The installer verifies the archive and executable hashes.
 1. Work through PA1–PA30 in order. PA29 establishes separate compilation,
    including the shared metadata for generic bodies used by fresh clients.
 2. Complete PA31's source bindings and runtime integration (`make -C pa31 test`).
-   Before running PA32–PA37, install the pinned Rust 1.98.0 library sources
+   Before running PA32–PA45, install the pinned Rust 1.98.0 library sources
    and locked PA35 crates once with `make setup-rust-src` (or set
    `RUSTGM_RUST_SRC` to an existing pinned checkout).
 3. In PA32 (`make -C pa32 test`), build standalone `core` and run all 18
    independently compiled `no_std` consumers.
 4. Build `alloc` in PA33 (`make -C pa33 test`), complete editions and crate
-   builds in PA34 (`make -C pa34 test`), run the upstream crate consumers
-   (`unicode-ident`, `tinyvec`, `unicode-normalization`) in PA35
-   (`make -C pa35 test`), and build `std` in PA36 (`make -C pa36 test`).
-5. Complete **self-hosting (PA37)** with `make inception` (or `make -C pa37 test`).
-   Stage 1 runs the PA1–PA24 suites (`make -C pa37 test-through-pa24`) and
-   stage 2 must reproduce stage 1 byte for byte (`MATCH rustgm`).
+   builds in PA34 (`make -C pa34 test`), run all 12 upstream crate consumers
+   (`itoa`, `serde_core`, `memchr`, `zmij`, `serde_json`, `unicode-ident`,
+   `tinyvec`, `unicode-normalization`) in PA35 (`make -C pa35 test`), and build
+   `std` in PA36 (`make -C pa36 test`).
+5. Complete the **initial self-hosting milestone (PA37)** with `make inception`
+   (or `make -C pa37 test`). Stage 1 runs the PA1–PA24 suites
+   (`make -C pa37 test-through-pa24`) and stage 2 must reproduce stage 1 byte
+   for byte (`MATCH rustgm`).
+6. Complete the **follow-on and full self-hosting track (PA38–PA45)**:
+   host build scripts and procedural macros (`pa38`, `pa39`), stack unwinding
+   (`pa40`), edition closure (`pa41`), target features, SIMD and inline
+   assembly (`pa42`), async state machines and async ownership/drop (`pa43`,
+   `pa44`), and final frontend acceptance plus complete self-hosting over the
+   entire PA1–PA45 course ladder (`make -C pa45 test` and
+   `make -C pa45 test-self-hosting`). From PA38 on, your compiler builds the
+   build scripts and procedural-macro crates as well as every target crate.
 
-The initial track ends at PA37. Host tools and procedural macros, unwinding,
-the remaining edition and target work, and async are a separate follow-on
-track (PA38–PA44). From PA38 on, your compiler also builds the build scripts
-and procedural-macro crates. PA45 integrates the broader course profile and
-finishes self-hosting: every Rust crate of a build is compiled by your
-compiler.
-
-Every exported assignment folder (PA1–PA37) has a `README.md`, a grading suite
+Every exported assignment folder (PA1–PA45) has a `README.md`, a grading suite
 manifest, and a runnable `make -C paN test` target.
 
 ## CPPGM backend

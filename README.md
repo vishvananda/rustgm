@@ -67,10 +67,22 @@ See [NOTICE](NOTICE) for third-party terms and attribution.
 - PA24 adds precise closure captures, call-trait adapters and callable objects,
   with 467 text-oracle cases, 311 native executions, two code-generation controls
   and ten entry-free library object controls.
-- PA25–PA30 are closed at finite contracts: 2,078 text-oracle cases published
-  by their released components, with everything else deferred to PA45.
-- PA31–PA45 have buildout briefs and Makefiles. Their suites and implementation
-  are not complete; invoking an unbuilt assignment fails explicitly.
+- PA25–PA30 implement constant evaluation (including constant memory and
+  callables), language and library hooks (including derives and formatting),
+  unsafe language and raw validity, intrinsics and atomics, separate-crate
+  metadata and generic/provided body transport, and foreign C interfaces.
+- PA31–PA37 complete source-declared compiler bindings, standalone `core`,
+  `alloc`, mixed-edition crate builds and build scripts, 12 unmodified upstream
+  crate consumers (`itoa`, `serde_core`, `memchr`, `zmij`, `serde_json`,
+  `unicode-ident`, `tinyvec`, `unicode-normalization`), `std`, and the
+  reproducible PA37 self-hosting milestone.
+- PA38–PA45 complete the follow-on and full self-hosting track: RustGM-built
+  host build scripts and procedural macros (PA38–PA39), native stack unwinding
+  (PA40), Rust 2015–2024 edition closure (PA41), target features, SIMD and
+  inline assembly (PA42), async state machines and async ownership/drop
+  (PA43–PA44), and final frontend acceptance plus complete F1–F4 self-hosting
+  over all 45 assignments and `dev/backend-bridge` (PA45). All 45 assignments
+  (42/42 work units) are implemented and released.
 
 Read [ROADMAP.md](ROADMAP.md), [spec.md](spec.md),
 [TESTING_AND_REFERENCES.md](TESTING_AND_REFERENCES.md) and

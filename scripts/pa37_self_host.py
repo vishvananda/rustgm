@@ -426,7 +426,7 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
                  "--stage", stage, "--app", str(stage1_bin), "--jobs", str(jobs),
                  "--evidence-root", str(ev_root / "host-tools")],
             ))
-    if include_native:
+    if include_native and (root / "scripts/check_native.py").is_file():
         for stage in text_stages:
             manifest_path = root / stage / "tests/manifest.json"
             if not manifest_path.is_file():

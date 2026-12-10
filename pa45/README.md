@@ -2,14 +2,14 @@
 
 Qualify the complete configured Rust 1.98.0 frontend for Linux x86-64.
 Exercise combinations of language features through checked LowIR, native
-execution, and cross-crate artifacts. All carried PA25–PA35 requirements
-have been released in their owning assignments and are exercised together
-here alongside editions, macros, ownership, unwinding, async, and full
-self-hosting.
+execution, hosted `std` runs (`panic=abort` and `panic=unwind`), cross-crate
+artifacts, and full self-hosting. All previously carried PA25–PA35 requirements
+are released in their owning assignments and exercised together here alongside
+editions, macros, ownership, unwinding, async, and complete self-hosting.
 
-## Carried requirements
+## Cross-feature integration
 
-| Earlier assignment | Features to exercise here |
+| Earlier assignment | Features exercised together here |
 | --- | --- |
 | PA25 | Named, generic, and associated initializers, const calls and closures, constant patterns and lengths, symbolic storage and provenance, and slice and unsized constant values |
 | PA26 | Source-bound operators and iteration, question-mark and residual control flow, built-in derives, formatting, and panic hooks |
@@ -39,20 +39,43 @@ with their dependencies. The pinned rustc builds only the stage-0 seed, serves
 as a reference oracle, and supplies recorded hosted configuration. The host
 links objects and supplies the C runtime, as CPPGM's host does.
 
-- Build every stage with your compiler's declared Cargo profile. Plan the
-  standard library's features and recorded build-script outputs as the
-  pinned toolchain does.
-- Build every Rust package of your compiler with stage 1, including the
+- Build every stage with your compiler's declared Cargo profile and CPPGM
+  `-O3`, with zero bring-up records. Plan the standard library's features and
+  recorded build-script outputs as the pinned toolchain does.
+- Build every Rust package of your compiler with stage 1, including any
   in-process backend bridge with its build script and C interface.
-- Run every active assignment suite through stage 1, and build the PA35,
-  PA36 and PA39 upstream graphs with it.
-- Stage 2 must match stage 1 byte for byte.
+- Run every active assignment suite (PA1–PA45) through stage 1, including
+  the PA32–PA36 library/upstream graphs, PA38–PA39 host tools and procedural
+  macros, and PA40–PA45 hosted/runtime checks.
+- Stage 2 must match stage 1 byte for byte (`MATCH rustgm`), and the negative
+  controls (a perturbed stage 2 executable and a nonzero bring-up record) must
+  be rejected.
 
 ## Check your implementation
 
-Run the preceding assignment suites and compile and execute complete
-upstream consumers. Compare repeat builds and artifact round trips.
-Exercise cross-feature failures and check their diagnostics. Measure
-time, memory, and scaling on complete graphs as well as focused inputs.
-This is the final integration assignment. Use the earlier
-[PA37 self-hosting milestone](../pa37/README.md) for the separate strict reproduction check.
+From the repository root (after `make setup-backend` and `make setup-rust-src`),
+run the frontend-acceptance text suite and hosted `std` checks:
+
+```sh
+make -C pa45 test
+```
+
+This runs the 10 cross-feature fixtures in `pa45/tests/manifest.json` (covering
+const memory/callables, derives/operators, unsafe unions/raw slices, C ABI
+interop, generics/traits/GATs, closures/trait objects, macros/editions,
+pinning/async/drop, and cross-feature diagnostics) and then runs
+`make -C pa45 test-hosted` for both `panic=abort` (`pa45/tests/hosted-abort.json`)
+and `panic=unwind` (`pa45/tests/hosted-unwind.json`) over the original `std`
+sources.
+
+Run the complete PA45 self-hosting gate (`pa45/tests/suite.json` and
+`pa45/configuration.json`) with:
+
+```sh
+make -C pa45 test-self-hosting
+```
+
+Pass `PA45_ARTIFACT=lowir` if your compiler still uses the text compatibility
+path instead of direct object emission. Use the earlier
+[PA37 self-hosting milestone](../pa37/README.md) (`make inception` /
+`make -C pa37 test`) for the shorter PA1–PA24 self-hosting milestone gate.

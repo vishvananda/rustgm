@@ -437,8 +437,16 @@ def export(revision, through, destination, *, include_pending=False):
                     )
                 if stage == "pa45":
                     makefile += (
+                        "\nPA45_WORK ?= $(ROOT)/obj/pa45\n"
+                        "PA45_OPT_LEVEL ?= 3\n"
+                        "RUSTGM_TEST_JOBS ?= 2\n"
+                        "ifdef PA45_ARTIFACT\n"
+                        "PA45_ARTIFACT_ARG := --artifact $(PA45_ARTIFACT)\n"
+                        "else\n"
+                        "PA45_ARTIFACT_ARG :=\n"
+                        "endif\n"
                         "\ntest: test-hosted\n"
-                        ".PHONY: test-hosted\n"
+                        ".PHONY: test-hosted test-self-hosting\n"
                         "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
                         "test-hosted: all\n"
                         "endif\n"
@@ -446,6 +454,11 @@ def export(revision, through, destination, *, include_pending=False):
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa45-hosted -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa45 '
                         '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa45-hosted/$$(date +%s%N)"\n'
+                        "test-self-hosting:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/pa37_self_host.py" '
+                        '--work "$(PA45_WORK)" --optimization "$(PA45_OPT_LEVEL)" '
+                        '--jobs "$(RUSTGM_TEST_JOBS)" $(PA45_ARTIFACT_ARG) '
+                        'complete --build-stage0\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":

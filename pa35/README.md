@@ -4,30 +4,39 @@ Build and execute consumers over real, unmodified upstream crates using
 RustGM's source-built Rust 1.98.0 standard library and the pinned CPPGM
 backend.
 
-## Required upstream crate graph
+## Required upstream crate graphs
 
-This assignment grades the compiler's own locked upstream dependency graph
-for the Rust 1.98.0 Linux x86-64 panic-abort profile:
+This assignment grades three unmodified upstream crate groups for the
+Rust 1.98.0 Linux x86-64 panic-abort profile (including RustGM-built `build.rs`
+scripts where present):
 
-- `unicode-ident` `1.0.24` (edition 2021)
-- `tinyvec_macros` `0.1.1` (edition 2018)
-- `tinyvec` `1.10.0` (edition 2018, features `alloc`, `default`, `tinyvec_macros`)
-- `unicode-normalization` `0.1.25` (edition 2018, features `default`, `std`)
+- `core-crates` (`no_std` over `core` + `compiler_builtins`):
+  - `itoa` `1.0.18` (edition 2021)
+  - `serde_core` `1.0.228` (edition 2021, `no-default-features`, with `build.rs`)
+- `alloc-crates` (`no_std` over `core` + `alloc`):
+  - `itoa` `1.0.18` (edition 2021)
+  - `memchr` `2.7.6` (edition 2021, `alloc`)
+  - `zmij` `1.0.23` (edition 2021, with `build.rs`)
+  - `serde_core` `1.0.228` (edition 2021, `alloc`, with `build.rs`)
+  - `serde_json` `1.0.151` (edition 2021, `alloc`, with `build.rs`)
+- `unicode-crates` (compiler's locked dependency graph over `std`):
+  - `unicode-ident` `1.0.24` (edition 2021)
+  - `tinyvec_macros` `0.1.1` (edition 2018)
+  - `tinyvec` `1.10.0` (edition 2018, features `alloc`, `default`, `tinyvec_macros`)
+  - `unicode-normalization` `0.1.25` (edition 2018, features `default`, `std`)
 
 Preserve exact upstream source checksums, per-crate editions, feature
-selections, and target configuration without patching crate sources. Broader
-upstream crate graphs (`itoa`, `serde_core`, `serde_json` with `memchr`/`zmij`)
-are deferred to the follow-on acceptance track (PA45).
+selections, and target configuration without patching crate sources.
 
 ## Tool surface
 
 Run `make setup-rust-src` once from the repository root to verify and unpack
-the pinned Rust 1.98.0 library sources and the four locked crates (or set
-`RUSTGM_RUST_SRC` and `RUSTGM_CRATE_CACHE` for offline replay).
+the pinned Rust 1.98.0 library sources and all nine locked upstream crates (or
+set `RUSTGM_RUST_SRC` and `RUSTGM_CRATE_CACHE` for offline replay).
 
-Build every target crate in strict mode with zero bring-up records, link
-through CPPGM, and verify byte-identical LowIR reproducibility across clean
-builds.
+Build every target crate (and its build script) in strict mode with zero
+bring-up records, link through CPPGM, and verify byte-identical LowIR
+reproducibility across clean builds.
 
 ## Grading suite
 
@@ -37,11 +46,15 @@ Run the grading suite from the repository root:
 make -C pa35 test
 ```
 
-The suite (`pa35/tests/suite.json` and `pa35/tests/unicode-consumer-outcomes.json`)
-compiles, links, and executes all four rustc-verified consumers three times
-each in a fresh empty directory:
+The suite (`pa35/tests/suite.json`) compiles, links, and executes all 12
+rustc-verified consumers across the three crate groups three times each in a
+fresh empty directory, plus one reproducibility check per group:
 
-- `xid`: full Unicode scalar sweep of `unicode_ident::is_xid_start` / `is_xid_continue`
-- `normalization`: NFC, NFD, NFKC, NFKD, quick checks, stream-safe, and CJK variants
-- `identifiers`: XID identifier lexing and NFC interning as used in RustGM's lexer
-- `small-vectors`: `tinyvec` `ArrayVec`, `TinyVec`, and `SliceVec` inline-to-heap transitions
+- `core-crates` (`pa35/tests/core-crates-consumer-outcomes.json`):
+  `itoa-integers`, `serde-core-serialize`, `serde-core-deserialize`,
+  `serde-core-roundtrip`
+- `alloc-crates` (`pa35/tests/alloc-crates-consumer-outcomes.json`):
+  `json-parse-serialize`, `json-numbers-strings`, `json-errors-depth`,
+  `json-roundtrip`
+- `unicode-crates` (`pa35/tests/unicode-consumer-outcomes.json`):
+  `xid`, `normalization`, `identifiers`, `small-vectors`

@@ -39,9 +39,11 @@ evaluating checked constant bodies, and inspecting the resulting values.
   recursion and loops with iterative frame/step bookkeeping. Reject an
   evaluation that exceeds a limit with a diagnostic.
 
-PA45 carries the broader constant-memory and callable requirements, including
-general symbolic allocation graphs, const closures, and wider source-library
-integration.
+The [PA25 manifest](tests/manifest.json) also covers constant memory, symbolic
+allocation graphs, slice and unsized constant values, and const callables
+(including closures and method/associated calls). [PA45](../pa45/README.md)
+exercises these rules together with editions, macros, unwinding, async, and
+cross-crate artifacts.
 
 ## Command-line interface
 
