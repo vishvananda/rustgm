@@ -508,7 +508,7 @@ impl Serialize for Record<'_> {
     }
 }
 
-fn emit<T: Serialize>(out: &mut Out, label: &str, value: &T) -> fmt::Result {
+fn emit<T: Serialize + ?Sized>(out: &mut Out, label: &str, value: &T) -> fmt::Result {
     let mut buf = FixedBuf::new();
     let mut ser = TextSer { out: &mut buf };
     match value.serialize(&mut ser) {
