@@ -7,7 +7,6 @@ use crate::{
         call_traits::CallTrait,
         crates::owner_catalog::{BodyKind, BodyOwner, BodyRef},
         hash::HashMap,
-        retained,
     },
     types::closure::{CallKind, ClosureId},
 };
@@ -618,13 +617,15 @@ impl Stage {
                     body: Some(body_ref),
                     ..frame
                 };
-                self.reserve(
-                    4 * (size_of::<BodyOwner>()
-                        + size_of::<Context>()
-                        + size_of::<Option<(s::Original, s::BodyInputs)>>())
-                        + retained::new_map::<ClosureId, (s::ClosureRef, BodyRef, Context)>(1)
-                        + retained::new_map::<NodeKey, (u32, BodyRef, Context)>(1),
-                )?;
+                self.budget.grow_vec(&mut self.rows.body_owners, 1)?;
+                self.budget.grow_vec(&mut self.functions.contexts, 1)?;
+                self.budget.grow_vec(&mut self.functions.originals, 1)?;
+                match item.kind {
+                    KeptKind::Closure(_) => self.budget.grow_map(&mut self.closures.map, 1)?,
+                    KeptKind::Anonymous { .. } => {
+                        self.budget.grow_map(&mut self.closures.anonymous, 1)?;
+                    }
+                }
                 self.rows.body_owners.push(BodyOwner {
                     declaration: owner_decl,
                     parent: Some(parent_body),

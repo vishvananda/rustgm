@@ -12,23 +12,26 @@ pub(super) fn emit(
         .storage
         .as_ref()
         .ok_or("source original has no actual lexical storage facts")?;
+    stage.reserve_vec_exact(&mut raw.scopes, storage.scopes.len())?;
     for scope in &storage.scopes {
-        stage.reserve(4 * size_of::<g::Scope>())?;
+        stage.charge(1)?;
         raw.scopes.push(g::Scope {
             parent: scope.parent.map(|parent| parent.0),
             kind: lexical::kind(scope.kind),
             site: sites.body(stage, scope.source)?,
         });
     }
+    stage.reserve_vec_exact(&mut raw.exits, storage.exits.len())?;
     for exit in &storage.exits {
-        stage.reserve(4 * size_of::<g::Exit>())?;
+        stage.charge(1)?;
         raw.exits.push(g::Exit {
             location: lexical::location(exit.location),
             end: lexical::end(exit.end, stage.declaration_policies())?,
         });
     }
+    stage.reserve_vec_exact(&mut raw.temporaries, body.temporaries.len())?;
     for temp in &body.temporaries {
-        stage.reserve(4 * size_of::<g::Temporary>())?;
+        stage.charge(1)?;
         let site = sites.body(stage, temp.source)?;
         raw.temporaries.push(lexical::temporary(temp, site));
     }
@@ -38,13 +41,15 @@ pub(super) fn emit(
             created: Vec::new(),
             returned: Vec::new(),
         };
+        stage.reserve_vec_exact(&mut owned.created, actual.created.len())?;
         for temp in &actual.created {
-            stage.reserve(4 * size_of::<g::Temporary>())?;
+            stage.charge(1)?;
             let site = sites.body(stage, temp.source)?;
             owned.created.push(lexical::temporary(temp, site));
         }
+        stage.reserve_vec_exact(&mut owned.returned, actual.returned.len())?;
         for release in &actual.returned {
-            stage.reserve(4 * size_of::<s::Release>())?;
+            stage.charge(1)?;
             owned.returned.push(s::Release {
                 value: release.value.0,
                 location: lexical::location(release.location),

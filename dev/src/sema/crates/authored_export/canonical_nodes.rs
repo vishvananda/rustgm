@@ -10,7 +10,7 @@ mod tests;
 use super::{DeclarationRef, Declarations, DefId, Stage, g, s};
 use crate::support::crates::owner_catalog::BodyRef;
 use crate::{
-    support::{hash::HashMap, retained},
+    support::hash::HashMap,
     types::{Kind, RegionId, TypeId, parameters::ParameterId},
 };
 
@@ -133,7 +133,8 @@ impl Stage {
         {
             return Err("source binder has an unknown owner or parent frame");
         }
-        self.reserve(4 * (size_of::<Frame>() + size_of::<s::Binder>()))?;
+        self.budget.grow_vec(&mut self.rows.binders, 1)?;
+        self.budget.grow_vec(&mut self.graph.frames, 1)?;
         let frame = FrameRef(
             u32::try_from(self.graph.frames.len()).map_err(|_| "source frame table overflow")?,
         );
@@ -249,13 +250,9 @@ impl Stage {
         }
         let declaration = self.address(DefId(item.0))?;
         let arguments = self.arguments(facts, arguments, context)?;
-        self.reserve(
-            4 * size_of::<s::FunctionApplication>()
-                + retained::new_map::<
-                    (crate::types::ItemId, crate::types::GenericArgs, Context),
-                    s::FunctionApplicationRef,
-                >(1),
-        )?;
+        self.budget
+            .grow_vec(&mut self.rows.function_applications, 1)?;
+        self.budget.grow_map(&mut self.graph.applications, 1)?;
         let id = s::FunctionApplicationRef(
             u32::try_from(self.rows.function_applications.len())
                 .map_err(|_| "source function application table overflow")?,

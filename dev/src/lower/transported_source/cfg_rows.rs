@@ -67,16 +67,18 @@ pub(super) fn emit(
     if stage.body_nodes() {
         instruction_rows::emit(stage, facts, (body, context), &mut raw, sites)?;
     }
+    stage.reserve_vec_exact(&mut raw.statements, body.statements.len())?;
     for statement in &body.statements {
-        stage.reserve(4 * size_of::<s::Statement>())?;
+        stage.charge(1)?;
         raw.statements.push(s::Statement {
             site: sites.body(stage, statement.source)?,
             action: action(stage, statement.action)?,
         });
     }
     guards(stage, body, &mut raw)?;
+    stage.reserve_vec_exact(&mut raw.blocks, body.blocks.len())?;
     for block in &body.blocks {
-        stage.reserve(4 * size_of::<g::Block>())?;
+        stage.charge(1)?;
         let terminator = terminator(
             block.terminator,
             stage.branch_transport(),
@@ -104,11 +106,11 @@ fn projections(
     context: Context,
     raw: &mut s::Original,
 ) -> Result<(), &'static str> {
+    stage.reserve_vec_exact(&mut raw.projections, body.projections.len())?;
     for projection in &body.projections {
         stage.charge(1)?;
         stage.prepare_type_arena(facts, projection.ty)?;
         let kind = projection_kind(stage, facts, projection.kind, context)?;
-        stage.reserve(4 * size_of::<s::Projection>())?;
         raw.projections.push(s::Projection {
             base: match projection.base {
                 ir::Place::Temporary(value) if stage.conversion_roles() => {
@@ -312,6 +314,7 @@ fn locals(
         }
         _ => 0,
     };
+    stage.reserve_vec_exact(&mut raw.locals, body.locals.len())?;
     for (index, local) in body.locals.iter().enumerate() {
         stage.charge(1)?;
         stage.prepare_type_arena(facts, local.ty)?;
@@ -331,7 +334,7 @@ fn locals(
             stage.local_declaration(declaration, context, local.scope.0, local_index)?;
             if matches!(local.kind, ir::LocalKind::Parameter(_)) {
                 // A parameter pattern can create binding locals before the next input.
-                stage.reserve(4 * size_of::<g::ParameterBinding>())?;
+                stage.grow_vec(&mut raw.parameter_bindings, 1)?;
                 raw.parameter_bindings.push(g::ParameterBinding {
                     declaration,
                     input: local_index,
@@ -355,7 +358,6 @@ fn locals(
         if value_rows::requested_formation(stage, facts, local.ty) {
             sites.function_formation(stage, body.source.root_body_site(), local.ty, ty)?;
         }
-        stage.reserve(4 * size_of::<g::Local>())?;
         raw.locals.push(g::Local {
             scope: local.scope.0,
             storage_parent: local.storage_parent.map(|parent| parent.0),

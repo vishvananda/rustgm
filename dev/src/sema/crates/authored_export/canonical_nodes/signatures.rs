@@ -1,5 +1,5 @@
 //! Declaration and public callable frames remain distinct even for equal type IDs.
-use super::{BodyRef, Context, Declarations, Kind, Stage, TypeId, g, retained, s};
+use super::{BodyRef, Context, Declarations, Kind, Stage, TypeId, g, s};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Key {
@@ -166,7 +166,8 @@ impl Stage {
             (context, Purpose::Call { body, value })
         };
         let (signature, _) = self.signature_for(facts, ty, parent, purpose, None)?;
-        self.reserve(4 * size_of::<s::Type>() + retained::new_map::<super::Key, g::TypeRef>(1))?;
+        self.budget.grow_vec(&mut self.rows.types, 1)?;
+        self.budget.grow_map(&mut self.graph.types, 1)?;
         let id = g::TypeRef(
             u32::try_from(self.rows.types.len()).map_err(|_| "source call type table overflow")?,
         );
@@ -215,7 +216,7 @@ impl Stage {
             ..self.frame(parent.owner, parent.frame, kind, count)?
         };
         let signature = self.signature_roots(facts, parts, context, Roots::Demand)?;
-        self.reserve(retained::new_map::<Key, (g::Signature, Context)>(1))?;
+        self.budget.grow_map(&mut self.graph.signatures, 1)?;
         self.graph.signatures.insert(key, (signature, context));
         Ok((signature, context))
     }
@@ -244,11 +245,8 @@ impl Stage {
     ) -> Result<g::Signature, &'static str> {
         // A nested type recipe may append its own root range while being emitted.
         // Reserve the signature's exact parameter range before demanding children.
-        self.reserve(
-            parameter_types
-                .len()
-                .saturating_mul(4 * size_of::<g::TypeRef>()),
-        )?;
+        self.budget
+            .grow_vec(&mut self.rows.roots, parameter_types.len())?;
         let start = self.rows.roots.len();
         let end = start
             .checked_add(parameter_types.len())

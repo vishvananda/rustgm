@@ -256,7 +256,8 @@ impl Stage {
                 }
                 let name = report.package.names.get(name);
                 self.charge(name.len())?;
-                self.reserve(4 * (size_of::<s::ModuleBindingRow>() + name.len()))?;
+                self.grow_vec(&mut modules.rows.namespace.bindings, 1)?;
+                self.reserve(name.len())?;
                 modules.rows.namespace.bindings.push(s::ModuleBindingRow {
                     module: module.declaration,
                     name: name.to_owned(),

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     support::crates::owner_catalog::{BodyKind, BodyOwner, BodyRef},
-    support::{bindings::LangItem, constness::Constness, hash::HashMap, retained},
+    support::{bindings::LangItem, constness::Constness, hash::HashMap},
     types::Kind,
 };
 
@@ -266,8 +266,8 @@ impl Stage {
         definition: DefId,
         header: s::FunctionHeader,
     ) -> Result<(), &'static str> {
-        self.reserve(4 * size_of::<s::FunctionHeader>())?;
-        self.reserve(retained::new_map::<crate::types::ItemId, u32>(1))?;
+        self.budget.grow_vec(&mut self.rows.functions, 1)?;
+        self.budget.grow_map(&mut self.functions.headers, 1)?;
         let row = u32::try_from(self.rows.functions.len())
             .map_err(|_| "source function header table overflow")?;
         if self
@@ -597,12 +597,10 @@ impl Stage {
         context: Context,
         kind: BodyKind,
     ) -> Result<BodyRef, &'static str> {
-        self.reserve(
-            4 * (size_of::<BodyOwner>()
-                + size_of::<Context>()
-                + size_of::<Option<(s::Original, s::BodyInputs)>>())
-                + retained::new_map::<DefId, BodyRef>(1),
-        )?;
+        self.budget.grow_vec(&mut self.rows.body_owners, 1)?;
+        self.budget.grow_vec(&mut self.functions.contexts, 1)?;
+        self.budget.grow_vec(&mut self.functions.originals, 1)?;
+        self.budget.grow_map(&mut self.functions.bodies, 1)?;
         let id = BodyRef(
             u32::try_from(self.rows.body_owners.len())
                 .map_err(|_| "source original owner table overflow")?,

@@ -87,8 +87,8 @@ fn alias_scaling() -> Result {
         let (report, facts, mut stage) = alias_stage(&source)?;
         let rows = stage.module_contract_rows(&report, &facts)?;
         assert_eq!(rows.rows().namespace.bindings.len(), ordinary_bindings);
-        observations.push((width, stage.steps, stage.bytes));
-        stage.steps = crates::MAX_COMPONENTS;
+        observations.push((width, stage.budget.steps, stage.budget.bytes));
+        stage.budget.steps = crates::MAX_COMPONENTS;
         assert!(stage.module_contract_rows(&report, &facts).is_err());
     }
     for pair in observations.windows(2) {
@@ -124,25 +124,75 @@ fn structural_query_costs_survive_failure_and_sticky_work_or_storage_denial() ->
         "query_payments",
     )?;
     assert!(Stage::begin_module_conversions(&changed, &mut facts, &identity).is_err());
-    let before = (stage.steps, stage.bytes);
+    let before = (stage.budget.steps, stage.budget.bytes);
     let rows = stage.rows.declarations.len();
     let result: std::result::Result<(), &str> = stage.paying(|pay| {
         pay(3, 16)?;
         Err("query failed after actual payment")
     });
     assert_eq!(result, Err("query failed after actual payment"));
-    assert_eq!((stage.steps, stage.bytes), (before.0 + 4, before.1 + 16));
-    stage.steps = crates::MAX_COMPONENTS;
+    assert_eq!(
+        (stage.budget.steps, stage.budget.bytes),
+        (before.0 + 4, before.1 + 16)
+    );
+    stage.budget.steps = crates::MAX_COMPONENTS;
     for _ in 0..2 {
         assert!(stage.paying(|pay| pay(1, 0)).is_err());
     }
-    assert_eq!(stage.steps, crates::MAX_COMPONENTS + 2);
-    stage.steps = 0;
-    stage.bytes = crates::MAX_BYTES;
+    assert_eq!(stage.budget.steps, crates::MAX_COMPONENTS + 2);
+    stage.budget.steps = 0;
+    stage.budget.bytes = crates::MAX_BYTES;
     for _ in 0..2 {
         assert!(stage.paying(|pay| pay(0, 1)).is_err());
     }
-    assert_eq!(stage.bytes, crates::MAX_BYTES + 2);
+    assert_eq!(stage.budget.bytes, crates::MAX_BYTES + 2);
     assert_eq!(stage.rows.declarations.len(), rows);
+    Ok(())
+}
+
+#[test]
+fn collection_growth_charges_actual_capacity_and_enforces_budget_before_allocating() -> Result {
+    let mut budget = Budget::new(0);
+    let mut values: Vec<u64> = Vec::new();
+    for item in 0_u64..1_024 {
+        budget.grow_vec(&mut values, 1)?;
+        values.push(item);
+    }
+    assert_eq!(budget.bytes, values.capacity() * size_of::<u64>());
+    let mut exact: Vec<u64> = Vec::new();
+    budget.reserve_vec_exact(&mut exact, 128)?;
+    assert_eq!(
+        budget.bytes,
+        (values.capacity() + exact.capacity()) * size_of::<u64>()
+    );
+    let mut map: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+    for item in 0_u32..512 {
+        budget.grow_map(&mut map, 1)?;
+        map.insert(item, u64::from(item));
+    }
+    assert_eq!(
+        budget.bytes,
+        (values.capacity() + exact.capacity()) * size_of::<u64>()
+            + map.capacity() * size_of::<(u32, u64)>()
+    );
+    let mut capped = Budget::new(crates::MAX_BYTES);
+    let mut denied_vec: Vec<u64> = Vec::new();
+    assert_eq!(
+        capped.grow_vec(&mut denied_vec, 1),
+        Err("source export retained and scratch budget exceeded")
+    );
+    assert_eq!(denied_vec.capacity(), 0);
+    let mut denied_exact: Vec<u64> = Vec::new();
+    assert_eq!(
+        capped.reserve_vec_exact(&mut denied_exact, 1),
+        Err("source export retained and scratch budget exceeded")
+    );
+    assert_eq!(denied_exact.capacity(), 0);
+    let mut denied_map: std::collections::HashMap<u32, u64> = std::collections::HashMap::new();
+    assert_eq!(
+        capped.grow_map(&mut denied_map, 1),
+        Err("source export retained and scratch budget exceeded")
+    );
+    assert_eq!(denied_map.capacity(), 0);
     Ok(())
 }

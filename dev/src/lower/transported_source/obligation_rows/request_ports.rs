@@ -16,7 +16,7 @@ pub(in super::super) fn emit(
         .ok_or("source call export has no actual semantic body")?;
     source
         .stage
-        .reserve(body.values.len().saturating_mul(size_of::<bool>()))?;
+        .scratch(body.values.len().saturating_mul(size_of::<bool>()))?;
     let mut seen = vec![false; body.values.len()];
     let mut ports = Ports {
         source,
@@ -497,7 +497,7 @@ impl Ports<'_> {
             return Err("source emitted Call value changed kind");
         };
         let opening = self.opening(key, item, declared, signature)?;
-        self.source.stage.reserve(4 * size_of::<s::CallRequest>())?;
+        self.source.stage.grow_vec(&mut self.raw.calls, 1)?;
         self.raw.calls.push(s::CallRequest {
             value: value.0,
             site: self.sites.body(&mut self.source.stage, statement.source)?,

@@ -33,7 +33,7 @@ pub(super) fn allocations(
         let s::InputSite::Body(site) = sites.input(stage, obligation.source)? else {
             return Err("source inference allocation is not a body-owned site");
         };
-        stage.reserve(4 * size_of::<s::OwnedRegion>())?;
+        stage.grow_vec(&mut rows, 1)?;
         stage.owned_region(
             body,
             id,
@@ -60,7 +60,7 @@ pub(super) fn allocations(
                 .end
                 .checked_sub(range.start)
                 .ok_or("source owned normalization range is reversed")?;
-            stage.reserve((count as usize).saturating_mul(4 * size_of::<s::OwnedRegion>()))?;
+            stage.grow_vec(&mut rows, count as usize)?;
             for id in range {
                 stage.charge(1)?;
                 stage.owned_region(
@@ -110,13 +110,15 @@ pub(super) fn emit(
         builtins: None,
     };
     rows.parameters = parameter_slots(stage, facts, definition, &input.parameters)?;
+    stage.reserve_vec_exact(&mut rows.assumptions, input.assumptions.len())?;
     for &pair in &input.assumptions {
-        stage.reserve(4 * size_of::<s::RegionBound>())?;
+        stage.charge(1)?;
         rows.assumptions.push(relation(stage, pair, context)?);
     }
     let root = sites.input(stage, input.source.root_site())?;
+    stage.reserve_vec_exact(&mut rows.type_assumptions, input.type_assumptions.len())?;
     for &clause in &input.type_assumptions {
-        stage.reserve(4 * size_of::<s::LocatedRequirement>())?;
+        stage.charge(1)?;
         let (binder, value) = match clause {
             crate::types::parameters::clauses::Clause::Predicate(predicate) => {
                 (None, stage.requirement(facts, predicate, context)?)
@@ -147,19 +149,21 @@ pub(super) fn emit(
             value,
         });
     }
+    stage.reserve_vec_exact(&mut rows.obligations, input.obligations.len())?;
     for obligation in &input.obligations {
+        stage.charge(1)?;
         if let Kind::WellFormed(ty) = obligation.kind {
             sites.existing_formation(stage, ty)?;
         }
-        stage.reserve(4 * size_of::<s::Obligation>())?;
         let site = sites.input(stage, obligation.source)?;
         let kind = obligation_kind(stage, facts, obligation.kind, context)?;
         rows.obligations.push(s::Obligation { site, kind });
     }
     sites.append_formations(stage, &mut rows.obligations)?;
     provenance_rows::append(stage, facts, cfg, context, sites, &mut rows.obligations)?;
+    stage.reserve_vec_exact(&mut rows.normalizations, input.proofs.len())?;
     for proof in &input.proofs {
-        stage.reserve(4 * size_of::<s::NormalizationInput>())?;
+        stage.charge(1)?;
         rows.normalizations.push(normalized_inputs::emit(
             stage, facts, proof, context, sites,
         )?);

@@ -232,10 +232,7 @@ impl Stage {
             subject,
             arguments,
         })?;
-        self.reserve(retained::new_map::<
-            (Predicate, Context),
-            s::TraitApplicationRef,
-        >(1))?;
+        self.budget.grow_map(&mut self.inputs.applications, 1)?;
         self.inputs.applications.insert(key, id);
         Ok(id)
     }
@@ -255,7 +252,7 @@ impl Stage {
         &mut self,
         application: s::TraitApplication,
     ) -> Result<s::TraitApplicationRef, &'static str> {
-        self.reserve(4 * size_of::<s::TraitApplication>())?;
+        self.budget.grow_vec(&mut self.rows.trait_applications, 1)?;
         let id = s::TraitApplicationRef(
             u32::try_from(self.rows.trait_applications.len())
                 .map_err(|_| "source trait application table overflow")?,
@@ -353,7 +350,7 @@ impl Stage {
     ) -> Result<g::Range, &'static str> {
         // Children can append their own application lists. Stage this complete
         // list before appending, so its wire range never absorbs nested inputs.
-        self.reserve(actual.len().saturating_mul(8 * size_of::<s::Argument>()))?;
+        self.scratch(actual.len().saturating_mul(size_of::<s::Argument>()))?;
         let mut completed = Vec::with_capacity(actual.len());
         let mut terms = Vec::new();
         for argument in actual {
@@ -362,8 +359,13 @@ impl Stage {
                 Argument::Type(ty) => s::Argument::Type(self.ty(facts, ty, context)?),
                 Argument::Lifetime(region) => s::Argument::Region(self.region(region, context)?),
                 Argument::Const(term) if self.body_nodes() => {
-                    self.reserve(4 * size_of::<s::ConstTerm>())?;
                     terms.push(self.const_term(facts, term, context)?);
+                    self.scratch(
+                        completed
+                            .capacity()
+                            .saturating_mul(size_of::<s::Argument>())
+                            .saturating_add(retained::vector(&terms)),
+                    )?;
                     // Numbered below, when the staged list is appended.
                     s::Argument::Const(s::ConstRef(u32::MAX))
                 }
@@ -375,7 +377,10 @@ impl Stage {
         }
         if !terms.is_empty() {
             // Terms are dense in argument-row order, like the rows naming them.
-            let consts = &mut self.cold()?.consts;
+            let _ = self.cold()?;
+            self.budget
+                .grow_vec(&mut self.rows.cold_mut().consts, terms.len())?;
+            let consts = &mut self.rows.cold_mut().consts;
             let mut next = consts.len();
             for argument in &mut completed {
                 if let s::Argument::Const(reference) = argument {
@@ -390,6 +395,8 @@ impl Stage {
         let start = u32::try_from(self.rows.arguments.len())
             .map_err(|_| "source argument table overflow")?;
         self.charge(completed.len())?;
+        self.budget
+            .grow_vec(&mut self.rows.arguments, completed.len())?;
         self.rows.arguments.extend(completed);
         Ok(g::Range {
             start,

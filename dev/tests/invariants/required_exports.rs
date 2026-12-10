@@ -127,7 +127,7 @@ fn private_alias_closure_keeps_actual_canonical_uses_and_rejects_missing_facts()
     assert!(stage.closed_alias(&report, &facts, definition).is_err());
     facts.definitions[alias] = Some(ty);
     stage.closed_alias(&report, &facts, definition)?;
-    stage.steps = crate::support::crates::MAX_COMPONENTS;
+    stage.budget.steps = crate::support::crates::MAX_COMPONENTS;
     assert!(stage.closed_alias(&report, &facts, definition).is_err());
     assert!(stage.closed_alias(&report, &facts, definition).is_err());
     assert!(stage.definitions[alias].is_none());

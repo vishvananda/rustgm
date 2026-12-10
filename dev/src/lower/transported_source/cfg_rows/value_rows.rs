@@ -12,11 +12,12 @@ pub(super) fn emit(
     raw: &mut s::Original,
     sites: &mut super::super::locations::Sites,
 ) -> Result<(), &'static str> {
-    stage.reserve(body.arguments.len().saturating_mul(size_of::<u32>()))?;
+    stage.reserve_vec_exact(&mut raw.arguments, body.arguments.len())?;
     for argument in &body.arguments {
         stage.charge(1)?;
         raw.arguments.push(argument.0);
     }
+    stage.reserve_vec_exact(&mut raw.values, body.values.len())?;
     for (index, &value) in body.values.iter().enumerate() {
         stage.charge(1)?;
         stage.prepare_type_arena(facts, value.ty)?;
@@ -86,7 +87,6 @@ pub(super) fn emit(
         if requests_formation(stage, facts, value.ty, kind) {
             sites.function_formation(stage, body.source.root_body_site(), value.ty, ty)?;
         }
-        stage.reserve(4 * size_of::<s::Value>())?;
         raw.values.push(s::Value { ty, kind });
     }
     Ok(())

@@ -19,6 +19,15 @@ struct Origins {
     sources: HashMap<NodeKey, Vec<SourceOwner>>,
     ancestry: s::AvailabilityAncestry,
     definitions: Vec<Option<DefId>>,
+    source_vec_bytes: usize,
+}
+impl Origins {
+    fn scratch_bytes(&self) -> usize {
+        size_of::<Self>()
+            .saturating_add(retained::vector(&self.definitions))
+            .saturating_add(retained::map(&self.sources))
+            .saturating_add(self.source_vec_bytes)
+    }
 }
 #[derive(Clone, Copy)]
 enum Subject {
@@ -354,28 +363,29 @@ impl Stage {
             .saturating_add(modules.namespace.bindings.len())
             .saturating_add(policies);
         self.charge(count.saturating_mul(4))?;
-        self.scratch(
-            count.saturating_mul(
-                8 * (size_of::<SourceOwner>()
-                    + size_of::<NodeKey>()
-                    + size_of::<Vec<SourceOwner>>()),
-            ) + size_of::<Origins>(),
-        )?;
+        let base_scratch = size_of::<Origins>().saturating_add(
+            self.rows
+                .declarations
+                .len()
+                .saturating_mul(size_of::<Option<DefId>>()),
+        );
+        self.scratch(base_scratch)?;
         let mut work = g::Work {
-            steps: self.steps,
+            steps: self.budget.steps,
             ..g::Work::default()
         };
         let ancestry = s::AvailabilityAncestry::new(
             &self.rows.declarations,
             modules.namespace.root,
-            self.bytes.saturating_add(self.scratch),
+            self.budget.bytes.saturating_add(self.budget.scratch),
             &mut work,
         );
-        self.charge(work.steps.saturating_sub(self.steps))?;
+        self.charge(work.steps.saturating_sub(self.budget.steps))?;
         let mut result = Origins {
             sources: HashMap::default(),
             ancestry: ancestry?,
             definitions: vec![None; self.rows.declarations.len()],
+            source_vec_bytes: 0,
         };
         for (index, definition) in report.resolution.definitions.iter().enumerate() {
             self.availability_source(report, &mut result, index, definition)?;
@@ -479,11 +489,45 @@ impl Stage {
             .ancestry
             .interval(owner)
             .ok_or("availability owner has no actual ancestry interval")?;
-        result
-            .sources
-            .entry(source)
-            .or_default()
-            .push(SourceOwner { owner, interval });
+        if !result.sources.contains_key(&source)
+            && result.sources.len() == result.sources.capacity()
+        {
+            let planned = result
+                .sources
+                .len()
+                .saturating_add(1)
+                .saturating_mul(2)
+                .max(4)
+                .saturating_sub(result.sources.capacity())
+                .saturating_mul(size_of::<(NodeKey, Vec<SourceOwner>)>());
+            self.scratch(result.scratch_bytes().saturating_add(planned))?;
+            result
+                .sources
+                .try_reserve(1)
+                .map_err(|_| "source export retained and scratch budget exceeded")?;
+        }
+        let scratch_base = result.scratch_bytes();
+        let entries = result.sources.entry(source).or_default();
+        let before_vec = retained::vector(entries);
+        if entries.len() == entries.capacity() {
+            let planned = entries
+                .len()
+                .saturating_add(1)
+                .saturating_mul(2)
+                .max(4)
+                .saturating_sub(entries.capacity())
+                .saturating_mul(size_of::<SourceOwner>());
+            self.scratch(scratch_base.saturating_add(planned))?;
+            entries
+                .try_reserve(1)
+                .map_err(|_| "source export retained and scratch budget exceeded")?;
+        }
+        entries.push(SourceOwner { owner, interval });
+        let after_vec = retained::vector(entries);
+        result.source_vec_bytes = result
+            .source_vec_bytes
+            .saturating_add(after_vec.saturating_sub(before_vec));
+        self.scratch(result.scratch_bytes())?;
         Ok(())
     }
     fn availability_policy(
@@ -507,17 +551,10 @@ impl Stage {
         if let Some(found) = policies.index.get(&(reference, origin)) {
             return Ok(Some(*found));
         }
-        let mut growth = retained::Growth::vector::<s::AvailabilityPolicy>(
-            policies.rows.len(),
-            policies.rows.capacity(),
-            1,
-        );
-        growth.include(retained::Growth::map::<
-            (usize, s::AvailabilityOrigin),
-            s::AvailabilityRef,
-        >(policies.index.len(), policies.index.capacity(), 1));
-        self.charge(growth.work.saturating_add(policy.feature.len()))?;
-        self.reserve(growth.bytes.saturating_add(policy.feature.len()))?;
+        self.charge(policy.feature.len())?;
+        self.grow_vec(&mut policies.rows, 1)?;
+        self.grow_map(&mut policies.index, 1)?;
+        self.reserve(policy.feature.len())?;
         let level = match &policy.level {
             Level::Stable(since) => s::AvailabilityLevel::Stable(since_value(*since)),
             Level::StableWithCompatibility { since, note } => {

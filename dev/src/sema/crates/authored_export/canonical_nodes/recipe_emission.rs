@@ -1,5 +1,5 @@
 //! Iterative ownership-aware type recipes finish children before their parents.
-use super::{Context, Declarations, DefId, Key, Kind, Stage, TypeId, g, retained, s, signatures};
+use super::{Context, Declarations, DefId, Key, Kind, Stage, TypeId, g, s, signatures};
 
 #[derive(Clone, Copy)]
 enum Task {
@@ -64,7 +64,8 @@ impl Stage {
                 Task::Dynamic(_, _, inner) => self.dynamic_recipe(facts, kind, context, inner)?,
                 Task::Closure(_, _) => self.closure_type_row(facts, kind, context)?,
             };
-            self.reserve(4 * size_of::<s::Type>() + retained::new_map::<Key, g::TypeRef>(1))?;
+            self.budget.grow_vec(&mut self.rows.types, 1)?;
+            self.budget.grow_map(&mut self.graph.types, 1)?;
             let id = g::TypeRef(
                 u32::try_from(self.rows.types.len()).map_err(|_| "source type table overflow")?,
             );

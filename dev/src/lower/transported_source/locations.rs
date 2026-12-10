@@ -13,6 +13,13 @@ struct Formations {
     rows: Vec<Option<s::Obligation>>,
 }
 impl Sites {
+    fn scratch_bytes(&self) -> usize {
+        retained::map(&self.rows).saturating_add(self.formations.as_deref().map_or(0, |rows| {
+            size_of::<Formations>()
+                .saturating_add(retained::map(&rows.by_type))
+                .saturating_add(retained::vector(&rows.rows))
+        }))
+    }
     pub(super) fn new(stage: &mut Stage, body: &Body) -> Result<Self, &'static str> {
         let mut sites = Self {
             source: body.source,
@@ -28,9 +35,23 @@ impl Sites {
         if let Some(&index) = self.rows.get(&site) {
             return Ok(index);
         }
-        stage.reserve(retained::new_map::<BodySite, u32>(1))?;
+        if self.rows.len() == self.rows.capacity() {
+            let planned = self
+                .rows
+                .len()
+                .saturating_add(1)
+                .saturating_mul(2)
+                .max(4)
+                .saturating_sub(self.rows.capacity())
+                .saturating_mul(size_of::<(BodySite, u32)>());
+            stage.scratch(self.scratch_bytes().saturating_add(planned))?;
+            self.rows
+                .try_reserve(1)
+                .map_err(|_| "source export retained and scratch budget exceeded")?;
+        }
         let index = self.len()?;
         self.rows.insert(site, index);
+        stage.scratch(self.scratch_bytes())?;
         Ok(index)
     }
     pub(super) fn input(
@@ -76,9 +97,10 @@ impl Sites {
             return Ok(());
         }
         if self.formations.is_none() {
-            stage.reserve(size_of::<Formations>())?;
+            stage.scratch(self.scratch_bytes().saturating_add(size_of::<Formations>()))?;
             self.formations = Some(Box::default());
         }
+        let base_scratch = self.scratch_bytes();
         let rows = self
             .formations
             .as_deref()
@@ -94,7 +116,11 @@ impl Sites {
             1,
         );
         stage.charge(map.work.saturating_add(vector.work))?;
-        stage.reserve(map.bytes.saturating_add(vector.bytes))?;
+        stage.scratch(
+            base_scratch
+                .saturating_add(map.bytes)
+                .saturating_add(vector.bytes),
+        )?;
         let site = self.body(stage, root)?;
         let rows = self
             .formations
@@ -105,6 +131,7 @@ impl Sites {
             site: s::InputSite::Body(site),
             kind: s::InputKind::WellFormed(wire),
         }));
+        stage.scratch(self.scratch_bytes())?;
         Ok(())
     }
     pub(super) fn existing_formation(
@@ -129,13 +156,7 @@ impl Sites {
             return Ok(());
         };
         stage.charge(rows.rows.len())?;
-        let growth = retained::Growth::vector::<s::Obligation>(
-            obligations.len(),
-            obligations.capacity(),
-            rows.by_type.len(),
-        );
-        stage.charge(growth.work)?;
-        stage.reserve(growth.bytes)?;
+        stage.grow_vec(obligations, rows.by_type.len())?;
         obligations.extend(rows.rows.into_iter().flatten());
         Ok(())
     }

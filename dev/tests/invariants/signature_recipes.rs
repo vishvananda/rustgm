@@ -695,7 +695,7 @@ fn anonymous_function_context_and_binder_opponents_fail_before_publication() -> 
         staged.rows.binders.len(),
         staged.rows.roots.len(),
     );
-    staged.bytes = crates::MAX_BYTES;
+    staged.budget.bytes = crates::MAX_BYTES;
     assert!(staged.ty(&facts, plain, context).is_err());
     assert_eq!(
         extent,
@@ -758,9 +758,9 @@ fn anonymous_function_shared_roots_use_one_persistent_dag() -> Result {
     assert_eq!(after.roots - before.roots, 1000);
     assert_eq!(after.reserved_bytes, before.reserved_bytes);
     assert_eq!(after.contextual_types, before.contextual_types);
-    staged.steps = crates::MAX_COMPONENTS;
+    staged.budget.steps = crates::MAX_COMPONENTS;
     assert!(staged.ty(&facts, ty, context).is_err());
-    assert!(staged.steps > crates::MAX_COMPONENTS);
+    assert!(staged.budget.steps > crates::MAX_COMPONENTS);
     assert_eq!(
         extent,
         (

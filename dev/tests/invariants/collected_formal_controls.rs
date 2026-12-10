@@ -188,7 +188,7 @@ fn collected_formals_reject_missing_reordered_foreign_and_anonymous_authority() 
     let scope = stage
         .collected_scope(&report, &facts, owner.0 as usize)?
         .ok_or("actual selected owner")?;
-    stage.steps = crate::support::crates::MAX_COMPONENTS;
+    stage.budget.steps = crate::support::crates::MAX_COMPONENTS;
     assert!(
         stage
             .require_named_parameters(&report, &facts, owner, scope.source())

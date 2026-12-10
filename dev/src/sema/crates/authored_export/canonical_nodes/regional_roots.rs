@@ -1,5 +1,5 @@
 //! Each free region belongs to one actual original allocation; binders stay exact.
-use super::{BodyRef, Context, FrameRef, RegionId, Stage, retained, s};
+use super::{BodyRef, Context, FrameRef, RegionId, Stage, s};
 
 impl Stage {
     pub(crate) fn owned_slot(
@@ -24,7 +24,7 @@ impl Stage {
         if region == RegionId::STATIC || region.bound_parts().is_some() {
             return Err("source owned allocation is not an actual free region");
         }
-        self.reserve(retained::new_map::<(BodyRef, RegionId), u32>(1))?;
+        self.budget.grow_map(&mut self.graph.variables, 1)?;
         if self.graph.variables.insert((body, region), slot).is_some() {
             return Err("source original has a duplicate owned region allocation");
         }
@@ -79,10 +79,8 @@ impl Stage {
                 .ok_or("source free region is not owned by this original input")?;
             s::Region::Variable { body, slot }
         };
-        self.reserve(
-            4 * size_of::<s::Region>()
-                + retained::new_map::<(RegionId, Option<Context>), s::RegionRef>(1),
-        )?;
+        self.budget.grow_vec(&mut self.rows.regions, 1)?;
+        self.budget.grow_map(&mut self.graph.regions, 1)?;
         let id = s::RegionRef(
             u32::try_from(self.rows.regions.len()).map_err(|_| "source region table overflow")?,
         );
@@ -107,7 +105,7 @@ impl Stage {
                 .and_then(|frame| frame.parent)
                 .ok_or("source region escapes its complete binder ancestry")?;
         }
-        self.reserve(retained::new_map::<(FrameRef, u16), FrameRef>(1))?;
+        self.budget.grow_map(&mut self.graph.ancestors, 1)?;
         self.graph.ancestors.insert((frame, depth), ancestor);
         Ok(ancestor)
     }

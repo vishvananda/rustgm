@@ -48,7 +48,7 @@ use crate::{
     support::{
         bringup::waiving,
         crates::{
-            self, CrateIdentity,
+            CrateIdentity,
             generics::{self as g, source as s},
             owner_catalog::DeclarationRef,
         },
@@ -153,10 +153,7 @@ impl ExportMode {
 pub(crate) struct Stage {
     pub(crate) rows: s::SourceRows,
     pub(crate) definitions: Vec<Option<DeclarationRef>>,
-    steps: usize,
-    bytes: usize,
-    scratch: usize,
-    retired_workspace_peak: usize,
+    budget: payments::Budget,
     graph: canonical_nodes::Graph,
     inputs: contract_rows::Index,
     functions: authored_functions::Index,
@@ -245,11 +242,13 @@ impl Stage {
     pub(crate) fn work(&self) -> SourceWork {
         let (contextual_types, ancestor_steps, roots, cache_hits) = self.graph.work();
         SourceWork {
-            steps: self.steps,
-            reserved_bytes: self.bytes,
-            scratch_bytes: self
-                .scratch
-                .max(self.retired_workspace_peak.saturating_sub(self.bytes)),
+            steps: self.budget.steps,
+            reserved_bytes: self.budget.bytes,
+            scratch_bytes: self.budget.scratch.max(
+                self.budget
+                    .retired_workspace_peak
+                    .saturating_sub(self.budget.bytes),
+            ),
             contextual_types,
             ancestor_steps,
             roots,
@@ -328,7 +327,8 @@ impl Stage {
         {
             return Err("source original changed its exact reserved body or input context");
         }
-        self.reserve(4 * (size_of::<s::Original>() + size_of::<s::BodyInputs>()))?;
+        // Slot storage in `self.functions.originals` was already paid when the
+        // original body was reserved; `into_rows` pays the exact output tables.
         self.functions.originals[body.0 as usize] = Some((original, inputs));
         Ok(())
     }
@@ -336,6 +336,7 @@ impl Stage {
     pub(crate) fn into_rows(mut self) -> Result<(s::SourceRows, SourceWork), &'static str> {
         self.charge(self.functions.originals.len())?;
         let mut operations = self.rows.compiler_operations.iter().peekable();
+        let mut retained_originals = 0_usize;
         for (index, slot) in self.functions.originals.iter().enumerate() {
             let operation = operations
                 .peek()
@@ -348,6 +349,7 @@ impl Stage {
                     "source body reservation lost exclusive ordinary/compiler-operation coverage",
                 );
             }
+            retained_originals += usize::from(slot.is_some());
         }
         if operations.next().is_some()
             || !self.rows.originals.is_empty()
@@ -365,6 +367,10 @@ impl Stage {
         self.sort_caller_sites()?;
         self.closures.require_finalized()?;
         self.opaques.require_empty()?;
+        self.budget
+            .reserve_vec_exact(&mut self.rows.originals, retained_originals)?;
+        self.budget
+            .reserve_vec_exact(&mut self.rows.body_inputs, retained_originals)?;
         let work = self.work();
         for slot in self.functions.originals.into_iter().flatten() {
             let (body, inputs) = slot;
@@ -628,10 +634,7 @@ impl Stage {
         let mut stage = Self {
             rows: rows(unit.edition()),
             definitions: Vec::new(),
-            steps: 0,
-            bytes: size_of::<Self>(),
-            scratch: 0,
-            retired_workspace_peak: 0,
+            budget: payments::Budget::new(size_of::<Self>()),
             graph: canonical_nodes::Graph::default(),
             inputs: contract_rows::Index::default(),
             functions: authored_functions::Index::default(),
@@ -681,31 +684,36 @@ impl Stage {
     }
 
     pub(crate) fn charge(&mut self, count: usize) -> Result<(), &'static str> {
-        self.steps = self.steps.saturating_add(count);
-        if self.steps > crates::MAX_COMPONENTS {
-            return Err("source export work budget exceeded");
-        }
-        Ok(())
+        self.budget.charge(count)
     }
     pub(crate) fn reserve(&mut self, bytes: usize) -> Result<(), &'static str> {
-        self.charge(1)?;
-        self.bytes = self.bytes.saturating_add(bytes);
-        if self.bytes.saturating_add(self.scratch) > crates::MAX_BYTES {
-            return Err("source export retained and scratch budget exceeded");
-        }
-        Ok(())
+        self.budget.reserve(bytes)
+    }
+    pub(crate) fn grow_vec<T>(
+        &mut self,
+        values: &mut Vec<T>,
+        additional: usize,
+    ) -> Result<(), &'static str> {
+        self.budget.grow_vec(values, additional)
+    }
+    pub(crate) fn reserve_vec_exact<T>(
+        &mut self,
+        values: &mut Vec<T>,
+        additional: usize,
+    ) -> Result<(), &'static str> {
+        self.budget.reserve_vec_exact(values, additional)
+    }
+    pub(crate) fn grow_map<K: Eq + std::hash::Hash, V, S: std::hash::BuildHasher>(
+        &mut self,
+        values: &mut std::collections::HashMap<K, V, S>,
+        additional: usize,
+    ) -> Result<(), &'static str> {
+        self.budget.grow_map(values, additional)
     }
     /// Release a paid workspace after its owner drops it. The peak remains
     /// observable, while later reservations account for the currently live rows.
     fn release_temporary(&mut self, bytes: usize) -> Result<(), &'static str> {
-        self.retired_workspace_peak = self
-            .retired_workspace_peak
-            .max(self.bytes.saturating_add(self.scratch));
-        self.bytes = self
-            .bytes
-            .checked_sub(bytes)
-            .ok_or("source export retired an unpaid workspace")?;
-        Ok(())
+        self.budget.release_temporary(bytes)
     }
     /// The cold column groups, allocated on first write with their box paid.
     pub(crate) fn cold(&mut self) -> Result<&mut s::ColdColumns, &'static str> {
@@ -715,12 +723,7 @@ impl Stage {
         Ok(self.rows.cold_mut())
     }
     pub(crate) fn scratch(&mut self, bytes: usize) -> Result<(), &'static str> {
-        self.charge(1)?;
-        self.scratch = self.scratch.max(bytes);
-        if self.bytes.saturating_add(self.scratch) > crates::MAX_BYTES {
-            return Err("source export retained and scratch budget exceeded");
-        }
-        Ok(())
+        self.budget.scratch(bytes)
     }
     /// The exported constructor declaration naming a local enum variant.
     pub(crate) fn variant(
