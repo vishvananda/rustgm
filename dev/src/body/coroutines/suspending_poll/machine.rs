@@ -464,12 +464,18 @@ fn prepare_stages(
         for slot in &mut saved {
             for hole in &mut slot.holes {
                 if hole.vacancy.kind == crate::body::ir::FrameVacancyKind::MaybeShallow {
-                    hole.flag = Some(FrameFlagSlot::new(frame_field(
-                        &facts.types,
-                        body,
-                        &mut field,
-                        BOOL,
-                    )?)?);
+                    // With no frame cleanup the vacancy is proof-only. Preserve the
+                    // sealed coordinate without emitting a runtime flag transfer.
+                    if child_cleanup.is_some() {
+                        hole.flag = Some(FrameFlagSlot::new(frame_field(
+                            &facts.types,
+                            body,
+                            &mut field,
+                            BOOL,
+                        )?)?);
+                    } else {
+                        field += 1;
+                    }
                 }
             }
         }

@@ -387,15 +387,14 @@ pub(super) fn finish_sealed<S: std::hash::BuildHasher>(
             storage,
         });
     }
-    let plan = prepared
-        .plan
-        .cleanups
-        .iter()
-        .any(|c| c.node.is_some())
-        .then(|| {
-            let mut plan = prepared.plan;
-            plan.shrink_to_fit();
-            plan
-        });
+    // The separate cancellation entry can need a flag transfer even when
+    // this poll has no destructor calls of its own.
+    let plan = (!prepared.plan.flags.is_empty()
+        || prepared.plan.cleanups.iter().any(|c| c.node.is_some()))
+    .then(|| {
+        let mut plan = prepared.plan;
+        plan.shrink_to_fit();
+        plan
+    });
     Ok((plan, prepared.seal))
 }
