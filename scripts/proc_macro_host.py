@@ -38,14 +38,28 @@ SERVER_INPUTS = {
 }
 
 
-# PA38 and PA39 course bundles may precede the PA40 configuration.
-ABORT_LIBRARY_GUESTS = [
+# PA38 and PA39 course bundles may precede the PA40 configuration. When the
+# recorded Cargo unit graph (`pa40/hosted/std.json`) is present, derive
+# `rustc_literal_escaper` and `proc_macro` directly from it (criterion F1).
+_PRE_PA40_ABORT_LIBRARY_GUESTS = (
     {'name': 'rustc_literal_escaper', 'edition': '2021',
      'path': 'library/vendor/rustc-literal-escaper-0.0.8/src/lib.rs',
      'cfg': ['feature="rustc-dep-of-std"']},
     {'name': 'proc_macro', 'edition': '2024', 'path': 'library/proc_macro/src/lib.rs',
      'cfg': ['feature="default"', 'feature="rustc-dep-of-std"']},
-]
+)
+
+
+def abort_library_guests():
+    """Return `rustc_literal_escaper` and `proc_macro` guests for abort mode."""
+    hosted = host_tools.hosted_configuration
+    if hosted.UNWIND_GRAPH.is_file() and hosted.UNWIND_RECORDED.is_file():
+        _, unwind_guests, _ = hosted.guests(panic_strategy='unwind')
+        selected = [dict(g) for g in unwind_guests
+                    if g['name'] in ('rustc_literal_escaper', 'proc_macro')]
+        if len(selected) == 2:
+            return selected
+    return [dict(g) for g in _PRE_PA40_ABORT_LIBRARY_GUESTS]
 
 
 def default_panic_strategy():
@@ -81,7 +95,7 @@ def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600
         panic_strategy = default_panic_strategy()
     macro_guests = graph['guests']
     if panic_strategy == 'abort':
-        macro_guests = [*ABORT_LIBRARY_GUESTS, *macro_guests]
+        macro_guests = [*abort_library_guests(), *macro_guests]
     harness_relative = f'rustgm/harness/{name}.rs'
     compiler = Path(compiler).resolve(strict=True)
 

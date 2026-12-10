@@ -120,6 +120,45 @@ class Pa37SelfHost(unittest.TestCase):
             self.assertTrue(result["perturbed_stage2_rejected"])
             self.assertTrue(result["bringup_record_rejected"])
 
+    def test_parse_bridge_directives_and_full_ladder_plan(self):
+        stdout = (
+            "cargo::rustc-link-search=native=/opt/cppgm/lib\n"
+            "cargo::rustc-link-lib=static=cppgm_lowir\n"
+            "cargo::rustc-link-lib=dylib=stdc++\n"
+            "cargo::rustc-env=RUSTGM_BRIDGE_RELEASE=v0.13.5\n"
+        )
+        search, libs, envs = pa37_self_host.parse_bridge_directives(stdout)
+        self.assertEqual(search, ["/opt/cppgm/lib"])
+        self.assertEqual(libs, [{"kind": "static", "name": "cppgm_lowir"}, {"kind": "dylib", "name": "stdc++"}])
+        self.assertEqual(envs, {"RUSTGM_BRIDGE_RELEASE": "v0.13.5"})
+        with self.assertRaises(ValueError):
+            pa37_self_host.parse_bridge_directives("cargo::error=missing abi\n")
+
+        checks = pa37_self_host.full_ladder_plan(pa37_self_host.ROOT, Path("/tmp/stage1"), Path("/tmp/work"))
+        labels = [label for label, _ in checks]
+        self.assertIn("text:pa1", labels)
+        self.assertIn("text:pa44", labels)
+        self.assertIn("consumers:pa32", labels)
+        self.assertIn("consumers:pa35", labels)
+        self.assertIn("consumers:pa36", labels)
+        self.assertIn("driver:pa34", labels)
+        self.assertIn("host-graph:archive", labels)
+        self.assertIn("host-tools:pa38", labels)
+        self.assertIn("host-tools:pa39", labels)
+        self.assertIn("native:pa11", labels)
+        self.assertIn("hosted:pa40-unwind", labels)
+        self.assertIn("hosted:pa41-editions", labels)
+        self.assertIn("hosted:pa42-target-intrinsics", labels)
+        self.assertIn("hosted:pa43-async", labels)
+        self.assertIn("hosted:pa44-source-transport", labels)
+
+    def test_proc_macro_host_abort_guests_derived_from_recorded_graph(self):
+        import proc_macro_host
+        guests = proc_macro_host.abort_library_guests()
+        self.assertEqual([g["name"] for g in guests], ["rustc_literal_escaper", "proc_macro"])
+        self.assertIn('feature="rustc-dep-of-std"', guests[0]["cfg"])
+        self.assertIn('feature="rustc-dep-of-std"', guests[1]["cfg"])
+
 
 if __name__ == "__main__":
     unittest.main()

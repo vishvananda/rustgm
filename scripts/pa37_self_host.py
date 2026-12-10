@@ -369,6 +369,174 @@ def do_ladder(root, work_dir, stages, *, jobs=4, evidence_root=None, app=None, r
     return receipt
 
 
+def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
+                     include_native=True, include_workloads=True,
+                     include_host_tools=True, include_hosted=True):
+    """Build the ordered F4 verification command list covering every active suite."""
+    root = Path(root).resolve()
+    stage1_bin = Path(stage1_bin).resolve()
+    ev_root = Path(work_dir).resolve() / "full-ladder"
+    stages = json.loads((root / "assignments.json").read_text())["stages"]
+    active = [s for s in stages if s.get("status") != "planned"]
+    text_stages = [
+        s["path"] for s in active
+        if s.get("suite_kind", "text") == "text"
+    ]
+    consumer_stages = [s["path"] for s in active if s.get("suite_kind") == "consumers"]
+    host_tool_stages = [s["path"] for s in active if s.get("suite_kind") == "host-tools"]
+
+    checks = []
+    for stage in text_stages:
+        checks.append((
+            f"text:{stage}",
+            [sys.executable, str(root / "scripts/course.py"), stage,
+             "--app", str(stage1_bin), "--jobs", str(jobs),
+             "--evidence-root", str(ev_root / "course")],
+        ))
+    if include_workloads:
+        for stage in consumer_stages:
+            checks.append((
+                f"consumers:{stage}",
+                [sys.executable, str(root / "scripts/grade_consumers.py"), stage,
+                 "--app", str(stage1_bin), "--jobs", str(jobs),
+                 "--evidence-root", str(ev_root / "consumers")],
+            ))
+        if (root / "scripts/grade_pa34_driver.py").is_file():
+            checks.append((
+                "driver:pa34",
+                [sys.executable, str(root / "scripts/grade_pa34_driver.py"),
+                 "--app", str(stage1_bin)],
+            ))
+        if (root / "scripts/check_host_graph.py").is_file() and is_maintainer_repo(root):
+            checks.append((
+                "host-graph:archive",
+                [sys.executable, str(root / "scripts/check_host_graph.py"),
+                 "--app", str(stage1_bin), "--out", str(ev_root / "host-graph-archive")],
+            ))
+            checks.append((
+                "host-graph:local",
+                [sys.executable, str(root / "scripts/check_host_graph.py"),
+                 "--local", "--app", str(stage1_bin), "--out", str(ev_root / "host-graph-local")],
+            ))
+    if include_host_tools:
+        for stage in host_tool_stages:
+            checks.append((
+                f"host-tools:{stage}",
+                [sys.executable, str(root / "scripts/grade_host_tools.py"),
+                 "--stage", stage, "--app", str(stage1_bin), "--jobs", str(jobs),
+                 "--evidence-root", str(ev_root / "host-tools")],
+            ))
+    if include_native:
+        for stage in text_stages:
+            manifest_path = root / stage / "tests/manifest.json"
+            if not manifest_path.is_file():
+                continue
+            cases = json.loads(manifest_path.read_text()).get("cases", [])
+            if any("native" in case for case in cases):
+                checks.append((
+                    f"native:{stage}",
+                    [sys.executable, str(root / "scripts/check_native.py"), stage,
+                     "--app", str(stage1_bin), "--jobs", str(jobs)],
+                ))
+    if include_hosted:
+        active_set = {s["path"] for s in active}
+        if "pa40" in active_set and (root / "scripts/check_pa40_unwind.py").is_file():
+            checks.append((
+                "hosted:pa40-unwind",
+                [sys.executable, str(root / "scripts/check_pa40_unwind.py"),
+                 "--app", str(stage1_bin)],
+            ))
+        if "pa41" in active_set and (root / "scripts/check_pa41_editions.py").is_file():
+            checks.append((
+                "hosted:pa41-editions",
+                [sys.executable, str(root / "scripts/check_pa41_editions.py"),
+                 "--app", str(stage1_bin)],
+            ))
+        if "pa42" in active_set and (root / "scripts/check_export_census.py").is_file():
+            checks.append((
+                "hosted:pa42-target-intrinsics",
+                [sys.executable, str(root / "scripts/check_export_census.py"),
+                 "--target-intrinsics", "--hosted", "std", "--check-target-profile",
+                 "--app", str(stage1_bin), "--out", str(ev_root / "pa42-target-profile")],
+            ))
+            checks.append((
+                "hosted:pa42-fixtures",
+                [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
+                 "--assignment", "pa42", "--allow-missing-avx512",
+                 "--app", str(stage1_bin)],
+            ))
+        if "pa43" in active_set and (root / "scripts/check_pa43_hosted.py").is_file():
+            checks.append((
+                "hosted:pa43-async",
+                [sys.executable, str(root / "scripts/check_pa43_hosted.py"),
+                 "--app", str(stage1_bin), "--out", str(ev_root / "pa43-hosted")],
+            ))
+        if "pa44" in active_set and (root / "scripts/check_pa44_source_transport.py").is_file():
+            checks.append((
+                "hosted:pa44-fixtures",
+                [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
+                 "--assignment", "pa44", "--app", str(stage1_bin)],
+            ))
+            checks.append((
+                "hosted:pa44-source-transport",
+                [sys.executable, str(root / "scripts/check_pa44_source_transport.py"),
+                 "--app", str(stage1_bin), "--out", str(ev_root / "pa44-source-transport")],
+            ))
+    return checks
+
+
+def do_full_ladder(root, work_dir, *, jobs=2, app=None, receipt_name="full-ladder-receipt.json",
+                   include_native=True, include_workloads=True,
+                   include_host_tools=True, include_hosted=True):
+    """Criterion F4: run every active text, consumer, driver, host-tool, native and hosted suite."""
+    root = Path(root).resolve()
+    work_dir = Path(work_dir).resolve()
+    stage1_bin = Path(app).resolve(strict=True) if app is not None else (work_dir / "stage1/native/rustgm")
+    if not stage1_bin.is_file():
+        raise ValueError(f"missing stage 1 executable: {stage1_bin}; run `stage1` first")
+    ev_root = work_dir / "full-ladder"
+    if ev_root.exists():
+        shutil.rmtree(ev_root)
+    ev_root.mkdir(parents=True)
+    checks = full_ladder_plan(
+        root, stage1_bin, work_dir, jobs=jobs,
+        include_native=include_native, include_workloads=include_workloads,
+        include_host_tools=include_host_tools, include_hosted=include_hosted,
+    )
+    results, failed = [], []
+    for label, cmd in checks:
+        started = time.monotonic()
+        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
+        elapsed = round(time.monotonic() - started, 2)
+        ok = proc.returncode == 0
+        lines = [line for line in proc.stdout.splitlines() if line.strip()]
+        summary = lines[-1] if lines else f"{label}: exit {proc.returncode}"
+        results.append({
+            "check": label, "passed": ok, "status": proc.returncode,
+            "summary": summary, "seconds": elapsed,
+        })
+        print(f"F4 {label}: {'PASS' if ok else 'FAIL'} ({elapsed:.2f}s) {summary}", flush=True)
+        if not ok:
+            failed.append(label)
+            log_path = ev_root / f"{label.replace(':', '-')}.fail.log"
+            log_path.write_text(proc.stdout + "\n--- STDERR ---\n" + proc.stderr)
+            if proc.stderr.strip():
+                print(proc.stderr.strip()[:400], file=sys.stderr)
+    receipt = {
+        "schema": 1,
+        "stage1_binary": str(stage1_bin),
+        "stage1_sha256": digest(stage1_bin),
+        "checks": results,
+        "total": len(results),
+        "failed": failed,
+        "passed": not failed,
+    }
+    (work_dir / receipt_name).write_text(json.dumps(receipt, indent=2) + "\n")
+    if failed:
+        raise ValueError(f"F4 full ladder failed {len(failed)} check(s): {', '.join(failed)}")
+    return receipt
+
+
 def parse_bridge_directives(stdout):
     """Parse cargo:: build-script directives emitted by dev/backend-bridge/build.rs."""
     search, libraries, envs = [], [], {}
@@ -619,12 +787,21 @@ def main():
     bridge_cmd = sub.add_parser("bridge", help="F3: build dev/backend-bridge with stage 1 and verify handshake + in-process ladder")
     bridge_cmd.add_argument("--compiler", type=Path, help="compiler binary (default: stage 1)")
     bridge_cmd.add_argument("--through", type=int, default=24, help="PA ladder ceiling for rustgm-inprocess (0 to skip)")
+    full_cmd = sub.add_parser("complete-ladder", help="F4: run every active text, consumer, driver, host-tool, native and hosted suite on stage 1")
+    full_cmd.add_argument("--compiler", type=Path, help="compiler binary (default: stage 1)")
+    full_cmd.add_argument("--skip-native", action="store_true")
+    full_cmd.add_argument("--skip-workloads", action="store_true")
+    full_cmd.add_argument("--skip-host-tools", action="store_true")
+    full_cmd.add_argument("--skip-hosted", action="store_true")
+    complete_cmd = sub.add_parser("complete", help="Full F1-F4 gate: stage1 + bridge + complete-ladder + stage2 + compare + negative controls")
+    complete_cmd.add_argument("--build-stage0", action="store_true", help="build stage 0 first if missing")
+    complete_cmd.add_argument("--bridge-through", type=int, default=24, help="PA ladder ceiling for self-built rustgm-inprocess")
     test_cmd = sub.add_parser("test", help="full PA37 gate: stage1 + PA1..PA24 + stage2 + compare + negative controls")
     test_cmd.add_argument("--through", type=int, default=24, help="ladder ceiling (default: 24)")
     test_cmd.add_argument("--build-stage0", action="store_true", help="build stage 0 first if missing")
     args = parser.parse_args()
-    if args.action == "test" and args.optimization != GRADED_OPTIMIZATION:
-        parser.error("the graded PA37 test requires -O3 for both self-hosted stages")
+    if args.action in ("test", "complete") and args.optimization != GRADED_OPTIMIZATION:
+        parser.error("the graded self-hosting test requires -O3 for both self-hosted stages")
 
     artifact = args.artifact or ("lowir" if is_maintainer_repo(ROOT) else "object")
     work_dir = args.work.resolve()
@@ -659,6 +836,58 @@ def main():
                 rust_src=args.rust_src, crate_cache=args.crate_cache,
                 skip_core_hash=args.skip_core_hash, ladder_through=args.through,
             )
+        elif args.action == "complete-ladder":
+            compiler = args.compiler or (work_dir / "stage1/native/rustgm")
+            do_full_ladder(
+                ROOT, work_dir, jobs=args.jobs, app=compiler,
+                include_native=not args.skip_native,
+                include_workloads=not args.skip_workloads,
+                include_host_tools=not args.skip_host_tools,
+                include_hosted=not args.skip_hosted,
+            )
+        elif args.action == "complete":
+            started = time.monotonic()
+            stage0 = args.stage0 or default_stage0(ROOT)
+            if args.build_stage0 and not Path(stage0).is_file():
+                stage0 = build_stage0(ROOT)
+            s1_target, s1_link = do_stage1(
+                ROOT, work_dir, stage0, linker,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
+                rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
+            )
+            stage1_bin = Path(s1_link["linked_compiler"]["path"])
+            bridge_summary = None
+            if is_maintainer_repo(ROOT):
+                bridge_summary = do_bridge(
+                    ROOT, work_dir, stage1_bin, linker,
+                    optimization=args.optimization, timeout=args.stage1_timeout, jobs=args.jobs,
+                    rust_src=args.rust_src, crate_cache=args.crate_cache,
+                    skip_core_hash=args.skip_core_hash, ladder_through=args.bridge_through,
+                )
+            full_receipt = do_full_ladder(ROOT, work_dir, jobs=args.jobs, app=stage1_bin)
+            s2_target, s2_link = do_stage2(
+                work_dir, linker, artifact=artifact, optimization=args.optimization,
+                timeout=args.stage2_timeout,
+            )
+            cmp_result = do_compare(work_dir)
+            neg_result = do_negative_controls(work_dir)
+            summary = {
+                "schema": 1,
+                "stage": "pa45",
+                "passed": True,
+                "total_seconds": round(time.monotonic() - started, 2),
+                "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"]},
+                "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"]},
+                "bridge": bridge_summary,
+                "full_ladder": {"total": full_receipt["total"], "passed": full_receipt["passed"]},
+                "artifact": artifact,
+                "optimization": args.optimization,
+                "comparison": cmp_result,
+                "negative_controls": neg_result,
+            }
+            (work_dir / "complete-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+            print(f"PA45 complete-self-hosting: PASS in {summary['total_seconds']:.1f}s "
+                  f"(summary: {work_dir / 'complete-summary.json'})")
         elif args.action == "test":
             started = time.monotonic()
             stage0 = args.stage0 or default_stage0(ROOT)
