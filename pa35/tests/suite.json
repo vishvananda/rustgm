@@ -2,10 +2,29 @@
   "schema": 1,
   "kind": "consumers",
   "stage": "pa35",
-  "strategy": "whole-graph-unicode",
-  "outcomes": "tests/unicode-consumer-outcomes.json",
-  "programs_dir": "tests/spec/unicode-consumers",
-  "reproducibility_case": "xid",
   "requires_rust_src": true,
-  "requires_pa35_crates": true
+  "requires_pa35_crates": true,
+  "groups": [
+    {
+      "unit": "core-crates",
+      "strategy": "whole-graph-core-crates",
+      "outcomes": "tests/core-crates-consumer-outcomes.json",
+      "programs_dir": "tests/spec/core-crates-consumers",
+      "reproducibility_case": "itoa-integers"
+    },
+    {
+      "unit": "alloc-crates",
+      "strategy": "whole-graph-alloc-crates",
+      "outcomes": "tests/alloc-crates-consumer-outcomes.json",
+      "programs_dir": "tests/spec/alloc-crates-consumers",
+      "reproducibility_case": "json-parse-serialize"
+    },
+    {
+      "unit": "unicode-crates",
+      "strategy": "whole-graph-unicode",
+      "outcomes": "tests/unicode-consumer-outcomes.json",
+      "programs_dir": "tests/spec/unicode-consumers",
+      "reproducibility_case": "xid"
+    }
+  ]
 }

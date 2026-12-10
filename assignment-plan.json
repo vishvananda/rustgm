@@ -807,6 +807,7 @@
       "title": "Full self-hosting",
       "implementation": "missing",
       "publication": "unpublished",
+      "suite_manifest": "pa45/tests/suite.json",
       "depends_on": [
         "self-hosting",
         "host-tools",
@@ -998,6 +999,7 @@
       "title": "Complete frontend acceptance",
       "implementation": "missing",
       "publication": "unpublished",
+      "manifest": "pa45/tests/units/frontend-acceptance.json",
       "depends_on": [
         "declarations",
         "unsafe-places",

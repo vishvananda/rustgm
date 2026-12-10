@@ -7,35 +7,31 @@ fn fail(x: u8) -> u8 {
     1 / x
 }
 
-struct Manual(u16);
-
-impl Clone for Manual {
-    fn clone(&self) -> Self {
-        Manual(self.0 + 1)
-    }
-}
-
-impl PartialEq for Manual {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
-    }
-}
-
-impl Eq for Manual {}
+#[derive(Clone, PartialEq, Eq)]
+struct NonCopy(u16);
 
 #[derive(Clone, PartialEq, Eq)]
-struct Wrapper<T> {
-    inner: T,
+struct Wrapper {
+    inner: NonCopy,
     flag: bool,
 }
 
+fn assert_clone_eq<T: Clone + Eq>() {}
+
 fn main() {
+    assert_clone_eq::<Wrapper>();
     let a = Wrapper {
-        inner: Manual(10),
+        inner: NonCopy(10),
         flag: true,
     };
-    let b = a.clone();
-    check(b.inner.0 == 11);
-    check(a != b);
-    check(b == Wrapper { inner: Manual(11), flag: true });
+    let b = Wrapper {
+        inner: NonCopy(10),
+        flag: true,
+    };
+    let c = Wrapper {
+        inner: NonCopy(11),
+        flag: true,
+    };
+    check(a == b);
+    check(a != c);
 }

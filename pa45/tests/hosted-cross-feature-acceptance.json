@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-acceptance/main.rs",
+  "source_sha256": "89fb15c670cf52a7e1637bc0427434d4e7f07b9e2f860bf5de7cea702bb8aa9e",
+  "stdout": "entry=Entry { id: 5, item: Name(\"pa45\") } eq=true hash_eq=true cell=25 atom=100:Ok(123) keys=[\"alpha\", \"beta\"] const=513 async=32\n"
+}

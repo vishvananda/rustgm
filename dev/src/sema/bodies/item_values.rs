@@ -15,6 +15,7 @@ pub(super) struct Pending {
     pub node: NodeId,
     pub owner: DefId,
     pub arguments: Vec<Argument>,
+    pub obligations: std::ops::Range<usize>,
 }
 impl Checker<'_> {
     pub(super) fn unavailable_value(
@@ -117,11 +118,14 @@ impl Checker<'_> {
         if projected || self.state.projections.active() {
             self.defer_normalization(node, ScopeId::ROOT, term)?;
         }
+        let start = self.state.call_types.obligations.len();
         self.bound_obligations(node, owner, &arguments, &bindings)?;
+        let end = self.state.call_types.obligations.len();
         self.state.call_types.constants.push(Pending {
             node,
             owner,
             arguments,
+            obligations: start..end,
         });
         Ok(term)
     }

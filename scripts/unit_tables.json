@@ -197,7 +197,11 @@
     {"table": "tests/rest-view-contract.json", "rows": "native", "feature": "pa25.rest-views", "native_rows": true, "prelude": "tests/prelude/check.rs"},
     {"table": "tests/dst-tail-outcomes.json", "rows": "source_cases", "feature": "pa25.dst-tail"},
     {"table": "tests/dst-tail-outcomes.json", "rows": "native_cases", "feature": "pa25.dst-tail", "native_rows": true}
-   ]
+   ],
+   "accepted": {
+    "tests/spec/sequences/text-match.rs": "Rust 1.98 E0658 rejects matching &str in const fn (unstable const PartialEq); diagnostic rejects constant text pattern execution",
+    "tests/spec/sequences/text-empty.rs": "Rust 1.98 E0658 rejects matching &str in const fn (unstable const PartialEq); diagnostic rejects constant text pattern execution"
+   }
   },
   "const-callables": {
    "note": "Requirements 25.3-25.6, 25.9, 28.6: generic/associated/inline/projected/open/lifetime/canonical initializers, pattern readiness, closure pointers, and const-callable contexts.",
@@ -223,7 +227,12 @@
     {"table": "tests/written-outcomes.json", "feature": "pa25.written-constants"},
     {"table": "tests/spec/inline-specialized-outcomes.json", "feature": "pa25.inline-specialized"},
     {"table": "tests/spec/associated-execution-outcomes.json", "feature": "pa25.associated-execution"}
-   ]
+   ],
+   "entry_free": {"crate_name": "const_callables", "disambiguator": "pa25"},
+   "accepted": {
+    "tests/spec/associated-callers/inline-local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration",
+    "tests/spec/inline-specialized/local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration"
+   }
   }
  }
 }

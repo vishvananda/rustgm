@@ -1,0 +1,257 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/frontend-acceptance"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/frontend-acceptance/const-memory-and-callables.rs",
+      "source_sha256": "661ac3207dff0463e7d8ff956a1974bbb2782b07e7306697a808e6c450a366ca",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa25.const-memory",
+        "pa25.const-callables"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/derives-operators-iteration.rs",
+      "source_sha256": "9d587c2e1eac42b9767e641f3718281806b5ec2b3d639ac9543f53f1efbcdbbf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/unsafe-unions-and-raw-slices.rs",
+      "source_sha256": "5f75e4adec7a989d34f90c16276ceb9c9a30be321903095b8bd92367de528c08",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/c-abi-and-foreign-interop.rs",
+      "source_sha256": "223a4a35374a36344ca8cb52d5f024567ca1076df4eddd36f5370551fad1f5e9",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa30.c-abi"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "",
+        "providers": [
+          "tests/spec/frontend-acceptance/c_helper.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/crate-graph-roundtrip/consumer_2024.rs",
+      "source_sha256": "b2ee6766678d1cac2cb5b5b480108ef52efca9e9705792f3f2916765d9431ca7",
+      "edition": "2024",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa29.declarations",
+        "pa34.host-graph-closure"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/frontend-acceptance/crate-graph-roundtrip/provider_2018.rs",
+          "crate_name": "pa45_base",
+          "disambiguator": "pa45_rt_base",
+          "edition": "2018",
+          "features": [
+            "pa45_enabled"
+          ],
+          "environment": {
+            "PA45_ROUNDTRIP_TAG": "roundtrip"
+          },
+          "externs": {}
+        },
+        {
+          "name": "middle",
+          "path": "tests/spec/frontend-acceptance/crate-graph-roundtrip/middle_2021.rs",
+          "crate_name": "pa45_mid",
+          "disambiguator": "pa45_rt_mid",
+          "edition": "2021",
+          "externs": {
+            "base_dep": "base"
+          }
+        }
+      ],
+      "externs": {
+        "renamed_mid": "middle"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/macros-hygiene-and-ownership.rs",
+      "source_sha256": "f1562245d434a442ea2c3f3b71604e64daa6a461154072783ce6f977673f2269",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/scaling-bounded-graph.rs",
+      "source_sha256": "2c71425be0040cd5dc66d24b7de67ea447541fa1d0d1b34b63c048e9deb1dc67",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/reject-borrow-across-macro.rs",
+      "source_sha256": "1e891ecd02b4b4f5a9c7e1c336c4246f3548a8f4d8ee5c39606c2faf365d9bf2",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/reject-edition-2024-unsafe-extern.rs",
+      "source_sha256": "54f1499516449233087c39aa0488fdfd8d36f7c77144b9c733009cba682a255e",
+      "edition": "2024",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa34.build-editions"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/frontend-acceptance/reject-const-overflow.rs",
+      "source_sha256": "75d392411caf0612093d45ae2568a7389d6bd4f6c97ce9af9f8681a977d99dfa",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa45.frontend-acceptance",
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "frontend-acceptance"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+arr: [10, -20, 30, -40]
+tup: (true, 65000, "core", None)
+some: Some(12345)
+idle: OK(Idle)
+jump: OK(Jump(-17))
+move: OK(Move(3, -8))
+label: OK(Label { name: "ok", active: true })
+missing: ERR(missing(active))
+unknown: ERR(unknown_field)
+overflow: ERR(overflow)
+seeded_sum: 1100

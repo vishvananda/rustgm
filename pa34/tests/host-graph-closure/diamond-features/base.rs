@@ -12,5 +12,9 @@ pub fn base_value() -> u32 {
     {
         total += 5;
     }
-    total + env!("PA34_GRAPH_TAG").len() as u32
+    let tag_bonus = match env!("PA34_GRAPH_TAG") {
+        "unified" => 7,
+        _ => 0,
+    };
+    total + tag_bonus
 }

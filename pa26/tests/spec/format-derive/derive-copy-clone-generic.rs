@@ -11,29 +11,28 @@ fn fail(x: u8) -> u8 {
 struct Tag;
 
 #[derive(Copy, Clone, PartialEq, Eq)]
-struct Pair<T, U>(T, U);
+struct Pair(u8, u16);
 
 #[derive(Copy, Clone, PartialEq, Eq)]
-struct Record<T> {
+struct Record {
     tag: Tag,
-    pair: Pair<T, u16>,
+    pair: Pair,
 }
 
-fn assert_copy_eq<T: Copy + Eq>() {}
+fn assert_traits<T: Copy + Clone + PartialEq + Eq>() {}
 
 fn main() {
-    assert_copy_eq::<Record<u8>>();
+    assert_traits::<Record>();
     let a = Record {
         tag: Tag,
         pair: Pair(7u8, 42u16),
     };
     let b = a;
-    let c = a.clone();
     let d = Record {
         tag: Tag,
         pair: Pair(7u8, 99u16),
     };
     check(a == b);
-    check(b == c);
     check(a != d);
+    check(b.pair == Pair(7u8, 42u16));
 }

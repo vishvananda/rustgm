@@ -10,7 +10,7 @@
   "cases": [
     {
       "path": "tests/spec/format-derive/derive-copy-clone-generic.rs",
-      "source_sha256": "505efe766ce0bcab0e29bad53a28ab74f7945a4b13a3cd9510eeed5cdbb68374",
+      "source_sha256": "76aa6fd3c4e9346eb997e24b73bb563c60bf528a01350582d108d4746a0eb5e7",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -32,7 +32,7 @@
     },
     {
       "path": "tests/spec/format-derive/derive-clone-noncopy-struct.rs",
-      "source_sha256": "ef4667451e84da86c1102054a5b0308d47284e18bf48633ccfd4e6e8c6504446",
+      "source_sha256": "c3f061445eea1b6f48ff59ecd76608b3312960083c9acad8e76783bd11399d3a",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -54,7 +54,7 @@
     },
     {
       "path": "tests/spec/format-derive/derive-enum-payload-eq.rs",
-      "source_sha256": "dd907de3c07165991e0d259eabd1b51cf31a8afa26ef118762d46a837d1ffc6c",
+      "source_sha256": "fd2b14593d7d0505088f00fd83c4b69bb68517ed81df0a99f6ebbf48d3dea100",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -76,7 +76,7 @@
     },
     {
       "path": "tests/spec/format-derive/derive-packed-copy.rs",
-      "source_sha256": "8c9fa8d8b19e27c5696f7af237cb73cfb6fca25076cc25c20592070ac81f6452",
+      "source_sha256": "b150fcead4b08b4a6126c5a6cd7c9c4631980ad15d4ade072aae369ea1610cf0",
       "exit_status": 0,
       "input": "file",
       "features": [

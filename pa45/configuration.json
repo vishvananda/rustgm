@@ -1,0 +1,47 @@
+{
+  "guests": [
+    {
+      "name": "unicode_ident",
+      "edition": "2021",
+      "path": "vendor/unicode-ident-1.0.24/src/lib.rs",
+      "cfg": []
+    },
+    {
+      "name": "tinyvec_macros",
+      "edition": "2018",
+      "path": "vendor/tinyvec_macros-0.1.1/src/lib.rs",
+      "cfg": []
+    },
+    {
+      "name": "tinyvec",
+      "edition": "2018",
+      "path": "vendor/tinyvec-1.10.0/src/lib.rs",
+      "cfg": [
+        "feature=\"alloc\"",
+        "feature=\"default\"",
+        "feature=\"tinyvec_macros\""
+      ]
+    },
+    {
+      "name": "unicode_normalization",
+      "edition": "2018",
+      "path": "vendor/unicode-normalization-0.1.25/src/lib.rs",
+      "cfg": [
+        "feature=\"default\"",
+        "feature=\"std\""
+      ]
+    },
+    {
+      "name": "rustgm",
+      "edition": "2024",
+      "path": "dev/src/lib.rs",
+      "cfg": []
+    },
+    {
+      "name": "app",
+      "edition": "2024",
+      "path": "dev/bin/rustgm.rs",
+      "cfg": []
+    }
+  ]
+}

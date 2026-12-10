@@ -10,7 +10,7 @@ import grade_consumers
 
 class GradeConsumers(unittest.TestCase):
     def test_committed_consumer_suites_validate_hashes_and_inventory(self):
-        expected_counts = {"pa32": 18, "pa33": 12, "pa35": 4, "pa36": 14}
+        expected_counts = {"pa32": 18, "pa33": 12, "pa35": 12, "pa36": 14}
         for stage, expected in expected_counts.items():
             with self.subTest(stage=stage):
                 suite, outcomes, _ = grade_consumers.load_suite(grade_consumers.ROOT, stage)

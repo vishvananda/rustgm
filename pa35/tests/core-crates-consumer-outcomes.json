@@ -28,7 +28,9 @@
       "features": [
         "itoa::Buffer integer formatting across i8..i128, u8..u128, isize, usize",
         "min/max boundaries, powers of 10 and 2, buffer reuse and clone"
-      ]
+      ],
+      "source_sha256": "659b525c5fbab870d3b662fbdc4937e47f877e05269c872f2342630ef923ff9d",
+      "stdout_sha256": "8dc6e1ecb1fd29b0df46bfaf5d6db6cd202df22b5ab3234a238c94062282122f"
     },
     {
       "name": "serde-core-serialize",
@@ -42,7 +44,9 @@
       "features": [
         "no_std serde_core Serializer and Serialize traits",
         "primitives, slices, options, NonZero, unit/newtype/tuple/struct variants and structs"
-      ]
+      ],
+      "source_sha256": "9dd99d23a59b5b88fa2e22fbbe748cc806afc45ee1b3c1feca06997ed36c0333",
+      "stdout_sha256": "c0bca6b856ebfb0a0bfe319408695f7d25555322a170aec2a816d8ee8a13f7ee"
     },
     {
       "name": "serde-core-deserialize",
@@ -56,7 +60,9 @@
       "features": [
         "no_std serde_core Deserializer, Visitor, SeqAccess, MapAccess, EnumAccess, VariantAccess, DeserializeSeed",
         "missing-field, unknown-field and overflow error paths"
-      ]
+      ],
+      "source_sha256": "efb516247467dbde70862db9a04dd00aae23986a6bc3d94703f60a1f21c9cd34",
+      "stdout_sha256": "03fb4ed482265060f81b034930fa202662a2db51eec2118ba4c8a1e1b00db05b"
     },
     {
       "name": "serde-core-roundtrip",
@@ -70,7 +76,9 @@
       "features": [
         "combined itoa + no-default-features serde_core round-trip wire codec",
         "boundary integers, embedded delimiters, Option and truncated-input error handling"
-      ]
+      ],
+      "source_sha256": "5f53989dbeb9d3375b6b301b36af6756f9afb5fe4ec570f1ab001b85ecb95ff3",
+      "stdout_sha256": "65edcc1251c78db0f7261c4c22bbd281a55625d9ed33fb0b9698617bc4ec1d2d"
     }
   ]
 }

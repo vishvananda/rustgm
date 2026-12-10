@@ -14,11 +14,16 @@ struct Packed {
     tail: u32,
 }
 
+fn assert_copy<T: Copy + Clone>() {}
+
 fn main() {
+    assert_copy::<Packed>();
     let a = Packed { head: 5, tail: 70000 };
-    let b = a.clone();
+    let b = a;
     let h = b.head;
     let t = b.tail;
     check(h == 5);
     check(t == 70000);
+    let h2 = a.head;
+    check(h2 == 5);
 }

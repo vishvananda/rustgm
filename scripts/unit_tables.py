@@ -77,7 +77,14 @@ def candidate_status(row):
 def native_declaration(row, native_rows):
     native = row.get("native")
     if isinstance(native, dict):
-        return dict(native)
+        result = dict(native)
+        if result.get("kind") == "run":
+            outcome = "panic" if result.get("exit_status") not in (None, 0) else "pass"
+            normalized = {"kind": "execute", "outcome": outcome}
+            if "stdout" in result:
+                normalized["stdout"] = result["stdout"]
+            return normalized
+        return result
     if (native is True or row.get("native_valid") is True and row.get("native_expected") == 0
             or row.get("rustc_run_status") == 0 or native_rows):
         traps = bool(row.get("traps") or row.get("panic"))
@@ -150,10 +157,11 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
         case["prelude"] = prelude
         del case["input"]
         notes.append("compiled behind the declared check prelude")
-    if entry_free is not None and re.search(r"\bfn\s+main\s*\(", source.read_text()) is None:
-        # No root main: the established course shape is an explicit library identity (as in PA24).
+    if entry_free is not None and (re.search(r"\bfn\s+main\s*\(", text) is None
+                                   or case["rustc"]["kind"] == "library"):
+        # No root main (or declared library): use the unit's explicit library identity (as in PA24).
         case["rustc"]["kind"] = "library"
-        case["library"] = dict(entry_free)
+        case.setdefault("library", dict(entry_free))
         if status == 0:
             case["native"] = {"kind": "object", "reason": ENTRY_FREE_REASON}
         notes.append("entry-free source declared as a library")

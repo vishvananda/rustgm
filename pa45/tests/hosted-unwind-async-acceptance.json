@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "unwind",
+  "source": "spec/hosted-acceptance/unwind.rs",
+  "source_sha256": "41d9bbeba6b2bb746a83678def86be9871a283ebc2bcd8db511365584767ebd8",
+  "stdout": "caught=pa45-unwind-42 drops=21\n"
+}
