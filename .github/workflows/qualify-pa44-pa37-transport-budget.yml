@@ -1,0 +1,89 @@
+name: Attribute stage-two PA37 caller namespace storage
+on:
+  push:
+    branches: [qualify/pa44-pa37-transport-budget]
+permissions:
+  contents: read
+jobs:
+  attribute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk scratch and build the exact release seed
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          export TMPDIR="$scratch"
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Instrument the input compiler's namespace budget without changing the cap
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("dev/src/types/lifetime_proof/owned_transport.rs")
+          text = p.read_text()
+          pos = '            return Err("caller lifetime transport storage budget exceeded");'
+          assert text.count(pos) == 1
+          p.write_text(text.replace(pos, """            eprintln!(
+                          "PA37_NAMESPACE limit: first={} universals={} owned_regions={} retained={} ranges={} supplied_bytes={} folder={} total_overhead={} ranges_bytes={}",
+                          first, universals, count, retained.len(), owned.len(), bytes,
+                          size_of::<Bound>(), Bound::restore_transport_overhead(), ranges_bytes
+                      );
+          """ + pos))
+          p = Path("dev/src/sema/constants/computation/namespaces.rs")
+          text = p.read_text()
+          pos = "    let mut transport = OwnedTransport::new_budgeted(owned, &[], universals, first, bytes)?;"
+          assert text.count(pos) == 1
+          p.write_text(text.replace(pos, """    let mut transport = match OwnedTransport::new_budgeted(owned, &[], universals, first, bytes) {
+                  Ok(transport) => transport,
+                  Err(error) => {
+                      eprintln!(
+                          "PA37_NAMESPACE retained={} available={} prefix={} prefix_bytes={} scratch={} reserved={} metadata={}",
+                          catalog.retained_bytes(), catalog.namespace_available(), prefix, prefix_bytes,
+                          scratch, reserved, metadata,
+                      );
+                      if let Some(state) = &catalog.namespaces {
+                          let mut per_entries = 0_usize;
+                          let mut largest = 0_usize;
+                          for entry in state.entries.values() {
+                              per_entries = per_entries.saturating_add(entry.bytes);
+                              largest = largest.max(entry.bytes);
+                          }
+                          eprintln!(
+                              "PA37_NAMESPACE namespaces={} entries={} entry_bytes={} largest={} observations={}",
+                              state.bytes, state.entries.len(), per_entries, largest, state.observations.len()
+                          );
+                      }
+                      return Err(error);
+                  }
+              };"""))
+          PY
+      - name: Capture the failing stage-two caller scope and its budget breakdown
+        run: |
+          code=0
+          python3 scripts/storage.py run --prune-under obj/pa37 -- \
+            make -C pa37 test RUSTGM_STAGE0="$PWD/obj/rust/release/rustgm" || code=$?
+          for file in obj/pa37/stage*/target/compile.stderr; do
+            if test -s "$file"; then
+              printf '%s\n' "$file"
+              sed -n '1,100p' "$file"
+            fi
+          done
+          exit "$code"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa37-namespace-budget-attribution
+          path: |
+            obj/pa37/stage*/target/compile.stderr
+            obj/pa37/stage*/target/receipt.json
+            obj/pa37/stage*/native/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
