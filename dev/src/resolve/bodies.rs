@@ -1,5 +1,5 @@
 //! Lexical traversal resolves uses in evaluation order and introduces local bindings.
-mod positional_const_arguments;
+pub(in crate::resolve) mod positional_const_arguments;
 mod qualification_segments;
 use super::{
     index::{Context, Resolver},
@@ -19,6 +19,7 @@ mod tests;
 impl Resolver<'_> {
     pub fn bodies(&mut self) -> Result<(), Error> {
         self.facts.introductions.clear_module_assemblies();
+        self.prepare_guest_legacy_const_calls()?;
         for index in 0..self.package.modules.len() {
             let module = ModuleId(
                 u32::try_from(index)

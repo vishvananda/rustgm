@@ -48,7 +48,10 @@ impl Hasher for SumHasher {
     }
 }
 
-fn read_tag<'a, T: Probe<'a>>(value: &'a T) -> u32 {
+fn read_tag<T>(value: &T) -> u32
+where
+    for<'a> T: Probe<'a>,
+{
     value.tag()
 }
 

@@ -57,6 +57,7 @@ impl Checker<'_> {
             .crates
             .as_deref()
             .and_then(|imports| imports.legacy_const_arguments(key))
+            .or_else(|| self.report.package.guest_legacy_const_arguments(key))
         {
             return Ok((None, Some(arguments)));
         }

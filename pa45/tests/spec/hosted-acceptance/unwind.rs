@@ -18,6 +18,7 @@ fn trigger(code: u32) -> ! {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
     let caught = catch_unwind(AssertUnwindSafe(|| {
         trigger(42);
     }));

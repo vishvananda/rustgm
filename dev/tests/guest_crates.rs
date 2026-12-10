@@ -1180,3 +1180,55 @@ fn a_reached_guest_stub_traps_at_run_time() -> Result {
     assert!(trapped.stdout.is_empty() && trapped.stderr.is_empty());
     Ok(())
 }
+
+/// rustc: accepts cross-crate positional and turbofish calls to
+/// `#[rustc_legacy_const_generics]` functions and rejects runtime values in
+/// the legacy const argument slot.
+#[test]
+fn guest_cross_crate_legacy_const_call_rewrites_positional_argument() -> Result {
+    let mut host = HOST.to_owned();
+    host.push_str(
+        "#[rustc_legacy_const_generics(1)]\n\
+         pub fn pick_const<const IMM: i32>(_x: i32) -> i32 {\n\
+             IMM\n\
+         }\n",
+    );
+    let app = r#"#![feature(no_core)]
+#![no_core]
+#![no_main]
+extern crate core;
+use core::pick_const;
+pub fn both(x: i32) -> (i32, i32) {
+    (pick_const(x, 3), pick_const::<4>(x))
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    let (a, _b) = both(10);
+    a
+}
+"#;
+    let output = hosted_session(&host, "legacy-const-ok", &[("app", app)])?;
+    let lowir = accepted(&output)?;
+    assert!(lowir.contains("function @main"), "{lowir}");
+
+    let runtime_arg = r#"#![feature(no_core)]
+#![no_core]
+#![no_main]
+extern crate core;
+pub fn bad(x: i32, y: i32) -> i32 {
+    core::pick_const(x, y)
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    bad(1, 2)
+}
+"#;
+    let output = hosted_session(&host, "legacy-const-runtime", &[("app", runtime_arg)])?;
+    rejected(
+        &output,
+        (1, runtime_arg),
+        "y)",
+        "legacy const argument cannot use a runtime value",
+    )?;
+    Ok(())
+}

@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/derives/higher-ranked/main.rs",
-  "source_sha256": "5bac2f4a9a595019c0d49c2c0aa2f3972916dcf4dc3a9c957f9f4195b5d21df4",
+  "source_sha256": "caa7b3e1cf2421b17c328c73ea820e0f1f3f2dcf97acc71c4447d92d78250f6b",
   "stdout": "InlineBound { inner: Atom(7) } InlineBound { inner: Atom(0) } eq=true hash_eq=true ord=true enum=Value(Atom(12)) fn=9 item_eq=true\n"
 }

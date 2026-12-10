@@ -25,14 +25,19 @@ impl Checker<'_> {
     ) -> Error {
         use crate::resolve::model::DefKind;
         let message = if matches!(kind, DefKind::Local | DefKind::Parameter)
-            && self
+            && (self
                 .report
                 .resolution
                 .crates
                 .as_deref()
                 .is_some_and(|imports| {
                     imports.is_legacy_const_operand(&self.report.package, self.state.body)
-                }) {
+                })
+                || self
+                    .report
+                    .package
+                    .is_guest_legacy_const_operand(self.state.body))
+        {
             "legacy const argument cannot use a runtime value"
         } else {
             "unsupported value declaration"

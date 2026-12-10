@@ -84,6 +84,9 @@ pub struct Guests {
     /// The procedural-macro crates the final guest names, by alias, bound in
     /// its extern prelude when it is entered.
     procedural_roots: Vec<(NameId, DefId)>,
+    /// Cross-crate `#[rustc_legacy_const_generics]` headers and call arguments.
+    pub(in crate::resolve) legacy_const:
+        Option<Box<super::bodies::positional_const_arguments::SourceLegacyCalls>>,
 }
 impl Guests {
     /// Begin a guest session over the loaded host root.
@@ -97,6 +100,7 @@ impl Guests {
             files: vec![CrateSlot::HOST],
             roots: Vec::new(),
             procedural_roots: Vec::new(),
+            legacy_const: None,
         };
         let name = guests.name(&mut package.names, &host)?;
         let macro_root = guests.macro_root(&mut package.names)?;
@@ -193,14 +197,28 @@ impl Guests {
 }
 
 impl Package {
-    fn guest_state(&self) -> Option<&Guests> {
+    pub(in crate::resolve) fn guest_state(&self) -> Option<&Guests> {
         self.source_core()?.guests.as_deref()
     }
-    fn guest_state_mut(&mut self) -> Option<&mut Guests> {
+    pub(in crate::resolve) fn guest_state_mut(&mut self) -> Option<&mut Guests> {
         match self.source.as_deref_mut()? {
             Source::Core(core) => core.guests.as_deref_mut(),
             Source::Client(_) | Source::Staged(_) | Source::LocalMacros(_) => None,
         }
+    }
+    pub(crate) fn guest_legacy_const_arguments(
+        &self,
+        callee: NodeKey,
+    ) -> Option<crate::syntax::ast::List> {
+        self.guest_state()?
+            .legacy_const
+            .as_deref()?
+            .arguments(callee)
+    }
+    pub(crate) fn is_guest_legacy_const_operand(&self, operand: NodeKey) -> bool {
+        self.guest_state()
+            .and_then(|guests| guests.legacy_const.as_deref())
+            .is_some_and(|calls| calls.is_operand(self, operand))
     }
     /// Keep the loaded guests in the session's source core.
     pub(super) fn install_guests(&mut self, guests: Guests) -> Result<(), Error> {
