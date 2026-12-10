@@ -2,30 +2,20 @@
 
 The [student handout](README.md) gives the course instructions.
 
-Status: **planned**. This is a buildout brief, not a released grading contract.
-Work prerequisites: [ordered dependency units](../docs/assignment-order.md). The source profile is Rust 1.98.0, initially edition 2024
-and Linux x86-64. PA34 adds Rust 2021; PA41 closes the remaining editions.
-See the [library bootstrap plan](../docs/library-bootstrap-roadmap.md) for
-implementation priority, source pins and the migration of unreleased numbers.
+Status: **implemented**. All 42 ordered dependency units in
+[`assignment-plan.json`](../assignment-plan.json) and all 46 audited
+PA25–PA30 requirement families in
+[`docs/assignment-requirements.json`](../docs/assignment-requirements.json)
+are implemented and released. Release records:
+[`docs/pa45-complete-self-hosting-release.md`](../docs/pa45-complete-self-hosting-release.md)
+and [`docs/pa45-frontend-acceptance-release.md`](../docs/pa45-frontend-acceptance-release.md).
+The source profile is Rust 1.98.0 across editions 2015–2024 on Linux x86-64.
 
 ## Carried requirements
 
-PA25–PA30 are closed at their finite contracts. The unreleased units and the
-[requirement rows](../docs/assignment-requirements.json) those contracts defer
-are owed here. `assignments.json` records each closed assignment's deferred list
-and the matching `carries` entry of this assignment; the plan check rejects a
-closure whose deferred unit or row is not carried here, and rejects a complete
-PA45 while a carried unit is unreleased. A requirement can move here. It cannot
-disappear.
-
-| From | Units | Requirement rows |
-| --- | --- | --- |
-| [PA25](../pa25/MAINTAINER.md#graded-contract) | `const-memory`, `const-callables`, `source-runtime` | 25.3, 25.4, 25.5, 25.6, 25.7, 25.8, 25.9 |
-| [PA26](../pa26/MAINTAINER.md#graded-contract) | `hook-closure`, `format-derive`, `generic-transport`, `source-runtime` | 26.1, 26.3, 26.6, 26.7, 26.8, 26.9, 26.10 |
-| [PA27](../pa27/MAINTAINER.md#graded-contract) | `raw-validity`, `const-memory` | 27.4, 27.5, 27.6, 27.7 |
-| [PA28](../pa28/MAINTAINER.md#graded-contract) | `intrinsic-closure`, `const-memory`, `generic-transport`, `const-callables`, `source-runtime` | 28.1, 28.4, 28.5, 28.6 |
-| [PA29](../pa29/MAINTAINER.md#graded-contract) | `value-metadata`, `provided-profile`, `generic-transport` | 29.2, 29.3, 29.4, 29.5, 29.6 |
-| [PA30](../pa30/MAINTAINER.md#graded-contract) | `ffi-closure`, `value-metadata`, `generic-transport` | 30.5, 30.6 |
+Every unit and requirement row originally carried from PA25–PA35 has been
+closed and released in its owning assignment; `assignments.json` records empty
+deferred and carried lists across PA25–PA35 and PA45.
 
 ## Required implementation
 

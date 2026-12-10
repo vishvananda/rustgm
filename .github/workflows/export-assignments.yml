@@ -20,13 +20,13 @@ concurrency:
 
 env:
   SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-  STUDENT_EXPORT_THROUGH: pa44
+  STUDENT_EXPORT_THROUGH: pa45
 
 jobs:
   prepare:
     name: Build and qualify the student export
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     if: >-
       github.event_name == 'pull_request' ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||

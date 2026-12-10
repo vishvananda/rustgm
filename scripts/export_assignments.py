@@ -191,7 +191,7 @@ def follow_on_runtime_files(commit, stages):
         for name in manifest["sources"]:
             check_relative_path(name, "pa41")
             public.add(f"pa41/tests/{name}")
-    for stage in ("pa42", "pa43", "pa44"):
+    for stage in ("pa42", "pa43", "pa44", "pa45"):
         if stage in stages:
             public.update(hosted_fixture_files(commit, stage))
     if "pa42" in stages:
@@ -222,6 +222,12 @@ def follow_on_runtime_files(commit, stages):
         for name in git_json(commit, manifest)["sha256"]:
             check_relative_path(name, "pa44")
             public.add(f"{transport}/{name}")
+    if "pa45" in stages:
+        public.update((
+            "pa45/configuration.json",
+            "pa45/tests/suite.json",
+            "pa45/tests/units/frontend-acceptance.json",
+        ))
     return public
 
 
@@ -428,6 +434,18 @@ def export(revision, through, destination, *, include_pending=False):
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa44-transport -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_pa44_source_transport.py" '
                         '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa44-transport/$$(date +%s%N)"\n'
+                    )
+                if stage == "pa45":
+                    makefile += (
+                        "\ntest: test-hosted\n"
+                        ".PHONY: test-hosted\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
+                        "test-hosted: all\n"
+                        "endif\n"
+                        "test-hosted:\n"
+                        '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa45-hosted -- '
+                        '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa45 '
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa45-hosted/$$(date +%s%N)"\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":

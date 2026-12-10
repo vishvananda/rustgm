@@ -866,8 +866,8 @@
       "id": "complete-self-hosting",
       "owner": "pa45",
       "title": "Full self-hosting",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "suite_manifest": "pa45/tests/suite.json",
       "depends_on": [
         "self-hosting",
@@ -877,7 +877,13 @@
       ],
       "scope": "Self-hosting under the rule that RustGM compiles every Rust crate in a graded build: real configuration, host tools, every RustGM package including dev/backend-bridge, and every active suite through stage 1.",
       "requirements": [],
-      "exit": "F1-F4 of docs/full-self-hosting-plan.md: stage 1 built with the declared profile and recorded configuration builds rustgm and the backend bridge, passes every active suite and builds the PA35, PA36 and PA39 graphs; stage 2 is byte-identical to stage 1; no rustc compiles anything after stage 0."
+      "exit": "F1-F4 of docs/full-self-hosting-plan.md: stage 1 built with the declared profile and recorded configuration builds rustgm and the backend bridge, passes every active suite and builds the PA35, PA36 and PA39 graphs; stage 2 is byte-identical to stage 1; no rustc compiles anything after stage 0.",
+      "implementation_evidence": [
+        "pa45/tests/suite.json",
+        "pa45/configuration.json",
+        "docs/pa45-complete-self-hosting-release.md"
+      ],
+      "release_evidence": "docs/pa45-complete-self-hosting-release.md"
     },
     {
       "id": "unwind",
@@ -1058,8 +1064,8 @@
       "id": "frontend-acceptance",
       "owner": "pa45",
       "title": "Complete frontend acceptance",
-      "implementation": "missing",
-      "publication": "unpublished",
+      "implementation": "implemented",
+      "publication": "released",
       "manifest": "pa45/tests/units/frontend-acceptance.json",
       "depends_on": [
         "declarations",
@@ -1106,7 +1112,14 @@
       ],
       "scope": "All retained assignment requirements, whole-library/crate graphs, debug locations, deterministic outputs, scaling and full self-hosting.",
       "requirements": [],
-      "exit": "Full assignment closure, the full self-hosting gate, independent/source/native/debug/architecture/Clippy and performance release qualification."
+      "exit": "Full assignment closure, the full self-hosting gate, independent/source/native/debug/architecture/Clippy and performance release qualification.",
+      "implementation_evidence": [
+        "pa45/tests/units/frontend-acceptance.json",
+        "pa45/tests/hosted-cross-feature-acceptance.json",
+        "pa45/tests/hosted-unwind-async-acceptance.json",
+        "docs/pa45-frontend-acceptance-release.md"
+      ],
+      "release_evidence": "docs/pa45-frontend-acceptance-release.md"
     }
   ]
 }

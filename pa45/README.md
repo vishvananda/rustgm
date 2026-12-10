@@ -1,11 +1,11 @@
 # RustGM Programming Assignment 45 — Frontend acceptance
 
-The graded suite for this assignment is pending.
-
 Qualify the complete configured Rust 1.98.0 frontend for Linux x86-64.
 Exercise combinations of language features through checked LowIR, native
-execution, and cross-crate artifacts. The work carries the broader
-requirements deferred by the focused PA25–PA30 assignments.
+execution, and cross-crate artifacts. All carried PA25–PA35 requirements
+have been released in their owning assignments and are exercised together
+here alongside editions, macros, ownership, unwinding, async, and full
+self-hosting.
 
 ## Carried requirements
 

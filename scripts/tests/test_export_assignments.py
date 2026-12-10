@@ -150,6 +150,22 @@ class ExportAssignments(unittest.TestCase):
                      "pa42/tests/units/target-closure.json"):
             self.assertIn(name, runtime)
 
+    def test_pa45_runtime_is_cutoff_gated_and_packs_hosted_and_suite_files(self):
+        root = SCRIPTS.parent
+        runtime = follow_on_runtime_files("HEAD", ["pa45"])
+        self.assertFalse(any(path.startswith("pa45/") for path in follow_on_runtime_files("HEAD", ["pa44"])))
+        tests = root / "pa45/tests"
+        strategies = set()
+        for manifest in tests.glob("hosted-*.json"):
+            row = json.loads(manifest.read_text())
+            strategies.add(row["panic_strategy"])
+            self.assertIn(manifest.relative_to(root).as_posix(), runtime)
+            self.assertIn((tests / row["source"]).relative_to(root).as_posix(), runtime)
+        self.assertEqual(strategies, {"abort", "unwind"})
+        for name in ("scripts/check_hosted_fixture.py", "pa45/configuration.json",
+                     "pa45/tests/suite.json", "pa45/tests/units/frontend-acceptance.json"):
+            self.assertIn(name, runtime)
+
 
 if __name__ == "__main__":
     unittest.main()

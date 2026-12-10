@@ -4,7 +4,7 @@ GUARDED = $(PYTHON) scripts/storage.py run --
 export CARGO_INCREMENTAL := 0
 ROOT := $(CURDIR)
 export CARGO_TARGET_DIR := $(ROOT)/obj/rust
-ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41 pa42 pa43 pa44
+ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41 pa42 pa43 pa44 pa45
 WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39
 RUSTGM_TEST_APP ?= $(ROOT)/dev/rustgm
 REF_TEST_APP ?= $(ROOT)/dev/rustgm-ref
@@ -58,7 +58,7 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA25-PA31, PA34, PA35: closed at their finite contracts; PA32, PA33, PA36-PA44: implemented; PA45: planned'
+	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 test-pa34-driver: all
@@ -69,7 +69,7 @@ test-workloads: all
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa35 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/grade_consumers.py pa36 --app "$(RUSTGM_TEST_APP)"
 inception: all
-	$(MAKE) -C pa37 test RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"
+	$(MAKE) -C pa45 test-self-hosting RUSTGM_STAGE0="$(ROOT)/obj/rust/release/rustgm"
 # PA38: build scripts and procedural-macro hosts compiled by RustGM.
 test-host-tools test-pa38: all
 	$(GUARDED) $(PYTHON) scripts/grade_host_tools.py --app "$(RUSTGM_TEST_APP)"
@@ -103,6 +103,11 @@ test-transport-pa44: all
 	$(PYTHON) scripts/storage.py run --prune-under obj/pa44-transport -- \
 		$(PYTHON) scripts/check_pa44_source_transport.py --app "$(RUSTGM_TEST_APP)" \
 		--rustc "$$(rustup which rustc)" --out "obj/pa44-transport/$$(date +%s%N)"
+.PHONY: test-hosted-pa45
+test-hosted-pa45: all
+	$(PYTHON) scripts/storage.py run --prune-under obj/pa45-hosted -- \
+		$(PYTHON) scripts/check_hosted_fixture.py --assignment pa45 --app "$(RUSTGM_TEST_APP)" \
+		--out "obj/pa45-hosted/$$(date +%s%N)"
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all
@@ -134,9 +139,9 @@ TARGET_UNITS_RUSTGM ?= $(ROOT)/obj/rust/release/rustgm
 test-target-units:
 	$(PYTHON) scripts/storage.py run --prune-under obj/qualification/target-units -- $(PYTHON) scripts/check_target_units.py --rustgm "$(TARGET_UNITS_RUSTGM)"
 .PHONY: test-host-builds
-test-host-builds:
-	$(PYTHON) scripts/storage.py run --prune-under obj/qualification/host-graph -- $(PYTHON) scripts/check_host_graph.py
-	$(PYTHON) scripts/storage.py run --prune-under obj/qualification/host-graph -- $(PYTHON) scripts/check_host_graph.py --local
+test-host-builds: all
+	$(PYTHON) scripts/storage.py run --prune-under obj/qualification/host-graph -- $(PYTHON) scripts/check_host_graph.py --app "$(RUSTGM_TEST_APP)"
+	$(PYTHON) scripts/storage.py run --prune-under obj/qualification/host-graph -- $(PYTHON) scripts/check_host_graph.py --local --app "$(RUSTGM_TEST_APP)"
 test-backend:
 	$(PYTHON) scripts/backend.py --test
 	$(PYTHON) scripts/backend.py --test-object
@@ -168,6 +173,7 @@ test-native: test-maintainer-native
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa30 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa34 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_native.py pa45 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)
 	$(PA41_HOSTED)
 test-native-pa40: all
@@ -212,6 +218,7 @@ test-rustc: all test-layouts
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa30 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa31 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa34 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_syntax.py pa45 --app "$(RUSTGM_TEST_APP)"
 perf: all
 	$(GUARDED) $(PYTHON) scripts/measure_lexer.py
 perf-literals: all

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "stage": "pa45",
+  "suites": [
+    {
+      "id": "hosted-acceptance",
+      "files": {
+        "tests/spec/hosted-acceptance/main.rs": "89fb15c670cf52a7e1637bc0427434d4e7f07b9e2f860bf5de7cea702bb8aa9e",
+        "tests/spec/hosted-acceptance/unwind.rs": "cb2ad630402940b57c9380d8508af07531e1f36fadd85b918816caef38131d02"
+      }
+    }
+  ]
+}

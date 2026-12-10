@@ -105,8 +105,16 @@ combines 76 course cases with native and original std checks. PA43 combines
 22 course cases with original std and separate-crate generated-body checks.
 PA44 grades borrowed and pinned suspension state, cancellation, lending
 and consuming async closures, and async destruction. It covers both native
-original-std execution and separate source transport. PA45 remains planned.
-Planned and empty whole-assignment suites fail.
+original-std execution and separate source transport. PA45 is **implemented**:
+all 42 ordered work units in [assignment-plan.json](assignment-plan.json) and
+all 46 audited PA25–PA30 requirement families in
+[docs/assignment-requirements.json](docs/assignment-requirements.json) are
+implemented and released, all 9 previously carried units across PA25–PA35 are
+closed and recomposed into their owning assignments, the F1–F4 full
+self-hosting gate passes with byte-identical `-O3` Stage 1 and Stage 2 binaries
+and `dev/backend-bridge` ([docs/pa45-complete-self-hosting-release.md](docs/pa45-complete-self-hosting-release.md)),
+and `pa45/frontend-acceptance` grades cross-feature text, native, and original-`std`
+abort/unwind acceptance ([docs/pa45-frontend-acceptance-release.md](docs/pa45-frontend-acceptance-release.md)).
 
 The [wide constant product checkpoint](docs/pa25-wide-constant-products.md)
 qualifies98 new exact/classified results, real source Mul const calls and native

@@ -127,16 +127,17 @@ the current totals and the independent rustc and native results for them, as
 the PA14 record does. The entries name the CLI they were run with; they do not
 qualify later compiler commits.
 
-**PA25–PA30 are closed at their finite contracts, not as written.** Each one's
-whole-assignment manifest is exactly the union of its released unit manifests
-and runs against those units' references; closing generated no reference.
-Const closures; full symbolic validity/storage; remaining source hooks/formatting;
-atomic/intrinsic families; body/policy transport; and broader FFI representations
-remain explicit requirements. Closing cannot remove them: every unreleased unit
-and every requirement row a released unit does not cover is on the assignment's
-deferred list in `assignments.json` and is carried by
-[PA45](../pa45/MAINTAINER.md#carried-requirements). PA31 has no released unit and
-stays planned.
+**PA25–PA31, PA34, and PA35 finite contracts have zero remaining deferred work.**
+All 9 units formerly carried by PA45 (`const-memory`, `const-callables`,
+`format-derive`, `provided-profile`, `value-metadata`, `generic-transport`,
+`host-graph-closure`, `core-crates`, and `alloc-crates`) and both PA45 units
+(`complete-self-hosting` and `frontend-acceptance`) are implemented and
+released (42/42 ordered units, 46/46 audited requirement families
+`implemented_component`). Each finite-contract assignment's manifest is
+composed from all of its released units, and PA45 is **implemented** with
+complete release evidence in
+[pa45-complete-self-hosting-release.md](pa45-complete-self-hosting-release.md)
+and [pa45-frontend-acceptance-release.md](pa45-frontend-acceptance-release.md).
 
 `implementation=implemented` on a work unit means its named finite profile has
 implementation evidence. `publication=unpublished` means its release work is

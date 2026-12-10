@@ -882,7 +882,7 @@
       "path": "pa45",
       "title": "Frontend acceptance",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "status": "implemented",
       "scope": "Complete language/library census, upstream crate corpus, debug locations, reproducibility and scaling; full self-hosting with every Rust crate compiled by RustGM",
       "test_families": [
         "all previous stages",
@@ -930,7 +930,13 @@
           "units": [],
           "requirements": []
         }
-      }
+      },
+      "release_evidence": [
+        "pa45/README.md",
+        "pa45/reference.json",
+        "docs/pa45-complete-self-hosting-release.md",
+        "docs/pa45-frontend-acceptance-release.md"
+      ]
     }
   ]
 }
