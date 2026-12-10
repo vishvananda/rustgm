@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "stage": "planned",
+  "rung": "PA35 core-crates: itoa and no-default-features serde_core over core + compiler_builtins",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "oracle": "scripts/consumer_oracle.py: rustc 1.98.0 with opt-level 0, overflow checks, panic=abort and core rebuilt from the pinned library sources; a second build at opt-level 2 must print the same bytes",
+  "expectation_frozen_before_candidate": true,
+  "entry": "#![no_std] #![no_main] program linked against core, compiler_builtins, itoa 1.0.18 and no-default-features serde_core 1.0.229 (no alloc, no std)",
+  "run": {
+    "working_directory": "fresh and empty; the program must leave it empty",
+    "environment": "only the declared variables",
+    "repeats": 3
+  },
+  "status": "an exit status, or \"abort\": rustc output dies of SIGABRT; RustGM's course runtime reports exit status 134",
+  "stderr": "the exact text, or {\"contains\": [...]} when the text names a thread id or source path",
+  "cases": [
+    {
+      "name": "itoa-integers",
+      "path": "tests/spec/core-crates-consumers/itoa-integers.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/core-crates-consumers/itoa-integers.stdout",
+      "features": [
+        "itoa::Buffer integer formatting across i8..i128, u8..u128, isize, usize",
+        "min/max boundaries, powers of 10 and 2, buffer reuse and clone"
+      ]
+    },
+    {
+      "name": "serde-core-serialize",
+      "path": "tests/spec/core-crates-consumers/serde-core-serialize.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/core-crates-consumers/serde-core-serialize.stdout",
+      "features": [
+        "no_std serde_core Serializer and Serialize traits",
+        "primitives, slices, options, NonZero, unit/newtype/tuple/struct variants and structs"
+      ]
+    },
+    {
+      "name": "serde-core-deserialize",
+      "path": "tests/spec/core-crates-consumers/serde-core-deserialize.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/core-crates-consumers/serde-core-deserialize.stdout",
+      "features": [
+        "no_std serde_core Deserializer, Visitor, SeqAccess, MapAccess, EnumAccess, VariantAccess, DeserializeSeed",
+        "missing-field, unknown-field and overflow error paths"
+      ]
+    },
+    {
+      "name": "serde-core-roundtrip",
+      "path": "tests/spec/core-crates-consumers/serde-core-roundtrip.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/core-crates-consumers/serde-core-roundtrip.stdout",
+      "features": [
+        "combined itoa + no-default-features serde_core round-trip wire codec",
+        "boundary integers, embedded delimiters, Option and truncated-input error handling"
+      ]
+    }
+  ]
+}

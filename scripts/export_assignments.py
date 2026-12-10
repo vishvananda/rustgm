@@ -105,12 +105,16 @@ def companion_files(commit, stage, manifest):
 
 def consumer_files(commit, stage):
     suite = git_json(commit, f"{stage}/tests/suite.json")
-    paths = {f"{stage}/README.md", f"{stage}/tests/suite.json", f"{stage}/{suite['outcomes']}"}
-    outcomes = git_json(commit, f"{stage}/{suite['outcomes']}")
-    for case in outcomes["cases"]:
-        for key in ("path", "stdout"):
-            check_relative_path(case[key], stage)
-            paths.add(f"{stage}/{case[key]}")
+    paths = {f"{stage}/README.md", f"{stage}/tests/suite.json"}
+    groups = suite["groups"] if "groups" in suite else [suite]
+    for group in groups:
+        check_relative_path(group["outcomes"], stage)
+        paths.add(f"{stage}/{group['outcomes']}")
+        outcomes = git_json(commit, f"{stage}/{group['outcomes']}")
+        for case in outcomes["cases"]:
+            for key in ("path", "stdout"):
+                check_relative_path(case[key], stage)
+                paths.add(f"{stage}/{case[key]}")
     if lint_rel := suite.get("lint_manifest"):
         check_relative_path(lint_rel, stage)
         paths.add(f"{stage}/{lint_rel}")

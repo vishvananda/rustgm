@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 import backend
+import host_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,17 +36,18 @@ def parse_build_directives(stdout):
 
 
 def run_once(app, fixture_dir, work_dir, tools, script_bin=None):
-    """One replay. `script_bin` is a build script compiled by RustGM (PA38);
-    without it the pinned host rustc compiles the script, as PA34 did."""
+    """One replay. `script_bin` is a build script compiled by RustGM;
+    when omitted, RustGM compiles `gen_lib/build.rs` as a host tool."""
     out_dir = work_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
-    # 1. Build and run host build.rs.
+    # 1. Build and run host build.rs with RustGM (criterion F2).
     if script_bin is None:
-        script_bin = work_dir / "build-script"
-        subprocess.run(
-            ["rustc", "--edition=2024", str(fixture_dir / "gen_lib/build.rs"), "-o", str(script_bin)],
-            check=True, capture_output=True, text=True, timeout=60,
+        relative = "scripts/pa34-driver/build.rs"
+        guest = {"name": "app", "edition": "2024", "path": relative, "cfg": []}
+        tool = host_tools.build(
+            "script-pa34-driver", [guest], {relative: fixture_dir / "gen_lib/build.rs"}, app, timeout=600
         )
+        script_bin = Path(tool["executable"]["path"])
     script_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OUT_DIR": str(out_dir)}
     script_run = subprocess.run(
         [str(script_bin)], env=script_env, cwd=fixture_dir / "gen_lib",

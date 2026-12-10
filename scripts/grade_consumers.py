@@ -44,19 +44,12 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def load_suite(root, stage):
-    folder = Path(root).resolve() / stage
-    suite_path = folder / "tests/suite.json"
-    if not suite_path.is_file():
-        raise ValueError(f"{stage}: missing consumer suite manifest {suite_path}")
-    suite = json.loads(suite_path.read_text())
-    if suite.get("schema") != 1 or suite.get("kind") != "consumers" or suite.get("stage") != stage:
-        raise ValueError(f"{stage}: malformed consumer suite manifest")
-    outcomes_path = folder / suite["outcomes"]
+def load_group_outcomes(folder, stage, group):
+    outcomes_path = folder / group["outcomes"]
     if not outcomes_path.is_file():
         raise ValueError(f"{stage}: missing outcomes file {outcomes_path}")
     outcomes = json.loads(outcomes_path.read_text())
-    programs_dir = (folder / suite["programs_dir"]).resolve()
+    programs_dir = (folder / group["programs_dir"]).resolve()
     declared = {}
     for case in outcomes["cases"]:
         source = (folder / case["path"]).resolve()
@@ -73,7 +66,42 @@ def load_suite(root, stage):
     present = {p.stem for p in programs_dir.glob("*.rs")}
     if present != set(declared):
         raise ValueError(f"{stage}: declared and present consumer programs differ: {sorted(present ^ set(declared))}")
-    return suite, outcomes, folder
+    return outcomes
+
+
+def load_groups(root, stage):
+    folder = Path(root).resolve() / stage
+    suite_path = folder / "tests/suite.json"
+    if not suite_path.is_file():
+        raise ValueError(f"{stage}: missing consumer suite manifest {suite_path}")
+    suite = json.loads(suite_path.read_text())
+    if suite.get("schema") != 1 or suite.get("kind") != "consumers" or suite.get("stage") != stage:
+        raise ValueError(f"{stage}: malformed consumer suite manifest")
+    raw_groups = suite["groups"] if "groups" in suite else [suite]
+    if not raw_groups:
+        raise ValueError(f"{stage}: consumer suite has no groups")
+    loaded = []
+    seen_names = set()
+    for group in raw_groups:
+        outcomes = load_group_outcomes(folder, stage, group)
+        for case in outcomes["cases"]:
+            if case["name"] in seen_names:
+                raise ValueError(f"{stage}: duplicate consumer case across groups: {case['name']}")
+            seen_names.add(case["name"])
+        loaded.append((group, outcomes))
+    return suite, loaded, folder
+
+
+def load_suite(root, stage):
+    suite, groups, folder = load_groups(root, stage)
+    if len(groups) == 1:
+        return suite, groups[0][1], folder
+    combined = {
+        "schema": 1,
+        "stage": stage,
+        "cases": [case for _, outcomes in groups for case in outcomes["cases"]],
+    }
+    return suite, combined, folder
 
 
 def check_strict_diagnostics(stdout_path, stderr_path):
@@ -274,12 +302,74 @@ def hosted_path(library, path):
     return library.joinpath(*relative.parts[1:])
 
 
-def whole_graph_guests(strategy, library, vendor):
+PA35_BUILD_SCRIPTS = {
+    "whole-graph-core-crates": (
+        ("serde_core", "serde_core-1.0.229", "2021", ()),
+    ),
+    "whole-graph-alloc-crates": (
+        ("zmij", "zmij-1.0.23", "2021", ()),
+        ("serde_core", "serde_core-1.0.229", "2021", ("alloc",)),
+        ("serde_json", "serde_json-1.0.151", "2021", ("alloc",)),
+    ),
+}
+
+
+def prepare_script_outputs(strategy, app, vendor, work_dir):
+    """Compile and run each crate's build.rs with RustGM (criterion F2)."""
+    specs = PA35_BUILD_SCRIPTS.get(strategy, ())
+    if not specs:
+        return {}
+    import grade_host_tools
+    import host_tools
+
+    results = {}
+    rustc = grade_host_tools.pinned_rustc()
+    for crate_name, folder_name, edition, features in specs:
+        package = (vendor / folder_name).resolve(strict=True)
+        entry = {"name": f"pa35-{crate_name}", "crate": folder_name,
+                 "edition": edition, "features": list(features), "status": 0}
+        relative = f"scripts/pa35-{crate_name}/build.rs"
+        guest = {"name": "app", "edition": edition, "path": relative,
+                 "cfg": grade_host_tools.feature_cfgs(features)}
+        tool = host_tools.build(f"script-pa35-{crate_name}", [guest],
+                                {relative: package / "build.rs"}, app,
+                                timeout=COMPILE_TIMEOUT)
+        run_dir = work_dir / f"script-{crate_name}"
+        out_dir = run_dir / "out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        log = run_dir / "probes.jsonl"
+        log.touch()
+        env = grade_host_tools.script_environment(entry, package, out_dir, log, rustc)
+        proc = subprocess.run([str(tool["executable"]["path"])], cwd=package, env=env,
+                              capture_output=True, timeout=RUN_TIMEOUT, check=False)
+        if proc.returncode != 0:
+            raise ValueError(
+                f"RustGM-built {crate_name}/build.rs failed (exit {proc.returncode}): "
+                f"{proc.stderr.decode(errors='replace')[:400]}"
+            )
+        cfgs, variables = grade_host_tools.directives(proc.stdout.decode(errors="replace"))
+        crate_env = grade_host_tools.crate_environment(entry, package, crate_name)
+        crate_env.update(variables)
+        if any(out_dir.rglob("*")):
+            crate_env["OUT_DIR"] = str(grade_host_tools.generated_store(out_dir))
+        results[crate_name] = {
+            "cfgs": cfgs,
+            "env": crate_env,
+            "identity": tool["identity"],
+            "executable_sha256": tool["executable"]["sha256"],
+        }
+    return results
+
+
+def whole_graph_guests(strategy, library, vendor, script_outputs=None):
     """The session's guests, each with its features and recorded build-script
-    output in its own scope (criterion F1): alloc's graph, or std's."""
+    output in its own scope (criterion F1): core's, alloc's, or std's graph."""
+    script_outputs = script_outputs or {}
     _, hosted, _ = hosted_configuration.guests()
     names = [guest["name"] for guest in hosted]
-    if strategy not in ("whole-graph-std", "whole-graph-unicode"):
+    if strategy == "whole-graph-core-crates":
+        hosted = hosted[:names.index("compiler_builtins") + 1]
+    elif strategy not in ("whole-graph-std", "whole-graph-unicode"):
         hosted = hosted[:names.index("alloc") + 1]
     guests = [("--source-guest", f"{guest['name']}@{guest['edition']}={hosted_path(library, guest['path'])}")
               for guest in hosted]
@@ -291,7 +381,26 @@ def whole_graph_guests(strategy, library, vendor):
     for guest in hosted:
         for key, value in sorted(guest.get("env", {}).items()):
             guest_cfgs += ["--source-guest-env", f"{guest['name']}={key}={value}"]
-    if strategy == "whole-graph-unicode":
+
+    def add_crate(name, edition, root_path, features=()):
+        guests.append(("--source-guest", f"{name}@{edition}={root_path}"))
+        crate_cfgs = [f'feature="{feature}"' for feature in features]
+        script = script_outputs.get(name, {})
+        crate_cfgs += script.get("cfgs", [])
+        whole.cfg(guest_cfgs, "--source-guest-cfg", name, crate_cfgs)
+        for key, value in sorted(script.get("env", {}).items()):
+            guest_cfgs.extend(("--source-guest-env", f"{name}={key}={value}"))
+
+    if strategy == "whole-graph-core-crates":
+        add_crate("itoa", "2021", f"{vendor}/itoa-1.0.18/src/lib.rs")
+        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.229/src/lib.rs")
+    elif strategy == "whole-graph-alloc-crates":
+        add_crate("itoa", "2021", f"{vendor}/itoa-1.0.18/src/lib.rs")
+        add_crate("memchr", "2021", f"{vendor}/memchr-2.7.6/src/lib.rs")
+        add_crate("zmij", "2021", f"{vendor}/zmij-1.0.23/src/lib.rs")
+        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.229/src/lib.rs", ("alloc",))
+        add_crate("serde_json", "2021", f"{vendor}/serde_json-1.0.151/src/lib.rs", ("alloc",))
+    elif strategy == "whole-graph-unicode":
         guests += [
             ("--source-guest", f"unicode_ident@2021={vendor}/unicode-ident-1.0.24/src/lib.rs"),
             ("--source-guest", f"tinyvec_macros@2018={vendor}/tinyvec_macros-0.1.1/src/lib.rs"),
@@ -314,7 +423,7 @@ def whole_graph_guests(strategy, library, vendor):
 
 
 def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
-                      core_ctx=None, library=None, vendor=None, keep_artifacts=False):
+                      core_ctx=None, library=None, vendor=None, script_outputs=None, keep_artifacts=False):
     name = case["name"]
     case_dir = work_root / name
     case_dir.mkdir(parents=True, exist_ok=True)
@@ -342,7 +451,7 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
             backend.emit_object(lowir, obj, tools)
             link_executable([obj, core_ctx["core_obj"]], links, exe, tools)
         else:
-            cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor)
+            cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor, script_outputs)
             cmd = [
                 app, "--emit-lowir", "--cap-lints=allow", "--edition=2024",
                 "--crate-name", "core", "--crate-disambiguator", CORE_DISAMBIGUATOR,
@@ -378,11 +487,11 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
     return result
 
 
-def whole_graph_digests(strategy, app, folder, case, work_root, library, vendor):
+def whole_graph_digests(strategy, app, folder, case, work_root, library, vendor, script_outputs=None):
     """Compile one case again in its own directory; return the digests of what it wrote."""
     repro_dir = work_root / f"repro-{case['name']}"
     repro_dir.mkdir(parents=True, exist_ok=True)
-    cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor)
+    cfgs, guests, guest_cfgs, env = whole_graph_guests(strategy, library, vendor, script_outputs)
     lowir = repro_dir / "program.lowir"
     links = repro_dir / "program.native-links.json"
     cmd = [
@@ -418,105 +527,157 @@ def reproducibility(case, first_result, second):
             "lowir_sha256": second["lowir_sha256"]}
 
 
-def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=None,
+def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, rust_src=None,
               crate_cache=None, evidence_root=None, skip_repro=False, skip_core_hash=False):
-    suite, outcomes, folder = load_suite(root, stage)
+    suite, groups, folder = load_groups(root, stage)
+    if unit is not None:
+        groups = [(g, o) for g, o in groups if g.get("unit") == unit]
+        if not groups:
+            raise ValueError(f"{stage}: unknown consumer unit: {unit}")
     app = Path(app).resolve(strict=True)
     tools = backend.load_tools(("cppgm",))
     library = setup_rust_src.ensure_rust_library(root, rust_src_override=rust_src, verify=not skip_core_hash)
+    crate_list = setup_rust_src.PA35_ALL_CRATES if any(
+        g["strategy"] in ("whole-graph-core-crates", "whole-graph-alloc-crates") for g, _ in groups
+    ) else setup_rust_src.PA35_CRATES
     vendor = (
-        setup_rust_src.ensure_vendor_crates(root, cache_dir=crate_cache)
+        setup_rust_src.ensure_vendor_crates(root, crates=crate_list, cache_dir=crate_cache)
         if suite.get("requires_pa35_crates")
         else None
     )
-    cases = outcomes["cases"]
     if selected:
-        by_name = {c["name"]: c for c in cases}
-        unknown = [name for name in selected if name not in by_name]
+        all_names = {c["name"] for _, outcomes in groups for c in outcomes["cases"]}
+        unknown = [name for name in selected if name not in all_names]
         if unknown:
             raise ValueError(f"{stage}: unknown consumer case(s): {', '.join(unknown)}")
-        cases = [by_name[name] for name in selected]
     artifact_base = Path(evidence_root) if evidence_root else (Path(root).resolve() / "obj/tests")
     if not artifact_base.is_absolute():
         artifact_base = Path(root).resolve() / artifact_base
     out = artifact_base / stage / str(time.time_ns())
     out.mkdir(parents=True, exist_ok=True)
-    strategy = suite["strategy"]
     started = time.monotonic()
     receipt = {
         "schema": 1,
         "stage": stage,
-        "strategy": strategy,
+        "strategy": groups[0][0]["strategy"] if len(groups) == 1 else "grouped",
         "app": str(app),
         "app_sha256": sha256_file(app),
         "library": str(library),
         "repeats": repeats,
         "cases": [],
     }
+    if len(groups) > 1:
+        receipt["groups"] = []
     core_ctx = None
+    total_cases = 0
+    total_passed = 0
+    extra_ok = True
     try:
-        if strategy == "standalone-core":
-            print(f"{stage}: building standalone core ({'2x reproducibility' if not skip_repro else '1x'})...", flush=True)
-            core_ctx = build_standalone_core(
-                app, library, out / "core", tools, check_reproducibility=not skip_repro
-            )
-            receipt["core"] = {
-                "runs": core_ctx["runs"],
-                "reproducible": core_ctx["reproducible"],
-            }
-            print(
-                f"{stage}: standalone core OK ({core_ctx['runs']['run-a']['seconds']:.2f}s"
-                + (f", run-b {core_ctx['runs']['run-b']['seconds']:.2f}s byte-identical" if not skip_repro else "")
-                + ")",
-                flush=True,
-            )
-
-        def worker(case):
-            return run_consumer_case(
-                strategy, app, folder, case, out / "consumers", tools, repeats,
-                core_ctx=core_ctx, library=library, vendor=vendor,
-            )
-
-        repro_name = suite.get("reproducibility_case")
-        repro_case = (next((c for c in cases if c["name"] == repro_name), None)
-                      if repro_name and not skip_repro and strategy != "standalone-core" and not selected else None)
         lint_rel = suite.get("lint_manifest")
-        # The second compile and the lints read no case output, so they run beside the cases.
-        with ThreadPoolExecutor(max_workers=jobs) as pool:
-            second = (pool.submit(whole_graph_digests, strategy, app, folder, repro_case, out, library, vendor)
-                      if repro_case else None)
-            lints = pool.submit(run_lint_manifest, app, folder, lint_rel, out) if lint_rel else None
-            results = list(pool.map(worker, cases))
-        receipt["cases"] = results
-        passed = 0
-        for row in results:
-            if row["passed"]:
-                passed += 1
-                print(f"{stage}/{row['name']}: PASS ({row['compile_seconds']:.2f}s)", flush=True)
-            else:
-                print(f"{stage}/{row['name']}: FAIL — {row['error']}", flush=True)
+        lints_done = False
+        for group_index, (group, outcomes) in enumerate(groups):
+            strategy = group["strategy"]
+            cases = outcomes["cases"]
+            if selected:
+                wanted = set(selected)
+                cases = [c for c in cases if c["name"] in wanted]
+                if not cases:
+                    continue
+            total_cases += len(cases)
+            group_label = group.get("unit") or strategy
+            group_work = out if len(groups) == 1 else (out / f"group-{group_index}-{group_label}")
+            group_work.mkdir(parents=True, exist_ok=True)
+            script_outputs = prepare_script_outputs(strategy, app, vendor, group_work / "build-scripts")
+            if strategy == "standalone-core":
+                print(f"{stage}: building standalone core ({'2x reproducibility' if not skip_repro else '1x'})...", flush=True)
+                core_ctx = build_standalone_core(
+                    app, library, group_work / "core", tools, check_reproducibility=not skip_repro
+                )
+                receipt["core"] = {
+                    "runs": core_ctx["runs"],
+                    "reproducible": core_ctx["reproducible"],
+                }
+                print(
+                    f"{stage}: standalone core OK ({core_ctx['runs']['run-a']['seconds']:.2f}s"
+                    + (f", run-b {core_ctx['runs']['run-b']['seconds']:.2f}s byte-identical" if not skip_repro else "")
+                    + ")",
+                    flush=True,
+                )
 
-        extra_ok = True
-        first_row = next((r for r in results if r["name"] == repro_name and r["passed"]), None)
-        # A failed first compile already fails its case; there is nothing to compare.
-        if second is not None and first_row is not None:
-            try:
-                receipt["reproducibility"] = reproducibility(repro_case, first_row, second.result())
-                print(f"{stage}/reproducibility ({repro_name}): PASS", flush=True)
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                receipt["reproducibility"] = {"case": repro_name, "reproducible": False, "error": str(error)}
-                print(f"{stage}/reproducibility ({repro_name}): FAIL — {error}", flush=True)
-                extra_ok = False
-        if lints is not None:
-            try:
-                lint_rows = lints.result()
+            def worker(case, _strategy=strategy, _work=group_work, _scripts=script_outputs):
+                return run_consumer_case(
+                    _strategy, app, folder, case, _work / "consumers", tools, repeats,
+                    core_ctx=core_ctx, library=library, vendor=vendor, script_outputs=_scripts,
+                )
+
+            repro_name = group.get("reproducibility_case")
+            repro_case = (next((c for c in cases if c["name"] == repro_name), None)
+                          if repro_name and not skip_repro and strategy != "standalone-core" and not selected else None)
+            with ThreadPoolExecutor(max_workers=jobs) as pool:
+                second = (pool.submit(whole_graph_digests, strategy, app, folder, repro_case, group_work,
+                                      library, vendor, script_outputs)
+                          if repro_case else None)
+                lints_future = (pool.submit(run_lint_manifest, app, folder, lint_rel, out)
+                                if lint_rel and not lints_done else None)
+                results = list(pool.map(worker, cases))
+                second_result = None
+                second_error = None
+                if second is not None:
+                    try:
+                        second_result = second.result()
+                    except (OSError, ValueError, subprocess.SubprocessError) as error:
+                        second_error = error
+                lint_rows = None
+                lint_error = None
+                if lints_future is not None:
+                    try:
+                        lint_rows = lints_future.result()
+                    except ValueError as error:
+                        lint_error = error
+                    lints_done = True
+            receipt["cases"].extend(results)
+            group_passed = 0
+            for row in results:
+                if row["passed"]:
+                    group_passed += 1
+                    total_passed += 1
+                    print(f"{stage}/{row['name']}: PASS ({row['compile_seconds']:.2f}s)", flush=True)
+                else:
+                    print(f"{stage}/{row['name']}: FAIL — {row['error']}", flush=True)
+
+            group_repro = None
+            first_row = next((r for r in results if r["name"] == repro_name and r["passed"]), None)
+            if repro_case is not None and first_row is not None:
+                try:
+                    if second_error is not None:
+                        raise second_error
+                    group_repro = reproducibility(repro_case, first_row, second_result)
+                    print(f"{stage}/reproducibility ({repro_name}): PASS", flush=True)
+                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                    group_repro = {"case": repro_name, "reproducible": False, "error": str(error)}
+                    print(f"{stage}/reproducibility ({repro_name}): FAIL — {error}", flush=True)
+                    extra_ok = False
+            if len(groups) == 1:
+                if group_repro is not None:
+                    receipt["reproducibility"] = group_repro
+                if script_outputs:
+                    receipt["build_scripts"] = script_outputs
+            else:
+                receipt["groups"].append({
+                    "unit": group_label,
+                    "strategy": strategy,
+                    "passed": group_passed == len(cases) and (group_repro is None or group_repro.get("reproducible", False)),
+                    "build_scripts": script_outputs,
+                    "reproducibility": group_repro,
+                })
+            if lint_rows is not None:
                 receipt["lints"] = {"passed": True, "cases": lint_rows}
                 print(f"{stage}/lints: PASS ({len(lint_rows)}/{len(lint_rows)})", flush=True)
-            except ValueError as error:
-                receipt["lints"] = {"passed": False, "error": str(error)}
-                print(f"{stage}/lints: FAIL — {error}", flush=True)
+            elif lint_error is not None:
+                receipt["lints"] = {"passed": False, "error": str(lint_error)}
+                print(f"{stage}/lints: FAIL — {lint_error}", flush=True)
                 extra_ok = False
-        receipt["passed"] = passed == len(cases) and extra_ok
+        receipt["passed"] = total_passed == total_cases and extra_ok
         receipt["total_seconds"] = round(time.monotonic() - started, 3)
     finally:
         if core_ctx is not None:
@@ -524,7 +685,7 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, rust_src=No
                              core_ctx["core_meta"].with_suffix(".lowir"), core_ctx["builtins_meta"]):
                 artifact.unlink(missing_ok=True)
         (out / "results.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    print(f"{stage}: {passed}/{len(cases)} consumers passed in {receipt.get('total_seconds', 0):.1f}s")
+    print(f"{stage}: {total_passed}/{total_cases} consumers passed in {receipt.get('total_seconds', 0):.1f}s")
     print(f"Evidence: {out.relative_to(Path(root).resolve())}")
     return receipt.get("passed", False)
 
@@ -537,6 +698,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "2")))
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--case", dest="cases", action="append", help="run only selected consumer name(s)")
+    parser.add_argument("--unit", help="run only one consumer group unit (e.g. core-crates, alloc-crates)")
     parser.add_argument("--rust-src", type=Path, help="override pinned Rust 1.98.0 library path")
     parser.add_argument("--crate-cache", type=Path, help="override .crate cache directory for PA35")
     parser.add_argument("--evidence-root", type=Path, help="store receipts under this directory")
@@ -548,7 +710,7 @@ def main():
     try:
         ok = run_stage(
             ROOT, args.stage, args.app,
-            jobs=args.jobs, repeats=args.repeats, selected=args.cases,
+            jobs=args.jobs, repeats=args.repeats, selected=args.cases, unit=args.unit,
             rust_src=args.rust_src, crate_cache=args.crate_cache,
             evidence_root=args.evidence_root,
             skip_repro=args.skip_reproducibility, skip_core_hash=args.skip_core_hash,

@@ -40,8 +40,10 @@ RUNGS = {
     'm2': ('pa33', 'tests/alloc-consumer-outcomes.json'),
     'm3': ('pa36', 'tests/std-consumer-outcomes.json'),
     'm4': ('pa35', 'tests/unicode-consumer-outcomes.json'),
+    'pa35-core': ('pa35', 'tests/core-crates-consumer-outcomes.json'),
+    'pa35-alloc': ('pa35', 'tests/alloc-crates-consumer-outcomes.json'),
 }
-NO_STD = {'m1', 'm2'}
+NO_STD = {'m1', 'm2', 'pa35-core', 'pa35-alloc'}
 REPEATS = 3
 TIMEOUT = 60
 OPTIMIZED_PROFILE = {'OPT_LEVEL': '2', 'DEBUG': '0', 'DEBUG_ASSERTIONS': 'false',

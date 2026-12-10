@@ -38,6 +38,30 @@ class GradeConsumers(unittest.TestCase):
         self.assertTrue(any(arg.startswith("unicode_normalization@2018=") for arg in uni_guests))
         self.assertIn('tinyvec=feature="alloc"', uni_cfgs)
 
+        _, core_guests, core_cfgs, _ = grade_consumers.whole_graph_guests(
+            "whole-graph-core-crates", lib, vendor,
+            script_outputs={"serde_core": {"cfgs": [], "env": {"OUT_DIR": "/out/serde_core"}}},
+        )
+        self.assertFalse(any(arg.startswith("alloc@") for arg in core_guests))
+        self.assertFalse(any(arg.startswith("std@") for arg in core_guests))
+        self.assertIn(f"itoa@2021={vendor}/itoa-1.0.18/src/lib.rs", core_guests)
+        self.assertIn(f"serde_core@2021={vendor}/serde_core-1.0.229/src/lib.rs", core_guests)
+        self.assertIn("serde_core=OUT_DIR=/out/serde_core", core_cfgs)
+
+        _, alloc_c_guests, alloc_c_cfgs, _ = grade_consumers.whole_graph_guests(
+            "whole-graph-alloc-crates", lib, vendor,
+            script_outputs={
+                "serde_core": {"cfgs": [], "env": {"OUT_DIR": "/out/serde_core"}},
+                "serde_json": {"cfgs": ['fast_arithmetic="64"'], "env": {}},
+                "zmij": {"cfgs": [], "env": {}},
+            },
+        )
+        self.assertTrue(any(arg.startswith("alloc@2024=") for arg in alloc_c_guests))
+        self.assertFalse(any(arg.startswith("std@") for arg in alloc_c_guests))
+        self.assertIn(f"serde_json@2021={vendor}/serde_json-1.0.151/src/lib.rs", alloc_c_guests)
+        self.assertIn('serde_json=feature="alloc"', alloc_c_cfgs)
+        self.assertIn('serde_json=fast_arithmetic="64"', alloc_c_cfgs)
+
     def test_verify_execution_checks_stdout_status_and_stderr(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

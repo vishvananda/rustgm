@@ -69,12 +69,37 @@ BUILD_STD = ['-Zbuild-std=std,panic_abort', '-Zbuild-std-features=']
 # The compiler's own locked dependencies; tinyvec as unicode-normalization enables it.
 UNICODE = {'unicode-ident': '"=1.0.24"', 'unicode-normalization': '"=0.1.25"',
            'tinyvec': '{ version = "=1.10.0", features = ["alloc"] }'}
+CORE_CRATES = {
+    'itoa': '"=1.0.18"',
+    'serde_core': '{ version = "=1.0.229", default-features = false }',
+}
+CORE_CRATES_LOCKED = {
+    'itoa': ('1.0.18', '8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682'),
+    'serde_core': ('1.0.229', '67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48'),
+}
+ALLOC_CRATES = {
+    'itoa': '"=1.0.18"',
+    'memchr': '{ version = "=2.7.6", default-features = false }',
+    'zmij': '"=1.0.23"',
+    'serde_core': '{ version = "=1.0.229", default-features = false, features = ["alloc"] }',
+    'serde_json': '{ version = "=1.0.151", default-features = false, features = ["alloc"] }',
+}
+ALLOC_CRATES_LOCKED = {
+    **CORE_CRATES_LOCKED,
+    'memchr': ('2.7.6', 'f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273'),
+    'zmij': ('1.0.23', '29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b'),
+    'serde_json': ('1.0.151', 'c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14'),
+}
 CORPORA = {
     'rustgm': {'manifest': 'dev/Cargo.toml', 'bins': ['rustgm'], 'own': ['rustgm']},
     'm1': {'programs': 'pa32/tests/spec/core-consumers'},
     'm2': {'programs': 'pa33/tests/spec/alloc-consumers'},
     'm3': {'programs': 'pa36/tests/spec/std-consumers'},
     'm4': {'programs': 'pa35/tests/spec/unicode-consumers', 'dependencies': UNICODE},
+    'pa35-core': {'programs': 'pa35/tests/spec/core-crates-consumers',
+                  'dependencies': CORE_CRATES, 'locked': CORE_CRATES_LOCKED},
+    'pa35-alloc': {'programs': 'pa35/tests/spec/alloc-crates-consumers',
+                   'dependencies': ALLOC_CRATES, 'locked': ALLOC_CRATES_LOCKED},
 }
 # Crate names a consumer program must not reuse: the std graph and unicode-normalization's tinyvec_macros.
 LIBRARY_CRATES = {'alloc', 'cfg_if', 'compiler_builtins', 'core', 'hashbrown', 'libc', 'panic_abort',
@@ -224,7 +249,7 @@ def program_package(name, corpus):
             raise SystemExit(f'{name}: {program.name} would shadow a library crate; rename it')
         lines += ['', '[[bin]]', f'name = "{program.stem}"', f'path = "{program}"']
     (folder / 'Cargo.toml').write_text('\n'.join(lines) + '\n')
-    if corpus.get('dependencies') and not (folder / 'Cargo.lock').exists():
+    if corpus.get('dependencies') and not corpus.get('locked') and not (folder / 'Cargo.lock').exists():
         # Start from the compiler's lockfile so shared dependencies keep its versions.
         (folder / 'Cargo.lock').write_text((ROOT / 'dev/Cargo.lock').read_text())
     return folder / 'Cargo.toml', [program.stem for program in programs]
@@ -264,7 +289,7 @@ def build(name, corpus, pin, library):
     if status:
         raise SystemExit(f'{name}: cargo build failed with status {status}; see {log}')
     if corpus.get('dependencies'):
-        check_lock(name, manifest.with_name('Cargo.lock'))
+        check_lock(name, manifest.with_name('Cargo.lock'), expected=corpus.get('locked'))
     folder = WORK / 'target' / TARGET / 'debug'
     return [folder / item for item in bins], command
 
@@ -275,12 +300,13 @@ def locked_packages(path):
             for package in tomllib.loads(path.read_text()).get('package', []) if 'source' in package}
 
 
-def check_lock(name, lock):
-    """A consumer package must resolve to exactly the compiler's locked dependencies."""
-    ours, theirs = locked_packages(lock), locked_packages(ROOT / 'dev/Cargo.lock')
+def check_lock(name, lock, expected=None):
+    """A consumer package must resolve to exactly its locked dependencies."""
+    ours = locked_packages(lock)
+    theirs = expected if expected is not None else locked_packages(ROOT / 'dev/Cargo.lock')
     if ours != theirs:
         raise SystemExit(f'{name}: {lock} resolves {sorted(ours.items())}, '
-                         f'not dev/Cargo.lock\'s {sorted(theirs.items())}')
+                         f'not expected {sorted(theirs.items())}')
 
 
 # ---------------------------------------------------------------- crate graph

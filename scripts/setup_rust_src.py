@@ -44,6 +44,18 @@ PA35_CRATES = (
     ("tinyvec", "1.10.0", "bfa5fdc3bce6191a1dbc8c02d5c8bffcf557bafa17c124c5264a458f1b0613fa"),
     ("unicode-normalization", "0.1.25", "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"),
 )
+# PA35 core-only and alloc-only upstream crate graphs.
+PA35_CORE_CRATES = (
+    ("itoa", "1.0.18", "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"),
+    ("serde_core", "1.0.229", "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"),
+)
+PA35_ALLOC_CRATES = (
+    *PA35_CORE_CRATES,
+    ("memchr", "2.7.6", "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273"),
+    ("zmij", "1.0.23", "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"),
+    ("serde_json", "1.0.151", "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"),
+)
+PA35_ALL_CRATES = (*PA35_CRATES, *PA35_ALLOC_CRATES)
 # PA38's original host-tool crates: a course macro crate over proc-macro2 and
 # quote, whose build scripts RustGM compiles and runs.
 PA38_CRATES = (
@@ -251,7 +263,7 @@ def main():
     try:
         library = ensure_rust_library(ROOT, rust_src_override=args.rust_src, verify=not args.skip_core_hash)
         if args.with_pa35_crates:
-            vendor = ensure_vendor_crates(ROOT, cache_dir=args.crate_cache)
+            vendor = ensure_vendor_crates(ROOT, crates=PA35_ALL_CRATES, cache_dir=args.crate_cache)
             ensure_vendor_crates(ROOT, crates=PA39_CRATES, cache_dir=args.crate_cache)
             if not args.print_library:
                 print(f"Verified locked PA35, PA38 and PA39 crates: {vendor}")
