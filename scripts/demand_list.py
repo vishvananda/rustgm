@@ -90,6 +90,9 @@ ALLOC_CRATES_LOCKED = {
     'zmij': ('1.0.23', '29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b'),
     'serde_json': ('1.0.151', 'c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14'),
 }
+ALLOC_CRATES_LOCK_DEPS = {
+    'serde_json': ('itoa', 'memchr', 'serde_core', 'zmij'),
+}
 CORPORA = {
     'rustgm': {'manifest': 'dev/Cargo.toml', 'bins': ['rustgm'], 'own': ['rustgm']},
     'm1': {'programs': 'pa32/tests/spec/core-consumers'},
@@ -99,7 +102,8 @@ CORPORA = {
     'pa35-core': {'programs': 'pa35/tests/spec/core-crates-consumers',
                   'dependencies': CORE_CRATES, 'locked': CORE_CRATES_LOCKED},
     'pa35-alloc': {'programs': 'pa35/tests/spec/alloc-crates-consumers',
-                   'dependencies': ALLOC_CRATES, 'locked': ALLOC_CRATES_LOCKED},
+                   'dependencies': ALLOC_CRATES, 'locked': ALLOC_CRATES_LOCKED,
+                   'lock_deps': ALLOC_CRATES_LOCK_DEPS},
 }
 # Crate names a consumer program must not reuse: the std graph and unicode-normalization's tinyvec_macros.
 LIBRARY_CRATES = {'alloc', 'cfg_if', 'compiler_builtins', 'core', 'hashbrown', 'libc', 'panic_abort',
@@ -249,7 +253,27 @@ def program_package(name, corpus):
             raise SystemExit(f'{name}: {program.name} would shadow a library crate; rename it')
         lines += ['', '[[bin]]', f'name = "{program.stem}"', f'path = "{program}"']
     (folder / 'Cargo.toml').write_text('\n'.join(lines) + '\n')
-    if corpus.get('dependencies') and not corpus.get('locked') and not (folder / 'Cargo.lock').exists():
+    if corpus.get('locked'):
+        lock_deps = corpus.get('lock_deps', {})
+        lock_lines = ['# Generated from locked PA35 crate pins.', 'version = 4', '',
+                      '[[package]]', f'name = "demand-{name}"', 'version = "0.0.0"',
+                      'dependencies = [']
+        for crate in sorted(corpus['locked']):
+            lock_lines.append(f' "{crate}",')
+        lock_lines.append(']')
+        for crate, (version, checksum) in sorted(corpus['locked'].items()):
+            lock_lines += [
+                '', '[[package]]', f'name = "{crate}"', f'version = "{version}"',
+                'source = "registry+https://github.com/rust-lang/crates.io-index"',
+                f'checksum = "{checksum}"',
+            ]
+            if crate in lock_deps:
+                lock_lines.append('dependencies = [')
+                for dep in sorted(lock_deps[crate]):
+                    lock_lines.append(f' "{dep}",')
+                lock_lines.append(']')
+        (folder / 'Cargo.lock').write_text('\n'.join(lock_lines) + '\n')
+    elif corpus.get('dependencies') and not (folder / 'Cargo.lock').exists():
         # Start from the compiler's lockfile so shared dependencies keep its versions.
         (folder / 'Cargo.lock').write_text((ROOT / 'dev/Cargo.lock').read_text())
     return folder / 'Cargo.toml', [program.stem for program in programs]
