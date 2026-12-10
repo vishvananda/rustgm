@@ -172,10 +172,8 @@ fn take(
         .namespaces
         .as_deref()
         .map_or(size_of::<Namespaces>(), Namespaces::retained_bytes);
-    let planned = current
-        .saturating_add(bytes)
-        .saturating_add(prefix_bytes)
-        .saturating_add(growth);
+    let added = bytes.saturating_add(prefix_bytes);
+    let planned = current.saturating_add(added).saturating_add(growth);
     catalog.namespace_budget(planned)?;
     if catalog
         .namespaces
@@ -208,10 +206,7 @@ fn take(
             bytes,
         },
     );
-    namespaces.bytes = namespaces
-        .bytes
-        .saturating_add(bytes)
-        .saturating_add(prefix_bytes);
+    namespaces.bytes = namespaces.bytes.saturating_add(added);
     Ok(Box::new(transport))
 }
 fn restore(

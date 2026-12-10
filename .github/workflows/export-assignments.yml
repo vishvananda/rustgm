@@ -82,7 +82,12 @@ jobs:
           if [[ -f "$tree/pa44/tests/hosted-suspending-array-drop.json" ]]; then
             python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
           fi
-          stages=$(jq -er '.cases | keys[] | select(. != "pa37")' "$tree/export.json" | sort -V)
+          # A hosted runner can lack an instruction needed by PA42. Test that
+          # existing suite first so a runner retry does not waste the other suites.
+          stages=$(jq -er '
+            .cases | keys | map(select(. != "pa37"))
+            | sort_by(ltrimstr("pa") | tonumber)
+            | (map(select(. == "pa42")) + map(select(. != "pa42")))[]' "$tree/export.json")
           for stage in $stages; do
             log="$RUNNER_TEMP/$stage.log"
             if ! make -C "$tree/$stage" test RUSTGM_TEST_APP="$reference" > "$log" 2>&1; then
