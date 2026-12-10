@@ -34,6 +34,7 @@ pub(crate) use footprints::{ProjectionStorage, StorageLayout, StoredShape};
 pub mod execution;
 mod memory;
 pub(crate) use memory::TailStorage;
+mod inert_drops;
 mod literal_storage;
 mod mutation;
 mod session;

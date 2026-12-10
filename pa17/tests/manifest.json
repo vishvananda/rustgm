@@ -3029,6 +3029,37 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/constants/promoted-drop-free-variant.rs",
+      "source_sha256": "c85b31f105530a8b986ae59bb28dff1def69954c21ead652878867493255fd3f",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa17.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/constants/reject-promoted-active-drop-variant.rs",
+      "source_sha256": "f35958b5cc10acea6c2864a801776a8a6996c4d8b112287125acd9dc8115d63b",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa17.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
     }
   ]
 }

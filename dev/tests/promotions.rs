@@ -423,3 +423,59 @@ fn invalid_fixed_projection_does_not_become_a_runtime_only_value()
     assert!(body::promote::analyze(&report, &mut facts, &mut program).is_err());
     Ok(())
 }
+
+#[test]
+fn drop_free_active_enum_variants_promote_while_active_destructors_do_not()
+-> Result<(), Box<dyn std::error::Error>> {
+    let cases = [
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}enum V{Null,Has(D)}\
+             fn f()->&'static V{const C:V=V::Null;&C}",
+            true,
+        ),
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}enum V{Null,Has(D)}\
+             fn f()->&'static V{&V::Null}",
+            true,
+        ),
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}enum V{Null,Has(D)}\
+             struct W(V);fn f()->&'static W{const C:W=W(V::Null);&C}",
+            true,
+        ),
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}enum V{Null,Has(D)}\
+             fn f()->&'static [V;2]{const C:[V;2]=[V::Null,V::Null];&C}",
+            true,
+        ),
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}enum V{Null,Has(D)}\
+             fn f()->&'static V{const C:V=V::Has(D(1));&C}",
+            false,
+        ),
+        (
+            "enum V{Null}impl Drop for V{fn drop(&mut self){}}\
+             fn f()->&'static V{const C:V=V::Null;&C}",
+            false,
+        ),
+        (
+            "struct D(u8);impl Drop for D{fn drop(&mut self){}}\
+             fn f()->&'static u8{const C:D=D(1);&C.0}",
+            false,
+        ),
+    ];
+    for (source, expected) in cases {
+        let (report, mut facts) = semantic::analyze(source)?;
+        let mut program = body::build(&report, &facts)?;
+        body::promote::analyze(&report, &mut facts, &mut program)?;
+        let contracts = body::regions::collect(&facts)?;
+        let result = borrow::regions::check_bodies(
+            &facts.types,
+            &facts.lifetimes.variances,
+            &contracts,
+            &program,
+        );
+        assert_eq!(result.is_ok(), expected, "unexpected result for: {source}");
+    }
+    Ok(())
+}

@@ -278,18 +278,18 @@ impl<'a, 'b> Engine<'a, 'b> {
             let Some(root) = self.root(place)? else {
                 continue;
             };
-            if self
+            let drop_required = self
                 .drop_values
                 .and_then(|values| values.get(root.0 as usize))
                 .copied()
-                == Some(true)
-            {
-                continue;
-            }
+                == Some(true);
             if facts.index.contains_key(&root) {
                 continue;
             }
             if let Some(value) = self.demand(Key::Value(root))? {
+                if drop_required && !self.drop_free(root, value.value)? {
+                    continue;
+                }
                 if !self.storage_allowed(root, value.value)? {
                     continue;
                 }
@@ -299,6 +299,16 @@ impl<'a, 'b> Engine<'a, 'b> {
         }
         facts.steps = self.steps;
         Ok(facts)
+    }
+    fn drop_free(&mut self, root: ValueId, value: Evaluated) -> Result<bool, Error> {
+        let Evaluated::Constant(value) = value else {
+            return Ok(false);
+        };
+        let ty = self.value(root)?.ty;
+        let (needed, work) = crate::sema::values::Reader::new(self.evaluator.facts())
+            .value_needs_drop_work(ty, value)?;
+        self.charge(work)?;
+        Ok(!needed)
     }
     fn storage_allowed(&mut self, root: ValueId, value: Evaluated) -> Result<bool, Error> {
         use crate::types::interior_mutability::{Answer, Query};
