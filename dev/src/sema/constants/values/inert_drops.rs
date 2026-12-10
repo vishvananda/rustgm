@@ -14,6 +14,20 @@ struct Inspection<'a> {
 }
 
 impl Reader<'_> {
+    /// Whether the outer nominal type itself owns a custom destructor, so no
+    /// concrete value of this type can ever be drop-free.
+    #[must_use]
+    pub(crate) fn always_needs_drop(self, ty: TypeId) -> bool {
+        let Some(Kind::Adt(item, _)) = self.facts.types.kind(ty) else {
+            return false;
+        };
+        if self.facts.aggregates.destruction(item) == Some(FieldDestruction::Never) {
+            return false;
+        }
+        self.facts.destructors.has_declared(item)
+            || self.facts.destructors.async_item(item).is_some()
+    }
+
     /// Check whether an evaluated constant value still requires runtime cleanup.
     /// Active enum variants and empty arrays refine the conservative type fact,
     /// while custom `Drop`/`AsyncDrop` implementations and unresolved forms stay required.
@@ -96,12 +110,9 @@ impl Inspection<'_> {
     }
 
     fn nominal(&mut self, item: ItemId, ty: TypeId, value: Constant) -> Result<bool, &'static str> {
-        let policy = self
-            .reader
-            .facts
-            .aggregates
-            .destruction(item)
-            .ok_or("missing constant drop aggregate")?;
+        let Some(policy) = self.reader.facts.aggregates.destruction(item) else {
+            return Ok(true);
+        };
         if policy == FieldDestruction::Never {
             return Ok(false);
         }

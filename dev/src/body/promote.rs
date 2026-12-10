@@ -283,6 +283,9 @@ impl<'a, 'b> Engine<'a, 'b> {
                 .and_then(|values| values.get(root.0 as usize))
                 .copied()
                 == Some(true);
+            if drop_required && self.always_drops(root)? {
+                continue;
+            }
             if facts.index.contains_key(&root) {
                 continue;
             }
@@ -299,6 +302,10 @@ impl<'a, 'b> Engine<'a, 'b> {
         }
         facts.steps = self.steps;
         Ok(facts)
+    }
+    fn always_drops(&self, root: ValueId) -> Result<bool, Error> {
+        let ty = self.value(root)?.ty;
+        Ok(crate::sema::values::Reader::new(self.evaluator.facts()).always_needs_drop(ty))
     }
     fn drop_free(&mut self, root: ValueId, value: Evaluated) -> Result<bool, Error> {
         let Evaluated::Constant(value) = value else {

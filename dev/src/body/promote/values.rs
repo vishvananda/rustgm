@@ -17,6 +17,9 @@ impl Engine<'_, '_> {
         value: ValueId,
         conversion: crate::types::unsizing::Conversion<crate::types::TypeId>,
     ) -> Result<Option<Evaluated>, Error> {
+        if self.ready(Key::Value(value))?.is_none() {
+            return Ok(None);
+        }
         match conversion {
             crate::types::unsizing::Conversion::Slice(array) => self.unsize(value, array),
             crate::types::unsizing::Conversion::Object { concrete, target } => {

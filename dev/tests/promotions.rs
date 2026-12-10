@@ -469,7 +469,7 @@ fn drop_free_active_enum_variants_promote_while_active_destructors_do_not()
         let mut program = body::build(&report, &facts)?;
         body::promote::analyze(&report, &mut facts, &mut program)?;
         let contracts = body::regions::collect(&facts)?;
-        let result = borrow::regions::check_bodies(
+        let result = borrow::regions::prepare_destruction(
             &facts.types,
             &facts.lifetimes.variances,
             &contracts,
