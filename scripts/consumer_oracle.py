@@ -96,7 +96,8 @@ def build_optimized(rung, pin, library):
         status = subprocess.run(command, env=environment, cwd=ROOT, stdout=stream,
                                 stderr=subprocess.STDOUT, check=False).returncode
     if status:
-        raise SystemExit(f'{rung}: {label} build failed with status {status}; see {log}')
+        tail = '\n'.join(log.read_text(errors='replace').splitlines()[-60:])
+        raise SystemExit(f'{rung}: {label} build failed with status {status}; see {log}\n{tail}')
     return label, target / demand_list.TARGET / 'release'
 
 

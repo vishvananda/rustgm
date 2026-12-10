@@ -45,13 +45,21 @@ mod emission {
         time::Instant,
     };
 
+    /// Whether forms the bridge does not state may fall back to text LowIR.
+    #[derive(Clone, Copy, Default, PartialEq, Eq)]
+    pub enum Fallback {
+        #[default]
+        Text,
+        Reject,
+    }
+
     /// What the command line asked of the object output.
     #[derive(Default)]
     pub struct Settings {
         pub object: bool,
         pub level: u32,
         pub pic: bool,
-        pub no_fallback: bool,
+        pub fallback: Fallback,
         pub view: Option<PathBuf>,
         pub output: Option<PathBuf>,
         pub timing: bool,
@@ -107,7 +115,7 @@ mod emission {
                 out.write_all(bytes).map_err(|error| error.to_string())
             }
             Err(Failure::Unsupported(forms)) => {
-                if settings.no_fallback {
+                if settings.fallback == Fallback::Reject {
                     return Err(format!(
                         "in-process object emission refused unsupported forms: {forms}"
                     ));
@@ -183,7 +191,7 @@ fn main() -> ExitCode {
                 arguments.push("--emit-lowir".to_owned());
             }
             "--object-pic" => settings.pic = true,
-            "--no-text-fallback" => settings.no_fallback = true,
+            "--no-text-fallback" => settings.fallback = emission::Fallback::Reject,
             "--emission-timing" => settings.timing = true,
             "--object-opt-level" => {
                 let Some(value) = given.next() else {

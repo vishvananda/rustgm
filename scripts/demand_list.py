@@ -287,7 +287,8 @@ def build(name, corpus, pin, library):
         status = subprocess.run(command, env=environment, cwd=ROOT, stdout=stream,
                                 stderr=subprocess.STDOUT, check=False).returncode
     if status:
-        raise SystemExit(f'{name}: cargo build failed with status {status}; see {log}')
+        tail = '\n'.join(log.read_text(errors='replace').splitlines()[-60:])
+        raise SystemExit(f'{name}: cargo build failed with status {status}; see {log}\n{tail}')
     if corpus.get('dependencies'):
         check_lock(name, manifest.with_name('Cargo.lock'), expected=corpus.get('locked'))
     folder = WORK / 'target' / TARGET / 'debug'
