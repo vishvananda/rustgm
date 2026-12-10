@@ -49,7 +49,9 @@ mod emission {
     #[derive(Default)]
     pub struct Settings {
         pub object: bool,
+        pub level: u32,
         pub pic: bool,
+        pub no_fallback: bool,
         pub view: Option<PathBuf>,
         pub output: Option<PathBuf>,
         pub timing: bool,
@@ -95,7 +97,7 @@ mod emission {
 
     fn object(program: &Program, settings: &Settings, out: &mut impl Write) -> Result<(), String> {
         let request = Request {
-            level: 0,
+            level: settings.level,
             pic: settings.pic,
             view: settings.view.as_deref(),
         };
@@ -105,6 +107,11 @@ mod emission {
                 out.write_all(bytes).map_err(|error| error.to_string())
             }
             Err(Failure::Unsupported(forms)) => {
+                if settings.no_fallback {
+                    return Err(format!(
+                        "in-process object emission refused unsupported forms: {forms}"
+                    ));
+                }
                 let _ = writeln!(
                     io::stderr().lock(),
                     "rustgm-inprocess: taking the text path; forms the bridge does not state: {forms}"
@@ -123,6 +130,9 @@ mod emission {
     ) -> Result<(), String> {
         if settings.pic {
             return Err("the text path compiles fixed code only".into());
+        }
+        if settings.level != 0 {
+            return Err("the text path compiles at optimization level 0 only".into());
         }
         let output = settings
             .output
@@ -173,7 +183,19 @@ fn main() -> ExitCode {
                 arguments.push("--emit-lowir".to_owned());
             }
             "--object-pic" => settings.pic = true,
+            "--no-text-fallback" => settings.no_fallback = true,
             "--emission-timing" => settings.timing = true,
+            "--object-opt-level" => {
+                let Some(value) = given.next() else {
+                    eprintln!("USAGE: --object-opt-level requires 0, 1, 2 or 3");
+                    return ExitCode::from(2);
+                };
+                let Ok(level @ 0..=3) = value.parse::<u32>() else {
+                    eprintln!("USAGE: invalid --object-opt-level: {value}");
+                    return ExitCode::from(2);
+                };
+                settings.level = level;
+            }
             "--library-view" => {
                 let Some(path) = given.next() else {
                     eprintln!("USAGE: --library-view requires a path");
@@ -187,7 +209,17 @@ fn main() -> ExitCode {
                 arguments.push(argument);
                 arguments.extend(path);
             }
-            _ => arguments.push(argument),
+            other => {
+                if let Some(value) = other.strip_prefix("--object-opt-level=") {
+                    let Ok(level @ 0..=3) = value.parse::<u32>() else {
+                        eprintln!("USAGE: invalid --object-opt-level: {value}");
+                        return ExitCode::from(2);
+                    };
+                    settings.level = level;
+                } else {
+                    arguments.push(argument);
+                }
+            }
         }
     }
     emission::configure(settings);
