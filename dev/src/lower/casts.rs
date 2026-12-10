@@ -48,6 +48,7 @@ pub(super) fn cast(
         Cast::IntegerToInteger | Cast::BoolToInteger | Cast::CharToInteger | Cast::U8ToChar => {
             integer(builder, value, ty, signed)
         }
+        Cast::Identity => Ok(value),
         Cast::IntegerToFloat => builder.convert(
             if signed {
                 Convert::Sitofp

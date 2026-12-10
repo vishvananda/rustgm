@@ -333,6 +333,7 @@ pub(super) fn cast(
         (Cast::U8ToChar, Scalar::Integer(value)) => Ok(Scalar::Character(char::from(
             u8::try_from(value).map_err(|_| "invalid u8 character cast")?,
         ))),
+        (Cast::Identity, value) => Ok(value),
         (Cast::IntegerToFloat, Scalar::Integer(value)) => {
             let (is_signed, width) = source.integer().ok_or("missing floating cast source")?;
             Ok(Scalar::Float(match target {

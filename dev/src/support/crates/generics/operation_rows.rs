@@ -349,7 +349,8 @@ impl Value {
         };
         let integer = |ty| matches!(ty, ScalarType::Primitive(value) if value.is_integer());
         if !(number(from) && number(to)
-            || matches!(from, ScalarType::Primitive(Scalar::Bool | Scalar::Char)) && integer(to)
+            || matches!(from, ScalarType::Primitive(Scalar::Bool | Scalar::Char))
+                && (integer(to) || to == from)
             || from == ScalarType::Primitive(Scalar::U8)
                 && to == ScalarType::Primitive(Scalar::Char))
         {

@@ -306,7 +306,8 @@ impl Operation {
                     | Cast::FloatToFloat
                     | Cast::BoolToInteger
                     | Cast::CharToInteger
-                    | Cast::U8ToChar),
+                    | Cast::U8ToChar
+                    | Cast::Identity),
                 operand,
                 direct_variant: false,
             } => Self::Convert(kind, operand),

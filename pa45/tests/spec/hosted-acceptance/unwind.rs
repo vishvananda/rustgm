@@ -19,20 +19,16 @@ fn trigger(code: u32) -> ! {
 
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
-    let caught = catch_unwind(AssertUnwindSafe(|| {
+    let payload = catch_unwind(AssertUnwindSafe(|| {
         trigger(42);
-    }));
-    let msg = match caught {
-        Ok(()) => "unexpected-ok".to_string(),
-        Err(payload) => {
-            if let Some(s) = payload.downcast_ref::<String>() {
-                s.clone()
-            } else if let Some(s) = payload.downcast_ref::<&str>() {
-                (*s).to_string()
-            } else {
-                "other".to_string()
-            }
-        }
+    }))
+    .unwrap_err();
+    let msg = if let Some(s) = payload.downcast_ref::<String>() {
+        s.clone()
+    } else if let Some(s) = payload.downcast_ref::<&str>() {
+        (*s).to_string()
+    } else {
+        "other".to_string()
     };
     println!("caught={} drops={}", msg, LOG.load(Ordering::SeqCst));
 }

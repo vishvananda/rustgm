@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "unwind",
   "source": "spec/hosted-acceptance/unwind.rs",
-  "source_sha256": "ceb7817bcbcb0d727a7db062db013fcdbaa0172c77f1fe39d58d1066cb2e2874",
+  "source_sha256": "cb2ad630402940b57c9380d8508af07531e1f36fadd85b918816caef38131d02",
   "stdout": "caught=pa45-unwind-42 drops=21\n"
 }

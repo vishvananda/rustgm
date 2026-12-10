@@ -48,6 +48,10 @@ pub(super) fn cast(from: Primitive, to: Primitive) -> Option<Cast> {
         Cast::CharToInteger
     } else if from == Primitive::U8 && to == Primitive::Char {
         Cast::U8ToChar
+    } else if (from == Primitive::Bool && to == Primitive::Bool)
+        || (from == Primitive::Char && to == Primitive::Char)
+    {
+        Cast::Identity
     } else {
         return None;
     })

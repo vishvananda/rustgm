@@ -34,6 +34,7 @@ pub enum Cast {
     BoolToInteger,
     CharToInteger,
     U8ToChar,
+    Identity,
     EnumToInteger,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
