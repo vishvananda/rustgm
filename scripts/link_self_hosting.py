@@ -88,7 +88,23 @@ def stage_inputs(folder, target, selected):
     return [{'unit': binary, 'crate': 'app', 'artifacts': outputs}]
 
 
-def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOUT, *, optimization=0):
+def extra_static_pins(libraries, search):
+    """Pin any explicit static archives resolved from `search` (e.g. libcppgm_lowir.a)."""
+    pins = {}
+    search_dirs = [Path(directory).resolve(strict=True) for directory in search]
+    for library in libraries:
+        if library["kind"] != "static":
+            continue
+        filename = f"lib{library['name']}.a"
+        found = next((directory / filename for directory in search_dirs if (directory / filename).is_file()), None)
+        if found is None:
+            raise ValueError(f"missing static archive {filename} in link search paths")
+        pins[filename] = {"path": str(found), "sha256": digest(found)}
+    return pins
+
+
+def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOUT, *,
+         optimization=0, extra_libraries=(), extra_search=(), binary_name='rustgm'):
     folder = Path(folder).resolve(strict=True)
     output = Path(output).resolve()
     if output.is_relative_to(folder):
@@ -106,7 +122,9 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
         raise ValueError('native link optimization differs from the frozen PA37 profile')
     verified = stage_inputs(folder, target, selected)
     plan = native_links.read_plan(verified[0]['artifacts']['native_links']['path'])
-    libraries = plan['libraries']
+    libraries = [*plan['libraries'], *extra_libraries]
+    extra_search = tuple(Path(directory).resolve(strict=True) for directory in extra_search)
+    extra_pins = extra_static_pins(extra_libraries, extra_search) if extra_libraries else {}
     objcopy = whole.unwind_objcopy() if plan.get('personality') is not None else None
     if plan['schema'] != 1 and (not source_graph or len(verified) != 1 or objcopy is None):
         raise ValueError('Rust unwind linking requires a strict whole-graph build and its personality')
@@ -124,6 +142,8 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
     tools = {'cppgm': {'path': str(cppgm), 'sha256': cppgm_sha256},
              'linker': {'path': str(linker), 'sha256': linker_sha256},
              'backend_lock_sha256': lock_sha256, 'object_optimization': optimization}
+    if extra_pins:
+        tools['extra_static_archives'] = extra_pins
     pins = whole.link_pins(tools)
     if objcopy is not None:
         pins['objcopy'] = digest(objcopy)
@@ -183,17 +203,18 @@ def link(folder, selected, output, linker, linker_sha256, timeout=DEFAULT_TIMEOU
             objects.append(object_path)
             receipt['objects'].append({'unit': unit, 'path': str(object_path),
                                        'sha256': digest(object_path)})
-        pending = output / 'rustgm.incomplete'
-        run('link', [linker, *objects, *native_links.arguments(libraries, ()), '-lm', '-o', pending])
+        pending = output / f'{binary_name}.incomplete'
+        run('link', [linker, *objects, *native_links.arguments(libraries, extra_search), '-lm', '-o', pending])
         if (digest(target_receipt) != target_sha256 or digest(linker) != linker_sha256
                 or digest(cppgm) != cppgm_sha256 or digest(lock) != lock_sha256
                 or (objcopy is not None and digest(objcopy) != pins['objcopy'])
+                or any(digest(Path(row['path'])) != row['sha256'] for row in extra_pins.values())
                 or any(digest(path) != implementation[name] for name, path in sources.items())
                 or stage_inputs(folder, target, selected) != verified):
             raise ValueError('stage link inputs changed during execution')
         if any(digest(Path(row['path'])) != row['sha256'] for row in receipt['objects']):
             raise ValueError('staged native objects changed during execution')
-        linked = output / 'rustgm'
+        linked = output / binary_name
         result = {'path': str(linked), 'bytes': pending.stat().st_size, 'sha256': digest(pending)}
         if not result['bytes']:
             raise ValueError('linked compiler is empty')

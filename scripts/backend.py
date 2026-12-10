@@ -582,7 +582,7 @@ def bridge_unwind(folder, form, flags, tools):
         raise ValueError(f"the bridge object failed to clean up or catch a C++ exception ({form})")
 
 
-def test_bridge():
+def test_bridge(producer=None):
     """The Rust side of the library handshake: the module of library.c, built
     through RustGM's LowIR model and stated by the bridge crate."""
     local = ROOT / "backend.local.json"
@@ -593,7 +593,7 @@ def test_bridge():
     # An installed library whose bytes changed is a failure, never a skip.
     load_library()
     tools = load_tools(("cppgm",))
-    producer = build_bridge() / "rustgm-bridge-handshake"
+    producer = Path(producer).resolve(strict=True) if producer is not None else (build_bridge() / "rustgm-bridge-handshake")
     folder = ROOT / "obj" / "backend" / "bridge-handshake"
     folder.mkdir(parents=True, exist_ok=True)
     for stale in folder.iterdir():
