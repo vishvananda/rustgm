@@ -198,7 +198,7 @@ fn run(out: &mut Out) -> fmt::Result {
     }
     writeln!(out)?;
 
-    let mut p2 = 1_u128;
+    let p2 = 1_u128;
     let mut total_len = 0_usize;
     for shift in 0..=127_u32 {
         let s = buf.format(p2 << shift);

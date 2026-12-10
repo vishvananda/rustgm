@@ -239,6 +239,43 @@ class Graph(unittest.TestCase):
                     host_graph.execute(units.decode(data), snapshots, contexts, root / 'output')
                 self.assertEqual(json.loads((root / 'output/receipt.json').read_text())['state'], 'failed')
 
+    def test_rustgm_mode_compiles_host_scripts_and_transitive_libraries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            snapshots, contexts, data = setup(root)
+            plan = units.decode(data)
+            rustgm = root / 'rustgm-bin'
+            rustgm.write_text('rustgm binary')
+            built_tools = []
+
+            def fake_build(name, guests, inputs, compiler, **kwargs):
+                exe = root / f'tool-{len(built_tools)}'
+                exe.write_text(f'tool {name}')
+                built_tools.append((name, guests, inputs, compiler))
+                return {'identity': f'id-{len(built_tools)}', 'cached': False,
+                        'executable': {'path': str(exe)}}
+
+            with patch('host_tools.build', side_effect=fake_build), \
+                    patch('grade_host_tools.generated_store', side_effect=lambda folder: folder), \
+                    patch('host_process.subprocess.run', side_effect=process) as run:
+                results = host_graph.execute(plan, snapshots, contexts, root / 'output', rustgm=rustgm)
+            self.assertEqual(len(results), 5)
+            self.assertEqual(len(built_tools), 4)
+            self.assertEqual(run.call_count, 5)
+            app_tool = next(entry for entry in built_tools if entry[0] == 'host-graph-app')
+            guest_names = [guest['name'] for guest in app_tool[1]]
+            self.assertEqual(guest_names, ['native_sys', 'renamed', 'app'])
+            helper_guest = app_tool[1][1]
+            self.assertIn('feature="host_side"', helper_guest['cfg'])
+            self.assertIn('ready', helper_guest['cfg'])
+            self.assertEqual(helper_guest['env']['LOCAL_VALUE'], 'checked')
+            self.assertIn('OUT_DIR', helper_guest['env'])
+            receipt = json.loads((root / 'output/receipt.json').read_text())
+            self.assertEqual(receipt['state'], 'complete')
+            compilations = [r for r in receipt['commands'] if r['name'] == 'compile']
+            self.assertEqual(len(compilations), 4)
+            self.assertTrue(all(r.get('compiler') == 'rustgm' for r in compilations))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -285,6 +285,9 @@ impl<'a> Serializer for &'a mut CompactSer {
     ) -> Result<Self::SerializeStructVariant, CodecErr> {
         Err(CodecErr("unsupported"))
     }
+    fn collect_str<T: ?Sized + fmt::Display>(self, _: &T) -> Result<(), CodecErr> {
+        Err(CodecErr("unsupported"))
+    }
 }
 
 struct CompactDe<'de> {

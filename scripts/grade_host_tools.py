@@ -221,6 +221,7 @@ def generated_store(out_dir):
                   for path in out_dir.rglob('*') if path.is_file())
     folder = GENERATED / sha256(json.dumps(rows).encode())[:32]
     if not folder.is_dir():
+        GENERATED.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=GENERATED.parent, prefix='generated-'))
         for relative, _ in rows:
             (staging / relative).parent.mkdir(parents=True, exist_ok=True)

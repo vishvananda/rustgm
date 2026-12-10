@@ -78,7 +78,7 @@ def independent(root, snapshots, driver, tools, local=False):
     return plan
 
 
-def candidate(root, plan, snapshots, tools):
+def candidate(root, plan, snapshots, tools, *, rustgm=None):
     compiler = Path(tools['rustc']['path'])
     commands = []
     log = CommandLog(root, ROOT, commands, lambda: save(root / 'cfg-commands.json', commands))
@@ -99,22 +99,31 @@ def candidate(root, plan, snapshots, tools):
     # explicit; source kind alone is not a general Cargo cap inference rule.
     caps = {p.cargo_id: 'warn' for p in snapshots if isinstance(p, Snapshot)}
     result = execute(plan, snapshots, {None: context, TRIPLE: context}, root / 'candidate',
-                     lint_caps=caps)
+                     lint_caps=caps, rustgm=rustgm)
     receipt = json.loads((root / 'candidate/receipt.json').read_text())
     calls = receipt['commands']
-    if (sum(row['name'] == 'compile' for row in calls) != 6
-            or sum(row['name'] == 'execute' for row in calls) != 5
-            or any('--target' in row['command'] for row in calls)):
-        raise ValueError('candidate did not build each required host unit exactly once')
-    if sum('--forbid=unsafe_code' in row['command'] for row in calls) != 3:
-        raise ValueError('helper host library and script lost their actual manifest lint policy')
-    if sum('--cap-lints' in row['command'] for row in calls) != (6 if caps else 0):
-        raise ValueError('host compilation lost its explicitly observed dependency lint caps')
+    if rustgm is not None:
+        if (sum(row['name'] == 'compile' for row in calls) != 4
+                or sum(row['name'] == 'execute' for row in calls) != 5
+                or any(row['name'] == 'compile' and row.get('compiler') != 'rustgm' for row in calls)):
+            raise ValueError('RustGM host graph did not compile all 4 scripts with RustGM and run 5 scripts')
+    else:
+        if (sum(row['name'] == 'compile' for row in calls) != 6
+                or sum(row['name'] == 'execute' for row in calls) != 5
+                or any('--target' in row['command'] for row in calls)):
+            raise ValueError('candidate did not build each required host unit exactly once')
+        if sum('--forbid=unsafe_code' in row['command'] for row in calls) != 3:
+            raise ValueError('helper host library and script lost their actual manifest lint policy')
+        if sum('--cap-lints' in row['command'] for row in calls) != (6 if caps else 0):
+            raise ValueError('host compilation lost its explicitly observed dependency lint caps')
     app = [value for index, value in result.items() if plan.units[index].pkg_id == snapshots[0].cargo_id]
     expected = json.loads((root / 'independent.json').read_text())['answer_sha256']
     if len(app) != 1 or (app[0].folder / 'answer.rs').read_bytes() != ANSWER or app[0].files['answer.rs'] != expected:
         raise ValueError('candidate host result differs from independent Cargo')
-    save(root / 'complete.json', {'state': 'passed', 'host_compilations': 6, 'script_runs': 5,
+    save(root / 'complete.json', {'state': 'passed',
+                                 'host_compilations': 4 if rustgm is not None else 6,
+                                 'script_runs': 5,
+                                 'rustgm': None if rustgm is None else str(Path(rustgm).resolve()),
                                  'candidate_target_compilations': 0, 'answer_sha256': expected,
                                  'candidate_receipt_sha256': digest(root / 'candidate/receipt.json')})
 
@@ -123,14 +132,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path, default=ROOT / 'obj/qualification/host-graph' / str(time.time_ns()))
     parser.add_argument('--local', action='store_true', help='qualify complete local path package inputs')
+    parser.add_argument('--app', type=Path, help='compile host scripts and libraries with RustGM (criterion F2)')
     args = parser.parse_args()
     root = args.out.absolute()
     root.mkdir(parents=True, exist_ok=False)
     tools = toolchain()
     snapshots, driver = (local_packages if args.local else packages)(root)
     plan = independent(root, snapshots, driver, tools, args.local)
-    candidate(root, plan, snapshots, tools)
-    print(f'PASS host graph: six compilations, five runs; generated answer matches independent Cargo ({root})')
+    candidate(root, plan, snapshots, tools, rustgm=args.app)
+    label = 'RustGM host tools' if args.app else 'six compilations'
+    print(f'PASS host graph: {label}, five runs; generated answer matches independent Cargo ({root})')
 
 
 if __name__ == '__main__':

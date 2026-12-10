@@ -35,10 +35,12 @@ class Generated:
 
 
 class Build:
-    def __init__(self, plan, packages, contexts, folder):
+    def __init__(self, plan, packages, contexts, folder, *, rustgm=None):
         self.plan, self.packages, self.contexts, self.folder = plan, packages, contexts, folder
+        self.rustgm = Path(rustgm).resolve(strict=True) if rustgm is not None else None
+        self.rustgm_sha256 = digest(self.rustgm) if self.rustgm is not None else None
         self.host = contexts[None].host
-        self.artifacts, self.generated = {}, {}
+        self.artifacts, self.generated, self.host_units = {}, {}, {}
         self.command_groups = []
         self.generated_count = self.generated_bytes = self.artifact_bytes = 0
         self.script_output_bytes = 0
@@ -74,6 +76,94 @@ class Build:
         with (self.folder / 'progress.jsonl').open('a') as stream:
             stream.write(json.dumps(row, default=str) + '\n')
 
+    def compile_rustgm(self, index, unit, package, folder, dependencies, configuration, key, name):
+        """Compile a host build script (and its transitive host libraries) with RustGM (criterion F2)."""
+        import shutil
+        import grade_host_tools
+        import host_tools
+
+        script = unit.target.kind == ('custom-build',)
+        cfgs = [f'feature={json.dumps(feature, ensure_ascii=False)}' for feature in unit.features]
+        environment = {**package.environment, 'CARGO_CRATE_NAME': name}
+        if configuration is not None:
+            flags, variables = compile_effects(configuration.output)
+            for flag, value in zip(flags[::2], flags[1::2]):
+                if flag == '--cfg':
+                    cfgs.append(value)
+            environment.update(variables)
+            environment['OUT_DIR'] = str(grade_host_tools.generated_store(configuration.folder))
+        src_rel = Path(unit.target.src_path).relative_to(package.snapshot.root).as_posix()
+        dep_edges = [(alias, dep_index) for alias, dep_index, _ in dependencies]
+        self.host_units[index] = {
+            'edition': unit.target.edition,
+            'root': package.snapshot.root,
+            'src_rel': src_rel,
+            'cfg': cfgs,
+            'env': environment,
+            'dependencies': dep_edges,
+        }
+        if not script:
+            spec_path = folder / f'{name}-{key}.host-unit.json'
+            spec_path.write_text(json.dumps({
+                'unit': index, 'name': name, 'key': key, 'edition': unit.target.edition,
+                'src_rel': src_rel, 'cfg': cfgs,
+            }, indent=2) + '\n')
+            self.artifacts[index] = Artifact(spec_path, digest(spec_path), key)
+            return
+        guests, inputs, added = [], {}, {}
+
+        def visit(dep_index, alias):
+            if dep_index in added:
+                if added[dep_index] != alias:
+                    raise ValueError(f'host library unit {dep_index} has conflicting aliases: '
+                                     f'{added[dep_index]} vs {alias}')
+                return
+            info = self.host_units[dep_index]
+            for child_alias, child_index in info['dependencies']:
+                visit(child_index, child_alias)
+            prefix = f'host/unit-{dep_index}'
+            inputs[prefix] = info['root']
+            guests.append({
+                'name': alias,
+                'edition': info['edition'],
+                'path': f"{prefix}/{info['src_rel']}",
+                'cfg': list(info['cfg']),
+                'env': dict(info['env']),
+            })
+            added[dep_index] = alias
+
+        for alias, dep_index in dep_edges:
+            visit(dep_index, alias)
+        prefix = f'host/unit-{index}'
+        inputs[prefix] = package.snapshot.root
+        guests.append({
+            'name': 'app',
+            'edition': unit.target.edition,
+            'path': f'{prefix}/{src_rel}',
+            'cfg': cfgs,
+            'env': environment,
+        })
+        tool = host_tools.build(f'host-graph-{package.snapshot.name}', guests, inputs,
+                                self.rustgm, timeout=600)
+        output = folder / 'build-script'
+        shutil.copyfile(tool['executable']['path'], output)
+        output.chmod(0o755)
+        commands = [{
+            'name': 'compile',
+            'compiler': 'rustgm',
+            'command': [str(self.rustgm), f'--host-tool={tool["identity"]}'],
+            'identity': tool['identity'],
+            'cached': tool['cached'],
+            'status': 0,
+            'environment': environment,
+        }]
+        self.command_groups.append(commands)
+        (folder / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
+        self.artifact_bytes += output.stat().st_size
+        if self.artifact_bytes > MAX_ARTIFACT_BYTES:
+            raise ValueError('host artifacts exceed combined byte budget')
+        self.artifacts[index] = Artifact(output, digest(output), key)
+
     def compile(self, index, unit, package, folder):
         script = unit.target.kind == ('custom-build',)
         dependencies, configuration = [], None
@@ -90,14 +180,18 @@ class Build:
                 if alias in aliases or dependency.target.kind != ('lib',):
                     raise ValueError('host library dependency has duplicate alias or wrong kind')
                 aliases.add(alias)
-                dependencies.append((alias, self.artifacts[edge.index]))
+                dependencies.append((alias, edge.index, self.artifacts[edge.index]))
         if script and configuration is not None:
             raise ValueError('build script cannot consume its own execution output')
+        compiler_sha = self.rustgm_sha256 if self.rustgm is not None else self.contexts[None].compiler_sha256
         key = fingerprint((package.key, asdict(unit.target), unit.profile_json, unit.features,
-                           self.contexts[None].compiler_sha256,
-                           [(alias, artifact.key) for alias, artifact in dependencies],
+                           compiler_sha,
+                           [(alias, artifact.key) for alias, _, artifact in dependencies],
                            None if configuration is None else configuration.key))
         name = identifier(unit.target.name)
+        if self.rustgm is not None:
+            self.compile_rustgm(index, unit, package, folder, dependencies, configuration, key, name)
+            return
         output = folder / 'build-script' if script else self.library_folder / f'lib{name}-{key}.rlib'
         context = self.contexts[None]
         command = [context.compiler, f'--edition={unit.target.edition}', '--crate-name', name,
@@ -115,7 +209,7 @@ class Build:
             command += flags
             environment.update(variables)
             environment['OUT_DIR'] = str(configuration.folder)
-        for alias, artifact in dependencies:
+        for alias, _, artifact in dependencies:
             command += ['--extern', f'{alias}={artifact.path}']
         if dependencies:
             command += ['-L', f'dependency={self.library_folder}']
@@ -206,7 +300,7 @@ class Build:
                 raise ValueError('generated script input changed during graph execution')
 
 
-def execute(plan, snapshots, contexts, folder, *, lint_caps=None):
+def execute(plan, snapshots, contexts, folder, *, lint_caps=None, rustgm=None):
     """Build each selected host node once, retaining per-run target context.
 
     This is invocation-local sharing. No persistent cache or successful target
@@ -224,7 +318,7 @@ def execute(plan, snapshots, contexts, folder, *, lint_caps=None):
         'build_environment.py', 'build_script_output.py', 'host_profile.py',
         'build_units.py', 'cargo_query.py', 'package_snapshot.py', 'local_package.py',
         'manifest_lints.py')}
-    build = Build(plan, packages, contexts, folder)
+    build = Build(plan, packages, contexts, folder, rustgm=rustgm)
     build.receipt['implementation_sha256'] = implementation
     build.save()
     started = time.monotonic()
