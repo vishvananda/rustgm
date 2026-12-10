@@ -1,0 +1,89 @@
+name: Attribute PA44 opaque storage work during exact PA37 stage one
+on:
+  push:
+    branches: [qualify/pa44-pa37-budget]
+permissions:
+  contents: read
+jobs:
+  attribute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Use disk scratch and instrument the unchanged work limit
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("dev/src/sema/opaque/applications.rs")
+          contents = p.read_text()
+          contents = contents.replace(
+              "    pub steps: usize,",
+              "    pub steps: usize,\n"
+              "    diag: std::collections::BTreeMap<(&'static str, u32, &'static str), (usize, usize, usize)>,",
+          )
+          before = "    pub fn charge(&mut self, count: usize) -> Result<(), &'static str> {"
+          assert contents.count(before) == 1
+          contents = contents.replace(before, """    pub fn diagnose(&mut self, at: &std::panic::Location<'static>, lane: &'static str, count: usize) {
+                  let row = self.diag.entry((at.file(), at.line(), lane)).or_default();
+                  row.0 += count;
+                  row.1 += 1;
+                  row.2 = row.2.max(count);
+              }
+              #[track_caller]
+              pub fn charge(&mut self, count: usize) -> Result<(), &'static str> {
+                  let caller = std::panic::Location::caller();
+                  self.diagnose(caller, "charge", count);
+                  if self.steps.saturating_add(count) > 32_000_000 {
+                      eprintln!("OPAQUE_WIDE total={} next={} at={caller} layout_steps={}",
+                          self.steps, count, self.layouts.steps);
+                      for ((file, line, lane), (work, calls, max)) in &self.diag {
+                          eprintln!("OPAQUE_WIDE {file}:{line} {lane} work={work} calls={calls} max={max}");
+                      }
+                  }""")
+          p.write_text(contents)
+          p = Path("dev/src/sema/opaque/reveal.rs")
+          contents = p.read_text()
+          for function in ("normalized_hidden", "probe_first"):
+              before = f"    fn {function}("
+              assert contents.count(before) == 1
+              contents = contents.replace(before, f"    #[track_caller]\n{before}")
+          for name, args in (("normalize", "steps"), ("observe", "observe.steps")):
+              before = f"        preparation.charge({args})?;"
+              assert contents.count(before) == 1
+              contents = contents.replace(before,
+                  f'        preparation.diagnose(std::panic::Location::caller(), "{name}", {args});\n'
+                  + before)
+          p.write_text(contents)
+          PY
+      - name: Build the pinned diagnostic seed
+        run: |
+          make all
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+      - name: Restore exact production sources while preserving the diagnostic seed
+        run: git restore --source=HEAD --worktree -- dev/src/sema/opaque/applications.rs dev/src/sema/opaque/reveal.rs
+      - name: Run only the failed stage and retain its work attribution
+        run: |
+          code=0
+          python3 scripts/storage.py run --prune-under obj/pa37/stage1 -- \
+            make -C pa37 stage1 RUSTGM_STAGE0="$PWD/obj/rust/release/rustgm" || code=$?
+          if test -f obj/pa37/stage1/target/compile.stderr; then
+            sed -n '1,120p' obj/pa37/stage1/target/compile.stderr
+          fi
+          exit "$code"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pa37-opaque-budget-attribution
+          path: |
+            obj/pa37/stage1/target/compile.stderr
+            obj/pa37/stage1/target/receipt.json
+          if-no-files-found: ignore
+          retention-days: 7
