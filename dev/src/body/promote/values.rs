@@ -145,7 +145,9 @@ impl Engine<'_, '_> {
                     .map_err(Error::Constant)?
             }
             Rvalue::AssociatedConstant(instance) => {
-                if self.associated_value_deferred()? {
+                if self.associated_value_deferred()?
+                    || self.evaluator.facts().types.contains_parameters(ty) == Some(true)
+                {
                     return Ok(Some(Evaluated::Deferred));
                 }
                 self.evaluator
@@ -196,13 +198,17 @@ impl Engine<'_, '_> {
                 .is_some_and(|body| {
                     body.evaluation == crate::sema::inline_constants::Evaluation::DeferredTemplate
                 }),
+            Owner::Closure { identity, .. } => facts
+                .closures
+                .identity(identity)
+                .and_then(crate::sema::closures::Body::owner)
+                .is_some_and(|owner| facts.generics.has_parameters(owner)),
             Owner::AsyncApplication { .. }
             | Owner::GeneratorBody { .. }
             | Owner::FutureEntry { .. }
             | Owner::ClosureAdapter { .. }
             | Owner::AnonymousInstance(_)
-            | Owner::InitializerInstance { .. }
-            | Owner::Closure { .. } => false,
+            | Owner::InitializerInstance { .. } => false,
         })
     }
     fn reify_value(&mut self, operand: ValueId) -> Result<Option<Evaluated>, Error> {

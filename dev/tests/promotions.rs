@@ -479,3 +479,22 @@ fn drop_free_active_enum_variants_promote_while_active_destructors_do_not()
     }
     Ok(())
 }
+
+#[test]
+fn generic_closure_defers_abstract_trait_associated_constant_during_promotion()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = "\
+        trait ReadHelper: Sized {\
+            const ZERO: Self;\
+            fn tag(&self) -> u8;\
+        }\
+        fn run<T: ReadHelper>() -> u8 {\
+            let f = || T::ZERO.tag();\
+            f()\
+        }\
+    ";
+    let (report, mut facts) = semantic::analyze(source)?;
+    let mut templates = body::templates::build(&report, &facts)?;
+    body::promote::analyze_templates(&report, &mut facts, &mut templates)?;
+    Ok(())
+}
