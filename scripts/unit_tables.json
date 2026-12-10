@@ -187,6 +187,43 @@
    "review": {
     "tests/spec/statics/interior-storage.rs": "Passes the probe, but declares pa28.atomic-storage; c-abi has no atomic-u32 prerequisite edge, so the unit validator rejects it as a future-stage feature"
    }
+  },
+  "const-memory": {
+   "note": "Requirements 25.7, 25.8, 27.4, 27.5, 28.1, 28.5: symbolic constant storage, literal backing, sequence/rest views, and DST tail metadata.",
+   "tables": [
+    {"table": "tests/literal-backing-outcomes.json", "feature": "pa25.literal-backing"},
+    {"table": "tests/sequence-outcomes.json", "feature": "pa25.sequences"},
+    {"table": "tests/rest-view-contract.json", "feature": "pa25.rest-views"},
+    {"table": "tests/rest-view-contract.json", "rows": "native", "feature": "pa25.rest-views", "native_rows": true, "prelude": "tests/prelude/check.rs"},
+    {"table": "tests/dst-tail-outcomes.json", "rows": "source_cases", "feature": "pa25.dst-tail"},
+    {"table": "tests/dst-tail-outcomes.json", "rows": "native_cases", "feature": "pa25.dst-tail", "native_rows": true}
+   ]
+  },
+  "const-callables": {
+   "note": "Requirements 25.3-25.6, 25.9, 28.6: generic/associated/inline/projected/open/lifetime/canonical initializers, pattern readiness, closure pointers, and const-callable contexts.",
+   "tables": [
+    {"table": "tests/call-context-outcomes.json", "feature": "pa25.call-context"},
+    {"table": "tests/caller-initializer-outcomes.json", "feature": "pa25.caller-initializers"},
+    {"table": "tests/caller-input-premise-outcomes.json", "feature": "pa25.caller-input-premises"},
+    {"table": "tests/canonical-initializer-outcomes.json", "feature": "pa25.canonical-initializers"},
+    {"table": "tests/closed-initializer-outcomes.json", "feature": "pa25.closed-initializers"},
+    {"table": "tests/closure-pointer-outcomes.json", "feature": "pa25.closure-pointers"},
+    {"table": "tests/enum-dependency-outcomes.json", "feature": "pa25.enum-dependencies"},
+    {"table": "tests/inline-outcomes.json", "feature": "pa25.inline-const"},
+    {"table": "tests/inline-owner-outcomes.json", "feature": "pa25.inline-const"},
+    {"table": "tests/inline-query-outcomes.json", "feature": "pa25.inline-const"},
+    {"table": "tests/lifetime-initializer-outcomes.json", "feature": "pa25.lifetime-initializers"},
+    {"table": "tests/migrated-outcomes.json", "feature": "pa25.migrated"},
+    {"table": "tests/nested-output-outcomes.json", "feature": "pa25.nested-outputs"},
+    {"table": "tests/open-initializer-outcomes.json", "feature": "pa25.open-initializers"},
+    {"table": "tests/open-type-initializer-outcomes.json", "feature": "pa25.open-type-initializers"},
+    {"table": "tests/pattern-readiness-outcomes.json", "feature": "pa25.pattern-readiness"},
+    {"table": "tests/projected-initializer-outcomes.json", "feature": "pa25.projected-initializers"},
+    {"table": "tests/rigid-pattern-outcomes.json", "feature": "pa25.rigid-patterns"},
+    {"table": "tests/written-outcomes.json", "feature": "pa25.written-constants"},
+    {"table": "tests/spec/inline-specialized-outcomes.json", "feature": "pa25.inline-specialized"},
+    {"table": "tests/spec/associated-execution-outcomes.json", "feature": "pa25.associated-execution"}
+   ]
   }
  }
 }

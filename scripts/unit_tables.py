@@ -59,7 +59,7 @@ def rust_status(row, native_rows):
         return 0  # A declared run implies independent acceptance.
     if "expected_status" in row or "expected_compile_status" in row:
         return row.get("expected_status", row.get("expected_compile_status"))
-    if native_rows and row.get("status", row.get("expected")) == 0:
+    if native_rows and row.get("status", row.get("expected", row.get("runtime_status"))) == 0:
         return 0
     return None
 
@@ -99,10 +99,14 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
               entry_free=None, prelude=None, provider=None):
     """One draft row becomes (course case, draft candidate status, notes)."""
     notes = []
-    path = row.get("path") or row.get("input")
+    path = row.get("path") or row.get("input") or row.get("source")
     if not isinstance(path, str):
         raise ValueError(f"{table}: a row names no source")
     path = path.removeprefix(pa + "/")
+    if not (root / pa / path).is_file():
+        candidate = (Path(table.split("#", 1)[0]).parent / path).as_posix()
+        if (root / pa / candidate).is_file():
+            path = candidate
     source = root / pa / path
     if not source.is_file():
         raise ValueError(f"{table}: missing source {path}")
@@ -116,6 +120,7 @@ def normalize(root, row, *, pa, unit, table, default_feature, environment=None, 
     if status not in (0, 1) or legacy not in (0, 1):
         raise ValueError(f"{table}: {path}: undeclared outcome")
     rustc = dict(row["rustc"]) if isinstance(row.get("rustc"), dict) else {"kind": "program", "status": status}
+    rustc.setdefault("kind", "program")
     rustc.setdefault("emit", "obj")
     rustc.pop("reason", None)
     declared = row.get("source_sha256", row.get("sha256"))
@@ -187,7 +192,7 @@ def merge(cases, case, table, notes, bindings):
 
 def skipped(config, row):
     origin = row.get("maintainer_origin", "").split(":")[0]
-    named = row.get("path") or row.get("input") or ""
+    named = row.get("path") or row.get("input") or row.get("source") or ""
     return (origin in config.get("skip_origins", ())
             or any(part in named for part in config.get("skip_paths_containing", ())))
 
@@ -241,7 +246,7 @@ def inventory(root, unit):
         rows, omitted = table_rows(root, pa, entry)
         unrepresented.update({f"{label}: {name}": reason for name, reason in omitted.items()})
         for row in rows:
-            named = row.get("path") or row.get("input") or ""
+            named = row.get("path") or row.get("input") or row.get("source") or ""
             if skipped(config, row):
                 continue
             if re.match(r"pa\d+/", named) and not named.startswith(pa + "/"):

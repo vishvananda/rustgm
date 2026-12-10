@@ -1,0 +1,16 @@
+empty: syntax=false eof=true data=false line=1 col=0
+eof_array: syntax=false eof=true data=false line=1 col=5
+trailing: syntax=true eof=false data=false line=1 col=9
+syntax_multiline: syntax=true eof=false data=false line=3 col=8
+type_mismatch: syntax=false eof=false data=true line=1 col=9
+depth[64]: arr_ok=true obj_ok=true
+depth[128]: arr_ok=false obj_ok=false
+depth[129]: arr_ok=false obj_ok=false
+depth[200]: arr_ok=false obj_ok=false
+stream_count: 5
+stream[0]: 1
+stream[1]: true
+stream[2]: "three"
+stream[3]: [4,5]
+stream[4]: {"k":6}
+heap: 0 blocks, 0 bytes live

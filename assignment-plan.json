@@ -340,6 +340,7 @@
       "title": "Built-in derives, formatting and panic consumers",
       "implementation": "partial",
       "publication": "unpublished",
+      "manifest": "pa26/tests/units/format-derive.json",
       "depends_on": [
         "source-declarations",
         "operator-kernel",
@@ -571,6 +572,7 @@
       "title": "Remaining host graph and workspace closure",
       "implementation": "partial",
       "publication": "unpublished",
+      "manifest": "pa34/tests/units/host-graph-closure.json",
       "depends_on": [
         "build-editions"
       ],

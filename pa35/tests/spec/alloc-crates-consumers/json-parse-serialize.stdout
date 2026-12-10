@@ -1,0 +1,20 @@
+compact: {"alpha":1,"beta":[true,false,null,"hi"],"nested":{"k":-42}}
+pretty:
+{
+  "alpha": 1,
+  "beta": [
+    true,
+    false,
+    null,
+    "hi"
+  ],
+  "nested": {
+    "k": -42
+  }
+}
+index: Number(1) String("hi") Number(-42)
+constructed_eq: true
+constructed: {"active":true,"extra":null,"ports":[80,443,8080,9000],"service":"rustgm"}
+entry_json: {"name":"pa35-alloc","count":42,"tags":["core","alloc","json"],"enabled":true}
+entry_eq: true
+heap: 0 blocks, 0 bytes live

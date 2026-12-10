@@ -1,0 +1,4 @@
+case[0]: eq=true wire=0;-9223372036854775808;10;alpha;beta;N;0;-32768;
+case[1]: eq=true wire=18446744073709551615;9223372036854775807;0;;S;22;with;semicolons;inside;1;32767;
+case[2]: eq=true wire=42000000;-123456789;11;core-crates;S;15;itoa+serde_core;1;0;
+truncated: Err(CodecErr("truncated_str"))

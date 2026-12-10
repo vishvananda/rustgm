@@ -375,3 +375,60 @@ fn input_completion_rejects_forged_regions_before_changing_completed_inputs() ->
     assert_eq!(checker.facts.closures.inputs[&own], previous);
     Ok(())
 }
+
+#[test]
+fn associated_type_length_reads_subtrait_associated_constant_without_false_cycle()
+-> Result<(), String> {
+    let mut base = crate::test_source::fixture(
+        "pa31/tests/spec/source-functions-transport/minimal-provider.rs",
+    )
+    .map_err(|e| e.to_string())?;
+    base.push_str(
+        "pub trait Sealed { type Buffer: 'static; fn tag(self, buf: &mut Self::Buffer) -> usize; }\n\
+         pub trait Integer: Sealed { const MAX_LEN: usize; }\n\
+         pub trait Unsigned: Integer { fn fmt(self, buf: &mut Self::Buffer) -> usize; }\n\
+         impl Integer for u128 { const MAX_LEN: usize = 39; }\n",
+    );
+    let mut valid = base.clone();
+    valid.push_str(
+        "impl Unsigned for u128 { fn fmt(self, buf: &mut Self::Buffer) -> usize { self.tag(buf) } }\n\
+         impl Sealed for u128 {\n\
+             type Buffer = [u8; Self::MAX_LEN];\n\
+             fn tag(self, _buf: &mut Self::Buffer) -> usize { 0 }\n\
+         }\n",
+    );
+    let report = crate::test_source::source_provider(&valid, "subtrait_const_buffer")?;
+    let mut checker = Checker::new(&report).map_err(|e| e.to_string())?;
+    checker
+        .facts
+        .set_constant_executor(crate::pipeline::execution::Context::default().executor());
+    checker.run().map_err(|e| e.to_string())?;
+    let buffer = report
+        .resolution
+        .definitions
+        .iter()
+        .enumerate()
+        .find_map(|(index, definition)| {
+            (report.package.names.get(definition.name) == "Buffer")
+                .then_some(checker.facts.definitions[index])
+                .flatten()
+                .filter(|&ty| matches!(checker.facts.types.kind(ty), Some(Kind::Array { .. })))
+        })
+        .ok_or("completed associated Buffer array")?;
+    assert!(matches!(
+        checker.facts.types.kind(buffer),
+        Some(Kind::Array { length: 39, .. })
+    ));
+    let mut invalid = base;
+    invalid.push_str("impl Sealed for u128 { type Buffer = [u8; Self::MAX_LEN]; }\n");
+    let invalid_report = crate::test_source::source_provider(&invalid, "subtrait_const_missing")?;
+    let mut invalid_checker = Checker::new(&invalid_report).map_err(|e| e.to_string())?;
+    invalid_checker
+        .facts
+        .set_constant_executor(crate::pipeline::execution::Context::default().executor());
+    assert!(
+        invalid_checker.run().is_err(),
+        "whole-impl conformance must still reject a missing trait method"
+    );
+    Ok(())
+}

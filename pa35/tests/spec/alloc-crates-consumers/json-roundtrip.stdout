@@ -1,0 +1,5 @@
+map_eq: true val_eq: true
+map_json: {"alpha":[1,null,-99],"beta":[0,9223372036854775807],"gamma":[]}
+doc_eq: true wire_eq: true len: 609
+ptr_id: Some(Number(5)) ptr_nested: Some(Number(6))
+heap: 0 blocks, 0 bytes live

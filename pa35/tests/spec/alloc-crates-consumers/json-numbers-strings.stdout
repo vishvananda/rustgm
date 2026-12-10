@@ -1,0 +1,13 @@
+i64s: [-9223372036854775808,-1000000000000,-1,0,1,9223372036854775807]
+u64s: [0,1,9223372036854775807,18446744073709551615]
+parsed_bounds: -9223372036854775808 18446744073709551615
+floats: [0.0,-0.0,1.0,-1.5,0.1,3.141592653589793,1e-100,1e+100,2.2250738585072014e-308,1.7976931348623157e+308]
+floats_bit_exact: true
+nonfinite: null null null
+escaped_len: 68 reencoded: "quote:\" slash:\\ solidus:/ bs:\b ff:\f nl:\n cr:\r tab:\t bmp:α pair:😀"
+long_eq: true len: 1210
+bad_lone_high: is_err=true
+bad_lone_low: is_err=true
+bad_ctrl: is_err=true
+bad_leading_zero: is_err=true
+heap: 0 blocks, 0 bytes live

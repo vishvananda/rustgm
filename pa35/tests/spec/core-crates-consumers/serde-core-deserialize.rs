@@ -226,7 +226,8 @@ impl<'de> MapAccess<'de> for MapDe<'_, 'de> {
         self.first = false;
         let key = self.de.parse_ident_raw()?;
         self.de.eat(b':')?;
-        seed.deserialize(key.into_deserializer()).map(Some)
+        seed.deserialize(serde_core::de::value::BorrowedStrDeserializer::new(key))
+            .map(Some)
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, ParseErr> {

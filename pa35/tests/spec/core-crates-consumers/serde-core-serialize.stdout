@@ -1,0 +1,9 @@
+primitives: (true,-7,42,'R',"core")
+options: (None,Some(99))
+slice: [10,20,30]
+nonzero: Some(77)
+event[0]: Event::Ping
+event[1]: Event::Code(204)
+event[2]: Event::Range(-12,34)
+event[3]: Event::Note{who:"rustgm",level:3}
+record: Record{tag:Tag,wrap:Wrapper(512),pair:Pair(-9,true),flags:(true,false,true),opt:Some(7),event:Event::Note{who:"pa35",level:1}}

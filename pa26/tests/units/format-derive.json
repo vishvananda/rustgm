@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "mode": "--emit-lowir",
+  "language": "Rust 1.98.0",
+  "edition": "2024",
+  "target": "x86_64-unknown-linux-gnu",
+  "discovery": [
+    "tests/spec/format-derive"
+  ],
+  "cases": [
+    {
+      "path": "tests/spec/format-derive/derive-copy-clone-generic.rs",
+      "source_sha256": "505efe766ce0bcab0e29bad53a28ab74f7945a4b13a3cd9510eeed5cdbb68374",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-clone-noncopy-struct.rs",
+      "source_sha256": "ef4667451e84da86c1102054a5b0308d47284e18bf48633ccfd4e6e8c6504446",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-enum-payload-eq.rs",
+      "source_sha256": "dd907de3c07165991e0d259eabd1b51cf31a8afa26ef118762d46a837d1ffc6c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-packed-copy.rs",
+      "source_sha256": "8c9fa8d8b19e27c5696f7af237cb73cfb6fca25076cc25c20592070ac81f6452",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-reject-copy-noncopy.rs",
+      "source_sha256": "a73eeae4f7bd364ae5440ef48956b3a3b266eedfb733c3b204f107cb6ca6be48",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-reject-clone-nonclone.rs",
+      "source_sha256": "060e13186a5b00a6504576778074b80f1a86857d059dfd5b263e672580f96f41",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-reject-eq-float.rs",
+      "source_sha256": "9f9bc3a130c4e95c0273d047cb051de82b99e484d71814d214704062e940bab8",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/format-derive/derive-reject-union-clone.rs",
+      "source_sha256": "e62c11da71679c079fdd2c2c2cd745335f949bd4ccbc71c4e81c92a5c379b730",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa26.format-derive"
+      ],
+      "work_units": [
+        "format-derive"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    }
+  ]
+}

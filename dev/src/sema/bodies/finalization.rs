@@ -180,6 +180,7 @@ impl Checker<'_> {
             if let Some(Source::Implementation { owner, .. }) = publication.evidence.get(&index)
                 && (!self.erased_solved_call(node, &publication.solved)?
                     || self.index_step_obligation(index)?)
+                && !self.constant_declaration_obligation(node, publication.predicates.get(index))
                 && !self
                     .facts
                     .generics
@@ -195,6 +196,35 @@ impl Checker<'_> {
             publication.implementation_cursor += 1;
         }
         Ok(None)
+    }
+    /// Ordinary trait obligations of a constant item reference are checked by
+    /// `ConstantMember` (`Availability::Declarations`) and whole-impl
+    /// conformance at declaration completion, not early whole-impl validation.
+    /// Early validation of the impl or its supertraits would re-enter sibling
+    /// associated types whose definitions depend on the constant's value.
+    fn constant_declaration_obligation(&self, node: NodeId, predicate: Option<&Predicate>) -> bool {
+        predicate.is_some_and(|predicate| {
+            matches!(
+                predicate.bound,
+                crate::types::parameters::predicates::Bound::Trait(_)
+            )
+        }) && matches!(
+            self.kind(node),
+            crate::syntax::ast::Kind::Name(..)
+                | crate::syntax::ast::Kind::Path { .. }
+                | crate::syntax::ast::Kind::Qualified { .. }
+        ) && matches!(
+            self.facts
+                .node(self.key(node))
+                .and_then(|fact| fact.reference),
+            Some(crate::resolve::model::Target::Definition(definition))
+                if self
+                    .report
+                    .resolution
+                    .definitions
+                    .get(definition.0 as usize)
+                    .is_some_and(|entry| entry.kind == crate::resolve::model::DefKind::Const)
+        )
     }
     fn erased_solved_call(&self, node: NodeId, solved: &Solved) -> Result<bool, Error> {
         if self.source_primitive_index_solved(node, solved)? {
