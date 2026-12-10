@@ -1,0 +1,60 @@
+name: PA44 earlier hosted PA43 control and linked Pin witness
+on:
+  push:
+    branches: [qualify/pa44-pa43-hosted-control]
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare disk-backed scratch
+        run: |
+          scratch="$GITHUB_WORKSPACE/obj/qualification/tmp"
+          mkdir -p "$scratch"
+          case "$(findmnt -T "$scratch" -no FSTYPE)" in tmpfs|ramfs) exit 1 ;; esac
+          printf 'TMPDIR=%s\n' "$scratch" >> "$GITHUB_ENV"
+      - name: Build the candidate once
+        id: build
+        run: |
+          python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
+          python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
+          make all
+      - name: Reproduce earlier hosted PA43 and print exact diagnostics if it fails
+        run: |
+          status=0
+          make test-hosted-pa43 || status=$?
+          if [[ "$status" -ne 0 ]]; then
+            find obj/pa43-hosted-async -type f -name compile.stderr -size +0c -print               -exec sed -n '1,140p' {} \;
+          fi
+          exit "$status"
+      - name: Prove PA44 hosted ownership and separate crate transport
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: make test-hosted-pa44 test-transport-pa44
+      - name: Independently qualify the PA43 unwind observer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa43 -- \
+            python3 scripts/check_native.py pa43 --case tests/spec/async-unwind/unwinding.rs \
+            --app obj/rust/release/rustgm --jobs 2
+      - name: Qualify the linked Pin receiver course observer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python3 scripts/storage.py run --prune-under obj/native/pa44 --             python3 scripts/check_native.py pa44 --app obj/rust/release/rustgm --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pa43-hosted-diagnostics
+          path: |
+            obj/pa43-hosted-async/**/compile.stderr
+            obj/pa43-hosted-async/**/compile.stdout
+            obj/pa43-hosted-async/**/receipt.json
+            obj/pa43-hosted-async/**/app.rs
+          if-no-files-found: ignore
+          retention-days: 7
