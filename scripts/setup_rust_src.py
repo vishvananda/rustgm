@@ -47,7 +47,7 @@ PA35_CRATES = (
 # PA35 core-only and alloc-only upstream crate graphs.
 PA35_CORE_CRATES = (
     ("itoa", "1.0.18", "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"),
-    ("serde_core", "1.0.229", "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"),
+    ("serde_core", "1.0.228", "41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad"),
 )
 PA35_ALLOC_CRATES = (
     *PA35_CORE_CRATES,

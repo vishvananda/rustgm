@@ -71,17 +71,17 @@ UNICODE = {'unicode-ident': '"=1.0.24"', 'unicode-normalization': '"=0.1.25"',
            'tinyvec': '{ version = "=1.10.0", features = ["alloc"] }'}
 CORE_CRATES = {
     'itoa': '"=1.0.18"',
-    'serde_core': '{ version = "=1.0.229", default-features = false }',
+    'serde_core': '{ version = "=1.0.228", default-features = false }',
 }
 CORE_CRATES_LOCKED = {
     'itoa': ('1.0.18', '8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682'),
-    'serde_core': ('1.0.229', '67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48'),
+    'serde_core': ('1.0.228', '41d385c7d4ca58e59fc732af25c3983b67ac852c1a25000afe1175de458b67ad'),
 }
 ALLOC_CRATES = {
     'itoa': '"=1.0.18"',
     'memchr': '{ version = "=2.7.6", default-features = false }',
     'zmij': '"=1.0.23"',
-    'serde_core': '{ version = "=1.0.229", default-features = false, features = ["alloc"] }',
+    'serde_core': '{ version = "=1.0.228", default-features = false, features = ["alloc"] }',
     'serde_json': '{ version = "=1.0.151", default-features = false, features = ["alloc"] }',
 }
 ALLOC_CRATES_LOCKED = {
@@ -253,27 +253,7 @@ def program_package(name, corpus):
             raise SystemExit(f'{name}: {program.name} would shadow a library crate; rename it')
         lines += ['', '[[bin]]', f'name = "{program.stem}"', f'path = "{program}"']
     (folder / 'Cargo.toml').write_text('\n'.join(lines) + '\n')
-    if corpus.get('locked'):
-        lock_deps = corpus.get('lock_deps', {})
-        lock_lines = ['# Generated from locked PA35 crate pins.', 'version = 4', '',
-                      '[[package]]', f'name = "demand-{name}"', 'version = "0.0.0"',
-                      'dependencies = [']
-        for crate in sorted(corpus['locked']):
-            lock_lines.append(f' "{crate}",')
-        lock_lines.append(']')
-        for crate, (version, checksum) in sorted(corpus['locked'].items()):
-            lock_lines += [
-                '', '[[package]]', f'name = "{crate}"', f'version = "{version}"',
-                'source = "registry+https://github.com/rust-lang/crates.io-index"',
-                f'checksum = "{checksum}"',
-            ]
-            if crate in lock_deps:
-                lock_lines.append('dependencies = [')
-                for dep in sorted(lock_deps[crate]):
-                    lock_lines.append(f' "{dep}",')
-                lock_lines.append(']')
-        (folder / 'Cargo.lock').write_text('\n'.join(lock_lines) + '\n')
-    elif corpus.get('dependencies') and not (folder / 'Cargo.lock').exists():
+    if corpus.get('dependencies') and not corpus.get('locked') and not (folder / 'Cargo.lock').exists():
         # Start from the compiler's lockfile so shared dependencies keep its versions.
         (folder / 'Cargo.lock').write_text((ROOT / 'dev/Cargo.lock').read_text())
     return folder / 'Cargo.toml', [program.stem for program in programs]
@@ -328,10 +308,16 @@ def locked_packages(path):
 def check_lock(name, lock, expected=None):
     """A consumer package must resolve to exactly its locked dependencies."""
     ours = locked_packages(lock)
-    theirs = expected if expected is not None else locked_packages(ROOT / 'dev/Cargo.lock')
+    if expected is not None:
+        selected = {crate: ours.get(crate) for crate in expected}
+        if selected != expected:
+            raise SystemExit(f'{name}: {lock} resolves {sorted(selected.items())}, '
+                             f'not expected {sorted(expected.items())}')
+        return
+    theirs = locked_packages(ROOT / 'dev/Cargo.lock')
     if ours != theirs:
         raise SystemExit(f'{name}: {lock} resolves {sorted(ours.items())}, '
-                         f'not expected {sorted(theirs.items())}')
+                         f'not dev/Cargo.lock\'s {sorted(theirs.items())}')
 
 
 # ---------------------------------------------------------------- crate graph

@@ -45,7 +45,7 @@ mod emission {
         time::Instant,
     };
 
-    /// Whether forms the bridge does not state may fall back to text LowIR.
+    /// Whether forms the bridge does not state may fall back to text `LowIR`.
     #[derive(Clone, Copy, Default, PartialEq, Eq)]
     pub enum Fallback {
         #[default]

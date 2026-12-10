@@ -304,11 +304,11 @@ def hosted_path(library, path):
 
 PA35_BUILD_SCRIPTS = {
     "whole-graph-core-crates": (
-        ("serde_core", "serde_core-1.0.229", "2021", ()),
+        ("serde_core", "serde_core-1.0.228", "2021", ()),
     ),
     "whole-graph-alloc-crates": (
         ("zmij", "zmij-1.0.23", "2021", ()),
-        ("serde_core", "serde_core-1.0.229", "2021", ("alloc",)),
+        ("serde_core", "serde_core-1.0.228", "2021", ("alloc",)),
         ("serde_json", "serde_json-1.0.151", "2021", ("alloc",)),
     ),
 }
@@ -393,12 +393,12 @@ def whole_graph_guests(strategy, library, vendor, script_outputs=None):
 
     if strategy == "whole-graph-core-crates":
         add_crate("itoa", "2021", f"{vendor}/itoa-1.0.18/src/lib.rs")
-        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.229/src/lib.rs")
+        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.228/src/lib.rs")
     elif strategy == "whole-graph-alloc-crates":
         add_crate("itoa", "2021", f"{vendor}/itoa-1.0.18/src/lib.rs")
         add_crate("memchr", "2021", f"{vendor}/memchr-2.7.6/src/lib.rs")
         add_crate("zmij", "2021", f"{vendor}/zmij-1.0.23/src/lib.rs")
-        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.229/src/lib.rs", ("alloc",))
+        add_crate("serde_core", "2021", f"{vendor}/serde_core-1.0.228/src/lib.rs", ("alloc",))
         add_crate("serde_json", "2021", f"{vendor}/serde_json-1.0.151/src/lib.rs", ("alloc",))
     elif strategy == "whole-graph-unicode":
         guests += [

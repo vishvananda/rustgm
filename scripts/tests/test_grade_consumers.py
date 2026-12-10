@@ -45,7 +45,7 @@ class GradeConsumers(unittest.TestCase):
         self.assertFalse(any(arg.startswith("alloc@") for arg in core_guests))
         self.assertFalse(any(arg.startswith("std@") for arg in core_guests))
         self.assertIn(f"itoa@2021={vendor}/itoa-1.0.18/src/lib.rs", core_guests)
-        self.assertIn(f"serde_core@2021={vendor}/serde_core-1.0.229/src/lib.rs", core_guests)
+        self.assertIn(f"serde_core@2021={vendor}/serde_core-1.0.228/src/lib.rs", core_guests)
         self.assertIn("serde_core=OUT_DIR=/out/serde_core", core_cfgs)
 
         _, alloc_c_guests, alloc_c_cfgs, _ = grade_consumers.whole_graph_guests(

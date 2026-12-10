@@ -7,7 +7,7 @@
   "target": "x86_64-unknown-linux-gnu",
   "oracle": "scripts/consumer_oracle.py: rustc 1.98.0 with opt-level 0, overflow checks, panic=abort and core+alloc rebuilt from the pinned library sources; a second build at opt-level 2 must print the same bytes",
   "expectation_frozen_before_candidate": true,
-  "entry": "#![no_std] #![no_main] program with extern crate alloc linked against core, compiler_builtins, alloc, itoa 1.0.18, memchr 2.7.6, zmij 1.0.23, serde_core 1.0.229 (alloc) and serde_json 1.0.151 (alloc); no std",
+  "entry": "#![no_std] #![no_main] program with extern crate alloc linked against core, compiler_builtins, alloc, itoa 1.0.18, memchr 2.7.6, zmij 1.0.23, serde_core 1.0.228 (alloc) and serde_json 1.0.151 (alloc); no std",
   "run": {
     "working_directory": "fresh and empty; the program must leave it empty",
     "environment": "only the declared variables",
