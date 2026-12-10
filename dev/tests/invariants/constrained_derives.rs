@@ -217,14 +217,19 @@ fn authored_constraints_and_field_defaults_are_independent_requirements() -> Tes
         eprintln!("derive constraint {name}: {error}");
     }
     let input = fixture("generic-source")?;
-    let higher = input + "#[derive(Default)]struct Higher<T>where T:for<'a> Stamp{value:T}";
-    let error = expanded_provider(&higher, "higher_required")
-        .err()
-        .ok_or("accepted higher-ranked predicate")?
-        .to_string();
+    let higher = input
+        + "#[derive(Default)]struct Higher<T>where T:for<'a> Stamp{value:T}"
+        + "#[derive(Default)]struct HigherWhere<T>where for<'a> T:Stamp{value:T}";
+    let report = expanded_provider(&higher, "higher_required")?;
+    let entries = &report
+        .attribute_effects
+        .as_deref()
+        .and_then(|e| e.derives.as_deref())
+        .ok_or("actual higher-ranked derives")?
+        .entries;
     assert!(
-        error.contains("higher-ranked source derive bounds require a wider profile"),
-        "{error}"
+        entries.len() >= 2,
+        "expected expanded higher-ranked derives"
     );
     Ok(())
 }

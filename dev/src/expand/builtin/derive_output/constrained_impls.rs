@@ -77,6 +77,21 @@ impl Output<'_> {
         }
         Ok(())
     }
+    fn binder_nodes(&mut self, binders: &[NodeId]) -> Result<(), LexError> {
+        self.text("for<")?;
+        for &node in binders {
+            let Some(parameter) = self.site.generic_parameter(node, self.charge)? else {
+                continue;
+            };
+            self.spelling(parameter.name, parameter.flavor == GenericFlavor::Lifetime)?;
+            if parameter.bounds.start != parameter.bounds.end {
+                self.text(":")?;
+                self.bounds(parameter.bounds)?;
+            }
+            self.text(",")?;
+        }
+        self.text(">")
+    }
     fn bounds(&mut self, bounds: List) -> Result<(), LexError> {
         for (index, &node) in self.site.ast.list(bounds).iter().enumerate() {
             (self.charge)(1, 0)?;
@@ -93,17 +108,15 @@ impl Output<'_> {
                     "source derive bound requires a wider parsed profile",
                 ));
             };
-            if quantified || binders.start != binders.end {
-                return Err(error(
-                    self.site.original.start,
-                    "higher-ranked source derive bounds require a wider profile",
-                ));
-            }
             if index != 0 {
                 self.text("+")?;
             }
             if optional {
                 self.text("?")?;
+            }
+            if quantified || binders.start != binders.end {
+                let list = self.site.ast.list(binders);
+                self.binder_nodes(list)?;
             }
             match constness {
                 Constness::Ordinary => {}
@@ -152,10 +165,8 @@ impl Output<'_> {
                 ));
             };
             if quantified || binders.start != binders.end {
-                return Err(error(
-                    self.site.original.start,
-                    "higher-ranked source derive predicates require a wider profile",
-                ));
+                let list = self.site.ast.list(binders);
+                self.binder_nodes(list)?;
             }
             self.constraint_type(ty)?;
             self.text(":")?;
@@ -163,9 +174,12 @@ impl Output<'_> {
             self.text(",")?;
         }
         // rustc appends these after the written predicates, without merging.
-        for &ty in projections {
+        for projection in projections {
             (self.charge)(1, 0)?;
-            self.field(ty)?;
+            if !projection.binders.is_empty() {
+                self.binder_nodes(&projection.binders)?;
+            }
+            self.field(projection.ty)?;
             self.text(":")?;
             self.derived_bound(path)?;
             self.text(",")?;

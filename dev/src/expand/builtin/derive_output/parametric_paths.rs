@@ -4,6 +4,13 @@
 use super::{Charge, GenericFlavor, Kind, LexError, NodeId, Site, Span, error};
 use crate::syntax::ast::{List, MacroContext, TypeFlavor};
 
+/// A projected field type path bounded by a derived impl, with any enclosing
+/// higher-ranked lifetime binders required to keep the predicate in scope.
+pub(super) struct Projection {
+    pub ty: NodeId,
+    pub binders: Vec<NodeId>,
+}
+
 /// The bounded paths of the active fields' types, in field order, with
 /// rustc's repetitions. Constant expressions and a qualified path's own
 /// segments are not field type paths. rustc rejects a type macro in a generic
@@ -12,11 +19,12 @@ pub(super) fn collect(
     site: &Site<'_>,
     fields: &[NodeId],
     charge: &Charge<'_>,
-) -> Result<Vec<NodeId>, LexError> {
+) -> Result<Vec<Projection>, LexError> {
     let mut walk = Walk {
         site,
         charge,
         names: Vec::new(),
+        binders: Vec::new(),
         found: Vec::new(),
     };
     for &node in site.ast.list(site.item.generics) {
@@ -52,7 +60,7 @@ pub(super) fn collect(
                 "derive bounds lost an actual field",
             ));
         };
-        walk.ty(ty, false)?;
+        walk.ty(ty)?;
     }
     Ok(walk.found)
 }
@@ -61,7 +69,8 @@ struct Walk<'a> {
     site: &'a Site<'a>,
     charge: &'a Charge<'a>,
     names: Vec<&'a str>,
-    found: Vec<NodeId>,
+    binders: Vec<(NodeId, &'a str)>,
+    found: Vec<Projection>,
 }
 
 impl<'a> Walk<'a> {
@@ -74,9 +83,31 @@ impl<'a> Walk<'a> {
             .ok_or_else(|| error(span.start, "derived name is outside its source"))?;
         Ok(text.strip_prefix("r#").unwrap_or(text))
     }
-    /// `quantified` is set beneath a `for<...>` binder, whose predicate would
-    /// need that binder.
-    fn ty(&mut self, node: NodeId, quantified: bool) -> Result<(), LexError> {
+    fn push_binders(&mut self, list: List) -> Result<usize, LexError> {
+        let mark = self.binders.len();
+        for &node in self.site.ast.list(list) {
+            let Some(parameter) = self.site.generic_parameter(node, self.charge)? else {
+                continue;
+            };
+            let name = self.name(parameter.name)?;
+            (self.charge)(self.binders.len(), 0)?;
+            if self.binders.iter().any(|&(_, existing)| existing == name) {
+                continue;
+            }
+            let growth = crate::support::retained::Growth::vector::<(NodeId, &str)>(
+                self.binders.len(),
+                self.binders.capacity(),
+                1,
+            );
+            (self.charge)(growth.work, growth.bytes)?;
+            self.binders
+                .try_reserve(1)
+                .map_err(|_| error(parameter.name.start, "derived binder allocation failed"))?;
+            self.binders.push((node, name));
+        }
+        Ok(mark)
+    }
+    fn ty(&mut self, node: NodeId) -> Result<(), LexError> {
         (self.charge)(1, 0)?;
         let actual = self.site.ast.node(node);
         match actual.kind {
@@ -84,13 +115,22 @@ impl<'a> Walk<'a> {
                 absolute: false,
                 segments,
             } if self.parameter_path(segments)? => {
-                if quantified {
-                    return Err(error(
-                        actual.span.start,
-                        "higher-ranked derived field bounds require a wider profile",
-                    ));
+                let mut binders = Vec::new();
+                if !self.binders.is_empty() {
+                    let growth = crate::support::retained::Growth::vector::<NodeId>(
+                        0,
+                        0,
+                        self.binders.len(),
+                    );
+                    (self.charge)(growth.work, growth.bytes)?;
+                    binders.try_reserve_exact(self.binders.len()).map_err(|_| {
+                        error(actual.span.start, "derived binder allocation failed")
+                    })?;
+                    for &(binder, _) in &self.binders {
+                        binders.push(binder);
+                    }
                 }
-                let growth = crate::support::retained::Growth::vector::<NodeId>(
+                let growth = crate::support::retained::Growth::vector::<Projection>(
                     self.found.len(),
                     self.found.capacity(),
                     1,
@@ -99,13 +139,13 @@ impl<'a> Walk<'a> {
                 self.found
                     .try_reserve(1)
                     .map_err(|_| error(actual.span.start, "derived bound allocation failed"))?;
-                self.found.push(node);
-                self.segments(segments, quantified)
+                self.found.push(Projection { ty: node, binders });
+                self.segments(segments)
             }
-            Kind::Path { segments, .. } => self.segments(segments, quantified),
+            Kind::Path { segments, .. } => self.segments(segments),
             Kind::Applied {
                 arguments, output, ..
-            } => self.arguments(arguments, output, quantified),
+            } => self.arguments(arguments, output),
             Kind::Type { flavor, elements } => {
                 let elements = self.site.ast.list(elements);
                 // An array's length is a constant expression.
@@ -115,35 +155,33 @@ impl<'a> Walk<'a> {
                     elements
                 };
                 for &element in types {
-                    self.ty(element, quantified)?;
+                    self.ty(element)?;
                 }
                 Ok(())
             }
-            Kind::Group(value) | Kind::FieldDefinition { ty: value, .. } => {
-                self.ty(value, quantified)
-            }
+            Kind::Group(value) | Kind::FieldDefinition { ty: value, .. } => self.ty(value),
             Kind::Qualified {
                 ty,
                 trait_path,
                 path,
             } => {
-                self.ty(ty, quantified)?;
+                self.ty(ty)?;
                 if let Some(trait_path) = trait_path {
-                    self.path_arguments(trait_path, quantified)?;
+                    self.path_arguments(trait_path)?;
                 }
-                self.path_arguments(path, quantified)
+                self.path_arguments(path)
             }
             Kind::FunctionType(index) => {
                 let function = self.site.ast.function_types[index as usize];
-                let quantified = quantified || function.binders.start != function.binders.end;
+                let mark = self.push_binders(function.binders)?;
                 for &parameter in self.site.ast.list(function.parameters) {
-                    self.ty(parameter, quantified)?;
+                    self.ty(parameter)?;
                 }
-                function
-                    .result
-                    .map_or(Ok(()), |result| self.ty(result, quantified))
+                let result = function.result.map_or(Ok(()), |result| self.ty(result));
+                self.binders.truncate(mark);
+                result
             }
-            Kind::TraitType { bounds, .. } => self.bounds(bounds, quantified),
+            Kind::TraitType { bounds, .. } => self.bounds(bounds),
             Kind::Macro {
                 context: MacroContext::Type,
                 ..
@@ -168,36 +206,31 @@ impl<'a> Walk<'a> {
         let name = self.name(span)?;
         Ok(self.names.contains(&name))
     }
-    fn segments(&mut self, segments: List, quantified: bool) -> Result<(), LexError> {
+    fn segments(&mut self, segments: List) -> Result<(), LexError> {
         for &segment in self.site.ast.list(segments) {
             (self.charge)(1, 0)?;
             if let Kind::Applied {
                 arguments, output, ..
             } = self.site.ast.node(segment).kind
             {
-                self.arguments(arguments, output, quantified)?;
+                self.arguments(arguments, output)?;
             }
         }
         Ok(())
     }
     /// The generic arguments of a trait or associated path, which is not
     /// itself a field type path.
-    fn path_arguments(&mut self, node: NodeId, quantified: bool) -> Result<(), LexError> {
+    fn path_arguments(&mut self, node: NodeId) -> Result<(), LexError> {
         (self.charge)(1, 0)?;
         match self.site.ast.node(node).kind {
-            Kind::Path { segments, .. } => self.segments(segments, quantified),
+            Kind::Path { segments, .. } => self.segments(segments),
             Kind::Applied {
                 arguments, output, ..
-            } => self.arguments(arguments, output, quantified),
+            } => self.arguments(arguments, output),
             _ => Ok(()),
         }
     }
-    fn arguments(
-        &mut self,
-        arguments: List,
-        output: Option<NodeId>,
-        quantified: bool,
-    ) -> Result<(), LexError> {
+    fn arguments(&mut self, arguments: List, output: Option<NodeId>) -> Result<(), LexError> {
         for &argument in self.site.ast.list(arguments) {
             if let Kind::Constraint {
                 target,
@@ -206,29 +239,25 @@ impl<'a> Walk<'a> {
             } = self.site.ast.node(argument).kind
             {
                 (self.charge)(1, 0)?;
-                self.path_arguments(target, quantified)?;
+                self.path_arguments(target)?;
                 if let Some(value) = value {
-                    self.ty(value, quantified)?;
+                    self.ty(value)?;
                 }
-                self.bounds(bounds, quantified)?;
+                self.bounds(bounds)?;
             } else {
-                self.ty(argument, quantified)?;
+                self.ty(argument)?;
             }
         }
-        output.map_or(Ok(()), |output| self.ty(output, quantified))
+        output.map_or(Ok(()), |output| self.ty(output))
     }
-    fn bounds(&mut self, bounds: List, quantified: bool) -> Result<(), LexError> {
+    fn bounds(&mut self, bounds: List) -> Result<(), LexError> {
         for &bound in self.site.ast.list(bounds) {
             (self.charge)(1, 0)?;
-            if let Kind::Bound {
-                quantified: written,
-                binders,
-                value,
-                ..
-            } = self.site.ast.node(bound).kind
-            {
-                let quantified = quantified || written || binders.start != binders.end;
-                self.path_arguments(value, quantified)?;
+            if let Kind::Bound { binders, value, .. } = self.site.ast.node(bound).kind {
+                let mark = self.push_binders(binders)?;
+                let result = self.path_arguments(value);
+                self.binders.truncate(mark);
+                result?;
             }
         }
         Ok(())

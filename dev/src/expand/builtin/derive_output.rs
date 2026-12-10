@@ -102,7 +102,7 @@ struct Output<'a> {
     edition: crate::support::edition::Edition,
     /// The field type paths each derived impl bounds after its written
     /// predicates.
-    projections: &'a [NodeId],
+    projections: &'a [parametric_paths::Projection],
 }
 
 pub(crate) fn build(
