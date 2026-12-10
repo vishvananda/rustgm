@@ -410,31 +410,31 @@ fn shared_lowir(source: &str, reprove: bool) -> TestResult<(Vec<u8>, usize, usiz
 #[test]
 fn instances_share_template_structure_exactly_as_full_reproof() -> TestResult {
     // One template body each, demanded with Copy, non-Copy, Drop and reference
-    // arguments. A promotable `&O::N` is promoted only where `O<T>` needs no
-    // destructor, so `literal` has two structures for one template.
+    // arguments. `&mut [0u64; N]` is promoted only when `N == 0`, so `literal`
+    // splits into two promotion structures when demanded at both `0` and `1`.
     let prefix = "fn check(ok:bool){if !ok{let _=fail(0);}}fn fail(x:u8)->u8{1/x}\
         #[derive(Clone,Copy)]struct P(u64);struct N(u64);\
         struct D<'a>(&'a mut u64,u64);impl Drop for D<'_>{fn drop(&mut self){*self.0+=self.1;}}\
-        struct W<T>{v:T,n:u64}enum O<T>{S(T),N}\
+        struct W<T>{v:T,n:u64}\
         fn make<T>(v:T,n:u64)->W<T>{let w=W{v,n};if n>3{w}else{W{v:w.v,n:n+1}}}\
         fn count<T>(w:W<T>,k:u64)->u64{let mut i=0;let mut s=w.n;while i<k{if s>9{s=s-7;}else{s=s+i;}i=i+1;}let t=&s;*t}\
         fn pick<T>(a:T,b:T,c:bool)->T{let r=if c{a}else{b};let _q=&c;r}\
         fn first<'a,T>(x:&'a W<T>)->&'a T{&x.v}\
-        fn literal<T>(x:T)->bool{let r=&O::<T>::N;let _x=x;match r{O::N=>true,O::S(_)=>false}}";
+        fn literal<const N:usize,T>(x:T)->bool{let r=&mut [0u64;N];let _x=x;let _q=r;N<=1}";
     let main = "fn main(){let mut dropped=0u64;let x=5u64;\
         let a=count(make(P(1),2),3);let b=count(make(N(1),2),3);let c=count(make(&x,2),3);\
         {let d=count(make(D(&mut dropped,1),2),3);check(d==6);}\
         let p=pick(P(1),P(2),true);let q=pick(N(1),N(2),false);let r=pick(&x,&x,true);\
         {let mut other=0u64;let e=pick(D(&mut dropped,2),D(&mut other,3),true);let _f=e.1;}\
         let w=make(N(9),5);let f=first(&w).0;let g=**first(&make(&x,5));\
-        check(literal(P(1))&&literal(N(2))&&literal(&x)&&literal(D(&mut dropped,0)));\
+        check(literal::<0,_>(P(1))&&literal::<0,_>(N(2))&&literal::<0,_>(&x)&&literal::<1,_>(D(&mut dropped,0)));\
         check(a==6&&b==6&&c==6&&p.0==1&&q.0==2&&*r==5&&f==9&&g==5);}";
     for (with_drop, source) in [
         (true, format!("{prefix}{main}")),
         (
             false,
             format!(
-                "{prefix}fn main(){{let x=5u64;check(count(make(P(1),2),3)==count(make(N(1),2),3));check(count(make(&x,2),3)==6&&literal(P(1))&&literal(&x)&&pick(N(1),N(2),true).0==1&&*pick(&x,&x,false)==5);}}"
+                "{prefix}fn main(){{let x=5u64;check(count(make(P(1),2),3)==count(make(N(1),2),3));check(count(make(&x,2),3)==6&&literal::<0,_>(P(1))&&literal::<0,_>(&x)&&pick(N(1),N(2),true).0==1&&*pick(&x,&x,false)==5);}}"
             ),
         ),
     ] {
