@@ -99,26 +99,47 @@ pub(crate) fn prepare_premise_free_with(
 pub(crate) fn populate_concrete(
     facts: &mut Declarations,
     root: TypeId,
-    session: &mut Concrete<'_>,
+    first: impl FnOnce(&mut Declarations) -> Result<u32, &'static str>,
+    nested: &mut usize,
 ) -> Result<(), &'static str> {
     let mut graph = graph::Build::new(root);
-    loop {
-        let mut registry = facts.stored_fields.take().unwrap_or_default();
-        let progress = graph.advance(&mut registry, facts);
-        facts.stored_fields = Some(registry);
-        match progress? {
-            graph::Progress::Complete(_) => return Ok(()),
-            graph::Progress::Nominal(_) => return Err("missing aggregate field template"),
-            graph::Progress::Normalize(raw) => {
-                let (normal, steps) = session.normalize(facts, raw)?;
-                graph.normalized(facts, normal)?;
-                facts
-                    .stored_fields
-                    .as_mut()
-                    .ok_or("missing storage registry")?
-                    .charge(steps)?;
-            }
+    let Some(mut raw) = concrete_field(facts, &mut graph)? else {
+        return Ok(());
+    };
+    // Most roots only publish structural recipes. Observe their lifetime
+    // frontier only if this graph actually needs a projection proof.
+    let mut proof = Obligations::new(first(facts)?);
+    let mut session = super::projections::concrete(&mut proof, ScopeId::ROOT)?;
+    let result = (|| {
+        loop {
+            let (normal, steps) = session.normalize(facts, raw)?;
+            graph.normalized(facts, normal)?;
+            facts
+                .stored_fields
+                .as_mut()
+                .ok_or("missing storage registry")?
+                .charge(steps)?;
+            let Some(next) = concrete_field(facts, &mut graph)? else {
+                return Ok(());
+            };
+            raw = next;
         }
+    })();
+    *nested = nested.saturating_add(session.nested_work());
+    result
+}
+
+fn concrete_field(
+    facts: &mut Declarations,
+    graph: &mut graph::Build,
+) -> Result<Option<TypeId>, &'static str> {
+    let mut registry = facts.stored_fields.take().unwrap_or_default();
+    let progress = graph.advance(&mut registry, facts);
+    facts.stored_fields = Some(registry);
+    match progress? {
+        graph::Progress::Complete(_) => Ok(None),
+        graph::Progress::Nominal(_) => Err("missing aggregate field template"),
+        graph::Progress::Normalize(raw) => Ok(Some(raw)),
     }
 }
 

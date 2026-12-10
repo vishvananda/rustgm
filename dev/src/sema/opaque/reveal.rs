@@ -449,7 +449,6 @@ impl Declarations {
         preparation: &mut Preparation,
         hidden: TypeId,
     ) -> Result<(), &'static str> {
-        use crate::types::lifetime_proof::{Obligations, ScopeId};
         if !self.aggregates.has_projected_templates()
             || self.types.contains_parameters(hidden) != Some(false)
             || self.types.contains_projections(hidden) != Some(false)
@@ -465,16 +464,19 @@ impl Declarations {
             preparation.charge(1)?;
             return Ok(());
         }
-        let first = self.probe_first(preparation, hidden)?;
         let before = self.stored_field_work().steps;
-        let mut proof = Obligations::new(first);
-        let mut session = crate::sema::projections::concrete(&mut proof, ScopeId::ROOT)?;
-        let result = crate::sema::stored_fields::populate_concrete(self, hidden, &mut session);
+        let mut nested = 0;
+        let result = crate::sema::stored_fields::populate_concrete(
+            self,
+            hidden,
+            |facts| facts.probe_first(preparation, hidden),
+            &mut nested,
+        );
         preparation.charge(
             self.stored_field_work()
                 .steps
                 .saturating_sub(before)
-                .saturating_add(session.nested_work()),
+                .saturating_add(nested),
         )?;
         result
     }

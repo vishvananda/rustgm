@@ -61,6 +61,33 @@ fn context() -> Result<(Declarations, TypeId), Box<dyn std::error::Error>> {
 }
 
 #[test]
+fn concrete_storage_opens_a_probe_only_for_an_unresolved_projection()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut facts, ty) = context()?;
+    let mut nested = 0;
+    let unexpected = |_: &mut Declarations| Err("unneeded projection proof");
+    super::populate_concrete(
+        &mut facts,
+        TypeId::primitive(Primitive::U8),
+        unexpected,
+        &mut nested,
+    )?;
+    super::populate_concrete(&mut facts, ty, |_| Ok(100), &mut nested)?;
+    let fields = facts
+        .aggregates
+        .shape(&facts.types, ty)?
+        .variant(0)
+        .ok_or("missing normalized field group")?
+        .fields;
+    assert_eq!(
+        facts.types.list(fields),
+        Some([TypeId::primitive(Primitive::U16)].as_slice())
+    );
+    super::populate_concrete(&mut facts, ty, unexpected, &mut nested)?;
+    Ok(())
+}
+
+#[test]
 fn normalized_storage_preserves_raw_inputs_and_separate_caller_debts()
 -> Result<(), Box<dyn std::error::Error>> {
     let (mut facts, ty) = context()?;
