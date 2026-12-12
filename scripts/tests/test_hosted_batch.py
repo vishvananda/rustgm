@@ -33,7 +33,7 @@ class HostedBatch(TestCase):
         qualify_batch("app", files, Path("out"))
         session.assert_called_once_with((), panic_strategy="abort")
         execute.assert_called_once_with("app", expected, Path("out"), "abort",
-                                        allow_missing_avx512=False)
+                                        cpu_policy="strict")
         self.assertEqual(fixture_loader.call_count, capacity)
 
     @patch("check_hosted_fixture.qualify_graph")
@@ -43,15 +43,15 @@ class HostedBatch(TestCase):
         capacity = SOURCE_GUEST_LIMIT - 6
         files = self.make_fixtures(capacity * 2 + 1)
         expected = [self.fixture(file.resolve()) for file in files]
-        qualify_batch("app", files, Path("out"), allow_missing_avx512=True)
+        qualify_batch("app", files, Path("out"), cpu_policy="avx512")
         session.assert_called_once_with((), panic_strategy="abort")
         self.assertEqual(fixture_loader.call_count, len(files))
         self.assertEqual(execute.call_args_list, [
-            call("app", expected[:capacity], Path("out/part-01"), "abort", allow_missing_avx512=True),
+            call("app", expected[:capacity], Path("out/part-01"), "abort", cpu_policy="avx512"),
             call("app", expected[capacity:2 * capacity], Path("out/part-02"), "abort",
-                 allow_missing_avx512=True),
+                 cpu_policy="avx512"),
             call("app", expected[2 * capacity:], Path("out/part-03"), "abort",
-                 allow_missing_avx512=True),
+                 cpu_policy="avx512"),
         ])
 
 
@@ -69,3 +69,62 @@ class HostedOracle(TestCase):
         self.assertEqual(calls[1].args[1][:4], ["rustup", "run", "1.100.0", "rustc"])
         self.assertEqual(calls[0].args[1][1:], calls[1].args[1][4:])
         self.assertEqual(compare.call_count, 2)
+
+
+class HostedCapabilities(TestCase):
+    def exercise(self, root, supported, policy, *, failing=False):
+        import check_hosted_fixture as hosted
+        cases = []
+        for name, flags in (("base", []), ("wide", ["avx512f", "gfni"]), ("gfni", ["gfni"])):
+            source = root / f"{name}.rs"
+            source.write_text("fn main() {}")
+            cases.append((name, {"edition": "2024", "required_cpu_features": flags}, source))
+        with (patch.object(hosted, "cpu_features", return_value=set(supported)),
+              patch.object(hosted, "oracle") as oracle_call,
+              patch.object(hosted, "compare") as compare,
+              patch.object(hosted.host_tools, "build", return_value={"executable": {"path": "app"}}) as build):
+            if failing:
+                compare.side_effect = ValueError("wrong output")
+            hosted.qualify_graph(root / "app", cases, root / "output", "abort", cpu_policy=policy)
+            self.assertEqual([g["name"] for g in build.call_args.args[1]], ["fixture_0", "fixture_1", "fixture_2", "app"])
+            self.assertEqual(oracle_call.call_count, 3)
+            return ([entry.kwargs["execute"] for entry in oracle_call.call_args_list],
+                    [entry.args[-1] for entry in compare.call_args_list])
+
+    def test_portable_execution_depends_on_all_features(self):
+        import json
+        for flags, runs in (([], [True, False, False]), (["gfni"], [True, False, True]),
+                            (["gfni", "avx512f"], [True, True, True])):
+            with self.subTest(flags=flags), TemporaryDirectory() as folder:
+                root = Path(folder)
+                oracle_runs, native = self.exercise(root, flags, "supported")
+                self.assertEqual(oracle_runs, runs)
+                self.assertEqual(native, [(str(i),) for i, run in enumerate(runs) if run])
+                evidence = json.loads((root / "output/coverage.json").read_text())
+                self.assertEqual(len(evidence["executed"]), sum(runs))
+                self.assertEqual(len(evidence["compile_only"]), 3 - sum(runs))
+
+    def test_strict_modes_and_supported_failures_still_fail(self):
+        for policy in ("strict", "avx512"):
+            with TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "gfni"):
+                self.exercise(Path(folder), [], policy)
+        with TemporaryDirectory() as folder, self.assertRaisesRegex(ValueError, "wrong output"):
+            self.exercise(Path(folder), [], "supported", failing=True)
+
+    def test_flags_use_common_capabilities_and_reject_typos(self):
+        import check_hosted_fixture as hosted
+        with patch.object(Path, "read_text", return_value="flags : sse2 gfni\nflags : sse2 avx2\n"):
+            self.assertEqual(hosted.cpu_features(), {"sse2"})
+        with patch.object(Path, "read_text", side_effect=FileNotFoundError):
+            self.assertFalse(hosted.cpu_features())
+        self.assertEqual(hosted.required_features({"required_cpu_features": ["avx512fp16"]}), {"avx512_fp16"})
+        with self.assertRaisesRegex(ValueError, "unknown required"):
+            hosted.required_features({"required_cpu_features": ["avx521"]})
+
+    @patch("check_hosted_fixture.compare")
+    def test_unsupported_oracle_is_still_compiled(self, compare):
+        check = Mock(folder=Path("out"))
+        oracle(check, {"edition": "2024", "target": "x86_64-unknown-linux-gnu", "panic_strategy": "abort"},
+               Path("code.rs"), execute=False)
+        check.run.assert_called_once()
+        compare.assert_not_called()

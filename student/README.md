@@ -32,6 +32,56 @@ make -C pa1 test RUSTGM_TEST_APP="$(pwd)/obj/reference/rustgm"
 `reference.lock.json` ties the executable to the exported source revision and
 CPPGM backend lock. The installer verifies the archive and executable hashes.
 
+## Check progress or grade an assignment
+
+Run the verification driver at the export root. It prints one JSON document
+to stdout. It builds your compiler unless you supply `--app PATH`. PA37 and
+the PA45 self-hosting gate always refresh the Cargo seed from this checkout.
+
+```sh
+python3 scripts/verify_assignment.py pa12 --case "$(jq -r '.cases[0].path' pa12/tests/manifest.json)"
+python3 scripts/verify_assignment.py pa38 --family scripts
+python3 scripts/verify_assignment.py pa42 --gate hosted
+python3 scripts/verify_assignment.py pa45 --mode ordinary
+python3 scripts/verify_assignment.py pa37 --mode full --artifact lowir
+python3 scripts/verify_assignment.py pa45 --mode full --json-out obj/pa45-grade.json
+```
+
+- **Progress** is the default. It runs the first ordinary gate, or builds
+  stage 1 for PA37. Choose a gate with `--gate`. PA37 also offers `stage1`,
+  `ladder`, `stage2`, `compare` and `negative-controls` separately. Later
+  phases use existing artifacts. Use `--case` for a manifest path, consumer
+  name or host-tool expansion/program name. Host tools can run prerequisites.
+- **Ordinary** runs all checks for the assignment except self-hosting. For
+  PA45 this is `make -C pa45 test`. PA37 only has a self-hosting grade.
+- **Full** runs every required gate for the named assignment. Only a
+  successful full invocation sets `accepted` to true. Grade earlier
+  assignments separately when checking a sequence. The self-hosting gates
+  run their own stage 1 ladders. Ordinary and full modes disallow filters.
+
+Read `export.json` under `verification.stages.paN` for gate names, Make
+targets, units and expected counts. For example, PA38's 46 declared cases
+produce 49 rows including the PA34 replay, host identity and scaling checks.
+PA39 produces 18 rows. On text assignments, `make -C paN test-text` runs
+the text suite alone. For filtered consumer or host-tool Make runs use
+`test-selected` with `CONSUMER_ARGS`, `PA38_ARGS` or `PA39_ARGS`.
+
+The driver exits zero when the selected checks passed. Read `required`,
+`selected`, `deferred`, `passed` and `accepted` together. Each entry in
+`gates` gives the command, process status, log directory and failures.
+Case grades include their scope, count and path to the detailed JSON.
+Hosted coverage lists executions, compile-only fixtures with missing CPU
+features, and expected rejections. Check the gate status even if every
+reported case passed. A setup, replay or reproducibility check can fail too.
+
+Use `--work DIR` (alias `--evidence-root DIR`) to replace the default
+`obj/verification` parent. Each assignment and mode retains the latest pass
+and latest failure. Successful runs keep logs and grading JSON. Failed text
+cases also keep their actual output, diagnostics and exit status. Copy a
+report elsewhere with `--json-out FILE` or place a `.keep-artifacts` file
+inside a run directory to keep it across retries. The PA37 and PA45 build
+caches remain in `obj/pa37` and `obj/pa45` when you change scratch space.
+
 ## Isolate a discrepancy
 
 Start with the manifest entry in the export you were assigned. Use the same

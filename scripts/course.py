@@ -299,7 +299,7 @@ def preflight_oracles(root, stage, cases):
 
 
 def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_root=None, case_paths=None,
-              unit=None):
+              unit=None, compact=False):
     if bless and unit is None and finite_contracts.lookup(root, stage) is not None:
         # A finite contract has no references of its own: its released units generate and receipt them.
         if case_paths is not None:
@@ -313,6 +313,11 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     paths = suite_paths(root, stage, unit)
     manifest, cases = load_cases(root, stage, unit=unit)
     all_cases = cases
+    executable = Path(app[0]).resolve()
+    app_sha = None
+    if executable.is_file():
+        with executable.open("rb") as binary:
+            app_sha = hashlib.file_digest(binary, "sha256").hexdigest()
     cases = reference_batches.select(cases, case_paths, stage)
     if bless:
         preflight_oracles(root, stage, cases)
@@ -321,7 +326,7 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
         artifact_root = root.resolve() / artifact_root
     # Use the same containment, cache and symlink rules as scoped cleanup.
     evidence_directory = artifact_root / paths.evidence
-    pinned = not cleanup_roots(root.resolve(), [evidence_directory])
+    pinned = not compact and not cleanup_roots(root.resolve(), [evidence_directory])
     results = []
 
     def worker(case):
@@ -347,17 +352,19 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(worker, cases))
     passed = sum(not errors for _, _, _, errors in results)
-    keep_output = bless or evidence_root is not None or case_paths is not None or pinned
+    keep_output = bless or (not compact and (evidence_root is not None or case_paths is not None or pinned))
     artifacts = evidence_directory / str(time.time_ns())
     artifacts.mkdir(parents=True)
     if keep_output or passed != len(cases):
-        for case, _, actual, _ in results:
-            if actual is not None:
+        for case, _, actual, errors in results:
+            if actual is not None and (not compact or errors):
                 destination = artifacts / case["path"]
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 for suffix, value in zip(COURSE_OUTPUT_SUFFIXES, actual):
                     Path(str(destination) + suffix).write_bytes(value)
     (artifacts / "results.json").write_text(json.dumps({"stage": stage, **paths.identity, "cwd": str(root.resolve()), "command": [*app, manifest["mode"], "--edition=2024"],
+        "scope": "filtered" if case_paths is not None or unit or bless else "full",
+        "app": str(executable), "app_sha256": app_sha, "passed": passed == len(cases) and bool(cases),
         "bless": bless, "keep_output": keep_output, "cases": [{"path": case["path"], "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"), "args": case.get("args", []), "environment": case.get("environment", {}), "passed": not errors, "errors": errors}
                                    for case, _, _, errors in results]}, indent=2) + "\n")
     # Check every independent expected outcome before changing any reference.
@@ -399,7 +406,7 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
         for error in errors:
             print(error)
     print(f"{stage}: {passed}/{len(cases)}")
-    print(f"Evidence: {artifacts.relative_to(root.resolve())}")
+    print(f"Evidence: {artifacts.relative_to(root.resolve()) if artifacts.is_relative_to(root.resolve()) else artifacts}")
     return passed == len(cases)
 
 
@@ -422,7 +429,11 @@ def main():
     parser.add_argument("--timeout", type=float, default=10)
     parser.add_argument("--evidence-root", type=Path,
                         help="retain full output under this directory inside obj (default: obj/tests)")
+    parser.add_argument("--compact-evidence", action="store_true",
+                        help="write the grade and only failing case outputs to a fresh evidence directory")
     args = parser.parse_args()
+    if args.compact_evidence and (args.bless or args.released_units or not args.evidence_root):
+        parser.error("--compact-evidence requires a comparison with --evidence-root")
     quiet_crash_reports()
     host_jobs = [] if args.jobs is None else ["--jobs", str(args.jobs)]
     args.jobs = default_jobs() if args.jobs is None else args.jobs
@@ -448,7 +459,7 @@ def main():
         return 0 if run_stage(ROOT, args.stage, [str(Path(args.app).resolve())],
                              bless=args.bless, jobs=args.jobs, timeout=args.timeout,
                              evidence_root=args.evidence_root, case_paths=args.case_paths,
-                             unit=args.unit) else 1
+                             unit=args.unit, compact=args.compact_evidence) else 1
     except (ValueError, OSError, KeyError) as error:
         print(f"harness error: {error}", file=sys.stderr)
         return 2

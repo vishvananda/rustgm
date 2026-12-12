@@ -15,7 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: assignment-export-${{ github.event.pull_request.number || github.event.workflow_run.head_sha || github.sha }}
+  # A completed manual or scheduled qualification creates a skipped workflow
+  # run. It must not cancel a push export still qualifying the same revision.
+  group: >-
+    assignment-export-${{ github.event.pull_request.number ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event != 'push' && github.event.workflow_run.id) ||
+      github.event.workflow_run.head_sha || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -82,8 +87,13 @@ jobs:
           if [[ -f "$tree/pa44/tests/hosted-suspending-array-drop.json" ]]; then
             python3 scripts/storage.py run --no-prune -- rustup toolchain install 1.100.0 --profile minimal
           fi
-          # A hosted runner can lack an instruction needed by PA42. Test that
-          # existing suite first so a runner retry does not waste the other suites.
+          # Exercise both modes and retention in the generated tree.
+          for mode in progress full full; do
+            python3 "$tree/scripts/verify_assignment.py" pa1 --app "$reference" --mode "$mode" \
+              --work "$RUNNER_TEMP/verification" |
+              jq -e --arg mode "$mode" '.passed and (.accepted == ($mode == "full"))'
+          done
+          test "$(find "$RUNNER_TEMP/verification/pa1/full" -type f | wc -l)" -lt 12
           stages=$(jq -er '
             .cases | keys | map(select(. != "pa37"))
             | sort_by(ltrimstr("pa") | tonumber)
@@ -94,19 +104,26 @@ jobs:
               cat "$log"
               exit 1
             fi
+            if [[ "$stage" == pa42 ]]; then
+              grep -E '^(Hosted batch compiled|Compile only )' "$log"
+            fi
             echo "${stage^^} passed"
           done
-          if [[ -d "$tree/pa43/tests" ]]; then
-            make -C "$tree/pa43" test-hosted RUSTGM_TEST_APP="$reference"
-          fi
 
       # PA37 needs the maintainer compiler sources, which are outside the student export.
       - name: Qualify PA37 with the packaged compiler as stage zero
         if: github.event_name != 'pull_request'
         run: |
           python3 scripts/storage.py run --no-prune -- python3 scripts/setup_backend.py
-          python3 scripts/storage.py run --prune-under obj/pa37 -- make -C pa37 test \
-            RUSTGM_STAGE0="$RUNNER_TEMP/student/obj/reference/rustgm"
+          export RUSTGM_STAGE0="$RUNNER_TEMP/student/obj/reference/rustgm"
+          python3 scripts/storage.py run --prune-under obj/pa37 -- bash -ec '
+            make -C pa37 test
+            make -C pa37 test
+          '
+          jq -e '.passed and .stage1.reused.frontend and .stage1.reused.link
+                 and .stage2.reused.frontend and .stage2.reused.link' obj/pa37/summary.json
+          jq -e '.passed and .scope == "full" and (.checks | length == 24)
+                 and all(.checks[]; .passed and .reused)' obj/pa37/ladder-receipt.json
 
       - name: Retain failed self-host diagnostics
         if: failure()

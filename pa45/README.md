@@ -68,6 +68,10 @@ pinning/async/drop, and cross-feature diagnostics) and then runs
 and `panic=unwind` (`pa45/tests/hosted-unwind.json`) over the original `std`
 sources.
 
+For quick feedback, `make -C pa45 test-text` runs the ten text cases
+independently. The ordinary grade above and the self-hosting gate below
+are both required for PA45.
+
 Run the complete PA45 self-hosting gate (`pa45/tests/suite.json` and
 `pa45/configuration.json`) with:
 
@@ -75,7 +79,16 @@ Run the complete PA45 self-hosting gate (`pa45/tests/suite.json` and
 make -C pa45 test-self-hosting
 ```
 
-Pass `PA45_ARTIFACT=lowir` if your compiler still uses the text compatibility
-path instead of direct object emission. Use the earlier
+Stage 1 runs the full assignment ladder, including the PA1–PA24 suites,
+without starting another PA37 build. The driver verifies saved work as in
+PA37, rebuilds stale generations and always repeats the byte comparison and
+negative controls. Use `PA45_ARGS=--force-rebuild` for a fresh run.
+
+```sh
+make -C pa45 test-self-hosting PA45_ARTIFACT=lowir
+```
+
+This selects the text compatibility path. Both transports require `-O3`.
+Use the earlier
 [PA37 self-hosting milestone](../pa37/README.md) (`make inception` /
 `make -C pa37 test`) for the shorter PA1–PA24 self-hosting milestone gate.

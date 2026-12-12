@@ -34,6 +34,8 @@ import hosted_configuration
 from host_process import digest
 import link_self_hosting as link_stage
 import setup_rust_src
+import self_host_cache as cache
+import self_host_ladder
 
 ROOT = Path(__file__).resolve().parents[1]
 GRADED_OPTIMIZATION = 3
@@ -114,8 +116,6 @@ def copy_tree_regular(src, dst):
 def discover_student_configuration(root, sources_dir):
     """Derive a PA37 configuration from a student's Cargo.toml / Cargo.lock."""
     custom = root / "pa37/student-configuration.json"
-    if custom.is_file():
-        return json.loads(custom.read_text())
     metadata = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--manifest-path", str(root / "Cargo.toml"),
          "--locked", "--format-version", "1"],
@@ -172,6 +172,8 @@ def discover_student_configuration(root, sources_dir):
     root_pkg = packages[root_id]
     root_features = [f'feature="{feat}"' for feat in sorted(nodes[root_id].get("features", []))]
     copy_tree_regular(root / "src", sources_dir / "src")
+    if custom.is_file():
+        return json.loads(custom.read_text())
     lib_target = next(
         (t for t in root_pkg["targets"] if any(k in ("lib", "rlib") for k in t["kind"])),
         None,
@@ -238,80 +240,55 @@ def build_stage0(root):
 
 def do_freeze(root, work_dir, stage0, linker, *, artifact, optimization,
               rust_src=None, crate_cache=None, skip_core_hash=False):
-    sources, _, config = assemble_sources(
-        root, work_dir, rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash
-    )
-    graph_path = work_dir / "graph.json"
-    if graph_path.exists():
-        graph_path.unlink()
-    profile = {'artifact': artifact, 'optimization': optimization}
-    graph = whole.freeze(config, sources, stage0, linker, graph_path, pa37=profile)
-    return sources, graph_path, graph
+    """Resolve all live inputs before retiring even the preceding source snapshot."""
+    work_dir = Path(work_dir).resolve()
+    work_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work_dir, prefix=".freeze-") as tmp:
+        sources, config_path, config = assemble_sources(
+            root, tmp, rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash
+        )
+        profile = {"artifact": artifact, "optimization": optimization}
+        graph = whole.freeze(config, sources, stage0, linker, Path(tmp) / "graph.json", pa37=profile)
+        identity = cache.build_identity(Path(root), graph, stage0, linker)
+        cache.remove(work_dir / "sources")
+        sources.rename(work_dir / "sources")
+        config_path.replace(work_dir / "configuration.json")
+        (Path(tmp) / "graph.json").replace(work_dir / "graph.json")
+        cache.publish(work_dir / "inputs.json", {"seed": str(stage0), "identity": identity})
+    return work_dir / "sources", work_dir / "graph.json", graph
 
 
 def do_stage1(root, work_dir, stage0, linker, *, artifact='lowir', optimization=GRADED_OPTIMIZATION, timeout=1800,
-              rust_src=None, crate_cache=None, skip_core_hash=False):
+              rust_src=None, crate_cache=None, skip_core_hash=False, force=False):
     stage0 = Path(stage0).resolve(strict=True)
     linker = Path(linker).resolve(strict=True)
     work_dir = Path(work_dir).resolve()
-    sources, graph_path, graph = do_freeze(
+    _, _, graph = do_freeze(
         root, work_dir, stage0, linker, artifact=artifact, optimization=optimization,
         rust_src=rust_src, crate_cache=crate_cache, skip_core_hash=skip_core_hash,
     )
-    for sub in ("stage1", "stage2"):
-        target = work_dir / sub
-        if target.exists():
-            shutil.rmtree(target)
-    stage0_sha = graph["stage0_sha256"]
-    linker_sha = graph["tools"]["linker"]
-    print(f"PA37 stage 1: building frozen whole-source graph with {stage0}...", flush=True)
-    t_receipt = whole.build(graph_path, sources, stage0, stage0_sha, work_dir / "stage1/target", timeout)
-    print(
-        f"PA37 stage 1 frontend OK: {t_receipt['command']['seconds']:.1f}s, "
-        f"peak {t_receipt['command']['peak_mib']:.1f} MiB, "
-        f"backend artifact {t_receipt['outputs'][artifact]['bytes']} bytes, bringup_records=0",
-        flush=True,
-    )
-    print(f"PA37 stage 1: linking through CPPGM -O{optimization}...", flush=True)
-    l_receipt = link_stage.link(
-        work_dir / "stage1/target", None, work_dir / "stage1/native",
-        linker, linker_sha, timeout=timeout, optimization=optimization,
-    )
-    linked = l_receipt["linked_compiler"]
-    print(f"PA37 stage 1 linked: {linked['path']} ({linked['bytes']} bytes, sha256={linked['sha256'][:16]})", flush=True)
-    return t_receipt, l_receipt
+    identity = json.loads((work_dir / "inputs.json").read_bytes())["identity"]
+    return cache.stage(work_dir, 1, stage0, graph["stage0_sha256"], linker, identity, timeout, force=force)
 
 
-def do_stage2(work_dir, linker, *, artifact='lowir', optimization=GRADED_OPTIMIZATION, timeout=3600):
+def do_stage2(work_dir, linker, *, artifact='lowir', optimization=GRADED_OPTIMIZATION, timeout=3600,
+              force=False):
     work_dir = Path(work_dir).resolve()
     linker = Path(linker).resolve(strict=True)
-    graph_path = work_dir / "graph.json"
-    sources = work_dir / "sources"
-    stage1_link = json.loads((work_dir / "stage1/native/receipt.json").read_text())
-    stage1_bin = Path(stage1_link["linked_compiler"]["path"])
-    stage1_sha = stage1_link["linked_compiler"]["sha256"]
-    graph = json.loads(graph_path.read_text())
-    if whole.pa37_profile(graph) != {'artifact': artifact, 'optimization': optimization}:
-        raise ValueError('stage 2 must use the frozen stage 1 artifact and optimization profile')
-    linker_sha = graph["tools"]["linker"]
-    stage2_dir = work_dir / "stage2"
-    if stage2_dir.exists():
-        shutil.rmtree(stage2_dir)
-    print(f"PA37 stage 2: rebuilding frozen whole-source graph with stage 1 ({stage1_bin})...", flush=True)
-    t_receipt = whole.build(graph_path, sources, stage1_bin, stage1_sha, stage2_dir / "target", timeout)
-    print(
-        f"PA37 stage 2 frontend OK: {t_receipt['command']['seconds']:.1f}s, "
-        f"peak {t_receipt['command']['peak_mib']:.1f} MiB, bringup_records=0",
-        flush=True,
-    )
-    print(f"PA37 stage 2: linking through CPPGM -O{optimization}...", flush=True)
-    l_receipt = link_stage.link(
-        stage2_dir / "target", None, stage2_dir / "native",
-        linker, linker_sha, timeout=timeout, optimization=optimization,
-    )
-    linked = l_receipt["linked_compiler"]
-    print(f"PA37 stage 2 linked: {linked['path']} ({linked['bytes']} bytes, sha256={linked['sha256'][:16]})", flush=True)
-    return t_receipt, l_receipt
+    graph = json.loads((work_dir / "graph.json").read_bytes())
+    if whole.pa37_profile(graph) != {"artifact": artifact, "optimization": optimization}:
+        raise ValueError("stage 2 must use the frozen stage 1 artifact and optimization profile")
+    inputs = json.loads((work_dir / "inputs.json").read_bytes())
+    seed = Path(inputs["seed"])
+    if (digest(seed) != graph["stage0_sha256"]
+            or whole.fingerprint(whole.inventory(work_dir / "sources")) != graph["source_sha256"]):
+        raise ValueError("stage 1 seed or source snapshot changed")
+    first = work_dir / "stage1"
+    target, sha = cache.verify_target(first / "target", seed, graph)
+    link = cache.verify_link(first / "native", target, sha, linker)
+    compiler = link["linked_compiler"]
+    return cache.stage(work_dir, 2, Path(compiler["path"]), compiler["sha256"], linker,
+                       inputs["identity"], timeout, force=force)
 
 
 def do_compare(work_dir):
@@ -327,46 +304,22 @@ def do_compare(work_dir):
     return result
 
 
-def do_ladder(root, work_dir, stages, *, jobs=4, evidence_root=None, app=None, receipt_name="ladder-receipt.json"):
+def do_ladder(root, work_dir, stages, *, jobs=4, evidence_root=None, app=None, receipt_name="ladder-receipt.json",
+              graded=False, force=False):
     root = Path(root).resolve()
     work_dir = Path(work_dir).resolve()
     stage1_bin = Path(app).resolve(strict=True) if app is not None else (work_dir / "stage1/native/rustgm")
     if not stage1_bin.is_file():
         raise ValueError(f"missing stage 1 executable: {stage1_bin}; run `stage1` first")
     ev_root = Path(evidence_root) if evidence_root else (work_dir / "ladder-tests")
-    results = []
-    failed = []
-    for stage in stages:
-        started = time.monotonic()
-        cmd = [
-            sys.executable, str(root / "scripts/course.py"), stage,
-            "--app", str(stage1_bin), "--jobs", str(jobs),
-            "--evidence-root", str(ev_root),
-        ]
-        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
-        elapsed = round(time.monotonic() - started, 2)
-        summary_line = next(
-            (line for line in reversed(proc.stdout.splitlines()) if line.startswith(f"{stage}: ")),
-            f"{stage}: exit {proc.returncode}",
-        )
-        ok = proc.returncode == 0
-        results.append({"stage": stage, "passed": ok, "summary": summary_line, "seconds": elapsed})
-        print(f"PA37 stage 1 {summary_line} ({elapsed:.2f}s)" + ("" if ok else " [FAIL]"), flush=True)
-        if not ok:
-            failed.append(stage)
-            if proc.stderr.strip():
-                print(proc.stderr.strip()[:400], file=sys.stderr)
-    receipt = {
-        "schema": 1,
-        "stage1_binary": str(stage1_bin),
-        "stage1_sha256": digest(stage1_bin),
-        "stages": results,
-        "passed": not failed,
-    }
-    (work_dir / receipt_name).write_text(json.dumps(receipt, indent=2) + "\n")
-    if failed:
-        raise ValueError(f"stage 1 failed oracle suite(s): {', '.join(failed)}")
-    return receipt
+    plan = [(f"text:{stage}", [
+        sys.executable, str(root / "scripts/course.py"), stage, "--app", str(stage1_bin),
+        "--jobs", str(jobs), "--evidence-root", str(ev_root),
+    ]) for stage in stages]
+    if not graded and receipt_name == "ladder-receipt.json":
+        receipt_name = "ladder-progress.json"
+    return self_host_ladder.run(root, work_dir, stage1_bin, plan, work_dir / receipt_name,
+                                graded=graded, force=force, text_ladder=True)
 
 
 def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
@@ -462,7 +415,7 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
             checks.append((
                 "hosted:pa42-fixtures",
                 [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
-                 "--assignment", "pa42", "--allow-missing-avx512",
+                 "--assignment", "pa42", "--run-supported", "--out", str(ev_root / "pa42-hosted"),
                  "--app", str(stage1_bin)],
             ))
         if "pa43" in active_set and (root / "scripts/check_pa43_hosted.py").is_file():
@@ -475,7 +428,7 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
             checks.append((
                 "hosted:pa44-fixtures",
                 [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
-                 "--assignment", "pa44", "--app", str(stage1_bin)],
+                 "--assignment", "pa44", "--app", str(stage1_bin), "--out", str(ev_root / "pa44-hosted")],
             ))
             checks.append((
                 "hosted:pa44-source-transport",
@@ -486,13 +439,13 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
             checks.append((
                 "hosted:pa45-fixtures",
                 [sys.executable, str(root / "scripts/check_hosted_fixture.py"),
-                 "--assignment", "pa45", "--app", str(stage1_bin)],
+                 "--assignment", "pa45", "--app", str(stage1_bin), "--out", str(ev_root / "pa45-hosted")],
             ))
     return checks
 
 
 def do_full_ladder(root, work_dir, *, jobs=2, app=None, receipt_name="full-ladder-receipt.json",
-                   include_native=True, include_workloads=True,
+                   graded=False, force=False, include_native=True, include_workloads=True,
                    include_host_tools=True, include_hosted=True):
     """Criterion F4: run every active text, consumer, driver, host-tool, native and hosted suite."""
     root = Path(root).resolve()
@@ -501,46 +454,17 @@ def do_full_ladder(root, work_dir, *, jobs=2, app=None, receipt_name="full-ladde
     if not stage1_bin.is_file():
         raise ValueError(f"missing stage 1 executable: {stage1_bin}; run `stage1` first")
     ev_root = work_dir / "full-ladder"
-    if ev_root.exists():
-        shutil.rmtree(ev_root)
+    cache.remove(ev_root)
     ev_root.mkdir(parents=True)
     checks = full_ladder_plan(
         root, stage1_bin, work_dir, jobs=jobs,
         include_native=include_native, include_workloads=include_workloads,
         include_host_tools=include_host_tools, include_hosted=include_hosted,
     )
-    results, failed = [], []
-    for label, cmd in checks:
-        started = time.monotonic()
-        proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
-        elapsed = round(time.monotonic() - started, 2)
-        ok = proc.returncode == 0
-        lines = [line for line in proc.stdout.splitlines() if line.strip()]
-        summary = lines[-1] if lines else f"{label}: exit {proc.returncode}"
-        results.append({
-            "check": label, "passed": ok, "status": proc.returncode,
-            "summary": summary, "seconds": elapsed,
-        })
-        print(f"F4 {label}: {'PASS' if ok else 'FAIL'} ({elapsed:.2f}s) {summary}", flush=True)
-        if not ok:
-            failed.append(label)
-            log_path = ev_root / f"{label.replace(':', '-')}.fail.log"
-            log_path.write_text(proc.stdout + "\n--- STDERR ---\n" + proc.stderr)
-            if proc.stderr.strip():
-                print(proc.stderr.strip()[:400], file=sys.stderr)
-    receipt = {
-        "schema": 1,
-        "stage1_binary": str(stage1_bin),
-        "stage1_sha256": digest(stage1_bin),
-        "checks": results,
-        "total": len(results),
-        "failed": failed,
-        "passed": not failed,
-    }
-    (work_dir / receipt_name).write_text(json.dumps(receipt, indent=2) + "\n")
-    if failed:
-        raise ValueError(f"F4 full ladder failed {len(failed)} check(s): {', '.join(failed)}")
-    return receipt
+    if not graded:
+        receipt_name = "full-ladder-progress.json"
+    return self_host_ladder.run(root, work_dir, stage1_bin, checks, work_dir / receipt_name,
+                                graded=graded, force=force)
 
 
 def parse_bridge_directives(stdout):
@@ -779,6 +703,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
     parser.add_argument("--stage1-timeout", type=int, default=1800)
     parser.add_argument("--stage2-timeout", type=int, default=3600)
+    parser.add_argument("--force-rebuild", action="store_true", help="ignore saved builds and ladder evidence")
     parser.add_argument("--skip-core-hash", action="store_true")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("stage0", help="build stage 0 compiler with pinned rustc")
@@ -800,15 +725,30 @@ def main():
     full_cmd.add_argument("--skip-host-tools", action="store_true")
     full_cmd.add_argument("--skip-hosted", action="store_true")
     complete_cmd = sub.add_parser("complete", help="Full F1-F4 gate: stage1 + bridge + complete-ladder + stage2 + compare + negative controls")
-    complete_cmd.add_argument("--build-stage0", action="store_true", help="build stage 0 first if missing")
+    complete_cmd.add_argument("--build-stage0", action="store_true", help="refresh the default Cargo seed before freezing")
     complete_cmd.add_argument("--bridge-through", type=int, default=24, help="PA ladder ceiling for self-built rustgm-inprocess")
     test_cmd = sub.add_parser("test", help="full PA37 gate: stage1 + PA1..PA24 + stage2 + compare + negative controls")
     test_cmd.add_argument("--through", type=int, default=24, help="ladder ceiling (default: 24)")
-    test_cmd.add_argument("--build-stage0", action="store_true", help="build stage 0 first if missing")
+    test_cmd.add_argument("--build-stage0", action="store_true", help="refresh the default Cargo seed before freezing")
     args = parser.parse_args()
     if args.action in ("test", "complete") and args.optimization != GRADED_OPTIMIZATION:
         parser.error("the graded self-hosting test requires -O3 for both self-hosted stages")
 
+    if args.action == "test" and args.through != 24:
+        parser.error("the graded PA37 test requires PA1–24. Use ladder for a partial check")
+    if args.action == "complete" and args.bridge_through != 24:
+        parser.error("the graded PA45 test requires the complete bridge ladder")
+    if args.action in ("test", "complete") and (args.skip_core_hash or args.jobs < 1):
+        parser.error("graded self-hosting requires verified sources and positive jobs")
+    try:
+        with cache.locked(args.work.resolve()):
+            return run(args)
+    except OSError as error:
+        print(f"self-hosting workspace error: {error}", file=sys.stderr)
+        return 1
+
+
+def run(args):
     artifact = args.artifact or ("lowir" if is_maintainer_repo(ROOT) else "object")
     work_dir = args.work.resolve()
     try:
@@ -817,16 +757,21 @@ def main():
             print(f"Stage 0 ready: {binary}")
             return 0
         linker = args.linker.resolve(strict=True) if args.linker else default_linker()
-        if args.action == "stage1":
+        if args.action in ("test", "complete", "stage1"):
+            (work_dir / "summary.json").unlink(missing_ok=True)
+            (work_dir / "complete-summary.json").unlink(missing_ok=True)
             stage0 = args.stage0 or default_stage0(ROOT)
+            if not args.stage0 and not os.environ.get("RUSTGM_STAGE0"):
+                stage0 = build_stage0(ROOT)
+        if args.action == "stage1":
             do_stage1(
                 ROOT, work_dir, stage0, linker,
-                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout, force=args.force_rebuild,
                 rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
             )
         elif args.action == "stage2":
             do_stage2(work_dir, linker, artifact=artifact, optimization=args.optimization,
-                      timeout=args.stage2_timeout)
+                      force=args.force_rebuild, timeout=args.stage2_timeout)
         elif args.action == "compare":
             do_compare(work_dir)
         elif args.action == "negative-controls":
@@ -853,12 +798,9 @@ def main():
             )
         elif args.action == "complete":
             started = time.monotonic()
-            stage0 = args.stage0 or default_stage0(ROOT)
-            if args.build_stage0 and not Path(stage0).is_file():
-                stage0 = build_stage0(ROOT)
             s1_target, s1_link = do_stage1(
                 ROOT, work_dir, stage0, linker,
-                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout, force=args.force_rebuild,
                 rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
             )
             stage1_bin = Path(s1_link["linked_compiler"]["path"])
@@ -870,20 +812,22 @@ def main():
                     rust_src=args.rust_src, crate_cache=args.crate_cache,
                     skip_core_hash=args.skip_core_hash, ladder_through=args.bridge_through,
                 )
-            full_receipt = do_full_ladder(ROOT, work_dir, jobs=args.jobs, app=stage1_bin)
+            full_receipt = do_full_ladder(ROOT, work_dir, jobs=args.jobs, app=stage1_bin,
+                                          graded=True, force=args.force_rebuild)
             s2_target, s2_link = do_stage2(
                 work_dir, linker, artifact=artifact, optimization=args.optimization,
-                timeout=args.stage2_timeout,
+                force=args.force_rebuild, timeout=args.stage2_timeout,
             )
             cmp_result = do_compare(work_dir)
             neg_result = do_negative_controls(work_dir)
             summary = {
                 "schema": 1,
                 "stage": "pa45",
+                "stage0_sha256": s1_target["rustgm"]["sha256"],
                 "passed": True,
                 "total_seconds": round(time.monotonic() - started, 2),
-                "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"]},
-                "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"]},
+                "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"], "reused": s1_link["reused"]},
+                "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"], "reused": s2_link["reused"]},
                 "bridge": bridge_summary,
                 "full_ladder": {"total": full_receipt["total"], "passed": full_receipt["passed"]},
                 "artifact": artifact,
@@ -891,42 +835,41 @@ def main():
                 "comparison": cmp_result,
                 "negative_controls": neg_result,
             }
-            (work_dir / "complete-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+            cache.publish(work_dir / "complete-summary.json", summary)
             print(f"PA45 complete-self-hosting: PASS in {summary['total_seconds']:.1f}s "
                   f"(summary: {work_dir / 'complete-summary.json'})")
         elif args.action == "test":
             started = time.monotonic()
-            stage0 = args.stage0 or default_stage0(ROOT)
-            if args.build_stage0 and not Path(stage0).is_file():
-                stage0 = build_stage0(ROOT)
             s1_target, s1_link = do_stage1(
                 ROOT, work_dir, stage0, linker,
-                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout,
+                artifact=artifact, optimization=args.optimization, timeout=args.stage1_timeout, force=args.force_rebuild,
                 rust_src=args.rust_src, crate_cache=args.crate_cache, skip_core_hash=args.skip_core_hash,
             )
             ladder_receipt = do_ladder(
-                ROOT, work_dir, [f"pa{n}" for n in range(1, args.through + 1)], jobs=args.jobs
+                ROOT, work_dir, [f"pa{n}" for n in range(1, args.through + 1)], jobs=args.jobs,
+                graded=True, force=args.force_rebuild,
             )
             s2_target, s2_link = do_stage2(
                 work_dir, linker, artifact=artifact, optimization=args.optimization,
-                timeout=args.stage2_timeout
+                force=args.force_rebuild, timeout=args.stage2_timeout
             )
             cmp_result = do_compare(work_dir)
             neg_result = do_negative_controls(work_dir)
             summary = {
                 "schema": 1,
                 "stage": "pa37",
+                "stage0_sha256": s1_target["rustgm"]["sha256"],
                 "passed": True,
                 "total_seconds": round(time.monotonic() - started, 2),
-                "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"]},
-                "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"]},
+                "stage1": {"frontend": s1_target["command"], "linked": s1_link["linked_compiler"], "reused": s1_link["reused"]},
+                "stage2": {"frontend": s2_target["command"], "linked": s2_link["linked_compiler"], "reused": s2_link["reused"]},
                 "ladder": {"through": args.through, "passed": ladder_receipt["passed"]},
                 "artifact": artifact,
                 "optimization": args.optimization,
                 "comparison": cmp_result,
                 "negative_controls": neg_result,
             }
-            (work_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+            cache.publish(work_dir / "summary.json", summary)
             print(f"PA37: PASS in {summary['total_seconds']:.1f}s (summary: {work_dir / 'summary.json'})")
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

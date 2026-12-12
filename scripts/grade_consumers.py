@@ -562,6 +562,7 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, 
         "strategy": groups[0][0]["strategy"] if len(groups) == 1 else "grouped",
         "app": str(app),
         "app_sha256": sha256_file(app),
+        "scope": "filtered" if selected or unit or skip_repro or skip_core_hash or repeats != 3 else "full",
         "library": str(library),
         "repeats": repeats,
         "cases": [],
@@ -686,7 +687,7 @@ def run_stage(root, stage, app, *, jobs=2, repeats=3, selected=None, unit=None, 
                 artifact.unlink(missing_ok=True)
         (out / "results.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(f"{stage}: {total_passed}/{total_cases} consumers passed in {receipt.get('total_seconds', 0):.1f}s")
-    print(f"Evidence: {out.relative_to(Path(root).resolve())}")
+    print(f"Evidence: {out}")
     return receipt.get("passed", False)
 
 

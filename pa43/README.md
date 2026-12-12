@@ -1,7 +1,9 @@
 # RustGM Programming Assignment 43 — Async lowering
 
 The [graded suite](tests/manifest.json) contains 22 course cases. Run
-`make -C pa43 test` from the repository root.
+`make -C pa43 test` from the repository root. This includes the hosted
+async checks over the original standard library. Run `make -C pa43 test-text`
+or `make -C pa43 test-hosted` to isolate either part.
 
 Use [PA31](../pa31/README.md)'s actual source callable and coroutine
 declarations to lower async functions, async blocks, and generated

@@ -20,6 +20,7 @@ candidate (cached by identity, `scripts/host_tools.py`) and compares:
 - **identity** and **scaling** checks
 """
 import argparse
+import assignment_checks
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -625,13 +626,22 @@ def main(argv=None):
         declared = json.loads((TESTS / 'suite.json').read_text())['families']
         outcomes = load()
         receipt = oracles()
+        expected = assignment_checks.host_rows(outcomes, declared)
+        filtered = bool(args.case or args.family)
+        if args.jobs < 1 or set(args.family or ()) - set(declared):
+            raise ValueError("require positive jobs and declared host-tool families")
         if args.case:
+            available = {case["name"] for family in ("expansions", "programs")
+                         if family in (args.family or declared) for case in outcomes[family]}
+            if set(args.case) - available:
+                raise ValueError(f"unknown or excluded host-tool cases: {sorted(set(args.case) - available)}")
             for family in ('expansions', 'programs'):
                 outcomes[family] = [case for case in outcomes[family] if case['name'] in args.case]
         families = set(args.family or declared)
         work = (args.evidence_root / NAME / str(time.time_ns())).resolve()
         work.mkdir(parents=True)
         grader = Grader(args.app, outcomes, receipt, work, args.jobs)
+        app_sha = whole.digest(grader.app)
         started = time.monotonic()
         if families & {'scripts', 'macros', 'expansions', 'programs', 'scaling'}:
             grader.run_scripts()
@@ -646,13 +656,19 @@ def main(argv=None):
         if 'scaling' in families:
             grader.scaling()
         passed = sum(row['passed'] for row in grader.rows)
+        actual = [assignment_checks.case_id("host-tools", row) for row in grader.rows]
+        complete = (bool(actual) and len(actual) == len(set(actual))
+                    and (filtered or sorted(actual) == expected) and whole.digest(grader.app) == app_sha)
+        ok = complete and passed == len(grader.rows)
         result = {'schema': 1, 'stage': NAME, 'app': str(grader.app),
-                  'app_sha256': whole.digest(grader.app), 'families': sorted(families),
+                  'app_sha256': app_sha, 'families': sorted(families),
+                  'scope': 'filtered' if filtered else 'full', 'passed': ok,
+                  'expected_rows': expected, 'failed': [name for name, row in zip(actual, grader.rows) if not row['passed']],
                   'seconds': round(time.monotonic() - started, 3), 'rows': grader.rows}
         (work / 'results.json').write_text(json.dumps(result, indent=2, default=str) + '\n')
         print(f'{NAME}: {passed}/{len(grader.rows)} in {result["seconds"]:.1f}s')
-        print(f'Evidence: {work.relative_to(ROOT)}')
-        return 0 if passed == len(grader.rows) else 1
+        print(f'Evidence: {work}')
+        return 0 if ok else 1
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f'{NAME} grading error: {error}', file=sys.stderr)
         return 2

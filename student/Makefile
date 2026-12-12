@@ -17,7 +17,7 @@ setup-reference:
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 
-inception: all
+inception:
 	$(MAKE) -C pa37 test
 
 test-host-tools:

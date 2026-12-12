@@ -63,6 +63,27 @@ class Pa37SelfHost(unittest.TestCase):
             self.assertTrue((sources / "src/main.rs").is_file())
             # Validated by build_self_hosting's strict configuration checker.
             whole.source_arguments(config)
+            (root / "pa37").mkdir()
+            (root / "pa37/student-configuration.json").write_text(json.dumps(config))
+            custom = Path(directory) / "custom"
+            self.assertEqual(pa37_self_host.discover_student_configuration(root, custom), config)
+            self.assertTrue((custom / "src/main.rs").is_file())
+
+    def test_existing_cargo_seed_is_refreshed_before_the_freeze(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            existing = work / "rustgm"
+            existing.write_bytes(b"old")
+            with (patch.dict("os.environ", {}, clear=True),
+                  patch.object(pa37_self_host, "default_linker", return_value=Path("/cc")),
+                  patch.object(pa37_self_host, "default_stage0", return_value=existing),
+                  patch.object(pa37_self_host, "build_stage0", return_value=existing) as cargo,
+                  patch.object(pa37_self_host, "do_stage1") as first,
+                  patch.object(sys, "argv", ["driver", "--work", directory, "--artifact", "lowir", "stage1"])):
+                self.assertEqual(pa37_self_host.main(), 0)
+                cargo.assert_called_once_with(pa37_self_host.ROOT)
+                self.assertEqual(first.call_args.args[2], existing)
+                self.assertEqual(first.call_args.kwargs["artifact"], "lowir")
 
     def test_negative_controls_reject_perturbed_binary_and_bringup_stderr(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -149,6 +170,8 @@ class Pa37SelfHost(unittest.TestCase):
         self.assertIn("hosted:pa40-unwind", labels)
         self.assertIn("hosted:pa41-editions", labels)
         self.assertIn("hosted:pa42-target-intrinsics", labels)
+        self.assertIn("--run-supported", dict(checks)["hosted:pa42-fixtures"])
+        self.assertFalse(any("pa37_self_host.py" in str(arg) for _, cmd in checks for arg in cmd))
         self.assertIn("hosted:pa43-async", labels)
         self.assertIn("hosted:pa44-source-transport", labels)
 

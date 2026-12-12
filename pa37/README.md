@@ -84,6 +84,22 @@ argument bits across a call using both a literal and a typed temporary.
 A different optimization level can help isolate a failure. Qualify the fix
 at the required level with the full comparison and negative controls.
 
+## Repeat a full check
+
+`make inception` and `make -C pa37 test` share the same work directory.
+Both refresh the Cargo seed and freeze the current sources and dependencies.
+Each generation can reuse a verified compile or link, including a good stage 1
+after a later failure. A changed compiler, graph, tool, build setting or
+artifact invalidates the affected work. Keep the same artifact setting
+when retrying.
+
+The driver checks the complete PA1–PA24 grade for the exact stage 1 compiler,
+harness, fixtures, references and environment before reusing a suite.
+Single assignments and shorter ladders are progress checks. The final
+comparison and both negative controls run every time. To ignore saved work,
+use `make inception PA37_ARGS=--force-rebuild`. Add `PA37_ARTIFACT=lowir`
+when using the text transport.
+
 ## Configuration and reproducibility
 
 - In a student repository, `scripts/pa37_self_host.py` automatically discovers

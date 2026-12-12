@@ -21,5 +21,5 @@ test-self-hosting:
 		--work "$(PA45_WORK)" \
 		--optimization "$(PA45_OPT_LEVEL)" \
 		--jobs "$(RUSTGM_TEST_JOBS)" \
-		$(PA45_STAGE0_ARG) \
+		$(PA45_STAGE0_ARG) $(if $(PA45_ARTIFACT),--artifact "$(PA45_ARTIFACT)") $(PA45_ARGS) \
 		complete --build-stage0

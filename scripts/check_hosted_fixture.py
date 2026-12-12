@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 
+from assignment_checks import coverage
 from course import ROOT, check_relative_path
 from crate_qualification import Check, sha
 import host_tools
@@ -16,9 +17,31 @@ import host_tools
 # Keep the hosted graph below the CLI's source-guest cap (dev/bin/crates.rs).
 SOURCE_GUEST_LIMIT = 64
 
+# Linux x86 flags used by the hosted fixtures. Reject typos before a missing
+# flag can turn a required runtime comparison into a compile-only result.
+CPU_FLAGS = frozenset("""
+    adx aes avx avx2 avx512_bf16 avx512_bitalg avx512_fp16 avx512_vbmi2
+    avx512_vp2intersect avx512bw avx512cd avx512dq avx512f avx512ifma
+    avx512vbmi avx512vl bmi1 bmi2 clflush clflushopt f16c fxsr gfni pclmulqdq
+    pni rdrand rdseed rdtscp sha_ni sse2 sse4_1 sse4_2 ssse3 vaes vpclmulqdq xsave
+""".split())
+
+
+def required_features(plan):
+    names = plan.get("required_cpu_features", [])
+    if not isinstance(names, list) or not all(isinstance(flag, str) for flag in names):
+        raise ValueError("required_cpu_features must be a list of CPU flags")
+    flags = {"avx512_fp16" if flag == "avx512fp16" else flag for flag in names}
+    if unknown := flags - CPU_FLAGS:
+        raise ValueError(f"unknown required CPU features {', '.join(sorted(unknown))}")
+    return flags
+
 
 def cpu_features():
-    cpu = Path("/proc/cpuinfo").read_text()
+    try:
+        cpu = Path("/proc/cpuinfo").read_text()
+    except (FileNotFoundError, PermissionError):
+        return set()
     flags = [set(line.partition(":")[2].split())
              for line in cpu.splitlines() if line.partition(":")[0].strip() == "flags"]
     return set.intersection(*flags) if flags else set()
@@ -50,7 +73,7 @@ def fixture(manifest):
     return name, plan, source
 
 
-def oracle(check, plan, source):
+def oracle(check, plan, source, *, execute=True):
     oracle = check.folder / "oracle"
     bootstrap = {"RUSTC_BOOTSTRAP": "1"} if plan.get("rustc_bootstrap") else None
     cfg = [f"--cfg={flag}" for flag in plan.get("cfg", [])]
@@ -66,7 +89,7 @@ def oracle(check, plan, source):
               expected=status,
               codes=(rejection["rustc"],) if status else (),
               timeout=30, environment=bootstrap)
-    if not rejection:
+    if not rejection and execute:
         compare(check, "rustc-run", oracle, plan)
 
 
@@ -88,25 +111,36 @@ def check_rejection(name, plan, source, check, guests):
     raise ValueError(f"{name} unexpectedly compiled over original std")
 
 
-def qualify(app, manifest, out):
-    name, plan, source = fixture(manifest)
-    required = set(plan.get("required_cpu_features", []))
-    missing = required - cpu_features() if required else set()
-    if missing:
+def missing_features(plan, supported, policy):
+    missing = required_features(plan) - supported
+    if missing and not (policy == "supported" or (
+            policy == "avx512" and all(flag.startswith("avx512") for flag in missing))):
         raise ValueError(f"execution requires CPU features {', '.join(sorted(missing))}")
+    return sorted(missing)
+
+
+def qualify(app, manifest, out, *, cpu_policy="strict"):
+    name, plan, source = fixture(manifest)
     check = Check(app, out)
     guests = [{"name": "app", "edition": plan["edition"], "path": "main.rs", "cfg": plan.get("cfg", [])}]
     if "compile_error" in plan:
         oracle(check, plan, source)
         check_rejection(name, plan, source, check, guests)
+        coverage({"executed": [], "compile_only": {}, "rejected": [name]})
         print(f"PASS: {name} rejected by RustGM, pinned Rust compile status "
               f"{plan['compile_error']['rustc_status']}. Evidence {check.folder}")
         return
-    oracle(check, plan, source)
+    missing = missing_features(plan, cpu_features(), cpu_policy)
+    oracle(check, plan, source, execute=not missing)
     result = host_tools.build(name, guests, {"main.rs": source}, check.app,
                               cache=check.folder / "cache", timeout=300, optimization=0,
                               panic_strategy=plan["panic_strategy"])
+    if missing:
+        coverage({"executed": [], "compile_only": {name: missing}})
+        print(f"Compile only {name} (CPU lacks {', '.join(missing)})")
+        return
     compare(check, "rustgm-run", result["executable"]["path"], plan)
+    coverage({"executed": [name], "compile_only": {}})
     print(f"PASS: {name} matches pinned Rust over original std. Evidence {check.folder}")
 
 
@@ -117,8 +151,8 @@ def compare(check, name, program, plan, args=()):
         raise ValueError(f"{name} produced stdout {result.stdout!r} and stderr {result.stderr!r}")
 
 
-def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
-    """Build bounded hosted graphs and run every fixture in its own process."""
+def qualify_batch(app, manifests, out, *, cpu_policy="strict"):
+    """Build bounded hosted graphs and run each supported fixture in its own process."""
     cases = [fixture(path.resolve(strict=True)) for path in manifests]
     if any("compile_error" in plan for _, plan, _ in cases):
         raise ValueError("hosted batch requires executable fixtures")
@@ -135,40 +169,51 @@ def qualify_batch(app, manifests, out, *, allow_missing_avx512=False):
     if capacity <= 0:
         raise ValueError("the hosted std graph leaves no fixture guest slots")
     if len(cases) <= capacity:
-        return qualify_graph(app, cases, out, strategy, allow_missing_avx512=allow_missing_avx512)
+        return qualify_graph(app, cases, out, strategy, cpu_policy=cpu_policy)
     for part, offset in enumerate(range(0, len(cases), capacity), start=1):
         group = cases[offset:offset + capacity]
         print(f"Hosted graph {part}: {len(group)} fixtures", flush=True)
-        qualify_graph(app, group, out / f"part-{part:02}", strategy,
-                      allow_missing_avx512=allow_missing_avx512)
+        qualify_graph(app, group, out / f"part-{part:02}", strategy, cpu_policy=cpu_policy)
     return None
 
 
-def qualify_graph(app, cases, out, strategy, *, allow_missing_avx512):
+def qualify_graph(app, cases, out, strategy, *, cpu_policy):
     folder = out.resolve()
     folder.mkdir(parents=True, exist_ok=False)
     inputs, guests, executable = batch_sources(cases, folder)
     supported = cpu_features()
     runtime = []
-    omitted = []
+    compile_only = {}
     for name, plan, source in cases:
-        missing = set(plan.get("required_cpu_features", [])) - supported
-        if missing:
-            if allow_missing_avx512 and all(feature.startswith("avx512") for feature in missing):
-                omitted.append((name, sorted(missing)))
-                continue
-            raise ValueError(f"{name} requires CPU features {', '.join(sorted(missing))}")
+        missing = missing_features(plan, supported, cpu_policy)
         check = Check(app, folder / name)
-        oracle(check, plan, source)
-        runtime.append((name, check, plan))
+        try:
+            oracle(check, plan, source, execute=not missing)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            coverage({"failed": [name], "executed": [], "compile_only": {}})
+            raise ValueError(f"{name} oracle failed: {error}") from error
+        if missing:
+            compile_only[name] = sorted(missing)
+        else:
+            runtime.append((name, check, plan))
     result = host_tools.build("hosted-fixture-batch", guests, inputs, app,
                               cache=folder / "cache", timeout=300, optimization=0,
                               panic_strategy=strategy)
     program = result["executable"]["path"]
+    executed = []
     for name, check, plan in runtime:
-        compare(check, "rustgm-run", program, plan, (executable[name],))
-    for name, features in omitted:
-        print(f"Compiled {name}. CPU lacks {', '.join(features)} for execution.")
+        try:
+            compare(check, "rustgm-run", program, plan, (executable[name],))
+            executed.append(name)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            coverage({"failed": [name], "executed": executed, "compile_only": compile_only})
+            raise ValueError(f"{name} execution failed: {error}") from error
+    record = {"executed": executed, "compile_only": compile_only,
+              "available_cpu_features": sorted(supported & CPU_FLAGS)}
+    (folder / "coverage.json").write_text(json.dumps(record, indent=2) + "\n")
+    coverage(record)
+    for name, features in compile_only.items():
+        print(f"Compile only {name} (CPU lacks {', '.join(features)})")
     print(f"Hosted batch compiled {len(cases)} fixtures over original std and compared "
           f"{len(runtime)} native results with pinned Rust.")
     return result
@@ -201,7 +246,7 @@ def batch_sources(cases, folder):
     return inputs, guests, selectors
 
 
-def qualify_assignment(app, stage, out, *, allow_missing_avx512=False):
+def qualify_assignment(app, stage, out, *, cpu_policy="strict"):
     """Keep negative contracts separate and share each positive hosted graph."""
     manifests = sorted((ROOT / stage / "tests").glob("hosted-*.json"))
     if not manifests:
@@ -210,12 +255,16 @@ def qualify_assignment(app, stage, out, *, allow_missing_avx512=False):
     for manifest in manifests:
         name, plan, _ = fixture(manifest)
         if "compile_error" in plan:
-            qualify(app, manifest, out / name)
+            try:
+                qualify(app, manifest, out / name)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                coverage({"failed": [name], "executed": [], "compile_only": {}})
+                raise
         else:
             batches.setdefault(plan["panic_strategy"], []).append(manifest)
     for panic, group in sorted(batches.items()):
         print(f"{stage.upper()} hosted {panic} profile: {len(group)} fixtures", flush=True)
-        qualify_batch(app, group, out / panic, allow_missing_avx512=allow_missing_avx512)
+        qualify_batch(app, group, out / panic, cpu_policy=cpu_policy)
 
 
 def main():
@@ -225,20 +274,26 @@ def main():
     selection.add_argument("--manifest", type=Path)
     selection.add_argument("--batch", type=Path, nargs="+")
     selection.add_argument("--assignment", choices=("pa26", "pa27", "pa28", "pa30", "pa31", "pa42", "pa43", "pa44", "pa45"))
-    parser.add_argument("--allow-missing-avx512", action="store_true")
+    policy = parser.add_mutually_exclusive_group()
+    policy.add_argument("--allow-missing-avx512", dest="cpu_policy", action="store_const",
+                        const="avx512", help="allow compile-only results for missing AVX-512 flags")
+    policy.add_argument("--run-supported", dest="cpu_policy", action="store_const", const="supported",
+                        help="compile and link all fixtures and execute every CPU-compatible case")
+    policy.add_argument("--require-runtime", dest="cpu_policy", action="store_const", const="strict",
+                        help="require the host to support every selected fixture")
     parser.add_argument("--out", type=Path, default=ROOT / "obj/hosted-fixtures" / str(time.time_ns()))
     args = parser.parse_args()
+    if args.cpu_policy is None:
+        paths = args.batch or ([args.manifest] if args.manifest else [])
+        pa42 = args.assignment == "pa42" or (paths and all(p.resolve().parent == ROOT / "pa42/tests" for p in paths))
+        args.cpu_policy = "supported" if pa42 else "strict"
     try:
         if args.batch:
-            qualify_batch(args.app, args.batch, args.out,
-                          allow_missing_avx512=args.allow_missing_avx512)
+            qualify_batch(args.app, args.batch, args.out, cpu_policy=args.cpu_policy)
         elif args.assignment:
-            qualify_assignment(args.app, args.assignment, args.out,
-                               allow_missing_avx512=args.allow_missing_avx512)
+            qualify_assignment(args.app, args.assignment, args.out, cpu_policy=args.cpu_policy)
         else:
-            if args.allow_missing_avx512:
-                parser.error("--allow-missing-avx512 requires --batch or --assignment")
-            qualify(args.app, args.manifest.resolve(strict=True), args.out)
+            qualify(args.app, args.manifest.resolve(strict=True), args.out, cpu_policy=args.cpu_policy)
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"FAIL: hosted fixture: {error}", file=sys.stderr)
         return 1

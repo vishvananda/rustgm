@@ -59,6 +59,19 @@ qualified for execution.
 
 ## Check your implementation
 
+Run `make -C pa42 test-text`, `test-targets` and `test-hosted` separately
+to isolate the text, target profile and hosted checks. The full `test`
+target requires all three.
+
+Your compiler must accept or reject every fixture as specified, even when
+your CPU lacks an instruction. The hosted check compiles and links every
+positive fixture with RustGM and the pinned Rust oracle. It runs each pair
+when all required CPU flags are available. For example, an AVX2-only machine
+can check AVX-512 code generation. A second machine with the required flags
+also checks its behavior. Each hosted batch records the cases it ran and
+the missing flags for every compile-only result in `coverage.json`. A failed
+build or a mismatch on a supported case fails the check.
+
 Exercise side effects, aliased outputs, uninitialized inputs, divergence,
 feature restrictions, constants, symbols, and ordinary code without
 assembly. Observe executable results and instruction selection. Use an

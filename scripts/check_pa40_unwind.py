@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare PA40 host unwind cleanup and termination with the pinned Rust oracle."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -9,6 +10,7 @@ import signal
 import subprocess
 import sys
 
+from assignment_checks import coverage
 from backend import emit_object, load_tools
 from course import ROOT, case_panic, load_cases, run_case
 from grade_host_tools import constant
@@ -45,22 +47,33 @@ def compile_case(case, observer, folder, app, tools):
                 folder, f"link-{name}")
 
 
+@contextmanager
+def execution(case_id):
+    try:
+        yield
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        coverage({"failed": [case_id], "executed": [], "compile_only": {}})
+        raise
+    coverage({"executed": [case_id], "compile_only": {}})
+
+
 def observe(case, folder):
     observations = case["unwind_execution"]
     if not observations:
         raise ValueError("PA40 native case lacks runtime predictions")
-    for observation in observations:
-        label = observation["case"]
-        expected = -signal.SIGABRT if observation.get("signal") == "SIGABRT" else observation["status"]
-        trace = observation["trace"].encode()
-        for name in ("oracle", "candidate"):
-            result = command([str(folder / name), label], folder, f"{name}-{label}",
-                             timeout=5, check=False)
-            if result.returncode != expected or result.stdout != trace or (
-                    name == "candidate" and result.stderr):
-                raise ValueError(f"{folder.name}/{label} {name}: "
-                                 f"exit {result.returncode}, trace {result.stdout!r}, "
-                                 f"stderr {result.stderr!r}")
+    for index, observation in enumerate(observations):
+        with execution(f"{case['path']}#{index}"):
+            label = observation["case"]
+            expected = -signal.SIGABRT if observation.get("signal") == "SIGABRT" else observation["status"]
+            trace = observation["trace"].encode()
+            for name in ("oracle", "candidate"):
+                result = command([str(folder / name), label], folder, f"{name}-{label}",
+                                 timeout=5, check=False)
+                if result.returncode != expected or result.stdout != trace or (
+                        name == "candidate" and result.stderr):
+                    raise ValueError(f"{folder.name}/{label} {name}: "
+                                     f"exit {result.returncode}, trace {result.stdout!r}, "
+                                     f"stderr {result.stderr!r}")
 
 
 def checked_fixture(tests, name, sha256):
@@ -101,14 +114,15 @@ def original_runtime(app, source, cases):
         [{"name": "app", "edition": "2024", "path": "unwinding.rs", "cfg": []}],
         {"unwinding.rs": source}, app, timeout=300, panic_strategy="unwind")
     for case in cases:
-        status = -signal.Signals[case["signal"]] if "signal" in case else case["status"]
-        expected = (status, case["stdout"].encode(), case["stderr"].encode())
-        for name, executable in [("oracle", oracle), ("candidate", candidate["executable"]["path"])]:
-            result = command([str(executable), case["case"]], folder,
-                             f'{name}-{case["case"]}', timeout=5, check=False)
-            actual = (result.returncode, result.stdout, result.stderr)
-            if actual != expected:
-                raise ValueError(f'PA40 {name}/{case["case"]}: expected {expected!r}, got {actual!r}')
+        with execution(case["case"]):
+            status = -signal.Signals[case["signal"]] if "signal" in case else case["status"]
+            expected = (status, case["stdout"].encode(), case["stderr"].encode())
+            for name, executable in [("oracle", oracle), ("candidate", candidate["executable"]["path"])]:
+                result = command([str(executable), case["case"]], folder,
+                                 f'{name}-{case["case"]}', timeout=5, check=False)
+                actual = (result.returncode, result.stdout, result.stderr)
+                if actual != expected:
+                    raise ValueError(f'PA40 {name}/{case["case"]}: expected {expected!r}, got {actual!r}')
     print(f"PASS: PA40: {len(cases)} executions agree with rustc using the original Rust panic runtime")
 
 
@@ -155,7 +169,8 @@ def main():
     if args.part != "foreign":
         source, cases, fixtures, expected = stdlib_cases()
         original_runtime(app, source, cases)
-        macro_unwind(app, fixtures, expected)
+        with execution("macro-unwind"):
+            macro_unwind(app, fixtures, expected)
 
 
 def foreign_unwind(app):

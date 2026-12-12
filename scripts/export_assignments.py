@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 
+import assignment_checks
 from case_inputs import support_files
 from course import ROOT, SIDECARS, check_relative_path, load_cases
 from course_suites import COMPANION_INVENTORY, companion_entries
@@ -23,6 +24,8 @@ PUBLIC_FILES = {
     "third_party/rust/COPYRIGHT", "third_party/rust/LICENSE-APACHE", "third_party/rust/LICENSE-MIT",
     "third_party/rust-analyzer/LICENSE-APACHE", "third_party/rust-analyzer/LICENSE-MIT",
     "scripts/backend.py", "scripts/setup_backend.py", "scripts/native_links.py",
+    "scripts/assignment_checks.py", "scripts/verify_assignment.py",
+    "scripts/self_host_cache.py", "scripts/self_host_ladder.py",
     "scripts/course.py", "scripts/case_inputs.py", "scripts/crate_graph.py", "scripts/upstream.py",
     "scripts/setup_reference.py",
     "scripts/course_suites.py", "scripts/finite_contracts.py", "scripts/reference_batches.py",
@@ -370,7 +373,7 @@ def export(revision, through, destination, *, include_pending=False):
                     makefile += (
                         "\ntest: test-driver\n"
                         ".PHONY: test-driver\n"
-                        "ifeq ($(origin RUSTGM_TEST_APP),undefined)\n"
+                        "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
                         "test-driver: all\n"
                         "endif\n"
                         "test-driver:\n"
@@ -402,22 +405,23 @@ def export(revision, through, destination, *, include_pending=False):
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa42-targets -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_export_census.py" --target-intrinsics --hosted std '
                         '--check-target-profile --app "$(abspath $(RUSTGM_TEST_APP))" '
-                        '--out "$(ROOT)/obj/pa42-targets/$$(date +%s%N)"\n'
+                        '--out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa42-targets/$$(date +%s%N))"\n'
                         "test-hosted:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa42-hosted -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa42 '
-                        '--allow-missing-avx512 --app "$(abspath $(RUSTGM_TEST_APP))" '
-                        '--out "$(ROOT)/obj/pa42-hosted/$$(date +%s%N)"\n'
+                        '--run-supported --app "$(abspath $(RUSTGM_TEST_APP))" '
+                        '--out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa42-hosted/$$(date +%s%N))"\n'
                     )
                 if stage == "pa43":
                     makefile += (
-                        "\n.PHONY: test-hosted\n"
+                        "\ntest: test-hosted\n.PHONY: test-hosted\n"
                         "ifeq ($(origin RUSTGM_TEST_APP),file)\n"
                         "test-hosted: all\n"
                         "endif\n"
                         "test-hosted:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa43-hosted-async -- '
-                        '$(PYTHON) "$(ROOT)/scripts/check_pa43_hosted.py" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
+                        '$(PYTHON) "$(ROOT)/scripts/check_pa43_hosted.py" '
+                        '--out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa43-hosted-async/$$(date +%s%N))" --app "$(abspath $(RUSTGM_TEST_APP))"\n'
                     )
                 if stage == "pa44":
                     makefile += (
@@ -429,11 +433,11 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-hosted:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa44-hosted -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa44 '
-                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa44-hosted/$$(date +%s%N)"\n'
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa44-hosted/$$(date +%s%N))"\n'
                         "test-source-transport:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa44-transport -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_pa44_source_transport.py" '
-                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa44-transport/$$(date +%s%N)"\n'
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa44-transport/$$(date +%s%N))"\n'
                     )
                 if stage == "pa45":
                     makefile += (
@@ -453,12 +457,12 @@ def export(revision, through, destination, *, include_pending=False):
                         "test-hosted:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/storage.py" run --prune-under obj/pa45-hosted -- '
                         '$(PYTHON) "$(ROOT)/scripts/check_hosted_fixture.py" --assignment pa45 '
-                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(ROOT)/obj/pa45-hosted/$$(date +%s%N)"\n'
+                        '--app "$(abspath $(RUSTGM_TEST_APP))" --out "$(or $(RUSTGM_CHECK_OUT),$(ROOT)/obj/pa45-hosted/$$(date +%s%N))"\n'
                         "test-self-hosting:\n"
                         '\t$(PYTHON) "$(ROOT)/scripts/pa37_self_host.py" '
                         '--work "$(PA45_WORK)" --optimization "$(PA45_OPT_LEVEL)" '
                         '--jobs "$(RUSTGM_TEST_JOBS)" $(PA45_ARTIFACT_ARG) '
-                        'complete --build-stage0\n'
+                        '$(PA45_ARGS) complete --build-stage0\n'
                     )
                 (tree / stage / "Makefile").write_text(makefile, encoding="utf-8")
             elif kind == "consumers":
@@ -476,6 +480,7 @@ def export(revision, through, destination, *, include_pending=False):
             "source_commit": commit,
             "backend_lock_sha256": hashlib.sha256((tree / "backend.lock.json").read_bytes()).hexdigest(),
             "cases": counts,
+            "verification": assignment_checks.verification(tree, active_entries, counts),
             "handouts_only": pending,
         })
         tree.rename(destination)
