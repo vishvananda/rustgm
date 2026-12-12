@@ -185,27 +185,22 @@ fn repeated_index_sites_share_paths_with_bounded_work_and_sparse_storage() -> Te
 fn captured_index_sources_execute_with_original_scalar_order_controls() -> TestResult {
     for &name in POSITIVE {
         let text = source(name)?;
-        let body = text.strip_prefix(native::CHECK).ok_or("check preamble")?;
-        native::check_cases(
+        native::check_literal_cases(
             "parallel/pa26/selected-index-captures-v1/native",
-            &[(name, body, false)],
+            &[(name, &text, false)],
         )?;
     }
     for name in ["store-order", "compound-order"] {
         let text =
             std::fs::read_to_string(root()?.join(format!("pa26/tests/spec/index-mut/{name}.rs")))?;
-        native::check_cases(
+        native::check_literal_cases(
             "parallel/pa26/selected-index-captures-v1/native",
-            &[(
-                name,
-                text.strip_prefix(native::CHECK).ok_or("check preamble")?,
-                false,
-            )],
+            &[(name, &text, false)],
         )?;
     }
     let text =
         std::fs::read_to_string(root()?.join("pa24/tests/spec/typed-capture-native/indices.rs"))?;
-    native::check_cases(
+    native::check_literal_cases(
         "parallel/pa26/selected-index-captures-v1/native",
         &[("scalar-dynamic-indices", &text, false)],
     )?;

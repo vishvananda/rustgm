@@ -72,12 +72,9 @@ fn generic_captures_execute_and_clean_up() -> Result<(), Box<dyn std::error::Err
     for &(name, reason) in CASES {
         if reason.is_empty() {
             let source = std::fs::read_to_string(fixture(name))?;
-            let source = source
-                .strip_prefix(native::CHECK)
-                .ok_or("missing check prefix")?;
-            native::check_cases(
+            native::check_literal_cases(
                 "parallel/pa24/generic-captures/native",
-                &[(name, source, false)],
+                &[(name, &source, false)],
             )?;
         }
     }

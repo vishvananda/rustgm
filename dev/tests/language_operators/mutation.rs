@@ -143,17 +143,9 @@ fn selected_mutable_index_places_and_evaluation_order_execute()
     let cases = names
         .iter()
         .zip(&sources)
-        .map(|(&name, source)| {
-            Ok((
-                name,
-                source
-                    .strip_prefix(native::CHECK)
-                    .ok_or("fixture check prefix")?,
-                false,
-            ))
-        })
-        .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-    native::check_cases("parallel/pa26/index-mut/native", &cases)
+        .map(|(&name, source)| (name, source.as_str(), false))
+        .collect::<Vec<_>>();
+    native::check_literal_cases("parallel/pa26/index-mut/native", &cases)
 }
 
 #[test]

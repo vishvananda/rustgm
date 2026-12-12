@@ -63,13 +63,7 @@ fn owned_helpers_execute() -> Result<(), Box<dyn std::error::Error>> {
     let cases = names
         .iter()
         .zip(&sources)
-        .map(|(case, source)| {
-            Ok((
-                case.0,
-                source.strip_prefix(native::CHECK).ok_or("check prefix")?,
-                case.2,
-            ))
-        })
-        .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-    native::check_cases("parallel/pa26/ord-helpers/native", &cases)
+        .map(|(case, source)| (case.0, source.as_str(), case.2))
+        .collect::<Vec<_>>();
+    native::check_literal_cases("parallel/pa26/ord-helpers/native", &cases)
 }

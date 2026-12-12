@@ -82,10 +82,10 @@ fn initializer_closure_values_execute() -> Result<(), Box<dyn std::error::Error>
     for &(name, accepted, _) in CASES {
         if accepted {
             let text = fixture(name)?;
-            let body = text
-                .strip_prefix(native::CHECK)
-                .ok_or("fixture lost its exact check prefix")?;
-            native::check_cases("parallel/borrowed-result/native", &[(name, body, false)])?;
+            native::check_literal_cases(
+                "parallel/borrowed-result/native",
+                &[(name, &text, false)],
+            )?;
         }
     }
     Ok(())

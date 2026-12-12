@@ -61,15 +61,9 @@ fn generic_receiver_wrappers_execute_and_drop() -> Result<(), Box<dyn std::error
     for &(name, accepted) in CASES {
         if accepted {
             let source = std::fs::read_to_string(fixture(name))?;
-            native::check_cases(
+            native::check_literal_cases(
                 "parallel/pa24/generic-receivers/native",
-                &[(
-                    name,
-                    source
-                        .strip_prefix(native::CHECK)
-                        .ok_or("missing check prefix")?,
-                    false,
-                )],
+                &[(name, &source, false)],
             )?;
         }
     }
