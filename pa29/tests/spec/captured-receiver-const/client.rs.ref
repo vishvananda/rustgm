@@ -40,7 +40,7 @@ function @read_four(%p0 : u8) -> u8 {
     %t6 = call u8 @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i3(%t5)
     return u8 %t6
 }
-function @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i2(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i2(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:
@@ -65,7 +65,7 @@ function @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i2(%p
   block ^b5:
     unreachable
 }
-function @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i3(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$19_706132395f72656365697665725f636f6e7374$b$0$d$6.i3(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:

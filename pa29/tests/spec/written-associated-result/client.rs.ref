@@ -46,7 +46,7 @@ function @observe(%p0 : u8) -> u8 {
     %t18 = load u8 $s2
     return u8 %t18
 }
-function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c745f636c69656e74$internal$rg.24.i1(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c745f636c69656e74$internal$rg.24.i1(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : obj<16x8>
@@ -63,7 +63,7 @@ function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c
     copyobj 16x8 %t4, %p0
     return void
 }
-function @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b$1$d$26.i4(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b$1$d$26.i4(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -71,7 +71,7 @@ function @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b
     %t1 = load ptr %t0
     return ptr %t1
 }
-function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c745f636c69656e74$internal$rg.70.i2(%p0 : ptr) -> ptr {
+function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c745f636c69656e74$internal$rg.70.i2(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -79,7 +79,7 @@ function @rgc$6_636c69656e74$32_7772697474656e5f6173736f6369617465645f726573756c
     %t1 = call ptr @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b$0$d$18.i3(%t0)
     return ptr %t1
 }
-function @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b$0$d$18.i3(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$25_7772697474656e5f6173736f6369617465645f726573756c74$b$0$d$18.i3(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

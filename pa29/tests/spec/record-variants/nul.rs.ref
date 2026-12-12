@@ -140,7 +140,7 @@ function @entry() -> i32 {
   block ^b29:
     unreachable
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$8_706f736974696f6e$.i1(%p0 : ptr) -> i64 {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$8_706f736974696f6e$.i1(%p0 : ptr) -> i64 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : i64
   slot $s2 : i64
@@ -181,7 +181,7 @@ function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$8_706f736
     %t11 = load i64 $s1
     return i64 %t11
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$8_696e746572696f72$.i2(%p0 : ptr, %p1 : i64) -> void {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$8_696e746572696f72$.i2(%p0 : ptr, %p1 : i64) -> void [binding=internal] {
   slot $s0 : i64
   slot $s1 : obj<16x8>
   block ^b0:

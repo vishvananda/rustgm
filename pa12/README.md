@@ -176,6 +176,12 @@ bytes, escape quote/backslash and LF/CR/tab, and use lowercase `\xHH` for remain
 UTF-8 bytes. Every line ends in LF. Hash iteration must not affect ordering.
 This is an output view of typed facts; no frontend phase reparses it.
 
+Check `let f: fn(u8) -> E = <E>::Tuple;` followed by `let _ = f(7);`.
+Inspect the tag and payload transfer as well as the unit variant in
+[qualified construction](tests/spec/enums/qualified-variants.rs).
+[PA13](../pa13/tests/spec/enums/qualified-variants.rs) adds arm selection
+and destructuring.
+
 ## Run the tests
 
 Run the PA12 test target from the repository root.

@@ -2,7 +2,12 @@
 use super::{mutation::frontend, native};
 use std::path::{Path, PathBuf};
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../pa26/tests/spec/assignment/{name}.rs"))
+    let base = if name == "raw" {
+        "pa27/tests/spec/operators"
+    } else {
+        "pa26/tests/spec"
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../{base}/assignment/{name}.rs"))
 }
 const ACCEPTED: &[&str] = &[
     "generic-primitive-boundary",

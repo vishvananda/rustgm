@@ -316,7 +316,11 @@ impl Resolver<'_> {
                     self.hygienic_lexical(c, offset, name, Namespace::Value)?
                     && matches!(
                         self.facts.definitions[binding.target.0 as usize].kind,
-                        DefKind::Const | DefKind::Static | DefKind::Constructor | DefKind::Variant
+                        DefKind::Const
+                            | DefKind::Static
+                            | DefKind::Constructor
+                            | DefKind::Variant
+                            | DefKind::Generic
                     )
                 {
                     if mutable
@@ -328,6 +332,15 @@ impl Resolver<'_> {
                             c,
                             node,
                             "pattern binding cannot shadow a constant, static or constructor",
+                        ));
+                    }
+                    // Only const parameters live in the value namespace. A bare
+                    // pattern resolves to that parameter, whose value is unknown.
+                    if self.facts.definitions[binding.target.0 as usize].kind == DefKind::Generic {
+                        return Err(self.error(
+                            c,
+                            node,
+                            "const parameters cannot be used in patterns",
                         ));
                     }
                     self.facts.references.push(Reference {

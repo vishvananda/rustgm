@@ -8,12 +8,12 @@ function @entry() -> i32 {
     %t3 = convert zext i32 u8 %t2
     return i32 %t3
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$6_7363616c6572$.i1() -> ptr {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$6_7363616c6572$.i1() -> ptr [binding=internal] {
   block ^b0:
     %t0 = addr @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$52$d$133.i2
     return ptr %t0
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$52$d$133.i2(%p0 : u8) -> u8 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$52$d$133.i2(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0

@@ -19,6 +19,21 @@ impl Checker<'_> {
     pub(super) fn projected_storage(&mut self, solved: &Solved) -> Result<Vec<TypeId>, Error> {
         let mut roots = Vec::new();
         if self.facts.source_bindings.is_none() {
+            // Destruction also classifies the places introduced by implicit
+            // pattern dereferences, even for a length-only slice test.
+            if self.facts.generics.has_nominal_requirements {
+                for &(id, term) in &self.state.pattern_types {
+                    if matches!(
+                        self.facts.patterns.nodes[id.0 as usize].kind,
+                        Pattern::Dereference { .. }
+                    ) && let Some(Type::Reference { referent, .. }) =
+                        self.facts.types.kind(solved.types[term.0 as usize])
+                        && self.facts.types.contains_nominals(referent) == Some(true)
+                    {
+                        roots.push(referent);
+                    }
+                }
+            }
             return Ok(roots);
         }
         let mut work = 0;

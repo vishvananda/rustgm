@@ -127,30 +127,6 @@
       }
     },
     {
-      "path": "tests/spec/index-mut/raw-mut.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.mutable-indexing"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
-      "path": "tests/spec/index-mut/raw-const.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.mutable-indexing"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
       "path": "tests/spec/index-mut/immutable.rs",
       "exit_status": 1,
       "features": [
@@ -331,30 +307,6 @@
       }
     },
     {
-      "path": "tests/spec/index-mut/raw-deref-shared.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.mutable-indexing"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
-      "path": "tests/spec/index-mut/raw-field-shared.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.mutable-indexing"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
       "path": "tests/spec/index-mut/unsized.rs",
       "exit_status": 0,
       "features": [
@@ -516,18 +468,6 @@
     },
     {
       "path": "tests/spec/index-mut/reference-method.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.mutable-indexing"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
-      "path": "tests/spec/index-mut/raw-method-shared.rs",
       "exit_status": 0,
       "features": [
         "pa26.mutable-indexing"

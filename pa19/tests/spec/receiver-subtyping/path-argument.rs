@@ -1,3 +1,5 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 fn check(ok: bool) {
     if !ok {
         let _ = fail(0);
@@ -21,7 +23,7 @@ impl<T, E> Res<T, E> {
         }
     }
 }
-fn apply<T, U, F: Mapper<T, U>>(r: Option<T>, f: F) -> Option<U> {
+fn apply<T, U, F: Mapper<T, U>>(r: Maybe<T>, f: F) -> Maybe<U> {
     match r {
         Some(t) => Some(f.call(t)),
         None => None,
@@ -43,12 +45,12 @@ impl<'a, R: Conv<Cow<'a>>> Mapper<Cow<'a>, R> for ByConv {
         R::conv(c)
     }
 }
-// The parameter `Res<T, E>` and `Option<T>` have known heads with holes
+// The parameter `Res<T, E>` and `Maybe<T>` have known heads with holes
 // inside; the argument still subtypes into them.
 fn by_method_path<'de: 'a, 'a, R: Conv<Cow<'a>>>(r: Res<Cow<'de>, u8>) -> Res<R, u8> {
     Res::map(r, ByConv)
 }
-fn by_function<'de: 'a, 'a, R: Conv<Cow<'a>>>(r: Option<Cow<'de>>) -> Option<R> {
+fn by_function<'de: 'a, 'a, R: Conv<Cow<'a>>>(r: Maybe<Cow<'de>>) -> Maybe<R> {
     apply(r, ByConv)
 }
 fn main() {

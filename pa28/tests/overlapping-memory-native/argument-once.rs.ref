@@ -52,7 +52,7 @@ function @rg.16() -> void {
     store ptr %t22, $s6
     %t23 = load ptr $s6
     %t24 = call i64 @rg.15(%t23)
-    call void @rg.intrinsic.copy.t74(%t17, %t21, %t24)
+    call void @rg.intrinsic.copy.t0(%t17, %t21, %t24)
     %t25 = load u32 $s2
     %t26 = cmp eq u32 %t25, 1
     %t27 = convert trunc i1 i64 %t26
@@ -99,7 +99,7 @@ function @rg.15(%p0 : ptr) -> i64 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.copy.t74(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 1

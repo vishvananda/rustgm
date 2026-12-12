@@ -3089,7 +3089,7 @@
     },
     {
       "path": "tests/spec/generic-captures/cleanup.rs",
-      "source_sha256": "2e2f06bef0128966134c17a8e02f585352b9a46f3cccf0fde4a753ce44974578",
+      "source_sha256": "f089a43526eaa8432439c5c1ea5cb40420f398475971e75b3b6f306190a9370f",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -3835,7 +3835,7 @@
     },
     {
       "path": "tests/spec/generic-receivers/drop-once.rs",
-      "source_sha256": "2bd6729b32df623e7ccb83aff77b68a135873b905c070d2b9313da7ae219001d",
+      "source_sha256": "e2f1eae4637411934abd6f6feb762cf9e0f31d3d3864dcace8672c6395ed3731",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -4286,7 +4286,7 @@
     },
     {
       "path": "tests/spec/initializer-owners/inline.rs",
-      "source_sha256": "2ef1fd7fb9d386df8050a5baf5a644d1f108b22055b4588fee8a4423083d3a48",
+      "source_sha256": "e5f3a1a64c7de01b080e4043ef07e738cc3b63370c65e17117acf2f18d72f8d2",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -12266,7 +12266,7 @@
     },
     {
       "path": "tests/spec/match-captures/argument.rs",
-      "source_sha256": "1b57e7ea6bac15c5d861213f270b4e9687a4e21164cb68bbe69e3f5ec4c720d3",
+      "source_sha256": "c82060cd5127a2f7d7458fb42ca39f845b2e86184f8c1639fa840b15cce35280",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -12314,7 +12314,7 @@
     },
     {
       "path": "tests/spec/match-captures/callback.rs",
-      "source_sha256": "19cceb82697a3f7e808a08728b0a878960ae8100c50cb43eb3756aba976c1b36",
+      "source_sha256": "8f547066619572a870c08465883c2f01ff6f072c496590d8c970efd66e4cc47c",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -12338,7 +12338,7 @@
     },
     {
       "path": "tests/spec/match-captures/fold.rs",
-      "source_sha256": "b3452b65dbfcda14de571e0a1d5c4b6f41e282e0536583138b04113f6a751e99",
+      "source_sha256": "d460f7e6884879d01533af034486d2ea3a95f3a4d28d5a1ca42f11b0a0a2b094",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -12362,7 +12362,7 @@
     },
     {
       "path": "tests/spec/match-captures/guard.rs",
-      "source_sha256": "d97c29906ec2673ff2f5eb1b8fa5e61263534aae0798f281454410c35ec5ccb0",
+      "source_sha256": "908eefdb9cd4b26a655a930f3ea51287933cc67159bf3b49430825f028792e7b",
       "exit_status": 0,
       "input": "file",
       "rustc": {
@@ -12410,29 +12410,21 @@
     },
     {
       "path": "tests/spec/match-captures/native-order.rs",
-      "source_sha256": "80c195f22ab64be2ab6a4d1b8393aee0b8dc69ea4ac530468ff18fe9fec4cc12",
+      "source_sha256": "8adff5d7e45541a491a2915730de293d7781ddfdfbe24d27cd85969ce057011f",
       "exit_status": 0,
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
       ],
       "rustc": {
-        "kind": "library",
+        "kind": "program",
         "status": 0,
-        "emit": "obj",
-        "default_lints": false
-      },
-      "library": {
-        "crate_name": "match_capture",
-        "disambiguator": "native_order"
+        "emit": "obj"
       },
       "native": {
-        "kind": "object",
-        "reason": "Library object contract; actual observer execution separately required by the maintainer packet."
-      },
-      "auxiliary": [
-        "tests/spec/match-captures/observer.c"
-      ]
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/match-captures/owned-arm.rs",
@@ -12498,7 +12490,7 @@
     },
     {
       "path": "tests/spec/match-captures/shared-callback.rs",
-      "source_sha256": "6131a0c810b3037400e90ac8195ccf8f507aca473d59c4f94777a7025d5135d8",
+      "source_sha256": "76d29338e9ac8ba2a6e524300f9ab737fafddbe60abc4b8bfe07b4bcc02ac915",
       "exit_status": 1,
       "input": "file",
       "rustc": {
@@ -12685,7 +12677,7 @@
     },
     {
       "path": "tests/spec/match-captures/wrong-result.rs",
-      "source_sha256": "d7fd7ce20ce0cab9d137a4723eec2e9c33ffe68c383ab014dcd9bf0ed473e9c9",
+      "source_sha256": "756c48a7420c1c878699cc8fa1adfca2b786a5c50016268579978125fc8462f5",
       "exit_status": 1,
       "input": "file",
       "rustc": {
@@ -12894,7 +12886,7 @@
     },
     {
       "path": "tests/spec/flatten-helper-inputs/native-order.rs",
-      "source_sha256": "2ff6bda84da1cc034c24ab1d22ba36cb345d5975f83351fc4b6631d509690d28",
+      "source_sha256": "ad34b8f3bfed07d6099cb3c27ba5d033903b902e31ab6ba4253d2e045a339cba",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -12902,22 +12894,14 @@
         "pa21.opaque-results"
       ],
       "rustc": {
-        "kind": "library",
+        "kind": "program",
         "status": 0,
-        "emit": "obj",
-        "default_lints": false
-      },
-      "library": {
-        "crate_name": "flatten_helper",
-        "disambiguator": "native_order"
+        "emit": "obj"
       },
       "native": {
-        "kind": "object",
-        "reason": "Library object contract; actual observer execution qualified separately."
-      },
-      "auxiliary": [
-        "tests/spec/flatten-helper-inputs/observer.c"
-      ]
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/flatten-helper-inputs/shared-output-explicit.rs",
@@ -13551,7 +13535,7 @@
     },
     {
       "path": "tests/spec/flatten-helper-outputs/native-value.rs",
-      "source_sha256": "7c557ce51aacf27ee0214ae39251bb3f19f2e469a2af7fccbe670120a640c5a8",
+      "source_sha256": "c5c49af2a2b11b4f27f39ebb744de4cbe09b8ef3dce73f6e49e7dfbf0e29a761",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13559,26 +13543,18 @@
         "pa21.opaque-results"
       ],
       "rustc": {
-        "kind": "library",
+        "kind": "program",
         "status": 0,
-        "emit": "obj",
-        "default_lints": false
-      },
-      "library": {
-        "crate_name": "flatten_helper",
-        "disambiguator": "native_value"
+        "emit": "obj"
       },
       "native": {
-        "kind": "object",
-        "reason": "Library object contract; actual observer execution qualified separately."
-      },
-      "auxiliary": [
-        "tests/spec/flatten-helper-outputs/observer.c"
-      ]
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/flatten-helper-outputs/native-value-explicit.rs",
-      "source_sha256": "c1ca9b0bca6bb901e45d11eb25d5c8cffbe49d1112c28de5119e562b22190c6e",
+      "source_sha256": "2e71c53f0c799e297284bcca8b4903e93cbbe4f51e06b58392ef99fbd679a25c",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13586,22 +13562,14 @@
         "pa21.opaque-results"
       ],
       "rustc": {
-        "kind": "library",
+        "kind": "program",
         "status": 0,
-        "emit": "obj",
-        "default_lints": false
-      },
-      "library": {
-        "crate_name": "flatten_helper",
-        "disambiguator": "native_value_explicit"
+        "emit": "obj"
       },
       "native": {
-        "kind": "object",
-        "reason": "Library object contract; actual observer execution qualified separately."
-      },
-      "auxiliary": [
-        "tests/spec/flatten-helper-outputs/observer.c"
-      ]
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/rigid-candidate-headers/closure.rs",
@@ -13808,7 +13776,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/while-let-digits.rs",
-      "source_sha256": "960ff480f55e7099bb6a45cf69e7ddf50cc7fcc50f3dc769d0bdfeac7c437d5e",
+      "source_sha256": "569272071402555678b66da83cfaac5a28f95ed3b995b117c2bed0bd4f07c1ce",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13820,7 +13788,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -13828,7 +13795,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/if-let-copy.rs",
-      "source_sha256": "b42d37692b1dd06e13887c35b9c0623d0df7b279739a330a05b78805b8496e48",
+      "source_sha256": "3435205ae2ada2e331aa6f323631125be88ec4e35dc39a9461e51b7d866d99a0",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13840,7 +13807,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -13848,7 +13814,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/while-let-mutable.rs",
-      "source_sha256": "95ff01645da055a5a64cd98d134827496170fd5551a028f9a7f92c546e2dbc48",
+      "source_sha256": "a713ac9925dae06cbeee8f93a9427ca5fb29173c75ff89139e08947420a8518e",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13860,7 +13826,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -13868,7 +13833,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/while-let-owned.rs",
-      "source_sha256": "4884dc0597c5cbfb94ac2081365ee70645acb28de090d60799f2f3bbeb70d027",
+      "source_sha256": "39360fc94c8e8be503ae642e2a951b160cd79c5a86aa1b13333a0c8a454c69a6",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13880,7 +13845,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -13888,7 +13852,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/if-let-nested-closure.rs",
-      "source_sha256": "b48c15d6c1f6eca803308ddc7920d0854139a3afb22c245651cb321cd687eb35",
+      "source_sha256": "ab7abd1329a09731d2a16cb5fe5ad73a6ffc387c1a2f109475ad4ea4b771265e",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -13900,7 +13864,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -13908,7 +13871,7 @@
     },
     {
       "path": "tests/spec/let-condition-captures/while-let-moved.rs",
-      "source_sha256": "9cb50d146da1c5e235bf9d98ab4b0bea4722df02dd9a55ee50698fe5677491ae",
+      "source_sha256": "d83779ee39e0e0ec1cd2b4298378c130214777c64d5f27b868d9b1b32bc5b300",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -13919,12 +13882,11 @@
         "status": 1,
         "emit": "obj",
         "default_lints": true
-      },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs"
+      }
     },
     {
       "path": "tests/spec/let-condition-captures/if-let-fn-mutation.rs",
-      "source_sha256": "b972be37de5b8927c2833f4f37b38bb81bfe43e63d13f69877a9d7888fc5aa09",
+      "source_sha256": "ccc8dc50bde99a49cddeec264f501e5e585c088403426cdbcf82b8d2f484aaaa",
       "exit_status": 1,
       "input": "file",
       "features": [
@@ -13935,8 +13897,7 @@
         "status": 1,
         "emit": "obj",
         "default_lints": true
-      },
-      "maintainer_origin": "dev/tests/source_closures/let_conditions.rs"
+      }
     },
     {
       "path": "tests/spec/inherited-input-regions/annotated-deref.rs",
@@ -14618,7 +14579,7 @@
     {
       "path": "tests/spec/premise-results/filter-map-struct.rs",
       "exit_status": 0,
-      "source_sha256": "b6bf1d08c1e16c6f01b7a7a5839e381abac62d05e23bfde574e63fcc7e92fe81",
+      "source_sha256": "68a1621ed26c016f0f1b5fad1bf75d17420b68914ca0096582e49fd1115acb34",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14629,7 +14590,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14639,7 +14599,7 @@
     {
       "path": "tests/spec/premise-results/filter-map-method.rs",
       "exit_status": 0,
-      "source_sha256": "3c8d142f6a0c97d8de1b019cf7fd7586ab88deded5b06c51c47dbb345d3ea99c",
+      "source_sha256": "8d12dbc9ffbcccf36816926cef09b483a92857b03231b472d10379c2e081d9f5",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14650,7 +14610,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14660,7 +14619,7 @@
     {
       "path": "tests/spec/premise-results/filter-map-turbofish.rs",
       "exit_status": 0,
-      "source_sha256": "1eb75bf739c26d4d4fff2ab59df08eb1024ef4c35be52fbc37d7a78600bae916",
+      "source_sha256": "ee350a881e697b0562ff3a78e9c70a2cc76176b1720d045381d768cea6d9c527",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14671,7 +14630,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14681,7 +14639,7 @@
     {
       "path": "tests/spec/premise-results/filter-map-concrete-input.rs",
       "exit_status": 0,
-      "source_sha256": "b8811f410856a234d4c789caf08b0522e669d176d6202c12f6419202eedcce3b",
+      "source_sha256": "b8ab103352c8168c66d7f7d6767cfe4b421c3b015c5e3b24aae2618a65cb7d21",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14692,7 +14650,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14702,7 +14659,7 @@
     {
       "path": "tests/spec/premise-results/method-concrete-input.rs",
       "exit_status": 0,
-      "source_sha256": "b318ac0cbd78084746c9e22c89223d3733f136f37c5b9764f73448cb89407b99",
+      "source_sha256": "e79f96f47fb62bddae6f2225bdec383cf1287e7134429918d92d1a3faebd4c9b",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14713,7 +14670,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14723,7 +14679,7 @@
     {
       "path": "tests/spec/premise-results/output-not-option.rs",
       "exit_status": 1,
-      "source_sha256": "1b3bd579ba20d6e8b2f2b1e91ec55ae504282fa2feb04ade9619b6191f718fc1",
+      "source_sha256": "328c6f034075e849832578508801d316bf425c48b6227020ba82ee5eea4f1cf2",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14734,13 +14690,12 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
     },
     {
       "path": "tests/spec/premise-results/item-conflict.rs",
       "exit_status": 1,
-      "source_sha256": "2fe17b5180e7b4f1da7af88842216343f19054a32ed8b04b09635f3080847e22",
+      "source_sha256": "6eca78943f16eb381ba82c4cce5001b1844249deff5c600cdc52471def7f0496",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14751,13 +14706,12 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
     },
     {
       "path": "tests/spec/premise-results/two-gathers.rs",
       "exit_status": 1,
-      "source_sha256": "1414c83915106af45d620261d1ec0768368d1d1f5df6929aff82e8a8707f8ff4",
+      "source_sha256": "d5e8c010347abc1492da10e32a88388057f3a22b73f32cc1b6ac26a1a09b2c42",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14768,7 +14722,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
     },
     {
@@ -14850,7 +14803,7 @@
     {
       "path": "tests/spec/method-path-callables/trait-path-map.rs",
       "exit_status": 0,
-      "source_sha256": "cbdd7ff08f6142f19d10eff9c08f02926960b760c4b9ce790c7151c27a7af7a9",
+      "source_sha256": "da4f679d052f243800d9a771c119317d5a1d97131fd26d3bafe7602dfde90d13",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14861,7 +14814,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14871,7 +14823,7 @@
     {
       "path": "tests/spec/method-path-callables/trait-path-opaque.rs",
       "exit_status": 0,
-      "source_sha256": "81ba8535bbf202c3dbe59c6ef2fcc8d972f88eab6e6bc5fd99fb0bb3624dac52",
+      "source_sha256": "eb63e00809494cef09b7fe21289d584c9a2b3cde7a07db2d31ab3b4b0c401c92",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14882,7 +14834,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14892,7 +14843,7 @@
     {
       "path": "tests/spec/method-path-callables/elided-self-opaque.rs",
       "exit_status": 0,
-      "source_sha256": "af8b05083103106fb8cd0d5b45b0f14b25d8657fe462bb1581b5bae6601a8e43",
+      "source_sha256": "a4d5a0404117552375642642eaba00cebb3e4a453035015d9791f622620aa6fb",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14903,7 +14854,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14913,7 +14863,7 @@
     {
       "path": "tests/spec/method-path-callables/two-views-expected.rs",
       "exit_status": 0,
-      "source_sha256": "2e9beee73f15848694906dc2807a6b8e6446dfd6f5869c8d68430666bb2269c8",
+      "source_sha256": "20b7eaa33249df9f8a170e2445ac934b5b78c18a88c7e9de72de907fc6fd1612",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14924,7 +14874,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14934,7 +14883,7 @@
     {
       "path": "tests/spec/method-path-callables/inherent-path-map.rs",
       "exit_status": 0,
-      "source_sha256": "9532aaf9c79f12c36a5de0a908711af0e84588daf83c5b4c40547822146e3a9b",
+      "source_sha256": "3392fbf048ba63b13dc84ffda5df786554404a88ffb0e20ca33b13a1c3471669",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14945,7 +14894,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14955,7 +14903,7 @@
     {
       "path": "tests/spec/method-path-callables/opaque-iterator-receiver.rs",
       "exit_status": 0,
-      "source_sha256": "839ebed0ecae2c6f6b993c36a07064bb9892e15b909c2fe09a81c7b936387f60",
+      "source_sha256": "3170f8cec23b098c8e5fa1c6a46ea5d95e9fb9d5a233139563e2ad1040ad783b",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14966,7 +14914,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "Stage 1 reduction of a trait method item taking the borrowed opaque iterator supplied by its caller",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14976,7 +14923,7 @@
     {
       "path": "tests/spec/method-path-callables/trait-path-no-impl.rs",
       "exit_status": 1,
-      "source_sha256": "197dd5d13d40bbb381d310a06a32a79705fcda318a38c1c81434e8ef23864362",
+      "source_sha256": "29a58fc5dc56ed59ad9b0686246a6d05dd1a989ccc650a364fad7ec23a28ef3a",
       "input": "file",
       "features": [
         "pa24.closure-captures-and-calls"
@@ -14987,7 +14934,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
     },
     {
@@ -15153,7 +15099,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census instance family: a trait method value whose implementation takes its own late lifetime, passed to a generic callee that names it again at fresh lifetimes",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -15192,6 +15137,266 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/callable-results/returned-loan-last-use.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-results/argument-temporary-bad.rs",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/callable-results/argument-temporary-binding.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-results/argument-temporary-direct.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captures/clone-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/captures/clone-owned.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captures/clone-wrap-call.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captures/reference-field-by-key.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/split-pointer.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/static-result-fallback.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/static-result-qualified.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/static-result-receiver.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/static-result-self-path.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/scoped-lookup/static-result-unsatisfied.rs",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/captures/opaque-bound-item.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/method-path-callables/hidden-trait-method-item.rs",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

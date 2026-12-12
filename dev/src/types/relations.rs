@@ -49,6 +49,7 @@ struct Relation {
     right: Scope,
     unsize: bool,
     reborrow: bool,
+    invariant: bool,
 }
 /// Body-level identities for the retained graph. Nested callable placeholders
 /// remain graph-local and cannot be mistaken for named body lifetimes.
@@ -338,6 +339,7 @@ impl<'a> Constraints<'a> {
                 expected,
                 unsize: false,
                 reborrow: false,
+                invariant: parent.invariant || variance == Variance::Invariant,
                 ..parent
             })?;
         }
@@ -349,6 +351,7 @@ impl<'a> Constraints<'a> {
                 right: parent.left,
                 unsize: false,
                 reborrow: false,
+                invariant: parent.invariant || variance == Variance::Invariant,
             })?;
         }
         Ok(())
@@ -361,6 +364,17 @@ impl<'a> Constraints<'a> {
         variance: Variance,
         source: u32,
     ) -> Result<(), Error> {
+        // Two independent subtype checks can each shorten the inputs of
+        // a function pointer. In invariant storage the same instantiation
+        // must work in both directions. Equating the slots here preserves
+        // repeated lifetimes while allowing the binder names to permute.
+        let variance = if relation.invariant
+            && (actual.bound_parts().is_some() || expected.bound_parts().is_some())
+        {
+            Variance::Invariant
+        } else {
+            variance
+        };
         let actual = self.region(actual, relation.left)?;
         let expected = self.region(expected, relation.right)?;
         if matches!(variance, Variance::Covariant | Variance::Invariant) {
@@ -421,6 +435,7 @@ impl<'a> Constraints<'a> {
             expected,
             unsize,
             reborrow: false,
+            invariant: false,
             left: Scope(0),
             right: Scope(0),
         })?;
@@ -479,6 +494,7 @@ impl<'a> Constraints<'a> {
             expected,
             unsize,
             reborrow: true,
+            invariant: false,
             left: Scope(0),
             right: Scope(0),
         })?;

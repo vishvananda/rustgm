@@ -76,7 +76,7 @@ function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.55() -> void {
     return void
 }
 declare function @rg_generator_observe(%p0 : u8) -> void
-function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i7(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i7(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<2x1>
   slot $s2 : obj<2x1>
@@ -227,7 +227,7 @@ function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.53(%p0 : i1) -> vo
     call void @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.48(%t13)
     return void
 }
-function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i9(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i9(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : obj<2x1>
@@ -359,7 +359,7 @@ declare function @rg_generator_advance(%p0 : u8) -> u8
 declare function @rg_generator_effect() -> void
 declare function @abort() -> void [return=noreturn]
 declare function @rg_generator_set_arm(%p0 : i1) -> void
-function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i8(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i8(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : u8
@@ -456,7 +456,7 @@ function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i8(%p0 : ptr, %
 declare function @rg_generator_loop(%p0 : u8) -> i1
 declare function @rg_generator_emit(%p0 : u8) -> i1
 declare function @rg_generator_step(%p0 : u8, %p1 : u32) -> u8
-function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i10(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$9_67656e657261746f72$6_726573756d65$internal$rg.36.i10(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<2x1>
   slot $s2 : obj<2x1>

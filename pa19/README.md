@@ -168,6 +168,17 @@ receivers reborrow their source, including reference-valued Self. Built-in
 reference dereferencing is required here; general user Deref and unsized value
 relationships remain later work.
 
+Try a trait method taking `Self` and returning `u16`. Even with a placeholder
+in the path, `73u8` can select the `u8` implementation. Compare a missing
+implementation and two applicable candidates. Add unrelated impls while
+keeping the receiver, arguments and premises fixed. If each query visits
+all of them, narrow the search before running a large graph.
+
+Resolve written paths before requesting library declarations. Renaming a
+local trait from `Sub` to `Add` should leave its role unchanged. Use a slice
+pattern to inspect a returned slice here. Associated results arrive in PA20,
+callable bounds in PA24 and the library slice length method in PA26.
+
 ## Static dispatch and execution
 
 Check every source body, including unused generic/default bodies, with its own

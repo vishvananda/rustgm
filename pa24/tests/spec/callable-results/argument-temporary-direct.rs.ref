@@ -1,0 +1,84 @@
+function @rg.16() -> void {
+  slot $s0 : u8
+  slot $s1 : u8
+  slot $s2 : u8
+  slot $s3 : ptr
+  slot $s4 : ptr
+  slot $s5 : obj<8x8>
+  slot $s6 : ptr
+  slot $s7 : ptr
+  slot $s8 : obj<8x8>
+  block ^b0:
+    store u8 3, $s0
+    %t0 = addr $s0
+    store ptr %t0, $s3
+    %t1 = addr $s3
+    store ptr %t1, $s4
+    %t2 = load ptr $s4
+    %t3 = addr $s5
+    call void @rg.14.i1(%t3, %t2)
+    %t4 = addr $s5
+    %t5 = call u8 @rg.15.i2(%t4)
+    store u8 %t5, $s1
+    %t6 = addr $s0
+    store ptr %t6, $s6
+    %t7 = addr $s6
+    store ptr %t7, $s7
+    %t8 = load ptr $s7
+    %t9 = addr $s8
+    call void @rg.14.i3(%t9, %t8)
+    %t10 = addr $s8
+    %t11 = call u8 @rg.15.i2(%t10)
+    store u8 %t11, $s2
+    %t12 = load u8 $s1
+    %t13 = load u8 $s2
+    %t14 = binary add u8 %t12, %t13
+    %t15 = cmp ult u8 %t14, %t12
+    branch %t15, ^b1, ^b2
+  block ^b2:
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14.i1(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @rg.15.i2(%p0 : ptr) -> u8 {
+  slot $s0 : obj<8x8>
+  slot $s1 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = load ptr $s0
+    store ptr %t1, $s1
+    %t2 = load ptr $s1
+    %t3 = load ptr %t2
+    %t4 = load u8 %t3
+    return u8 %t4
+}
+function @rg.14.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

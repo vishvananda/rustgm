@@ -177,6 +177,10 @@ and `FunctionPointer`. Adjustment kinds are `never`, `function-pointer` and
 `equality`. An `equality` adjustment records the destination type when equality
 depends on pending region obligations; it does not prove those obligations.
 
+As a numbering check, duplicate a function that introduces a pending borrow.
+The two region variables can both print as `region:1`. Resolve their uses
+within the owning body even if your internal identifiers are global.
+
 ## Run the tests
 
 Run the PA9 test target from the repository root.

@@ -4,7 +4,7 @@ function @rg.14() -> void {
   slot $s2 : obj<4x4>
   slot $s3 : obj<4x4>
   block ^b0:
-    %t0 = addr @rg.intrinsic.read_volatile.t64
+    %t0 = addr @rg.intrinsic.read_volatile.t0
     store ptr %t0, $s0
     store u32 7, $s2
     %t1 = addr $s2
@@ -16,7 +16,7 @@ function @rg.14() -> void {
     call void %t3(%t5, %t4) as (%p0 : ptr, %p1 : ptr) -> void
     return void
 }
-function @rg.intrinsic.read_volatile.t64(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read_volatile.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

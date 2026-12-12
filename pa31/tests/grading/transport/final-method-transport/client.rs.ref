@@ -22,7 +22,7 @@ function @observed_override() -> u8 {
     %t2 = call u8 @rgc$6_636c69656e74$29_66696e616c5f6d6574686f645f7472616e73706f72745f636c69656e74$internal$rg.56(%t1)
     return u8 %t2
 }
-function @rgc$4_62617365$22_66696e616c5f6d6574686f645f7472616e73706f7274$f$5_53636f7265$5_6669786564$.i3(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$22_66696e616c5f6d6574686f645f7472616e73706f7274$f$5_53636f7265$5_6669786564$.i3(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

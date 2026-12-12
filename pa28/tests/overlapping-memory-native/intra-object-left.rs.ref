@@ -30,7 +30,7 @@ function @rg.16() -> void {
     %t13 = binary mul i64 0, 4
     %t14 = addr $s0
     %t15 = index u8 %t14, %t13
-    call void @rg.intrinsic.copy.t70(%t11, %t15, 1)
+    call void @rg.intrinsic.copy.t0(%t11, %t15, 1)
     %t16 = cmp uge i64 0, 4
     branch %t16, ^b10, ^b13
   block ^b13:
@@ -100,7 +100,7 @@ function @rg.16() -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.copy.t70(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 8

@@ -115,7 +115,7 @@ function @rg.127.i3(%p0 : ptr) -> ptr {
     branch %t5, ^b1, ^b2
   block ^b2:
     %t6 = addr $s2
-    call void @rg.intrinsic.read.t314(%t6, %t0)
+    call void @rg.intrinsic.read.t0(%t6, %t0)
     %t7 = addr $s2
     %t8 = addr $s1
     copyobj 16x8 %t7, %t8
@@ -169,7 +169,7 @@ function @rg.13(%p0 : i1) -> void {
     unreachable
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.read.t314(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 16x8 %p1, %p0
     return void

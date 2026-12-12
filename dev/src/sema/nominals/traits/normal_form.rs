@@ -429,7 +429,9 @@ impl Query {
                 .output_for_checked_premise(facts, application)
                 .map(Some);
         }
-        if !source.callable_result() {
+        if !source.callable_result()
+            && !matches!(source, selection::Source::LanguageOperation { .. })
+        {
             return Ok(None);
         }
         let definition = crate::sema::projections::Definition::alias(
@@ -438,11 +440,11 @@ impl Query {
             self.alias.arguments(),
             source.clone(),
         )?
-        .ok_or("callable evidence has no associated output")?;
+        .ok_or("language evidence has no associated output")?;
         definition
             .result(facts)?
             .map(Some)
-            .ok_or("missing callable output")
+            .ok_or("missing selected language output")
     }
 
     fn select(

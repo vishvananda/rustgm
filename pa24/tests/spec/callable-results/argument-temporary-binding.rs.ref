@@ -1,0 +1,97 @@
+function @rg.16() -> void {
+  slot $s0 : u8
+  slot $s1 : obj<1x1>
+  slot $s2 : ptr
+  slot $s3 : u8
+  slot $s4 : u8
+  slot $s5 : ptr
+  slot $s6 : obj<8x8>
+  slot $s7 : ptr
+  slot $s8 : obj<8x8>
+  block ^b0:
+    store u8 3, $s0
+    %t0 = addr $s0
+    store ptr %t0, $s2
+    %t1 = addr $s1
+    %t2 = addr $s2
+    store ptr %t2, $s5
+    %t3 = load ptr $s5
+    %t4 = addr $s6
+    call void @rg.14.i2(%t4, %t3)
+    %t5 = addr $s6
+    %t6 = call u8 @rg.closure.0(%t5)
+    store u8 %t6, $s3
+    %t7 = addr $s1
+    %t8 = addr $s2
+    store ptr %t8, $s7
+    %t9 = load ptr $s7
+    %t10 = addr $s8
+    call void @rg.14.i3(%t10, %t9)
+    %t11 = addr $s8
+    %t12 = call u8 @rg.closure.0(%t11)
+    store u8 %t12, $s4
+    %t13 = load u8 $s3
+    %t14 = load u8 $s4
+    %t15 = binary add u8 %t13, %t14
+    %t16 = cmp ult u8 %t15, %t13
+    branch %t16, ^b1, ^b2
+  block ^b2:
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14.i2(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @rg.closure.0(%p0 : ptr) -> u8 {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 8x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = call u8 @rg.15.i4(%t3)
+    return u8 %t4
+}
+function @rg.14.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.15.i4(%p0 : ptr) -> u8 {
+  slot $s0 : obj<8x8>
+  slot $s1 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = load ptr $s0
+    store ptr %t1, $s1
+    %t2 = load ptr $s1
+    %t3 = load ptr %t2
+    %t4 = load u8 %t3
+    return u8 %t4
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

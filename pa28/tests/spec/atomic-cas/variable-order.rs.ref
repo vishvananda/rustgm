@@ -50,13 +50,13 @@ function @rg.53(%p0 : ptr, %p1 : ptr, %p2 : u8, %p3 : u8) -> void {
     %t5 = addr $s5
     %t6 = load u8 $s3
     %t7 = load u8 $s4
-    call void @rg.intrinsic.compare_exchange_weak.t43(%t5, %t0, 7, 9, %t6, %t7)
+    call void @rg.intrinsic.compare_exchange_weak.t0(%t5, %t0, 7, 9, %t6, %t7)
     %t8 = addr $s5
     copyobj 16x8 %t8, %p0
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.compare_exchange_weak.t43(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void {
+function @rg.intrinsic.compare_exchange_weak.t0(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p2, $s0

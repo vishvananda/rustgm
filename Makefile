@@ -172,6 +172,7 @@ test-native: test-maintainer-native
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa29 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa30 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa31 --app "$(RUSTGM_TEST_APP)"
+	$(GUARDED) $(PYTHON) scripts/check_instance_linkage.py --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa34 --app "$(RUSTGM_TEST_APP)"
 	$(GUARDED) $(PYTHON) scripts/check_native.py pa45 --app "$(RUSTGM_TEST_APP)"
 	$(PA40_NATIVE)

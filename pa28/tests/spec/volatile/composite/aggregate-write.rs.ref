@@ -10,10 +10,10 @@ function @rg.14() -> void {
     %t2 = addr $s0
     store u32 9, $s2
     %t3 = addr $s2
-    call void @rg.intrinsic.write_volatile.t64(%t2, %t3)
+    call void @rg.intrinsic.write_volatile.t0(%t2, %t3)
     return void
 }
-function @rg.intrinsic.write_volatile.t64(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write_volatile.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

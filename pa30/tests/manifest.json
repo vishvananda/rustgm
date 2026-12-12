@@ -82,6 +82,13 @@
   "tests/spec/statics/unsafe-raw-dereference.rs",
   "tests/spec/variadic-tails",
   "tests/spec/variadics",
+  "tests/spec/shared-call-reborrow/native.rs",
+  "tests/spec/shared-call-reborrow/native-returned.rs",
+  "tests/spec/members/local-dyn-inherent/forwarded-virtual.rs",
+  "tests/spec/flatten-helper-inputs/native-order.rs",
+  "tests/spec/flatten-helper-outputs/native-value.rs",
+  "tests/spec/flatten-helper-outputs/native-value-explicit.rs",
+  "tests/spec/match-captures/native-order.rs",
   "tests/spec/linkage/helper-first.rs",
   "tests/spec/linkage/export-first.rs",
   "tests/spec/statics/generated-collision.rs",
@@ -3086,6 +3093,190 @@
     "status": 1,
     "emit": "obj"
    }
+  },
+  {
+   "path": "tests/spec/shared-call-reborrow/native.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0
+   },
+   "library": {
+    "crate_name": "shared_call_reborrow",
+    "disambiguator": "pa16callrefs"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/shared-call-reborrow/consumer.c",
+    "stdout": "1:9;2:9;3:13;4:13;7\n"
+   },
+   "work_units": [
+    "c-abi"
+   ],
+   "source_sha256": "95eb3a0420e9423b998b4f161a114a34ab575445dd77a1cd1d6d6e4a95737aed",
+   "input": "file"
+  },
+  {
+   "path": "tests/spec/shared-call-reborrow/native-returned.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0
+   },
+   "library": {
+    "crate_name": "shared_call_reborrow",
+    "disambiguator": "pa16callrefsreturn"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/shared-call-reborrow/consumer.c",
+    "stdout": "1:9;2:9;5:9;6:9;3:13;4:13;7\n"
+   },
+   "work_units": [
+    "c-abi"
+   ],
+   "source_sha256": "fa395cfdc2389d07246709e9f166b488d8518fa65555f190f6a5256017d1ee87",
+   "input": "file"
+  },
+  {
+   "path": "tests/spec/members/local-dyn-inherent/forwarded-virtual.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/members/local-dyn-inherent/observer.c",
+    "stdout": "7 9\n"
+   },
+   "library": {
+    "crate_name": "forwarded_virtual",
+    "disambiguator": "local_dyn"
+   },
+   "work_units": [
+    "c-abi"
+   ],
+   "source_sha256": "8a6c3b2ade168cdc1a8925f5a19a5d28a3c759aecb930b6809d37c6b2084a5e8",
+   "input": "file"
+  },
+  {
+   "path": "tests/spec/flatten-helper-inputs/native-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": false
+   },
+   "source_sha256": "2ff6bda84da1cc034c24ab1d22ba36cb345d5975f83351fc4b6631d509690d28",
+   "input": "file",
+   "library": {
+    "crate_name": "flatten_helper",
+    "disambiguator": "native_order"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/flatten-helper-inputs/observer.c",
+    "stdout": "flatten-helper 7 9 1234\n"
+   },
+   "work_units": [
+    "c-abi"
+   ]
+  },
+  {
+   "path": "tests/spec/flatten-helper-outputs/native-value.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": false
+   },
+   "source_sha256": "7c557ce51aacf27ee0214ae39251bb3f19f2e469a2af7fccbe670120a640c5a8",
+   "input": "file",
+   "library": {
+    "crate_name": "flatten_helper",
+    "disambiguator": "native_value"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/flatten-helper-outputs/observer.c",
+    "stdout": "flatten-output 7 9 1234\n"
+   },
+   "work_units": [
+    "c-abi"
+   ]
+  },
+  {
+   "path": "tests/spec/flatten-helper-outputs/native-value-explicit.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": false
+   },
+   "source_sha256": "c1ca9b0bca6bb901e45d11eb25d5c8cffbe49d1112c28de5119e562b22190c6e",
+   "input": "file",
+   "library": {
+    "crate_name": "flatten_helper",
+    "disambiguator": "native_value_explicit"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/flatten-helper-outputs/observer.c",
+    "stdout": "flatten-output 7 9 1234\n"
+   },
+   "work_units": [
+    "c-abi"
+   ]
+  },
+  {
+   "path": "tests/spec/match-captures/native-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa30.function-linkage"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": false
+   },
+   "source_sha256": "80c195f22ab64be2ab6a4d1b8393aee0b8dc69ea4ac530468ff18fe9fec4cc12",
+   "input": "file",
+   "library": {
+    "crate_name": "match_capture",
+    "disambiguator": "native_order"
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/spec/match-captures/observer.c",
+    "stdout": "match-capture 7 9 12314\n"
+   },
+   "work_units": [
+    "c-abi"
+   ]
   },
   {
    "path": "tests/spec/linkage/helper-first.rs",

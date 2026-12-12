@@ -56,7 +56,7 @@ function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$f$3_72756e$() -> i1 {
     call void @abort()
     unreachable
 }
-function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i1(%p0 : ptr) -> void {
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i1(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   block ^b0:
     %t0 = addr @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.data.0
@@ -66,7 +66,7 @@ function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i1(%p0
     copyobj 2x1 %t2, %p0
     return void
 }
-function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2(%p0 : ptr) -> void {
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<3x1>
   block ^b0:
     %t0 = addr @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.data.1

@@ -41,9 +41,17 @@ evaluating checked constant bodies, and inspecting the resulting values.
 
 The [PA25 manifest](tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables
-(including closures and method/associated calls). [PA45](../pa45/README.md)
+(including closures and method/associated calls). PA45
 exercises these rules together with editions, macros, unwinding, async, and
 cross-crate artifacts.
+
+Separate checking a body from evaluating a particular call. Start with the
+[ordinary cast from PA22](../pa22/tests/spec/casts/reference-unsizing/const-generic.rs),
+then use the [constant caller](tests/spec/const-casts/array.rs). The
+resulting slice must retain its length and valid storage. For an
+[inline constant containing a closure](tests/spec/initializer-owners/inline-closure.rs),
+identify which initializer owns the value before following the eventual
+function-pointer call.
 
 ## Command-line interface
 

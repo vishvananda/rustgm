@@ -470,7 +470,7 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%p0 
     copyobj 16x16 %t12, %p0
     return void
 }
-function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>
@@ -486,7 +486,7 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(
     asm @asm4(%t1, %t4)
     return void
 }
-function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<16x16>
   slot $s2 : obj<16x16>

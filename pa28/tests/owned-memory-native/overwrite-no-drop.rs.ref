@@ -20,7 +20,7 @@ function @rg.18() -> void {
     %t8 = index u8 %t7, 8
     store u32 10, %t8
     %t9 = addr $s3
-    call void @rg.intrinsic.write.t72(%t5, %t9)
+    call void @rg.intrinsic.write.t0(%t5, %t9)
     %t10 = load u32 $s0
     %t11 = cmp eq u32 %t10, 0
     %t12 = convert trunc i1 i64 %t11
@@ -33,7 +33,7 @@ function @rg.18() -> void {
     call void @rg.13(%t16)
     return void
 }
-function @rg.intrinsic.write.t72(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 16x8 %p1, %p0
     return void

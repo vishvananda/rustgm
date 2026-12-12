@@ -32,34 +32,34 @@ function @rg.16() -> void {
     copyobj 43x1 %t12, %t13
     %t14 = addr $s0
     %t15 = index u8 %t14, 1
-    %t16 = call u16 @rg.intrinsic.read_unaligned.t68(%t15)
+    %t16 = call u16 @rg.intrinsic.read_unaligned.t0(%t15)
     %t17 = cmp eq u16 %t16, 7
     %t18 = convert trunc i1 i64 %t17
     call void @rg.13(%t18)
     %t19 = addr $s0
     %t20 = index u8 %t19, 15
-    %t21 = call i128 @rg.intrinsic.read_unaligned.t71(%t20)
+    %t21 = call i128 @rg.intrinsic.read_unaligned.t1(%t20)
     %t22 = cmp eq i128 %t21, 170141183460469231731687303715884105745
     %t23 = convert trunc i1 i64 %t22
     call void @rg.13(%t23)
     %t24 = addr $s0
     %t25 = index u8 %t24, 1
-    call void @rg.intrinsic.write_unaligned.t74(%t25, 37)
+    call void @rg.intrinsic.write_unaligned.t2(%t25, 37)
     %t26 = addr $s0
     %t27 = index u8 %t26, 3
-    call void @rg.intrinsic.write_unaligned.t77(%t27, 41)
+    call void @rg.intrinsic.write_unaligned.t3(%t27, 41)
     %t28 = addr $s0
     %t29 = index u8 %t28, 7
-    call void @rg.intrinsic.write_unaligned.t80(%t29, 43)
+    call void @rg.intrinsic.write_unaligned.t4(%t29, 43)
     %t30 = addr $s0
     %t31 = index u8 %t30, 15
-    call void @rg.intrinsic.write_unaligned.t83(%t31, 340282366920938463463374607431768211453)
+    call void @rg.intrinsic.write_unaligned.t5(%t31, 340282366920938463463374607431768211453)
     %t32 = addr $s0
     %t33 = index u8 %t32, 31
-    call void @rg.intrinsic.write_unaligned.t86(%t33, 3.50000000000000000e0)
+    call void @rg.intrinsic.write_unaligned.t6(%t33, 3.50000000000000000e0)
     %t34 = addr $s0
     %t35 = index u8 %t34, 35
-    call void @rg.intrinsic.write_unaligned.t89(%t35, 4.50000000000000000e0)
+    call void @rg.intrinsic.write_unaligned.t7(%t35, 4.50000000000000000e0)
     %t36 = load u8 $s0
     %t37 = cmp eq u8 %t36, 3
     %t38 = convert trunc i1 i64 %t37
@@ -150,7 +150,7 @@ function @rg.16() -> void {
     call void @rg.13(%t74)
     return void
 }
-function @rg.intrinsic.read_unaligned.t68(%p0 : ptr) -> u16 {
+function @rg.intrinsic.read_unaligned.t0(%p0 : ptr) -> u16 [binding=internal] {
   block ^b0:
     %t0 = load u16 %p0
     return u16 %t0
@@ -170,37 +170,37 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.read_unaligned.t71(%p0 : ptr) -> i128 {
+function @rg.intrinsic.read_unaligned.t1(%p0 : ptr) -> i128 [binding=internal] {
   block ^b0:
     %t0 = load i128 %p0
     return i128 %t0
 }
-function @rg.intrinsic.write_unaligned.t74(%p0 : ptr, %p1 : u16) -> void {
+function @rg.intrinsic.write_unaligned.t2(%p0 : ptr, %p1 : u16) -> void [binding=internal] {
   block ^b0:
     store u16 %p1, %p0
     return void
 }
-function @rg.intrinsic.write_unaligned.t77(%p0 : ptr, %p1 : u32) -> void {
+function @rg.intrinsic.write_unaligned.t3(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   block ^b0:
     store u32 %p1, %p0
     return void
 }
-function @rg.intrinsic.write_unaligned.t80(%p0 : ptr, %p1 : i64) -> void {
+function @rg.intrinsic.write_unaligned.t4(%p0 : ptr, %p1 : i64) -> void [binding=internal] {
   block ^b0:
     store i64 %p1, %p0
     return void
 }
-function @rg.intrinsic.write_unaligned.t83(%p0 : ptr, %p1 : i128) -> void {
+function @rg.intrinsic.write_unaligned.t5(%p0 : ptr, %p1 : i128) -> void [binding=internal] {
   block ^b0:
     store i128 %p1, %p0
     return void
 }
-function @rg.intrinsic.write_unaligned.t86(%p0 : ptr, %p1 : f32) -> void {
+function @rg.intrinsic.write_unaligned.t6(%p0 : ptr, %p1 : f32) -> void [binding=internal] {
   block ^b0:
     store f32 %p1, %p0
     return void
 }
-function @rg.intrinsic.write_unaligned.t89(%p0 : ptr, %p1 : f64) -> void {
+function @rg.intrinsic.write_unaligned.t7(%p0 : ptr, %p1 : f64) -> void [binding=internal] {
   block ^b0:
     store f64 %p1, %p0
     return void

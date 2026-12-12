@@ -188,6 +188,21 @@ When testing efficiency, vary binder depth, the number of quantified
 premises, the number of independent callers, and repeated generic or
 opaque applications.
 
+### Debugging quantified proofs
+
+Compare two uses under one binder with a use under a fresh binder. Check
+which lifetimes are shared and which proof owns each relation. Try a failed
+candidate before a successful one and reverse their search order. Discarded
+probes must leave the selected evidence intact. When inspection differs,
+start with the first changed `proof-scope` or `proof-owned` record.
+
+This release deliberately rejects three proofs accepted by pinned rustc.
+Compare the [raw environment premise](tests/spec/assoc-bounds/certified-premises/raw-environment-premise.rs)
+with a caller-lifetime premise, the [projected supertrait key](tests/spec/assoc-bounds/elaborated-premises/elaborated-projection-argument.rs)
+with a concrete key, and the [conditional method with its own bound](tests/spec/assoc-bounds/projection-conditions/cond-method-bound.rs)
+with a method without that bound. Keep these limits local to the stated
+proofs. Each control still needs its ordinary proof.
+
 ## Run the tests
 
 Run the PA21 test target from the repository root.

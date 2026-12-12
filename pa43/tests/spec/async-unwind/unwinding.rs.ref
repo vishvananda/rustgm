@@ -376,7 +376,7 @@ function @rg_poll_child(%p0 : u8) -> void {
     jump ^b47
 }
 declare function @rg_unwinding_observe() -> void
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.64.i11(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.64.i11(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -402,7 +402,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     copyobj 8x8 %t2, %p0
     return void
 }
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i7(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i7(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   slot $s2 : ptr
@@ -423,7 +423,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     %t2 = load ptr $s1
     return ptr %t2
 }
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.45.i12(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -544,7 +544,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     jump ^b13
 }
 declare function @rg_record_suspend_event(%p0 : u8) -> void
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i8(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i8(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   slot $s2 : ptr
@@ -565,7 +565,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     %t2 = load ptr $s1
     return ptr %t2
 }
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i9(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.19.i9(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   slot $s2 : ptr
@@ -739,7 +739,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
     jump ^b1
 }
 declare function @rg_foreign_step(%p0 : u8) -> void
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.18.i13(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.18.i13(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   block ^b0:
@@ -757,7 +757,7 @@ function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$
   block ^b4:
     return ptr %t0
 }
-function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.38.i14(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$20_706134335f6173796e635f756e77696e64696e67$internal$rg.38.i14(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:

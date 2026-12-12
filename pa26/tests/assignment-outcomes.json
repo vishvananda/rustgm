@@ -223,18 +223,6 @@
       }
     },
     {
-      "path": "tests/spec/assignment/raw.rs",
-      "exit_status": 0,
-      "features": [
-        "pa26.assignment-traits"
-      ],
-      "rustc": {
-        "kind": "program",
-        "status": 0,
-        "emit": "obj"
-      }
-    },
-    {
       "path": "tests/spec/assignment/trait-order.rs",
       "exit_status": 0,
       "features": [

@@ -1182,7 +1182,6 @@
         "status": 0,
         "emit": "obj"
       },
-      "maintainer_origin": "dev/tests/pointer_casts/coercion_casts.rs:CASES",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -5890,7 +5889,6 @@
         "status": 0,
         "emit": "obj"
       },
-      "maintainer_origin": "dev/tests/pointer_casts/unsize_views.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -6183,6 +6181,23 @@
         "emit": "obj"
       },
       "maintainer_origin": "dev/tests/pointer_casts/unsize_views.rs",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/projected-pointer-join.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.casts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
       "native": {
         "kind": "execute",
         "outcome": "pass"

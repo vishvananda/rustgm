@@ -3,10 +3,10 @@ function @rg.37() -> void {
   block ^b0:
     store u32 37, $s0
     %t0 = addr $s0
-    %t1 = call u32 @rg.intrinsic.read_unaligned.t63(%t0)
+    %t1 = call u32 @rg.intrinsic.read_unaligned.t0(%t0)
     return void
 }
-function @rg.intrinsic.read_unaligned.t63(%p0 : ptr) -> u32 {
+function @rg.intrinsic.read_unaligned.t0(%p0 : ptr) -> u32 [binding=internal] {
   block ^b0:
     %t0 = load u32 %p0
     return u32 %t0

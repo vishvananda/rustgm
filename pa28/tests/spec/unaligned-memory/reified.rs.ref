@@ -11,9 +11,9 @@ function @rg.14() -> void {
     %t2 = addr $s3
     %t3 = addr $s0
     copyobj 5x1 %t2, %t3
-    %t4 = addr @rg.intrinsic.read_unaligned.t66
+    %t4 = addr @rg.intrinsic.read_unaligned.t0
     store ptr %t4, $s1
-    %t5 = addr @rg.intrinsic.write_unaligned.t67
+    %t5 = addr @rg.intrinsic.write_unaligned.t1
     store ptr %t5, $s2
     %t6 = load ptr $s2
     %t7 = addr $s0
@@ -32,12 +32,12 @@ function @rg.14() -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.read_unaligned.t66(%p0 : ptr) -> u32 {
+function @rg.intrinsic.read_unaligned.t0(%p0 : ptr) -> u32 [binding=internal] {
   block ^b0:
     %t0 = load u32 %p0
     return u32 %t0
 }
-function @rg.intrinsic.write_unaligned.t67(%p0 : ptr, %p1 : u32) -> void {
+function @rg.intrinsic.write_unaligned.t1(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   block ^b0:
     store u32 %p1, %p0
     return void

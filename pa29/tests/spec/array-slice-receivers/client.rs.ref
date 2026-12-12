@@ -80,7 +80,7 @@ function @exclusive(%p0 : u8) -> u8 {
     call void @abort()
     unreachable
 }
-function @rgc$4_62617365$15_736c6963655f726563656976657273$f$4_72656164$.i2(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$15_736c6963655f726563656976657273$f$4_72656164$.i2(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<16x8>
   block ^b0:
@@ -94,7 +94,7 @@ function @rgc$4_62617365$15_736c6963655f726563656976657273$f$4_72656164$.i2(%p0 
     %t4 = call u8 @rgc$4_62617365$15_736c6963655f726563656976657273$b$0$d$6.i3(%t3)
     return u8 %t4
 }
-function @rgc$4_62617365$15_736c6963655f726563656976657273$f$8_696e637265617365$.i4(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$15_736c6963655f726563656976657273$f$8_696e637265617365$.i4(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<16x8>
   block ^b0:
@@ -109,7 +109,7 @@ function @rgc$4_62617365$15_736c6963655f726563656976657273$f$8_696e637265617365$
     return u8 %t4
 }
 declare function @abort() -> void [return=noreturn]
-function @rgc$4_62617365$15_736c6963655f726563656976657273$b$0$d$6.i3(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$15_736c6963655f726563656976657273$b$0$d$6.i3(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : u8
   slot $s2 : ptr
@@ -158,7 +158,7 @@ function @rgc$4_62617365$15_736c6963655f726563656976657273$b$0$d$6.i3(%p0 : ptr)
     %t19 = load u8 $s1
     return u8 %t19
 }
-function @rgc$4_62617365$15_736c6963655f726563656976657273$b$1$d$7.i5(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$15_736c6963655f726563656976657273$b$1$d$7.i5(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : u8
   slot $s2 : ptr

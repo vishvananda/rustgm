@@ -206,7 +206,7 @@ fn write_native(input: &str, source: bool, name: &str) -> Result {
 }
 #[test]
 fn ordinary_and_source_call_bodies_reach_native_producers() -> Result {
-    for (assignment, source) in [(16, false), (31, true)] {
+    for (assignment, source) in [(30, false), (31, true)] {
         for fixture in ["native", "native-returned"] {
             let input = test_source::fixture(&format!(
                 "pa{assignment}/tests/spec/shared-call-reborrow/{fixture}.rs"

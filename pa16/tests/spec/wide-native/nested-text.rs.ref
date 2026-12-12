@@ -1,14 +1,11 @@
 global @rg.data.0 : obj<8x8> [storage=readonly] = {
   ptr addr @rg.data.1
 }
-global @rg.data.1 : obj<8x8> [storage=readonly] = {
+global @rg.data.1 : obj<16x8> [storage=readonly] = {
   ptr addr @rg.data.2
-}
-global @rg.data.2 : obj<16x8> [storage=readonly] = {
-  ptr addr @rg.data.3
   i64 4
 }
-global @rg.data.3 : obj<4x1> [storage=readonly] = {
+global @rg.data.2 : obj<4x1> [storage=readonly] = {
   u8 240
   u8 159
   u8 166

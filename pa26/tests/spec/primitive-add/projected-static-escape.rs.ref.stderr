@@ -1,1 +1,1 @@
-ERROR: file 0: 20: missing associated assumption normal form
+ERROR: file 0: 65: required lifetime does not outlive its target

@@ -3099,7 +3099,7 @@ function @rg_poll_awaiting_arguments(%p0 : ptr) -> void {
     return void
 }
 declare function @rg_observe_ready() -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106.i67(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.106.i67(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -3119,7 +3119,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.105(%
     copyobj 8x8 %t2, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i65(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i65(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3129,7 +3129,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i68(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i68(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -3170,7 +3170,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i66(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i69(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3180,7 +3180,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i6
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i72(%p0 : ptr, %p1 : i64) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i72(%p0 : ptr, %p1 : i64) -> void [binding=internal] {
   slot $s0 : i64
   slot $s1 : obj<16x8>
   block ^b0:
@@ -3194,7 +3194,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.109.i
     copyobj 16x8 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i70(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i70(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3204,7 +3204,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i7
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i73(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i73(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : i64
@@ -3250,7 +3250,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i71(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i76(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i76(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -3258,7 +3258,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.112.i
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i74(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3268,7 +3268,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i7
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i77(%p0 : ptr, %p1 : ptr) -> i8 {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i77(%p0 : ptr, %p1 : ptr) -> i8 [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<1x1>
@@ -3304,7 +3304,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i75(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114.i80(%p0 : ptr, %p1 : f32, %p2 : f64) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114.i80(%p0 : ptr, %p1 : f32, %p2 : f64) -> void [binding=internal] {
   slot $s0 : f32
   slot $s1 : f64
   slot $s2 : obj<16x8>
@@ -3324,7 +3324,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.114.i
     copyobj 16x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i78(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i78(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3334,7 +3334,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i7
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i81(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i81(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : f32
@@ -3386,7 +3386,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i79(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.116.i84(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.116.i84(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -3394,7 +3394,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.116.i
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i82(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3404,7 +3404,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i85(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i85(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<32x16>
@@ -3445,7 +3445,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     return void
 }
 declare function @rg_record_dormant_event(%p0 : u8) -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.129.i87(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.129.i87(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<8x2>
@@ -3470,7 +3470,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i86(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.141.i92(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.141.i92(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -3484,7 +3484,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.141.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i88(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3494,7 +3494,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i93(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i93(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -3624,7 +3624,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.144(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i89(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i89(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3634,7 +3634,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i8
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i90(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i90(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3650,7 +3650,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     return void
 }
 declare function @rg_record_suspend_event(%p0 : u8) -> void
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.145.i100(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.145.i100(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<6x1>
@@ -3670,7 +3670,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.145.i
     copyobj 6x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i96(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i96(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3680,7 +3680,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i9
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i101(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i101(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -3841,7 +3841,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.147(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i97(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i97(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3851,7 +3851,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i9
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i98(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i98(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3866,7 +3866,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i99(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.148.i108(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.148.i108(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<9x1>
@@ -3886,7 +3886,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.148.i
     copyobj 9x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i102(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -3896,7 +3896,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i109(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i109(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -4059,7 +4059,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 3x1 %t63, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i103(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i103(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4069,7 +4069,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i104(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i104(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4079,7 +4079,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i105(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i105(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4089,7 +4089,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i106(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i106(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4104,7 +4104,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i107(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.154.i114(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.154.i114(%p0 : ptr, %p1 : u8, %p2 : i1) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<5x1>
@@ -4124,7 +4124,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.154.i
     copyobj 5x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i110(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i110(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4134,7 +4134,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i115(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i115(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -4255,7 +4255,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t45, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i111(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i111(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4265,7 +4265,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i112(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i112(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4280,7 +4280,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i113(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.156.i120(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.156.i120(%p0 : ptr, %p1 : u8, %p2 : i1) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<6x1>
@@ -4300,7 +4300,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.156.i
     copyobj 6x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i116(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i116(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4310,7 +4310,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i121(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i121(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -4421,7 +4421,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t39, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i117(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i117(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4431,7 +4431,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i118(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i118(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4446,7 +4446,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i119(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.158.i128(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.158.i128(%p0 : ptr, %p1 : u8, %p2 : i1) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<8x1>
@@ -4466,7 +4466,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.158.i
     copyobj 8x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i122(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i122(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4476,7 +4476,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i129(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i129(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -4635,7 +4635,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t57, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i123(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i123(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4645,7 +4645,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i124(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i124(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4655,7 +4655,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i125(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i125(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4665,7 +4665,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i126(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i126(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4680,7 +4680,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i127(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.160.i134(%p0 : ptr, %p1 : u8, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.160.i134(%p0 : ptr, %p1 : u8, %p2 : i1) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : i1
   slot $s2 : obj<10x1>
@@ -4700,7 +4700,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.160.i
     copyobj 10x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i130(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i130(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4710,7 +4710,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i135(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i135(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -4883,7 +4883,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t67, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i131(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i131(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4893,7 +4893,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i132(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i132(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4908,7 +4908,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i133(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.164.i140(%p0 : ptr, %p1 : u8, %p2 : u8, %p3 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.164.i140(%p0 : ptr, %p1 : u8, %p2 : u8, %p3 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : u8
@@ -4934,7 +4934,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.164.i
     copyobj 8x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i136(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i136(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -4944,7 +4944,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i141(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i141(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -5133,7 +5133,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.165(%
   block ^b1:
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i137(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i137(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5143,7 +5143,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i138(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i138(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5175,7 +5175,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.163(%
     copyobj 2x1 %t4, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.167.i146(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.167.i146(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : u8
   slot $s2 : obj<2x1>
@@ -5200,7 +5200,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.167.i
     copyobj 8x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i142(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i142(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5210,7 +5210,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i147(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i147(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -5326,7 +5326,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 4x1 %t46, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i143(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i143(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5336,7 +5336,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i144(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i144(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5351,7 +5351,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i145(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.169.i150(%p0 : ptr, %p1 : i1, %p2 : u8, %p3 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.169.i150(%p0 : ptr, %p1 : i1, %p2 : u8, %p3 : u8) -> void [binding=internal] {
   slot $s0 : i1
   slot $s1 : u8
   slot $s2 : u8
@@ -5377,7 +5377,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.169.i
     copyobj 4x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i148(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i148(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5387,7 +5387,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i151(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i151(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : i1
@@ -5471,7 +5471,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i149(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i157(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i157(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -5485,7 +5485,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i158(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i158(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -5499,7 +5499,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i159(%p0 : ptr, %p1 : u32) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i159(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   slot $s0 : u32
   slot $s1 : obj<8x4>
   block ^b0:
@@ -5513,7 +5513,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.171.i
     copyobj 8x4 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i152(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i152(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5523,7 +5523,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i160(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i160(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -5572,7 +5572,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 3x1 %t17, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i153(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i153(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5582,7 +5582,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i161(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i161(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u32
@@ -5647,7 +5647,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i154(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i162(%p0 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i162(%p0 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   slot $s2 : obj<8x8>
@@ -5721,7 +5721,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.34(%t31)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i169(%p0 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i169(%p0 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   slot $s2 : obj<8x8>
@@ -5795,7 +5795,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.174.i
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.35(%t31)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.176.i180(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.176.i180(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : obj<2x1>
   slot $s2 : obj<7x1>
@@ -5814,7 +5814,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.176.i
     copyobj 7x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i176(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i176(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5824,7 +5824,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i181(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i181(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -5936,7 +5936,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t48, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i177(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i177(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5946,7 +5946,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i178(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i178(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -5994,7 +5994,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.180(%
     copyobj 16x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.183.i186(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.183.i186(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : obj<16x8>
   slot $s2 : obj<32x8>
@@ -6013,7 +6013,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.183.i
     copyobj 32x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i182(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i182(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6023,7 +6023,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i187(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i187(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<16x8>
@@ -6217,7 +6217,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t76, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i183(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i183(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6227,7 +6227,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i184(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i184(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6242,7 +6242,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i185(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.185.i194(%p0 : ptr, %p1 : u8, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.185.i194(%p0 : ptr, %p1 : u8, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<3x1>
   slot $s2 : obj<3x1>
@@ -6267,7 +6267,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.185.i
     copyobj 11x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i188(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i188(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6277,7 +6277,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i195(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i195(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -6421,7 +6421,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
   block ^b13:
     jump ^b4
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i189(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i189(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6431,7 +6431,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i190(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i190(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6441,7 +6441,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i191(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i191(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6451,7 +6451,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i192(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i192(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6466,7 +6466,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i193(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.187.i200(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.187.i200(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void [binding=internal] {
   slot $s0 : obj<3x1>
   slot $s1 : u8
   slot $s2 : obj<3x1>
@@ -6491,7 +6491,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.187.i
     copyobj 11x1 %t9, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i196(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i196(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6501,7 +6501,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i201(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i201(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<3x1>
@@ -6650,7 +6650,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t64, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i197(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i197(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6660,7 +6660,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i198(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i198(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6675,7 +6675,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i199(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.189.i206(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.189.i206(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : obj<32x8>
@@ -6695,7 +6695,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.189.i
     copyobj 32x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i202(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i202(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6705,7 +6705,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i207(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i207(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : ptr
@@ -6812,7 +6812,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t43, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i203(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i203(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6822,7 +6822,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i204(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i204(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6837,7 +6837,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i205(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i216(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i216(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<6x1>
@@ -6857,7 +6857,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i
     copyobj 6x1 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i217(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i217(%p0 : ptr, %p1 : u32, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u32
   slot $s1 : u8
   slot $s2 : obj<16x4>
@@ -6877,7 +6877,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.191.i
     copyobj 16x4 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i208(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i208(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -6887,7 +6887,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i218(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i218(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -6994,7 +6994,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 3x1 %t41, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i209(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i209(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7004,7 +7004,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i219(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i219(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u32
@@ -7111,7 +7111,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 12x4 %t41, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i210(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i210(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7121,7 +7121,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i211(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i211(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7131,7 +7131,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i212(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i212(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7141,7 +7141,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i213(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i213(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7161,7 +7161,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i214(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.194.i222(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.194.i222(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -7175,7 +7175,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.194.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i220(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i220(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7185,7 +7185,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i223(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i223(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -7282,7 +7282,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i221(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.196.i231(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.196.i231(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<6x1>
   block ^b0:
@@ -7296,7 +7296,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.196.i
     copyobj 6x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i227(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i227(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7306,7 +7306,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i232(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i232(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -7398,7 +7398,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t33, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i228(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i228(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7408,7 +7408,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i229(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i229(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7451,7 +7451,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.203(%
     copyobj 16x8 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.207.i240(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.207.i240(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : obj<16x8>
   slot $s2 : obj<32x8>
@@ -7470,7 +7470,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.207.i
     copyobj 32x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i236(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i236(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7480,7 +7480,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i241(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i241(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<16x8>
@@ -7659,7 +7659,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t66, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i237(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i237(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7669,7 +7669,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i238(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i238(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7684,7 +7684,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i239(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.209.i246(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.209.i246(%p0 : ptr, %p1 : ptr, %p2 : i1) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : i1
   slot $s2 : obj<24x8>
@@ -7704,7 +7704,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.209.i
     copyobj 24x8 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i242(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i242(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7714,7 +7714,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i247(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i247(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : ptr
@@ -7827,7 +7827,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t41, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i243(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i243(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7837,7 +7837,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i244(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i244(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7852,7 +7852,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i245(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.212.i254(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.212.i254(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<3x1>
   block ^b0:
     store u8 0, $s0
@@ -7860,7 +7860,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.212.i
     copyobj 3x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i248(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i248(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7870,7 +7870,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i255(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i255(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -7955,7 +7955,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t29, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i249(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i249(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7965,7 +7965,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i250(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i250(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7975,7 +7975,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.213.i256(%p0 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.213.i256(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<1x1>
   block ^b0:
     store u8 0, $s0
@@ -7983,7 +7983,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.213.i
     copyobj 1x1 %t0, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i251(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i251(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -7993,7 +7993,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i257(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i257(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : obj<2x1>
@@ -8042,7 +8042,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i252(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.215.i262(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.215.i262(%p0 : ptr, %p1 : u32, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u32
   slot $s1 : u8
   slot $s2 : obj<12x4>
@@ -8062,7 +8062,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.215.i
     copyobj 12x4 %t6, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i258(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i258(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8072,7 +8072,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i263(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i263(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u32
@@ -8176,7 +8176,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t40, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i259(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i259(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8186,7 +8186,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i260(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i260(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8201,7 +8201,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i261(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.217.i270(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.217.i270(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<56x8>
   block ^b0:
@@ -8215,7 +8215,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.217.i
     copyobj 56x8 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i264(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i264(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8225,7 +8225,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i271(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i271(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : ptr
@@ -8393,7 +8393,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t69, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i265(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i265(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8403,7 +8403,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i266(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i266(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8413,7 +8413,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i267(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i267(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8423,7 +8423,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i2
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i268(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i268(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8551,7 +8551,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.140(%
   block ^b7:
     unreachable
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i167(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i167(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -8565,7 +8565,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i163(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i163(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8575,7 +8575,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i168(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i168(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -8667,7 +8667,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t33, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i164(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i164(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8677,7 +8677,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i165(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i165(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8692,7 +8692,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.drop.
     call void @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.future.drop.i166(%p0)
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i174(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i174(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -8706,7 +8706,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.173.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i170(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i170(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8716,7 +8716,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i175(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i175(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -8808,7 +8808,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i1
     copyobj 2x1 %t33, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i171(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i171(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8818,7 +8818,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i1
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i172(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.19.i172(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -8842,7 +8842,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.85(%p
     call void @abort()
     unreachable
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.193.i225(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.193.i225(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -8856,7 +8856,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.193.i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i224(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i224(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : obj<2x1>
   block ^b0:
@@ -8869,7 +8869,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i226(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i226(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -8914,7 +8914,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i2
     copyobj 2x1 %t15, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.197.i234(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.197.i234(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<4x1>
   block ^b0:
@@ -8928,7 +8928,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.197.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i233(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i233(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<4x1>
   slot $s1 : obj<4x1>
   block ^b0:
@@ -8941,7 +8941,7 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.104.i
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i235(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.95.i235(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : ptr
   slot $s2 : u8
@@ -9085,14 +9085,14 @@ function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.216(%
 declare function @_Exit(%p0 : i32) -> void [return=noreturn]
 declare function @rg_check_future_caller(%p0 : u32) -> void
 declare function @abort() -> void [return=noreturn]
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i94(%p0 : ptr) -> ptr {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.18.i94(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : obj<8x8>
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
     return ptr %t0
 }
-function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.88.i95(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$16_706134335f6173796e635f7265616479$internal$rg.88.i95(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:

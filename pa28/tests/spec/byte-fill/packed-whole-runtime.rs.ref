@@ -13,7 +13,7 @@ function @rg.17() -> void {
     %t5 = addr $s0
     copyobj 5x1 %t4, %t5
     %t6 = addr $s0
-    call void @rg.intrinsic.write_bytes.t68(%t6, 7, 1)
+    call void @rg.intrinsic.write_bytes.t0(%t6, 7, 1)
     %t7 = load u8 $s0
     %t8 = cmp eq u8 %t7, 7
     %t9 = convert trunc i1 i64 %t8
@@ -41,7 +41,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.write_bytes.t68(%p0 : ptr, %p1 : u8, %p2 : i64) -> void {
+function @rg.intrinsic.write_bytes.t0(%p0 : ptr, %p1 : u8, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = cmp ugt i64 %p2, 1844674407370955161

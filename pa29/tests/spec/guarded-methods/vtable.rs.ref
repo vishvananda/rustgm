@@ -32,7 +32,7 @@ function @rgc$6_636c69656e74$22_706132395f677561726465645f6d6574686f64735f63$int
     store ptr %p0, $s0
     return void
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$58$d$140.i3(%p0 : ptr, %p1 : ptr) -> i32 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$58$d$140.i3(%p0 : ptr, %p1 : ptr) -> i32 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : ptr
   block ^b0:

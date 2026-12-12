@@ -159,6 +159,14 @@ completed results under the full environment, query mode and binder scope.
 Reused evidence with fresh lifetime identities must be rebased before use.
 Repeated subgoals should share work without sharing permissions across callers.
 
+Record formation requirements on the written type before normalization.
+A projection can reduce to `u8` while an inner reference still has to outlive
+an outer borrow. Test both a static input and a short local borrow at the
+call site. Compare [incompatible inherited equalities](tests/spec/contracts/equations/lowir/unused-conflict.rs)
+with a diamond that repeats the same result. An inherited requirement can
+need a proof even without a call. Keep the assumptions and substitutions
+that justify a normalization with any result you reuse.
+
 ## Command-line interface
 
 ```text

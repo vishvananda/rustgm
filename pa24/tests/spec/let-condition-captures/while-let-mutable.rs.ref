@@ -1,4 +1,4 @@
-function @rg.18() -> void {
+function @rg.23() -> void {
   slot $s0 : u32
   slot $s1 : obj<4x4>
   slot $s2 : obj<8x8>
@@ -24,7 +24,7 @@ function @rg.18() -> void {
     %t8 = load u32 $s0
     %t9 = cmp eq u32 %t8, 6
     %t10 = convert trunc i1 i64 %t9
-    call void @rg.13(%t10)
+    call void @rg.18(%t10)
     return void
 }
 function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
@@ -41,9 +41,9 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
   block ^b1:
     %t2 = load ptr $s1
     %t3 = addr $s3
-    call void @rg.17(%t3, %t2)
+    call void @rg.22(%t3, %t2)
     %t4 = load i64 $s3
-    %t5 = cmp eq i64 %t4, 1
+    %t5 = cmp eq i64 %t4, 0
     branch %t5, ^b6, ^b5
   block ^b5:
     jump ^b3
@@ -72,7 +72,7 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
     call void @abort()
     unreachable
 }
-function @rg.13(%p0 : i1) -> void {
+function @rg.18(%p0 : i1) -> void {
   slot $s0 : i1
   block ^b0:
     store i1 %p0, $s0
@@ -82,12 +82,12 @@ function @rg.13(%p0 : i1) -> void {
   block ^b2:
     jump ^b3
   block ^b1:
-    %t2 = call u8 @rg.14(0)
+    %t2 = call u8 @rg.19(0)
     jump ^b3
   block ^b3:
     return void
 }
-function @rg.17(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.22(%p0 : ptr, %p1 : ptr) -> void {
   slot $s0 : ptr
   slot $s1 : obj<16x8>
   slot $s2 : obj<16x8>
@@ -111,13 +111,13 @@ function @rg.17(%p0 : ptr, %p1 : ptr) -> void {
     %t8 = load ptr $s0
     %t9 = load u32 %t8
     %t10 = addr $s2
-    call void @rg.50.i5(%t10, %t9)
+    call void @rg.15.i5(%t10, %t9)
     %t11 = addr $s2
     %t12 = addr $s1
     copyobj 16x8 %t11, %t12
     jump ^b3
   block ^b1:
-    store i64 0, $s3
+    store i64 1, $s3
     %t13 = addr $s3
     %t14 = addr $s1
     copyobj 16x8 %t13, %t14
@@ -134,7 +134,7 @@ function @rg.17(%p0 : ptr, %p1 : ptr) -> void {
     unreachable
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.14(%p0 : u8) -> u8 {
+function @rg.19(%p0 : u8) -> u8 {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0
@@ -148,13 +148,13 @@ function @rg.14(%p0 : u8) -> u8 {
     call void @abort()
     unreachable
 }
-function @rg.50.i5(%p0 : ptr, %p1 : u32) -> void {
+function @rg.15.i5(%p0 : ptr, %p1 : u32) -> void {
   slot $s0 : u32
   slot $s1 : obj<16x8>
   block ^b0:
     store u32 %p1, $s0
     %t0 = load u32 $s0
-    store i64 1, $s1
+    store i64 0, $s1
     %t1 = addr $s1
     %t2 = index u8 %t1, 8
     store u32 %t0, %t2
@@ -164,6 +164,6 @@ function @rg.50.i5(%p0 : ptr, %p1 : u32) -> void {
 }
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rg.18()
+    call void @rg.23()
     return i64 0
 }

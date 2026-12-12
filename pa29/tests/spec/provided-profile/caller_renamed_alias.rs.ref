@@ -15,14 +15,14 @@ function @rg.54() -> void {
     call void @observe(%t5)
     return void
 }
-function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$5_6361727279$.i1(%p0 : u8) -> u8 {
+function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$5_6361727279$.i1(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0
     %t0 = load u8 $s0
     return u8 %t0
 }
-function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$6_626f72726f77$.i2(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$6_626f72726f77$.i2(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

@@ -4,7 +4,7 @@ function @entry() -> i32 {
     %t1 = convert zext i32 u8 %t0
     return i32 %t1
 }
-function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$9_6170706c795f6d7574$.i2(%p0 : u8) -> u8 {
+function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$9_6170706c795f6d7574$.i2(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : obj<1x1>
   slot $s1 : u8
   block ^b0:

@@ -10,7 +10,7 @@ function @entry() -> i32 {
     %t3 = call i32 @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_7772697465$.i4(%t2)
     return i32 %t3
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$11_706c616365686f6c646572$.i1(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$11_706c616365686f6c646572$.i1(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<24x8>
   slot $s2 : obj<24x8>
@@ -27,7 +27,7 @@ function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$11_706c61
     copyobj 24x8 %t5, %p0
     return void
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_7772697465$.i4(%p0 : ptr) -> i32 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_7772697465$.i4(%p0 : ptr) -> i32 [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -35,7 +35,7 @@ function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_7772697
     %t1 = call i32 @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$65$d$165.i5(%t0, 22)
     return i32 %t1
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$6_72656e646572$.i2(%p0 : u8, %p1 : u8) -> i32 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$6_72656e646572$.i2(%p0 : u8, %p1 : u8) -> i32 [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : i32
@@ -77,7 +77,7 @@ function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$6_72656e6
   block ^b10:
     unreachable
 }
-function @rgc$6_636c69656e74$22_706132395f677561726465645f6d6574686f64735f63$internal$rg.161.i3(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void {
+function @rgc$6_636c69656e74$22_706132395f677561726465645f6d6574686f64735f63$internal$rg.161.i3(%p0 : ptr, %p1 : ptr, %p2 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : obj<24x8>
@@ -97,7 +97,7 @@ function @rgc$6_636c69656e74$22_706132395f677561726465645f6d6574686f64735f63$int
     copyobj 24x8 %t6, %p0
     return void
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$65$d$165.i5(%p0 : ptr, %p1 : u8) -> i32 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$65$d$165.i5(%p0 : ptr, %p1 : u8) -> i32 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : i32
@@ -149,7 +149,7 @@ function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$65$d$165.
     %t16 = load i32 $s2
     return i32 %t16
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_6e65766572$.i6() -> i32 {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$f$5_6e65766572$.i6() -> i32 [binding=internal] {
   block ^b0:
     return i32 7
 }

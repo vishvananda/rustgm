@@ -1,3 +1,8 @@
+enum Maybe<T> {
+    Some(T),
+    None,
+}
+use Maybe::{None, Some};
 fn check(ok: bool) {
     if !ok {
         let _ = fail(0);
@@ -8,7 +13,7 @@ fn fail(x: u8) -> u8 {
 }
 trait Seq {
     type Item;
-    fn next(&mut self) -> Option<Self::Item>;
+    fn next(&mut self) -> Maybe<Self::Item>;
     fn map<B, F: FnMut(Self::Item) -> B>(self, f: F) -> Mapped<Self, F>
     where
         Self: Sized,
@@ -18,16 +23,16 @@ trait Seq {
 }
 struct Slice<'a> {
     items: &'a [Predicate],
-    at: usize,
 }
 impl<'a> Seq for Slice<'a> {
     type Item = &'a Predicate;
-    fn next(&mut self) -> Option<&'a Predicate> {
-        if self.at < self.items.len() {
-            self.at += 1;
-            Some(&self.items[self.at - 1])
-        } else {
-            None
+    fn next(&mut self) -> Maybe<&'a Predicate> {
+        match self.items {
+            [item, rest @ ..] => {
+                self.items = rest;
+                Some(item)
+            }
+            [] => None,
         }
     }
 }
@@ -37,7 +42,7 @@ struct Mapped<S, F> {
 }
 impl<B, S: Seq, F: FnMut(S::Item) -> B> Seq for Mapped<S, F> {
     type Item = B;
-    fn next(&mut self) -> Option<B> {
+    fn next(&mut self) -> Maybe<B> {
         match self.seq.next() {
             Some(item) => Some((self.f)(item)),
             None => None,
@@ -70,16 +75,16 @@ fn map_free<S: Seq, B, F: FnMut(S::Item) -> B>(seq: S, f: F) -> Mapped<S, F> {
 // callee infers `F` from the argument and names that trait method again at
 // fresh lifetimes in its result: every copy runs the implementation.
 fn by_method<'a>(items: &'a [Predicate]) -> impl Seq<Item = Input> + 'a {
-    Slice { items, at: 0 }.map(Input::conv)
+    Slice { items }.map(Input::conv)
 }
 fn by_path<'a>(items: &'a [Predicate]) -> impl Seq<Item = Input> + 'a {
-    Seq::map(Slice { items, at: 0 }, Input::conv)
+    Seq::map(Slice { items }, Input::conv)
 }
 fn by_function<'a>(items: &'a [Predicate]) -> impl Seq<Item = Input> + 'a {
-    map_free(Slice { items, at: 0 }, Input::conv)
+    map_free(Slice { items }, Input::conv)
 }
 fn direct(items: &[Predicate]) -> u8 {
-    total(Slice { items, at: 0 }.map(Input::conv))
+    total(Slice { items }.map(Input::conv))
 }
 fn main() {
     let items = [Predicate(1), Predicate(2)];

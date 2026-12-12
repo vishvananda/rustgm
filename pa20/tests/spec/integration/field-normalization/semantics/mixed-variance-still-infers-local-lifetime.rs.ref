@@ -107,12 +107,12 @@ impl owner=18 source=0:29 subject=11 bound=trait:15 arguments=[]
 impl-type owner=18 declaration=17 definition=19
 impl owner=25 source=0:63 subject=11 bound=trait:22 arguments=[]
 trait-path source=0:71 method=24 trait=22 qualifier=explicit origin=ordinary subject-source=0:68
-implementation-use source=0:61 owner=18 arguments=[]
+implementation-use source=0:57 owner=18 arguments=[]
 implementation-use source=0:61 owner=18 arguments=[]
 implementation-use source=0:67 owner=18 arguments=[]
 implementation-use source=0:71 owner=25 arguments=[]
 implementation-use source=0:71 owner=18 arguments=[]
-implementation-use source=0:81 owner=18 arguments=[]
+implementation-use source=0:77 owner=18 arguments=[]
 implementation-use source=0:81 owner=18 arguments=[]
 region-var region:1 body=0:97 source=0:71 origin=inference pending
 region-var region:2 body=0:97 source=0:77 origin=item-argument pending

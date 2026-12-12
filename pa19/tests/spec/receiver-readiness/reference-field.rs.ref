@@ -1,4 +1,4 @@
-function @rg.25() -> void {
+function @rg.24() -> void {
   slot $s0 : obj<4x4>
   slot $s1 : obj<8x8>
   slot $s2 : obj<4x4>
@@ -88,6 +88,6 @@ function @rg.19.i5(%p0 : ptr, %p1 : ptr) -> void {
 declare function @abort() -> void [return=noreturn]
 function @main() -> i64 [role=entry] {
   block ^b0:
-    call void @rg.25()
+    call void @rg.24()
     return i64 0
 }

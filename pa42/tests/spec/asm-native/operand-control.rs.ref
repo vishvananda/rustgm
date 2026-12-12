@@ -127,7 +127,7 @@ function @rg_symbol_address() -> i64 {
     return i64 %t2
 }
 declare function @rg_observe_operands() -> void
-function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36.i10(%p0 : i32) -> i32 {
+function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36.i10(%p0 : i32) -> i32 [binding=internal] {
   slot $s0 : i32
   slot $s1 : i32
   block ^b0:

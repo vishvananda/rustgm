@@ -87,6 +87,18 @@ unsized user types, const functions/mutable constant memory, unsafe accesses and
 unwinding remain their later assignments. Successful borrow checking cannot
 silently authorize those capabilities.
 
+Follow a promoted `&&str` through both indirections. The inner reference
+must still describe the bytes and their length. Compare the
+[nested string](tests/spec/wide-native/nested-text.rs) with the
+[slice control](tests/spec/wide-native/nested-slice.rs). For a shared
+reborrow, try two ordinary calls using the same mutable reference. PA30
+adds an external observer for call order.
+
+A guard must preserve the facts used to select an arm. In an uncalled
+function, compare a [write through an alias](tests/spec/loans/guard-alias-write.rs)
+with a read and a write to an unrelated local. Track the tested place through
+the guard, including mutations that could change which pattern matched.
+
 ## Text contract
 
 ```text

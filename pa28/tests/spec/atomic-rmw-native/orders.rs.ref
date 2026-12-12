@@ -63,7 +63,7 @@ function @rg.57(%p0 : u8) -> void {
     %t19 = addr $s1
     store u8 4, $s7
     %t20 = load u8 $s7
-    %t21 = call u32 @rg.intrinsic.load.t34(%t19, %t20)
+    %t21 = call u32 @rg.intrinsic.load.t0(%t19, %t20)
     %t22 = cmp eq u32 %t21, 14
     %t23 = convert trunc i1 i64 %t22
     call void @rg.13(%t23)
@@ -95,7 +95,7 @@ function @rg.55(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
     %t3 = addr $s3
     copyobj 1x1 %t2, %t3
     %t4 = load u8 $s3
-    %t5 = call u32 @rg.intrinsic.swap.t38(%t0, %t1, %t4)
+    %t5 = call u32 @rg.intrinsic.swap.t1(%t0, %t1, %t4)
     return u32 %t5
 }
 function @rg.13(%p0 : i1) -> void {
@@ -128,11 +128,11 @@ function @rg.56(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
     %t3 = addr $s3
     copyobj 1x1 %t2, %t3
     %t4 = load u8 $s3
-    %t5 = call u32 @rg.intrinsic.fetch_add.t39(%t0, %t1, %t4)
+    %t5 = call u32 @rg.intrinsic.fetch_add.t2(%t0, %t1, %t4)
     return u32 %t5
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t0(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3
@@ -157,7 +157,7 @@ function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.swap.t38(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.swap.t1(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
     branch %t0, ^b2, ^b3
@@ -208,7 +208,7 @@ function @rg.14(%p0 : u8) -> u8 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.fetch_add.t39(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_add.t2(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
     branch %t0, ^b2, ^b3

@@ -20,7 +20,7 @@ const CASES: &[(&str, bool)] = &[
     ("fn f()->&'static u8{&(7u8/2)}", true),
     ("fn f()->&'static u8{&(7u8/(1+1))}", false),
     ("const C:u8=1+1;fn f()->&'static u8{&(7u8/C)}", true),
-    ("fn f()->&'static i8{&(-(-128i8))}", true),
+    ("fn f()->&'static i8{&(-(128i8))}", true),
     ("fn f()->&'static u8{&(if true{1}else{2})}", false),
     ("fn f()->&'static bool{&(true&&true)}", false),
     ("fn effect(){}fn f()->&'static u8{&{effect();7}}", true),

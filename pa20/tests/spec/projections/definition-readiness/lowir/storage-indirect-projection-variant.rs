@@ -7,16 +7,16 @@ fn fail(x: u8) -> u8 {
     1 / x
 }
 trait Array {
-    type Item;
+    type Item:'static;
 }
-impl<T> Array for [T; 4] {
+impl<T:'static> Array for [T; 4] {
     type Item = T;
 }
-struct List<T> {
-    first: *const T,
+struct List<T:'static> {
+    first: &'static T,
     len: usize,
 }
-// A variant stores a projection of the parameter behind a pointer only.
+// A variant stores a projection of the parameter behind a reference only.
 enum Small<A: Array> {
     Inline(A, u16),
     Heap(List<A::Item>),
@@ -26,9 +26,9 @@ struct Decompositions {
     ready: usize,
 }
 fn main() {
-    let pair = (7u8, 'a');
-    let heap = Decompositions { buffer: Small::Heap(List { first: &pair, len: 1 }), ready: 0 };
-    let inline = Decompositions { buffer: Small::Inline([pair; 4], 3), ready: 1 };
+    const PAIR: (u8, char) = (7, 'a');
+    let heap = Decompositions { buffer: Small::Heap(List { first: &PAIR, len: 1 }), ready: 0 };
+    let inline = Decompositions { buffer: Small::Inline([PAIR; 4], 3), ready: 1 };
     check(length(heap) == 1 && length(inline) == 4);
 }
 fn length(d: Decompositions) -> usize {
@@ -38,7 +38,7 @@ fn length(d: Decompositions) -> usize {
             n as usize + d.ready
         }
         Small::Heap(list) => {
-            check(unsafe { (*list.first).0 } == 7);
+            check((*list.first).0 == 7);
             list.len + d.ready
         }
     }

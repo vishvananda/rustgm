@@ -85,7 +85,7 @@ function @observed_higher_ranked() -> u8 {
     %t8 = call u8 @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.81(%t7)
     return u8 %t8
 }
-function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.71.i8(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.71.i8(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<1x1>
   block ^b0:
@@ -125,7 +125,7 @@ function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74
     %t15 = call u8 @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.virtual.0.0(%t14, 0)
     return u8 %t15
 }
-function @rgc$4_62617365$17_64796e616d69635f7472616e73706f7274$f$12_726561645f7468726f756768$.i10(%p0 : ptr, %p1 : u8) -> u8 {
+function @rgc$4_62617365$17_64796e616d69635f7472616e73706f7274$f$12_726561645f7468726f756768$.i10(%p0 : ptr, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : u8
   slot $s2 : obj<16x8>
@@ -170,7 +170,7 @@ function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74
     %t10 = call u8 @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.virtual.1.0(%t9, %t8)
     return u8 %t10
 }
-function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.79.i9(%p0 : ptr) -> void {
+function @rgc$6_636c69656e74$24_64796e616d69635f7472616e73706f72745f636c69656e74$internal$rg.79.i9(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<16x8>
   block ^b0:
     %t0 = addr $s0

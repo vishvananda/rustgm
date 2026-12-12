@@ -7,14 +7,14 @@ function @rg.15() -> void {
     store ptr %t0, $s1
     %t1 = addr $s0
     %t2 = load ptr $s1
-    call void @rg.intrinsic.copy.t69(%t1, %t2, 0)
+    call void @rg.intrinsic.copy.t0(%t1, %t2, 0)
     %t3 = load u32 $s0
     %t4 = cmp eq u32 %t3, 7
     %t5 = convert trunc i1 i64 %t4
     call void @rg.13(%t5)
     return void
 }
-function @rg.intrinsic.copy.t69(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 4

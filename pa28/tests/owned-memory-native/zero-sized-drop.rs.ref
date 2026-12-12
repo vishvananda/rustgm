@@ -5,7 +5,7 @@ function @rg.20() -> void {
   slot $s0 : obj<1x1>
   block ^b0:
     %t0 = addr $s0
-    call void @rg.intrinsic.write.t71(%t0)
+    call void @rg.intrinsic.write.t0(%t0)
     %t1 = load u32 @rg.data.0
     %t2 = cmp eq u32 %t1, 0
     %t3 = convert trunc i1 i64 %t2
@@ -18,7 +18,7 @@ function @rg.20() -> void {
     call void @rg.13(%t7)
     return void
 }
-function @rg.intrinsic.write.t71(%p0 : ptr) -> void {
+function @rg.intrinsic.write.t0(%p0 : ptr) -> void [binding=internal] {
   block ^b0:
     return void
 }

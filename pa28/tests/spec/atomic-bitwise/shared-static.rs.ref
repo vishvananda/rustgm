@@ -12,15 +12,15 @@ function @rg.56() -> void {
     %t0 = addr @rg.data.0
     store u8 3, $s0
     %t1 = load u8 $s0
-    %t2 = call u32 @rg.intrinsic.fetch_or.t46(%t0, 3, %t1)
+    %t2 = call u32 @rg.intrinsic.fetch_or.t0(%t0, 3, %t1)
     %t3 = addr @rg.data.1
     store u8 1, $s1
     %t4 = load u8 $s1
-    %t5 = call u32 @rg.intrinsic.fetch_or.t46(%t3, 4, %t4)
+    %t5 = call u32 @rg.intrinsic.fetch_or.t0(%t3, 4, %t4)
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.fetch_or.t46(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_or.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0

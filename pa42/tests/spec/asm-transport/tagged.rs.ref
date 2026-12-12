@@ -53,7 +53,7 @@ function @entry() -> i32 {
     call void @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i2(%t2)
     return i32 42
 }
-function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i1(%p0 : ptr) -> void {
+function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i1(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -61,7 +61,7 @@ function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_74616767656
     asm @asm0(%t0)
     return void
 }
-function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i2(%p0 : ptr) -> void {
+function @rgc$4_62617365$18_706134325f61736d5f7472616e73706f7274$f$6_746167676564$.i2(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

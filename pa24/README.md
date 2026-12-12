@@ -74,6 +74,20 @@ belong to PA26. Async closures belong to PA43/PA44. PA29 owns cross-crate transp
 of exposed closure and opaque types. These boundaries do not excuse missing
 ordinary capture, call or lifetime checks in this assignment.
 
+Check three decisions separately. What does the environment store, how does
+the body use it, and which receiver does this call permit? Passing a closure
+to an `FnOnce` parameter alone says little about the first two. Compare
+an [owned byte](tests/spec/captures/clone-owned.rs) and a
+[mutable borrow](tests/spec/captures/clone-mutable.rs) under the same
+`Clone` requirement.
+
+Follow a returned reference through tuple fields to its last use. Compare
+[writing while it is live](tests/spec/callable-results/active-loan.rs)
+with [writing afterwards](tests/spec/callable-results/returned-loan-last-use.rs).
+Try reusing one inferred closure on two temporary arguments, then repeat with
+longer-lived bindings and with two direct generic calls. Check which lifetime
+choices persist between calls.
+
 ## Runtime and text contract
 
 Use PA11's `rustgm --emit-lowir` interface and input/output options.

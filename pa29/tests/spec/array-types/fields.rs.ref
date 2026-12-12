@@ -100,7 +100,7 @@ function @entry() -> i32 {
   block ^b10:
     unreachable
 }
-function @rgc$4_62617365$16_706132395f61727261795f7479706573$f$5_6279746573$.i1(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$4_62617365$16_706132395f61727261795f7479706573$f$5_6279746573$.i1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<5x1>
   slot $s1 : obj<4x1>
   block ^b0:
@@ -113,7 +113,7 @@ function @rgc$4_62617365$16_706132395f61727261795f7479706573$f$5_6279746573$.i1(
     copyobj 4x1 %t3, %p0
     return void
 }
-function @rgc$6_636c69656e74$18_706132395f61727261795f74797065735f63$internal$rg.88.i2(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$6_636c69656e74$18_706132395f61727261795f74797065735f63$internal$rg.88.i2(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<4x1>
   slot $s1 : obj<4x1>
   slot $s2 : obj<4x1>
@@ -130,7 +130,7 @@ function @rgc$6_636c69656e74$18_706132395f61727261795f74797065735f63$internal$rg
     copyobj 4x1 %t5, %p0
     return void
 }
-function @rgc$4_62617365$16_706132395f61727261795f7479706573$f$4_726f7773$.i3(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$4_62617365$16_706132395f61727261795f7479706573$f$4_726f7773$.i3(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<4x1>
   slot $s1 : obj<4x1>
   block ^b0:

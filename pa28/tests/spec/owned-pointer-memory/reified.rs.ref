@@ -17,9 +17,9 @@ function @rg.16() -> void {
     %t3 = addr $s5
     %t4 = addr $s1
     copyobj 16x8 %t3, %t4
-    %t5 = addr @rg.intrinsic.read.t70
+    %t5 = addr @rg.intrinsic.read.t0
     store ptr %t5, $s2
-    %t6 = addr @rg.intrinsic.write.t71
+    %t6 = addr @rg.intrinsic.write.t1
     store ptr %t6, $s3
     %t7 = load ptr $s2
     %t8 = addr $s1
@@ -39,12 +39,12 @@ function @rg.16() -> void {
     call void @rg.drop.0(%t17)
     return void
 }
-function @rg.intrinsic.read.t70(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 16x8 %p1, %p0
     return void
 }
-function @rg.intrinsic.write.t71(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write.t1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 16x8 %p1, %p0
     return void

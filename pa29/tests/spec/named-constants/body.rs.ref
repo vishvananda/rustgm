@@ -38,11 +38,11 @@ function @entry() -> i32 {
   block ^b8:
     unreachable
 }
-function @rgc$4_62617365$20_706132395f6e616d65645f636f6e7374616e7473$f$5_6c616e6573$.i1() -> i64 {
+function @rgc$4_62617365$20_706132395f6e616d65645f636f6e7374616e7473$f$5_6c616e6573$.i1() -> i64 [binding=internal] {
   block ^b0:
     return i64 4
 }
-function @rgc$4_62617365$20_706132395f6e616d65645f636f6e7374616e7473$f$3_6e6567$.i2() -> i8 {
+function @rgc$4_62617365$20_706132395f6e616d65645f636f6e7374616e7473$f$3_6e6567$.i2() -> i8 [binding=internal] {
   block ^b0:
     return i8 255
 }

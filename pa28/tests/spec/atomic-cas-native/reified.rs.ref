@@ -18,7 +18,7 @@ function @rg.57() -> void {
     %t1 = addr $s3
     %t2 = addr $s0
     copyobj 4x4 %t1, %t2
-    %t3 = addr @rg.intrinsic.compare_exchange.t42
+    %t3 = addr @rg.intrinsic.compare_exchange.t0
     %t4 = addr $s0
     store ptr %t4, $s4
     %t5 = load ptr $s4
@@ -61,7 +61,7 @@ function @rg.57() -> void {
     call void @rg.13(%t20)
     jump ^b1
   block ^b1:
-    %t21 = addr @rg.intrinsic.compare_exchange_weak.t43
+    %t21 = addr @rg.intrinsic.compare_exchange_weak.t1
     %t22 = addr $s0
     store ptr %t22, $s8
     %t23 = load ptr $s8
@@ -107,7 +107,7 @@ function @rg.57() -> void {
     %t39 = addr $s0
     store u8 4, $s12
     %t40 = load u8 $s12
-    %t41 = call u32 @rg.intrinsic.load.t34(%t39, %t40)
+    %t41 = call u32 @rg.intrinsic.load.t2(%t39, %t40)
     %t42 = cmp eq u32 %t41, 9
     %t43 = convert trunc i1 i64 %t42
     call void @rg.13(%t43)
@@ -125,7 +125,7 @@ function @rg.22.i5(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.compare_exchange.t42(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void {
+function @rg.intrinsic.compare_exchange.t0(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p2, $s0
@@ -435,7 +435,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.compare_exchange_weak.t43(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void {
+function @rg.intrinsic.compare_exchange_weak.t1(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p2, $s0
@@ -730,7 +730,7 @@ function @rg.intrinsic.compare_exchange_weak.t43(%p0 : ptr, %p1 : ptr, %p2 : u32
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t2(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

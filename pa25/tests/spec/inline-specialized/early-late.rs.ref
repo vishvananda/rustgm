@@ -34,7 +34,7 @@ function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$f$3_72756e$() -> i1 {
     %t11 = load i1 $s0
     return i1 %t11
 }
-function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2() -> i64 {
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2() -> i64 [binding=internal] {
   block ^b0:
     return i64 3
 }

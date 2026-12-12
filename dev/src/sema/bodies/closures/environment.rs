@@ -81,14 +81,22 @@ impl Checker<'_> {
             .closure_mut()
             .map_err(|e| self.error(source, e))?;
         let expected = metadata.expected_kind.unwrap_or(CallKind::Shared);
+        let source_bindings = self.report.package.uses_source_bindings();
         if metadata.bindings.is_empty() {
-            return Ok(expected);
+            return Ok(if source_bindings {
+                expected
+            } else {
+                CallKind::Shared
+            });
         }
         let mut captures =
             self.capture_uses(source, metadata.root.node, &metadata.bindings, children)?;
-        // A contextual FnOnce receiver owns its captures. Never grant a stronger
-        // call permission than the body's checked uses allow.
-        captures.kind = captures.kind.max(expected);
+        // The ordinary profile infers permission from uses. Reborrowing
+        // an owned mutable reference can return it through a consuming
+        // call, but never through a borrowed execution receiver.
+        if source_bindings || (expected == CallKind::Once && captures.owned_reborrow) {
+            captures.kind = captures.kind.max(expected);
+        }
         let kind = captures.kind;
         for capture in captures.plan.captures() {
             let mut ty = captures.types[capture.path.index()];

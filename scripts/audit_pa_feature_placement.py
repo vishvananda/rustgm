@@ -122,12 +122,126 @@ def read_input(root, path):
     return file.read_bytes()
 
 
-def source_markers(data):
-    """Use syntax nodes so comments, literals and unexpanded macro tokens cannot match."""
-    found = {}
-    pending = [PARSER.parse(data).root_node]
+def syntax_nodes(root):
+    pending = [root]
     while pending:
         node = pending.pop()
+        if node.type not in {"ERROR", "token_tree", "token_tree_pattern"}:
+            yield node
+            pending.extend(reversed(node.named_children))
+
+
+def enclosing(node, kinds):
+    parent = node.parent
+    while parent is not None and parent.type not in kinds:
+        parent = parent.parent
+    return parent
+
+
+def name_of(node, field="name"):
+    child = node.child_by_field_name(field)
+    return child.text if child else None
+
+
+def checked_demands(sources, mode, oracle):
+    """Review successful typed uses across one case, including its declared companions.
+
+    A spelling alone cannot prove what resolved. Only promote a foreign declaration
+    when the emitted unit contains the corresponding definition or direct call.
+    """
+    functions, types, constants, primitive_aliases = set(), set(), set(), set()
+    uses, foreign = {}, {}
+    raw = False
+    for path, data in sources:
+        # The pinned grammar parses edition 2024 unsafe extern blocks as errors.
+        # Removing the modifier here preserves lines and keeps token trees opaque.
+        tree = PARSER.parse(re.sub(rb'\bunsafe(?=\s+extern\s*"C"\s*\{)', b'      ', data))
+        for node in syntax_nodes(tree.root_node):
+            if node.has_error:
+                continue
+            kind, line = node.type, node.start_point.row + 1
+            if kind in {"struct_item", "enum_item", "type_item", "trait_item", "type_parameter"}:
+                types.add(name_of(node))
+                target = node.child_by_field_name("type")
+                if kind == "type_item" and target and target.type == "primitive_type":
+                    primitive_aliases.add(name_of(node))
+            if kind in {"function_item", "function_signature_item"}:
+                name = name_of(node)
+                functions.add(name)
+                modifiers = next((n for n in node.named_children if n.type == "function_modifiers"), None)
+                if modifiers and any(n.type == "const" for n in modifiers.children):
+                    constants.add(name)
+                block = enclosing(node, {"foreign_mod_item"}) if kind == "function_signature_item" else modifiers
+                if block and any(n.type == "extern_modifier" and re.fullmatch(rb'extern\s*"C"', n.text)
+                                 for n in block.named_children):
+                    foreign[name] = kind == "function_item"
+                continue
+            feature = None
+            if kind == "match_expression":
+                feature = (13, "match expressions", None)
+            elif kind == "associated_type" and enclosing(node, {"trait_item"}):
+                feature = (20, "associated type declarations", None)
+            elif kind == "const_block":
+                feature = (25, "inline const evaluation", None)
+            elif kind == "call_expression":
+                callee = node.child_by_field_name("function")
+                if callee and callee.type == "field_expression" and name_of(callee, "field") == b"len":
+                    feature = (26, "slice length", b"len")
+                elif callee and enclosing(node, {"const_item", "static_item"}):
+                    if callee.type == "generic_function":
+                        callee = callee.child_by_field_name("function")
+                    if callee and callee.type in {"identifier", "scoped_identifier"}:
+                        feature = (25, "constant initializer call", name_of(callee) or callee.text)
+            elif kind == "type_identifier" and node.text in {b"Option", b"Result"}:
+                # A qualified name such as fmt::Result does not use the prelude.
+                if node.parent.type != "scoped_type_identifier":
+                    feature = (26, "prelude " + node.text.decode(), node.text)
+            elif kind == "scoped_identifier" and name_of(node) in {b"MAX", b"MIN"}:
+                prefix = node.child_by_field_name("path")
+                if prefix and prefix.type == "primitive_type":
+                    feature = (26, "primitive associated constants", None)
+                elif prefix and name_of(prefix, "path") == b"Self":
+                    feature = (26, "primitive associated constants", name_of(prefix))
+            elif kind == "pointer_type" or (kind == "reference_expression" and
+                                            any(c.type == "raw" for c in node.children)):
+                raw = True
+            elif kind == "unary_expression" and node.text.startswith(b"*") and enclosing(
+                    node, {"unsafe_block"}):
+                feature = (27, "unsafe pointer access", None)
+            elif kind == "static_item" and any(c.type == "mutable_specifier" for c in node.children):
+                feature = (27, "mutable static", None)
+            if feature:
+                uses.setdefault(feature, (path, line))
+
+    for (owner, feature, name), (path, line) in uses.items():
+        if ((name == b"len" and name in functions)
+                or (feature.startswith("prelude ") and name in types)
+                or (feature == "constant initializer call" and name not in constants)
+                or (feature == "primitive associated constants" and name and name not in primitive_aliases)
+                or (feature == "unsafe pointer access" and not raw)):
+            continue
+        yield Evidence(owner, feature, "source", path, line)
+    if mode not in LOWIR or not foreign or not oracle:
+        return
+    path, output = oracle
+    declared = set(re.findall(rb"^declare function @([\w]+)\(", output, re.M))
+    for line, text in enumerate(output.splitlines(), 1):
+        definition = re.match(rb"^function @(\w+)\(", text)
+        call = re.search(rb"\bcall [^@]*@(\w+)\(", text)
+        if definition and foreign.get(definition[1]):
+            yield Evidence(30, "C export", "oracle", path, line)
+        if call and call[1] in declared and foreign.get(call[1]) is False:
+            yield Evidence(30, "C call", "oracle", path, line)
+
+
+def source_markers(data, *, edition=None):
+    """Use syntax nodes so comments, literals and unexpanded macro tokens cannot match."""
+    found = {}
+    for node in syntax_nodes(PARSER.parse(data).root_node):
+        # The grammar reads a field named .await as an await expression
+        # even in the 2015 edition, where await is an ordinary identifier.
+        if edition == "2015" and node.type == "await_expression":
+            continue
         rule = SOURCE_RULES.get(node.type)
         if node.type == "function_modifiers" and any(child.type == "async" for child in node.children):
             rule = ASYNC
@@ -140,8 +254,6 @@ def source_markers(data):
                     rule = CALLABLE_TRAIT
         if rule is not None and not node.has_error:
             found.setdefault(rule, node.start_point.row + 1)
-        if node.type not in {"ERROR", "token_tree", "token_tree_pattern"}:
-            pending.extend(reversed(node.named_children))
     return found
 
 
@@ -300,8 +412,8 @@ def audit(root, stages, units, requirements, inventory, pas):
     results = []
 
     @cache
-    def source(path):
-        return source_markers(read_input(root, path))
+    def source(path, edition=None):
+        return source_markers(read_input(root, path), edition=edition)
 
     for path, case in sorted(cases.items()):
         pa = path.parts[0]
@@ -319,12 +431,21 @@ def audit(root, stages, units, requirements, inventory, pas):
         if case.mode in SOURCE_MODES:
             for item in sorted(inputs):
                 if item.suffix == ".rs":
+                    # A provider can use another edition than its consumer.
+                    edition = case.entry.get("edition") if item == path else None
                     evidence.extend(Evidence(rule.owner, rule.feature, "source", item.as_posix(), line)
-                                    for rule, line in source(item).items() if case.mode in rule.modes)
+                                    for rule, line in source(item, edition).items()
+                                    if case.mode in rule.modes)
+        emitted = None
         if case.entry["exit_status"] == 0 and case.mode in LOWIR:
             oracle = PurePosixPath(f"{path}.ref")
             if oracle in inventory:
-                evidence.extend(oracle_markers(read_input(root, oracle), oracle.as_posix()))
+                emitted = (oracle.as_posix(), read_input(root, oracle))
+                evidence.extend(oracle_markers(emitted[1], emitted[0]))
+        if case.entry["exit_status"] == 0 and case.mode in TYPED and stage["number"] < 30:
+            sources = ((item.as_posix(), read_input(root, item)) for item in sorted(inputs)
+                       if item.suffix == ".rs")
+            evidence.extend(checked_demands(sources, case.mode, emitted))
         results.append(case_row(root, path, case, inputs, evidence, admitted, owners is not None, reviews))
 
     source_only = sorted(path for path in inventory - claimed

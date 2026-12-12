@@ -1,4 +1,4 @@
-function @answer() -> u8 {
+function @rg.17() -> void {
   slot $s0 : u8
   slot $s1 : obj<8x8>
   slot $s2 : ptr
@@ -14,37 +14,52 @@ function @answer() -> u8 {
     %t1 = addr $s5
     %t2 = addr $s1
     copyobj 8x8 %t1, %t2
-    %t3 = addr @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14
+    %t3 = addr @rg.14
     store ptr %t3, $s2
     %t4 = load ptr $s1
-    %t5 = call u8 @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%t4)
-    call void @seen(1, %t5)
-    %t6 = load ptr $s2
-    %t7 = load ptr $s1
-    %t8 = call u8 %t6(%t7) as (%p0 : ptr) -> u8
-    call void @seen(2, %t8)
+    %t5 = call u8 @rg.14(%t4)
+    %t6 = cmp eq u8 %t5, 9
+    %t7 = convert trunc i1 i64 %t6
+    call void @rg.15(%t7)
+    %t8 = load ptr $s2
     %t9 = load ptr $s1
-    %t10 = call ptr @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.15(5, %t9)
-    store ptr %t10, $s6
-    %t11 = load ptr $s6
-    %t12 = call u8 @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%t11)
+    %t10 = call u8 %t8(%t9) as (%p0 : ptr) -> u8
+    %t11 = cmp eq u8 %t10, 9
+    %t12 = convert trunc i1 i64 %t11
+    call void @rg.15(%t12)
     %t13 = load ptr $s1
-    %t14 = call ptr @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.15(6, %t13)
-    store ptr %t14, $s7
-    %t15 = load ptr $s7
-    %t16 = call u8 @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%t15)
+    %t14 = call ptr @rg.13(%t13)
+    store ptr %t14, $s6
+    %t15 = load ptr $s6
+    %t16 = call u8 @rg.14(%t15)
+    %t17 = cmp eq u8 %t16, 9
+    %t18 = convert trunc i1 i64 %t17
+    call void @rg.15(%t18)
+    %t19 = load ptr $s2
+    %t20 = load ptr $s1
+    %t21 = call ptr @rg.13(%t20)
+    store ptr %t21, $s7
+    %t22 = load ptr $s7
+    %t23 = call u8 %t19(%t22) as (%p0 : ptr) -> u8
+    %t24 = cmp eq u8 %t23, 9
+    %t25 = convert trunc i1 i64 %t24
+    call void @rg.15(%t25)
     store u8 13, $s3
-    %t17 = addr $s3
-    store ptr %t17, $s4
-    %t18 = load ptr $s4
-    %t19 = call u8 @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%t18)
-    call void @seen(3, %t19)
-    %t20 = load ptr $s4
-    %t21 = call u8 @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%t20)
-    call void @seen(4, %t21)
-    return u8 7
+    %t26 = addr $s3
+    store ptr %t26, $s4
+    %t27 = load ptr $s4
+    %t28 = call u8 @rg.14(%t27)
+    %t29 = cmp eq u8 %t28, 13
+    %t30 = convert trunc i1 i64 %t29
+    call void @rg.15(%t30)
+    %t31 = load ptr $s4
+    %t32 = call u8 @rg.14(%t31)
+    %t33 = cmp eq u8 %t32, 13
+    %t34 = convert trunc i1 i64 %t33
+    call void @rg.15(%t34)
+    return void
 }
-function @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.14(%p0 : ptr) -> u8 {
+function @rg.14(%p0 : ptr) -> u8 {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -52,17 +67,45 @@ function @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c726
     %t1 = load u8 %t0
     return u8 %t1
 }
-declare function @seen(%p0 : u8, %p1 : u8) -> void
-function @rgc$20_7368617265645f63616c6c5f7265626f72726f77$18_7061313663616c6c7265667372657475726e$internal$rg.15(%p0 : u8, %p1 : ptr) -> ptr {
+function @rg.15(%p0 : i1) -> void {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t2 = call u8 @rg.16(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.13(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    return ptr %t0
+}
+function @rg.16(%p0 : u8) -> u8 {
   slot $s0 : u8
-  slot $s1 : ptr
   block ^b0:
     store u8 %p0, $s0
-    store ptr %p1, $s1
     %t0 = load u8 $s0
-    %t1 = load ptr $s1
-    %t2 = load u8 %t1
-    call void @seen(%t0, %t2)
-    %t3 = load ptr $s1
-    return ptr %t3
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.17()
+    return i64 0
 }

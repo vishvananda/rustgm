@@ -60,7 +60,7 @@ impl<'a> Flow<'a> {
                 let parts = if let Some(parts) = operands.get(entity)? {
                     parts
                 } else {
-                    regions.symbolic(types, ty)?
+                    regions.use_requirements(types, ty)?
                 };
                 let set = components.intern(parts)?;
                 components.remember(key, set)?;

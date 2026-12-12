@@ -53,6 +53,12 @@ expiry along control-flow paths, conflicting accesses and two-phase activation
 belong to PA16. A successful contract view alone does not authorize LowIR
 reference erasure. The executable pipeline must also consume PA14/PA16 proofs.
 
+For a function pointer stored through `&mut`, check which arguments must
+share a lifetime. Compare [a permutation of the binder names](tests/spec/binders/invariant-renamed.rs)
+with [a different grouping of the same arguments](tests/spec/binders/invariant-mismatch.rs).
+Counting the lifetime parameters gives the same answer for both. Allow a
+consistent renaming and preserve the sharing required by invariant storage.
+
 ## Text contract
 
 ```text

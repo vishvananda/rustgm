@@ -14282,7 +14282,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "dev/tests/higher_ranked_source/universe_calls.rs:LOOKUPS",
       "mode": "--emit-generic-semantics"
     },
     {
@@ -14367,7 +14366,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census projection family: a caller stores a lifetime-capturing hidden type with a projected field",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14386,7 +14384,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census instance family: a caller stores a hidden type naming a projection at the caller's own lifetime",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14405,7 +14402,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census instance family: a generic caller's instance normalizes a hidden projection at its opened lifetime",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -14424,7 +14420,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census instance family: a hidden type names a trait method through its implementing type, concretely, through a parameter and as an overridden default",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",

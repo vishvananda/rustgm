@@ -212,9 +212,9 @@ function @rg.16.i3(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
     %t12 = binary mul i64 %t9, 8
     %t13 = index u8 %t10, %t12
     %t14 = addr $s4
-    call void @rg.intrinsic.read.t102(%t14, %t13)
+    call void @rg.intrinsic.read.t0(%t14, %t13)
     %t15 = addr $s4
-    call void @rg.intrinsic.write.t99(%t8, %t15)
+    call void @rg.intrinsic.write.t1(%t8, %t15)
     %t16 = load i64 $s3
     %t17 = binary add i64 %t16, 1
     %t18 = cmp ult i64 %t17, %t16
@@ -242,12 +242,12 @@ function @rg.13(%p0 : i1) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.read.t102(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 8x4 %p1, %p0
     return void
 }
-function @rg.intrinsic.write.t99(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write.t1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 8x4 %p1, %p0
     return void

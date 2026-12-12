@@ -32,6 +32,42 @@ make -C pa1 test RUSTGM_TEST_APP="$(pwd)/obj/reference/rustgm"
 `reference.lock.json` ties the executable to the exported source revision and
 CPPGM backend lock. The installer verifies the archive and executable hashes.
 
+## Isolate a discrepancy
+
+Start with the manifest entry in the export you were assigned. Use the same
+revision for the runner, reference executable and any audit of protected
+paths. When updating the export, check the audit baseline before comparing
+your edits. A fixture may have moved to another assignment.
+
+Reproduce the mode, edition, flags, input method and companion files. Use the
+runner for crate graphs. Compare the exit status, diagnostics and output
+separately. The first changed definition or proof can explain hundreds of
+later numbering differences.
+
+If you believe a reference is wrong, reduce the example and keep a nearby
+control that changes just one fact. Check language behavior with pinned
+rustc and representation against the handout. Record the export revision,
+commands, rule and both results. When authorized to correct a reference,
+rerun the affected suite and keep that evidence with the change. The runner
+also checks the manifest verdict. If that verdict is disputed and the
+manifest is protected, report the discrepancy with the control. Editing
+the status sidecar alone cannot resolve it.
+
+## Check scaling early
+
+Try doubling a repeated operation, then double unrelated declarations while
+holding the operation fixed. Count work such as candidates visited, types
+copied or proof steps. Increasing work per operation suggests a repeated scan
+or reconstruction. If you share results, vary one relevant input, such as a
+substitution or binder, to check that distinct requests stay distinct. Choose
+the representation that fits your compiler. The observable results, ordering
+rules and published limits are the contract.
+
+Before a long run, check space on the filesystem holding `obj/`. Preserve the
+command, compiler identity, last passing summary and first failure before
+clearing obsolete scratch files. After a disk or tool failure, rerun that
+step before interpreting the test count.
+
 ## Course order
 
 1. Work through PA1–PA30 in order. PA29 establishes separate compilation,

@@ -18,7 +18,7 @@ function @rg.57() -> void {
     %t4 = index u8 %t1, %t3
     store u8 0, $s1
     %t5 = load u8 $s1
-    call void @rg.intrinsic.store.t36(%t4, 35, %t5)
+    call void @rg.intrinsic.store.t0(%t4, 35, %t5)
     %t6 = load ptr $s0
     %t7 = cmp uge i64 0, 2
     branch %t7, ^b1, ^b3
@@ -27,7 +27,7 @@ function @rg.57() -> void {
     %t9 = index u8 %t6, %t8
     store u8 0, $s2
     %t10 = load u8 $s2
-    %t11 = call u32 @rg.intrinsic.load.t34(%t9, %t10)
+    %t11 = call u32 @rg.intrinsic.load.t1(%t9, %t10)
     %t12 = load ptr $s0
     %t13 = cmp uge i64 1, 2
     branch %t13, ^b1, ^b4
@@ -36,7 +36,7 @@ function @rg.57() -> void {
     %t15 = index u8 %t12, %t14
     store u8 0, $s3
     %t16 = load u8 $s3
-    %t17 = call u32 @rg.intrinsic.load.t34(%t15, %t16)
+    %t17 = call u32 @rg.intrinsic.load.t1(%t15, %t16)
     %t18 = binary add u32 %t11, %t17
     %t19 = cmp ult u32 %t18, %t11
     branch %t19, ^b1, ^b5
@@ -50,7 +50,7 @@ function @rg.57() -> void {
     unreachable
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.store.t36(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
+function @rg.intrinsic.store.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> void [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
     branch %t0, ^b2, ^b3
@@ -75,7 +75,7 @@ function @rg.intrinsic.store.t36(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t1(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

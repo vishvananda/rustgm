@@ -1,3 +1,5 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 // An adapter's field names its inner sequence through the nested projection
 // `<I::Item as IntoSeq>::Seq`, as core's `Flatten<I>` holds
 // `FlattenCompat<I, <I::Item as IntoIterator>::IntoIter>`. The inner
@@ -14,7 +16,7 @@ fn fail(x: u8) -> u8 {
 }
 trait Seq {
     type Item;
-    fn next(&mut self) -> Option<Self::Item>;
+    fn next(&mut self) -> Maybe<Self::Item>;
 }
 struct Pair {
     a: u32,
@@ -26,7 +28,7 @@ struct PairSeq<'a> {
 }
 impl<'a> Seq for PairSeq<'a> {
     type Item = &'a u32;
-    fn next(&mut self) -> Option<&'a u32> {
+    fn next(&mut self) -> Maybe<&'a u32> {
         self.at += 1;
         if self.at == 1 {
             Some(&self.pair.a)
@@ -53,7 +55,7 @@ struct Pairs<'a> {
 }
 impl<'a> Seq for Pairs<'a> {
     type Item = &'a Pair;
-    fn next(&mut self) -> Option<&'a Pair> {
+    fn next(&mut self) -> Maybe<&'a Pair> {
         if self.at < 2 {
             self.at += 1;
             Some(&self.pairs[self.at - 1])
@@ -66,9 +68,9 @@ impl<'a> Seq for Pairs<'a> {
 // only through the where clause, as in core's `FlattenCompat<I, U>`.
 struct Flat<I, U> {
     outer: I,
-    front: Option<U>,
+    front: Maybe<U>,
 }
-fn refill<T: IntoSeq>(front: &mut Option<T::Seq>, item: T) {
+fn refill<T: IntoSeq>(front: &mut Maybe<T::Seq>, item: T) {
     *front = Some(item.into_seq());
 }
 impl<I, U> Flat<I, U>
@@ -77,7 +79,7 @@ where
     I::Item: IntoSeq<Seq = U>,
     U: Seq,
 {
-    fn next(&mut self) -> Option<U::Item> {
+    fn next(&mut self) -> Maybe<U::Item> {
         loop {
             if let Some(front) = &mut self.front {
                 if let Some(x) = front.next() {
@@ -111,7 +113,7 @@ where
             inner: Flat { outer, front: None },
         }
     }
-    fn next(&mut self) -> Option<<<I::Item as IntoSeq>::Seq as Seq>::Item> {
+    fn next(&mut self) -> Maybe<<<I::Item as IntoSeq>::Seq as Seq>::Item> {
         self.inner.next()
     }
 }
@@ -120,7 +122,7 @@ struct Fuse<I> {
 }
 impl<I: Seq> Seq for Fuse<I> {
     type Item = I::Item;
-    fn next(&mut self) -> Option<I::Item> {
+    fn next(&mut self) -> Maybe<I::Item> {
         self.iter.next()
     }
 }

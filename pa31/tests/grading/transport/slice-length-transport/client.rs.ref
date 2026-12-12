@@ -44,7 +44,7 @@ function @observed_runtime() -> i64 {
     %t18 = call i64 @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$b$4$d$41.i3(%t17)
     return i64 %t18
 }
-function @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$b$4$d$41.i3(%p0 : ptr) -> i64 {
+function @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$b$4$d$41.i3(%p0 : ptr) -> i64 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : obj<16x8>
   block ^b0:
@@ -57,7 +57,7 @@ function @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$b$4$d$4
     %t4 = call i64 @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$f$8_6d65746164617461$.i4(%t3)
     return i64 %t4
 }
-function @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$f$8_6d65746164617461$.i4(%p0 : ptr) -> i64 {
+function @rgc$4_62617365$22_736c6963655f6c656e6774685f7472616e73706f7274$f$8_6d65746164617461$.i4(%p0 : ptr) -> i64 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : obj<16x8>
   block ^b0:

@@ -22,11 +22,11 @@ function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$f$3_72756e$() -> i1 {
     call void @abort()
     unreachable
 }
-function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i1() -> void {
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i1() -> void [binding=internal] {
   block ^b0:
     return void
 }
-function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2(%p0 : ptr) -> void {
+function @rgc$15_636f6e73745f63616c6c61626c6573$4_70613235$internal$rg.13.i2(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : i64
   block ^b0:

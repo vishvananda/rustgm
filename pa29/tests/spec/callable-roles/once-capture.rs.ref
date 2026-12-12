@@ -34,7 +34,7 @@ function @entry() -> i32 {
   block ^b5:
     unreachable
 }
-function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$5_6170706c79$.i3(%p0 : ptr, %p1 : u8) -> u8 {
+function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$5_6170706c79$.i3(%p0 : ptr, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : obj<1x1>
   slot $s1 : u8
   slot $s2 : obj<1x1>
@@ -50,7 +50,7 @@ function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$5_6170706c7
     %t5 = call u8 @rgc$6_636c69656e74$21_706132395f63616c6c61626c655f726f6c65735f63$internal$rg.closure.0(%t4, %t3)
     return u8 %t5
 }
-function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$5_6170706c79$.i4(%p0 : ptr, %p1 : u8) -> u8 {
+function @rgc$4_62617365$19_706132395f63616c6c61626c655f726f6c6573$f$5_6170706c79$.i4(%p0 : ptr, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : obj<1x1>
   slot $s1 : u8
   slot $s2 : obj<1x1>

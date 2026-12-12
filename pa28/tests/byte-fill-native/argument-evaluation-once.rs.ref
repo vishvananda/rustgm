@@ -20,7 +20,7 @@ function @rg.18() -> void {
     store ptr %t7, $s4
     %t8 = load ptr $s4
     %t9 = call i64 @rg.17(%t8)
-    call void @rg.intrinsic.write_bytes.t80(%t3, %t6, %t9)
+    call void @rg.intrinsic.write_bytes.t0(%t3, %t6, %t9)
     %t10 = load u8 $s1
     %t11 = cmp eq u8 %t10, 3
     %t12 = convert trunc i1 i64 %t11
@@ -82,7 +82,7 @@ function @rg.17(%p0 : ptr) -> i64 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.write_bytes.t80(%p0 : ptr, %p1 : u8, %p2 : i64) -> void {
+function @rg.intrinsic.write_bytes.t0(%p0 : ptr, %p1 : u8, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = cmp ugt i64 %p2, 2305843009213693951

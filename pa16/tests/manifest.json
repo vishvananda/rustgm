@@ -1907,15 +1907,16 @@
     },
     {
       "path": "tests/spec/promotion/cases-013.rs",
-      "exit_status": 0,
+      "exit_status": 1,
       "features": [
         "pa16.promotion"
       ],
       "rustc": {
         "kind": "program",
-        "status": 0
-      },
-      "maintainer_origin": "dev/tests/promotions.rs"
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     },
     {
       "path": "tests/spec/promotion/cases-014.rs",
@@ -4597,17 +4598,14 @@
         "pa16.shared-call-reborrow"
       ],
       "rustc": {
-        "kind": "library",
-        "status": 0
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
       },
       "mode": "--emit-lowir",
-      "library": {
-        "crate_name": "shared_call_reborrow",
-        "disambiguator": "pa16callrefs"
-      },
       "native": {
-        "kind": "object",
-        "reason": "C consumer independently observes exported ordinary/source shared calls and exact order; frozen companion trace"
+        "kind": "execute",
+        "outcome": "pass"
       }
     },
     {
@@ -4617,17 +4615,14 @@
         "pa16.shared-call-reborrow"
       ],
       "rustc": {
-        "kind": "library",
-        "status": 0
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
       },
       "mode": "--emit-lowir",
-      "library": {
-        "crate_name": "shared_call_reborrow",
-        "disambiguator": "pa16callrefsreturn"
-      },
       "native": {
-        "kind": "object",
-        "reason": "C consumer independently observes exported ordinary/source shared calls and exact order; frozen companion trace"
+        "kind": "execute",
+        "outcome": "pass"
       }
     },
     {
@@ -4761,6 +4756,141 @@
         "status": 0
       },
       "maintainer_origin": "dev/tests/loans.rs:repeated_result_loan_work_scales_with_independent_owners"
+    },
+    {
+      "path": "tests/spec/promotion/grouped-minimum.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.promotion"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/promotion/double-negation.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.promotion"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/wide-native/nested-slice.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.wide-native"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/guard-alias-write.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/guard-alias-read.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/guard-alias-disjoint.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/guard-field-pass.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/guard-field-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/empty-call-result-pass.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/loans/empty-call-result-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ],
   "additional_modes": [

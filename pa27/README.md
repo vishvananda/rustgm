@@ -53,6 +53,13 @@ dereference. Retain the full path for checking the actual access. Writing a
 raw pointee can capture the pointer by read. Writing the pointer's own slot
 instead requires a mutable capture.
 
+Compare [ordinary indexed assignment](../pa26/tests/spec/index-mut/store-order.rs)
+with [the mutable-static trace](tests/spec/operators/index-mut/store-order.rs).
+Check the order of the right side, index expression and selected method.
+For a raw pointer returned through a shared index, distinguish modifying
+the [pointee](tests/spec/operators/index-mut/raw-deref-shared.rs) from
+modifying the indexed slot. Only the latter needs mutable indexing.
+
 ## Unions
 
 Lay out each union field at offset zero. Initialize exactly the selected field

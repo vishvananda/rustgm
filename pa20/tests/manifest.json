@@ -24578,7 +24578,7 @@
       "path": "tests/spec/projected-values/primitive-prefix.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,
-      "source_sha256": "62544e3de3d540a3f75c8042e0c0c673e5cf3a3045070500cd01c72c39e6a502",
+      "source_sha256": "de24a547acfe62e86640b7539746460fda3e7566517a212c0190847552bfeb53",
       "input": "file",
       "features": [
         "pa20.constants"
@@ -24589,7 +24589,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/associated_declarations.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -25445,7 +25444,7 @@
       "path": "tests/spec/pending-joins/pointer-join.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,
-      "source_sha256": "185942496273b75adb394442b1234e3612a49e3e2424319b6f4d694e6aea93d9",
+      "source_sha256": "b4a6e6034b43763ed654e2726aee7ee54b0ec4f0423ee401b76e158d0240e7ee",
       "input": "file",
       "features": [
         "pa20.projections"
@@ -25456,7 +25455,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "dev/tests/associated_declarations.rs",
       "native": {
         "kind": "execute",
         "outcome": "pass"
@@ -25841,7 +25839,7 @@
       "path": "tests/spec/projected-method-inputs/slice-associated.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,
-      "source_sha256": "c1f546cbf2882dc76354ae18973e6e3195fdc6ee53a45b0a56f4b8784e56d47f",
+      "source_sha256": "57acc72306fe41a1b9920d34c52f9f84d60c2e64f894fbe9a8b86854a7db5996",
       "input": "file",
       "features": [
         "pa20.projections"
@@ -25852,7 +25850,6 @@
         "emit": "obj",
         "default_lints": false
       },
-      "maintainer_origin": "dev/tests/method_selection/possibility.rs",
       "native": {
         "kind": "codegen",
         "reason": "Unused generic body and lookup language contract; priority-native.rs separately instantiates and executes the selected implementations."
@@ -25862,7 +25859,7 @@
       "path": "tests/spec/projected-method-inputs/slice-wrapped-associated.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,
-      "source_sha256": "47a3093df1f4289e17de1aee9aa743cb779737eff3c8c37b623451a7d54162c0",
+      "source_sha256": "03ec0555d869739197001e60b8015498ab00e6941032bb871cbefc57fa8ef935",
       "input": "file",
       "features": [
         "pa20.projections"
@@ -25873,7 +25870,6 @@
         "emit": "obj",
         "default_lints": false
       },
-      "maintainer_origin": "dev/tests/method_selection/possibility.rs",
       "native": {
         "kind": "codegen",
         "reason": "Unused generic body and lookup language contract; priority-native.rs separately instantiates and executes the selected implementations."
@@ -27018,7 +27014,7 @@
     },
     {
       "path": "tests/spec/nominal-residuals/without-question.rs",
-      "source_sha256": "a748ef2086bb8dacd07c9006b6de5a294c8c589ab4f4f4dc75e1094c7814833f",
+      "source_sha256": "ed59b985cb1828f905a90c837029b0193babc7020ac3f8a84ee1d746aab2b7f4",
       "exit_status": 0,
       "input": "file",
       "features": [
@@ -27031,7 +27027,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared generic residual-result field packet; direct generic/associated delegation control. Question-mark cases belong to PA26.",
       "mode": "--emit-lowir",
       "native": {
         "kind": "codegen",
@@ -27050,7 +27045,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census declaration gate: a concrete holder of an instance whose projected fields sit only behind pointers",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -27069,7 +27063,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census declaration gate: an enum variant stores a parameter projection behind a pointer only",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -27088,7 +27081,6 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "maintainer_origin": "Independently declared selfhost census instance family: a callee's projected parameter at a lifetime its caller relates only by a where-clause equality",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -27485,6 +27477,88 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/contracts/equations/lowir/unused-conflict.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/equations/lowir/unused-compatible.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/ordinary-input-infers-self.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/projected-result-value.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/equations/lowir/unused-direct-inherited.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -77,6 +77,13 @@ make -C pa37 negative-controls
 You can run any single assignment against stage 1 with `make -C pa37 test-pa12`,
 or extend the ladder all the way through PA30 with `make -C pa37 test-through-pa30`.
 
+When unrelated ladder cases all fail at startup, first check whether the
+linked compiler can process an empty input. Exercise optional callbacks with
+a symbol present and absent. If only floating-point cases disagree, compare
+argument bits across a call using both a literal and a typed temporary.
+A different optimization level can help isolate a failure. Qualify the fix
+at the required level with the full comparison and negative controls.
+
 ## Configuration and reproducibility
 
 - In a student repository, `scripts/pa37_self_host.py` automatically discovers

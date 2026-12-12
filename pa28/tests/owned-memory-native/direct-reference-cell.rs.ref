@@ -10,13 +10,13 @@ function @rg.16() -> void {
     %t2 = addr $s0
     store ptr %t2, $s1
     %t3 = addr $s1
-    %t4 = call ptr @rg.intrinsic.read.t70(%t3)
+    %t4 = call ptr @rg.intrinsic.read.t0(%t3)
     store ptr %t4, $s2
     %t5 = load ptr $s2
     store u32 37, %t5
     %t6 = addr $s1
     %t7 = load ptr $s2
-    call void @rg.intrinsic.write.t73(%t6, %t7)
+    call void @rg.intrinsic.write.t1(%t6, %t7)
     %t8 = load ptr $s1
     %t9 = load u32 %t8
     %t10 = cmp eq u32 %t9, 37
@@ -39,12 +39,12 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.read.t70(%p0 : ptr) -> ptr {
+function @rg.intrinsic.read.t0(%p0 : ptr) -> ptr [binding=internal] {
   block ^b0:
     %t0 = load ptr %p0
     return ptr %t0
 }
-function @rg.intrinsic.write.t73(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write.t1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     store ptr %p1, %p0
     return void

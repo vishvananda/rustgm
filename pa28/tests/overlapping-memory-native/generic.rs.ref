@@ -105,7 +105,7 @@ function @rg.15.i3(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
     %t0 = load ptr $s0
     %t1 = load ptr $s1
     %t2 = load i64 $s2
-    call void @rg.intrinsic.copy.t77(%t0, %t1, %t2)
+    call void @rg.intrinsic.copy.t0(%t0, %t1, %t2)
     return void
 }
 function @rg.13(%p0 : i1) -> void {
@@ -124,7 +124,7 @@ function @rg.13(%p0 : i1) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.copy.t77(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 16

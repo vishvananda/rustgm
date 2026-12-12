@@ -58,7 +58,10 @@
   "tests/spec/rigid-pattern-context/skipped-dependency.rs",
   "tests/spec/rigid-pattern-context/type-outlives.rs",
   "tests/spec/rigid-pattern-context/unpaid-bound.rs",
-  "tests/spec/rigid-pattern-context/unpaid-outlives.rs"
+  "tests/spec/rigid-pattern-context/unpaid-outlives.rs",
+  "tests/spec/const-casts/nominal.rs",
+  "tests/spec/const-casts/array.rs",
+  "tests/spec/initializer-owners/inline-closure.rs"
  ],
  "cases": [
   {
@@ -10434,6 +10437,75 @@
    "library": {
     "crate_name": "const_callables",
     "disambiguator": "pa25"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-casts/nominal.rs",
+   "exit_status": 0,
+   "features": [
+    "pa25.const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "const-callables"
+   ],
+   "source_sha256": "bc902f677f59beb358cfc15f9886ba3c8f11f9d2297b4ff4e310997c94ea71c8",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-casts/array.rs",
+   "exit_status": 0,
+   "features": [
+    "pa25.const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "const-callables"
+   ],
+   "source_sha256": "6098292d70d3c24b0edf918f3519d2b0c798f017c2a070f9d8888b4a0016f7e4",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-owners/inline-closure.rs",
+   "exit_status": 0,
+   "features": [
+    "pa25.const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "const-callables"
+   ],
+   "source_sha256": "2ef1fd7fb9d386df8050a5baf5a644d1f108b22055b4588fee8a4423083d3a48",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    },
    "mode": "--emit-lowir"
   }

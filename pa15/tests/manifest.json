@@ -2420,6 +2420,58 @@
         "kind": "program",
         "status": 0
       }
+    },
+    {
+      "path": "tests/spec/binders/invariant-split.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/invariant-shared.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/invariant-mismatch.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/binders/invariant-renamed.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

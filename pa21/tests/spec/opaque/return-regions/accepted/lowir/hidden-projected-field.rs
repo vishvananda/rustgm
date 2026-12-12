@@ -1,3 +1,5 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 fn check(ok: bool) {
     if !ok {
         let _ = fail(0);
@@ -27,10 +29,10 @@ trait Peek {
     fn peek(&self) -> u32;
 }
 // The hidden type stores a projection of its region-carrying parameter, as a
-// returned `FlatMap` stores `Option<U::IntoIter>`; a caller stores it at its
+// returned `FlatMap` stores `Maybe<U::IntoIter>`; a caller stores it at its
 // own lifetime.
 struct Front<U: Seq> {
-    front: Option<U::Iter>,
+    front: Maybe<U::Iter>,
     noisy: Noisy,
 }
 impl<'a> Peek for Front<&'a [u32; 2]> {

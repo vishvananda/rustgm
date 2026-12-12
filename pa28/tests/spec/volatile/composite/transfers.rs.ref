@@ -27,11 +27,11 @@ function @rg.15() -> void {
     %t2 = addr $s8
     %t3 = addr $s0
     copyobj 3x1 %t2, %t3
-    %t4 = addr @rg.intrinsic.write_volatile.t73
+    %t4 = addr @rg.intrinsic.write_volatile.t0
     store ptr %t4, $s1
     %t5 = addr $s0
     %t6 = addr $s9
-    call void @rg.intrinsic.read_volatile.t76(%t6, %t5)
+    call void @rg.intrinsic.read_volatile.t1(%t6, %t5)
     %t7 = addr $s9
     %t8 = addr $s2
     copyobj 3x1 %t7, %t8
@@ -45,7 +45,7 @@ function @rg.15() -> void {
     call void %t9(%t10, %t13) as (%p0 : ptr, %p1 : ptr) -> void
     %t14 = addr $s0
     %t15 = addr $s11
-    call void @rg.intrinsic.read_volatile.t76(%t15, %t14)
+    call void @rg.intrinsic.read_volatile.t1(%t15, %t14)
     %t16 = addr $s11
     %t17 = addr $s3
     copyobj 3x1 %t16, %t17
@@ -82,10 +82,10 @@ function @rg.15() -> void {
     %t36 = index u8 %t35, 8
     store i64 3, %t36
     %t37 = addr $s17
-    call void @rg.intrinsic.write_volatile.t83(%t32, %t37)
+    call void @rg.intrinsic.write_volatile.t2(%t32, %t37)
     %t38 = addr $s6
     %t39 = addr $s18
-    call void @rg.intrinsic.read_volatile.t89(%t39, %t38)
+    call void @rg.intrinsic.read_volatile.t3(%t39, %t38)
     %t40 = addr $s18
     %t41 = addr $s7
     copyobj 16x8 %t40, %t41
@@ -127,7 +127,7 @@ function @rg.15() -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.write_volatile.t73(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write_volatile.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0
@@ -147,7 +147,7 @@ function @rg.intrinsic.write_volatile.t73(%p0 : ptr, %p1 : ptr) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.read_volatile.t76(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read_volatile.t1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0
@@ -167,7 +167,7 @@ function @rg.intrinsic.read_volatile.t76(%p0 : ptr, %p1 : ptr) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.write_volatile.t83(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write_volatile.t2(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0
@@ -187,7 +187,7 @@ function @rg.intrinsic.write_volatile.t83(%p0 : ptr, %p1 : ptr) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.read_volatile.t89(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read_volatile.t3(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

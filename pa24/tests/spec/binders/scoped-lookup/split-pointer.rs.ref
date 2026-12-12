@@ -1,0 +1,54 @@
+function @rg.22() -> void {
+  slot $s0 : obj<8x8>
+  block ^b0:
+    %t0 = addr @rg.20
+    %t1 = addr $s0
+    call void @rg.21.i2(%t1, %t0)
+    return void
+}
+function @rg.20(%p0 : ptr) -> i1 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    return i1 1
+}
+function @rg.21.i2(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    %t1 = addr $s1
+    call void @rg.16.i3(%t1, %t0)
+    %t2 = addr $s1
+    copyobj 8x8 %t2, %p0
+    return void
+}
+function @rg.16.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    %t1 = addr $s1
+    call void @rg.14.i4(%t1, %t0)
+    %t2 = addr $s1
+    copyobj 8x8 %t2, %p0
+    return void
+}
+function @rg.14.i4(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.22()
+    return i64 0
+}

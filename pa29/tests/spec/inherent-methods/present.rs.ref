@@ -61,7 +61,7 @@ function @entry() -> i32 {
     %t20 = load i32 $s2
     return i32 %t20
 }
-function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$internal$rg.49.i1(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$internal$rg.49.i1(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -75,7 +75,7 @@ function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$4_62617365$21_706132395f696e686572656e745f6d6574686f6473$f$7_70726573656e74$.i2(%p0 : ptr) -> i1 {
+function @rgc$4_62617365$21_706132395f696e686572656e745f6d6574686f6473$f$7_70726573656e74$.i2(%p0 : ptr) -> i1 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : i1
   block ^b0:

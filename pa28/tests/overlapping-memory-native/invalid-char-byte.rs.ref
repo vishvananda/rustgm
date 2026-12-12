@@ -14,14 +14,14 @@ function @rg.16() -> void {
     copyobj 4x4 %t2, %t3
     %t4 = addr $s0
     %t5 = addr $s1
-    call void @rg.intrinsic.copy.t69(%t4, %t5, 1)
+    call void @rg.intrinsic.copy.t0(%t4, %t5, 1)
     %t6 = load u32 $s1
     %t7 = cmp eq u32 %t6, 1114112
     %t8 = convert trunc i1 i64 %t7
     call void @rg.13(%t8)
     return void
 }
-function @rg.intrinsic.copy.t69(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 4

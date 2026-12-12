@@ -141,6 +141,24 @@
   "tests/spec/unions/update-init.rs",
   "tests/spec/unions/wildcard-pattern-safe.rs",
   "tests/spec/unions-native",
+  "tests/spec/projected-places/pointer-join.rs",
+  "tests/spec/projected-places/storage-holder.rs",
+  "tests/spec/projected-places/storage-variant.rs",
+  "tests/spec/operators/assignment/raw.rs",
+  "tests/spec/operators/index-mut/raw-const.rs",
+  "tests/spec/operators/index-mut/raw-mut.rs",
+  "tests/spec/operators/index-mut/raw-deref-shared.rs",
+  "tests/spec/operators/index-mut/raw-field-shared.rs",
+  "tests/spec/operators/index-mut/raw-method-shared.rs",
+  "tests/spec/operators/index-mut/store-order.rs",
+  "tests/spec/operators/index-mut/compound-order.rs",
+  "tests/spec/operators/index-capture/index-order.rs",
+  "tests/spec/operators/ord-helpers/argument-order.rs",
+  "tests/spec/closure-places/generic-captures/cleanup.rs",
+  "tests/spec/closure-places/generic-receivers/drop-once.rs",
+  "tests/spec/operators/ord-helpers/drop-min.rs",
+  "tests/spec/operators/ord-helpers/drop-max.rs",
+  "tests/spec/operators/ord-helpers/drop-clamp.rs",
   "tests/raw-slice-native/byte-literal.rs",
   "tests/raw-slice-native/empty-pattern.rs",
   "tests/raw-slice-native/generic-dynamic-index.rs",
@@ -5400,6 +5418,402 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/projected-places/pointer-join.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "185942496273b75adb394442b1234e3612a49e3e2424319b6f4d694e6aea93d9",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/projected-places/storage-holder.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "869630e75492aacf7fce54b558fd852488a3da525c29854ed0fbaf0550cd6fe3",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/projected-places/storage-variant.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "398276870301c7b1bd5a8b601d2aa4d273a37979f162cdd3124093c5e031ff3e",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/assignment/raw.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "776a50cb9f9b99136b7e605c2556ad05baab721b23a6abb697cee3e76f76a3da",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/raw-const.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "46f350ac55f045c37bfdb770e00f79375579a8bd3e3787bf16aa4b6823b83424",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/raw-mut.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "0b4c3a9cab65e475a8f1be854e06e4eb6acce082d604ab884dc0cae72c1a692b",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/raw-deref-shared.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "f954c138558e965df04588642782676574a2b61fe8fd3fc77cb7374a4ddf6a65",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/raw-field-shared.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "2c2f4c30ed4622511944fb8cd344e218b7a9a910fbcbf7fbd4dcc60907d92d0a",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/raw-method-shared.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "403e71241a530be71f77b9da33f8de2577ed7befc91f2cffc89056a324f58b86",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/store-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "9faae519aafac94e41fc8e07dcc325b601ef1cd8a30686b666526a237d8f0e19",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-mut/compound-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "58cc7a8e90d1e87ef2b73da5ed73c1bc2accad98e021e7699810b29ea188921e",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/index-capture/index-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "8e366e97d572e2228b879360a24f8ae0c68ad3ab503c40adc9387e1c17f5a21e",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/ord-helpers/argument-order.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "83a889e7adaa442114e5375444854be414758e907d7e3e8033db79dc8fa5ee5d",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/closure-places/generic-captures/cleanup.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "2e2f06bef0128966134c17a8e02f585352b9a46f3cccf0fde4a753ce44974578",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/closure-places/generic-receivers/drop-once.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "2bd6729b32df623e7ccb83aff77b68a135873b905c070d2b9313da7ae219001d",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/ord-helpers/drop-min.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "0929a3a2a6240c6eb88c39c121197e1b6aeda48fd5b849a907ffc5268b4dc132",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/ord-helpers/drop-max.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "5dc31ac177c0ffdd42cc6336436d6030c3cefba6b21353e7e7221b0c7f7b141d",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/operators/ord-helpers/drop-clamp.rs",
+   "exit_status": 0,
+   "features": [
+    "pa27.contexts"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "unsafe-places"
+   ],
+   "source_sha256": "228b0a9f2c2349d0ef59ee7ce98e4ba7e61c0dccc451002cf0b9ec2335540146",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {

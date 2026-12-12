@@ -11,7 +11,12 @@ fn root() -> Result<&'static Path, Box<dyn std::error::Error>> {
         .ok_or_else(|| "root".into())
 }
 fn fixture(name: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    Ok(root()?.join(format!("pa26/tests/spec/index-mut/{name}.rs")))
+    let base = if name.starts_with("raw-") {
+        "pa27/tests/spec/operators"
+    } else {
+        "pa26/tests/spec"
+    };
+    Ok(root()?.join(format!("{base}/index-mut/{name}.rs")))
 }
 const ACCEPTED: &[&str] = &[
     "captured",

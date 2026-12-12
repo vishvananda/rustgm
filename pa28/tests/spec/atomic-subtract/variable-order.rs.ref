@@ -37,13 +37,13 @@ function @rg.53(%p0 : ptr, %p1 : u8) -> u32 {
     %t2 = addr $s2
     copyobj 1x1 %t1, %t2
     %t3 = load u8 $s2
-    %t4 = call u32 @rg.intrinsic.fetch_sub.t44(%t0, 3, %t3)
+    %t4 = call u32 @rg.intrinsic.fetch_sub.t0(%t0, 3, %t3)
     %t5 = load ptr $s0
     %t6 = addr $s1
     %t7 = addr $s3
     copyobj 1x1 %t6, %t7
     %t8 = load u8 $s3
-    %t9 = call u32 @rg.intrinsic.fetch_sub.t44(%t5, 4, %t8)
+    %t9 = call u32 @rg.intrinsic.fetch_sub.t0(%t5, 4, %t8)
     %t10 = binary add u32 %t4, %t9
     %t11 = cmp ult u32 %t10, %t4
     branch %t11, ^b1, ^b2
@@ -54,7 +54,7 @@ function @rg.53(%p0 : ptr, %p1 : u8) -> u32 {
     unreachable
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.fetch_sub.t44(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_sub.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
     branch %t0, ^b2, ^b3

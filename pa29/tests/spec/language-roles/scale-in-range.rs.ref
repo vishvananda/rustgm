@@ -8,7 +8,7 @@ function @entry() -> i32 {
     %t3 = load i32 %t2
     return i32 %t3
 }
-function @rgc$4_62617365$19_706132395f6c616e67756167655f726f6c6573$f$5_7363616c65$.i1(%p0 : ptr, %p1 : i32, %p2 : i32, %p3 : i32) -> void {
+function @rgc$4_62617365$19_706132395f6c616e67756167655f726f6c6573$f$5_7363616c65$.i1(%p0 : ptr, %p1 : i32, %p2 : i32, %p3 : i32) -> void [binding=internal] {
   slot $s0 : i32
   slot $s1 : i32
   slot $s2 : i32

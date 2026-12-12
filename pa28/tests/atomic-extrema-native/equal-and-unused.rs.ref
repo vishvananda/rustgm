@@ -15,29 +15,29 @@ function @rg.55() -> void {
     %t3 = addr $s0
     store u8 3, $s2
     %t4 = load u8 $s2
-    %t5 = call u32 @rg.intrinsic.fetch_min.t49(%t3, 7, %t4)
+    %t5 = call u32 @rg.intrinsic.fetch_min.t0(%t3, 7, %t4)
     %t6 = cmp eq u32 %t5, 7
     %t7 = convert trunc i1 i64 %t6
     call void @rg.13(%t7)
     %t8 = addr $s0
     store u8 1, $s3
     %t9 = load u8 $s3
-    %t10 = call u32 @rg.intrinsic.fetch_max.t50(%t8, 7, %t9)
+    %t10 = call u32 @rg.intrinsic.fetch_max.t1(%t8, 7, %t9)
     %t11 = cmp eq u32 %t10, 7
     %t12 = convert trunc i1 i64 %t11
     call void @rg.13(%t12)
     %t13 = addr $s0
     store u8 2, $s4
     %t14 = load u8 $s4
-    %t15 = call u32 @rg.intrinsic.fetch_min.t49(%t13, 3, %t14)
+    %t15 = call u32 @rg.intrinsic.fetch_min.t0(%t13, 3, %t14)
     %t16 = addr $s0
     store u8 4, $s5
     %t17 = load u8 $s5
-    %t18 = call u32 @rg.intrinsic.fetch_max.t50(%t16, 37, %t17)
+    %t18 = call u32 @rg.intrinsic.fetch_max.t1(%t16, 37, %t17)
     %t19 = addr $s0
     store u8 0, $s6
     %t20 = load u8 $s6
-    %t21 = call u32 @rg.intrinsic.load.t34(%t19, %t20)
+    %t21 = call u32 @rg.intrinsic.load.t2(%t19, %t20)
     %t22 = cmp eq u32 %t21, 37
     %t23 = convert trunc i1 i64 %t22
     call void @rg.13(%t23)
@@ -55,7 +55,7 @@ function @rg.22.i3(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.fetch_min.t49(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_min.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
@@ -178,7 +178,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.fetch_max.t50(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_max.t1(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
@@ -286,7 +286,7 @@ function @rg.intrinsic.fetch_max.t50(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t2(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

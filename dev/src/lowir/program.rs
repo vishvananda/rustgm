@@ -271,10 +271,10 @@ impl Symbol {
 
     #[must_use]
     pub fn native_binding(&self) -> Binding {
-        if self.body.is_none() && !self.entry && self.binding == Binding::Weak {
-            Binding::Weak
-        } else {
-            Binding::Strong
+        match (self.entry, self.body.is_some(), self.binding) {
+            (false, false, Binding::Weak) => Binding::Weak,
+            (false, true, Binding::Internal) => Binding::Internal,
+            _ => Binding::Strong,
         }
     }
 }
@@ -426,7 +426,9 @@ impl Program {
             return Err("multiple function definitions for one LowIR symbol");
         }
         let target = &mut self.symbols[symbol.0 as usize];
-        target.binding = Binding::Strong;
+        if target.binding == Binding::Weak {
+            target.binding = Binding::Strong;
+        }
         target.naked = naked;
         target.body = Some(body.take_exact());
         self.spare = Some(body);
@@ -536,6 +538,19 @@ impl Program {
         self.declare_with_binding(name, signature, entry, Binding::Strong)
     }
 
+    /// Reserve a private definition. Its owner retains the returned identity
+    /// for recursive calls and must install the body in this unit.
+    ///
+    /// # Errors
+    /// Rejects a reused name, an unknown signature or exhausted identities.
+    pub fn internal_function(
+        &mut self,
+        name: String,
+        signature: SignatureId,
+    ) -> Result<SymbolId, &'static str> {
+        self.declare_with_binding(name, signature, false, Binding::Internal)
+    }
+
     /// Declare a non-entry external function with a weak native reference.
     ///
     /// # Errors
@@ -563,6 +578,9 @@ impl Program {
                 return Err("LowIR symbol kind conflicts with prior declaration");
             };
             let previous = &self.symbols[id.0 as usize];
+            if previous.binding == Binding::Internal || binding == Binding::Internal {
+                return Err("LowIR internal function name conflicts with prior symbol");
+            }
             if previous.entry != entry || !self.compatible(previous.signature, signature)? {
                 return Err("incompatible LowIR symbol declarations");
             }

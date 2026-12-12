@@ -1,6 +1,8 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 trait Seq {
     type Item;
-    fn next(&mut self) -> Option<Self::Item>;
+    fn next(&mut self) -> Maybe<Self::Item>;
 }
 
 struct Cursor<'a> {
@@ -11,7 +13,7 @@ struct Cursor<'a> {
 impl<'a> Seq for Cursor<'a> {
     type Item = &'a u8;
 
-    fn next(&mut self) -> Option<Self::Item> {
+    fn next(&mut self) -> Maybe<Self::Item> {
         if self.done {
             None
         } else {
@@ -29,7 +31,7 @@ fn apply<T, U>(source: &mut T, action: impl FnOnce(&mut T) -> U) -> U {
     action(source)
 }
 
-fn advance<T: Seq>(source: &mut T) -> Option<T::Item> {
+fn advance<T: Seq>(source: &mut T) -> Maybe<T::Item> {
     apply(source, Seq::next)
 }
 

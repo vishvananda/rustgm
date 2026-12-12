@@ -1153,6 +1153,17 @@ impl<'a> Context<'a> {
         if let Some(symbol) = self.symbols[index] {
             return Ok(symbol);
         }
+        let symbol = self.declare_body_symbol(instance, definition, index)?;
+        self.symbols[index] = Some(symbol);
+        self.queue.push(index);
+        Ok(symbol)
+    }
+    fn declare_body_symbol(
+        &mut self,
+        instance: Instance,
+        definition: DefId,
+        index: usize,
+    ) -> Result<SymbolId, &'static str> {
         let signature = match self.body(index).owner {
             Owner::Function { signature, .. } => signature,
             Owner::FutureEntry { key, signature, .. }
@@ -1164,18 +1175,29 @@ impl<'a> Context<'a> {
         };
         let tracked = self.constants.caller_tracking(definition)?;
         let signature = self.caller_signature(signature, tracked)?;
+        let naming = self
+            .foreign
+            .and_then(|r| r.function(definition))
+            .map_or(crate::support::linkage::Naming::Rust, |f| f.naming);
+        let specialization = self.body(index).instance.map(|_| index);
         let name = super::linkage::select(
             self.foreign.map(crate::sema::foreign::Registry::names),
-            self.foreign
-                .and_then(|r| r.function(definition))
-                .map_or(crate::support::linkage::Naming::Rust, |f| f.naming),
+            naming,
             super::linkage::Identity::Callable(instance),
-            |identity| self.rust_name(identity, self.body(index).instance.map(|_| index)),
+            |identity| self.rust_name(identity, specialization),
         )?;
-        let symbol = self.output.declare(name, signature, false)?;
-        self.symbols[index] = Some(symbol);
-        self.queue.push(index);
-        Ok(symbol)
+        // The provider identity may cross a crate boundary. Its body
+        // index is private to each emitting unit, including the provider.
+        if specialization.is_some()
+            && matches!(naming, crate::support::linkage::Naming::Rust)
+            && self.crates.is_some_and(|linkage| {
+                linkage.prefix().is_some() || linkage.rust_symbol(definition).is_some()
+            })
+        {
+            self.output.internal_function(name, signature)
+        } else {
+            self.output.declare(name, signature, false)
+        }
     }
     pub fn abort(&mut self) -> Result<SymbolId, &'static str> {
         if let Some(symbol) = self.abort {

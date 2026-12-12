@@ -75,7 +75,7 @@ function @rg.42(%p0 : u8) -> u8 {
     call void @abort()
     unreachable
 }
-function @rgc$9_7472616e73706f7274$8_6f7264696e617279$f$5_6172726179$.i4() -> void {
+function @rgc$9_7472616e73706f7274$8_6f7264696e617279$f$5_6172726179$.i4() -> void [binding=internal] {
   block ^b0:
     return void
 }

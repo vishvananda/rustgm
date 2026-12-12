@@ -86,6 +86,13 @@ clients. Check reproducible artifacts and reject incompatible metadata and
 invalid client arguments. As later assignments add language features, extend
 the same representation for any new facts a separate client needs.
 
+A transported definition keeps its provider identity. A Rust specialization
+emitted by a client has a body index local to that unit. Give that definition
+internal binding, including when an address is taken. Keep ordinary exported
+entry points linkable by their specified names. A useful test links two
+clients that choose different const arguments at the same local index and
+checks both results. Silently selecting either body for both calls is wrong.
+
 ## Build and run a crate graph
 
 The [scalar client](tests/spec/scalar/client.rs) links two providers named

@@ -278,10 +278,6 @@ impl Checker<'_> {
         subject: TermId,
         item: crate::types::ItemId,
     ) -> Result<(), Error> {
-        // The bootstrap language specifies the receiver from capture use.
-        if !self.report.package.uses_source_bindings() {
-            return Ok(());
-        }
         let (kind, deferred) = if let Some(kind) = self.contextual_call_kind(item) {
             (Some(kind), false)
         } else if self.report.resolution.contains_async_closures {

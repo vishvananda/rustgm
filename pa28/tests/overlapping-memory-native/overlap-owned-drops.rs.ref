@@ -51,7 +51,7 @@ function @rg.20() -> void {
     %t22 = binary mul i64 1, 4
     %t23 = addr $s0
     %t24 = index u8 %t23, %t22
-    call void @rg.intrinsic.copy.t75(%t20, %t24, 3)
+    call void @rg.intrinsic.copy.t0(%t20, %t24, 3)
     %t25 = cmp uge i64 0, 4
     branch %t25, ^b10, ^b13
   block ^b13:
@@ -61,7 +61,7 @@ function @rg.20() -> void {
     %t29 = addr $s9
     call void @rg.17(%t29, 11)
     %t30 = addr $s9
-    call void @rg.intrinsic.write.t77(%t28, %t30)
+    call void @rg.intrinsic.write.t1(%t28, %t30)
     %t31 = load u32 @rg.data.0
     %t32 = cmp eq u32 %t31, 0
     %t33 = convert trunc i1 i64 %t32
@@ -152,7 +152,7 @@ function @rg.17(%p0 : ptr, %p1 : u32) -> void {
     copyobj 4x4 %t1, %p0
     return void
 }
-function @rg.intrinsic.copy.t75(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     %t0 = binary mul i64 %p2, 4
@@ -194,7 +194,7 @@ function @rg.intrinsic.copy.t75(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
   block ^b1:
     return void
 }
-function @rg.intrinsic.write.t77(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.write.t1(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 4x4 %p1, %p0
     return void

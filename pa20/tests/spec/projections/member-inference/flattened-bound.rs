@@ -1,6 +1,8 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 trait Iter {
     type Item;
-    fn next(&mut self) -> Option<Self::Item>;
+    fn next(&mut self) -> Maybe<Self::Item>;
     fn flatten(self) -> Flatten<Self, <Self::Item as IntoIter>::Iter>
     where
         Self: Sized,
@@ -25,7 +27,7 @@ struct Slice<'a, T> {
 }
 impl<'a, T> Iter for Slice<'a, T> {
     type Item = &'a T;
-    fn next(&mut self) -> Option<&'a T> {
+    fn next(&mut self) -> Maybe<&'a T> {
         match self.items {
             [first, rest @ ..] => {
                 self.items = rest;
@@ -47,7 +49,7 @@ impl<'a, T> IntoIter for &'a List<T> {
 }
 struct Flatten<I, U> {
     outer: I,
-    inner: Option<U>,
+    inner: Maybe<U>,
 }
 impl<I, U> Iter for Flatten<I, U>
 where
@@ -56,7 +58,7 @@ where
     U: Iter,
 {
     type Item = U::Item;
-    fn next(&mut self) -> Option<U::Item> {
+    fn next(&mut self) -> Maybe<U::Item> {
         loop {
             if let Some(inner) = &mut self.inner {
                 if let Some(item) = inner.next() {
@@ -75,7 +77,7 @@ struct Copied<I> {
 }
 impl<'a, T: 'a + Copy, I: Iter<Item = &'a T>> Iter for Copied<I> {
     type Item = T;
-    fn next(&mut self) -> Option<T> {
+    fn next(&mut self) -> Maybe<T> {
         match self.it.next() {
             Some(item) => Some(*item),
             None => None,

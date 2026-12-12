@@ -13,14 +13,14 @@ function @rg.57() -> void {
     %t1 = load ptr $s0
     store u8 0, $s1
     %t2 = load u8 $s1
-    %t3 = call u32 @rg.intrinsic.load.t34(%t1, %t2)
+    %t3 = call u32 @rg.intrinsic.load.t0(%t1, %t2)
     %t4 = cmp eq u32 %t3, 7
     %t5 = convert trunc i1 i64 %t4
     call void @rg.13(%t5)
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t0(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

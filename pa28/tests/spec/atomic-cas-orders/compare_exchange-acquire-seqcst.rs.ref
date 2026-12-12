@@ -16,7 +16,7 @@ function @rg.53() -> void {
     %t4 = addr $s4
     %t5 = load u8 $s2
     %t6 = load u8 $s3
-    call void @rg.intrinsic.compare_exchange.t42(%t4, %t3, 7, 9, %t5, %t6)
+    call void @rg.intrinsic.compare_exchange.t0(%t4, %t3, 7, 9, %t5, %t6)
     return void
 }
 function @rg.20.i1(%p0 : ptr, %p1 : u32) -> void {
@@ -31,7 +31,7 @@ function @rg.20.i1(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.compare_exchange.t42(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void {
+function @rg.intrinsic.compare_exchange.t0(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p2, $s0

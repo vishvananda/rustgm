@@ -175,12 +175,8 @@ impl Resolver<'_> {
         ) {
             return self.prepare_iteration(c, node);
         }
-        // Loading language metadata does not select it. Ordinary lookup still
-        // decides whether the written name denotes a user declaration or alias.
-        // Defer this family until a call-trait name is actually demanded so an
-        // existing ops glob does not eagerly create unrelated declarations.
         if let Some(kind) = Hook::ALL.into_iter().find(|kind| kind.name() == last) {
-            return self.prepare_language_trait(c, node, kind);
+            return self.prepare_language_path(c, node, absolute, path, kind);
         }
         if let Some(kind) = crate::support::comparisons::Comparison::ALL
             .into_iter()
@@ -268,6 +264,25 @@ impl Resolver<'_> {
             }
         }
         Ok(())
+    }
+    // An ops glob can need a lazy definition. A path that already resolves,
+    // including a local homonym, needs no synthesis.
+    fn prepare_language_path(
+        &mut self,
+        c: Context,
+        node: NodeId,
+        absolute: bool,
+        path: crate::resolve::paths::Identified<'_>,
+        kind: Hook,
+    ) -> Result<(), Error> {
+        let mode = LookupMode::Import(Namespace::Type);
+        if matches!(
+            self.lookup_path(c, node, absolute, path, mode, None),
+            Ok(Lookup::Found(_))
+        ) {
+            return Ok(());
+        }
+        self.prepare_language_trait(c, node, kind)
     }
     fn auto_module_alias(
         &self,

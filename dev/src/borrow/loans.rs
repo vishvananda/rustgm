@@ -386,12 +386,16 @@ impl Flow<'_> {
                     self.access(state, projection.base, Mode::Shared, Depth::Shallow, None)?;
                 }
             }
+            Action::BindView { place, .. } => {
+                // Creating the guard view reads precisely the selected
+                // field. Another active exclusive loan may cover that field.
+                self.access(state, place, Mode::Shared, Depth::Deep, None)?;
+            }
             // A validated future factory keeps the same address and does not
             // inspect, move or rewrite the borrowed bytes as ownership changes.
             Action::FutureAnchor { .. }
             | Action::CheckInitialized(_)
             | Action::Mention(_)
-            | Action::BindView { .. }
             | Action::GuardStart(_)
             | Action::GuardUse(_) => {}
         }

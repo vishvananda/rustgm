@@ -167,7 +167,7 @@ function @entry(%p0 : u8) -> i32 {
   block ^b20:
     unreachable
 }
-function @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$.i2(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$.i2(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<3x1>
   slot $s2 : i64

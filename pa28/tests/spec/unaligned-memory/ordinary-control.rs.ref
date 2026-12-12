@@ -4,7 +4,7 @@ function @rg.13() -> void {
   block ^b0:
     store u32 7, $s0
     %t0 = addr $s0
-    %t1 = call u32 @rg.intrinsic.read.t63(%t0)
+    %t1 = call u32 @rg.intrinsic.read.t0(%t0)
     store u32 %t1, $s1
     %t2 = addr $s0
     %t3 = load u32 $s1
@@ -12,18 +12,18 @@ function @rg.13() -> void {
     %t5 = cmp ult u32 %t4, %t3
     branch %t5, ^b1, ^b2
   block ^b2:
-    call void @rg.intrinsic.write.t66(%t2, %t4)
+    call void @rg.intrinsic.write.t1(%t2, %t4)
     return void
   block ^b1:
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.read.t63(%p0 : ptr) -> u32 {
+function @rg.intrinsic.read.t0(%p0 : ptr) -> u32 [binding=internal] {
   block ^b0:
     %t0 = load u32 %p0
     return u32 %t0
 }
-function @rg.intrinsic.write.t66(%p0 : ptr, %p1 : u32) -> void {
+function @rg.intrinsic.write.t1(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   block ^b0:
     store u32 %p1, %p0
     return void

@@ -1,3 +1,5 @@
+enum Maybe<T> { Some(T), None }
+use Maybe::{Some,None};
 // A generic caller's instance opens its own lifetime for the opaque's: the
 // hidden type Wrap<<S as Seq<'a>>::Cursor> is normalized at that lifetime.
 fn check(ok: bool) {
@@ -9,7 +11,7 @@ fn fail(x: u8) -> u8 {
     1 / x
 }
 trait Next {
-    fn next(&mut self) -> Option<u32>;
+    fn next(&mut self) -> Maybe<u32>;
 }
 trait Seq<'a> {
     type Cursor: Next;
@@ -20,7 +22,7 @@ struct Cursor<'a> {
     at: usize,
 }
 impl<'a> Next for Cursor<'a> {
-    fn next(&mut self) -> Option<u32> {
+    fn next(&mut self) -> Maybe<u32> {
         if self.at < 2 {
             self.at += 1;
             Some(self.items[self.at - 1])
@@ -37,7 +39,7 @@ impl<'a> Seq<'a> for &'a [u32; 2] {
 }
 struct Wrap<C>(C);
 impl<C: Next> Next for Wrap<C> {
-    fn next(&mut self) -> Option<u32> {
+    fn next(&mut self) -> Maybe<u32> {
         self.0.next()
     }
 }

@@ -44,7 +44,9 @@
       ],
       "tests": [
         "dev/tests/const_functions.rs",
-        "dev/tests/initializer_validation.rs"
+        "dev/tests/initializer_validation.rs",
+        "pa25/tests/spec/const-casts/array.rs",
+        "pa25/tests/spec/const-casts/nominal.rs"
       ],
       "evidence": [
         "docs/pa25-initializer-validation.md"
@@ -122,7 +124,8 @@
       ],
       "tests": [
         "pa25/tests/inline-outcomes.json",
-        "dev/tests/invariants/anonymous_contexts.rs"
+        "dev/tests/invariants/anonymous_contexts.rs",
+        "pa25/tests/spec/initializer-owners/inline-closure.rs"
       ],
       "evidence": [
         "docs/pa25-anonymous-specialization.md",
@@ -287,7 +290,9 @@
       "tests": [
         "dev/tests/language_operators.rs",
         "pa26/tests/assignment-outcomes.json",
-        "pa26/tests/index-mut-outcomes.json"
+        "pa26/tests/index-mut-outcomes.json",
+        "pa26/tests/spec/primitive-binary/local-sub.rs",
+        "pa26/tests/spec/primitive-add/projected-lifetime.rs"
       ],
       "evidence": [
         "docs/pa26-assignment-checkpoint.md",
@@ -316,7 +321,9 @@
       ],
       "tests": [
         "pa26/tests/sequence-ordering-outcomes.json",
-        "pa26/tests/reference-comparison-outcomes.json"
+        "pa26/tests/reference-comparison-outcomes.json",
+        "pa26/tests/spec/sequence-ordering/empty-implemented.rs",
+        "pa26/tests/spec/sequence-ordering/empty-unpaid.rs"
       ],
       "evidence": [
         "docs/pa26-sequence-ordering.md",
@@ -400,7 +407,8 @@
       "tests": [
         "pa26/tests/iteration-outcomes.json",
         "pa26/tests/mutable-iteration-outcomes.json",
-        "pa26/tests/iterator-clone-outcomes.json"
+        "pa26/tests/iterator-clone-outcomes.json",
+        "scripts/check_instance_linkage.py"
       ],
       "evidence": [
         "docs/pa26-iteration-checkpoint.md",
@@ -431,7 +439,8 @@
         "pa26/tests/shared-iteration-outcomes.json",
         "pa26/tests/hosted-owned-iteration.json",
         "pa26/tests/hosted-array-chunk-traversal.json",
-        "pa26/tests/hosted-try-iteration.json"
+        "pa26/tests/hosted-try-iteration.json",
+        "pa26/tests/spec/slice-length/slice-associated.rs"
       ],
       "evidence": [
         "docs/pa26-integer-ranges.md",
@@ -604,7 +613,11 @@
       "tests": [
         "dev/tests/unsafe_statics.rs",
         "dev/tests/unsafe_precision.rs",
-        "pa27/tests/spec/capture-native/raw-inferred-capture.rs"
+        "pa27/tests/spec/capture-native/raw-inferred-capture.rs",
+        "pa27/tests/spec/projected-places/pointer-join.rs",
+        "pa27/tests/spec/operators/index-mut/raw-deref-shared.rs",
+        "pa27/tests/spec/operators/ord-helpers/drop-clamp.rs",
+        "pa27/tests/spec/closure-places/generic-captures/cleanup.rs"
       ],
       "evidence": [
         "pa27/MAINTAINER.md"
@@ -803,7 +816,8 @@
         "dev/tests/counted_transfers.rs",
         "dev/tests/byte_fills.rs",
         "pa28/tests/hosted-interior-transfers.json",
-        "pa28/tests/hosted-typed-transfers.json"
+        "pa28/tests/hosted-typed-transfers.json",
+        "dev/tests/symbol_definitions.rs"
       ],
       "evidence": [
         "docs/pa28-owned-memory-review.md",
@@ -1024,7 +1038,10 @@
       ],
       "tests": [
         "pa29/tests/generic-contract-outcomes.json",
-        "pa29/tests/generic-id-outcomes.json"
+        "pa29/tests/generic-id-outcomes.json",
+        "scripts/check_instance_linkage.py",
+        "pa31/tests/grading/transport/instance-linkage/left.rs",
+        "pa31/tests/grading/transport/instance-linkage/right.rs"
       ],
       "evidence": [
         "docs/pa29-executable-generics.md",
@@ -1125,7 +1142,12 @@
       ],
       "tests": [
         "dev/tests/foreign_conventions.rs",
-        "dev/tests/foreign_declarations.rs"
+        "dev/tests/foreign_declarations.rs",
+        "pa30/tests/spec/shared-call-reborrow/native-returned.rs",
+        "pa30/tests/spec/members/local-dyn-inherent/forwarded-virtual.rs",
+        "pa30/tests/spec/flatten-helper-inputs/native-order.rs",
+        "pa30/tests/spec/flatten-helper-outputs/native-value.rs",
+        "pa30/tests/spec/match-captures/native-order.rs"
       ],
       "evidence": [
         "docs/pa30-callable-checkpoint.md",

@@ -17005,7 +17005,7 @@
       "path": "tests/spec/call-argument-context/ordinary-input-infers-self.rs",
       "mode": "--emit-lowir",
       "input": "file",
-      "source_sha256": "bcd0f5e393d71020f59a6b36ebb7666bd766d7b1df897c6278b6d76a961d1b2e",
+      "source_sha256": "3236a69f7eaced74b56728293ec4ec7930b156b0271ce4bc931c4a31c6e44618",
       "exit_status": 0,
       "rustc": {
         "kind": "program",
@@ -17025,7 +17025,7 @@
       "path": "tests/spec/call-argument-context/projected-result-value.rs",
       "mode": "--emit-lowir",
       "input": "file",
-      "source_sha256": "ee29872f1f79377cde6b4d3624be8fefd0f7a721534546d19f087d0241abcf7e",
+      "source_sha256": "730f14c58168c16a17120b995eaf798f1ff8fe71597663b895895942854d0add",
       "exit_status": 0,
       "rustc": {
         "kind": "program",
@@ -18612,7 +18612,7 @@
     {
       "path": "tests/spec/receiver-readiness/reference-field.rs",
       "exit_status": 0,
-      "source_sha256": "a30740abbc5549df0a8634c0edee5ffab009aecb494538e637f6a1eb7ed64b71",
+      "source_sha256": "e8e0ba08bb6f3f4de6cf3ff26be02d332e6814a27ad2fea602dab705443b94be",
       "input": "file",
       "features": [
         "pa19.partial-inference"
@@ -18623,7 +18623,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir",
       "native": {
         "kind": "execute",
@@ -18759,7 +18758,7 @@
     {
       "path": "tests/spec/receiver-readiness/ambiguous-field.rs",
       "exit_status": 1,
-      "source_sha256": "6fe5df72c5aa704b3728580d12ae842c06fb103d6aebc14a0956d2b1bbb3dc5f",
+      "source_sha256": "89f508cc8dc33814a5e1f34c7fc3fbfa77ceb48918f0d8e33b63b7762d54762a",
       "input": "file",
       "features": [
         "pa19.partial-inference"
@@ -18770,7 +18769,6 @@
         "emit": "obj",
         "default_lints": true
       },
-      "maintainer_origin": "lane B-2 stage-1 census reductions; independently declared before oracle",
       "mode": "--emit-lowir"
     },
     {
@@ -18845,6 +18843,33 @@
         "status": 1,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/trait-bounds/written-self/local-add.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/ordinary-input-no-impl.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

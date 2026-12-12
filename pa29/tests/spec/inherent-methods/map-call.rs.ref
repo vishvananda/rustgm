@@ -63,7 +63,7 @@ function @entry() -> i32 {
   block ^b10:
     unreachable
 }
-function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$internal$rg.49.i2(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$internal$rg.49.i2(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<2x1>
   block ^b0:
@@ -77,7 +77,7 @@ function @rgc$6_636c69656e74$23_706132395f696e686572656e745f6d6574686f64735f63$i
     copyobj 2x1 %t3, %p0
     return void
 }
-function @rgc$4_62617365$21_706132395f696e686572656e745f6d6574686f6473$b$6$d$50.i3(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$4_62617365$21_706132395f696e686572656e745f6d6574686f6473$b$6$d$50.i3(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : obj<2x1>
   slot $s2 : u8

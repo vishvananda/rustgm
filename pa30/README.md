@@ -73,6 +73,13 @@ python3 scripts/backend.py "$out/interop.lowir" --native-object "$out/provider.o
 The program checks its results and exits 0. Only LowIR and the host object
 enter the backend link.
 
+Use a C observer to check behavior across the boundary. Compare the
+[ordinary shared calls](../pa16/tests/spec/shared-call-reborrow/native-returned.rs)
+with their [exported version](tests/spec/shared-call-reborrow/native-returned.rs).
+Each callback records its slot and value. The manifest gives the complete
+expected trace. A correct final return value can hide a duplicated callback
+or a call made in the wrong order.
+
 ## Run the tests
 
 Run the PA30 test target from the repository root.
@@ -81,20 +88,16 @@ Run the PA30 test target from the repository root.
 make -C pa30 test
 ```
 
-The manifest declares expected LowIR and diagnostics, and names any C sources
-needed by executable cases in `native.providers`.
+The manifest declares expected LowIR and diagnostics. In native checks,
+`native.providers` supplies C definitions to a Rust program and
+`native.driver` names the C program that calls a Rust library.
 
-The [source artifact fixture](tests/spec/source-variadic-import/outcomes.json)
-checks generic library bodies that call a private C variadic import directly
-and through a function pointer. A fresh consumer instantiates both bodies,
-and a C observer reads the promoted integer and double through `va_arg`.
-Run `scripts/check_source_artifact_clients.py
---case source-variadic-import` with the compiler, pinned rustc and a fresh
-output directory.
+For variadic calls, compare [explicit promotions](tests/spec/variadics/explicit-promotions.rs)
+with an [indirect call](tests/spec/variadics/indirect.rs). Check the values
+read by C through `va_arg`. After PA31, repeat with a generic source body
+that calls a private C import and a fresh consumer that instantiates it.
 
-The [weak static fixture](tests/spec/source-weak-static-storage/outcomes.json)
-instantiates generic source bodies in a fresh consumer. The provider supplies
-the storage for the weak addresses. The C observer checks the address of
-linked data, calls the linked callback and observes null for missing data and
-an empty Option for the missing callback. Run the same checker with
-`--case source-weak-static-storage`.
+When transporting weak addresses, keep the provider's storage identity.
+Test each callback with and without a linked definition. Check the linked
+data address and callback result, then check for a null data pointer and
+an empty `Option` for the missing callback.

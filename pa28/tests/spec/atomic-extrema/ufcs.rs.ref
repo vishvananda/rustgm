@@ -16,13 +16,13 @@ function @rg.53() -> void {
     %t4 = load ptr $s2
     store u8 4, $s3
     %t5 = load u8 $s3
-    %t6 = call u32 @rg.intrinsic.fetch_min.t49(%t4, 3, %t5)
+    %t6 = call u32 @rg.intrinsic.fetch_min.t0(%t4, 3, %t5)
     %t7 = addr $s0
     store ptr %t7, $s4
     %t8 = load ptr $s4
     store u8 4, $s5
     %t9 = load u8 $s5
-    %t10 = call u32 @rg.intrinsic.fetch_max.t50(%t8, 37, %t9)
+    %t10 = call u32 @rg.intrinsic.fetch_max.t1(%t8, 37, %t9)
     return void
 }
 function @rg.20.i1(%p0 : ptr, %p1 : u32) -> void {
@@ -37,7 +37,7 @@ function @rg.20.i1(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.fetch_min.t49(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_min.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
@@ -145,7 +145,7 @@ function @rg.intrinsic.fetch_min.t49(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.fetch_max.t50(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_max.t1(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0

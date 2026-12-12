@@ -77,12 +77,12 @@ parameter owner=15 binding=39 argument=type:21 default=-
 predicate owner=13 source=0:0 subject=23 bound=trait:13 arguments=[]
 predicate owner=15 source=0:2 subject=21 bound=trait:13 arguments=[]
 impl owner=17 source=0:12 subject=24 bound=trait:13 arguments=[]
-implementation-use source=0:31 owner=17 arguments=[region:region:4]
+implementation-use source=0:28 owner=17 arguments=[region:region:4]
 implementation-use source=0:31 owner=17 arguments=[region:region:5]
 region-var region:1 body=0:34 source=0:32 origin=call-argument pending
 region-var region:2 body=0:34 source=0:30 origin=expression-borrow pending
 region-var region:3 body=0:34 source=0:30 origin=inference pending
-region-var region:4 body=0:34 source=0:31 origin=inference pending
+region-var region:4 body=0:34 source=0:28 origin=inference pending
 region-var region:5 body=0:34 source=0:31 origin=inference pending
 region-equal body=0:34 left=region:1 right=region:4
 region-equal body=0:34 left=region:1 right=region:5

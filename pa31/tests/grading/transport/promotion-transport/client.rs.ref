@@ -19,7 +19,7 @@ function @rgc$6_636c69656e74$26_70726f6d6f74696f6e5f7472616e73706f72745f636c6965
     %t2 = load ptr $s0
     return ptr %t2
 }
-function @rgc$4_62617365$19_70726f6d6f74696f6e5f7472616e73706f7274$f$4_776f7264$.i2() -> u8 {
+function @rgc$4_62617365$19_70726f6d6f74696f6e5f7472616e73706f7274$f$4_776f7264$.i2() -> u8 [binding=internal] {
   block ^b0:
     return u8 41
 }

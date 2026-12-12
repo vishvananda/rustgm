@@ -1,3 +1,8 @@
+enum Maybe<T> {
+    Some(T),
+    None,
+}
+use Maybe::{None, Some};
 fn check(ok: bool) {
     if !ok {
         let _ = fail(0);
@@ -8,30 +13,30 @@ fn fail(x: u8) -> u8 {
 }
 trait Seq {
     type Item;
-    fn next(&mut self) -> Option<Self::Item>;
+    fn next(&mut self) -> Maybe<Self::Item>;
 }
 struct Slice<'a> {
     items: &'a [Predicate],
-    at: usize,
 }
 impl<'a> Seq for Slice<'a> {
     type Item = &'a Predicate;
-    fn next(&mut self) -> Option<&'a Predicate> {
-        if self.at < self.items.len() {
-            self.at += 1;
-            Some(&self.items[self.at - 1])
-        } else {
-            None
+    fn next(&mut self) -> Maybe<&'a Predicate> {
+        match self.items {
+            [item, rest @ ..] => {
+                self.items = rest;
+                Some(item)
+            }
+            [] => None,
         }
     }
 }
-struct Mapped<S, F> {
+struct Mapped<S: Seq, B> {
     seq: S,
-    f: F,
+    f: fn(S::Item) -> B,
 }
-impl<B, S: Seq, F: FnMut(S::Item) -> B> Seq for Mapped<S, F> {
+impl<B, S: Seq> Seq for Mapped<S, B> {
     type Item = B;
-    fn next(&mut self) -> Option<B> {
+    fn next(&mut self) -> Maybe<B> {
         match self.seq.next() {
             Some(item) => Some((self.f)(item)),
             None => None,
@@ -66,15 +71,24 @@ impl Conv<&Predicate> for Input {
 // A hidden type names a trait method through its implementing type, as
 // `.map(Input::from)` does: the caller executes the implementation's method.
 fn inputs<'a>(items: &'a [Predicate]) -> impl Seq<Item = Input> + 'a {
-    Mapped { seq: Slice { items, at: 0 }, f: Input::conv }
+    Mapped {
+        seq: Slice { items },
+        f: Input::conv,
+    }
 }
 // The same through a parameter: the caller's instance names the method.
 fn converted<'a, T: Conv<&'a Predicate> + 'a>(items: &'a [Predicate]) -> impl Seq<Item = T> + 'a {
-    Mapped { seq: Slice { items, at: 0 }, f: T::conv }
+    Mapped {
+        seq: Slice { items },
+        f: T::conv,
+    }
 }
 // A defaulted method the implementation overrides runs the override.
 fn doubled<'a>(items: &'a [Predicate]) -> impl Seq<Item = Input> + 'a {
-    Mapped { seq: Slice { items, at: 0 }, f: Input::twice }
+    Mapped {
+        seq: Slice { items },
+        f: Input::twice,
+    }
 }
 fn main() {
     let items = [Predicate(1), Predicate(2)];

@@ -1,7 +1,52 @@
-fn check(ok:bool){if !ok{let _=fail(0);}}fn fail(x:u8)->u8{1/x}
-struct K{key:i32,tag:u8}
-impl PartialEq for K{fn eq(&self,o:&Self)->bool{self.key==o.key}}
-impl Eq for K{}
-impl PartialOrd for K{fn partial_cmp(&self,o:&Self)->Option<core::cmp::Ordering>{Some(self.cmp(o))}}
-impl Ord for K{fn cmp(&self,o:&Self)->core::cmp::Ordering{self.key.cmp(&o.key)}}
-static mut SUM:u32=0;impl Drop for K{fn drop(&mut self){unsafe{SUM=SUM+self.tag as u32;}}}fn main(){{let result=K{key:2,tag:1}.min(K{key:2,tag:2});check(result.tag==1);check(unsafe{SUM}==2);}check(unsafe{SUM}==3);}
+fn check(ok: bool) {
+    if !ok {
+        let _ = fail(0);
+    }
+}
+fn fail(x: u8) -> u8 {
+    1 / x
+}
+struct K<'a> {
+    seen: &'a mut u8,
+    key: i32,
+    tag: u8,
+}
+impl<'a> PartialEq for K<'a> {
+    fn eq(&self, o: &Self) -> bool {
+        self.key == o.key
+    }
+}
+impl<'a> Eq for K<'a> {}
+impl<'a> PartialOrd for K<'a> {
+    fn partial_cmp(&self, o: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl<'a> Ord for K<'a> {
+    fn cmp(&self, o: &Self) -> core::cmp::Ordering {
+        self.key.cmp(&o.key)
+    }
+}
+impl<'a> Drop for K<'a> {
+    fn drop(&mut self) {
+        *self.seen += self.tag;
+    }
+}
+fn main() {
+    let mut a = 0;
+    let mut b = 0;
+    {
+        let result = K {
+            key: 2,
+            tag: 1,
+            seen: &mut a,
+        }
+        .min(K {
+            key: 2,
+            tag: 2,
+            seen: &mut b,
+        });
+        check(result.tag == 1);
+    }
+    check(a == 1 && b == 2);
+}

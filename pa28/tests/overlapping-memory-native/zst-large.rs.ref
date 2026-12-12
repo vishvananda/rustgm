@@ -4,11 +4,11 @@ function @rg.17() -> void {
   block ^b0:
     %t0 = addr $s0
     %t1 = addr $s1
-    call void @rg.intrinsic.copy.t69(%t0, %t1, 18446744073709551615)
+    call void @rg.intrinsic.copy.t0(%t0, %t1, 18446744073709551615)
     call void @rg.13(1)
     return void
 }
-function @rg.intrinsic.copy.t69(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   block ^b0:
     return void
 }

@@ -26,14 +26,14 @@ function @rg.18() -> void {
     store ptr %t9, $s6
     %t10 = load ptr $s6
     %t11 = call u32 @rg.17(%t10)
-    call void @rg.intrinsic.write_unaligned.t79(%t8, %t11)
+    call void @rg.intrinsic.write_unaligned.t0(%t8, %t11)
     %t12 = addr $s0
     %t13 = index u8 %t12, 1
     %t14 = addr $s1
     store ptr %t14, $s7
     %t15 = load ptr $s7
     %t16 = call ptr @rg.16(%t13, %t15)
-    %t17 = call u32 @rg.intrinsic.read_unaligned.t86(%t16)
+    %t17 = call u32 @rg.intrinsic.read_unaligned.t1(%t16)
     store u32 %t17, $s2
     %t18 = load u32 $s2
     %t19 = cmp eq u32 %t18, 37
@@ -96,12 +96,12 @@ function @rg.17(%p0 : ptr) -> u32 {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.write_unaligned.t79(%p0 : ptr, %p1 : u32) -> void {
+function @rg.intrinsic.write_unaligned.t0(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   block ^b0:
     store u32 %p1, %p0
     return void
 }
-function @rg.intrinsic.read_unaligned.t86(%p0 : ptr) -> u32 {
+function @rg.intrinsic.read_unaligned.t1(%p0 : ptr) -> u32 [binding=internal] {
   block ^b0:
     %t0 = load u32 %p0
     return u32 %t0

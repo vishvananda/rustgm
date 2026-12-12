@@ -146,14 +146,15 @@ impl Context<'_> {
         } else {
             self.atomic_body(intrinsic, instance)?
         };
-        let symbol = self.output.declare(
+        // The instance key is private to the type store. Number emitted
+        // helpers by first demand, independent of unrelated interned types.
+        let symbol = self.output.internal_function(
             self.internal_name(format!(
                 "rg.intrinsic.{}.t{}",
                 intrinsic.name(),
-                instance.ty().0
+                self.intrinsic_symbols.len()
             ))?,
             signature,
-            false,
         )?;
         self.output.define(symbol, body)?;
         self.intrinsic_symbols.insert(instance, symbol);

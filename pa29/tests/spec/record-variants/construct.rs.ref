@@ -134,7 +134,7 @@ function @entry() -> i32 {
   block ^b29:
     unreachable
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_72656374$.i1(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_72656374$.i1(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<16x8>
@@ -154,7 +154,7 @@ function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_7265637
     copyobj 16x8 %t6, %p0
     return void
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$6_686569676874$.i2(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$6_686569676874$.i2(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : u8
   slot $s2 : u8
@@ -193,7 +193,7 @@ function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$6_6865696
   block ^b9:
     unreachable
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$5_7769647468$.i3(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$5_7769647468$.i3(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : obj<16x8>
   slot $s1 : u8
   slot $s2 : u8
@@ -266,7 +266,7 @@ function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$5_7769647
     %t21 = load u8 $s1
     return u8 %t21
 }
-function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_70616972$.i4(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_70616972$.i4(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<16x8>
@@ -281,7 +281,7 @@ function @rgc$4_62617365$20_706132395f7265636f72645f76617269616e7473$f$4_7061697
     copyobj 16x8 %t3, %p0
     return void
 }
-function @rgc$6_636c69656e74$22_706132395f7265636f72645f76617269616e74735f63$internal$rg.42.i5(%p0 : ptr, %p1 : u8, %p2 : u8) -> void {
+function @rgc$6_636c69656e74$22_706132395f7265636f72645f76617269616e74735f63$internal$rg.42.i5(%p0 : ptr, %p1 : u8, %p2 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   slot $s2 : obj<16x8>

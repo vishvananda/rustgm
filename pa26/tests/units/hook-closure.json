@@ -14,7 +14,8 @@
     "tests/spec/reference-comparison/string-runtime.rs",
     "tests/spec/sequence-equality/rest-metadata.rs",
     "tests/spec/comparison/derive-boundary.rs",
-    "tests/spec/comparison/derived-record-native.rs"
+    "tests/spec/comparison/derived-record-native.rs",
+    "tests/spec/primitive-constants/projected-prefix.rs"
   ],
   "cases": [
     {
@@ -228,6 +229,28 @@
         "kind": "execute",
         "outcome": "pass",
         "stdout": ""
+      }
+    },
+    {
+      "path": "tests/spec/primitive-constants/projected-prefix.rs",
+      "exit_status": 0,
+      "features": [
+        "pa26.primitive-constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "work_units": [
+        "hook-closure"
+      ],
+      "source_sha256": "62544e3de3d540a3f75c8042e0c0c673e5cf3a3045070500cd01c72c39e6a502",
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
       }
     }
   ]

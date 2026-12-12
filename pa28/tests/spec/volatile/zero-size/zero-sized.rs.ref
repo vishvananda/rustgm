@@ -26,14 +26,14 @@ function @rg.20() -> void {
     store ptr %t9, $s5
     %t10 = load ptr $s5
     call void @rg.19(%t10, 3)
-    %t11 = addr @rg.intrinsic.read_volatile.t85
+    %t11 = addr @rg.intrinsic.read_volatile.t0
     %t12 = addr $s2
     store ptr %t12, $s6
     %t13 = load ptr $s6
     %t14 = load ptr $s1
     %t15 = call ptr @rg.18(%t13, %t14, 4)
     call void %t11(%t15) as (%p0 : ptr) -> void
-    %t16 = addr @rg.intrinsic.write_volatile.t88
+    %t16 = addr @rg.intrinsic.write_volatile.t1
     %t17 = addr $s2
     store ptr %t17, $s7
     %t18 = load ptr $s7
@@ -107,11 +107,11 @@ function @rg.19(%p0 : ptr, %p1 : u32) -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.read_volatile.t85(%p0 : ptr) -> void {
+function @rg.intrinsic.read_volatile.t0(%p0 : ptr) -> void [binding=internal] {
   block ^b0:
     return void
 }
-function @rg.intrinsic.write_volatile.t88(%p0 : ptr) -> void {
+function @rg.intrinsic.write_volatile.t1(%p0 : ptr) -> void [binding=internal] {
   block ^b0:
     return void
 }

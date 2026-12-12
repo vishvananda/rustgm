@@ -1458,6 +1458,17 @@ impl Checker<'_> {
         nominal_types: &mut bounds::Requirements,
     ) -> Result<(), Error> {
         self.nominal_requirements(node, ty, nominal_types)?;
+        // The constructor item is usable without a call. Its result must
+        // already satisfy the instantiated nominal's formation requirements.
+        if self.state.call_types.generic_constructors
+            && let Some(Type::FunctionItem {
+                item, signature, ..
+            }) = self.facts.types.kind(ty)
+            && self.facts.generics.referenced_constructors.contains(&item)
+            && let Some(Type::Function { result, .. }) = self.facts.types.kind(signature)
+        {
+            self.nominal_requirements(node, result, nominal_types)?;
+        }
         if self.facts.generics.has_nominal_requirements
             && !self.state.type_annotations.contains(&node)
         {
@@ -1985,28 +1996,16 @@ impl Checker<'_> {
                 op: op @ (Unary::Negate | Unary::Not),
                 operand,
             } => {
+                if op == Unary::Negate {
+                    self.note_literal_sign(operand);
+                }
                 if self.facts.source_bindings.is_some() {
-                    if op == Unary::Negate
-                        && let Some(literal) = self.literal_operand(operand)
-                    {
-                        self.state.negated.insert(literal);
-                    }
                     return self.source_unary_operator(node, op, operand);
                 }
                 let kind = language_hooks::unary_hook(op)
                     .ok_or_else(|| self.error(node, "missing unary library hook"))?;
                 if self.uses_language_operator(node, kind, operand)? {
                     return self.language_operator(node, kind, operand, None);
-                }
-                if matches!(
-                    self.kind(node),
-                    Kind::Unary {
-                        op: Unary::Negate,
-                        ..
-                    }
-                ) && let Some(literal) = self.literal_operand(operand)
-                {
-                    self.state.negated.insert(literal);
                 }
                 self.state.checks.push(node);
                 self.term(operand)
@@ -2843,6 +2842,27 @@ impl Checker<'_> {
             Ok(p)
         } else {
             Err(self.error(node, "operation requires a scalar type"))
+        }
+    }
+    fn note_literal_sign(&mut self, mut operand: NodeId) {
+        while let Kind::Group(inner) = self.kind(operand) {
+            operand = inner;
+        }
+        match self.kind(operand) {
+            Kind::Literal(_) => {
+                self.state.negated.insert(operand);
+            }
+            // The signed minimum exception does not cover a positive
+            // magnitude formed by negating the negative literal again.
+            Kind::Unary {
+                op: Unary::Negate,
+                operand,
+            } => {
+                if let Some(literal) = self.literal_operand(operand) {
+                    self.state.negated.remove(&literal);
+                }
+            }
+            _ => {}
         }
     }
     fn literal_operand(&self, mut node: NodeId) -> Option<NodeId> {

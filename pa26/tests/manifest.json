@@ -437,6 +437,7 @@
   "tests/spec/sequence-equality/rest-metadata.rs",
   "tests/spec/comparison/derive-boundary.rs",
   "tests/spec/comparison/derived-record-native.rs",
+  "tests/spec/primitive-constants/projected-prefix.rs",
   "tests/spec/format-derive"
  ],
  "cases": [
@@ -858,48 +859,6 @@
    }
   },
   {
-   "path": "tests/spec/index-mut/raw-mut.rs",
-   "source_sha256": "0b4c3a9cab65e475a8f1be854e06e4eb6acce082d604ab884dc0cae72c1a692b",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.mutable-indexing"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
-   }
-  },
-  {
-   "path": "tests/spec/index-mut/raw-const.rs",
-   "source_sha256": "46f350ac55f045c37bfdb770e00f79375579a8bd3e3787bf16aa4b6823b83424",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.mutable-indexing"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
-   }
-  },
-  {
    "path": "tests/spec/index-mut/immutable.rs",
    "source_sha256": "766e13b791d197b4cdd00165260546da8431cd414be1914691503a3084993efe",
    "exit_status": 1,
@@ -1092,7 +1051,7 @@
   },
   {
    "path": "tests/spec/index-mut/store-order.rs",
-   "source_sha256": "9faae519aafac94e41fc8e07dcc325b601ef1cd8a30686b666526a237d8f0e19",
+   "source_sha256": "5ff0e7263bd08d8dcf8e4df4b365c3d0a5dbb4b5bfec6834f4e0390248565f69",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -1107,13 +1066,13 @@
     "emit": "obj"
    },
    "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {
    "path": "tests/spec/index-mut/compound-order.rs",
-   "source_sha256": "58cc7a8e90d1e87ef2b73da5ed73c1bc2accad98e021e7699810b29ea188921e",
+   "source_sha256": "2415ce0a04f51cb54ec49a3521a9dd407030f104f30f8a5572b0a31a71a47408",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -1128,8 +1087,8 @@
     "emit": "obj"
    },
    "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {
@@ -1168,48 +1127,6 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
-   }
-  },
-  {
-   "path": "tests/spec/index-mut/raw-deref-shared.rs",
-   "source_sha256": "f954c138558e965df04588642782676574a2b61fe8fd3fc77cb7374a4ddf6a65",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.mutable-indexing"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
-   }
-  },
-  {
-   "path": "tests/spec/index-mut/raw-field-shared.rs",
-   "source_sha256": "2c2f4c30ed4622511944fb8cd344e218b7a9a910fbcbf7fbd4dcc60907d92d0a",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.mutable-indexing"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
    }
   },
   {
@@ -1468,27 +1385,6 @@
   {
    "path": "tests/spec/index-mut/reference-method.rs",
    "source_sha256": "4df33d6bcc4b860b4d5f5964772d7ac1251160e03bb523cfe4c6e91d94bd023e",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.mutable-indexing"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
-   }
-  },
-  {
-   "path": "tests/spec/index-mut/raw-method-shared.rs",
-   "source_sha256": "403e71241a530be71f77b9da33f8de2577ed7befc91f2cffc89056a324f58b86",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -1867,27 +1763,6 @@
   {
    "path": "tests/spec/assignment/reference.rs",
    "source_sha256": "c97d148d941d181112dab9397d8425f7e74edff4315d85f12a35660514ce3964",
-   "exit_status": 0,
-   "input": "file",
-   "features": [
-    "pa26.assignment-traits"
-   ],
-   "work_units": [
-    "operator-kernel"
-   ],
-   "rustc": {
-    "kind": "program",
-    "status": 0,
-    "emit": "obj"
-   },
-   "native": {
-    "kind": "codegen",
-    "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
-   }
-  },
-  {
-   "path": "tests/spec/assignment/raw.rs",
-   "source_sha256": "776a50cb9f9b99136b7e605c2556ad05baab721b23a6abb697cee3e76f76a3da",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -7508,7 +7383,7 @@
   },
   {
    "path": "tests/spec/ord-helpers/drop-min.rs",
-   "source_sha256": "0b518d1a3d9cb35ab2166094cb5db0dd1299062c1d136eba54aa3501f5ff502f",
+   "source_sha256": "ea83dc967545b93848d621dfa357cfef0bafb8609a0cd936b32053509e5912a4",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -7529,7 +7404,7 @@
   },
   {
    "path": "tests/spec/ord-helpers/drop-max.rs",
-   "source_sha256": "a4c4d547ea4b83ea79290c3db59c61a4cf355b2c85d7785d701217f8538d9908",
+   "source_sha256": "d0d39285e70f02764cfa944ce77c7591a63d7684bdc0bd1ebb13aabbeff7dd6c",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -7550,7 +7425,7 @@
   },
   {
    "path": "tests/spec/ord-helpers/drop-clamp.rs",
-   "source_sha256": "6ba174e94500ae4abc4c57fcb3de1f08b2c5fb703ccbbb4e85b8c6d3cb1b576e",
+   "source_sha256": "96ba6fa626b0e1f29692d61856e3d93cc1c9b42f0b2bf118c553a650cd2de5b4",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -7609,7 +7484,7 @@
   },
   {
    "path": "tests/spec/ord-helpers/argument-order.rs",
-   "source_sha256": "9950c9da29bd4703f68da00e214c2a7f86e1c5e6054f14a85db4ea0e759f8e80",
+   "source_sha256": "47403b8baad5dad77b17fa0f0ad4e49747d5b032e7d26b5491dd8f4953fb7822",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -14842,7 +14717,7 @@
   },
   {
    "path": "tests/spec/index-capture/index-order.rs",
-   "source_sha256": "8e366e97d572e2228b879360a24f8ae0c68ad3ab503c40adc9387e1c17f5a21e",
+   "source_sha256": "ef8d42b5becc21bb1720762d6ecc9e94fe2959672917ff59cf80454562ec3eec",
    "exit_status": 0,
    "input": "file",
    "features": [
@@ -15171,6 +15046,156 @@
    "native": {
     "kind": "codegen",
     "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+   }
+  },
+  {
+   "path": "tests/spec/primitive-binary/local-sub.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.primitive-binary"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "f6b10a46583d6c1a1c3a2f2a24e6183c349616b176540c1d470a2f8887f70d7b",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/primitive-add/projected-lifetime.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.primitive-value-add"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "e0b422f23742879f5371dc8b73685b2c33be8f74b399e9eed31efcf49ac7c7b6",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/primitive-binary/projected-lifetime.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.primitive-value-binary"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "e790ac3fd2194f3f0c3150dc39d2db2c78a1c054ef93ffcd322a1fd21f75a019",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/sequence-ordering/nonempty-unpaid.rs",
+   "exit_status": 1,
+   "features": [
+    "pa26.sequence-ordering"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "3938e5c88a5ee179fb850ff07cc8bcf25684aeedb702fb4191b3d53a0dfa8528",
+   "input": "file"
+  },
+  {
+   "path": "tests/spec/sequence-ordering/empty-implemented.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.sequence-ordering"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "d9d9569d1cb07a9471773bb837a047c0e5528575dd8a606ad78b6faed4e5866d",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/slice-length/slice-associated.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.slice-length"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "c1f546cbf2882dc76354ae18973e6e3195fdc6ee53a45b0a56f4b8784e56d47f",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/slice-length/slice-wrapped-associated.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.slice-length"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "operator-kernel"
+   ],
+   "source_sha256": "47a3093df1f4289e17de1aee9aa743cb779737eff3c8c37b623451a7d54162c0",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {
@@ -19256,6 +19281,28 @@
     "kind": "execute",
     "outcome": "pass",
     "stdout": ""
+   }
+  },
+  {
+   "path": "tests/spec/primitive-constants/projected-prefix.rs",
+   "exit_status": 0,
+   "features": [
+    "pa26.primitive-constants"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "work_units": [
+    "hook-closure"
+   ],
+   "source_sha256": "62544e3de3d540a3f75c8042e0c0c673e5cf3a3045070500cd01c72c39e6a502",
+   "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {

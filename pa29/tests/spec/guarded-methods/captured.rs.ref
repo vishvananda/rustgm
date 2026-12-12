@@ -21,7 +21,7 @@ function @entry() -> i32 {
     %t8 = convert zext i32 u8 %t7
     return i32 %t8
 }
-function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$60$d$147.i1(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$20_706132395f677561726465645f6d6574686f6473$b$60$d$147.i1(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : ptr
   block ^b0:

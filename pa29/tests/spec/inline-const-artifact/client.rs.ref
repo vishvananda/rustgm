@@ -123,14 +123,14 @@ function @entry() -> i32 {
   block ^b13:
     unreachable
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$8_7265626f72726f77$.i3(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$8_7265626f72726f77$.i3(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
     %t0 = load ptr $s0
     return ptr %t0
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$6_696e766f6b65$.i4(%p0 : u8) -> u8 {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$6_696e766f6b65$.i4(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0
@@ -138,15 +138,15 @@ function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$6_696e766f6b65$
     %t1 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25.i5(%t0)
     return u8 %t1
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6() -> u8 {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6() -> u8 [binding=internal] {
   block ^b0:
     return u8 17
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i7() -> u8 {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i7() -> u8 [binding=internal] {
   block ^b0:
     return u8 29
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25.i5(%p0 : u8) -> u8 {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25.i5(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0

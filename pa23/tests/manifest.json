@@ -6422,10 +6422,9 @@
         "status": 0,
         "emit": "obj"
       },
-      "maintainer_origin": "dev/tests/invariants/principal_owners.rs:predeclared source matrix",
       "native": {
-        "kind": "codegen",
-        "reason": "Source acceptance/unused declaration control; explicit native proof is separately required for forwarded-virtual."
+        "kind": "execute",
+        "outcome": "pass"
       }
     },
     {

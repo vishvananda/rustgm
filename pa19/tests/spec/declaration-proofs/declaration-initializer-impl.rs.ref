@@ -63,6 +63,6 @@ parameter owner=16 binding=39 argument=type:21 default=-
 predicate owner=13 source=0:0 subject=23 bound=trait:13 arguments=[]
 predicate owner=16 source=0:5 subject=21 bound=trait:13 arguments=[]
 impl owner=15 source=0:3 subject=11 bound=trait:13 arguments=[]
-implementation-use source=0:16 owner=15 arguments=[]
+implementation-use source=0:14 owner=15 arguments=[]
 implementation-use source=0:16 owner=15 arguments=[]
 eof owners=2 members=0 parameters=2 predicates=2 impls=1 calls=0 paths=0 impl-uses=2

@@ -9,10 +9,10 @@ function @rg.14() -> void {
     copyobj 4x4 %t0, %t1
     %t2 = addr $s0
     %t3 = addr $s2
-    call void @rg.intrinsic.read_volatile.t64(%t3, %t2)
+    call void @rg.intrinsic.read_volatile.t0(%t3, %t2)
     return void
 }
-function @rg.intrinsic.read_volatile.t64(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read_volatile.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

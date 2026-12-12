@@ -27,7 +27,7 @@ artifact and dependency identities.
   preserves the single-alternative behavior across editions.
 - Build host tools and target crates as separate graph units. Use an
   explicitly pinned host toolchain for build-time tools. Compile every
-  target Rust dependency with RustGM. From [PA38](../pa38/README.md) on,
+  target Rust dependency with RustGM. From PA38 on,
   RustGM compiles the build-time tools too, and the pinned toolchain
   remains only a reference oracle.
 - Run build scripts in their selected host and target contexts. Retain

@@ -310,6 +310,14 @@ agree with the per-match counts, and the rest of the output must match its
 reference.
 Source errors exit 1 with a diagnostic and no partial pattern view.
 
+If only work counts differ, check the per-match sum and run the course
+comparison before changing a correct decision procedure. A smaller valid
+count within the ceiling passes. Try adding independent fields to a tuple
+covered by a few wildcards. Enumerating every possible value or expanding
+every combination of alternatives can grow exponentially even when the
+answer is simple. Split on relevant distinctions and reuse equivalent
+subproblems where useful. Keep arm order, witnesses and diagnostics stable.
+
 ## Run the tests
 
 Run the PA13 test target from the repository root.

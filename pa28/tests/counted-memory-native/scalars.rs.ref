@@ -48,7 +48,7 @@ function @rg.16() -> void {
     %t21 = binary mul i64 0, 4
     %t22 = addr $s1
     %t23 = index u8 %t22, %t21
-    call void @rg.intrinsic.copy_nonoverlapping.t69(%t19, %t23, 2)
+    call void @rg.intrinsic.copy_nonoverlapping.t0(%t19, %t23, 2)
     %t24 = cmp uge i64 0, 3
     branch %t24, ^b4, ^b7
   block ^b7:
@@ -109,7 +109,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.copy_nonoverlapping.t69(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy_nonoverlapping.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

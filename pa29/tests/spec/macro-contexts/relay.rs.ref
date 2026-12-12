@@ -19,12 +19,12 @@ function @entry() -> i32 {
   block ^b5:
     unreachable
 }
-function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$5_72656c6179$.i1() -> u8 {
+function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$5_72656c6179$.i1() -> u8 [binding=internal] {
   block ^b0:
     %t0 = call u8 @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$9_666f7274795f74776f$.i2()
     return u8 %t0
 }
-function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$9_666f7274795f74776f$.i2() -> u8 {
+function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$9_666f7274795f74776f$.i2() -> u8 [binding=internal] {
   block ^b0:
     %t0 = binary add u8 38, 2
     %t1 = cmp ult u8 %t0, 38

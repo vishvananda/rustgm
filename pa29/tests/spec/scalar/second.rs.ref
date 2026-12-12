@@ -52,7 +52,7 @@ function @rgc$6_736861726564$6_7365636f6e64$internal$rg.23(%p0 : u32) -> u32 {
     call void @abort()
     unreachable
 }
-function @rgc$6_736861726564$6_7365636f6e64$internal$rg.24.i5(%p0 : u32) -> u32 {
+function @rgc$6_736861726564$6_7365636f6e64$internal$rg.24.i5(%p0 : u32) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p0, $s0
@@ -61,7 +61,7 @@ function @rgc$6_736861726564$6_7365636f6e64$internal$rg.24.i5(%p0 : u32) -> u32 
 }
 declare function @rgc$6_736861726564$5_6669727374$f$5_76616c7565$(%p0 : u32) -> u32
 declare function @abort() -> void [return=noreturn]
-function @rgc$6_736861726564$6_7365636f6e64$internal$rg.24.i6(%p0 : u8) -> u8 {
+function @rgc$6_736861726564$6_7365636f6e64$internal$rg.24.i6(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0

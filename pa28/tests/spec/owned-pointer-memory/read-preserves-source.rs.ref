@@ -12,7 +12,7 @@ function @rg.14() -> void {
     copyobj 4x4 %t0, %t1
     %t2 = addr $s0
     %t3 = addr $s4
-    call void @rg.intrinsic.read.t64(%t3, %t2)
+    call void @rg.intrinsic.read.t0(%t3, %t2)
     %t4 = addr $s4
     %t5 = addr $s1
     copyobj 4x4 %t4, %t5
@@ -24,7 +24,7 @@ function @rg.14() -> void {
     copyobj 4x4 %t8, %t9
     return void
 }
-function @rg.intrinsic.read.t64(%p0 : ptr, %p1 : ptr) -> void {
+function @rg.intrinsic.read.t0(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   block ^b0:
     copyobj 4x4 %p1, %p0
     return void

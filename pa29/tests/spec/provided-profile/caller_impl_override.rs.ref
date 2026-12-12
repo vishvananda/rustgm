@@ -20,7 +20,7 @@ function @rg.35.i1(%p0 : u8, %p1 : u8) -> u8 {
     %t0 = load u8 $s1
     return u8 %t0
 }
-function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$5_6361727279$.i2(%p0 : u8) -> u8 {
+function @rgc$4_62617365$9_706132395f70726f76$f$6_486f6c646572$5_6361727279$.i2(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0

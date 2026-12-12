@@ -22,7 +22,7 @@ function @rg.41() -> void {
   block ^b3:
     return void
 }
-function @rgc$9_7472616e73706f7274$8_6f7264696e617279$f$8_7265626f72726f77$.i2(%p0 : ptr) -> ptr {
+function @rgc$9_7472616e73706f7274$8_6f7264696e617279$f$8_7265626f72726f77$.i2(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

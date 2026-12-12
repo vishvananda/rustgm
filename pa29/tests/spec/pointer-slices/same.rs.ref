@@ -26,7 +26,7 @@ function @entry() -> i32 {
   block ^b5:
     unreachable
 }
-function @rgc$4_62617365$19_706132395f706f696e7465725f736c69636573$f$4_73616d65$.i1(%p0 : ptr) -> ptr {
+function @rgc$4_62617365$19_706132395f706f696e7465725f736c69636573$f$4_73616d65$.i1(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0

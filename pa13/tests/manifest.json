@@ -11174,6 +11174,23 @@
       "native": {
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/enums/qualified-variants.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.patterns"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

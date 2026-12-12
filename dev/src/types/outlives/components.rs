@@ -29,6 +29,8 @@ pub(super) enum ComponentKind {
     /// Explicit type bounds include every referent component, even in assumptions.
     TypeBound,
     LiveValue,
+    /// Ordinary uses require the type's free regions even for empty storage.
+    Use,
     /// Custom destruction retains all type arguments, including zero-length arrays.
     DropInputs,
     ScopedDropInputs,
@@ -36,7 +38,7 @@ pub(super) enum ComponentKind {
 }
 impl ComponentKind {
     fn expands_result(self, result: Kind) -> bool {
-        matches!(self, Self::LiveValue | Self::ScopedDropInputs)
+        matches!(self, Self::LiveValue | Self::Use | Self::ScopedDropInputs)
             || self == Self::DropInputs && matches!(result, Kind::Opaque(..))
     }
 }
@@ -162,6 +164,17 @@ impl LiveRegions {
     pub fn symbolic(&mut self, types: &Store, ty: TypeId) -> Result<Parts<'_>, &'static str> {
         self.components
             .get(types, ty, 0, ComponentKind::LiveValue, &mut self.budget)?
+            .scalar_only()
+    }
+    /// A later use can constrain a closure's inferred signature or an empty
+    /// array's element type even when no reference is stored in the value.
+    pub(crate) fn use_requirements(
+        &mut self,
+        types: &Store,
+        ty: TypeId,
+    ) -> Result<Parts<'_>, &'static str> {
+        self.components
+            .get(types, ty, 0, ComponentKind::Use, &mut self.budget)?
             .scalar_only()
     }
     #[must_use]
@@ -315,9 +328,18 @@ impl Walk {
                         budget,
                     )?;
                 }
-                Kind::Closure { environment, .. } => {
+                Kind::Closure {
+                    environment,
+                    signature,
+                    ..
+                } => {
                     budget.push(&mut self.work, (environment, depth))?;
+                    // The function binder shields late-bound inputs.
+                    if kind == ComponentKind::Use {
+                        budget.push(&mut self.work, (signature, depth))?;
+                    }
                 }
+                Kind::Array { length: 0, .. } if kind == ComponentKind::LiveValue => {}
                 Kind::Future {
                     identity,
                     arguments,
@@ -327,7 +349,6 @@ impl Walk {
                     depth,
                     budget,
                 )?,
-                Kind::Array { length: 0, .. } if kind == ComponentKind::LiveValue => {}
                 result_kind @ (Kind::Opaque(..) | Kind::Projection(_)) => {
                     let result = Projection { ty, depth };
                     let expand = kind.expands_result(result_kind);

@@ -72,6 +72,12 @@ the shared type. This context propagates through nested tuples and block tails.
 Separate holes in `(_,_)` remain independent; later inference does not undo an
 earlier move.
 
+Resolve a bare pattern name before allocating a fresh binding. In
+`fn f<const N: usize>() { let N = 3usize; }` the pattern itself conflicts
+with the parameter. Removing all later uses still leaves that error.
+Likewise, forming a [constructor item](tests/spec/constructors/uncalled-unpaid.rs)
+already requires its substituted bounds, even if the item is never called.
+
 ## Template proofs and concrete execution
 
 Resolve a borrowed generic field's instance before checking move and lifetime
@@ -162,6 +168,13 @@ For example, `fn id<T>(x:T)->T{x}fn main(){let _=id(7u8);let _=id(9u8);}`
 requires one `u8` instance. Adding `id(300u16)` demands another instance.
 See the [identity fixture](tests/spec/callables/identity.rs) and its
 [expected LowIR](tests/spec/callables/identity.rs.ref).
+
+For a differing instance suffix, compare the first new body in the proved
+list. Check which constant use or dispatch demanded it. An inline constant
+argument can require a separate proof. An intermediate reference evaluated
+inside a scalar initializer need not introduce a caller body. Repeating the
+same fully substituted call should reuse the instance. Keep the template's
+ownership and loan checks independent of the number of callers.
 
 ## Bounds, efficiency and later assignments
 

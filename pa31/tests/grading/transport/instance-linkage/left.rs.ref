@@ -1,0 +1,9 @@
+function @second() -> u32 {
+  block ^b0:
+    %t0 = call u32 @rgc$4_62617365$7_6c696e6b616765$f$4_7069636b$.i1()
+    return u32 %t0
+}
+function @rgc$4_62617365$7_6c696e6b616765$f$4_7069636b$.i1() -> u32 [binding=internal] {
+  block ^b0:
+    return u32 22
+}

@@ -8042,6 +8042,135 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-bare.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-ref.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-at.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-local.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/ownership/const-pattern-parameter.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.ownership"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/constructors/uncalled-unpaid.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/constructors/uncalled-copy.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aggregates/slice-wrapper-empty.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.aggregates"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

@@ -1,0 +1,43 @@
+function @rg.23() -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr @rg.22
+    %t1 = addr $s1
+    call void @rg.14.i3(%t1, %t0)
+    %t2 = addr $s1
+    %t3 = addr $s0
+    copyobj 8x8 %t2, %t3
+    %t4 = addr $s0
+    %t5 = call u16 @rg.21(%t4)
+    return void
+}
+function @rg.22(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    return ptr %t0
+}
+function @rg.14.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @rg.21(%p0 : ptr) -> u16 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    return u16 9
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.23()
+    return i64 0
+}

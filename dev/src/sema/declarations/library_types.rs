@@ -178,7 +178,10 @@ impl super::comparisons::LibraryContracts<'_> {
             .map_err(|e| self.error(declaration.origin, e))?;
         let late = matches!(
             declaration.kind,
-            LibraryType::SliceIter | LibraryType::SliceIterMut
+            LibraryType::SliceIter
+                | LibraryType::SliceIterMut
+                | LibraryType::ComparisonOrdering
+                | LibraryType::Option
         ) && self.facts.types.nominal_sizes_sealed();
         let owner = if late {
             None
@@ -196,12 +199,57 @@ impl super::comparisons::LibraryContracts<'_> {
         let (kind, repr) = library_representation(declaration.kind);
         let mut variants = Vec::new();
         let mut constructors = Vec::new();
+        let mut pending = Vec::new();
         for ordinal in 0..declaration.variants.len() {
-            let (variant, definitions) =
-                self.library_variant(declaration, &parameters, ordinal, owner)?;
+            let (variant, id) = self.library_variant(declaration, &parameters, ordinal)?;
+            if let Some(owner) = owner {
+                self.library_constructors(
+                    declaration,
+                    ordinal,
+                    id,
+                    owner,
+                    variant.fields,
+                    &mut constructors,
+                )?;
+            } else {
+                pending.push((ordinal, id, variant.fields));
+            }
             variants.push(variant);
-            constructors.extend(definitions);
         }
+        let item = ItemId(declaration.definition.0);
+        self.publish_library_aggregate(declaration, kind, repr, &variants)?;
+        let owner = if let Some(owner) = owner {
+            owner
+        } else {
+            self.facts
+                .types
+                .append_sized_leaf(&self.facts.aggregates, item)
+                .map_err(|e| self.error(declaration.origin, e))?;
+            self.intern(declaration.origin, Type::Adt(item, arguments))?
+        };
+        // A latent comparison can first require Ordering and Option in a
+        // body. Publish the sized leaf before interning its constructor types.
+        for (ordinal, id, fields) in pending {
+            self.library_constructors(declaration, ordinal, id, owner, fields, &mut constructors)?;
+        }
+        self.facts.definitions[declaration.definition.0 as usize] = Some(owner);
+        self.register_nullable_library_type(declaration, item)?;
+        self.library_properties(declaration, item)?;
+        self.facts.generics.nominal_contracts.insert(DefId(item.0));
+        self.facts.generics.has_nominal_requirements = true;
+        Ok(PreparedNominal {
+            kind,
+            repr,
+            constructors,
+        })
+    }
+    fn publish_library_aggregate(
+        &mut self,
+        declaration: &LibraryNominal,
+        kind: aggregate::Kind,
+        repr: Repr,
+        variants: &[aggregate::Variant],
+    ) -> Result<(), Error> {
         let item = ItemId(declaration.definition.0);
         if !declaration.kind.is_struct()
             && declaration
@@ -217,7 +265,7 @@ impl super::comparisons::LibraryContracts<'_> {
                 item,
                 kind,
                 repr,
-                &variants,
+                variants,
                 if declaration.kind == LibraryType::AtomicU32 {
                     aggregate::SharedMutation::Interior
                 } else {
@@ -231,26 +279,9 @@ impl super::comparisons::LibraryContracts<'_> {
                 .suppress_field_destruction(item)
                 .map_err(|e| self.error(declaration.origin, e))?;
         }
-        let owner = if let Some(owner) = owner {
-            owner
-        } else {
-            self.facts
-                .types
-                .append_sized_leaf(&self.facts.aggregates, item)
-                .map_err(|e| self.error(declaration.origin, e))?;
-            self.intern(declaration.origin, Type::Adt(item, arguments))?
-        };
-        self.facts.definitions[declaration.definition.0 as usize] = Some(owner);
-        self.register_nullable_library_type(declaration, item)?;
-        self.library_properties(declaration, item)?;
-        self.facts.generics.nominal_contracts.insert(DefId(item.0));
-        self.facts.generics.has_nominal_requirements = true;
-        Ok(PreparedNominal {
-            kind,
-            repr,
-            constructors,
-        })
+        Ok(())
     }
+
     fn library_properties(
         &mut self,
         declaration: &LibraryNominal,
@@ -293,8 +324,7 @@ impl super::comparisons::LibraryContracts<'_> {
         declaration: &LibraryNominal,
         types: &[Argument],
         ordinal: usize,
-        owner: Option<TypeId>,
-    ) -> Result<(aggregate::Variant, Vec<DefId>), Error> {
+    ) -> Result<(aggregate::Variant, crate::sema::members::VariantId), Error> {
         let variant = declaration.variants[ordinal];
         let ordinal = u32::try_from(ordinal)
             .map_err(|_| self.error(declaration.origin, "too many library variants"))?;
@@ -342,18 +372,24 @@ impl super::comparisons::LibraryContracts<'_> {
                 .discriminant(ordinal)
                 .ok_or_else(|| self.error(declaration.origin, "invalid library variant ordinal"))?,
         };
-        let mut constructors = Vec::new();
+        Ok((result, id))
+    }
+
+    fn library_constructors(
+        &mut self,
+        declaration: &LibraryNominal,
+        ordinal: usize,
+        id: crate::sema::members::VariantId,
+        owner: TypeId,
+        list: crate::types::ListId,
+        constructors: &mut Vec<DefId>,
+    ) -> Result<(), Error> {
+        let variant = declaration.variants[ordinal];
         for definition in variant
             .type_definition
             .into_iter()
             .chain(variant.constructor)
         {
-            let owner = owner.ok_or_else(|| {
-                self.error(
-                    declaration.origin,
-                    "late library nominal must be constructorless",
-                )
-            })?;
             self.facts.members.constructors.insert(
                 definition,
                 crate::sema::members::Constructor {
@@ -370,7 +406,13 @@ impl super::comparisons::LibraryContracts<'_> {
                 .parents
                 .insert(definition, declaration.definition);
             constructors.push(definition);
-            let ty = if Some(definition) == variant.constructor && !field_types.is_empty() {
+            let ty = if Some(definition) == variant.constructor
+                && self
+                    .facts
+                    .types
+                    .list(list)
+                    .is_some_and(|fields| !fields.is_empty())
+            {
                 self.library_constructor(
                     declaration.origin,
                     definition,
@@ -383,7 +425,7 @@ impl super::comparisons::LibraryContracts<'_> {
             };
             self.facts.definitions[definition.0 as usize] = Some(ty);
         }
-        Ok((result, constructors))
+        Ok(())
     }
     fn library_constructor(
         &mut self,

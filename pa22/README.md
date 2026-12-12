@@ -67,6 +67,11 @@ and [type coercions](../doc/rust-reference/src/type-coercions.md).
 3. Prove each selected unsizing conversion. Consume that selection in body
    construction and lowering, reusing prefix layout and tail metadata.
 
+Try the [generic array cast](tests/spec/casts/reference-unsizing/const-generic.rs)
+in an ordinary function and inspect the resulting slice with a pattern.
+The type carries a const parameter, but the call runs at runtime. PA25
+evaluates the same cast in a constant initializer.
+
 ## Raw pointer boundary
 
 Support safe reference-to-pointer coercions, pointer mutability weakening,

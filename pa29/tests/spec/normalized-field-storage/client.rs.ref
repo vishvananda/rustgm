@@ -85,7 +85,7 @@ function @array_observation(%p0 : u8, %p1 : u8) -> u8 {
     %t17 = binary xor u8 %t15, %t16
     return u8 %t17
 }
-function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$4_72656164$.i2(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$4_72656164$.i2(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     store ptr %p0, $s0
@@ -93,7 +93,7 @@ function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$4_72656164$.i2(%p0 
     %t1 = load u8 %t0
     return u8 %t1
 }
-function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$7_7265706c616365$.i3(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$7_7265706c616365$.i3(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:
@@ -104,7 +104,7 @@ function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$7_7265706c616365$.i
     store u8 %t0, %t1
     return void
 }
-function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$5_6279746573$.i4(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$4_62617365$15_70726f6a65637465645f6669656c64$f$5_6279746573$.i4(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<2x1>
   block ^b0:

@@ -25,6 +25,7 @@ pub(in crate::sema::bodies) struct Captures {
     pub mentions: Vec<PathId>,
     pub nested_accesses: HashMap<(NodeKey, PathId), PathId>,
     pub kind: CallKind,
+    pub owned_reborrow: bool,
     pub work: usize,
 }
 #[derive(Clone, Copy)]
@@ -55,6 +56,7 @@ struct Collector<'a> {
     adjusted: HashSet<NodeId>,
     adjusted_accesses: HashMap<(NodeKey, AccessKind), AdjustedAccess>,
     kind: CallKind,
+    owned_reborrow: bool,
     moving: bool,
     resumable: Option<NodeId>,
     work: usize,
@@ -121,6 +123,7 @@ impl Checker<'_> {
             adjusted: reference_uses.adjusted,
             adjusted_accesses: HashMap::default(),
             kind: CallKind::Shared,
+            owned_reborrow: false,
             moving,
             resumable,
             work: 0,
@@ -152,6 +155,7 @@ impl Checker<'_> {
             mentions: collector.mentions,
             nested_accesses: collector.nested_accesses,
             kind: collector.kind,
+            owned_reborrow: collector.owned_reborrow,
             work,
         })
     }
@@ -274,6 +278,10 @@ impl Collector<'_> {
             && let Some((site, kind)) = work.receiver
         {
             self.remember_adjusted(checker, site, kind, place.path, work.dereferences)?;
+            self.owned_reborrow |= self.moving
+                && kind == AccessKind::Reference
+                && matches!(work.usage, Use::Mutable)
+                && !place.raw;
         }
         if matches!(work.usage, Use::Mention) {
             if self.mentioned.insert(place.path) {

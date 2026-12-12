@@ -71,7 +71,7 @@ impl Requirements {
                     components.canonicalize();
                     this.intern(components.parts(), &mut retained)?
                 }
-                _ => this.intern(regions.symbolic(types, value.ty)?, &mut retained)?,
+                _ => this.intern(regions.use_requirements(types, value.ty)?, &mut retained)?,
             };
             values.push(id);
             if let Some(entity) = entities[index] {

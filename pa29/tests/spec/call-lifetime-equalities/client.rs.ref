@@ -22,7 +22,7 @@ function @present(%p0 : u8) -> u8 {
     %t4 = call u8 @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i8(%t3)
     return u8 %t4
 }
-function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$0$d$7.i2(%p0 : ptr) -> void {
+function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$0$d$7.i2(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : obj<8x8>
   block ^b0:
@@ -34,7 +34,7 @@ function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$0$d$7.i2(%p0 : ptr) -> vo
     copyobj 8x8 %t2, %p0
     return void
 }
-function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i4(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i4(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : ptr
@@ -72,7 +72,7 @@ function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i4(%p0 : ptr) -> u8
     %t8 = load u8 $s1
     return u8 %t8
 }
-function @rgc$4_62617365$12_63616c6c5f726567696f6e73$f$8_66726f6d5f726566$.i5(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$4_62617365$12_63616c6c5f726567696f6e73$f$8_66726f6d5f726566$.i5(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   slot $s2 : obj<8x8>
@@ -88,7 +88,7 @@ function @rgc$4_62617365$12_63616c6c5f726567696f6e73$f$8_66726f6d5f726566$.i5(%p
     copyobj 8x8 %t4, %p0
     return void
 }
-function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i8(%p0 : ptr) -> u8 {
+function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i8(%p0 : ptr) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : ptr
@@ -126,7 +126,7 @@ function @rgc$4_62617365$12_63616c6c5f726567696f6e73$b$1$d$8.i8(%p0 : ptr) -> u8
     %t8 = load u8 $s1
     return u8 %t8
 }
-function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.18.i3(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.18.i3(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : obj<8x8>
   slot $s2 : obj<8x8>
@@ -142,7 +142,7 @@ function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$inter
     copyobj 8x8 %t4, %p0
     return void
 }
-function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.16.i6(%p0 : ptr) -> ptr {
+function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.16.i6(%p0 : ptr) -> ptr [binding=internal] {
   slot $s0 : ptr
   slot $s1 : obj<8x8>
   block ^b0:
@@ -152,7 +152,7 @@ function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$inter
     %t1 = load ptr $s1
     return ptr %t1
 }
-function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.18.i7(%p0 : ptr, %p1 : ptr) -> void {
+function @rgc$6_636c69656e74$21_63616c6c5f726567696f6e735f636f6e73756d6572$internal$rg.18.i7(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
   slot $s0 : obj<8x8>
   slot $s1 : obj<8x8>
   slot $s2 : obj<8x8>

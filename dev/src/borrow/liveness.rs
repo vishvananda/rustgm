@@ -351,6 +351,13 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
                     .guards
                     .get(id.0 as usize)
                     .ok_or("invalid live guard")?;
+                // The guard decision still depends on the tested places.
+                // Keep the references used to reach them live across the
+                // guard, including a reborrow through a different local.
+                for index in guard.tested_start..guard.tested_end {
+                    self.charge(1)?;
+                    self.use_place(self.body.guard_places[index as usize], live)?;
+                }
                 for local in guard.views_start..guard.views_end {
                     self.charge(1)?;
                     self.local(LocalId(local), live, true)?;
@@ -427,7 +434,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
             let set = if let Some(set) = builder.get(key) {
                 set
             } else {
-                let set = builder.intern(regions.symbolic(types, ty)?)?;
+                let set = builder.intern(regions.use_requirements(types, ty)?)?;
                 builder.remember(key, set)?;
                 set
             };
@@ -452,7 +459,7 @@ impl<'a, const SUSPEND: bool> Flow<'a, SUSPEND> {
 impl<'a> Flow<'a> {
     fn new(body: &'a Body, types: &Store, regions: &mut LiveRegions) -> Result<Self, &'static str> {
         Self::with_entities(body, |ty| {
-            let parts = regions.symbolic(types, ty)?;
+            let parts = regions.use_requirements(types, ty)?;
             Ok(!parts.regions.is_empty() || !parts.parameters.is_empty())
         })
     }

@@ -874,18 +874,18 @@ impl Checker<'_> {
             }
             Some(Constructor::Slice) => Some(Operation::IndexSlice),
             _ => {
+                use crate::support::language_hooks::Hook;
                 let kind = if self.mutable_language_place(node) {
-                    crate::support::language_hooks::Hook::IndexMut
+                    Hook::IndexMut
                 } else {
-                    crate::support::language_hooks::Hook::Index
+                    Hook::Index
                 };
-                if self
-                    .report
-                    .resolution
-                    .builtin_traits
-                    .language(kind)
-                    .is_none()
-                {
+                let traits = &self.report.resolution.builtin_traits;
+                if traits.language(kind).is_none() {
+                    if kind == Hook::IndexMut && traits.language(Hook::Index).is_some() {
+                        return Err(self
+                            .error(node, "mutable indexing requires an IndexMut implementation"));
+                    }
                     return Err(self.error(node, "indexing requires a known array type"));
                 }
                 return self.language_operator(node, kind, value, Some(index));

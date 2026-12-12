@@ -114,10 +114,10 @@ impl Checker<'_> {
         solved: &crate::types::infer::Solved,
     ) -> Result<Vec<TypeId>, Error> {
         let source = self.facts.source_bindings.is_some();
-        if !source && self.state.reference_adjustments.is_empty() {
-            return Ok(Vec::new());
-        }
         let mut roots = self.projected_storage(solved)?;
+        if !source && self.state.reference_adjustments.is_empty() {
+            return Ok(roots);
+        }
         let mut work = 0;
         let result = (|| {
             for (index, adjustment) in self.state.adjustments.iter().enumerate() {

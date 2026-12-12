@@ -23,7 +23,7 @@ function @alias() -> i64 {
     %t0 = call i64 @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i5(4, 7)
     return i64 %t0
 }
-function @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i5(%p0 : i64, %p1 : i64) -> i64 {
+function @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i5(%p0 : i64, %p1 : i64) -> i64 [binding=internal] {
   slot $s0 : i64
   slot $s1 : i64
   slot $s2 : i64
@@ -59,7 +59,7 @@ function @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i5(%p0 : i6
     call void @abort()
     unreachable
 }
-function @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i6(%p0 : i64, %p1 : i64) -> i64 {
+function @rgc$4_62617365$11_706132395f6c6567616379$f$6_73656c656374$.i6(%p0 : i64, %p1 : i64) -> i64 [binding=internal] {
   slot $s0 : i64
   slot $s1 : i64
   slot $s2 : i64

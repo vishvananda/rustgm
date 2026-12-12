@@ -26,9 +26,10 @@ body 0 source=0:16
   point t21 block=b0 at=end reachable=true
   live-region g0 word=0 bits=00000000003fffff
   live-region g2 word=0 bits=0000000000000030
-  live-region g3 word=0 bits=0000000000000040
+  live-region g3 word=0 bits=000000000003ffc0
+  live-region g7 word=0 bits=0000000000030000
   state t5 word=0 live=0000000000000001 activated=0000000000000000
 end-body
 body 1 source=0:18
 end-body
-eof bodies=2 loans=1 places=1 points=22 region_words=3 state_words=1
+eof bodies=2 loans=1 places=1 points=22 region_words=4 state_words=1

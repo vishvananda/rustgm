@@ -93,6 +93,36 @@ fn weak_declarations_merge_without_weakening_strong_names() -> Result<(), Box<dy
 }
 
 #[test]
+fn private_functions_cannot_be_merged_with_external_declarations()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut program = Program::default();
+    let signature = program.signature(&[], Type::I32, false)?;
+    let id = program.internal_function("local".into(), signature)?;
+    assert!(program.declare("local".into(), signature, false).is_err());
+    assert!(
+        program
+            .internal_function("local".into(), signature)
+            .is_err()
+    );
+    program.define(id, body(7)?)?;
+    assert!(
+        program
+            .declare_weak_function("local".into(), signature)
+            .is_err()
+    );
+    program.declare("export".into(), signature, false)?;
+    assert!(
+        program
+            .internal_function("export".into(), signature)
+            .is_err()
+    );
+    let mut output = Vec::new();
+    rustgm::lowir::writer::write(&program, &mut output)?;
+    assert!(String::from_utf8(output)?.contains("function @local() -> i32 [binding=internal]"));
+    Ok(())
+}
+
+#[test]
 fn internal_globals_never_share_external_or_local_definition_names()
 -> Result<(), Box<dyn std::error::Error>> {
     use rustgm::lowir::{data::Item, program::MemorySpan, writer};

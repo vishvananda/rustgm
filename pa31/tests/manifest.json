@@ -1654,6 +1654,92 @@
    }
   },
   {
+   "path": "tests/grading/transport/instance-linkage/left.rs",
+   "source_sha256": "425e402768f00ab8840d6782fbbbcccc38507ecb044825b7d4742dc418874020",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/grading/transport/instance-linkage/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "linkage",
+     "externs": {},
+     "source_core": true,
+     "source_profile": "module-body-operations-v14",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "source_client": "base",
+   "library": {
+    "crate_name": "left",
+    "disambiguator": "linkage"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/grading/transport/instance-linkage/left.c"
+   }
+  },
+  {
+   "path": "tests/grading/transport/instance-linkage/right.rs",
+   "source_sha256": "5ef0dd0e8aa93fb4831d50f62471d6a1688fb90213d2d1c64ed402e44c630966",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/grading/transport/instance-linkage/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "linkage",
+     "externs": {},
+     "source_core": true,
+     "source_profile": "module-body-operations-v14",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "source_client": "base",
+   "library": {
+    "crate_name": "right",
+    "disambiguator": "linkage"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass",
+    "driver": "tests/grading/transport/instance-linkage/right.c"
+   }
+  },
+  {
    "path": "tests/spec/const-eval-select-runtime/ctfe-placeholder-must-not-run.rs",
    "source_sha256": "4864064c23fdd7f4368ea8322b3572f9ac6e1c11c2a0fd3138fdef6700485229",
    "exit_status": 0,

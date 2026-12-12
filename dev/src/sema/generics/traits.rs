@@ -2,7 +2,7 @@
 use super::{DefId, Generics, Predicate};
 use crate::support::hash::{HashMap, HashSet};
 use crate::types::{
-    Store,
+    Store, TypeId,
     parameters::{
         clauses::{Clause, Comparison, Quantifier},
         predicates::{Bound, Predicate as Input},
@@ -180,6 +180,7 @@ enum Identity {
 #[derive(Default)]
 struct Consequences {
     seen: HashSet<Identity>,
+    closed_results: HashMap<TypeId, Option<TypeId>>,
     steps: usize,
 }
 impl Consequences {
@@ -189,11 +190,19 @@ impl Consequences {
     ) -> Result<Self, &'static str> {
         let mut result = Self::default();
         for clause in inputs {
-            result.insert(store, clause)?;
+            result.record(store, clause, false)?;
         }
         Ok(result)
     }
     fn insert(&mut self, store: &mut Store, clause: Clause) -> Result<bool, &'static str> {
+        self.record(store, clause, true)
+    }
+    fn record(
+        &mut self,
+        store: &mut Store,
+        clause: Clause,
+        inherited: bool,
+    ) -> Result<bool, &'static str> {
         let (key, work) = match clause {
             Clause::UnstableFeature(id) => {
                 store
@@ -201,7 +210,30 @@ impl Consequences {
                     .ok_or("invalid feature consequence")?;
                 (Identity::Feature(id), 1)
             }
-            Clause::Predicate(value) => (Identity::Ordinary(value), 1),
+            Clause::Predicate(value) => {
+                // A diamond may repeat one result. Two distinct closed
+                // normal forms for the very same application are impossible,
+                // even when no expression asks to project it. Leave open
+                // equations to the scoped normalizer.
+                if let Bound::ProjectionEqual(result) = value.bound
+                    && store.contains_parameters(result) == Some(false)
+                    && store.contains_projections(result) == Some(false)
+                    && store.contains_regions(result) == Some(false)
+                {
+                    // Direct assumptions are checked at use. An inherited
+                    // requirement itself constitutes a use of the projection.
+                    let previous = self.closed_results.entry(value.ty).or_insert(Some(result));
+                    if *previous != Some(result) {
+                        if inherited {
+                            return Err(
+                                "conflicting associated type equalities for the same projection",
+                            );
+                        }
+                        *previous = None;
+                    }
+                }
+                (Identity::Ordinary(value), 1)
+            }
             Clause::ForAll(id) => {
                 let (key, work) = store.clause_comparison(id)?;
                 (Identity::Quantified(key), work)

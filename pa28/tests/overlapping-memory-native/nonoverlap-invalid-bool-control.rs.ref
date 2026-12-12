@@ -14,14 +14,14 @@ function @rg.16() -> void {
     copyobj 1x1 %t2, %t3
     %t4 = addr $s0
     %t5 = addr $s1
-    call void @rg.intrinsic.copy_nonoverlapping.t69(%t4, %t5, 1)
+    call void @rg.intrinsic.copy_nonoverlapping.t0(%t4, %t5, 1)
     %t6 = load u8 $s1
     %t7 = cmp eq u8 %t6, 2
     %t8 = convert trunc i1 i64 %t7
     call void @rg.13(%t8)
     return void
 }
-function @rg.intrinsic.copy_nonoverlapping.t69(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void {
+function @rg.intrinsic.copy_nonoverlapping.t0(%p0 : ptr, %p1 : ptr, %p2 : i64) -> void [binding=internal] {
   slot $s0 : i64
   block ^b0:
     store i64 0, $s0

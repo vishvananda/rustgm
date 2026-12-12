@@ -1,8 +1,8 @@
 # RustGM Programming Assignment 31 — Compiler and library bindings
 
-Run the grading suite with `make -C pa31 test` (finite contract covering
-`source-declarations`: 41 local, attribute/lint, and cross-crate metadata/native
-transport checks).
+Run the grading suite with `make -C pa31 test`. The finite contract covers
+local declarations, lint policies, cross-crate metadata, and native
+transport checks.
 
 Connect the compiler's typed language operations to declarations in the
 selected source sysroot. Use the pinned Rust 1.98.0 source for Linux x86-64
@@ -96,6 +96,17 @@ actual source signatures and selected bodies.
   `Mul::mul`, or `BitXor::bitxor`) can dispatch to a `#[track_caller]`
   implementation in the provider, retain caller-site locations on symbolic and
   overloaded trait calls whenever `Location` is available.
+
+Repeat the PA24 closure checks with the source library's `Clone` declaration.
+Try a returned opaque wrapper and exercise both the bound and the clone call.
+An environment owning a byte can be cloned. One holding an exclusive borrow
+cannot be duplicated that way.
+
+Link the [provider](tests/grading/transport/instance-linkage/provider.rs)
+with the [left](tests/grading/transport/instance-linkage/left.rs) and
+[right](tests/grading/transport/instance-linkage/right.rs) clients. The three
+exports must return 11, 22 and 33 respectively. Inspect the global symbol
+table when a client exports a provider specialization.
 
 ## Check your implementation
 

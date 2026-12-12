@@ -13,9 +13,9 @@ function @rg.53() -> void {
     %t1 = addr $s3
     %t2 = addr $s0
     copyobj 4x4 %t1, %t2
-    %t3 = addr @rg.intrinsic.fetch_nand.t48
+    %t3 = addr @rg.intrinsic.fetch_nand.t0
     store ptr %t3, $s1
-    %t4 = addr @rg.intrinsic.fetch_nand.t48
+    %t4 = addr @rg.intrinsic.fetch_nand.t0
     store ptr %t4, $s2
     %t5 = load ptr $s1
     %t6 = addr $s0
@@ -45,7 +45,7 @@ function @rg.20.i1(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.fetch_nand.t48(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 {
+function @rg.intrinsic.fetch_nand.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> u32 [binding=internal] {
   slot $s0 : u32
   block ^b0:
     %t0 = cmp eq u8 %p2, 0

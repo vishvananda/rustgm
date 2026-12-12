@@ -19,7 +19,7 @@ function @entry() -> i32 {
   block ^b5:
     unreachable
 }
-function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$10_706c75735f666f727479$.i1(%p0 : u8) -> u8 {
+function @rgc$4_62617365$19_706132395f6d6163726f5f636f6e7465787473$f$10_706c75735f666f727479$.i1(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0

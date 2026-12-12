@@ -9,9 +9,9 @@ function @rg.56() -> void {
   slot $s4 : ptr
   slot $s5 : obj<1x1>
   block ^b0:
-    %t0 = addr @rg.intrinsic.store.t36
+    %t0 = addr @rg.intrinsic.store.t0
     store ptr %t0, $s0
-    %t1 = addr @rg.intrinsic.load.t34
+    %t1 = addr @rg.intrinsic.load.t1
     store ptr %t1, $s1
     %t2 = load ptr $s0
     %t3 = addr @rg.data.0
@@ -33,7 +33,7 @@ function @rg.56() -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.store.t36(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
+function @rg.intrinsic.store.t0(%p0 : ptr, %p1 : u32, %p2 : u8) -> void [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p2, 0
     branch %t0, ^b2, ^b3
@@ -58,7 +58,7 @@ function @rg.intrinsic.store.t36(%p0 : ptr, %p1 : u32, %p2 : u8) -> void {
     call void @abort()
     unreachable
 }
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t1(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

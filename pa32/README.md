@@ -21,6 +21,28 @@ Complete the following parts of the bootstrap path.
   assembly facts required below.
 - The core prerequisites for layout, target features, and assembly below.
 
+Before a full build, try both [lint requests](tests/spec/ffi-unwind-lint/cases.json)
+from the repository root. Set `compiler` to your executable.
+
+```sh
+source_file=pa32/tests/spec/ffi-unwind-lint/abort.rs
+"$compiler" --emit-types --edition=2024 --source-core lint_case@lintcase \
+  --crate-name lint_case --crate-disambiguator lintcase "$source_file"
+"$compiler" --emit-types --edition=2024 --cfg lint_expected \
+  --source-core lint_case@lintcase --crate-name lint_case \
+  --crate-disambiguator lintcase "$source_file"
+```
+
+The first request succeeds. The second exits 1 with
+`this lint expectation is unfulfilled`. The full suite checks this separately
+from reproducibility and execution of all 18 consumers.
+
+When a consumer exposes a layout problem, compare a default PA12 enum with
+a representation-qualified control. Check the tag and payload offsets in
+the layout view, emitted loads and imported metadata before applying a more
+compact layout. A special representation for one enum can break ordinary
+enums if applied globally.
+
 ## Prepare the core build
 
 Use the crate's Rust 2024 edition and Linux x86-64 panic-abort configuration.

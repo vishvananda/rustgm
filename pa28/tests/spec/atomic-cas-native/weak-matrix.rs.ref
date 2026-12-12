@@ -144,7 +144,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t8 = addr $s10
     %t9 = load u8 $s8
     %t10 = load u8 $s9
-    call void @rg.intrinsic.compare_exchange_weak.t43(%t8, %t3, 7, 9, %t9, %t10)
+    call void @rg.intrinsic.compare_exchange_weak.t0(%t8, %t3, 7, 9, %t9, %t10)
     %t11 = load i64 $s10
     %t12 = cmp eq i64 %t11, 0
     branch %t12, ^b4, ^b3
@@ -174,7 +174,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t23 = addr $s2
     store u8 4, $s11
     %t24 = load u8 $s11
-    %t25 = call u32 @rg.intrinsic.load.t34(%t23, %t24)
+    %t25 = call u32 @rg.intrinsic.load.t1(%t23, %t24)
     %t26 = cmp eq u32 %t25, 7
     %t27 = convert trunc i1 i64 %t26
     call void @rg.13(%t27)
@@ -195,7 +195,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t36 = addr $s2
     store u8 4, $s12
     %t37 = load u8 $s12
-    %t38 = call u32 @rg.intrinsic.load.t34(%t36, %t37)
+    %t38 = call u32 @rg.intrinsic.load.t1(%t36, %t37)
     %t39 = cmp eq u32 %t38, 9
     %t40 = convert trunc i1 i64 %t39
     call void @rg.13(%t40)
@@ -204,7 +204,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t41 = addr $s2
     store u8 4, $s13
     %t42 = load u8 $s13
-    %t43 = call u32 @rg.intrinsic.load.t34(%t41, %t42)
+    %t43 = call u32 @rg.intrinsic.load.t1(%t41, %t42)
     store u32 %t43, $s5
     %t44 = addr $s2
     %t45 = addr $s0
@@ -216,7 +216,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t49 = addr $s16
     %t50 = load u8 $s14
     %t51 = load u8 $s15
-    call void @rg.intrinsic.compare_exchange_weak.t43(%t49, %t44, 0, 13, %t50, %t51)
+    call void @rg.intrinsic.compare_exchange_weak.t0(%t49, %t44, 0, 13, %t50, %t51)
     %t52 = load i64 $s16
     %t53 = cmp eq i64 %t52, 0
     branch %t53, ^b13, ^b12
@@ -254,7 +254,7 @@ function @rg.55(%p0 : u8, %p1 : u8) -> void {
     %t65 = addr $s2
     store u8 4, $s17
     %t66 = load u8 $s17
-    %t67 = call u32 @rg.intrinsic.load.t34(%t65, %t66)
+    %t67 = call u32 @rg.intrinsic.load.t1(%t65, %t66)
     %t68 = load u32 $s5
     %t69 = cmp eq u32 %t67, %t68
     %t70 = convert trunc i1 i64 %t69
@@ -273,7 +273,7 @@ function @rg.22.i4(%p0 : ptr, %p1 : u32) -> void {
     return void
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.intrinsic.compare_exchange_weak.t43(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void {
+function @rg.intrinsic.compare_exchange_weak.t0(%p0 : ptr, %p1 : ptr, %p2 : u32, %p3 : u32, %p4 : u8, %p5 : u8) -> void [binding=internal] {
   slot $s0 : u32
   block ^b0:
     store u32 %p2, $s0
@@ -583,7 +583,7 @@ function @rg.13(%p0 : i1) -> void {
   block ^b3:
     return void
 }
-function @rg.intrinsic.load.t34(%p0 : ptr, %p1 : u8) -> u32 {
+function @rg.intrinsic.load.t1(%p0 : ptr, %p1 : u8) -> u32 [binding=internal] {
   block ^b0:
     %t0 = cmp eq u8 %p1, 0
     branch %t0, ^b2, ^b3

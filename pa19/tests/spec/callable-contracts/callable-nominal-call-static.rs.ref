@@ -74,7 +74,7 @@ parameter owner=15 binding=39 argument=type:21 default=-
 predicate owner=13 source=0:0 subject=23 bound=trait:13 arguments=[]
 predicate owner=15 source=0:2 subject=21 bound=trait:13 arguments=[]
 impl owner=17 source=0:11 subject=24 bound=trait:13 arguments=[]
-implementation-use source=0:27 owner=17 arguments=[]
+implementation-use source=0:24 owner=17 arguments=[]
 implementation-use source=0:27 owner=17 arguments=[]
 region-var region:1 body=0:30 source=0:28 origin=call-argument pending
 region-var region:2 body=0:30 source=0:26 origin=expression-borrow pending

@@ -5,7 +5,7 @@ indexing, library values, and iteration. Use Rust 1.98.0, edition 2024, on
 Linux x86-64 with checked arithmetic and aborting panics. The
 [PA26 manifest](tests/manifest.json) covers the operator, indexing, iteration,
 question-mark/residual control flow, built-in derive, and formatting kernels
-below. [PA45](../pa45/README.md) exercises them in combination with later
+below. PA45 exercises them in combination with later
 language features and hosted `std` runs.
 
 ## Operators and indexing
@@ -73,6 +73,14 @@ returns disjoint items and preserves the remaining slice. The item's source
 lifetime and the short borrow of the iterator receiver remain distinct.
 Empty slices and zero-sized elements retain their logical length. See the
 [half-open range example](tests/spec/iteration/integer-ranges/range-exclusive.rs).
+
+For mutable iteration, check the receiver update, element read and drop
+order on a small array and on a non-`Copy` element. For a remaining symbol
+difference, `rg.intrinsic.NAME.tN` uses the zero-based order of first demand
+for distinct emitted helpers in the unit, across intrinsic names. Repeated
+uses share that number. Unrelated interned types cannot change it. Definitions
+carry `[binding=internal]` and every use must agree. The grader compares the
+complete spelling.
 
 ## Run the tests
 

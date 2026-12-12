@@ -37,21 +37,21 @@ function @rg.18() -> void {
   block ^b3:
     return void
 }
-function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i2(%p0 : u8) -> u8 {
+function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i2(%p0 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   block ^b0:
     store u8 %p0, $s0
     %t0 = load u8 $s0
     return u8 %t0
 }
-function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i3(%p0 : i1) -> i1 {
+function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i3(%p0 : i1) -> i1 [binding=internal] {
   slot $s0 : i1
   block ^b0:
     store i1 %p0, $s0
     %t0 = load i1 $s0
     return i1 %t0
 }
-function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i4(%p0 : u16) -> u16 {
+function @rgc$9_7472616e73706f7274$16_6d696e696d616c5f70726f7669646572$f$2_6964$.i4(%p0 : u16) -> u16 [binding=internal] {
   slot $s0 : u16
   block ^b0:
     store u16 %p0, $s0

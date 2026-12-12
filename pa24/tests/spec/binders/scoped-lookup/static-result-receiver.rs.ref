@@ -1,0 +1,49 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  u8 7
+}
+function @rg.18() -> void {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  block ^b0:
+    %t0 = addr @rg.17
+    %t1 = addr $s1
+    call void @rg.14.i2(%t1, %t0)
+    %t2 = addr $s1
+    %t3 = addr $s0
+    copyobj 8x8 %t2, %t3
+    %t4 = addr $s0
+    %t5 = call u8 @rg.16.i3(%t4)
+    return void
+}
+function @rg.17(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
+function @rg.14.i2(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @rg.16.i3(%p0 : ptr) -> u8 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    return u8 7
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.18()
+    return i64 0
+}

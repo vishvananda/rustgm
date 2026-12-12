@@ -41,6 +41,11 @@ transmutes in const functions and associated constants according to the
 scoped `ptr_to_integer_transmute_in_consts` level. Keep the transmute's
 safety, size and constant-evaluation checks in force.
 
+Use the [PA26 helper naming rule](../pa26/README.md#iteration) for emitted
+intrinsic bodies. Check a function address and a direct call to the same
+instance. Two units can both have a helper numbered zero. Inspect their
+object files with `nm -g` to check that neither exports the private helper.
+
 ## AtomicU32
 
 Resolve the canonical `AtomicU32` and atomic `Ordering` identities. The

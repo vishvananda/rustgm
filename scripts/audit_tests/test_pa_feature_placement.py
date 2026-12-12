@@ -55,6 +55,74 @@ async fn later() {}
             "macro matching and expansion": 4, "closure lowering": 5, "async lowering": 6,
         })
 
+    def test_await_field_uses_the_input_edition(self):
+        self.suite(20, "--emit-lowir", {"field": {"edition": "2015"}, "future": {}})
+        for name in ("field", "future"):
+            self.write(f"pa20/tests/{name}.rs", "fn f(){let _=value.await;}")
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        self.assertEqual(cases["field"]["status"], "ok")
+        self.assertEqual(cases["future"]["early_evidence"][0]["feature"], "async lowering")
+
+    def test_checked_demands_follow_mode_outcome_and_companions(self):
+        self.suite(11, "--emit-lowir", {
+            "early": {"auxiliary": ["tests/parts.rs"]}, "negative": {"exit_status": 1},
+            "ordinary": {}, "syntax": {"mode": "--emit-crate-ast"},
+        })
+        self.suite(5, "--emit-crate-ast", {})
+        early = """trait Build { type Item; }
+impl Build for S { type Item=u8; fn get()->u8 { Self::Item::MAX } }
+static READ:u8=read(2);
+fn main(){let _:Option<u8>=None; let _=const {1}; match xs.len(){ _=>() }}
+"""
+        for name in ("early", "negative", "syntax"):
+            self.write(f"pa11/tests/{name}.rs", early)
+        self.write("pa11/tests/parts.rs", "const fn read(x:u8)->u8{x}")
+        self.write("pa11/tests/ordinary.rs", """
+enum Option<T>{Some(T),None}
+struct S;
+impl S {fn len(&self)->usize{0}}
+fn format()->fmt::Result{loop{}}
+impl Build for S {type Item=S; fn get()->u8 {Self::Item::MAX}}
+const fn read(x:u8)->u8{x}
+fn main(){let x:Option<u8>=Option::None; let _=S.len(); let _=read(2);}
+""")
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        self.assertEqual({item["feature"] for item in cases["early"]["early_evidence"]}, {
+            "match expressions", "associated type declarations", "inline const evaluation",
+            "constant initializer call", "slice length", "prelude Option", "primitive associated constants",
+        })
+        for name in ("negative", "ordinary", "syntax"):
+            self.assertEqual(cases[name]["status"], "ok")
+
+    def test_c_evidence_requires_the_named_operation_in_successful_lowir(self):
+        self.suite(16, "--emit-lowir", {
+            "trace": {}, "unused": {}, "lookalike": {}, "negative": {"exit_status": 1},
+        })
+        text = ('unsafe extern "C" { fn record(); }\n'
+                '#[unsafe(no_mangle)] pub extern "C" fn answer() {unsafe{record();}}')
+        ir = 'function @answer() -> void {\n    call void @record()\n}\ndeclare function @record() -> void\n'
+        for name in ("trace", "unused", "lookalike", "negative"):
+            self.write(f"pa16/tests/{name}.rs", text if name != "lookalike" else
+                       'fn answer(){} // extern "C" fn answer()\nfn record(){}')
+            self.write(f"pa16/tests/{name}.rs.ref", ir if name != "unused" else
+                       'declare function @record() -> void\n')
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        self.assertEqual(cases["trace"]["status"], "early")
+        self.assertEqual({item["feature"] for item in cases["trace"]["early_evidence"]},
+                         {"C call", "C export"})
+        for name in ("negative", "unused", "lookalike"):
+            self.assertEqual(cases[name]["status"], "ok")
+
+    def test_unsafe_access_is_distinct_from_a_raw_pointer_cast(self):
+        self.suite(22, "--emit-lowir", {"cast": {}, "load": {}, "global": {}})
+        self.write("pa22/tests/cast.rs", "fn f(p:&u8)->*const u8{p as *const u8}")
+        self.write("pa22/tests/load.rs", "fn f(p:*const u8)->u8{unsafe{*p}}")
+        self.write("pa22/tests/global.rs", "static mut COUNT:u8=0;fn f(){unsafe{COUNT=2;}}")
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        self.assertEqual(cases["cast"]["status"], "ok")
+        for name in ("load", "global"):
+            self.assertEqual(cases[name]["early_evidence"][0]["owner"], 27)
+
     def test_mode_companion_and_outcome_control_source_findings(self):
         self.suite(5, "--emit-crate-ast", {"syntax": {"features": ["pa5.items"]}})
         self.suite(11, "--emit-lowir", {

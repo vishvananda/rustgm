@@ -88,7 +88,7 @@ function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.49(%p0 : pt
     copyobj 1x1 %t1, %p0
     return void
 }
-function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.50.i10(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.50.i10(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:
@@ -99,7 +99,7 @@ function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.50.i10(%p0 
     store u8 %t0, %t1
     return void
 }
-function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.50.i11(%p0 : ptr, %p1 : u8) -> void {
+function @rgc$5_70726f6265$13_6f706572616e645f6f72646572$internal$rg.50.i11(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:

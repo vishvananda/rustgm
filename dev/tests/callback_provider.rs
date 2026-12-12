@@ -266,7 +266,7 @@ fn captured_callback_program(
     if owner == "pa31" {
         return callback_result_program(&format!("{packet}/native-order"), identity);
     }
-    let text = crate::resolve::fixture(&format!("pa24/tests/spec/{packet}/native-order.rs"))?;
+    let text = crate::resolve::fixture(&format!("pa30/tests/spec/{packet}/native-order.rs"))?;
     let report = crate::resolve::resolve(&text, true)?;
     let facts = rustgm::sema::declarations::analyze(&report)?;
     let analysis = rustgm::pipeline::analyze(&report, facts)?;
@@ -275,7 +275,7 @@ fn captured_callback_program(
 
 #[test]
 fn computed_match_captures_prepare_actual_both_variant_calls() -> TestResult {
-    for owner in ["pa24", "pa31"] {
+    for owner in ["pa30", "pa31"] {
         captured_callback_program(owner, "match-captures", "match_capture_execution")?;
     }
     Ok(())
@@ -287,7 +287,7 @@ fn computed_match_captures_execute_callbacks_once_in_branch_order() -> TestResul
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let out = root.join("obj/parallel/filter-map-captures/native");
     std::fs::create_dir_all(&out)?;
-    for owner in ["pa24", "pa31"] {
+    for owner in ["pa30", "pa31"] {
         crate::ffi_program::check(
             &root,
             &out,
@@ -302,7 +302,7 @@ fn computed_match_captures_execute_callbacks_once_in_branch_order() -> TestResul
 
 #[test]
 fn helper_inputs_prepare_actual_calls_with_distinct_inputs_sharing_one_result() -> TestResult {
-    for owner in ["pa24", "pa31"] {
+    for owner in ["pa30", "pa31"] {
         captured_callback_program(owner, "flatten-helper-inputs", "flatten_helper_execution")?;
     }
     Ok(())
@@ -314,7 +314,7 @@ fn helper_inputs_execute_distinct_conversions_and_callbacks_once() -> TestResult
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let out = root.join("obj/parallel/flatten-helper-inputs/native");
     std::fs::create_dir_all(&out)?;
-    for owner in ["pa24", "pa31"] {
+    for owner in ["pa30", "pa31"] {
         crate::ffi_program::check(
             &root,
             &out,

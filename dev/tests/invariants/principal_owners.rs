@@ -198,7 +198,7 @@ fn local_principal_lookup_work_is_linear_and_ignores_unrelated_nominals() -> Res
 #[test]
 fn forwarded_virtual_and_reified_inherent_body_produce_fresh_native_input() -> Result {
     let source = crate::test_source::fixture(
-        "pa23/tests/spec/members/local-dyn-inherent/forwarded-virtual.rs",
+        "pa30/tests/spec/members/local-dyn-inherent/forwarded-virtual.rs",
     )?;
     let report = crate::test_source::resolve(&source, true)?;
     let crate::pipeline::Analysis {

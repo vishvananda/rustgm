@@ -3,12 +3,12 @@ function @rg.16() -> void {
   slot $s1 : ptr
   block ^b0:
     store u32 3, $s0
-    %t0 = addr @rg.intrinsic.write_volatile.t69
+    %t0 = addr @rg.intrinsic.write_volatile.t0
     store ptr %t0, $s1
     %t1 = load ptr $s1
     %t2 = addr $s0
     call void %t1(%t2, 23) as (%p0 : ptr, %p1 : u32) -> void
-    %t3 = addr @rg.intrinsic.read_volatile.t70
+    %t3 = addr @rg.intrinsic.read_volatile.t1
     %t4 = addr $s0
     %t5 = call u32 %t3(%t4) as (%p0 : ptr) -> u32
     %t6 = cmp eq u32 %t5, 23
@@ -16,12 +16,12 @@ function @rg.16() -> void {
     call void @rg.13(%t7)
     return void
 }
-function @rg.intrinsic.write_volatile.t69(%p0 : ptr, %p1 : u32) -> void {
+function @rg.intrinsic.write_volatile.t0(%p0 : ptr, %p1 : u32) -> void [binding=internal] {
   block ^b0:
     store volatile u32 %p1, %p0
     return void
 }
-function @rg.intrinsic.read_volatile.t70(%p0 : ptr) -> u32 {
+function @rg.intrinsic.read_volatile.t1(%p0 : ptr) -> u32 [binding=internal] {
   block ^b0:
     %t0 = load volatile u32 %p0
     return u32 %t0

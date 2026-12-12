@@ -18,7 +18,7 @@ function @address() -> i64 {
     %t1 = copy i64 %t0
     return i64 %t1
 }
-function @rgc$4_62617365$16_706132395f7374617469635f696e6974$f$5_7461626c65$.i3() -> ptr {
+function @rgc$4_62617365$16_706132395f7374617469635f696e6974$f$5_7461626c65$.i3() -> ptr [binding=internal] {
   slot $s0 : ptr
   block ^b0:
     %t0 = addr @rgc$4_62617365$16_706132395f7374617469635f696e6974$static$3

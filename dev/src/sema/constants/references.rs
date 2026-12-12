@@ -324,6 +324,19 @@ impl Queries<'_> {
         let Query::Node(key) = query else {
             return Ok(value);
         };
+        // The last dereference and shared borrow preserve the pointer. Earlier
+        // steps load the inner references, including their own wide metadata.
+        let mut value = value;
+        if let Some(reference) = self.typing.facts.reference_adjustments.get(&key).copied()
+            && reference.plan.is_none()
+        {
+            for _ in 1..reference.conversion.dereferences {
+                self.budget()?;
+                value = self.place(key, value)?.value.ok_or_else(|| {
+                    self.error(query, "constant reborrow requires initialized storage")
+                })?;
+            }
+        }
         let Some(&conversion) = self.typing.facts.unsizing_adjustments.get(&key) else {
             return self
                 .direct_slice_metadata(key)?
@@ -382,16 +395,25 @@ impl Queries<'_> {
                         .facts
                         .reference_adjustments
                         .get(&key)
-                        .is_some_and(|r| r.conversion.unsize && r.conversion.dereferences == 1)
+                        .is_some_and(|r| r.conversion.unsize)
         }) else {
             return Ok(None);
         };
         let source = fact
             .ty
             .ok_or_else(|| self.error(Query::Node(key), "slice adjustment lacks its source"))?;
-        let source = self.specialized_type(key, source)?;
+        let mut source = self.specialized_type(key, source)?;
         let target = self.specialized_type(key, adjustment.target)?;
         let types = &self.typing.facts.types;
+        if let Some(reference) = self.typing.facts.reference_adjustments.get(&key) {
+            for _ in 1..reference.conversion.dereferences {
+                let Some(crate::types::Kind::Reference { referent, .. }) = types.kind(source)
+                else {
+                    return Ok(None);
+                };
+                source = referent;
+            }
+        }
         let (
             Some(crate::types::Kind::Reference {
                 referent: source,
