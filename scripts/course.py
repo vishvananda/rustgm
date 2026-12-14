@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run explicit fixture manifests against committed text oracles."""
+"""Grade declared fixtures against text references and native observations."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import difflib
@@ -13,6 +13,8 @@ import sys
 import tempfile
 import time
 import reference_batches
+from backend import load_tools
+from native_execution import grade_program, runtime_case
 from case_inputs import source_bytes, support_files, validate as validate_inputs
 from crate_graph import candidate_graph, validate_source_profile
 from course_suites import check_publishers, discovery, run_released, shared_outputs, suite_paths, companion_sources
@@ -260,12 +262,15 @@ def check_work_ceiling(work, limit):
         raise ValueError(f"coverage work {work} exceeds {limit}")
 
 
-def compare(fixture, actual, *, pattern_output=False, max_coverage_work=None):
+def compare(fixture, actual, *, pattern_output=False, max_coverage_work=None, runtime=False):
     errors = []
     for suffix, value in zip(SIDECARS, actual):
         path = Path(str(fixture) + suffix)
         if not path.is_file():
             errors.append(f"missing oracle: {path.name}")
+            continue
+        if suffix == ".ref" and runtime:
+            # Compare the executed program instead. Diagnostics and status stay exact.
             continue
         expected = path.read_bytes()
         if suffix == ".ref" and (pattern_output or max_coverage_work is not None):
@@ -299,7 +304,7 @@ def preflight_oracles(root, stage, cases):
 
 
 def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_root=None, case_paths=None,
-              unit=None, compact=False):
+              unit=None, compact=False, student=False):
     if bless and unit is None and finite_contracts.lookup(root, stage) is not None:
         # A finite contract has no references of its own: its released units generate and receipt them.
         if case_paths is not None:
@@ -327,16 +332,36 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     # Use the same containment, cache and symlink rules as scoped cleanup.
     evidence_directory = artifact_root / paths.evidence
     pinned = not compact and not cleanup_roots(root.resolve(), [evidence_directory])
-    results = []
+    # Keep the maintainer's reference drift checks and blessing path exact.
+    runtime = set()
+    if not bless and (student or (root / "export.json").is_file()):
+        runtime = {c["path"] for c in cases if runtime_case(stage, c.get("mode", manifest["mode"]), c)}
+    if runtime:
+        tools = load_tools(("lowir", "lowir2native", "cppgm"))
+        (root / "obj").mkdir(exist_ok=True)
 
     def worker(case):
+        fixture = actual = None
         try:
-            fixture, actual = run_case(root, stage, manifest["mode"], case, app, timeout)
             mode = case.get("mode", manifest["mode"])
             pattern_output = mode == "--emit-patterns" and case["exit_status"] == 0
             limit = case.get("max_coverage_work")
-            errors = [] if bless else compare(fixture, actual, pattern_output=pattern_output,
-                                               max_coverage_work=limit)
+            if case["path"] in runtime:
+                # Keep providers alive through the native link. Rebuilding them could
+                # test different code from the graph the consumer was checked against.
+                with tempfile.TemporaryDirectory(dir=root / "obj", prefix="grade-") as work:
+                    folder = Path(work).resolve()
+                    env = case_environment(case)
+                    graph = (candidate_graph(root, stage, case, app, folder / "crates", timeout, env)
+                             if "crates" in case else None)
+                    fixture, actual = run_case(root, stage, mode, case, app, timeout, graph=graph)
+                    errors = compare(fixture, actual, runtime=True)
+                    if not errors and actual[2] == b"0\n":
+                        grade_program(root, stage, case, actual[0], graph, folder, tools, env)
+            else:
+                fixture, actual = run_case(root, stage, mode, case, app, timeout)
+                errors = [] if bless else compare(fixture, actual, pattern_output=pattern_output,
+                                                   max_coverage_work=limit)
             if bless and pattern_output and actual[2] == b"0\n":
                 try:
                     _, work = pattern_output_and_work(actual[0])
@@ -346,8 +371,8 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
             if actual[2] != f"{case['exit_status']}\n".encode():
                 errors.append(f"outcome differs from independently declared exit {case['exit_status']}")
             return case, fixture, actual, errors
-        except ValueError as error:
-            return case, None, None, [str(error)]
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            return case, fixture, actual, [str(error)]
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(worker, cases))
@@ -365,7 +390,11 @@ def run_stage(root, stage, app, *, bless=False, jobs=4, timeout=10, evidence_roo
     (artifacts / "results.json").write_text(json.dumps({"stage": stage, **paths.identity, "cwd": str(root.resolve()), "command": [*app, manifest["mode"], "--edition=2024"],
         "scope": "filtered" if case_paths is not None or unit or bless else "full",
         "app": str(executable), "app_sha256": app_sha, "passed": passed == len(cases) and bool(cases),
-        "bless": bless, "keep_output": keep_output, "cases": [{"path": case["path"], "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"), "args": case.get("args", []), "environment": case.get("environment", {}), "passed": not errors, "errors": errors}
+        "bless": bless, "keep_output": keep_output, "cases": [{"path": case["path"],
+                                    "comparison": "native" if case["path"] in runtime else "text",
+                                    "mode": case.get("mode", manifest["mode"]), "edition": case.get("edition", "2024"),
+                                    "args": case.get("args", []), "environment": case.get("environment", {}),
+                                    "passed": not errors, "errors": errors}
                                    for case, _, _, errors in results]}, indent=2) + "\n")
     # Check every independent expected outcome before changing any reference.
     if bless and passed == len(cases):
@@ -423,6 +452,8 @@ def main():
     parser.add_argument("--unit", help="exact declared work unit owned by this assignment")
     parser.add_argument("--app", default=str(ROOT / "dev/rustgm"))
     parser.add_argument("--bless", action="store_true")
+    parser.add_argument("--student", action="store_true",
+                        help="use the student execution checks in a maintainer checkout (automatic in exports)")
     parser.add_argument("--case", dest="case_paths", action="append", help="select one exact manifest path; repeat for a scoped batch")
     parser.add_argument("--jobs", type=int,
                         help="parallel cases (default: per-case width; a host-tools suite keeps its grader's)")
@@ -459,7 +490,7 @@ def main():
         return 0 if run_stage(ROOT, args.stage, [str(Path(args.app).resolve())],
                              bless=args.bless, jobs=args.jobs, timeout=args.timeout,
                              evidence_root=args.evidence_root, case_paths=args.case_paths,
-                             unit=args.unit, compact=args.compact_evidence) else 1
+                             unit=args.unit, compact=args.compact_evidence, student=args.student) else 1
     except (ValueError, OSError, KeyError) as error:
         print(f"harness error: {error}", file=sys.stderr)
         return 2

@@ -95,5 +95,5 @@ make -C pa28 test
 ```
 
 Use [the PA11 backend procedure](../pa11/README.md#run-the-tests-and-an-executable)
-for executable cases. The manifest selects the expected diagnostics and
-LowIR, including input preludes for memory observers.
+for executable cases. The student grader checks the declared runtime
+outcome and exact diagnostics. Include input preludes for memory observers.

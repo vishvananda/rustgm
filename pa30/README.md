@@ -88,7 +88,7 @@ Run the PA30 test target from the repository root.
 make -C pa30 test
 ```
 
-The manifest declares expected LowIR and diagnostics. In native checks,
+The student grader checks executable LowIR by running it. In native checks,
 `native.providers` supplies C definitions to a Rust program and
 `native.driver` names the C program that calls a Rust library.
 

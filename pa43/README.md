@@ -36,6 +36,12 @@ Use the existing LowIR and crate-build interfaces. Retain the source body,
 state transitions, and checked operations through lowering. Run the
 generated state machine with the pinned backend.
 
+In the student export the four executable cases in `test-text` grade the
+observed behavior of your LowIR. The reference listing helps diagnose
+differences. The verifier allows different function numbering, shared
+specializations and frame layouts. Check the manifest's exact runtime output
+and termination as well as the compiler's diagnostics and exit status.
+
 ## Check your implementation
 
 Exercise pending and ready polls, stored locals, repeated suspension,

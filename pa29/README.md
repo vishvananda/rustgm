@@ -132,5 +132,6 @@ make -C pa29 test
 
 The runner builds the providers declared by each case's `crates` list in
 dependency order. It passes the case's `externs` aliases and any transitive
-metadata to the consumer, then compares the consumer's LowIR, diagnostics,
-and status with the expected results.
+metadata to the consumer. For executable cases the student grader links the
+provider and consumer LowIR and checks the program's declared behavior.
+It compares object-only LowIR, compiler diagnostics and status exactly.

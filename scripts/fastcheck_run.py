@@ -30,7 +30,7 @@ def fingerprint(root, digests=None):
     paths += [root / path for path in ("assignments.json", "assignment-plan.json",
               "docs/assignment-requirements.json", "Makefile", "scripts/assignment_metadata.py", "scripts/assignment_plan.py",
               "scripts/course.py", "scripts/course_suites.py", "scripts/reference_batches.py",
-              "scripts/check_native.py", "scripts/check_layout.py", "scripts/check_layouts.py", "scripts/check_syntax.py")]
+              "scripts/check_native.py", "scripts/native_execution.py", "scripts/check_layout.py", "scripts/check_layouts.py", "scripts/check_syntax.py")]
     paths += sorted(root.glob("pa*/tests/manifest.json"))
     paths += sorted(root.glob("pa*/tests/suite.json"))
     paths += sorted(root.glob("pa*/tests/units/*.json"))

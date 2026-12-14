@@ -23,7 +23,7 @@ PUBLIC_FILES = {
     "shared/CPPGM-NOTICE", "shared/README.md", "shared/lowir.md",
     "third_party/rust/COPYRIGHT", "third_party/rust/LICENSE-APACHE", "third_party/rust/LICENSE-MIT",
     "third_party/rust-analyzer/LICENSE-APACHE", "third_party/rust-analyzer/LICENSE-MIT",
-    "scripts/backend.py", "scripts/setup_backend.py", "scripts/native_links.py",
+    "scripts/backend.py", "scripts/native_execution.py", "scripts/setup_backend.py", "scripts/native_links.py",
     "scripts/assignment_checks.py", "scripts/verify_assignment.py",
     "scripts/self_host_cache.py", "scripts/self_host_ladder.py",
     "scripts/course.py", "scripts/case_inputs.py", "scripts/crate_graph.py", "scripts/upstream.py",

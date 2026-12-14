@@ -22,7 +22,7 @@ SCRIPTS = Path(__file__).resolve().parent
 
 CACHE = Path("obj/oracle-cache/rustc")
 # The scripts that frame each rustc command and judge its result.
-FRAMING = ("check_native.py", "check_syntax.py", "crate_graph.py", "case_inputs.py", "rustc_oracle.py")
+FRAMING = ("check_native.py", "native_execution.py", "check_syntax.py", "crate_graph.py", "case_inputs.py", "rustc_oracle.py")
 _identity = {}
 _lock = threading.Lock()
 

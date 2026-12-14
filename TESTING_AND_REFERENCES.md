@@ -588,6 +588,16 @@ and pinned evidence.
 
 ## Oracles
 
+The maintainer course runner checks the committed LowIR snapshots for drift.
+Use `python3 scripts/course.py pa43 --student --app PATH` to exercise the
+[student execution rules](student/README.md#how-executable-lowir-cases-are-graded)
+from this checkout. Student exports apply those rules automatically, including
+in the stage 1 ladder. Keep `native.stdout`, outcome, driver and provider
+declarations independently reviewed. The course runner and the independent
+native suite share the pinned backend, linking and runtime checks. Only the
+independent suite asks rustc for an oracle verdict. Reference generation
+continues to write the complete LowIR listing.
+
 Each manifest-listed `x.rs` has `x.rs.ref` (stdout), `x.rs.ref.stderr` and
 `x.rs.ref.exit_status`. Compare bytes exactly; do not strip whitespace, reorder
 nodes or normalize diagnostics. PA-specific handouts own their deterministic

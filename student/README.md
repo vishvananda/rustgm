@@ -17,7 +17,9 @@ Each assignment's `test` target builds your compiler and compares its output
 and exit status with the expected results. The initial compiler reports an
 unimplemented mode. Look in each assignment's `tests/manifest.json` for the
 case list and input options. Each fixture's `.ref`, `.ref.stderr`, and
-`.ref.exit_status` files give the expected output, diagnostics, and status.
+`.ref.exit_status` files give reference output, diagnostics, and status.
+Diagnostics and status are checked exactly. The LowIR execution rule below
+determines how the grader checks successful program output.
 Test reports are written to `obj/tests/`. Set
 `RUSTGM_TEST_APP=/absolute/path/to/rustgm` to test an existing executable.
 
@@ -31,6 +33,25 @@ make -C pa1 test RUSTGM_TEST_APP="$(pwd)/obj/reference/rustgm"
 
 `reference.lock.json` ties the executable to the exported source revision and
 CPPGM backend lock. The installer verifies the archive and executable hashes.
+
+## How executable LowIR cases are graded
+
+Run `make setup-backend` before testing executable cases. For a successful
+`--emit-lowir` case with `native.kind` set to `execute` (the default for
+a native case), the grader validates and compiles your LowIR with the pinned
+CPPGM backend at `-O0`. It links your provider crates and any declared host
+driver or C/C++ providers. Your program must produce the manifest's exact
+`native.stdout` (empty by default), empty stderr and the declared normal or
+panic termination. A backend failure, link failure or timeout fails the case.
+The reference LowIR is available for debugging. Your internal names, frame
+layout and control flow can differ when the observable behavior agrees.
+
+PA11, PA12, PA17 and PA18 teach the printed LowIR representation, including
+aggregate layout, destructor glue and specialization order. They retain exact
+text comparison. Compile-only and object cases, rejections and inspection
+views also retain their existing checks. The `text` gate runs both kinds of
+checks. Each case in `results.json` records `comparison` as `text` or `native`.
+The PA37 and PA45 comparisons between compiler generations remain byte-exact.
 
 ## Check progress or grade an assignment
 

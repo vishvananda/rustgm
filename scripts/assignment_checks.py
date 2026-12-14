@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import shutil
 
+from native_execution import runtime_case
+
 
 def host_rows(outcomes, families):
     names = [f"{family}/{case['name']}" for family in ("scripts", "macros", "expansions", "programs")
@@ -53,6 +55,12 @@ def verify_results(root, stage, kind, report, app, sha, expected_ids):
     if kind == "text" and (report["bless"] or report["command"][0] != str(app)):
         raise ValueError(f"{stage} requires a comparison with the current compiler")
     rows = report["rows" if kind == "host-tools" else "cases"]
+    if kind == "text" and (root / "export.json").is_file():
+        manifest = json.loads((root / stage / "tests/manifest.json").read_bytes())
+        required = {case["path"] for case in manifest["cases"]
+                    if runtime_case(stage, case.get("mode", manifest["mode"]), case)}
+        if {row["path"] for row in rows if row.get("comparison") == "native"} != required:
+            raise ValueError(f"{stage} missing or unexpected native execution evidence")
     ids = [case_id(kind, row) for row in rows]
     if (not ids or len(set(ids)) != len(ids) or sorted(ids) != sorted(expected_ids)
             or any(row["passed"] is not True or row.get("errors") or row.get("error") for row in rows)):

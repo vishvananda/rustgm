@@ -42,7 +42,7 @@ them.
 Use the pinned CPPGM library directly to compile the checked state machines,
 poll calls, and cleanup paths. Reuse [PA11](../pa11/README.md)'s object output
 and [PA37](../pa37/README.md)'s whole-graph build path. Keep the existing
-LowIR text output for diagnostics and grading comparisons. Do not use a
+LowIR text output for diagnostics and execution by the student grader. Do not use a
 LowIR text round trip as your compiler's normal object-generation path.
 
 ## Check your implementation

@@ -6,19 +6,20 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import shutil
-import signal
 import struct
 import subprocess
 import sys
 import time
 import reference_batches
 
-from backend import digest, emit_object, load_tools, verify_object
+from backend import digest, load_tools, verify_object
 from case_inputs import source_bytes
 from crate_graph import candidate_graph, rustc_graph
 from course import ROOT, case_edition, case_environment, case_panic, default_jobs, library_arguments, load_cases, run_case
 from course_suites import run_released, suite_paths
 from check_syntax import rustc_arguments, rustc_lint_arguments
+from native_execution import (build_object, build_program, execution, executes, host_objects, provider_libraries,
+                              run_native)
 import rustc_oracle
 
 
@@ -132,37 +133,6 @@ def classification(case):
             raise ValueError("unknown native check kind")
     elif "native" in case:
         raise ValueError("rejected sources cannot declare native execution")
-
-
-def execution(result, outcome, compiler, expected_stdout=b""):
-    if outcome not in ("pass", "panic"):
-        raise ValueError("unknown runtime outcome")
-    if result.stdout != expected_stdout:
-        raise ValueError(f"{compiler}: runtime stdout differs from the declared output")
-    if outcome == "pass":
-        if result.returncode or result.stderr:
-            raise ValueError(f"{compiler}: expected clean exit 0, got {result.returncode}: {result.stderr!r}")
-    elif compiler == "cppgm":
-        # The pinned course runtime implements abort as exit(134), not SIGABRT.
-        if result.returncode != 134 or result.stderr:
-            raise ValueError(f"cppgm: expected qualified abort exit 134, got {result.returncode}")
-    elif compiler == "cppgm-linked":
-        # An object linked by the host toolchain aborts through the host C library.
-        if result.returncode != -signal.SIGABRT or result.stderr:
-            raise ValueError(f"cppgm: expected a host abort, got {result.returncode}")
-    elif result.returncode != -signal.SIGABRT or b"panicked at" not in result.stderr:
-        raise ValueError(f"rustc: expected a runtime panic with abort, got {result.returncode}")
-
-
-def executes(metadata):
-    """Compilation-only controls can diverge; never execute either produced binary."""
-    return metadata.get("kind", "execute") not in ("codegen", "object")
-
-
-def run_native(metadata, native, run, linked=False):
-    if executes(metadata):
-        execution(run([str(native)], "native-run", 10), metadata["outcome"],
-                  "cppgm-linked" if linked else "cppgm", metadata.get("stdout", "").encode())
 
 
 def rustc_outputs(case, folder):
@@ -306,26 +276,6 @@ def native_selection(manifest, cases, case_paths, stage):
                       "selected_paths": [case["path"] for case in selected]}
 
 
-def provider_libraries(case):
-    providers = case.get("native", {}).get("providers", [])
-    return ["-lstdc++"] if any(provider.endswith(".cc") for provider in providers) else []
-
-
-def host_objects(stage, case, folder, run):
-    """Compile each declared host provider once for both executables."""
-    objects = []
-    for index, provider in enumerate(case.get("native", {}).get("providers", [])):
-        output = folder / f"provider-{index}.o"
-        standard = "-std=c++17" if provider.endswith(".cc") else "-std=c11"
-        result = run(["cc", standard, "-O0", "-c", str(ROOT / stage / provider), "-o", str(output)],
-                     f"provider-{index}")
-        if result.returncode:
-            raise ValueError(f"host provider failed to compile: {provider}: {result.stderr.decode(errors='replace')}")
-        verify_object(output)
-        objects.append(output)
-    return objects
-
-
 def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=False):
     """Check one native case in its own evidence folder; the result records every command and the verdict.
 
@@ -377,18 +327,11 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
         if case["exit_status"] and (actual[0] or not actual[1]):
             raise ValueError("rejections require empty stdout and a diagnostic")
         library, library_exec, rustobj, rustexe = rustc_outputs(case, folder)
-        providers = host_objects(stage, case, folder, run) if case["exit_status"] == 0 else []
+        providers, driver_obj = host_objects(ROOT, stage, case, folder, run) if not case["exit_status"] else ([], None)
         if providers:
             evidence["providers"] = {name: digest(ROOT / stage / name) for name in case["native"]["providers"]}
-        driver_obj = None
-        if library_exec:
+        if driver_obj:
             driver_path = case["native"]["driver"]
-            driver_obj = folder / "driver.o"
-            result = run(["cc", "-std=c11", "-O0", "-c", str(ROOT / stage / driver_path), "-o", str(driver_obj)],
-                         "driver")
-            if result.returncode:
-                raise ValueError(f"host driver failed to compile: {driver_path}: {result.stderr.decode(errors='replace')}")
-            verify_object(driver_obj)
             evidence["driver"] = {driver_path: digest(ROOT / stage / driver_path)}
         record = rustc_oracle.key(ROOT, "native", stage, mode, case)
         verdict = rustc_oracle.lookup(ROOT, record)
@@ -400,40 +343,16 @@ def check_case(stage, mode, case, app, directory, tools, *, observed_warnings=Fa
             text = folder / "output.lowir"
             text.write_bytes(actual[0])
             native = folder / ("native-output.o" if (library and not library_exec) else "native-output")
-            linked = bool(providers or graph is not None or library_exec)
-
-            def object_run(command):
-                result = run(command, "backend-object")
-                if result.returncode:
-                    raise ValueError(f"object backend failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
 
             if library and not library_exec:
                 # A declared empty unit still crosses the object bridge, proving the backend accepts it.
-                emit_object(text, native, tools, run=object_run)
+                build_object(text, native, tools, run)
                 if declares_empty_lowir(case):
                     empty_objects((("cppgm", native),))
                 evidence["objects"] = {"rustc_sha256": verdict["object_sha256"], "native_sha256": digest(native)}
-            elif linked:
-                # The standalone executable writer takes one unit and no host objects: emit every
-                # LowIR unit through the library object bridge and let the host linker join them.
-                units = []
-                for index, unit in enumerate([*(graph.units if graph is not None else []), text]):
-                    units.append(folder / f"native-unit-{index}.o")
-                    emit_object(unit, units[-1], tools, run=object_run)
-                objects = [driver_obj, *units] if library_exec else [*units, *providers]
-                result = run(["cc", *map(str, objects), *provider_libraries(case),
-                              "-lm", "-o", str(native)], "link")
-                if result.returncode:
-                    raise ValueError(f"host link failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
             else:
-                validated = folder / "validated.lowir"
-                for command, label in [([tools["lowir"], "-o", str(validated), str(text)], "validate"),
-                                       ([tools["lowir2native"], "-O0", "-o", str(native), str(validated)], "backend")]:
-                    result = run(command, label)
-                    if result.returncode:
-                        raise ValueError(f"{label} failed ({result.returncode}): {result.stderr.decode(errors='replace')}")
+                build_program(case, text, native, tools, graph, providers, driver_obj, run)
             evidence["native"] = case["native"]
-            run_native(case["native"], native, run, linked)
         for executable in (rustexe, rustobj, folder / "native-output", folder / "native-output.o",
                            *([] if driver_obj is None else [driver_obj]), *providers,
                            *folder.glob("native-unit-*.o"), *folder.glob("rustc-crates/*.rlib")):
