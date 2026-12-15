@@ -36,6 +36,32 @@ class AuditBoundaries(unittest.TestCase):
                                         f"use crate::{dependency}::Example;")
                 self.assertTrue(any("forbidden phase dependency" in finding for finding in findings))
 
+    def test_sol_modules_follow_the_same_phase_rules(self):
+        self.assertEqual(self.inspect("dev/src/syntax/items.rs",
+                                      "use crate::{source::Span, lexer::Kind, attribute::Input};"), [])
+        for path, source in (
+            ("dev/src/lexer.rs", "use crate::parser::Parser;"),
+            ("dev/src/parser/expression.rs", "use crate::{lexer::Token, names::{types::Checker}};"),
+            ("dev/src/names/types/ir/loans.rs", "use crate::backend::Open;"),
+            ("dev/src/names/types.rs", "use crate::names::types::ir::lowir::Program;"),
+            ("dev/src/names/types.rs", "use crate::{names::{types::{ir::lowir::*}}};"),
+            ("dev/src/names/types.rs", "use crate::names::types::ir as Cfg;"),
+            ("dev/src/names/types.rs", "fn f() { crate::names::types::ir::lower(); }"),
+            ("dev/src/names/types/ir/lowir/model.rs", "use crate::names::types::Checker;"),
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(any("forbidden phase dependency" in finding
+                                    for finding in self.inspect(path, source)))
+
+    def test_env_inequality_in_a_macro_is_not_a_process_read(self):
+        path = "dev/src/names/types/store.rs"
+        comparison = "fn f() { let _ = matches!(value, Some(env) if env != UNIT); }"
+        self.assertEqual(self.inspect(path, comparison), [])
+        for expression in ('env!("MODE")', 'option_env ! {"MODE"}', 'std::env::var("MODE")'):
+            with self.subTest(expression=expression):
+                findings = self.inspect(path, f"fn f() {{ let _ = {expression}; }}")
+                self.assertTrue(any("environment" in finding for finding in findings))
+
     def test_defining_proof_pipeline_preserves_phase_direction(self):
         for owner, dependencies in (("pipeline", ("sema", "body", "borrow")),
                                     ("lower", ("pipeline",))):

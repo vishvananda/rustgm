@@ -39,6 +39,71 @@ ALLOWED_DEPENDENCIES = {
 }
 
 
+# Use the same dependency rules for the original phase names and the Sol
+# modules. In particular names/types/body checks expressions, while the
+# control-flow graph is built in names/types/ir.
+MODULE_PHASE = {
+    "arena_index": "support", "edition": "support", "fasthash": "support",
+    "interner": "support", "source": "support", "identifier": "lex", "lexer": "lex",
+    "cfg": "preprocess", "attribute": "syntax", "token_tree": "syntax", "parser": "syntax",
+    "token_output": "lex", "literal_output": "literal", "tree_output": "syntax",
+    "ast_output": "syntax", "macros": "expand", "names": "resolve", "backend": "lowir",
+}
+NESTED_PHASES = {
+    ("names", "expansion"): "expand",
+    ("names", "types"): "sema",
+    ("names", "types", "store"): "types",
+    ("names", "types", "constants"): "const_eval",
+    ("names", "types", "ir"): "body",
+    ("names", "types", "ir", "loans"): "borrow",
+    ("names", "types", "ir", "lowir"): "lower",
+    ("names", "types", "ir", "lowir", "model"): "lowir",
+}
+
+
+def module_phase(parts):
+    for depth in range(len(parts), 1, -1):
+        if phase := NESTED_PHASES.get(parts[:depth]):
+            return phase
+    return MODULE_PHASE.get(parts[0], parts[0])
+
+
+SCOPED = {"scoped_identifier", "scoped_type_identifier"}
+IMPORTS = {"use_declaration", "use_as_clause", "use_list", "use_wildcard", "scoped_use_list"}
+
+
+def module_path(node, data):
+    names = []
+    while node is not None and node.type in SCOPED:
+        names.append(node_text(node.child_by_field_name("name"), data))
+        node = node.child_by_field_name("path")
+    if node is not None and node.type in {"identifier", "crate", "self", "super"}:
+        names.append(node_text(node, data))
+    return tuple(reversed(names))
+
+
+def crate_dependencies(node, data, prefix=()):
+    """Classify each imported or fully qualified path at its most specific phase."""
+    if node is None:
+        return
+    if node.type == "use_declaration":
+        yield from crate_dependencies(node.child_by_field_name("argument"), data)
+    elif node.type == "scoped_use_list":
+        path = prefix + module_path(node.child_by_field_name("path"), data)
+        yield from crate_dependencies(node.child_by_field_name("list"), data, path)
+    elif node.type == "use_list":
+        for child in node.named_children:
+            yield from crate_dependencies(child, data, prefix)
+    else:
+        if node.type == "use_as_clause":
+            node = node.child_by_field_name("path")
+        elif node.type == "use_wildcard":
+            node = next(iter(node.named_children), None)
+        path = prefix + module_path(node, data)
+        if len(path) > 1 and path[0] == "crate":
+            yield module_phase(path[1:])
+
+
 def walk(node):
     yield node
     for child in node.children:
@@ -131,21 +196,22 @@ def inspect_file(path, root, roles):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", path.stem):
         errors.append("Rust module/file names must use snake_case")
     text = data.decode()
-    phase = any(part in PHASES for part in path.relative_to(root).parts)
-    parts = path.relative_to(root).parts
-    owner = parts[2] if len(parts) > 3 and parts[:2] == ("dev", "src") else None
+    parts = path.relative_to(root).with_suffix("").parts
+    in_src = parts[:2] == ("dev", "src")
+    owner = module_phase(parts[2:]) if in_src else None
+    phase = in_src or any(part in PHASES for part in parts)
     for node in walk(tree):
         content = node_text(node, data)
         if (node.type == "const_item" and parts[:2] == ("dev", "src")
                 and node_text(node.child_by_field_name("name"), data) == "_"
                 and LAYOUT_PIN.search(content) and not test_only(node, data)):
             errors.append(f"line {node.start_point.row + 1}: layout assertion outside #[cfg(test)]")
-        if node.type in {"use_declaration", "scoped_identifier", "scoped_type_identifier"} and owner in ALLOWED_DEPENDENCIES:
-            dependencies = re.findall(r"\bcrate\s*::\s*(\w+)", content)
-            grouped = re.search(r"\bcrate\s*::\s*\{([^;]+)", content)
-            if grouped:
-                dependencies.extend(re.findall(r"\b(" + "|".join(PHASES | {"driver"}) + r")\b", grouped[1]))
-            for dependency in set(dependencies):
+        # A prefix like crate::names has a different role from a full
+        # path into its nested IR modules. Check only the complete path.
+        if owner in ALLOWED_DEPENDENCIES and (
+                node.type == "use_declaration" or
+                node.type in SCOPED and node.parent.type not in SCOPED | IMPORTS):
+            for dependency in sorted(set(crate_dependencies(node, data))):
                 if dependency != owner and dependency not in ALLOWED_DEPENDENCIES[owner]:
                     errors.append(f"line {node.start_point.row + 1}: forbidden phase dependency {owner} -> {dependency}")
         unsafe_item = (node.type in {"function_modifiers", "impl_item", "trait_item"}
@@ -179,9 +245,8 @@ def inspect_file(path, root, roles):
                 errors.append("lint expectation must state a reason")
         if node.type in {"use_declaration", "scoped_identifier", "macro_invocation"}:
             compact = re.sub(r"\s+", "", content)
-            in_src = path.relative_to(root).parts[:2] == ("dev", "src")
             scoped = re.sub(r"\s*::\s*", "::", content)
-            if in_src and (re.search(r"(?:std|core)::env|(?:option_env|env)!", compact) or
+            if in_src and (re.search(r"(?:std|core)::env\b|\b(?:option_env|env)\s*!\s*[(\[{]", scoped) or
                            re.search(r"std::\s*\{[^;]*\benv\b", scoped)):
                 errors.append(f"line {node.start_point.row + 1}: environment read/import under dev/src")
             if phase and (re.search(r"std::(?:process|os)|libc::|Command::", compact) or
