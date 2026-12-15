@@ -6,6 +6,7 @@ const ACCEPTED: &[&str] = &[
     "reference",
     "product",
     "paid-normalization",
+    "selected-scalar",
     "selected-tuple",
     "selected-record",
     "nested-reference",
@@ -59,14 +60,6 @@ fn projected_patterns_keep_shape_and_normalization_debts() -> TestResult {
         &evidence,
         "selected-unpaid",
         (1, [0, 1, 1], "required lifetime"),
-    )?;
-    // PA13 explicitly follows the Reference's non-reference constant rule,
-    // while pinned rustc requires an explicit reference pattern.
-    super::checked_sources::check(
-        &fixture("selected-scalar"),
-        &evidence,
-        "selected-scalar",
-        (1, 0, ""),
     )?;
     for name in [
         "wrong-referent",

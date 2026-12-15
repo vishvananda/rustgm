@@ -298,22 +298,20 @@
     {
       "name": "selected-scalar",
       "path": "tests/spec/projected-initializer-patterns/selected-scalar.rs",
-      "source_sha256": "ea206e2d9b2b0ec92abd0ce4f25e46766d82ac29468608baa9bc5999a6f7f143",
+      "source_sha256": "abcc86a1eebabbdc61bb45866490e2f0e85abcf4b3a30df1104d89f24333df33",
       "rustc": {
         "kind": "program",
-        "status": 1,
+        "status": 0,
         "emit": "obj",
-        "default_lints": true,
-        "reason": "Inherited PA13 Reference/rustc non-reference named-constant discrepancy; course accepts after projected scalar typing."
+        "default_lints": true
       },
-      "native": false,
+      "native": true,
       "modes": {
         "--emit-types": 0,
         "--emit-constants": 0,
         "--emit-lowir": 0
       },
-      "diagnostic": "",
-      "note": "Course follows Reference non-reference constant automatic dereference, unlike pinned Rust E0271; preserves explicit PA13 discrepancy."
+      "diagnostic": ""
     },
     {
       "name": "selected-wrong-referent",

@@ -230,8 +230,7 @@
    ],
    "entry_free": {"crate_name": "const_callables", "disambiguator": "pa25"},
    "case_modes": {
-    "tests/spec/migrated/nonconstant-call.rs": "--emit-constants",
-    "tests/spec/projected-initializer-patterns/selected-scalar.rs": "--emit-constants"
+    "tests/spec/migrated/nonconstant-call.rs": "--emit-constants"
    },
    "accepted": {
     "tests/spec/associated-callers/inline-local-capture.rs": "Rust E0435 rejects capturing runtime parameter in const block; diagnostic rejects local value declaration",

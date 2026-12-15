@@ -53,6 +53,11 @@ resulting slice must retain its length and valid storage. For an
 identify which initializer owns the value before following the eventual
 function-pointer call.
 
+In the [selected scalar pattern](tests/spec/projected-initializer-patterns/selected-scalar.rs),
+resolve `Tag`'s associated type to `u8` and evaluate the initializer through
+`T::V`. The program matches `*x` against the resulting constant and checks
+both a match and a mismatch at runtime.
+
 ## Command-line interface
 
 ```text

@@ -8,8 +8,8 @@ constant-pattern readiness, closure pointers, and const-callable contexts
 ## Released contract
 
 The canonical manifest is [const-callables.json](../pa25/tests/units/const-callables.json):
-285 declared outcomes (183 accept, 102 reject), 224 `--emit-lowir` and 61
-`--emit-constants` cases across 21 fixture families under Rust 1.98.0, edition
+288 declared outcomes (186 accept, 102 reject), 228 `--emit-lowir` and 60
+`--emit-constants` cases across 23 fixture families under Rust 1.98.0, edition
 2024, x86-64 Linux with checked overflow and aborting panics.
 
 | Family (`tests/spec/`) | Cases |
@@ -20,8 +20,10 @@ The canonical manifest is [const-callables.json](../pa25/tests/units/const-calla
 | `caller-input-premises` | 12 |
 | `canonical-initializer-results` | 6 |
 | `closure-pointers` | 7 |
+| `const-casts` | 2 |
 | `constant-pattern-readiness` | 25 |
 | `enum-dependency-readiness` | 27 |
+| `initializer-owners` | 1 |
 | `inline` | 45 |
 | `inline-output` | 3 |
 | `inline-owner-context` | 2 |
@@ -38,9 +40,12 @@ The canonical manifest is [const-callables.json](../pa25/tests/units/const-calla
 
 ## Frontier notes
 
-- `tests/spec/projected-initializer-patterns/selected-scalar.rs` preserves the
-  documented PA13 Reference/rustc automatic-dereference discrepancy under
-  `--emit-constants` with an explicit `rustc.reason`.
+- [The selected scalar pattern](../pa25/tests/spec/projected-initializer-patterns/selected-scalar.rs)
+  uses `match *x` so pinned rustc can check the program independently. Native
+  execution checks that the projected constant matches 7 and rejects 8.
+  The constants listing exposed compiler-specific argument IDs and could
+  stay unchanged when the constant's value changed. [PA13](pa13-validation.md)
+  covers implicit dereferencing separately ([Rust issue #44849](https://github.com/rust-lang/rust/issues/44849)).
 - Six runtime-local capture rejections in `const { ... }` blocks match Rust
   E0435 and are recorded under `accepted` in
   [unit_tables.json](../scripts/unit_tables.json).
@@ -50,7 +55,7 @@ The canonical manifest is [const-callables.json](../pa25/tests/units/const-calla
   excluded from the declared manifest by `unit_release.py declare` and remain
   recorded in the unit's publication receipt.
 
-## Qualification
+## Original qualification
 
 Candidate: release CLI `obj/rust/release/rustgm` built from `0059fa9ad`
 (SHA-256 `752749d84ab8baf689c129cc0538fad447fdfb929768cfea2b36c05c3630c68a`),
